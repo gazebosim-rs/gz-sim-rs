@@ -109,11 +109,12 @@ mod initial;
 mod joint_force_lifecycle;
 mod joint_lifecycle;
 pub use initial::{
-    InitialDiffDriveIdentity, InitialJointControllerIdentity, InitialVelocityControlIdentity,
-    PendingResetRemoval, SceneResetError, SceneResetInfo, initial_air_pressure_publications,
-    initial_air_pressure_publications_with_identity, initial_air_speed_publications,
-    initial_air_speed_publications_with_identity, initial_altimeter_publications,
-    initial_altimeter_publications_with_identity, initial_apply_link_wrench_configuration,
+    InitialCameraOutputIdentity, InitialDiffDriveIdentity, InitialJointControllerIdentity,
+    InitialVelocityControlIdentity, PendingResetRemoval, SceneResetError, SceneResetInfo,
+    initial_air_pressure_publications, initial_air_pressure_publications_with_identity,
+    initial_air_speed_publications, initial_air_speed_publications_with_identity,
+    initial_altimeter_publications, initial_altimeter_publications_with_identity,
+    initial_apply_link_wrench_configuration, initial_camera_output_identities,
     initial_diff_drive_configurations, initial_diff_drive_configurations_with_identity,
     initial_ground_truth_odometry_publications,
     initial_ground_truth_odometry_publications_with_identity, initial_imu_publications,
@@ -232,6 +233,16 @@ pub fn supports_camera_visibility_bits(value: u32) -> bool {
 /// Whether RGB/depth metadata is in the bounded 64×64 calibrated camera domain.
 /// This admits metadata only and does not schedule or publish sensor samples.
 pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
+    supports_camera_sensor_mode(sensor, false)
+}
+
+/// Explicit admission for the bounded triggered RGB output path. This does not
+/// activate a camera or admit triggered metadata through the legacy helpers.
+pub fn supports_triggered_rgb_camera_sensor(sensor: &sdformat::Sensor) -> bool {
+    supports_camera_sensor_mode(sensor, true)
+}
+
+fn supports_camera_sensor_mode(sensor: &sdformat::Sensor, triggered_rgb: bool) -> bool {
     let Some(camera) = sensor.camera() else {
         return false;
     };
@@ -246,7 +257,11 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
         && camera.image_height == 64
         && camera.pixel_format == sdformat::CameraPixelFormat::RgbInt8
         && camera.anti_aliasing == 4
-        && !camera.triggered
+        && (if triggered_rgb {
+            sensor.effective_type() == Some(sdformat::SensorType::Camera) && camera.triggered
+        } else {
+            !camera.triggered
+        })
         && !camera.save_frames
         && camera.image_noise == sdformat::Noise::default()
         && camera.distortion == sdformat::CameraDistortion::default()

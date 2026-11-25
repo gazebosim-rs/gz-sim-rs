@@ -6,7 +6,7 @@ use crate::{
 };
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use gz_render_client::TrustedWorker;
-use gz_render_scene::{SnapshotError, extract_camera};
+use gz_render_scene::{SnapshotError, extract_camera, extract_triggered_rgb_camera};
 use gz_sim_core::{EntityId, Simulation, UpdateInfo, entity_by_id};
 use gz_sim_proto::prost::Name as ProtoName;
 use gz_sim_scene::{CameraSensor, EntityKind, LocalName, Name, RenderingSensorsConfiguration};
@@ -98,7 +98,15 @@ struct PreparedCamera {
     kind: CameraKind,
     binding: CameraBinding,
     config: CameraOutputConfig,
+    trigger_key: Option<String>,
 }
+
+struct TriggeredIntent {
+    id: u64,
+    keys: [String; 3],
+    world_name: String,
+}
+
 struct CameraRuntime {
     binding: CameraBinding,
     output: ScheduledCameraOutput,
@@ -107,7 +115,7 @@ struct CameraRuntime {
 }
 impl Drop for CameraRuntime {
     fn drop(&mut self) {
-        self.output.retire();
+        self.output.retire_owner();
         // Teardown may wait, including native final drops. This owner never
         // enters the Bevy schedule or Server's critical tick.
         if self.owns_session {
@@ -134,7 +142,7 @@ struct CameraPair {
 }
 impl Drop for PairOutput {
     fn drop(&mut self) {
-        self.output.retire();
+        self.output.retire_owner();
     }
 }
 impl Drop for CameraPair {
@@ -166,6 +174,7 @@ pub struct CameraServer {
     server: Server,
     prepared_epoch: u64,
     shared_server_session: bool,
+    triggered_rgb: Option<TriggeredIntent>,
 }
 impl CameraServer {
     /// Prepare the selected camera family on the world's existing Zenoh session.
@@ -255,6 +264,7 @@ impl CameraServer {
                 server,
                 prepared_epoch: epoch,
                 shared_server_session: true,
+                triggered_rgb: None,
             });
         }
         let prepared = prepare_camera(&simulation, &options, camera_options)?;
@@ -291,6 +301,65 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: true,
+            triggered_rgb: None,
+        })
+    }
+
+    /// Explicit one-camera triggered RGB mode on the Server's upstream Session.
+    /// All metadata and current/original endpoint checks precede world IO.
+    pub fn new_triggered_rgb_with_server_session(
+        simulation: Simulation,
+        world: &str,
+        options: ServerOptions,
+        server_zenoh: zenoh::Config,
+        command_budget: NonZeroUsize,
+        camera_options: &CameraServerOptions,
+    ) -> Result<Self, CameraServerError> {
+        options.validate()?;
+        let (prepared, intent) =
+            prepare_triggered_camera(&simulation, &options, camera_options, world)?;
+        let epoch = simulation.epoch();
+        let server = if let Some(intent) = &intent {
+            gz_sim_server::validate_triggered_rgb_camera_endpoints(
+                &simulation,
+                world,
+                &options,
+                intent.id,
+                [&intent.keys[0], &intent.keys[1], &intent.keys[2]],
+            )?;
+            Server::with_external_triggered_rgb_camera_output(
+                simulation,
+                world,
+                options,
+                server_zenoh,
+                command_budget,
+                intent.id,
+                intent.keys.clone(),
+            )?
+        } else {
+            Server::with_zenoh_config(simulation, world, options, server_zenoh, command_budget)?
+        };
+        let runtime = prepared
+            .map(|prepared| {
+                install_camera_with_session(
+                    server.simulation(),
+                    prepared,
+                    server.zenoh_session(),
+                    false,
+                )
+            })
+            .transpose()?;
+        Ok(Self {
+            runtime,
+            pair: None,
+            pair_ids: None,
+            rgb_family_ids: None,
+            pair_sensor_kinds: None,
+            pair_kind: PairKind::Rgb,
+            server,
+            prepared_epoch: epoch,
+            shared_server_session: true,
+            triggered_rgb: intent,
         })
     }
 
@@ -331,6 +400,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: false,
+            triggered_rgb: None,
         })
     }
 
@@ -366,6 +436,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: false,
+            triggered_rgb: None,
         })
     }
 
@@ -402,6 +473,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: false,
+            triggered_rgb: None,
         })
     }
 
@@ -439,6 +511,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: false,
+            triggered_rgb: None,
         })
     }
 
@@ -481,6 +554,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: true,
+            triggered_rgb: None,
         })
     }
 
@@ -522,6 +596,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: true,
+            triggered_rgb: None,
         })
     }
 
@@ -772,7 +847,37 @@ impl CameraServer {
             self.pair = None;
             // Do not advance the epoch cache until preparation really succeeds.
             // The returned error is never converted into a repeated update here.
-            if let Some(ids) = &self.rgb_family_ids {
+            if let Some(intent) = &self.triggered_rgb {
+                let (prepared, current) = prepare_triggered_camera(
+                    self.server.simulation(),
+                    self.server.options(),
+                    options,
+                    &intent.world_name,
+                )?;
+                if current
+                    .as_ref()
+                    .is_none_or(|current| current.id != intent.id || current.keys != intent.keys)
+                {
+                    return Err(CameraOutputError::OwnerInvalid.into());
+                }
+                gz_sim_server::validate_triggered_rgb_camera_endpoints(
+                    self.server.simulation(),
+                    &intent.world_name,
+                    self.server.options(),
+                    intent.id,
+                    [&intent.keys[0], &intent.keys[1], &intent.keys[2]],
+                )?;
+                self.runtime = prepared
+                    .map(|prepared| {
+                        install_camera_with_session(
+                            self.server.simulation(),
+                            prepared,
+                            self.server.zenoh_session(),
+                            false,
+                        )
+                    })
+                    .transpose()?;
+            } else if let Some(ids) = &self.rgb_family_ids {
                 let prepared =
                     prepare_rgb_family(self.server.simulation(), self.server.options(), options)?;
                 if prepared.iter().map(|p| p.binding.id).collect::<Vec<_>>() != *ids {
@@ -917,6 +1022,23 @@ impl CameraServer {
         Ok(Some(result))
     }
 
+    /// Observe only the pending bit for a valid selected single RGB owner.
+    /// This does not acknowledge capture, start a worker or change simulation time.
+    pub fn camera_trigger_pending(&self) -> Option<bool> {
+        if self.triggered_rgb.is_none()
+            || self.server.is_shutdown()
+            || self.server.io_preparation_required()
+        {
+            return None;
+        }
+        let runtime = self.runtime.as_ref()?;
+        let sim = self.server.simulation();
+        if !runtime.binding.current(sim) || !runtime.output.binding_valid(sim) {
+            return None;
+        }
+        runtime.output.trigger_pending_observation()
+    }
+
     /// Observe image/info interest on this owner's actual declarations without
     /// admitting a sample, consuming cadence or starting a worker. These local
     /// routing snapshots are advisory, not remote receipt acknowledgements.
@@ -1046,6 +1168,17 @@ fn prepare_selected_camera(
     camera_entity: Entity,
     root: Entity,
 ) -> Result<PreparedCamera, CameraServerError> {
+    prepare_selected_camera_mode(sim, options, settings, camera_entity, root, false)
+}
+
+fn prepare_selected_camera_mode(
+    sim: &Simulation,
+    options: &ServerOptions,
+    settings: &CameraServerOptions,
+    camera_entity: Entity,
+    root: Entity,
+    triggered: bool,
+) -> Result<PreparedCamera, CameraServerError> {
     let world = sim.world();
     let camera = world.entity(camera_entity);
     let id = camera.get::<EntityId>().ok_or_else(|| missing(0))?.get();
@@ -1151,9 +1284,25 @@ fn prepare_selected_camera(
     if config.image_key == config.info_key {
         return Err(CameraOutputError::DuplicateTopics.into());
     }
+    let trigger_key = if triggered {
+        extract_triggered_rgb_camera(sim, id, 1, config.origin)
+            .map_err(CameraOutputError::Snapshot)?;
+        gz_sim_scene::SensorSchedule::new(metadata.0.update_rate)
+            .map_err(CameraOutputError::Schedule)?;
+        let trigger = if camera.trigger_topic.is_empty() {
+            as_valid_topic(&format!("{image}/trigger"))
+        } else {
+            camera.trigger_topic.clone()
+        };
+        Some(options.topic_key(&trigger)?)
+    } else {
+        None
+    };
     TrustedWorker::from_operator_config(config.worker_path.clone())
         .map_err(CameraOutputError::Client)?;
-    extract_camera(sim, id, 1, config.origin).map_err(CameraOutputError::Snapshot)?;
+    if !triggered {
+        extract_camera(sim, id, 1, config.origin).map_err(CameraOutputError::Snapshot)?;
+    }
     let kind = if metadata
         .0
         .effective_type()
@@ -1167,7 +1316,140 @@ fn prepare_selected_camera(
         kind,
         binding: CameraBinding { id, nodes },
         config,
+        trigger_key,
     })
+}
+
+fn triggered_keys(
+    metadata: &CameraSensor,
+    default_image: &str,
+    options: &ServerOptions,
+) -> Result<[String; 3], CameraServerError> {
+    let camera = metadata
+        .0
+        .camera()
+        .ok_or(CameraOutputError::Snapshot(SnapshotError::InvalidCamera(0)))?;
+    let image = as_valid_topic(if metadata.0.topic.is_empty() {
+        default_image
+    } else {
+        &metadata.0.topic
+    });
+    if image.is_empty() {
+        return Err(SetupError::InvalidName.into());
+    }
+    let mut info = as_valid_topic(&camera.camera_info_topic);
+    if info.is_empty() {
+        let mut parts: Vec<_> = image.split('/').collect();
+        parts.pop();
+        info = parts
+            .into_iter()
+            .filter(|p| !p.is_empty())
+            .map(|p| format!("/{p}"))
+            .collect();
+        info.push_str("/camera_info");
+    }
+    let trigger = if camera.trigger_topic.is_empty() {
+        as_valid_topic(&format!("{image}/trigger"))
+    } else {
+        camera.trigger_topic.clone()
+    };
+    Ok([
+        options.topic_key(&image)?,
+        options.topic_key(&info)?,
+        options.topic_key(&trigger)?,
+    ])
+}
+
+fn prepare_triggered_camera(
+    sim: &Simulation,
+    options: &ServerOptions,
+    settings: &CameraServerOptions,
+    world_name: &str,
+) -> Result<(Option<PreparedCamera>, Option<TriggeredIntent>), CameraServerError> {
+    let roots: Vec<_> = sim
+        .world()
+        .iter_entities()
+        .filter(|node| {
+            node.get::<EntityKind>() == Some(&EntityKind::World)
+                && node.contains::<RenderingSensorsConfiguration>()
+        })
+        .map(|node| node.id())
+        .take(2)
+        .collect();
+    if roots.is_empty() {
+        return Ok((None, None));
+    }
+    if roots.len() != 1 {
+        return Err(missing(0).into());
+    }
+    let live: Vec<_> = sim
+        .world()
+        .iter_entities()
+        .filter(|node| {
+            node.contains::<CameraSensor>() && !node.contains::<gz_sim_scene::PendingResetRemoval>()
+        })
+        .map(|node| node.id())
+        .take(2)
+        .collect();
+    if live.len() > 1 {
+        return Err(CameraOutputError::MultipleCameras.into());
+    }
+    let originals = match gz_sim_scene::initial_camera_output_identities(sim) {
+        Ok(rows) => rows.take(2).collect::<Vec<_>>(),
+        Err(gz_sim_scene::SceneResetError::MissingInitialState) => Vec::new(),
+        Err(_) => return Err(CameraOutputError::OwnerInvalid.into()),
+    };
+    if originals.len() > 1 {
+        return Err(CameraOutputError::MultipleCameras.into());
+    }
+    if let Some(original) = originals.first() {
+        if !gz_sim_scene::supports_triggered_rgb_camera_sensor(&original.sensor.0) {
+            return Err(
+                CameraOutputError::Snapshot(SnapshotError::InvalidCamera(original.id)).into(),
+            );
+        }
+        let keys = triggered_keys(original.sensor, &original.default_image_topic, options)?;
+        let prepared = live
+            .first()
+            .map(|entity| {
+                prepare_selected_camera_mode(sim, options, settings, *entity, roots[0], true)
+            })
+            .transpose()?;
+        if prepared
+            .as_ref()
+            .is_some_and(|camera| camera.binding.id != original.id)
+        {
+            return Err(CameraOutputError::OwnerInvalid.into());
+        }
+        Ok((
+            prepared,
+            Some(TriggeredIntent {
+                id: original.id,
+                keys,
+                world_name: world_name.to_owned(),
+            }),
+        ))
+    } else if let Some(entity) = live.first() {
+        let prepared =
+            prepare_selected_camera_mode(sim, options, settings, *entity, roots[0], true)?;
+        let keys = [
+            prepared.config.image_key.clone(),
+            prepared.config.info_key.clone(),
+            prepared
+                .trigger_key
+                .as_ref()
+                .expect("selected trigger key")
+                .clone(),
+        ];
+        let intent = TriggeredIntent {
+            id: prepared.binding.id,
+            keys,
+            world_name: world_name.to_owned(),
+        };
+        Ok((Some(prepared), Some(intent)))
+    } else {
+        Ok((None, None))
+    }
 }
 
 fn prepare_rgb_family(
@@ -1411,8 +1693,12 @@ fn install_camera_with_session(
     owns_session: bool,
 ) -> Result<CameraRuntime, CameraOutputError> {
     let scope = CameraWriterScope::new(NonZeroUsize::new(1).expect("one camera"));
-    let output = ScheduledCameraOutput::prepare(sim, &session, &scope, prepared.config)?
-        .ok_or(CameraOutputError::OwnerInvalid)?;
+    let output = if let Some(key) = prepared.trigger_key {
+        ScheduledCameraOutput::prepare_triggered_rgb(sim, &session, &scope, prepared.config, key)?
+    } else {
+        ScheduledCameraOutput::prepare(sim, &session, &scope, prepared.config)?
+    }
+    .ok_or(CameraOutputError::OwnerInvalid)?;
     Ok(CameraRuntime {
         binding: prepared.binding,
         output,

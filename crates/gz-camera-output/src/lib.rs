@@ -23,7 +23,10 @@ use crate::camera_messages::{
 };
 use gz_render_client::{Client, ClientError, SubmitError, TrustedWorker};
 use gz_render_protocol::{FailureKind, Reply, Request, Stamp};
-use gz_render_scene::{SnapshotError, camera_calibrations, extract_camera};
+use gz_render_scene::{
+    SnapshotError, camera_calibrations, extract_camera, extract_triggered_rgb_camera,
+    triggered_rgb_camera_calibrations,
+};
 use gz_sim_core::{Simulation, entity_by_id};
 use gz_sim_proto::prost::{Message, Name};
 use gz_sim_scene::{CameraSensor, EntityKind, Name as SceneName};
@@ -31,10 +34,17 @@ use std::{
     collections::BTreeSet,
     num::NonZeroUsize,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::Duration,
 };
-use zenoh::{Session, Wait, liveliness::LivelinessToken, pubsub::Publisher};
+use zenoh::{
+    Session, Wait,
+    liveliness::LivelinessToken,
+    pubsub::{Publisher, Subscriber},
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CameraOutputError {
@@ -127,6 +137,7 @@ enum Phase {
 pub struct CameraWriterScope {
     entries: Arc<Mutex<BTreeSet<(String, String)>>>,
     max_live_cameras: NonZeroUsize,
+    owners: Arc<AtomicUsize>,
 }
 
 impl CameraWriterScope {
@@ -134,6 +145,7 @@ impl CameraWriterScope {
         Self {
             entries: Arc::new(Mutex::new(BTreeSet::new())),
             max_live_cameras,
+            owners: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -142,11 +154,22 @@ impl CameraWriterScope {
         session: &Session,
         keys: [&str; 2],
     ) -> Result<WriterReservation, CameraOutputError> {
-        if keys[0] == keys[1] {
+        self.reserve_keys(session, &keys)
+    }
+
+    fn reserve_keys(
+        &self,
+        session: &Session,
+        keys: &[&str],
+    ) -> Result<WriterReservation, CameraOutputError> {
+        if keys.iter().copied().collect::<BTreeSet<_>>().len() != keys.len() {
             return Err(CameraOutputError::DuplicateTopics);
         }
         let zid = session.zid().to_string();
-        let entries = [(zid.clone(), keys[0].to_owned()), (zid, keys[1].to_owned())];
+        let entries: Vec<_> = keys
+            .iter()
+            .map(|key| (zid.clone(), (*key).to_owned()))
+            .collect();
         let mut held = self
             .entries
             .lock()
@@ -154,10 +177,12 @@ impl CameraWriterScope {
         if entries.iter().any(|entry| held.contains(entry)) {
             return Err(CameraOutputError::AlreadyPublishing);
         }
-        if held.len() / 2 >= self.max_live_cameras.get() {
+        // Capacity counts owners, independently of their two or three keys.
+        if self.owners.load(Ordering::Relaxed) >= self.max_live_cameras.get() {
             return Err(CameraOutputError::WriterLimit);
         }
         held.extend(entries.iter().cloned());
+        self.owners.fetch_add(1, Ordering::Relaxed);
         Ok(WriterReservation {
             scope: self.clone(),
             entries,
@@ -167,7 +192,7 @@ impl CameraWriterScope {
 
 struct WriterReservation {
     scope: CameraWriterScope,
-    entries: [(String, String); 2],
+    entries: Vec<(String, String)>,
 }
 
 impl Drop for WriterReservation {
@@ -180,6 +205,7 @@ impl Drop for WriterReservation {
         for entry in &self.entries {
             held.remove(entry);
         }
+        self.scope.owners.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -251,6 +277,16 @@ fn publication_token(
     node: &str,
     message: &str,
 ) -> Result<String, CameraOutputError> {
+    presence_token(key, process, node, message, "MP")
+}
+
+fn presence_token(
+    key: &str,
+    process: &str,
+    node: &str,
+    message: &str,
+    role: &str,
+) -> Result<String, CameraOutputError> {
     let Some((partition, topic)) = key.strip_prefix('@').and_then(|rest| rest.split_once('@'))
     else {
         return Err(CameraOutputError::InvalidPublicationKey);
@@ -279,7 +315,7 @@ fn publication_token(
     // The native process-ID slot carries this owned session's zid; the node
     // UUID belongs to this output. This does not recreate native global Nodes.
     let token = format!(
-        "@gz/{}/{}/{node}/{node}/MP/%/%/%/{}/{message}/%/%",
+        "@gz/{}/{}/{node}/{node}/{role}/%/%/%/{}/{message}/%/%",
         partition.replace('/', "%"),
         process,
         topic.replace('/', "%")
@@ -308,6 +344,96 @@ fn publish<M: Message + Name>(
     Ok(())
 }
 
+const MAX_TRIGGER_BYTES: usize = 64;
+
+struct TriggerState {
+    active: AtomicBool,
+    pending: AtomicBool,
+    limit: usize,
+    _reservation: Arc<WriterReservation>,
+}
+
+impl TriggerState {
+    fn receive(&self, sample: zenoh::sample::Sample) {
+        if !self.active.load(Ordering::Acquire)
+            || sample.payload().len() > self.limit
+            || !sample.attachment().is_some_and(|a| {
+                a.len() == gz_sim_proto::msgs::Boolean::full_name().len()
+                    && a.to_bytes().as_ref() == gz_sim_proto::msgs::Boolean::full_name().as_bytes()
+            })
+        {
+            return;
+        }
+        if gz_sim_proto::msgs::Boolean::decode(sample.payload().to_bytes().as_ref()).is_ok()
+            && self.active.load(Ordering::Acquire)
+        {
+            // A Boolean is an event; false/default messages trigger too.
+            self.pending.store(true, Ordering::Release);
+            if !self.active.load(Ordering::Acquire) {
+                self.pending.store(false, Ordering::Release);
+            }
+        }
+    }
+
+    fn disable(&self) {
+        self.active.store(false, Ordering::Release);
+        self.pending.store(false, Ordering::Release);
+    }
+}
+
+struct TriggerInput {
+    state: Arc<TriggerState>,
+    subscriber: Option<Subscriber<()>>,
+    presence: Option<LivelinessToken>,
+    last_attempt: Option<Duration>,
+    epoch: u64,
+}
+
+impl TriggerInput {
+    fn new(
+        session: &Session,
+        key: String,
+        token: String,
+        limit: usize,
+        reservation: Arc<WriterReservation>,
+        epoch: u64,
+    ) -> Result<Self, CameraOutputError> {
+        let mut input = Self {
+            state: Arc::new(TriggerState {
+                active: AtomicBool::new(true),
+                pending: AtomicBool::new(false),
+                limit: limit.min(MAX_TRIGGER_BYTES),
+                _reservation: reservation,
+            }),
+            subscriber: None,
+            presence: None,
+            last_attempt: None,
+            epoch,
+        };
+        let state = Arc::clone(&input.state);
+        input.subscriber = Some(
+            session
+                .declare_subscriber(key)
+                .callback(move |sample| state.receive(sample))
+                .wait()?,
+        );
+        input.presence = Some(session.liveliness().declare_token(token).wait()?);
+        if session.is_closed() {
+            return Err(CameraOutputError::SessionClosed);
+        }
+        Ok(input)
+    }
+}
+
+impl Drop for TriggerInput {
+    fn drop(&mut self) {
+        self.state.disable();
+        self.subscriber = None;
+        self.presence = None;
+        // In-flight callback captures keep their reservation until they leave.
+    }
+}
+
 /// One explicitly constructed sensor output. The caller owns topic and frame
 /// naming and trusted executable configuration; these are never read from SDF.
 /// Dropping or retiring this owner can wait and must happen outside physics.
@@ -330,7 +456,8 @@ pub struct CameraOutput {
     next_id: u64,
     sequence: u64,
     session: Session,
-    _reservation: WriterReservation,
+    _reservation: Arc<WriterReservation>,
+    trigger: Option<TriggerInput>,
 }
 
 impl CameraOutput {
@@ -357,6 +484,30 @@ impl CameraOutput {
         sensor_id: u64,
         config: CameraOutputConfig,
     ) -> Result<Self, CameraOutputError> {
+        Self::new_selected(sim, session, scope, sensor_id, config, None)
+    }
+
+    /// Explicit triggered RGB owner; direct requests also obey the pending latch
+    /// and committed-step gate. The supplied key is already native-qualified.
+    pub(crate) fn new_triggered_rgb(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        sensor_id: u64,
+        config: CameraOutputConfig,
+        trigger_key: String,
+    ) -> Result<Self, CameraOutputError> {
+        Self::new_selected(sim, session, scope, sensor_id, config, Some(trigger_key))
+    }
+
+    fn new_selected(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        sensor_id: u64,
+        config: CameraOutputConfig,
+        trigger_key: Option<String>,
+    ) -> Result<Self, CameraOutputError> {
         let CameraOutputConfig {
             origin,
             frame_id,
@@ -365,7 +516,11 @@ impl CameraOutput {
             worker_path,
             max_message_bytes,
         } = config;
-        extract_camera(sim, sensor_id, 1, origin)?;
+        if trigger_key.is_some() {
+            extract_triggered_rgb_camera(sim, sensor_id, 1, origin)?;
+        } else {
+            extract_camera(sim, sensor_id, 1, origin)?;
+        }
         let bound_entity =
             entity_by_id(sim.world(), sensor_id).ok_or(SnapshotError::MissingCamera(sensor_id))?;
         let bound_sensor = sim
@@ -394,7 +549,23 @@ impl CameraOutput {
             &node,
             &gz_sim_proto::msgs::CameraInfo::full_name(),
         )?;
-        let reservation = scope.reserve(session, [&image_key, &info_key])?;
+        let trigger_token = trigger_key
+            .as_ref()
+            .map(|key| {
+                presence_token(
+                    key,
+                    &session.zid().to_string(),
+                    &node,
+                    &gz_sim_proto::msgs::Boolean::full_name(),
+                    "MS",
+                )
+            })
+            .transpose()?;
+        let reservation = Arc::new(if let Some(key) = &trigger_key {
+            scope.reserve_keys(session, &[&image_key, &info_key, key])?
+        } else {
+            scope.reserve(session, [&image_key, &info_key])?
+        });
         let image = session
             .declare_publisher(image_key)
             .congestion_control(zenoh::qos::CongestionControl::Drop)
@@ -405,6 +576,19 @@ impl CameraOutput {
             .wait()?;
         let image_token = session.liveliness().declare_token(image_token).wait()?;
         let info_token = session.liveliness().declare_token(info_token).wait()?;
+        let trigger = trigger_key
+            .zip(trigger_token)
+            .map(|(key, token)| {
+                TriggerInput::new(
+                    session,
+                    key,
+                    token,
+                    max_message_bytes.get(),
+                    Arc::clone(&reservation),
+                    sim.epoch(),
+                )
+            })
+            .transpose()?;
         Ok(Self {
             sensor_id,
             bound_entity,
@@ -419,6 +603,7 @@ impl CameraOutput {
             max_message_bytes,
             session: session.clone(),
             _reservation: reservation,
+            trigger,
             client: None,
             acquisition: None,
             retiring: false,
@@ -431,6 +616,25 @@ impl CameraOutput {
     /// Request one sample at the current committed simulation time. Cached
     /// interest is advisory and does not guarantee delivery.
     pub fn request(&mut self, sim: &Simulation) -> Result<Progress, CameraOutputError> {
+        if self.trigger.is_some() && self.session.is_closed() {
+            self.disable_trigger();
+            self.acquisition = None;
+            self.retiring |= self.client.is_some();
+            return Err(CameraOutputError::SessionClosed);
+        }
+        let result = self.request_inner(sim);
+        if result.as_ref().is_err_and(|error| {
+            !matches!(
+                error,
+                CameraOutputError::Busy | CameraOutputError::RetireRequired
+            )
+        }) {
+            self.disable_trigger();
+        }
+        result
+    }
+
+    fn request_inner(&mut self, sim: &Simulation) -> Result<Progress, CameraOutputError> {
         if !self.binding_valid(sim) {
             self.invalidated = true;
             self.acquisition = None;
@@ -441,7 +645,23 @@ impl CameraOutput {
             return Err(CameraOutputError::RetireRequired);
         }
         if self.acquisition.is_some() {
-            return Err(CameraOutputError::Busy);
+            return if self.trigger.is_some() {
+                Ok(Progress::NoDemand)
+            } else {
+                Err(CameraOutputError::Busy)
+            };
+        }
+        if let Some(trigger) = &mut self.trigger {
+            let time = sim.world().resource::<gz_sim_core::UpdateInfo>();
+            if time.paused
+                || time.dt.is_zero()
+                || trigger.last_attempt == Some(sim.elapsed())
+                || !trigger.state.active.load(Ordering::Acquire)
+                || !trigger.state.pending.swap(false, Ordering::AcqRel)
+            {
+                return Ok(Progress::NoDemand);
+            }
+            trigger.last_attempt = Some(sim.elapsed());
         }
         let (image_demand, info_demand) = self.demand()?;
         if !image_demand && self.client.is_some() {
@@ -458,7 +678,11 @@ impl CameraOutput {
         let next = capture_id
             .checked_add(1)
             .ok_or(CameraOutputError::IdExhausted)?;
-        let request = extract_camera(sim, self.sensor_id, snapshot_id, self.origin)?;
+        let request = if self.trigger.is_some() {
+            extract_triggered_rgb_camera(sim, self.sensor_id, snapshot_id, self.origin)?
+        } else {
+            extract_camera(sim, self.sensor_id, snapshot_id, self.origin)?
+        };
         let (stamp, camera, depth) = match &request {
             Request::CalibratedSnapshot { stamp, camera, .. }
             | Request::CalibratedShapeSnapshot { stamp, camera, .. } => (*stamp, camera, false),
@@ -467,7 +691,11 @@ impl CameraOutput {
             _ => unreachable!(),
         };
         let acquisition = Duration::new(stamp.seconds, stamp.nanoseconds);
-        let calibrations = camera_calibrations(&self.bound_sensor.0, self.sensor_id)?;
+        let calibrations = if self.trigger.is_some() {
+            triggered_rgb_camera_calibrations(&self.bound_sensor.0, self.sensor_id)?
+        } else {
+            camera_calibrations(&self.bound_sensor.0, self.sensor_id)?
+        };
         let intrinsics = calibrations.intrinsics.config();
         let info = camera_info_packet_with_projection_offsets(
             acquisition,
@@ -511,6 +739,20 @@ impl CameraOutput {
     /// performed here. Reset, removal, fault or lost image demand invalidate the
     /// acquisition before any frame can be published.
     pub fn pump(&mut self, sim: &Simulation) -> Result<Progress, CameraOutputError> {
+        if self.trigger.is_some() && self.session.is_closed() {
+            self.disable_trigger();
+            self.acquisition = None;
+            self.retiring |= self.client.is_some();
+            return Err(CameraOutputError::SessionClosed);
+        }
+        let result = self.pump_inner(sim);
+        if result.is_err() {
+            self.disable_trigger();
+        }
+        result
+    }
+
+    fn pump_inner(&mut self, sim: &Simulation) -> Result<Progress, CameraOutputError> {
         if !self.binding_valid(sim) {
             self.invalidated = true;
             self.acquisition = None;
@@ -690,19 +932,50 @@ impl CameraOutput {
     /// Retire the worker outside a latency-sensitive step. A hard kernel stall
     /// may delay the client join indefinitely.
     pub fn retire(&mut self) {
+        self.clear_trigger();
         self.acquisition = None;
         drop(self.client.take());
         self.retiring = false;
     }
 
+    fn clear_trigger(&self) {
+        if let Some(trigger) = &self.trigger {
+            trigger.state.pending.store(false, Ordering::Release);
+        }
+    }
+
+    fn disable_trigger(&self) {
+        if let Some(trigger) = &self.trigger {
+            trigger.state.disable();
+        }
+    }
+
+    fn trigger_pending(&self) -> bool {
+        self.trigger.as_ref().is_some_and(|trigger| {
+            trigger.state.active.load(Ordering::Acquire)
+                && trigger.state.pending.load(Ordering::Acquire)
+        })
+    }
+
     fn binding_valid(&self, sim: &Simulation) -> bool {
         !self.invalidated
+            && self.trigger.as_ref().is_none_or(|trigger| {
+                trigger.state.active.load(Ordering::Acquire)
+                    && trigger.epoch == sim.epoch()
+                    && !self.session.is_closed()
+            })
             && !sim.is_faulted()
             && entity_by_id(sim.world(), self.sensor_id) == Some(self.bound_entity)
             && sim
                 .world()
                 .get::<CameraSensor>(self.bound_entity)
                 .is_some_and(|current| std::sync::Arc::ptr_eq(&current.0, &self.bound_sensor.0))
+    }
+}
+
+impl Drop for CameraOutput {
+    fn drop(&mut self) {
+        self.disable_trigger();
     }
 }
 

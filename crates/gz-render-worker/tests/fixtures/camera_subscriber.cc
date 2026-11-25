@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 #include <atomic>
+#include <algorithm>
 #include <array>
 #include <utility>
 #include <cmath>
@@ -18,6 +19,10 @@
 #include <stdexcept>
 #include <optional>
 #include <thread>
+#include <cerrno>
+#include <poll.h>
+#include <unistd.h>
+#include <gz/msgs/boolean.pb.h>
 #include <gz/msgs/camera_info.pb.h>
 #include <gz/msgs/image.pb.h>
 #include <gz/transport/Node.hh>
@@ -33,8 +38,10 @@ int explicit_intrinsics_mode(int argc, char **argv);
 int explicit_projection_mode(int argc, char **argv);
 int signed_skew_mode(int argc, char **argv);
 int camera_visibility_mode(int argc, char **argv);
+int triggered_rgb_mode();
 
 int main(int argc, char **argv) {
+  if (argc == 2 && std::string(argv[1]) == "triggered-rgb") return triggered_rgb_mode();
   if (argc==3 && (std::string(argv[1])=="camera-visibility" || std::string(argv[1])=="camera-visibility-hidden" || std::string(argv[1])=="camera-visibility-zero")) return camera_visibility_mode(argc, argv);
   if (argc==3 && (std::string(argv[1])=="signed-skew" || std::string(argv[1])=="signed-skew-projection")) return signed_skew_mode(argc, argv);
   if (argc==3 && std::string(argv[1])=="explicit-projection") return explicit_projection_mode(argc, argv);
@@ -1121,3 +1128,142 @@ int camera_visibility_mode(int argc,char **argv) {
   }catch(const std::exception &error){std::cerr<<error.what()<<std::endl;return 1;}
 }
 
+
+namespace {
+struct TriggeredRgbReceived {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::array<bool, 4> have{};
+  bool accepting = true;
+  bool failed = false;
+};
+
+unsigned triggered_rgb_stamp(const gz::msgs::Header &header) {
+  pair_require(header.stamp().sec() == 0, "triggered camera seconds");
+  const auto ns = header.stamp().nsec();
+  pair_require(ns == 6000000 || ns == 7000000, "two independently selected early acquisition stamps");
+  return ns == 6000000 ? 0 : 1;
+}
+
+void triggered_rgb_image(const gz::msgs::Image &image, unsigned index) {
+  pair_require(image.width() == 64 && image.height() == 64 && image.step() == 192 &&
+      image.pixel_format_type() == gz::msgs::PixelFormatType::RGB_INT8 &&
+      image.data().size() == 64 * 64 * 3, "triggered RGB dimensions/type/stride");
+  pair_require(image.header().data_size() == 2 &&
+      image.header().data(0).key() == "frame_id" && image.header().data(0).value_size() == 1 &&
+      image.header().data(0).value(0) == "camera_frame" &&
+      image.header().data(1).key() == "seq" && image.header().data(1).value_size() == 1 &&
+      image.header().data(1).value(0) == std::to_string(index), "triggered frame identity and exact sequence");
+  const auto center = (32 * 64 + 32) * 3;
+  pair_require(static_cast<unsigned char>(image.data()[center]) == 255 &&
+      image.data()[center + 1] == 0 && image.data()[center + 2] == 0,
+      "triggered camera observes the real red box");
+}
+
+void triggered_rgb_info(const gz::msgs::CameraInfo &info) {
+  pair_require(info.width() == 64 && info.height() == 64 && info.has_intrinsics() &&
+      info.intrinsics().k_size() == 9 && info.has_projection() && info.projection().p_size() == 12 &&
+      info.has_distortion() && info.distortion().k_size() == 5 &&
+      info.rectification_matrix_size() == 9 && info.header().data_size() == 1 &&
+      info.header().data(0).key() == "frame_id" && info.header().data(0).value_size() == 1 &&
+      info.header().data(0).value(0) == "camera_frame", "triggered complete camera calibration");
+  constexpr double k[] = {32, 0, 32, 0, 32, 32, 0, 0, 1};
+  constexpr double p[] = {32, 0, 32, 0, 0, 32, 32, 0, 0, 0, 1, 0};
+  constexpr double rect[] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+  for (int i = 0; i < 9; ++i) {
+    pair_require(std::abs(info.intrinsics().k(i) - k[i]) < 1e-12 &&
+        info.rectification_matrix(i) == rect[i], "triggered analytic K and rectification");
+  }
+  for (int i = 0; i < 12; ++i) {
+    pair_require(std::abs(info.projection().p(i) - p[i]) < 1e-12, "triggered analytic projection");
+  }
+  for (double value : info.distortion().k()) {
+    pair_require(value == 0, "triggered zero distortion");
+  }
+}
+
+std::string triggered_rgb_command(std::chrono::steady_clock::time_point deadline) {
+  std::string line;
+  while (std::chrono::steady_clock::now() < deadline) {
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now()).count();
+    pollfd input{STDIN_FILENO, POLLIN, 0};
+    const int ready = poll(&input, 1, static_cast<int>(std::max<std::int64_t>(1, remaining)));
+    if (ready < 0 && errno == EINTR) continue;
+    pair_require(ready == 1 && (input.revents & (POLLIN | POLLHUP)), "bounded trigger command input");
+    char byte = 0;
+    pair_require(read(STDIN_FILENO, &byte, 1) == 1, "trigger command channel closed");
+    if (byte == '\n') return line;
+    pair_require(line.size() < 16, "trigger command length cap");
+    line.push_back(byte);
+  }
+  throw std::runtime_error("trigger command deadline");
+}
+}
+
+int triggered_rgb_mode() {
+  try {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    auto received = std::make_shared<TriggeredRgbReceived>();
+    gz::transport::Node node;
+    std::function<void(const gz::msgs::Image &)> image = [received](const auto &value) noexcept {
+      std::lock_guard<std::mutex> lock(received->mutex);
+      if (!received->accepting || received->failed) return;
+      try {
+        pair_require(value.ByteSizeLong() <= 16384 && value.has_header(), "triggered image bounds");
+        const unsigned index = triggered_rgb_stamp(value.header());
+        triggered_rgb_image(value, index);
+        pair_require(!received->have[2 * index], "no duplicate triggered image");
+        received->have[2 * index] = true;
+      } catch (...) { received->failed = true; }
+      received->changed.notify_all();
+    };
+    std::function<void(const gz::msgs::CameraInfo &)> info = [received](const auto &value) noexcept {
+      std::lock_guard<std::mutex> lock(received->mutex);
+      if (!received->accepting || received->failed) return;
+      try {
+        pair_require(value.ByteSizeLong() <= 4096 && value.has_header(), "triggered info bounds");
+        const unsigned index = triggered_rgb_stamp(value.header());
+        triggered_rgb_info(value);
+        pair_require(!received->have[2 * index + 1], "no duplicate triggered camera info");
+        received->have[2 * index + 1] = true;
+      } catch (...) { received->failed = true; }
+      received->changed.notify_all();
+    };
+    pair_require(node.Subscribe("/m116/image", image) && node.Subscribe("/m116/info", info),
+        "triggered image and info subscriptions");
+    auto publisher = node.Advertise<gz::msgs::Boolean>("/m116/trigger");
+    pair_require(static_cast<bool>(publisher), "canonical Boolean publisher");
+    while (!publisher.HasConnections()) {
+      pair_require(std::chrono::steady_clock::now() < deadline, "trigger subscriber discovery");
+      std::this_thread::yield();
+    }
+    std::cout << "ready triggered rgb" << std::endl;
+    for (unsigned index = 0; index < 2; ++index) {
+      const std::string command = triggered_rgb_command(deadline);
+      pair_require(command == (index == 0 ? "false" : "true"), "ordered canonical trigger events");
+      gz::msgs::Boolean event;
+      if (index == 1) event.set_data(true);
+      pair_require(publisher.Publish(event), "native trigger submission");
+      // This line proves submission only; Rust separately waits for its input latch.
+      std::cout << "sent " << command << std::endl;
+      std::unique_lock<std::mutex> lock(received->mutex);
+      pair_require(received->changed.wait_until(lock, deadline, [&] {
+        return received->failed || (received->have[2 * index] && received->have[2 * index + 1]);
+      }) && !received->failed, "triggered Image and CameraInfo receipt");
+      std::cout << "frame " << index << ' ' << (index == 0 ? 6000000 : 7000000) << std::endl;
+    }
+    pair_require(triggered_rgb_command(deadline) == "quiet", "quiet-window completion command");
+    {
+      std::lock_guard<std::mutex> lock(received->mutex);
+      pair_require(!received->failed && received->have == std::array<bool, 4>{true, true, true, true},
+          "exactly two observed triggered image/info pairs");
+      received->accepting = false;
+    }
+    std::cout << "done triggered rgb" << std::endl;
+    return 0;
+  } catch (const std::exception &error) {
+    std::cerr << "triggered RGB: " << error.what() << std::endl;
+    return 1;
+  }
+}

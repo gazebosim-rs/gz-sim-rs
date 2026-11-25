@@ -34,11 +34,13 @@ mod poses;
 mod rates;
 mod removals;
 mod reset;
+mod triggered_camera;
 mod velocity_control;
 mod velocity_control_io;
 mod world_io;
 
 pub use options::{ServerOptions, SetupError, as_valid_topic};
+pub use triggered_camera::validate_triggered_rgb_camera_endpoints;
 
 use bevy_ecs::entity::Entity;
 use gz_sim_core::{EntityId, Simulation, StepError, UpdateInfo, entity_by_id};
@@ -61,6 +63,10 @@ pub enum Error {
     CameraOutputRequired,
     #[error("external camera ownership must match the complete configured loaded camera set")]
     CameraIdentity,
+    #[error(
+        "triggered camera endpoints must be distinct and disjoint from world and sensor endpoints"
+    )]
+    CameraTopics,
     #[error("camera-owned world editing requires a later renderer admission phase")]
     CameraWorldEdit,
     #[error(transparent)]
@@ -779,9 +785,17 @@ fn typed_reserved_keys_from_base(
     own: PublicationFamily,
     base: BTreeSet<String>,
 ) -> Result<BTreeSet<String>, Error> {
-    let mut keys = if own == PublicationFamily::Lidar {
+    all_publication_keys_from_base(simulation, config, Some(own), base)
+}
+fn all_publication_keys_from_base(
+    simulation: &Simulation,
+    config: &ServerOptions,
+    own: Option<PublicationFamily>,
+    base: BTreeSet<String>,
+) -> Result<BTreeSet<String>, Error> {
+    let mut keys = if own == Some(PublicationFamily::Lidar) {
         sensor_reserved_keys_from_base(simulation, config, false, true, base)?
-    } else if own == PublicationFamily::JointController {
+    } else if own == Some(PublicationFamily::JointController) {
         // Exclude this input family without dropping the other legacy inputs.
         let mut keys = sensor_reserved_keys_from_base(simulation, config, true, false, base)?;
         let mut drive = |metadata: &gz_sim_scene::DiffDriveConfiguration| -> Result<(), Error> {
@@ -806,7 +820,7 @@ fn typed_reserved_keys_from_base(
             Err(error) => return Err(error.into()),
         }
         keys
-    } else if own == PublicationFamily::DiffDrive {
+    } else if own == Some(PublicationFamily::DiffDrive) {
         // Exclude only drive channels; current and original controllers still reserve theirs.
         let mut keys = sensor_reserved_keys_from_base(simulation, config, true, false, base)?;
         for entity in simulation.world().iter_entities() {
@@ -829,7 +843,7 @@ fn typed_reserved_keys_from_base(
     } else {
         sensor_reserved_keys_from_base(simulation, config, true, true, base)?
     };
-    if own != PublicationFamily::VelocityControl {
+    if own != Some(PublicationFamily::VelocityControl) {
         keys.extend(velocity_control::reserved_keys(simulation, config)?);
     }
     for entity in simulation.world().iter_entities() {
@@ -894,7 +908,7 @@ fn typed_reserved_keys_from_base(
             ),
         ];
         for (family, topic) in peers {
-            if family != own
+            if Some(family) != own
                 && let Some(topic) = topic
             {
                 keys.insert(config.topic_key(&options::as_valid_topic(topic))?);
@@ -905,7 +919,7 @@ fn typed_reserved_keys_from_base(
     // other reconstruction errors into an apparently vacant endpoint.
     macro_rules! initial {
         ($family:ident, $getter:ident) => {
-            if own != PublicationFamily::$family {
+            if own != Some(PublicationFamily::$family) {
                 match gz_sim_scene::$getter(simulation) {
                     Ok(values) => {
                         for metadata in values {
@@ -924,7 +938,7 @@ fn typed_reserved_keys_from_base(
     initial!(AirPressure, initial_air_pressure_publications);
     initial!(AirSpeed, initial_air_speed_publications);
     initial!(Magnetometer, initial_magnetometer_publications);
-    if own != PublicationFamily::PosePublisher {
+    if own != Some(PublicationFamily::PosePublisher) {
         match gz_sim_scene::initial_pose_publications(simulation) {
             Ok(values) => {
                 for (_, metadata) in values {
@@ -938,7 +952,7 @@ fn typed_reserved_keys_from_base(
             Err(error) => return Err(error.into()),
         }
     }
-    if own != PublicationFamily::LogicalCamera {
+    if own != Some(PublicationFamily::LogicalCamera) {
         match gz_sim_scene::initial_logical_camera_publications(simulation) {
             Ok(values) => {
                 for metadata in values {
@@ -952,7 +966,7 @@ fn typed_reserved_keys_from_base(
             Err(error) => return Err(error.into()),
         }
     }
-    if own != PublicationFamily::JointState {
+    if own != Some(PublicationFamily::JointState) {
         match gz_sim_scene::initial_joint_state_publications(simulation) {
             Ok(values) => {
                 for (_, metadata) in values {
@@ -964,7 +978,7 @@ fn typed_reserved_keys_from_base(
         }
     }
     for (family, _, _, raw) in new_system_roles(simulation)? {
-        if family != own {
+        if Some(family) != own {
             keys.insert(config.topic_key(&options::as_valid_topic(&raw))?);
         }
     }
@@ -1474,6 +1488,7 @@ pub struct Server {
 // An external application owns all renderer resources; Server validates IDs only.
 enum ExternalCamera {
     Single(u64),
+    TriggeredRgb { id: u64, keys: [String; 3] },
     Pair([u64; 2]),
     DepthPair([u64; 2]),
     MixedPair([u64; 2]),
@@ -1526,6 +1541,31 @@ impl Server {
             Some(zenoh_config),
             command_budget,
             Some(ExternalCamera::Single(camera_id)),
+        )
+    }
+
+    /// Admit one authored triggered RGB role, including an absent original whose
+    /// keys must remain reserved until loaded reset reconstructs its output.
+    /// The caller owns the actual camera callback, publishers and worker.
+    pub fn with_external_triggered_rgb_camera_output(
+        simulation: Simulation,
+        world_name: &str,
+        config: ServerOptions,
+        zenoh_config: zenoh::Config,
+        command_budget: NonZeroUsize,
+        camera_id: u64,
+        camera_keys: [String; 3],
+    ) -> Result<Self, Error> {
+        Self::build(
+            simulation,
+            world_name,
+            config,
+            Some(zenoh_config),
+            command_budget,
+            Some(ExternalCamera::TriggeredRgb {
+                id: camera_id,
+                keys: camera_keys,
+            }),
         )
     }
 
@@ -1639,7 +1679,20 @@ impl Server {
             .world()
             .iter_entities()
             .filter(|entity| entity.contains::<gz_sim_scene::CameraSensor>());
+        let camera_endpoint_reservations = match &external_camera {
+            Some(ExternalCamera::TriggeredRgb { keys, .. }) => Some(keys.clone()),
+            _ => None,
+        };
         match (configured, cameras.next(), external_camera) {
+            (true, _, Some(ExternalCamera::TriggeredRgb { id, keys })) => {
+                validate_triggered_rgb_camera_endpoints(
+                    &simulation,
+                    &world_name,
+                    &config,
+                    id,
+                    [&keys[0], &keys[1], &keys[2]],
+                )?;
+            }
             (true, Some(_), None) => return Err(Error::CameraOutputRequired),
             (true, Some(camera), Some(ExternalCamera::Single(id)))
                 if cameras.next().is_none()
@@ -1812,6 +1865,11 @@ impl Server {
             ),
         }
         .map_err(|error| Error::WorldNetwork(error.to_string()))?;
+        if let Some(keys) = camera_endpoint_reservations {
+            world_io
+                .reserve_camera_keys(keys)
+                .map_err(|error| Error::WorldNetwork(error.to_string()))?;
+        }
         let removals = removals::Removals::new(world_io.removal_inputs([
             world_key(&format!("/world/{world_name}/remove"))?,
             world_key(&format!("/world/{world_name}/remove/blocking"))?,

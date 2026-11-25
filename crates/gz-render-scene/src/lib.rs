@@ -14,6 +14,7 @@ use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     CameraSensor, EntityKind, VisualGeometry, VisualMaterial, VisualProperties, WorldLight,
     WorldPose, supports_camera_sensor, supports_camera_visibility_bits,
+    supports_triggered_rgb_camera_sensor,
 };
 
 const MAX_VISUALS: usize = 128;
@@ -60,8 +61,30 @@ pub fn camera_calibrations(
     sensor: &sdformat::Sensor,
     sensor_id: u64,
 ) -> Result<CameraCalibrations, SnapshotError> {
+    camera_calibrations_mode(sensor, sensor_id, false)
+}
+
+/// Calibrations for explicitly selected triggered RGB metadata only.
+/// The numeric projection and clipping policy is shared with legacy cameras.
+pub fn triggered_rgb_camera_calibrations(
+    sensor: &sdformat::Sensor,
+    sensor_id: u64,
+) -> Result<CameraCalibrations, SnapshotError> {
+    camera_calibrations_mode(sensor, sensor_id, true)
+}
+
+fn camera_calibrations_mode(
+    sensor: &sdformat::Sensor,
+    sensor_id: u64,
+    triggered_rgb: bool,
+) -> Result<CameraCalibrations, SnapshotError> {
     let invalid = || SnapshotError::InvalidCamera(sensor_id);
-    if !supports_camera_sensor(sensor) {
+    let supported = if triggered_rgb {
+        supports_triggered_rgb_camera_sensor(sensor)
+    } else {
+        supports_camera_sensor(sensor)
+    };
+    if !supported {
         return Err(invalid());
     }
     let camera = sensor.camera().expect("supported camera metadata");
@@ -125,6 +148,27 @@ pub fn extract_camera(
     request_id: u64,
     origin: [f64; 3],
 ) -> Result<Request, SnapshotError> {
+    extract_camera_mode(sim, sensor_id, request_id, origin, false)
+}
+
+/// Extract through the explicitly selected triggered RGB domain. This is still
+/// a pure snapshot: it neither consumes a trigger nor creates an output owner.
+pub fn extract_triggered_rgb_camera(
+    sim: &Simulation,
+    sensor_id: u64,
+    request_id: u64,
+    origin: [f64; 3],
+) -> Result<Request, SnapshotError> {
+    extract_camera_mode(sim, sensor_id, request_id, origin, true)
+}
+
+fn extract_camera_mode(
+    sim: &Simulation,
+    sensor_id: u64,
+    request_id: u64,
+    origin: [f64; 3],
+    triggered_rgb: bool,
+) -> Result<Request, SnapshotError> {
     let world = sim.world();
     // Only an actual calibrated RGB/depth camera admits curved primitives.
     // Missing cameras retain visual validation's original error ordering;
@@ -156,14 +200,19 @@ pub fn extract_camera(
     let sensor = entity
         .get::<CameraSensor>()
         .ok_or(SnapshotError::MissingCamera(sensor_id))?;
-    if !supports_camera_sensor(&sensor.0) {
+    let supported = if triggered_rgb {
+        supports_triggered_rgb_camera_sensor(&sensor.0)
+    } else {
+        supports_camera_sensor(&sensor.0)
+    };
+    if !supported {
         return Err(SnapshotError::InvalidCamera(sensor_id));
     }
     let pose = entity
         .get::<WorldPose>()
         .ok_or(SnapshotError::MissingCamera(sensor_id))?;
     let invalid = || SnapshotError::InvalidCamera(sensor_id);
-    let calibrations = camera_calibrations(&sensor.0, sensor_id)?;
+    let calibrations = camera_calibrations_mode(&sensor.0, sensor_id, triggered_rgb)?;
     let config = calibrations.projection.config();
     gz_render_frame::camera::to_render_camera_pose(
         RenderWorldPose {

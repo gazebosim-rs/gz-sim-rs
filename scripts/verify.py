@@ -94,6 +94,134 @@ def check_coverage(report, crates, zero_executable=frozenset()):
 
 TEST_SUPPORT_PACKAGE = "gz-render-test-support"
 
+# Both instrumented profiles enable RGB. This separate, uninstrumented CLI
+# invocation retains the real build-feature-off admission control as well.
+CLI_FEATURE_DISABLED_TEST = (
+    "live::triggered_rgb_cli_tests::"
+    "triggered_rgb_without_build_feature_refuses_before_loading_the_world")
+CLI_FEATURE_DISABLED_SOURCES = (
+    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
+    "crates/gz-sim-cli/Cargo.toml", "crates/gz-sim-cli/src/main.rs",
+    "crates/gz-sim-cli/src/live.rs",
+    "crates/gz-sim-cli/tests/private/triggered_rgb_cli.rs",
+    "scripts/verify.py", "scripts/profile_process.py")
+
+
+def cli_feature_disabled_command():
+    return ["cargo", "test", "--locked", "--no-fail-fast", "--package", "gz-sim-cli",
+            "--bin", "gz-sim-rs", "--no-default-features", "--message-format=json",
+            "--", "--exact", CLI_FEATURE_DISABLED_TEST, "--nocapture"]
+
+
+def validate_cli_feature_disabled(record, stdout, stderr, source_hashes,
+                                  observed_root, observed_target, rustc):
+    """Pure producer/retained-reader proof check; never open a compiler path.
+
+    Roots are captured compiler identities, including on a hosted machine.
+    A test filtered out of the RGB profiles is not evidence for this command.
+    """
+    if not isinstance(record, dict) or not isinstance(source_hashes, dict):
+        raise ValueError("invalid feature-disabled proof shape")
+    root, target = str(observed_root), str(observed_target)
+    if (not Path(root).is_absolute() or os.path.normpath(root) != root
+            or not Path(target).is_absolute() or os.path.normpath(target) != target):
+        raise ValueError("noncanonical feature-disabled compiler roots")
+    if (set(source_hashes) != set(CLI_FEATURE_DISABLED_SOURCES)
+            or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+                   for value in source_hashes.values())):
+        raise ValueError("incomplete feature-disabled Source identity")
+    if (record.get("proof") != "cli-feature-disabled-v1"
+            or record.get("state") != "passed" or record.get("error") is not None
+            or type(record.get("actual_exit_code")) is not int or record["actual_exit_code"] != 0
+            or record.get("command") != cli_feature_disabled_command()
+            or record.get("cwd") != root or record.get("target_directory") != target
+            or record.get("rustc") != rustc or record.get("sources") != source_hashes):
+        raise ValueError("invalid feature-disabled invocation or Source binding")
+    for name, blob in (("stdout", stdout), ("stderr", stderr)):
+        if not isinstance(blob, bytes) or len(blob) > 64 * 1024**2:
+            raise ValueError("feature-disabled transcript bound exceeded")
+        if record.get(name) != {"file": "tests." + name, "bytes": len(blob),
+                                "sha256": hashlib.sha256(blob).hexdigest()}:
+            raise ValueError("feature-disabled transcript identity differs")
+    text = stdout.decode("utf-8", errors="strict")
+    events = [json.loads(line) for line in text.splitlines() if line.startswith("{")]
+    finished = [value for value in events if value.get("reason") == "build-finished"]
+    if any(value.get("reason") == "compiler-artifact"
+           and (not isinstance(value.get("target"), dict) or not isinstance(value.get("profile"), dict))
+           for value in events):
+        raise ValueError("invalid feature-disabled Cargo artifact shape")
+    artifacts = [value for value in events if value.get("reason") == "compiler-artifact"
+                 and value.get("target", {}).get("name") == "gz-sim-rs"
+                 and value.get("profile", {}).get("test") is True]
+    if len(finished) != 1 or finished[0].get("success") is not True or len(artifacts) != 1:
+        raise ValueError("missing unique feature-disabled Cargo test artifact")
+    artifact = artifacts[0]
+    executable = artifact.get("executable")
+    if (artifact.get("manifest_path") != root + "/crates/gz-sim-cli/Cargo.toml"
+            or artifact["target"].get("src_path") != root + "/crates/gz-sim-cli/src/main.rs"
+            or artifact["target"].get("kind") != ["bin"]
+            or artifact.get("features") != [] or not isinstance(executable, str)
+            or not Path(executable).is_absolute() or os.path.normpath(executable) != executable
+            or not Path(executable).is_relative_to(Path(target))
+            or executable not in artifact.get("filenames", [])):
+        raise ValueError("wrong feature-disabled CLI source, target or Cargo features")
+    test_rows = re.findall(r"^test ([^\r\n]+) \.\.\. ([^\r\n]+)$", text, re.MULTILINE)
+    summaries = re.findall(r"^test result: ([^\r\n]+)$", text, re.MULTILINE)
+    if (test_rows != [(CLI_FEATURE_DISABLED_TEST, "ok")]
+            or re.findall(r"^running \d+ tests?$", text, re.MULTILINE) != ["running 1 test"]
+            or len(summaries) != 1 or not re.fullmatch(
+                r"ok\. 1 passed; 0 failed; 0 ignored; 0 measured; \d+ filtered out; finished in [0-9.]+s",
+                summaries[0])):
+        raise ValueError("feature-disabled required case did not execute exactly once")
+    return artifact
+
+
+def run_cli_feature_disabled(directory, source_hashes, rustc):
+    directory.mkdir(parents=True, exist_ok=False)
+    env = os.environ.copy()
+    env["RUSTFLAGS"] = ""
+    for name in ("CARGO_ENCODED_RUSTFLAGS", "RUSTC_WORKSPACE_WRAPPER", "LLVM_PROFILE_FILE",
+                 "GZ_RENDER_WORKER_PROFILE", "GZ_RENDER_CLI_PATH", "GZ_RENDER_WORKER_PATH",
+                 "GZ_RENDER_EXECUTABLES_JSON"):
+        env.pop(name, None)
+    target = Path(env.get("CARGO_TARGET_DIR", str(ROOT / "target")))
+    if not target.is_absolute():
+        target = ROOT / target
+    target = os.path.normpath(str(target))
+    command = cli_feature_disabled_command()
+    record = {"proof": "cli-feature-disabled-v1", "state": "failed", "command": command,
+              "cwd": str(ROOT), "target_directory": target, "rustc": rustc,
+              "sources": source_hashes, "actual_exit_code": None, "error": None}
+    try:
+        result = profile_process.run(command, cwd=ROOT, env=env, directory=directory, label="tests")
+        record["actual_exit_code"] = result.returncode
+        if result.returncode:
+            raise subprocess.CalledProcessError(result.returncode, command)
+        record["state"] = "passed"
+    except BaseException as error:
+        record["error"] = repr(error)
+        raise
+    finally:
+        channels = {}
+        for name in ("stdout", "stderr"):
+            path = directory / ("tests." + name)
+            if path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024**2:
+                blob = path.read_bytes()
+                channels[name] = blob
+                record[name] = {"file": path.name, "bytes": len(blob),
+                                "sha256": hashlib.sha256(blob).hexdigest()}
+        try:
+            if record["state"] == "passed":
+                validate_cli_feature_disabled(record, channels.get("stdout", b""),
+                                              channels.get("stderr", b""), source_hashes,
+                                              str(ROOT), target, rustc)
+        except (ValueError, UnicodeError, KeyError, TypeError) as error:
+            record.update(state="failed", error=repr(error))
+            raise
+        finally:
+            (directory / "evidence.json").write_text(json.dumps(record, indent=2) + "\n")
+    return record
+
 
 def validate_test_support(metadata, required=True):
     members = set(metadata["workspace_members"])
@@ -771,7 +899,8 @@ def coverage(changed_file=None):
                                  ROOT / "third_party/prost-derive-0.14.4/LICENSE",
                                  *sorted((ROOT / "third_party/prost-derive-0.14.4/src").rglob("*.rs")),
                                  *sorted((ROOT / "crates/gz-sim-proto/schemas").rglob("*.proto")),
-                                 ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs", *manifests]))
+                                 ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs", *manifests,
+                                 *[ROOT / name for name in CLI_FEATURE_DISABLED_SOURCES]]))
     input_hashes = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                     for path in inputs}
     host = next(line.split(": ", 1)[1] for line in version.splitlines() if line.startswith("host: "))
@@ -780,8 +909,14 @@ def coverage(changed_file=None):
     runtime_files = capture_runtime_probe(native_selection, run_dir)
     if native_selection["helper_source"]["sha256"] != input_hashes["scripts/zenoh_runtime_probe.py"]:
         raise ValueError("runtime probe selector source differs")
+    auxiliary_target = Path(os.environ.get("CARGO_TARGET_DIR", str(ROOT / "target")))
+    if not auxiliary_target.is_absolute():
+        auxiliary_target = ROOT / auxiliary_target
     index = {"run": run_dir.name, "profiles": sorted(plan), "rustc": version,
              "sources": hashes, "inputs": input_hashes,
+             "cli_feature_disabled": {"directory": run_dir.name + "/cli-feature-disabled",
+                                      "test": CLI_FEATURE_DISABLED_TEST,
+                                      "target_directory": os.path.normpath(str(auxiliary_target))},
              "zenoh_reference": {"root": str(native_root),
                                   "environment_sha256": hashlib.sha256(native_bytes).hexdigest(),
                                   "runtime_probe": native_selection["runtime_probe"],
@@ -816,6 +951,14 @@ def coverage(changed_file=None):
             raise ValueError("workspace sources or verification inputs changed between profiles")
 
     reports, zero_sources, failures = {}, {}, []
+    try:
+        run_cli_feature_disabled(run_dir / "cli-feature-disabled",
+                                 {name: input_hashes[name] for name in CLI_FEATURE_DISABLED_SOURCES}, version)
+    except (subprocess.CalledProcessError, ValueError) as error:
+        if isinstance(error, subprocess.CalledProcessError) and error.returncode < 0:
+            raise
+        failures.append(f"cli-feature-disabled: {type(error).__name__}: {error}")
+    recheck_profile_inputs()
     for name, (crates, command) in plan.items():
         try:
             reports[name], proof = profile_coverage(name, crates, command, run_dir / name,
@@ -935,6 +1078,50 @@ def retain_runtime_probe_evidence(candidate, coverage, run_name, output, data, h
         hashes[relative] = hashlib.sha256(blob).hexdigest()
 
 
+def retain_cli_feature_disabled(candidate, coverage, run_name, output, data, hashes, missing):
+    """Retain partial channels first, then apply the same pure success check."""
+    relative = run_name + "/cli-feature-disabled"
+    locator = data.get("cli_feature_disabled", {})
+    if not isinstance(locator, dict):
+        locator = {}
+    if (set(locator) != {"directory", "test", "target_directory"}
+            or locator.get("directory") != relative or locator.get("test") != CLI_FEATURE_DISABLED_TEST):
+        missing.append(relative + "/index binding")
+    blobs = {}
+    for name, cap in (("tests.stdout", 64 * 1024**2), ("tests.stderr", 64 * 1024**2),
+                      ("evidence.json", 2 * 1024**2)):
+        source = coverage / relative / name
+        key = relative + "/" + name
+        if (source.is_symlink() or not source.is_file()
+                or not source.resolve().is_relative_to(candidate.resolve())
+                or source.stat().st_size > cap):
+            missing.append(key)
+            continue
+        blob = source.read_bytes()
+        if len(blob) > cap:
+            raise ValueError("feature-disabled retained channel grew beyond bound")
+        destination = output / key
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(blob)
+        hashes[key] = hashlib.sha256(blob).hexdigest()
+        blobs[name] = blob
+    try:
+        record = json.loads(blobs["evidence.json"])
+        sources = {}
+        for name in CLI_FEATURE_DISABLED_SOURCES:
+            source = candidate / name
+            if (source.is_symlink() or not source.is_file()
+                    or not source.resolve().is_relative_to(candidate.resolve())):
+                raise ValueError("unsafe feature-disabled Source input")
+            sources[name] = hashlib.sha256(source.read_bytes()).hexdigest()
+            if data.get("inputs", {}).get(name) != sources[name]:
+                raise ValueError("feature-disabled index Source binding differs")
+        validate_cli_feature_disabled(record, blobs["tests.stdout"], blobs["tests.stderr"],
+                                      sources, str(candidate), locator["target_directory"], data["rustc"])
+    except (ValueError, UnicodeError, KeyError, TypeError) as error:
+        missing.append(relative + "/valid proof: " + str(error))
+
+
 def retain_profile_evidence(candidate, output, hashes, missing):
     """Copy separate raw evidence, rejecting symlinks and incomplete profiles."""
     coverage = candidate / "artifacts/coverage"
@@ -951,6 +1138,7 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         raise ValueError("invalid staged profile index")
     (output / "profile-index.json").write_bytes(index.read_bytes())
     hashes["profile-index.json"] = hashlib.sha256(index.read_bytes()).hexdigest()
+    retain_cli_feature_disabled(candidate, coverage, run_name, output, data, hashes, missing)
     contract_path = candidate / "planning/coverage-profiles.json"
     if contract_path.is_file():
         if contract_path.is_symlink() or not contract_path.resolve().is_relative_to(candidate.resolve()):

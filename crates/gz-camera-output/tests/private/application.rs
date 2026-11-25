@@ -2676,3 +2676,608 @@ mod skew;
 
 #[path = "visibility.rs"]
 mod visibility;
+// These controls cover application admission and reconstruction, independently
+// of the lower owner's Boolean parsing and scheduling tests.
+fn boundary_triggered_xml(topic: &str) -> String {
+    xml(true)
+        .replace(
+            "<topic>/explicit-camera</topic>",
+            &format!("<topic>{topic}</topic>"),
+        )
+        .replace("<camera>", "<camera><triggered>true</triggered>")
+}
+
+fn boundary_triggered_app(sim: Simulation, options: ServerOptions) -> CameraServer {
+    CameraServer::new_triggered_rgb_with_server_session(
+        sim,
+        "default",
+        options,
+        config(),
+        NonZeroUsize::new(8).unwrap(),
+        &settings(),
+    )
+    .unwrap()
+}
+
+fn boundary_false_trigger(app: &CameraServer, key: &str) {
+    use gz_sim_proto::prost::Name as ProtoName;
+    app.server()
+        .zenoh_session()
+        .put(
+            key.to_owned(),
+            Boolean {
+                data: false,
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .attachment(Boolean::full_name())
+        .wait()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.camera_trigger_pending() != Some(true) {
+        assert!(
+            Instant::now() < deadline,
+            "default-false Boolean was not admitted"
+        );
+        std::thread::yield_now();
+    }
+}
+
+fn boundary_info_only(app: &mut CameraServer, info_key: &str, trigger_key: &str) {
+    let session = app.server().zenoh_session();
+    let infos = session
+        .declare_subscriber(info_key.to_owned())
+        .wait()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.camera_demand().unwrap() != Some((false, true)) {
+        assert!(
+            Instant::now() < deadline,
+            "CameraInfo demand was not observed"
+        );
+        std::thread::yield_now();
+    }
+    boundary_false_trigger(app, trigger_key);
+    assert_eq!(app.server().simulation().elapsed(), Duration::ZERO);
+    assert_eq!(app.capture().unwrap().1, None);
+    assert_eq!(app.camera_trigger_pending(), Some(true));
+    let tick = app.tick(&settings()).unwrap();
+    assert_eq!(tick.sim_time, Duration::from_millis(1));
+    assert_eq!(app.capture().unwrap().1, Some(Progress::InfoPublished));
+    let packet = infos.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+    let message = CameraInfo::decode(packet.payload().to_bytes().as_ref()).unwrap();
+    assert_eq!((message.width, message.height), (64, 64));
+    let header = message.header.unwrap();
+    let stamp = header.stamp.unwrap();
+    assert_eq!((stamp.sec, stamp.nsec), (0, 1_000_000));
+    assert_eq!(header.data[0].value, ["robot::body::camera"]);
+    let intrinsics = message.intrinsics.unwrap().k;
+    assert_eq!(intrinsics.len(), 9);
+    assert!((intrinsics[0] - 32.).abs() < 1e-12);
+    assert!((intrinsics[4] - 32.).abs() < 1e-12);
+    assert_eq!((intrinsics[2], intrinsics[5]), (32., 32.));
+    assert_eq!(app.camera_trigger_pending(), Some(false));
+    let id = app.runtime.as_ref().unwrap().binding.id;
+    assert!(app.camera_worker_diagnostics(id).is_none());
+    assert_eq!(
+        app.server().simulation().elapsed(),
+        Duration::from_millis(1)
+    );
+    assert_eq!(app.capture().unwrap().1, None);
+    assert!(infos.try_recv().unwrap().is_none());
+}
+
+#[test]
+fn triggered_manual_scene_admits_typed_defaults_and_false_info_without_worker() {
+    if isolation::child(
+        "application::tests::triggered_manual_scene_admits_typed_defaults_and_false_info_without_worker",
+        20,
+    ) {
+        return;
+    }
+    // Reuse only parsed calibration and poses; this simulation has no loader
+    // blueprint, physics backend or private Scene resource.
+    let template = load(&boundary_triggered_xml(""));
+    let mut sim = Simulation::new(Duration::from_millis(1)).unwrap();
+    let mut parent = None;
+    for (scoped, kind) in [
+        ("default", EntityKind::World),
+        ("default::robot", EntityKind::Model),
+        ("default::robot::body", EntityKind::Link),
+        ("default::robot::body::camera", EntityKind::Sensor),
+    ] {
+        let original = template
+            .world()
+            .iter_entities()
+            .find(|node| node.get::<Name>().is_some_and(|name| name.0 == scoped))
+            .unwrap();
+        let entity = sim
+            .world_mut()
+            .spawn((
+                kind,
+                Name(scoped.into()),
+                LocalName(scoped.rsplit("::").next().unwrap().into()),
+                *original.get::<gz_sim_scene::WorldPose>().unwrap(),
+                *original.get::<gz_sim_scene::LocalPose>().unwrap(),
+            ))
+            .id();
+        gz_sim_core::assign_id(sim.world_mut(), entity).unwrap();
+        if let Some(parent) = parent {
+            sim.world_mut().entity_mut(entity).insert(ChildOf(parent));
+        }
+        if kind == EntityKind::World {
+            sim.world_mut()
+                .entity_mut(entity)
+                .insert(RenderingSensorsConfiguration);
+        }
+        if kind == EntityKind::Sensor {
+            sim.world_mut()
+                .entity_mut(entity)
+                .insert(original.get::<CameraSensor>().unwrap().clone());
+        }
+        parent = Some(entity);
+    }
+    sim.initialize_schedules().unwrap();
+    sim.set_paused(false);
+    assert!(matches!(
+        gz_sim_scene::initial_camera_output_identities(&sim),
+        Err(gz_sim_scene::SceneResetError::MissingInitialState)
+    ));
+    let options = options();
+    let prefix = format!(
+        "@/{}@/world/default/model/robot/link/body/sensor/camera",
+        options.partition
+    );
+    let expected = [
+        format!("{prefix}/image"),
+        format!("{prefix}/camera_info"),
+        format!("{prefix}/image/trigger"),
+    ];
+    let before = (
+        sim.elapsed(),
+        sim.world().entities().len(),
+        gz_sim_core::next_entity_id(sim.world()).unwrap(),
+    );
+    let (prepared, intent) =
+        prepare_triggered_camera(&sim, &options, &settings(), "default").unwrap();
+    assert!(prepared.unwrap().binding.current(&sim));
+    assert_eq!(intent.unwrap().keys, expected);
+    assert_eq!(
+        (
+            sim.elapsed(),
+            sim.world().entities().len(),
+            gz_sim_core::next_entity_id(sim.world()).unwrap()
+        ),
+        before
+    );
+    let mut app = boundary_triggered_app(sim, options);
+    boundary_info_only(&mut app, &expected[1], &expected[2]);
+    let session = app.server().zenoh_session();
+    let server = app.into_server();
+    assert!(
+        !session.is_closed(),
+        "camera retirement closed the shared Server session"
+    );
+    drop(server);
+}
+
+#[test]
+fn triggered_loaded_preflight_refusals_and_repair_preserve_identity_and_topics() {
+    let settings = settings();
+    let mut options = options();
+    options
+        .add_topic_remap(
+            "/world/default/model/robot/link/body/sensor/camera/image",
+            "/selected/image",
+        )
+        .unwrap();
+    options
+        .add_topic_remap(
+            "/world/default/model/robot/link/body/sensor/camera/camera_info",
+            "/selected/info",
+        )
+        .unwrap();
+    options
+        .add_topic_remap(
+            "/world/default/model/robot/link/body/sensor/camera/image/trigger",
+            "/selected/trigger",
+        )
+        .unwrap();
+    options
+        .add_topic_remap("/selected/trigger", "/must-not-follow")
+        .unwrap();
+    let mut sim = load(&boundary_triggered_xml(""));
+    let camera = sim
+        .world()
+        .iter_entities()
+        .find(|node| node.contains::<CameraSensor>())
+        .unwrap()
+        .id();
+    let root = sim
+        .world()
+        .iter_entities()
+        .find(|node| node.get::<EntityKind>() == Some(&EntityKind::World))
+        .unwrap()
+        .id();
+    let expected = ["image", "info", "trigger"]
+        .map(|suffix| format!("@/{}@/selected/{suffix}", options.partition));
+    let original = gz_sim_core::reserve_id(sim.world(), camera).unwrap();
+    let original_id = sim.world().get::<EntityId>(camera).unwrap().get();
+    let baseline = || {
+        (
+            sim.elapsed(),
+            sim.world().entities().len(),
+            gz_sim_core::next_entity_id(sim.world()).unwrap(),
+        )
+    };
+    let before = baseline();
+    let (prepared, intent) =
+        prepare_triggered_camera(&sim, &options, &settings, "default").unwrap();
+    assert_eq!(prepared.unwrap().config.frame_id, "robot::body::camera");
+    assert_eq!(intent.unwrap().keys, expected);
+    assert_eq!(baseline(), before);
+    let duplicate_root = sim
+        .world_mut()
+        .spawn((EntityKind::World, RenderingSensorsConfiguration))
+        .id();
+    assert!(matches!(
+        prepare_triggered_camera(&sim, &options, &settings, "default"),
+        Err(CameraServerError::Camera(CameraOutputError::Snapshot(
+            SnapshotError::MissingCamera(0)
+        )))
+    ));
+    sim.world_mut().entity_mut(duplicate_root).despawn();
+    assert!(
+        sim.world()
+            .get::<RenderingSensorsConfiguration>(root)
+            .is_some()
+    );
+    let metadata = sim.world().get::<CameraSensor>(camera).unwrap().clone();
+    let duplicate = sim.world_mut().spawn(metadata).id();
+    assert!(matches!(
+        prepare_triggered_camera(&sim, &options, &settings, "default"),
+        Err(CameraServerError::Camera(
+            CameraOutputError::MultipleCameras
+        ))
+    ));
+    sim.world_mut().entity_mut(duplicate).despawn();
+    sim.world_mut().entity_mut(camera).remove::<EntityId>();
+    let surrogate_id = gz_sim_core::assign_id(sim.world_mut(), camera).unwrap();
+    assert_ne!(surrogate_id, original_id);
+    assert_eq!(entity_by_id(sim.world(), surrogate_id), Some(camera));
+    let before = (
+        sim.elapsed(),
+        sim.world().entities().len(),
+        gz_sim_core::next_entity_id(sim.world()).unwrap(),
+    );
+    assert!(matches!(
+        prepare_triggered_camera(&sim, &options, &settings, "default"),
+        Err(CameraServerError::Camera(CameraOutputError::OwnerInvalid))
+    ));
+    assert_eq!(
+        (
+            sim.elapsed(),
+            sim.world().entities().len(),
+            gz_sim_core::next_entity_id(sim.world()).unwrap()
+        ),
+        before
+    );
+    sim.world_mut().entity_mut(camera).remove::<EntityId>();
+    gz_sim_core::restore_id(sim.world_mut(), camera, &original).unwrap();
+    let (prepared, intent) =
+        prepare_triggered_camera(&sim, &options, &settings, "default").unwrap();
+    assert_eq!(prepared.unwrap().binding.id, original_id);
+    assert_eq!(intent.unwrap().keys, expected);
+    assert_eq!(sim.elapsed(), Duration::ZERO);
+    let invalid = load(&boundary_triggered_xml("/"));
+    assert!(matches!(
+        prepare_triggered_camera(&invalid, &options, &settings, "default"),
+        Err(CameraServerError::Topic(SetupError::InvalidName))
+    ));
+    let source = boundary_triggered_xml("");
+    let start = source.find("<model name=\"robot\">").unwrap();
+    let end = start + source[start..].find("</model>").unwrap() + "</model>".len();
+    let second = source[start..end].replace("name=\"robot\"", "name=\"second\"");
+    let mut two = load(&(source[..end].to_owned() + &second + &source[end..]));
+    let models: Vec<_> = two
+        .world()
+        .iter_entities()
+        .filter(|node| node.get::<EntityKind>() == Some(&EntityKind::Model))
+        .map(|node| node.get::<EntityId>().unwrap().get())
+        .collect();
+    for model in models {
+        gz_sim_scene::remove_model(&mut two, model).unwrap();
+    }
+    assert_eq!(
+        gz_sim_scene::initial_camera_output_identities(&two)
+            .unwrap()
+            .count(),
+        2
+    );
+    assert!(matches!(
+        prepare_triggered_camera(&two, &options, &settings, "default"),
+        Err(CameraServerError::Camera(
+            CameraOutputError::MultipleCameras
+        ))
+    ));
+    // The application constructor must run the pure endpoint preflight before IO.
+    let collision = boundary_triggered_xml("/explicit-camera").replace(
+        "<camera>",
+        "<camera><trigger_topic>/camera_info</trigger_topic>",
+    );
+    assert!(matches!(
+        CameraServer::new_triggered_rgb_with_server_session(
+            load(&collision),
+            "default",
+            options,
+            config(),
+            NonZeroUsize::new(8).unwrap(),
+            &settings
+        ),
+        Err(CameraServerError::Server(
+            gz_sim_server::Error::CameraTopics
+        ))
+    ));
+}
+
+#[test]
+fn triggered_reset_retires_old_output_on_duplicate_or_missing_root_and_rebuilds_healthy() {
+    if isolation::child(
+        "application::tests::triggered_reset_retires_old_output_on_duplicate_or_missing_root_and_rebuilds_healthy",
+        30,
+    ) {
+        return;
+    }
+    for variant in 0..3 {
+        let mut sim = load(&boundary_triggered_xml("/explicit-camera"));
+        sim.set_paused(false);
+        sim.add_systems(
+            gz_sim_core::Phase::Reset,
+            move |world: &mut bevy_ecs::world::World| {
+                if variant == 0 {
+                    let sensor = world
+                        .iter_entities()
+                        .find_map(|node| node.get::<CameraSensor>())
+                        .unwrap()
+                        .clone();
+                    world.spawn(sensor);
+                } else if variant == 1 {
+                    let root = world
+                        .iter_entities()
+                        .find(|node| node.get::<EntityKind>() == Some(&EntityKind::World))
+                        .unwrap()
+                        .id();
+                    world
+                        .entity_mut(root)
+                        .remove::<RenderingSensorsConfiguration>();
+                }
+            },
+        );
+        let options = options();
+        let trigger = format!("@/{}@/explicit-camera/trigger", options.partition);
+        let info = format!("@/{}@/camera_info", options.partition);
+        let mut app = boundary_triggered_app(sim, options);
+        let session = app.server().zenoh_session();
+        let infos = session.declare_subscriber(info).wait().unwrap();
+        boundary_false_trigger(&app, &trigger);
+        assert!(app.server_mut().apply_local_control(WorldControl {
+            pause: false,
+            reset: Some(WorldReset {
+                all: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+        assert_eq!(app.camera_trigger_pending(), None);
+        let result = app.prepare_io(&settings());
+        if variant == 0 {
+            assert!(matches!(
+                result,
+                Err(CameraServerError::Camera(
+                    CameraOutputError::MultipleCameras
+                ))
+            ));
+        } else if variant == 1 {
+            assert!(matches!(
+                result,
+                Err(CameraServerError::Camera(CameraOutputError::OwnerInvalid))
+            ));
+        } else {
+            result.unwrap();
+        }
+        assert_eq!(
+            (
+                app.server().simulation().epoch(),
+                app.server().simulation().elapsed()
+            ),
+            (1, Duration::ZERO)
+        );
+        assert!(
+            !session.is_closed(),
+            "shared Server session was closed during camera reconstruction"
+        );
+        assert!(infos.try_recv().unwrap().is_none());
+        if variant < 2 {
+            assert!(app.runtime.is_none());
+            assert_eq!(app.camera_trigger_pending(), None);
+        } else {
+            assert!(app.runtime.is_some());
+            assert_eq!(app.camera_trigger_pending(), Some(false));
+            let reset = app.tick(&settings()).unwrap();
+            assert_eq!((reset.dt, reset.sim_time), (Duration::ZERO, Duration::ZERO));
+            assert_eq!(app.capture().unwrap().1, None);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while app.camera_demand().unwrap() != Some((false, true)) {
+                assert!(Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            boundary_false_trigger(&app, &trigger);
+            app.tick(&settings()).unwrap();
+            assert_eq!(app.capture().unwrap().1, Some(Progress::InfoPublished));
+            let message = CameraInfo::decode(
+                infos
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap()
+                    .unwrap()
+                    .payload()
+                    .to_bytes()
+                    .as_ref(),
+            )
+            .unwrap();
+            let stamp = message.header.unwrap().stamp.unwrap();
+            assert_eq!((stamp.sec, stamp.nsec), (0, 1_000_000));
+            assert_eq!(app.camera_trigger_pending(), Some(false));
+        }
+        app.shutdown();
+        assert!(session.is_closed());
+    }
+}
+
+#[test]
+fn rgb_family_reset_refuses_fresh_logical_owner_and_rebuilds_honest_ids() {
+    if isolation::child(
+        "application::tests::rgb_family_reset_refuses_fresh_logical_owner_and_rebuilds_honest_ids",
+        30,
+    ) {
+        return;
+    }
+    let source = xml(true);
+    let start = source.find("<model name=\"robot\">").unwrap();
+    let end = start + source[start..].find("</model>").unwrap() + "</model>".len();
+    let mut models = String::new();
+    for index in 0..3 {
+        models.push_str(
+            &source[start..end]
+                .replace("name=\"robot\"", &format!("name=\"robot_{index}\""))
+                .replace(
+                    "<topic>/explicit-camera</topic>",
+                    &format!("<topic>/boundary/{index}/image</topic>"),
+                )
+                .replace(
+                    "<camera>",
+                    &format!(
+                        "<camera><camera_info_topic>/boundary/{index}/info</camera_info_topic>"
+                    ),
+                ),
+        );
+    }
+    let source = source[..start].to_owned() + &models + &source[end..];
+    for replace in [true, false] {
+        let mut sim = load(&source);
+        sim.set_paused(false);
+        if replace {
+            sim.add_systems(
+                gz_sim_core::Phase::Reset,
+                |world: &mut bevy_ecs::world::World| {
+                    let camera = world
+                        .iter_entities()
+                        .find(|node| node.contains::<CameraSensor>())
+                        .unwrap()
+                        .id();
+                    world.entity_mut(camera).remove::<EntityId>();
+                    gz_sim_core::assign_id(world, camera).unwrap();
+                },
+            );
+        }
+        let options = options();
+        let info_key = format!("@/{}@/boundary/0/info", options.partition);
+        let mut app = CameraServer::new_rgb_family_with_server_session(
+            sim,
+            "default",
+            options,
+            config(),
+            NonZeroUsize::new(8).unwrap(),
+            &settings(),
+        )
+        .unwrap();
+        let ids = app.rgb_family_ids.clone().unwrap();
+        assert_eq!(ids.len(), 3);
+        let session = app.server().zenoh_session();
+        let infos = session.declare_subscriber(info_key).wait().unwrap();
+        assert!(app.server_mut().apply_local_control(WorldControl {
+            pause: false,
+            reset: Some(WorldReset {
+                all: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+        let result = app.prepare_io(&settings());
+        assert_eq!(
+            (
+                app.server().simulation().epoch(),
+                app.server().simulation().elapsed()
+            ),
+            (1, Duration::ZERO)
+        );
+        assert!(!session.is_closed());
+        if replace {
+            assert!(matches!(
+                result,
+                Err(CameraServerError::Camera(CameraOutputError::OwnerInvalid))
+            ));
+            assert!(app.pair.is_none());
+            let actual: Vec<_> = app
+                .server()
+                .simulation()
+                .world()
+                .iter_entities()
+                .filter(|node| node.contains::<CameraSensor>())
+                .map(|node| node.get::<EntityId>().unwrap().get())
+                .collect();
+            assert_eq!(actual.len(), 3);
+            assert_eq!(actual.iter().filter(|id| !ids.contains(id)).count(), 1);
+            for id in actual {
+                assert!(entity_by_id(app.server().simulation().world(), id).is_some());
+            }
+            assert!(infos.try_recv().unwrap().is_none());
+        } else {
+            result.unwrap();
+            assert_eq!(
+                app.pair
+                    .as_ref()
+                    .unwrap()
+                    .outputs
+                    .keys()
+                    .copied()
+                    .collect::<Vec<_>>(),
+                ids
+            );
+            assert_eq!(app.tick(&settings()).unwrap().sim_time, Duration::ZERO);
+            assert_eq!(
+                app.tick(&settings()).unwrap().sim_time,
+                Duration::from_millis(1)
+            );
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while app.camera_demand_for(ids[0]).unwrap() != Some((false, true)) {
+                assert!(Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            let captured = app.capture_all().unwrap();
+            assert_eq!(
+                captured.iter().map(|row| row.sensor_id).collect::<Vec<_>>(),
+                ids
+            );
+            assert!(captured.iter().all(|row| row.result.is_ok()));
+            let message = CameraInfo::decode(
+                infos
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap()
+                    .unwrap()
+                    .payload()
+                    .to_bytes()
+                    .as_ref(),
+            )
+            .unwrap();
+            let stamp = message.header.unwrap().stamp.unwrap();
+            assert_eq!((stamp.sec, stamp.nsec), (0, 1_000_000));
+            assert!(
+                ids.iter()
+                    .all(|id| app.camera_worker_diagnostics(*id).is_none())
+            );
+        }
+        app.shutdown();
+        assert!(session.is_closed());
+    }
+}

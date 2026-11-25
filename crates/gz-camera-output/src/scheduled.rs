@@ -58,6 +58,32 @@ impl ScheduledCameraOutput {
         Self::prepare_selected(sim, session, scope, id, config).map(Some)
     }
 
+    /// Explicit single triggered RGB path. Legacy preparation keeps its original
+    /// refusal and never owns a trigger subscription.
+    pub(crate) fn prepare_triggered_rgb(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        config: CameraOutputConfig,
+        trigger_key: String,
+    ) -> Result<Option<Self>, CameraOutputError> {
+        let mut cameras = sim
+            .world()
+            .iter_entities()
+            .filter(|entity| entity.contains::<CameraSensor>());
+        let Some(camera) = cameras.next() else {
+            return Ok(None);
+        };
+        if cameras.next().is_some() {
+            return Err(CameraOutputError::MultipleCameras);
+        }
+        let id = camera
+            .get::<EntityId>()
+            .ok_or(SnapshotError::MissingCamera(0))?
+            .get();
+        Self::prepare_selected_mode(sim, session, scope, id, config, Some(trigger_key)).map(Some)
+    }
+
     /// A selected owner for the bounded application composition; legacy prepare
     /// still enforces its original zero/single contract before reaching here.
     pub(crate) fn prepare_selected(
@@ -67,6 +93,17 @@ impl ScheduledCameraOutput {
         id: u64,
         config: CameraOutputConfig,
     ) -> Result<Self, CameraOutputError> {
+        Self::prepare_selected_mode(sim, session, scope, id, config, None)
+    }
+
+    fn prepare_selected_mode(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        id: u64,
+        config: CameraOutputConfig,
+        trigger_key: Option<String>,
+    ) -> Result<Self, CameraOutputError> {
         let entity =
             gz_sim_core::entity_by_id(sim.world(), id).ok_or(SnapshotError::MissingCamera(id))?;
         let camera = sim
@@ -74,8 +111,13 @@ impl ScheduledCameraOutput {
             .get::<CameraSensor>(entity)
             .ok_or(SnapshotError::MissingCamera(id))?;
         let schedule = SensorSchedule::new(camera.0.update_rate)?;
+        let output = if let Some(key) = trigger_key {
+            CameraOutput::new_triggered_rgb(sim, session, scope, id, config, key)?
+        } else {
+            CameraOutput::new(sim, session, scope, id, config)?
+        };
         Ok(Self {
-            output: CameraOutput::new(sim, session, scope, id, config)?,
+            output,
             schedule,
             epoch: sim.epoch(),
             last_attempt: None,
@@ -109,6 +151,13 @@ impl ScheduledCameraOutput {
             .map(|client| (client.worker_pid(), client.diagnostic_lifetime()))
     }
 
+    pub(crate) fn trigger_pending_observation(&self) -> Option<bool> {
+        self.output
+            .trigger
+            .as_ref()
+            .map(|_| self.output.trigger_pending())
+    }
+
     pub(crate) fn demand(&self) -> Result<(bool, bool), CameraOutputError> {
         self.output.demand()
     }
@@ -119,6 +168,7 @@ impl ScheduledCameraOutput {
 
     fn validate_binding(&mut self, sim: &Simulation) -> Result<(), CameraOutputError> {
         if !self.binding_valid(sim) {
+            self.output.disable_trigger();
             self.output.invalidated = true;
             self.output.acquisition = None;
             self.output.retiring |= self.output.client.is_some();
@@ -143,6 +193,25 @@ impl ScheduledCameraOutput {
             return Err(CameraOutputError::RetireRequired);
         }
         let time = sim.world().resource::<UpdateInfo>();
+        if self.output.trigger.is_some() {
+            if !self.active
+                || time.paused
+                || time.dt.is_zero()
+                || self.last_attempt == Some(sim.elapsed())
+                || self
+                    .output
+                    .trigger
+                    .as_ref()
+                    .is_some_and(|trigger| trigger.last_attempt == Some(sim.elapsed()))
+                || self.output.acquisition.is_some()
+                || !self.output.trigger_pending()
+            {
+                return Ok(None);
+            }
+            self.schedule.take_sample(sim.elapsed(), true)?;
+            self.last_attempt = Some(sim.elapsed());
+            return self.output.request(sim).map(Some);
+        }
         if !self.active
             || time.paused
             || time.dt.is_zero()
@@ -185,6 +254,11 @@ impl ScheduledCameraOutput {
         self.output.pump(sim)
     }
 
+    pub(crate) fn retire_owner(&mut self) {
+        self.output.disable_trigger();
+        self.retire();
+    }
+
     /// Join the existing client outside stepping. Invalidated owners still must
     /// be dropped and prepared again; retirement does not rebind scene identity.
     pub fn retire(&mut self) {
@@ -195,3 +269,7 @@ impl ScheduledCameraOutput {
 #[cfg(test)]
 #[path = "../tests/private/scheduled.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/private/m116_triggered_rgb.rs"]
+mod triggered_rgb_tests;

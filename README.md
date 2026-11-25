@@ -1,4 +1,65 @@
-## Current M115: complete the coverage regression batch
+## Current M116 compiler and coverage correction
+
+The third full normal failed after 4,497.041 seconds. Both primary test profiles
+reported zero failed test rows, and the quiet Python aggregate passed 503 tests.
+The package-only feature-disabled CLI check did not compile: its test listener
+uses Zenoh's unstable `locators` API without declaring that test-only feature.
+The isolated correction adds only that CLI development-dependency feature;
+production dependencies, RGB selection and the lockfile remain unchanged.
+
+The full run also failed Server changed-line coverage and camera-output region
+coverage. Saved-report analysis includes every strict base: Server fails only
+against its immediate parent; camera-output also misses changed-line coverage
+against all 21 bases. Eleven meaningful private regression controls are written for
+reachable endpoint, ancestry, manual-scene admission, reset and retirement paths.
+Keep defensive branches, all thresholds, bases and existing assertions intact.
+The Source roster retains all 31 prior Rust IDs and adds five headless-only Server
+and six renderer-only camera cases: 42 unique IDs, 41 primary cases, seven shared,
+and one genuine feature-disabled auxiliary. Required controls are 458 headless
+and 380 renderer, with the unchanged 503 Python obligation. These are declarations,
+not results for the new candidate. All code batches passed independent Source review;
+the combined documentation, roster and physical census review is closing.
+
+This successor is isolated over the genuine, fully Source-qualified M115 parent
+`f71feacc`. All three failed M116 trees and original packets are retained. Finish
+regression Source, documentation and independent review before one affected
+formatter and one complete mandatory cycle with fresh resource admission. The
+current correction has no check result or commit. Source qualification remains
+separate from release acceptance; preserve Fuel and the no-expiry M77 demo.
+Earlier checkpoints below are historical observations.
+
+---
+
+## Historical M116 first retry checkpoint
+
+The first full hook stopped at Clippy after 32.559 seconds on a redundant
+`&*saved.scoped_name` reference; tests and coverage were not reached. Its frozen
+`c77ffa07` tree, partial packet and actual failure are retained. This isolated
+successor removes only that redundant reference, preserving the exact comparison,
+all 31 declarations and every gate. Complete independent review, then one
+one-file formatter and one full mandatory retry; no retry result is claimed.
+M115 has passed normal and independent local DATA; hosted run 45463564283 attempt 1
+is in progress. M116 publication still requires parent official qualification
+and its own full qualification. The earlier status observations below are historical.
+
+---
+
+## Current M116: triggered single RGB capture
+
+Implementation and regression Source are complete and independently reviewed:
+31 Rust declarations (13 headless, 24 renderer, six shared), with no executed
+M116 result. Documentation/census corrections are closing before parent binding,
+formatting and the one final verification cycle. See [the contract](docs/M116_DELIVERY.md).
+M115 passed its full normal on `f71feacc`; its independent local audit is pending.
+No M116 checks, installation or acceptance are claimed. Preserve every old gate,
+Fuel and the persistent no-expiry M77 demo until explicit stop confirmation.
+
+The material below preserves earlier Source-time observations; it does not
+replace the current status above.
+
+---
+
+## Historical M115 Source checkpoint (before the successful full run)
 
 The second full hook on frozen `b52683da` exited 1 after 4,478.606 seconds.
 Both Rust profiles had zero failed tests (2,195 headless and 1,694 renderer;

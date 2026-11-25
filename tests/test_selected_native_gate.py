@@ -28,9 +28,120 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def feature_disabled_fixture(root):
+    """Independent synthetic success, never a Cargo execution or gate result."""
+    names = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/gz-sim-cli/Cargo.toml",
+             "crates/gz-sim-cli/src/main.rs", "crates/gz-sim-cli/src/live.rs",
+             "crates/gz-sim-cli/tests/private/triggered_rgb_cli.rs", "scripts/verify.py",
+             "scripts/profile_process.py")
+    hashes = {}
+    for name in names:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            path.write_bytes(b"synthetic Source identity, never compiled\n")
+        hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    case = "live::triggered_rgb_cli_tests::triggered_rgb_without_build_feature_refuses_before_loading_the_world"
+    command = ["cargo", "test", "--locked", "--no-fail-fast", "--package", "gz-sim-cli",
+               "--bin", "gz-sim-rs", "--no-default-features", "--message-format=json",
+               "--", "--exact", case, "--nocapture"]
+    artifact = {"reason": "compiler-artifact", "package_id": "synthetic-cli",
+                "manifest_path": str(root / "crates/gz-sim-cli/Cargo.toml"),
+                "target": {"name": "gz-sim-rs", "kind": ["bin"],
+                           "src_path": str(root / "crates/gz-sim-cli/src/main.rs")},
+                "profile": {"test": True}, "features": [],
+                "executable": str(root / "target/debug/deps/gz_sim_rs-synthetic"),
+                "filenames": [str(root / "target/debug/deps/gz_sim_rs-synthetic")]}
+    stdout = (json.dumps(artifact) + '\n' + json.dumps({"reason": "build-finished", "success": True})
+              + '\nrunning 1 test\ntest ' + case + ' ... ok\n'
+              + 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 0.00s\n').encode()
+    stderr = b"synthetic build transcript only\n"
+    record = {"proof": "cli-feature-disabled-v1", "state": "passed", "error": None,
+              "actual_exit_code": 0, "command": command, "cwd": str(root),
+              "target_directory": str(root / "target"), "rustc": "synthetic rustc identity", "sources": hashes}
+    for name, blob in (("stdout", stdout), ("stderr", stderr)):
+        record[name] = {"file": "tests." + name, "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()}
+    return record, stdout, stderr
+
+
+def retainable_feature_disabled_fixture(root, coverage, index):
+    record, stdout, stderr = feature_disabled_fixture(root)
+    base = coverage / index["run"] / "cli-feature-disabled"
+    base.mkdir(parents=True)
+    (base / "evidence.json").write_text(json.dumps(record))
+    (base / "tests.stdout").write_bytes(stdout)
+    (base / "tests.stderr").write_bytes(stderr)
+    index.update(rustc=record["rustc"], cli_feature_disabled={
+        "directory": index["run"] + "/cli-feature-disabled", "test": record["command"][-2],
+        "target_directory": record["target_directory"]})
+    index.setdefault("inputs", {}).update(record["sources"])
+    (coverage / "profile-index.json").write_text(json.dumps(index))
+
+
 class SelectedNativeGate(unittest.TestCase):
+    def test_feature_disabled_failure_is_batched_and_cancellation_preserves_partial_channels(self):
+        for error in (subprocess.CalledProcessError(101, ['cargo', 'test']),
+                      ValueError('required feature-off case was filtered out')):
+            root, _, profiles, execute = self.coverage_fixture(feature_disabled_failure=error)
+            with self.subTest(error=type(error).__name__), self.assertRaisesRegex(ValueError, 'cli-feature-disabled'):
+                execute()
+            self.assertEqual(profiles, ['headless', 'renderer'])
+            index = json.loads((root / 'artifacts/coverage/profile-index.json').read_text())
+            self.assertEqual(index['profiles'], ['headless', 'renderer'])
+            base = root / 'artifacts/coverage' / index['cli_feature_disabled']['directory']
+            self.assertEqual((base / 'tests.stdout').read_bytes(), b'synthetic feature-off partial stdout')
+            self.assertEqual((base / 'tests.stderr').read_bytes(), b'synthetic feature-off diagnostic')
+        root, _, profiles, execute = self.coverage_fixture(
+            feature_disabled_failure=verify.profile_process.CommandInterrupted(15))
+        with self.assertRaises(verify.profile_process.CommandInterrupted):
+            execute()
+        self.assertEqual(profiles, [])
+        self.assertTrue(next((root / 'artifacts/coverage').glob('profiles-*/cli-feature-disabled/tests.stderr')).is_file())
+
+    def test_feature_disabled_retention_refuses_missing_rehashed_or_escaped_evidence(self):
+        for alteration in ('missing_record', 'changed_stdout', 'rehashed_rgb', 'source_drift',
+                           'index_drift', 'symlink_stdout', 'missing_stderr'):
+            with self.subTest(alteration=alteration), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                candidate = root / 'candidate'
+                coverage = candidate / 'artifacts/coverage'
+                index = {'run': 'profiles-control', 'profiles': ['headless', 'renderer']}
+                retainable_feature_disabled_fixture(candidate, coverage, index)
+                base = coverage / 'profiles-control/cli-feature-disabled'
+                if alteration == 'missing_record':
+                    (base / 'evidence.json').unlink()
+                elif alteration == 'changed_stdout':
+                    (base / 'tests.stdout').write_bytes(b'filtered out, no test execution')
+                elif alteration == 'rehashed_rgb':
+                    raw = (base / 'tests.stdout').read_bytes().replace(b'"features": []', b'"features": ["rgb-camera"]')
+                    (base / 'tests.stdout').write_bytes(raw)
+                    record = json.loads((base / 'evidence.json').read_text())
+                    record['stdout'].update(bytes=len(raw), sha256=digest(raw))
+                    (base / 'evidence.json').write_text(json.dumps(record))
+                elif alteration == 'source_drift':
+                    (candidate / 'crates/gz-sim-cli/src/main.rs').write_bytes(b'changed Source')
+                elif alteration == 'index_drift':
+                    index['cli_feature_disabled']['directory'] = '../foreign'
+                elif alteration == 'symlink_stdout':
+                    foreign = root / 'foreign'
+                    foreign.write_bytes((base / 'tests.stdout').read_bytes())
+                    (base / 'tests.stdout').unlink()
+                    (base / 'tests.stdout').symlink_to(foreign)
+                else:
+                    (base / 'tests.stderr').unlink()
+                output = root / 'retained'
+                output.mkdir()
+                hashes, missing = {}, []
+                verify.retain_cli_feature_disabled(candidate, coverage, index['run'], output, index, hashes, missing)
+                self.assertTrue(missing)
+                if alteration != 'missing_stderr':
+                    self.assertEqual((output / 'profiles-control/cli-feature-disabled/tests.stderr').read_bytes(),
+                                     b'synthetic build transcript only\n')
+                if alteration == 'symlink_stdout':
+                    self.assertFalse((output / 'profiles-control/cli-feature-disabled/tests.stdout').exists())
+
     def coverage_fixture(self, mutate=False, runtime=False, runtime_mutation=None, failures=None,
-                         compiler_drift=False):
+                         compiler_drift=False, feature_disabled_failure=None):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name) / 'workspace'
@@ -114,6 +225,16 @@ class SelectedNativeGate(unittest.TestCase):
                 (directory / filename).write_text('mocked instrumentation; no coverage result\n')
             return {}, frozenset()
 
+        def feature_disabled(directory, source_hashes, rustc):
+            directory.mkdir(parents=True)
+            (directory / 'tests.stdout').write_bytes(b'synthetic feature-off partial stdout')
+            (directory / 'tests.stderr').write_bytes(b'synthetic feature-off diagnostic')
+            if feature_disabled_failure:
+                raise feature_disabled_failure
+            # This fixture isolates ordinary profile continuation, not the pure
+            # proof validator (which has independent retained controls below).
+            return {'state': 'synthetic fixture only'}
+
         def execute():
             with ExitStack() as stack:
                 stack.enter_context(patch.object(verify, 'ROOT', root))
@@ -126,6 +247,7 @@ class SelectedNativeGate(unittest.TestCase):
                                                 side_effect=lambda: (native, json.loads(json.dumps(selection)))))
                 stack.enter_context(patch.object(verify.zenoh_peer.runtime_probe, 'proof_files', return_value=proof_files))
                 stack.enter_context(patch.object(verify, 'profile_coverage', side_effect=instrumentation))
+                stack.enter_context(patch.object(verify, 'run_cli_feature_disabled', side_effect=feature_disabled))
                 stack.enter_context(patch.object(verify, 'check_profile_reports', return_value={'scope': 'mocked instrumentation'}))
                 stack.enter_context(patch.dict(verify.os.environ, {'RUSTC': '', 'CARGO_BUILD_RUSTC': '', 'RUSTC_WRAPPER': ''}))
                 stack.enter_context(redirect_stdout(io.StringIO()))
@@ -336,7 +458,7 @@ class SelectedNativeGate(unittest.TestCase):
             index['zenoh_reference']['runtime_probe'] = index['zenoh_reference']['runtime_probe_files']['selection.json']['source']
         binding['runtime_probe'] = index['zenoh_reference']['runtime_probe']
         binding['runtime_probe_helper_sha256'] = runtime_digest
-        (coverage / 'profile-index.json').write_text(json.dumps(index))
+        retainable_feature_disabled_fixture(candidate, coverage, index)
         required = ['test-output.log', 'coverage.json', 'coverage.lcov', 'summary.json',
                     'evidence.json', 'merged.profdata', 'proto-generated.json', 'proto-facade-audit.json',
                     'proto-facade-audit-output.log', 'proto-generated.rs', 'proto-descriptor.pb', 'proto-coverage.json', 'coverage-unfiltered.lcov']

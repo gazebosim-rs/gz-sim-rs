@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
 import importlib.util
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -26,7 +27,155 @@ def sources():
             for name in verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto"}}
 
 
+def feature_disabled_fixture(root):
+    """Independent synthetic success, never a Cargo execution or gate result."""
+    names = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/gz-sim-cli/Cargo.toml",
+             "crates/gz-sim-cli/src/main.rs", "crates/gz-sim-cli/src/live.rs",
+             "crates/gz-sim-cli/tests/private/triggered_rgb_cli.rs", "scripts/verify.py",
+             "scripts/profile_process.py")
+    hashes = {}
+    for name in names:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            path.write_bytes(b"synthetic Source identity, never compiled\n")
+        hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    case = "live::triggered_rgb_cli_tests::triggered_rgb_without_build_feature_refuses_before_loading_the_world"
+    command = ["cargo", "test", "--locked", "--no-fail-fast", "--package", "gz-sim-cli",
+               "--bin", "gz-sim-rs", "--no-default-features", "--message-format=json",
+               "--", "--exact", case, "--nocapture"]
+    artifact = {"reason": "compiler-artifact", "package_id": "synthetic-cli",
+                "manifest_path": str(root / "crates/gz-sim-cli/Cargo.toml"),
+                "target": {"name": "gz-sim-rs", "kind": ["bin"],
+                           "src_path": str(root / "crates/gz-sim-cli/src/main.rs")},
+                "profile": {"test": True}, "features": [],
+                "executable": str(root / "target/debug/deps/gz_sim_rs-synthetic"),
+                "filenames": [str(root / "target/debug/deps/gz_sim_rs-synthetic")]}
+    stdout = (json.dumps(artifact) + '\n' + json.dumps({"reason": "build-finished", "success": True})
+              + '\nrunning 1 test\ntest ' + case + ' ... ok\n'
+              + 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 0.00s\n').encode()
+    stderr = b"synthetic build transcript only\n"
+    record = {"proof": "cli-feature-disabled-v1", "state": "passed", "error": None,
+              "actual_exit_code": 0, "command": command, "cwd": str(root),
+              "target_directory": str(root / "target"), "rustc": "synthetic rustc identity", "sources": hashes}
+    for name, blob in (("stdout", stdout), ("stderr", stderr)):
+        record[name] = {"file": "tests." + name, "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()}
+    return record, stdout, stderr
+
+
+def retainable_feature_disabled_fixture(root, coverage, index):
+    record, stdout, stderr = feature_disabled_fixture(root)
+    base = coverage / index["run"] / "cli-feature-disabled"
+    base.mkdir(parents=True)
+    (base / "evidence.json").write_text(json.dumps(record))
+    (base / "tests.stdout").write_bytes(stdout)
+    (base / "tests.stderr").write_bytes(stderr)
+    index.update(rustc=record["rustc"], cli_feature_disabled={
+        "directory": index["run"] + "/cli-feature-disabled", "test": record["command"][-2],
+        "target_directory": record["target_directory"]})
+    index.setdefault("inputs", {}).update(record["sources"])
+    (coverage / "profile-index.json").write_text(json.dumps(index))
+
+
 class FeatureProfiles(unittest.TestCase):
+    def test_feature_disabled_proof_requires_actual_cargo_features_and_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original, stdout, stderr = feature_disabled_fixture(root)
+            def validate(record, out=stdout):
+                return verify.validate_cli_feature_disabled(record, out, stderr, original["sources"],
+                                                            str(root), str(root / "target"), original["rustc"])
+            self.assertEqual(validate(original)["features"], [])
+            for field, value in (("command", ["cargo", "test"]), ("cwd", "/different-root"),
+                                 ("actual_exit_code", True), ("actual_exit_code", 1),
+                                 ("target_directory", "/other-target"), ("rustc", "different"),
+                                 ("sources", {})):
+                altered = copy.deepcopy(original)
+                altered[field] = value
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    validate(altered)
+            for field, value in (("features", ["rgb-camera"]), ("executable", "/elsewhere/cli"),
+                                 ("manifest_path", "/different/Cargo.toml"), ("profile", {"test": False}),
+                                 ("target", {"name": "gz-sim-rs", "kind": ["bin"], "src_path": "/wrong/main.rs"})):
+                lines = stdout.decode().splitlines()
+                artifact = json.loads(lines[0])
+                artifact[field] = value
+                lines[0] = json.dumps(artifact)
+                changed = ('\n'.join(lines) + '\n').encode()
+                altered = copy.deepcopy(original)
+                altered["stdout"].update(bytes=len(changed), sha256=hashlib.sha256(changed).hexdigest())
+                with self.subTest(artifact=field), self.assertRaises(ValueError):
+                    validate(altered, changed)
+
+    def test_feature_disabled_filtered_wrong_duplicate_or_incomplete_test_is_not_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original, stdout, stderr = feature_disabled_fixture(root)
+            case = "live::triggered_rgb_cli_tests::triggered_rgb_without_build_feature_refuses_before_loading_the_world"
+            variants = [stdout.replace(b"1 passed", b"0 passed"),
+                        stdout.replace(case.encode(), b"another_case"),
+                        stdout + ('test ' + case + ' ... ok\n').encode(),
+                        stdout.replace(b" ... ok", b" ... ignored"),
+                        stdout.replace(b'"success": true', b'"success": false'),
+                        stdout.replace(b"running 1 test", b"running 0 tests"),
+                        stdout.split(b"\nrunning 1 test")[0] + b"\n"]
+            for changed in variants:
+                altered = copy.deepcopy(original)
+                altered["stdout"].update(bytes=len(changed), sha256=hashlib.sha256(changed).hexdigest())
+                with self.subTest(transcript=changed[-160:]), self.assertRaises(ValueError):
+                    verify.validate_cli_feature_disabled(altered, changed, stderr, original["sources"],
+                                                         str(root), str(root / "target"), original["rustc"])
+
+    def test_feature_disabled_process_is_uninstrumented_and_preserves_partial_unknown_exit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record, stdout, stderr = feature_disabled_fixture(root)
+            def child(command, **kwargs):
+                self.assertEqual(command, record["command"])
+                self.assertEqual(kwargs["cwd"], root)
+                self.assertEqual(kwargs["env"]["RUSTFLAGS"], "")
+                self.assertEqual(kwargs["env"]["CARGO_BUILD_JOBS"], "4")
+                self.assertEqual(kwargs["env"]["CARGO_NET_OFFLINE"], "true")
+                for name in ("LLVM_PROFILE_FILE", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_WORKSPACE_WRAPPER",
+                             "GZ_RENDER_WORKER_PATH", "GZ_RENDER_EXECUTABLES_JSON"):
+                    self.assertNotIn(name, kwargs["env"])
+                (kwargs["directory"] / "tests.stdout").write_bytes(stdout)
+                (kwargs["directory"] / "tests.stderr").write_bytes(stderr)
+                return SimpleNamespace(returncode=0)
+            environment = {"CARGO_TARGET_DIR": str(root / "target"), "CARGO_BUILD_JOBS": "4",
+                           "CARGO_NET_OFFLINE": "true", "RUSTFLAGS": "-Cinstrument-coverage",
+                           "LLVM_PROFILE_FILE": "must-not-create-RAW", "CARGO_ENCODED_RUSTFLAGS": "bad",
+                           "RUSTC_WORKSPACE_WRAPPER": "wrapper", "GZ_RENDER_WORKER_PATH": "worker",
+                           "GZ_RENDER_EXECUTABLES_JSON": "artifacts"}
+            with patch.object(verify, "ROOT", root), patch.dict(verify.os.environ, environment), \
+                    patch.object(verify.profile_process, "run", side_effect=child):
+                self.assertEqual(verify.run_cli_feature_disabled(root / "ok", record["sources"], record["rustc"])["state"], "passed")
+            for code in (101, -15):
+                def failed(command, **kwargs):
+                    (kwargs["directory"] / "tests.stdout").write_bytes(b"actual failed child output")
+                    (kwargs["directory"] / "tests.stderr").write_bytes(b"actual failed child diagnostic")
+                    return SimpleNamespace(returncode=code)
+                directory = root / ("failed-" + str(code))
+                with patch.object(verify, "ROOT", root), \
+                        patch.object(verify.profile_process, "run", side_effect=failed):
+                    with self.assertRaises(verify.subprocess.CalledProcessError):
+                        verify.run_cli_feature_disabled(directory, record["sources"], record["rustc"])
+                actual = json.loads((directory / "evidence.json").read_text())
+                self.assertEqual(actual["actual_exit_code"], code)
+                self.assertEqual(actual["state"], "failed")
+            def interrupted(command, **kwargs):
+                (kwargs["directory"] / "tests.stdout").write_bytes(b"partial actual output")
+                (kwargs["directory"] / "tests.stderr").write_bytes(b"partial diagnostic")
+                raise TimeoutError("synthetic timeout, no child launched")
+            with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", side_effect=interrupted):
+                with self.assertRaises(TimeoutError):
+                    verify.run_cli_feature_disabled(root / "partial", record["sources"], record["rustc"])
+            partial = json.loads((root / "partial/evidence.json").read_text())
+            self.assertIsNone(partial["actual_exit_code"])
+            self.assertEqual(partial["state"], "failed")
+            self.assertIn("TimeoutError", partial["error"])
+            self.assertEqual((root / "partial/tests.stdout").read_bytes(), b"partial actual output")
+
     def test_explicit_test_support_ownership_cannot_hide_production(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -672,7 +821,7 @@ class FeatureProfiles(unittest.TestCase):
             output = Path(tmp) / "out"
             output.mkdir()
             coverage.mkdir(parents=True)
-            (coverage / "profile-index.json").write_text(json.dumps({"run": "profiles-test", "profiles": ["headless", "renderer"]}))
+            retainable_feature_disabled_fixture(candidate, coverage, {"run": "profiles-test", "profiles": ["headless", "renderer"]})
             for profile in ("headless", "renderer"):
                 base = coverage / "profiles-test" / profile
                 (base / "raw").mkdir(parents=True)
@@ -759,7 +908,7 @@ class FeatureProfiles(unittest.TestCase):
             candidate = root / "candidate"
             coverage = candidate / "artifacts/coverage"
             coverage.mkdir(parents=True)
-            (coverage / "profile-index.json").write_text(json.dumps({"run": "profiles-test", "profiles": ["headless", "renderer"]}))
+            retainable_feature_disabled_fixture(candidate, coverage, {"run": "profiles-test", "profiles": ["headless", "renderer"]})
             for name in ("test-output.log", "summary.json", "evidence.json"):
                 (coverage / name).write_text("legacy")
             with patch.object(verify, "ROOT", root):
@@ -776,7 +925,7 @@ class FeatureProfiles(unittest.TestCase):
             output = root / "out"
             output.mkdir()
             coverage.mkdir(parents=True)
-            (coverage / "profile-index.json").write_text(json.dumps({"run": "profiles-test", "profiles": ["headless", "renderer"]}))
+            retainable_feature_disabled_fixture(candidate, coverage, {"run": "profiles-test", "profiles": ["headless", "renderer"]})
             outside = root / "outside.profraw"
             outside.write_text("outside")
             for profile in ("headless", "renderer"):
@@ -802,12 +951,12 @@ class FeatureProfiles(unittest.TestCase):
             output = root / "out"
             output.mkdir()
             coverage.mkdir(parents=True)
-            (coverage / "profile-index.json").write_text(json.dumps({"run": "profiles-test", "profiles": ["headless", "renderer"]}))
+            retainable_feature_disabled_fixture(candidate, coverage, {"run": "profiles-test", "profiles": ["headless", "renderer"]})
             outside = root / "outside"
             (outside / "raw").mkdir(parents=True)
             (outside / "raw/one.profraw").write_text("outside")
             run = coverage / "profiles-test"
-            run.mkdir()
+            run.mkdir(exist_ok=True)
             (run / "headless").symlink_to(outside, target_is_directory=True)
             hashes, missing = {}, []
             verify.retain_profile_evidence(candidate, output, hashes, missing)

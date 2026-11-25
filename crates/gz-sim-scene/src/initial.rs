@@ -635,6 +635,68 @@ pub fn initial_joint_controller_configurations_with_identity(
     Ok(initial.joint_controller_identities())
 }
 
+/// Immutable loaded-camera identity, including cameras removed from the live world.
+/// `default_image_topic` is the raw typed parent chain before topic normalization
+/// or remapping. The sensor Arc is the original loader-owned metadata.
+pub struct InitialCameraOutputIdentity<'a> {
+    pub id: u64,
+    pub kind: EntityKind,
+    pub scoped_name: &'a str,
+    pub sensor: &'a CameraSensor,
+    pub default_image_topic: String,
+}
+
+/// Borrow original camera metadata without consulting live entities or doing IO.
+/// A bare simulation returns MissingInitialState; a loaded camera-free scene
+/// returns an empty iterator. Removal and metadata edits cannot rewrite it.
+pub fn initial_camera_output_identities(
+    sim: &Simulation,
+) -> Result<impl Iterator<Item = InitialCameraOutputIdentity<'_>>, SceneResetError> {
+    let initial = sim
+        .world()
+        .get_resource::<InitialScene>()
+        .ok_or(SceneResetError::MissingInitialState)?;
+    Ok(initial.0.cameras.iter().map(move |(id, sensor)| {
+        let node = initial
+            .0
+            .nodes
+            .iter()
+            .find(|node| node.id.get() == *id)
+            .expect("captured camera belongs to the loader blueprint");
+        let mut chain = vec![node];
+        let mut parent = node.parent;
+        while let Some(id) = parent {
+            let node = initial
+                .0
+                .nodes
+                .iter()
+                .find(|node| node.id.get() == id)
+                .expect("captured parent belongs to the loader blueprint");
+            chain.push(node);
+            parent = node.parent;
+        }
+        let mut topic = String::new();
+        for node in chain.into_iter().rev() {
+            let kind = match node.kind {
+                EntityKind::World => "world",
+                EntityKind::Model => "model",
+                EntityKind::Link => "link",
+                EntityKind::Sensor => "sensor",
+                _ => unreachable!("loader camera ancestry is world/model/link/sensor"),
+            };
+            topic.push_str(&format!("/{kind}/{}", node.local_name));
+        }
+        topic.push_str("/image");
+        InitialCameraOutputIdentity {
+            id: *id,
+            kind: node.kind,
+            scoped_name: &node.name,
+            sensor,
+            default_image_topic: topic,
+        }
+    }))
+}
+
 /// Initial stream configuration, including sensors whose runtime entities were removed.
 /// The iterator borrows the immutable loader blueprint; it performs no IO.
 pub fn initial_imu_publications(

@@ -72,6 +72,9 @@ struct Args {
     /// Explicitly run a loaded family of three or four independent RGB cameras.
     #[arg(long, requires = "camera_worker", conflicts_with = "camera_mixed_pair")]
     camera_rgb_family: bool,
+    /// Capture one configured triggered RGB camera on canonical Boolean events.
+    #[arg(long, requires = "camera_worker", conflicts_with_all = ["camera_mixed_pair", "camera_rgb_family"])]
+    camera_triggered_rgb: bool,
 }
 
 /// Accepts short names and the upstream `gz sim --physics-engine` plugin names.
@@ -186,6 +189,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 worker: args.camera_worker,
                 mixed_pair: args.camera_mixed_pair,
                 rgb_family: args.camera_rgb_family,
+                triggered_rgb: args.camera_triggered_rgb,
             },
             live::ViewerOptions {
                 port: args.web_viewer,

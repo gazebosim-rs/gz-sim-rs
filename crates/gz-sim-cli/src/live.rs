@@ -88,6 +88,7 @@ impl Runtime {
         worker: Option<PathBuf>,
         mixed_pair: bool,
         rgb_family: bool,
+        triggered_rgb: bool,
         lidar_point_clouds: bool,
     ) -> Result<Self, Box<dyn Error>> {
         let mut options = gz_sim_server::ServerOptions::from_env()?;
@@ -109,7 +110,9 @@ impl Runtime {
                 origin: [0.0; 3],
                 zenoh: config.clone(),
             };
-            let constructor = if rgb_family {
+            let constructor = if triggered_rgb {
+                gz_camera_output::CameraServer::new_triggered_rgb_with_server_session
+            } else if rgb_family {
                 gz_camera_output::CameraServer::new_rgb_family_with_server_session
             } else if mixed_pair {
                 gz_camera_output::CameraServer::new_mixed_pair_with_server_session
@@ -130,7 +133,7 @@ impl Runtime {
         }
         #[cfg(not(feature = "rgb-camera"))]
         debug_assert!(
-            worker.is_none() && !mixed_pair && !rgb_family,
+            worker.is_none() && !mixed_pair && !rgb_family && !triggered_rgb,
             "feature checked before loading"
         );
         Ok(Self::Headless(Box::new(Server::new(
@@ -233,6 +236,7 @@ pub(super) struct CameraOptions {
     pub worker: Option<PathBuf>,
     pub mixed_pair: bool,
     pub rgb_family: bool,
+    pub triggered_rgb: bool,
 }
 
 pub(super) fn run(
@@ -267,6 +271,7 @@ pub(super) fn run(
         camera.worker,
         camera.mixed_pair,
         camera.rgb_family,
+        camera.triggered_rgb,
         lidar_point_clouds,
     )?;
     runtime.server_mut().prepare_run(Duration::from_secs(5))?;
@@ -427,6 +432,7 @@ mod tests {
                 false,
                 family,
                 false,
+                false,
             )
             .err()
             .expect("preflight must refuse before creating runtime resources")
@@ -469,3 +475,7 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/private/triggered_rgb_cli.rs"]
+mod triggered_rgb_cli_tests;

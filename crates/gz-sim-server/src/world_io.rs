@@ -306,6 +306,7 @@ pub(super) struct WorldIo {
     capacity: usize,
     control_key: String,
     removal_keys: std::sync::OnceLock<[String; 2]>,
+    camera_keys: std::sync::OnceLock<[String; 3]>,
     pub(super) session: zenoh::Session,
     process: String,
     node: String,
@@ -1408,6 +1409,7 @@ impl WorldIo {
             capacity,
             control_key,
             removal_keys: std::sync::OnceLock::new(),
+            camera_keys: std::sync::OnceLock::new(),
             session,
             process,
             node,
@@ -1495,6 +1497,13 @@ impl WorldIo {
         if key == self.clock.key_expr().as_str() || key == self.poses.key_expr().as_str() {
             return Err("IMU key collides with world publication".into());
         }
+        if self
+            .camera_keys
+            .get()
+            .is_some_and(|keys| keys.contains(&key))
+        {
+            return Err("IMU key collides with external camera output".into());
+        }
         if self.session.is_closed() {
             return Err("world session is closed".into());
         }
@@ -1554,11 +1563,22 @@ impl WorldIo {
         ])
     }
 
-    /// Actual world publication/query keys, including removal services once installed.
+    /// Called once after pure trigger-mode admission and before sensor setup.
+    /// These names reserve externally owned endpoints; this declares no IO.
+    pub(super) fn reserve_camera_keys(&self, keys: [String; 3]) -> Result<()> {
+        self.camera_keys
+            .set(keys)
+            .map_err(|_| "external camera endpoint reservation already installed".into())
+    }
+
+    /// Actual world and explicitly reserved external-camera endpoints.
     pub(super) fn reserved_keys(&self) -> std::collections::BTreeSet<String> {
         let mut keys = self.fixed_keys();
         if let Some(removals) = self.removal_keys.get() {
             keys.extend(removals.iter().cloned());
+        }
+        if let Some(cameras) = self.camera_keys.get() {
+            keys.extend(cameras.iter().cloned());
         }
         keys
     }
