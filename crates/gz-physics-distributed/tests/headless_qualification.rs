@@ -240,6 +240,7 @@ fn qualify_worker_suites(scene_operators_only: bool) -> Result<()> {
     } else {
         receipt["input_sha256"] = serde_json::to_value(initial_witnesses(&directory)?)?;
     }
+    let local_checkpoint = directory.join("worker-acknowledged-humanoid.gzgroundedrobot");
     for (source, mut cases) in suites {
         if cases.is_empty() || cases.iter().collect::<BTreeSet<_>>().len() != cases.len() {
             return Err(format!("invalid headless test selection for {source}").into());
@@ -270,20 +271,15 @@ fn qualify_worker_suites(scene_operators_only: bool) -> Result<()> {
                 )
             })
             .transpose()?;
-        let input_env = cli.as_ref().map(|path| {
-            [
-                ("GZ_ROBOT_RETURN_WITNESS", returned.as_path()),
-                ("GZ_RETURN_LOCAL_CLI", path.as_path()),
-            ]
-        });
-        let mut elapsed = run_cases(
-            &suite,
-            &worker,
-            &directory,
-            &label,
-            &cases,
-            input_env.as_ref().map_or(&[][..], |vars| vars.as_slice()),
-        )?;
+        let mut input_env = Vec::new();
+        if let Some(path) = &cli {
+            input_env.push(("GZ_ROBOT_RETURN_WITNESS", returned.as_path()));
+            input_env.push(("GZ_RETURN_LOCAL_CLI", path.as_path()));
+            if !scene_operators_only {
+                input_env.push(("GZ_ROBOT_RETURN_CHECKPOINT", local_checkpoint.as_path()));
+            }
+        }
+        let mut elapsed = run_cases(&suite, &worker, &directory, &label, &cases, &input_env)?;
         let mut cut_hash = None;
         if humanoid {
             let following = [
@@ -310,6 +306,31 @@ fn qualify_worker_suites(scene_operators_only: bool) -> Result<()> {
             row["returned_checkpoint_sha256"] = Value::from(hash);
         }
         receipt["suites"][source] = row;
+        fs::write(
+            directory.join("headless-workers.json"),
+            serde_json::to_vec_pretty(&receipt)?,
+        )?;
+    }
+    if !scene_operators_only {
+        let suite = executable(
+            &artifacts,
+            &root.join("crates/gz-physics-distributed/src/lib.rs"),
+            &target,
+            true,
+        )?;
+        let case = "grounded_robot::pool::local_owner::rejoin::tests::hard_process_death_during_rejoin_preserves_the_named_owner_and_exact_future";
+        let elapsed = run_cases(
+            &suite,
+            &worker,
+            &directory,
+            "worker-acknowledged-rejoin",
+            &[case],
+            &[("GZ_ROBOT_LOCAL_CHECKPOINT", &local_checkpoint)],
+        )?;
+        receipt["local_rejoin"] = json!({
+            "case": case, "suite_sha256": sha256(&suite)?,
+            "checkpoint_sha256": sha256(&local_checkpoint)?, "milliseconds": elapsed
+        });
         fs::write(
             directory.join("headless-workers.json"),
             serde_json::to_vec_pretty(&receipt)?,
