@@ -264,3 +264,80 @@ fn paused_drive_commands_are_atomic_for_the_loaded_screw_and_wrist() {
     fresh.step_exact(300).unwrap();
     assert_eq!(sample(&robot), sample(&fresh));
 }
+
+#[test]
+fn loaded_screw_and_wrist_keep_their_response_period_across_reset() {
+    use gz_sim_scene::{JointControllerCommandError, set_joint_position_response_period};
+    use std::time::Duration;
+    let xml = include_str!("../../../examples/worlds/local_robot_screw_wrist.sdf");
+    let mut slow = load(xml);
+    let mut direct = load(xml);
+    let joints = [
+        id(&slow, "default::robot::spindle"),
+        id(&slow, "default::robot::wrist"),
+    ];
+    let tool = id(&slow, "default::robot::tool");
+    let load_drives = |s: &mut Simulation| {
+        set_joint_controller_command(s, joints[0], 0.18).unwrap();
+        set_joint_controller_command(s, joints[1], -0.12).unwrap();
+    };
+    let state = |s: &Simulation| (scalar(s, joints[0]), wrist(s, joints[1]));
+    let period = Some(Duration::from_millis(350));
+    set_joint_position_response_period(&mut slow, &joints, period).unwrap();
+    // A link in a mixed batch must leave the first drive's accepted period intact.
+    assert!(
+        matches!(set_joint_position_response_period(&mut slow, &[joints[0],tool],None),
+            Err(JointControllerCommandError::MissingController(id)) if id==tool)
+    );
+    assert!(matches!(
+        set_joint_position_response_period(&mut slow, &joints, Some(Duration::from_nanos(1))),
+        Err(JointControllerCommandError::InvalidCommand)
+    ));
+    for sim in [&mut slow, &mut direct] {
+        load_drives(sim);
+        sim.step_exact(80).unwrap();
+    }
+    let expected = state(&slow);
+    assert!(expected.0[0] > 0. && expected.0[0] < state(&direct).0[0]);
+    assert!(expected.1.0[1] < 0. && expected.1.0[1] > state(&direct).1.0[1]);
+    reset_loaded_world(&mut slow, |_| ()).unwrap();
+    load_drives(&mut slow);
+    slow.step_exact(80).unwrap();
+    assert_eq!(state(&slow), expected);
+    reset_loaded_world(&mut slow, |_| ()).unwrap();
+    set_joint_position_response_period(&mut slow, &joints, None).unwrap();
+    load_drives(&mut slow);
+    slow.step_exact(80).unwrap();
+    assert_eq!(state(&slow), state(&direct));
+}
+
+#[test]
+fn an_unbound_model_cannot_change_the_other_actuator_before_repair() {
+    use gz_sim_scene::{JointControllerCommandError, held_joint_controller_target};
+    let xml = include_str!("../../../examples/worlds/local_robot_screw_wrist.sdf");
+    let mut robot = load(xml);
+    let mut reference = load(xml);
+    let spindle = id(&robot, "default::robot::spindle");
+    let wrist_id = id(&robot, "default::robot::wrist");
+    for sim in [&mut robot, &mut reference] {
+        set_joint_controller_command(sim, spindle, 0.5).unwrap();
+        set_joint_controller_command(sim, wrist_id, -0.4).unwrap();
+        sim.step_exact(50).unwrap();
+    }
+    let parent = entity_by_id(robot.world(), id(&robot, "default::robot")).unwrap();
+    let world = entity_by_id(robot.world(), id(&robot, "default")).unwrap();
+    for entity in [parent, world] {
+        let identity = robot.world_mut().entity_mut(entity).take::<Name>().unwrap();
+        assert!(matches!(
+            set_joint_controller_command(&mut robot, spindle, -0.7),
+            Err(JointControllerCommandError::InvalidPhysics)
+        ));
+        assert_eq!(held_joint_controller_target(&robot, spindle), Some(0.5));
+        assert_eq!(held_joint_controller_target(&robot, wrist_id), Some(-0.4));
+        robot.world_mut().entity_mut(entity).insert(identity);
+        robot.step_exact(1).unwrap();
+        reference.step_exact(1).unwrap();
+        assert_eq!(scalar(&robot, spindle), scalar(&reference, spindle));
+        assert_eq!(wrist(&robot, wrist_id), wrist(&reference, wrist_id));
+    }
+}

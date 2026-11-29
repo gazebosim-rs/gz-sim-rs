@@ -576,3 +576,116 @@ fn adaptive_sole_work_budget_requires_a_valid_refinement_grid() {
     assert!(grid.temporal.support_work_j <= 0.01 && grid.spatial.support_work_j <= 0.01);
     assert!(first.step.normal_impulse > 0.);
 }
+
+#[test]
+fn retiring_a_loaded_foot_clears_both_reactions_and_restores_the_same_impulses() {
+    use gz_sim_scene::damped_sole::panel_steps;
+    let xml = split_deck(Some(3e6));
+    let mut sim = load(&xml).unwrap();
+    sim.step_exact(1).unwrap();
+    let reactions = |s: &Simulation| {
+        panel_steps(s)
+            .iter()
+            .map(|p| (p.support, p.step.impulse))
+            .collect::<Vec<_>>()
+    };
+    let first = reactions(&sim);
+    assert_eq!(first.len(), 2);
+    assert!(first[1].1.z > first[0].1.z && first[0].1.z > 0.);
+    let right = id(&sim, "default::right::body");
+    let foot = id(&sim, "default::foot");
+    sim.set_paused(true);
+    remove_model(&mut sim, foot).unwrap();
+    assert!(panel_steps(&sim).is_empty() && last_step(&sim).is_none());
+    let initial = read(&sim, right).position[1];
+    queue_link_world_velocity(&mut sim, right, [0., 0.04, 0.], [0.; 3]).unwrap();
+    sim.step_exact(2).unwrap();
+    assert!(panel_steps(&sim).is_empty() && last_step(&sim).is_none());
+    assert!((read(&sim, right).position[1] - initial - 0.04 * 0.001).abs() < 1e-12);
+    reset_loaded_world(&mut sim, |_| ()).unwrap();
+    assert!(panel_steps(&sim).is_empty() && last_step(&sim).is_none());
+    sim.step_exact(1).unwrap();
+    assert_eq!(reactions(&sim), first);
+}
+
+#[test]
+fn coating_admission_identifies_incomplete_grid_or_ambiguous_support_ownership() {
+    let base = scene(0.119);
+    let grid = base.replacen("</plugin>", &format!("{ADAPT}</plugin>"), 1);
+    let rejected = |xml: &str, expected: &str| {
+        let e = load(xml)
+            .err()
+            .expect("expected a DampedSole configuration error");
+        assert!(
+            matches!(&e, LoadError::DampedSole { reason, .. } if reason.contains(expected)),
+            "{e}, expected {expected}"
+        );
+    };
+    for (key, value) in [
+        ("foot", "default::foot::body"),
+        ("foot_stiffness", "1000000"),
+        ("deck_stiffness", "1000000"),
+        ("damping", "1"),
+        ("friction", "0.5"),
+        ("slip_speed", "0.002"),
+        ("substeps", "4"),
+        ("quadrature_depth", "0"),
+        ("max_quadrature_depth", "2"),
+        ("position_tolerance", "1e-5"),
+        ("rotation_tolerance", "1e-5"),
+        ("impulse_tolerance", "1e-3"),
+        ("angular_impulse_tolerance", "1e-3"),
+        ("heat_tolerance", "1e-5"),
+    ] {
+        let tag = format!("<{key}>{value}</{key}>");
+        assert!(grid.contains(&tag));
+        rejected(&grid.replace(&tag, ""), &format!("missing {key}"));
+    }
+    for (key, value) in [
+        ("foot_stiffness", "1000000"),
+        ("deck_stiffness", "1000000"),
+        ("damping", "1"),
+        ("friction", "0.5"),
+        ("slip_speed", "0.002"),
+        ("position_tolerance", "1e-5"),
+        ("rotation_tolerance", "1e-5"),
+        ("impulse_tolerance", "1e-3"),
+        ("angular_impulse_tolerance", "1e-3"),
+        ("heat_tolerance", "1e-5"),
+    ] {
+        rejected(
+            &grid.replace(&format!("<{key}>{value}<"), &format!("<{key}>unmeasured<")),
+            "invalid material parameter",
+        );
+    }
+    rejected(
+        &grid.replace("<max_substeps>16<", "<max_substeps>many<"),
+        "invalid max_substeps",
+    );
+    rejected(
+        &grid.replace("<max_quadrature_depth>2<", "<max_quadrature_depth>many<"),
+        "invalid max_quadrature_depth",
+    );
+    let support = "<support>default::deck::body</support>";
+    for key in ["deck_stiffness", "friction", "damping", "slip_speed"] {
+        rejected(
+            &base.replace(
+                support,
+                &format!("<support {key}=\"unknown\">default::deck::body</support>"),
+            ),
+            "invalid material parameter",
+        );
+    }
+    rejected(
+        &base.replace(
+            "filename=\"gz-sim-damped-sole-system\"",
+            "filename=\"gz-sim-damped-sole-system\" calibration=\"1\"",
+        ),
+        "invalid plugin attributes",
+    );
+    rejected(&base.replace("<link name=\"body\"><collision name=\"c\"><geometry><box><size>1 1 0.12", "<plugin name=\"unknown\" filename=\"other\"/><link name=\"body\"><collision name=\"c\"><geometry><box><size>1 1 0.12"), "support requires a fixed box or prescribed twist");
+    let mut accepted = load(&grid).unwrap();
+    accepted.step_exact(1).unwrap();
+    let measured = last_step(&accepted).unwrap();
+    assert!(measured.adaptive.is_some() && measured.step.normal_impulse > 0.);
+}

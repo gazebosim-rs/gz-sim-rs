@@ -300,3 +300,192 @@ fn walking_rejects_a_footprint_or_floor_outside_the_controller_geometry() -> Res
     assert!(targets(&sim, hips(&sim)).iter().all(|q| q.is_finite()));
     Ok(())
 }
+
+#[test]
+fn missed_step_reacquires_the_loaded_foot_and_repeats_after_reset() -> Result<()> {
+    use gz_physics_multifidelity::MultiFidelityBackend;
+    use gz_sim_scene::BodyHandle;
+
+    let step = r#"<footsteps motion="step" lateral_m="0.1" length_m="0.095" count="1" placement_feedback="true" recovery_landing="true" support_relative="true"/>"#;
+    let push = r#"<plugin filename="gz-sim-scheduled-link-force-system" name="gz::sim::systems::ScheduledLinkForce"><force link="default::humanoid::chest" begin_tick="3380" end_tick="3460" xyz="0 -60 0"/></plugin>"#;
+    let xml = ROBOT
+        .replacen("<balance", &format!("{step}<balance"), 1)
+        .replacen("<plugin ", &format!("{push}<plugin "), 1);
+    let mut acquired = load(&xml)?;
+    let mut planned =
+        load(&xml.replace("support_relative=\"true\"", "support_relative=\"false\""))?;
+    let body = |name| {
+        let e = entity_by_id(acquired.world(), public_id(&acquired, name)).unwrap();
+        acquired.world().get::<BodyHandle>(e).unwrap().id()
+    };
+    let foot = body("default::humanoid::right_foot");
+    let pelvis = body("default::humanoid::pelvis");
+    let floor = body("default::floor::ground");
+    let reaction = |sim: &Simulation| -> Result<_> {
+        Ok(sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .downcast_ref::<MultiFidelityBackend>()
+            .unwrap()
+            .ground_reaction(foot, floor)?
+            .normal_impulse)
+    };
+    let image = |sim: &Simulation| -> Result<_> {
+        Ok(sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .downcast_ref::<MultiFidelityBackend>()
+            .unwrap()
+            .checkpoint_grounded_robot_tree(pelvis, floor)?)
+    };
+    acquired.step_exact(2400)?;
+    planned.step_exact(2400)?;
+    assert_eq!(image(&acquired)?, image(&planned)?);
+    let mut separated = false;
+    let mut first_recontact = None;
+    let mut final_load = 0.;
+    for t in 2401..=6700 {
+        acquired.step_exact(1)?;
+        planned.step_exact(1)?;
+        let impulse = reaction(&acquired)?;
+        if (2500..3380).contains(&t) && impulse == 0. {
+            separated = true;
+        }
+        if t >= 3380 && separated && impulse > 0.001 && first_recontact.is_none() {
+            first_recontact = Some((t, impulse));
+        }
+        if t > 6600 {
+            final_load += impulse;
+        }
+    }
+    let (tick, impulse) = first_recontact.expect("a previously airborne swing sole landed");
+    assert!(
+        tick < 5000 && final_load > 0.1,
+        "recontact at {tick}; terminal impulse {final_load}"
+    );
+    eprintln!(
+        "right foot regained load at tick {tick} with {impulse:.7} Ns, final 100 ms carried {final_load:.6} Ns"
+    );
+    let accepted = image(&acquired)?;
+    assert_ne!(accepted, image(&planned)?);
+    reset_loaded_world(&mut acquired, |_| ())?;
+    acquired.step_exact(tick)?;
+    assert_eq!(reaction(&acquired)?, impulse);
+    acquired.step_exact(6700 - tick)?;
+    assert_eq!(image(&acquired)?, accepted);
+    Ok(())
+}
+
+#[test]
+fn posture_plan_requires_a_supported_motion_and_finite_joint_actuation() -> Result<()> {
+    let xml = fixture();
+    let balance = ROBOT
+        .lines()
+        .find(|line| line.contains("<balance "))
+        .unwrap()
+        .trim();
+    let actuator = ROBOT
+        .lines()
+        .find(|line| line.contains("<actuator "))
+        .unwrap()
+        .trim();
+    let without_actuators = xml
+        .lines()
+        .filter(|line| !line.contains("<actuator "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let cases = [
+        (
+            xml.replace("position_gain=\"2.8\"", "position_gain=\"-2\""),
+            "gains and limits",
+        ),
+        (
+            xml.replace("motion=\"walk\"", "motion=\"fly\""),
+            "invalid footstep motion",
+        ),
+        (
+            xml.replace("count=\"2\"", "count=\"0.5\""),
+            "invalid footstep count",
+        ),
+        (
+            xml.replace(
+                "placement_feedback=\"true\"",
+                "placement_feedback=\"sometimes\"",
+            ),
+            "invalid foot placement feedback",
+        ),
+        (
+            xml.replace(
+                "support_relative=\"true\"",
+                "support_relative=\"sometimes\"",
+            ),
+            "invalid support-relative",
+        ),
+        (
+            xml.replace("heading_gain=\"0.6\"", "heading_gain=\"NaN\""),
+            "nonfinite heading_gain",
+        ),
+        (
+            xml.replace("heading_gain=\"0.6\"", "lateral_correction_limit_m=\"NaN\""),
+            "nonfinite lateral_correction_limit_m",
+        ),
+        (xml.replace(balance, ""), "feedback needs balance"),
+        (without_actuators, "at least one actuator"),
+        (
+            xml.replace(
+                actuator,
+                &actuator.replace("/>", "><effort>3</effort></actuator>"),
+            ),
+            "invalid actuator attributes",
+        ),
+        (
+            xml.replace(
+                actuator,
+                &actuator.replace("damping=\"22\"", "damping=\"unmeasured\""),
+            ),
+            "nonfinite damping",
+        ),
+        (
+            xml.replace(
+                "name=\"gz::sim::systems::JointPosture\"",
+                "name=\"gz::sim::systems::JointPosture\" version=\"3\"",
+            ),
+            "invalid plugin attributes",
+        ),
+        (
+            xml.replace(
+                "<link name=\"pelvis\">",
+                "<link name=\"pelvis\"><kinematic>true</kinematic>",
+            ),
+            "massive dynamic links",
+        ),
+    ];
+    for (source, expected) in cases {
+        assert_ne!(source, xml);
+        let e = load(&source).err().expect("invalid robot gait admitted");
+        assert!(
+            matches!(&e, LoadError::JointPosture { reason, .. } if reason.contains(expected)),
+            "{e}; expected {expected}"
+        );
+    }
+    let e = load_world_with_sdf_step(
+        &xml,
+        "other.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::Rapier,
+    )
+    .err()
+    .expect("wrong backend admitted posture");
+    assert!(
+        matches!(e, LoadError::JointPosture { reason, .. } if reason.contains("multifidelity reduced-coordinate"))
+    );
+    let mut admitted = load(&xml)?;
+    admitted.step_exact(1)?;
+    assert!(
+        targets(&admitted, hips(&admitted))
+            .iter()
+            .all(|goal| goal.is_finite())
+    );
+    Ok(())
+}

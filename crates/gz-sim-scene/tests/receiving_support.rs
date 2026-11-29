@@ -417,3 +417,54 @@ fn an_adaptive_sorter_reports_the_whole_bounce_without_starting_a_support_dwell(
         assert!(!receiving.sample(sim.world()).unwrap().measurement_available);
     }
 }
+
+#[test]
+fn rebound_payload_handles_cannot_inherit_a_supported_parcel_dwell() {
+    let mut sim = load(false, false);
+    let (payload, parcel) = link(&sim, "load");
+    let (receiver, shelf) = link(&sim, "shelf");
+    let mut sensor = bind(&sim, "shelf", criteria());
+    sim.step_exact(150).unwrap();
+    for _ in 0..31 {
+        sample(&mut sim, &mut sensor);
+    }
+    assert!(sensor.sample(sim.world()).unwrap().ready);
+    let first = sim
+        .world_mut()
+        .entity_mut(parcel)
+        .take::<BodyHandle>()
+        .unwrap();
+    let second = sim
+        .world_mut()
+        .entity_mut(shelf)
+        .take::<BodyHandle>()
+        .unwrap();
+    sim.world_mut().entity_mut(parcel).insert(second);
+    sim.world_mut().entity_mut(shelf).insert(first);
+    assert!(matches!(
+        ReceivingSupport::new(sim.world(), payload, receiver, criteria()),
+        Err(InputError::InvalidPhysics)
+    ));
+    assert!(matches!(
+        sensor.sample(sim.world()),
+        Err(InputError::InvalidPhysics)
+    ));
+    let second = sim
+        .world_mut()
+        .entity_mut(parcel)
+        .take::<BodyHandle>()
+        .unwrap();
+    let first = sim
+        .world_mut()
+        .entity_mut(shelf)
+        .take::<BodyHandle>()
+        .unwrap();
+    sim.world_mut().entity_mut(parcel).insert(first);
+    sim.world_mut().entity_mut(shelf).insert(second);
+    for i in 1..=31 {
+        let r = sample(&mut sim, &mut sensor);
+        assert_eq!(r.ready, i == 31);
+        assert_eq!(r.sustained, Duration::from_millis(i).min(criteria().dwell));
+        assert!((r.normal_force_n - criteria().weight_n).abs() < 0.001);
+    }
+}
