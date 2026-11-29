@@ -11,6 +11,9 @@ use gz_sim_scene::{BodyHandle, Name};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "mirror.rs"]
+pub(crate) mod mirror;
+
 pub(super) const CUT: u32 = 2625;
 const MASS: f64 = 0.20;
 const WINDOW_NS: u64 = 10_000_000;
@@ -71,6 +74,9 @@ struct Probe {
     steps: u32,
     first: Option<Impact>,
     loads: Loads,
+    early_pgs: Option<usize>,
+    trace: Option<Vec<mirror::Native>>,
+    tray_start_ns: Option<u64>,
 }
 
 impl Probe {
@@ -83,7 +89,9 @@ impl Probe {
     fn accumulate_patch(
         &mut self,
         patch: &gz_physics_multifidelity::RigidContactPatch,
-        first: &mut Vec<Point>,
+        stand_points: &mut Vec<Point>,
+        tray_points: &mut Vec<Point>,
+        trace_stand: bool,
     ) {
         let (other, on_a) = if patch.a == self.parcel {
             (patch.b, true)
@@ -95,28 +103,38 @@ impl Probe {
         let sign = if on_a { 1. } else { -1. };
         let normal = DVec3::from(patch.normal_on_a) * sign;
         for p in &patch.points {
+            let (lever, support_anchor) = if on_a {
+                (p.lever_a, p.lever_b)
+            } else {
+                (p.lever_b, p.lever_a)
+            };
             let j = normal * p.normal_impulse;
-            if other == self.stand {
-                let (lever, support_anchor) = if on_a {
-                    (p.lever_a, p.lever_b)
-                } else {
-                    (p.lever_b, p.lever_a)
-                };
+            let points = if other == self.stand {
                 self.loads.stand_normal_ns += j;
                 self.loads.stand_normal_angular_nms += DVec3::from(lever).cross(j);
-                if self.first.is_none() && p.normal_impulse > 0. {
-                    first.push(Point {
-                        lever_m: lever,
-                        support_anchor_m: support_anchor,
-                        normal_on_parcel: normal.into(),
-                        normal_ns: p.normal_impulse,
-                        tangent_on_parcel_ns: p
-                            .tangent_impulse_on_a
-                            .map(|v| (DVec3::from(v) * sign).into()),
-                    });
+                if self.first.is_some() && !trace_stand {
+                    continue;
                 }
+                &mut *stand_points
             } else if other == self.tray {
                 self.loads.tray_normal_ns += j;
+                if self.trace.is_none() {
+                    continue;
+                }
+                &mut *tray_points
+            } else {
+                continue;
+            };
+            if p.normal_impulse > 0. {
+                points.push(Point {
+                    lever_m: lever,
+                    support_anchor_m: support_anchor,
+                    normal_on_parcel: normal.into(),
+                    normal_ns: p.normal_impulse,
+                    tangent_on_parcel_ns: p
+                        .tangent_impulse_on_a
+                        .map(|v| (DVec3::from(v) * sign).into()),
+                });
             }
         }
     }
@@ -124,11 +142,26 @@ impl Probe {
     fn observe(&mut self, mut before: Motion, start_ns: u64, step: ContactSubstep) -> Motion {
         let now = start_ns + step.elapsed.as_nanos() as u64;
         let after = Motion::new(now, step.state(self.parcel).unwrap());
+        let trace_stand = self.trace.is_some()
+            && self
+                .first
+                .as_ref()
+                .is_none_or(|hit| now <= hit.end_time_ns + mirror::TRACE_NS);
         let mut first = Vec::new();
+        let mut tray = Vec::new();
         for patch in step.contact_patches() {
-            self.accumulate_patch(&patch, &mut first);
+            self.accumulate_patch(&patch, &mut first, &mut tray, trace_stand);
         }
-        if !first.is_empty() {
+        if let Some(trace) = &mut self.trace {
+            if trace_stand && !first.is_empty() {
+                trace.push(mirror::Native::new("stand", before, after, &first));
+            }
+            if !tray.is_empty() && now <= *self.tray_start_ns.get_or_insert(now) + mirror::TRACE_NS
+            {
+                trace.push(mirror::Native::new("tray", before, after, &tray));
+            }
+        }
+        if self.first.is_none() && !first.is_empty() {
             // Keep the preceding native boundary beside the first loaded one.
             before.time_s = (now - step.duration.as_nanos() as u64) as f64 * 1e-9;
             self.first = Some(Impact {
@@ -154,9 +187,26 @@ fn solve(
     probe.loads = Loads::default();
     // Only the first 10 ms of impact need individual patch impulses. Later
     // public samples still record the complete trajectory, stand and tray load.
-    if probe.in_window(start) {
+    // A sphere of radius 26 mm bounds the offset parcel. Start observing the
+    // tray before that sphere reaches its 225 mm top. A missed first tray
+    // impulse is independently detected against the public pair receipt.
+    let near_tray = probe.trace.is_some()
+        && before.com_m[2] < 0.255
+        && probe
+            .tray_start_ns
+            .is_none_or(|hit| start < hit + mirror::TRACE_NS);
+    if probe.in_window(start) || near_tray {
+        let early = probe
+            .first
+            .as_ref()
+            .is_none_or(|hit| start < hit.end_time_ns + mirror::TRACE_NS);
+        let iterations = gz_physics_multifidelity::ContactSolverIterations {
+            temporal: 4,
+            pgs: probe.early_pgs.filter(|_| early),
+            relaxation: None,
+        };
         tick.0 = backend
-            .observe_contact_interval(clock.dt, probe.steps, 4, |step| {
+            .observe_contact_interval(clock.dt, probe.steps, iterations, |step| {
                 before = probe.observe(before, start, step);
             })
             .unwrap();
@@ -200,6 +250,7 @@ pub(super) struct Report {
 
 pub(super) struct Study {
     steps: u32,
+    branch: Option<(mirror::Input, u32)>,
     history: Vec<Motion>,
     digest: Sha256,
     first: Option<Impact>,
@@ -208,11 +259,14 @@ pub(super) struct Study {
     ten_index: usize,
     first_tray_tick: Option<u32>,
     out: BufWriter<fs::File>,
+    native_out: Option<BufWriter<fs::File>>,
+    tray_first_wrench: Option<mirror::Native>,
 }
 impl Study {
     pub(super) fn new(steps: u32, dir: &Path) -> Result<Self> {
         Ok(Self {
             steps,
+            branch: None,
             history: Vec::new(),
             digest: Sha256::new(),
             first: None,
@@ -220,6 +274,8 @@ impl Study {
             moment: DVec3::ZERO,
             ten_index: 0,
             first_tray_tick: None,
+            native_out: None,
+            tray_first_wrench: None,
             out: BufWriter::new(fs::File::create(dir.join("impact.jsonl"))?),
         })
     }
@@ -235,22 +291,27 @@ impl Study {
         if tick <= CUT {
             // Hash the measured robot/parcel state and every held input through
             // the cut. Each branch actually executes the entire donor prefix.
-            for x in reading
-                .parcel_com
-                .into_iter()
-                .chain(reading.parcel_velocity)
-                .chain(reading.jaw)
-                .chain([
-                    reading.pad_z,
-                    reading.pad_v,
-                    reading.receiver,
-                    reading.pad_gap,
-                    jaw,
-                    lift,
-                ])
-            {
+            let (com, velocity) = sim
+                .world()
+                .get_resource::<mirror::Checkpoint>()
+                .and_then(|checkpoint| checkpoint.donor)
+                .map(|state| (Motion::new(0, state).com_m, state.velocity))
+                .unwrap_or((reading.parcel_com, reading.parcel_velocity));
+            for x in com.into_iter().chain(velocity).chain(reading.jaw).chain([
+                reading.pad_z,
+                reading.pad_v,
+                reading.receiver,
+                reading.pad_gap,
+                jaw,
+                lift,
+            ]) {
                 self.digest.update(x.to_le_bytes());
             }
+        }
+        if tick + 1 == CUT
+            && let Some((input, _)) = self.branch
+        {
+            mirror::install_cut(sim, input)?;
         }
         if tick < CUT {
             return Ok(());
@@ -271,6 +332,9 @@ impl Study {
                 stand: body("default::receiver::deck")?,
                 tray: body("default::catch_basin::floor")?,
                 steps: self.steps,
+                early_pgs: self.branch.map(|(_, passes)| passes as usize),
+                tray_start_ns: None,
+                trace: self.branch.map(|_| Vec::new()),
                 first: None,
                 loads: Loads::default(),
             };
@@ -279,6 +343,26 @@ impl Study {
             }
             sim.world_mut().insert_resource(p);
             sim.add_systems(Schedule::PhysicsStep, solve);
+        }
+        if let Some(out) = &mut self.native_out {
+            let mut p = sim.world_mut().resource_mut::<Probe>();
+            for native in p
+                .trace
+                .as_mut()
+                .expect("mirror tracing is installed")
+                .drain(..)
+            {
+                serde_json::to_writer(&mut *out, &native)?;
+                out.write_all(b"\n")?;
+                if native.support == "tray" && self.tray_first_wrench.is_none() {
+                    self.tray_first_wrench = Some(native);
+                }
+            }
+            if reading.jaw != [0.; 2]
+                || (p.loads.tray_normal_ns.z > 0. && self.tray_first_wrench.is_none())
+            {
+                return Err("unaccounted jaw or tray impulse during mirror study".into());
+            }
         }
         let p = sim.world().resource::<Probe>();
         let state = sim
@@ -329,6 +413,9 @@ impl Study {
 
     fn finish(&mut self) -> Result<Report> {
         self.out.flush()?;
+        if let Some(out) = &mut self.native_out {
+            out.flush()?;
+        }
         let first = self.first.clone().ok_or("no stand impulse")?;
         let ten = *self
             .history

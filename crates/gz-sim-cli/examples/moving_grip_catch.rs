@@ -55,6 +55,15 @@ struct Args {
     /// Repeat the fine approach and measure the first stand impact on four clocks.
     #[arg(long, conflicts_with = "refine_landing")]
     impact_study: bool,
+    /// Reflect the three-dimensional incoming parcel state about the stand midplane.
+    #[arg(long, conflicts_with_all = ["refine_landing", "impact_study"])]
+    mirror_study: bool,
+    /// Native subdivisions of the 200 µs public tick after the mirrored checkpoint.
+    #[arg(long, requires = "mirror_study", default_value_t = 200, value_parser=clap::value_parser!(u32).range(1..=800))]
+    mirror_steps: u32,
+    /// Fixed-time PGS passes through the first millisecond of impact (four temporal steps stay fixed).
+    #[arg(long, requires = "mirror_study", default_value_t = 1, value_parser=clap::value_parser!(u32).range(1..=32))]
+    mirror_pgs: u32,
 }
 #[derive(Serialize)]
 struct Metrics {
@@ -322,7 +331,7 @@ fn main() -> Result<()> {
             .num_threads(usize::from(args.threads))
             .build()
     });
-    if args.impact_study && args.case != Case::Miss {
+    if (args.impact_study || args.mirror_study) && args.case != Case::Miss {
         return Err("impact study requires the missed catch".into());
     }
     fs::create_dir(&args.output)?;
@@ -343,6 +352,9 @@ fn main() -> Result<()> {
     )?
     .replace("  </world>", basin);
     fs::write(args.output.join("world.sdf"), &xml)?;
+    if args.mirror_study {
+        return impact::mirror::execute(&xml, &args.output, args.mirror_steps, args.mirror_pgs);
+    }
     if args.impact_study {
         return impact::execute(&xml, &args.output);
     }

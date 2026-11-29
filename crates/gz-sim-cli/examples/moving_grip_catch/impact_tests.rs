@@ -20,6 +20,9 @@ fn receiver_point_order_preserves_wrench_and_individual_tangents() {
         stand: id(7),
         tray: id(9),
         steps: 1,
+        early_pgs: None,
+        trace: None,
+        tray_start_ns: None,
         first: None,
         loads: Loads::default(),
     };
@@ -36,13 +39,13 @@ fn receiver_point_order_preserves_wrench_and_individual_tangents() {
         normal_on_a: [0., 0., 1.],
         points: vec![p],
     };
-    probe.accumulate_patch(&patch, &mut points);
+    probe.accumulate_patch(&patch, &mut points, &mut Vec::new(), false);
     std::mem::swap(&mut patch.a, &mut patch.b);
     patch.normal_on_a = [0., 0., -1.];
     let point = &mut patch.points[0];
     std::mem::swap(&mut point.lever_a, &mut point.lever_b);
     patch.points[0].tangent_impulse_on_a = Some([-0.01, 0., 0.]);
-    probe.accumulate_patch(&patch, &mut points);
+    probe.accumulate_patch(&patch, &mut points, &mut Vec::new(), false);
     assert_eq!(points.len(), 2);
     assert_eq!(
         serde_json::to_value(&points[0]).unwrap(),
@@ -52,10 +55,10 @@ fn receiver_point_order_preserves_wrench_and_individual_tangents() {
     assert_eq!(probe.loads.stand_normal_angular_nms, DVec3::NEG_Y * 0.001);
     assert_eq!(points[0].tangent_on_parcel_ns, Some([0.01, 0., 0.]));
     patch.a = id(9);
-    probe.accumulate_patch(&patch, &mut points);
+    probe.accumulate_patch(&patch, &mut points, &mut Vec::new(), false);
     assert_eq!(probe.loads.tray_normal_ns, DVec3::Z * 0.05);
     patch.b = id(4);
-    probe.accumulate_patch(&patch, &mut points);
+    probe.accumulate_patch(&patch, &mut points, &mut Vec::new(), false);
     assert_eq!(points.len(), 2);
     assert_eq!(probe.loads.tray_normal_ns, DVec3::Z * 0.05);
 }
