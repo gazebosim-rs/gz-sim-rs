@@ -319,3 +319,76 @@ fn removing_a_lone_boundary_preserves_its_reaction_slot_and_reset_rebinds_it() {
     sim.step_exact(110).unwrap();
     assert!(bodies(&sim).next().unwrap().1.particles()[0].velocity[0] < 1.);
 }
+
+#[test]
+fn cable_and_cloth_scene_errors_identify_the_faulty_physical_input() {
+    for (original, replacement, reason) in [
+        (r#"substeps="4""#, r#"substeps="half""#, "invalid substeps"),
+        (r#"iterations="12""#, "", "missing iterations"),
+        (r#"radius="0.02""#, r#"radius="2 mm""#, "invalid radius"),
+        (
+            r#"self_contact="true""#,
+            r#"self_contact="yes""#,
+            "invalid self_contact",
+        ),
+        (r#"friction="0.4""#, "", "missing friction"),
+        (r#"stretch="0.00001""#, "", "missing stretch"),
+        (r#"bend="0.05""#, r#"bend="soft""#, "invalid bend"),
+        (r#"columns="5""#, "", "missing columns"),
+        (r#"shear="0.00002""#, r#"shear="unknown""#, "invalid shear"),
+        (
+            r#"pinned="true""#,
+            r#"pinned="occasionally""#,
+            "invalid pinned flag",
+        ),
+        (r#"mass="0.05""#, r#"mass="5 g""#, "invalid mass"),
+        (r#"mass="0.05""#, r#"mass="0""#, "invalid particle mass"),
+        (r#"position="-0.5 0 1""#, "", "missing position"),
+        (
+            r#"position="-0.5 0 1""#,
+            r#"position="-0.5 0 1 0""#,
+            "too many coordinates",
+        ),
+        (
+            r#"position="-0.5 0 1""#,
+            r#"position="-0.5 0 1" velocity="0 NaN 0""#,
+            "expected three finite coordinates",
+        ),
+        (
+            r#"position="-0.5 0 1""#,
+            r#"position="-0.5 0 1" scale="2""#,
+            "unexpected content in <particle>",
+        ),
+        (r#"coupling="two_way""#, "", "missing coupling"),
+        (r#"normal="0 0 1""#, "", "missing normal"),
+        (
+            r#"point="0 0 0""#,
+            r#"point="0 0""#,
+            "expected three finite coordinates",
+        ),
+    ] {
+        let xml = SLING.replacen(original, replacement, 1);
+        assert_ne!(xml, SLING, "fixture no longer contains {original}");
+        let result = load_world_with_sdf_step(
+            &xml,
+            "material-input.sdf",
+            "default",
+            &NoResources,
+            PhysicsEngine::MultiFidelity,
+        );
+        let error = result.err().expect("malformed material world was admitted");
+        assert!(
+            error.to_string().contains(reason),
+            "expected {reason}: {error}"
+        );
+    }
+    let mut corrected = load(SLING);
+    corrected.step_exact(4).unwrap();
+    assert_eq!(bodies(&corrected).count(), 2);
+    assert!(
+        positions(&corrected)
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite())
+    );
+}
