@@ -4,6 +4,8 @@ Four moving sensors now detect a deck that passes through the sensor volume betw
 
 ![Three blue moving decks, amber sensors, and small green crossing indicators in gz-web-rs](warehouse-fleet.jpg)
 
+The follow-up measured each publication stage and compared ordinary worker placement with an opt-in shared-cache run. [Publication profile, placement benchmarks and replay](warehouse-placement.md)
+
 ## Run it
 
 With the preview installed, run the following commands. The second command writes a recording into a fresh directory. Serve the gz-web-rs frontend on port 8082. [Package and frontend setup](../../LOCAL_CPU_MVP.md)

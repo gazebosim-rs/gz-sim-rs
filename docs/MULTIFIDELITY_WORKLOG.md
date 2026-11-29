@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-29 — Keep warehouse workers on cores sharing a cache
+
+The 100,000-deck warehouse now supports opt-in shared-cache worker placement on Linux. In four process pairs, observing every pose and twist improved from 2.77× to 5.49× real time and p95 fell from 4.53 to 2.54 ms. Sparse observation improved from 5.70× to 8.07×, although its p95 rose from 2.89 to 3.05 ms. The six regression tests passed, both changed-code coverage measures exceeded 95%, and the checked public state, sensor traces and gz-web-rs frames reproduced exactly across placement and reset. The installed Ubuntu preview reproduced both reader modes. The 100× target remains open. The next robot task is the humanoid’s 60 N fall. [Timing trials, installed run and recording](measurements/local-manipulation/warehouse-placement.md) · [Where a tick goes](measurements/local-manipulation/warehouse-publication-stages.md)
+
 ## 2026-11-29 — Twenty local checkpoints across cloth, warehouse sensors, GPU grippers and humanoid landings
 
 The arm lifted an 8.4 g folded cloth 151 mm, moved it sideways, and opened over a finite table. The open jaws missed the pickup and the edge case correctly withheld release. At 100,000 moving decks the warehouse detected between-tick crossings and reproduced its full state after a paused removal and reset. It reached 2.89× real time with sparse readings and 2.49× with full readings, below the 100× target. On an RTX 5090 the 2,048-gripper batch reproduced every output after reset at 356,612 robot-steps/s. Avoiding redundant uploads reduced bytes sent by 88%, while p99 latency increased. [Cloth](measurements/local-manipulation/cloth-course.md) · [Warehouse](measurements/local-manipulation/warehouse-fleet.md) · [GPU](measurements/local-manipulation/gpu-gripper-live-actions.md)
