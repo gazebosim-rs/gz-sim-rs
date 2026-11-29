@@ -81,10 +81,28 @@ pub const CASES: &[Case] = &[
         ..BASE_CASE
     },
 ];
+/// Separate bench fixtures leave the sphere on its table and hold a known actuator preload.
+pub const STATIC: &[Case] = &[
+    Case {
+        name: "static-1.1",
+        jaw_n: 1.1,
+        ..BASE_CASE
+    },
+    Case {
+        name: "static-3.3",
+        jaw_n: 3.3,
+        ..BASE_CASE
+    },
+    Case {
+        name: "static-6.6",
+        jaw_n: 6.6,
+        ..BASE_CASE
+    },
+];
 impl Case {
     pub fn sdf(self) -> String {
         let tensor = (0.4 * self.mass * 0.022_f64.powi(2)).to_string();
-        BASE.lines()
+        let source = BASE.lines()
             .filter(|line| !line.trim_start().starts_with("<target tick="))
             .collect::<Vec<_>>()
             .join("\n")
@@ -93,9 +111,19 @@ impl Case {
             .replace(
                 "<mu>0.6</mu><mu2>0.6</mu2>",
                 &format!("<mu>{}</mu><mu2>{}</mu2>", self.mu, self.mu),
-            )
+            );
+        if self.name.starts_with("static-") {
+            // Remove lateral table traction so each jaw equilibrates against the other jaw alone.
+            source.replace("<mu>0.3</mu><mu2>0.3</mu2>", "<mu>0</mu><mu2>0</mu2>")
+        } else {
+            source
+        }
     }
     pub fn action(self, tick: u64) -> [f64; 3] {
+        if self.name.starts_with("static-") {
+            let closure = 0.022 + self.jaw_n / 1100.;
+            return [0., closure, -closure];
+        }
         let frac = (tick.saturating_sub(START) as f64 / self.ramp_ms as f64).min(1.);
         let preload = if self.catch.is_some_and(|t| tick >= t) {
             6.6

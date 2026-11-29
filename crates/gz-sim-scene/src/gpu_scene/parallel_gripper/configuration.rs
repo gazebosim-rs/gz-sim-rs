@@ -33,6 +33,7 @@ pub(super) fn plain(l: &sdformat::Link) -> bool {
 pub(crate) struct Plan {
     pub(super) adapter: String,
     pub(super) centered: bool,
+    pub(super) pad: Option<FinitePad>,
     pub(super) floor: String,
     pub(super) rows: Vec<Row>,
     pub(super) track: Option<Box<carry::Plan>>,
@@ -66,9 +67,33 @@ impl Plan {
         {
             return carry::Plan::load(sdf, w, dt, adapter, root, &nodes);
         }
+        let pad =
+            if root.has_attribute("pad_stiffness_n_m") || root.has_attribute("pad_damping_ns_m") {
+                if root.has_attribute("grip_position_update") {
+                    return Err(reason(
+                        "finite pads integrate their contact forces directly",
+                    ));
+                }
+                Some(FinitePad {
+                    stiffness_n_m: num(root, "pad_stiffness_n_m")?,
+                    damping_ns_m: num(root, "pad_damping_ns_m")?,
+                })
+            } else {
+                None
+            };
         require(
             !nodes.is_empty()
-                && config::shape(root, &["name", "filename", "grip_position_update"], true)
+                && config::shape(
+                    root,
+                    &[
+                        "name",
+                        "filename",
+                        "grip_position_update",
+                        "pad_stiffness_n_m",
+                        "pad_damping_ns_m",
+                    ],
+                    true,
+                )
                 && root
                     .attribute("grip_position_update")
                     .is_none_or(|value| value == "centered")
@@ -137,6 +162,7 @@ impl Plan {
             "gripper environments require disjoint lateral swept volumes",
         )?;
         Ok(Self {
+            pad,
             centered: root.attribute("grip_position_update").is_some(),
             adapter: adapter.to_owned(),
             floor,

@@ -1,0 +1,1171 @@
+{
+  "calibrations": {
+    "dry-forward": {
+      "profile": {
+        "version": 1,
+        "surface": "dry",
+        "motion": "forward",
+        "points": [
+          {
+            "speed_m_s": 0.1999599783723815,
+            "distance_m": 0.02010257483840827
+          },
+          {
+            "speed_m_s": 0.34994086874652686,
+            "distance_m": 0.061428187534813716
+          },
+          {
+            "speed_m_s": 0.4999211553609301,
+            "distance_m": 0.12525061280415406
+          }
+        ]
+      },
+      "runs": {
+        "slow": {
+          "braking": {
+            "distance_m": 0.02010257483840827,
+            "speed_m_s": 0.1999599783723815
+          },
+          "final_axle_m": [
+            0.6132513048135135,
+            -6.978685279490637e-06
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 1140,
+          "trigger_ms": 795,
+          "zero_command_ms": 795
+        },
+        "medium": {
+          "braking": {
+            "distance_m": 0.061428187534813716,
+            "speed_m_s": 0.34994086874652686
+          },
+          "final_axle_m": [
+            0.7099794938019525,
+            -1.2654201905548668e-05
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 1440,
+          "trigger_ms": 945,
+          "zero_command_ms": 945
+        },
+        "fast": {
+          "braking": {
+            "distance_m": 0.12525061280415406,
+            "speed_m_s": 0.4999211553609301
+          },
+          "final_axle_m": [
+            0.8522015719237036,
+            -2.208256319519153e-05
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 1741,
+          "trigger_ms": 1096,
+          "zero_command_ms": 1096
+        }
+      }
+    },
+    "ice-forward": {
+      "profile": {
+        "version": 1,
+        "surface": "ice",
+        "motion": "forward",
+        "points": [
+          {
+            "speed_m_s": 0.1959986174757155,
+            "distance_m": 0.449168733236061
+          },
+          {
+            "speed_m_s": 0.345917500621223,
+            "distance_m": 1.4231777740532947
+          },
+          {
+            "speed_m_s": 0.49588620562617675,
+            "distance_m": 2.90515300307624
+          }
+        ]
+      },
+      "runs": {
+        "slow": {
+          "braking": {
+            "distance_m": 0.449168733236061,
+            "speed_m_s": 0.1959986174757155
+          },
+          "final_axle_m": [
+            1.4787869611477698,
+            -0.01318523129171667
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 9929,
+          "trigger_ms": 5278,
+          "zero_command_ms": 5278
+        },
+        "medium": {
+          "braking": {
+            "distance_m": 1.4231777740532947,
+            "speed_m_s": 0.345917500621223
+          },
+          "final_axle_m": [
+            3.5354686179991535,
+            -0.11641356585769636
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 17643,
+          "trigger_ms": 9177,
+          "zero_command_ms": 9177
+        },
+        "fast": {
+          "braking": {
+            "distance_m": 2.90515300307624,
+            "speed_m_s": 0.49588620562617675
+          },
+          "final_axle_m": [
+            6.935665069084143,
+            -0.5205008864532826
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 26424,
+          "trigger_ms": 13515,
+          "zero_command_ms": 13515
+        }
+      }
+    },
+    "dry-reverse": {
+      "profile": {
+        "version": 1,
+        "surface": "dry",
+        "motion": "reverse",
+        "points": [
+          {
+            "speed_m_s": 0.1999988646731939,
+            "distance_m": 0.02012184762106317
+          },
+          {
+            "speed_m_s": 0.3499792573495459,
+            "distance_m": 0.06145679218061756
+          },
+          {
+            "speed_m_s": 0.49995911521961134,
+            "distance_m": 0.12528875219556412
+          }
+        ]
+      },
+      "runs": {
+        "slow": {
+          "braking": {
+            "distance_m": 0.02012184762106317,
+            "speed_m_s": 0.1999988646731939
+          },
+          "final_axle_m": [
+            0.4952663595893114,
+            -3.955695275836835e-06
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 1140,
+          "trigger_ms": 795,
+          "zero_command_ms": 795
+        },
+        "medium": {
+          "braking": {
+            "distance_m": 0.06145679218061756,
+            "speed_m_s": 0.3499792573495459
+          },
+          "final_axle_m": [
+            0.39852019882060785,
+            -3.3976544855374158e-06
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 1440,
+          "trigger_ms": 945,
+          "zero_command_ms": 945
+        },
+        "fast": {
+          "braking": {
+            "distance_m": 0.12528875219556412,
+            "speed_m_s": 0.49995911521961134
+          },
+          "final_axle_m": [
+            0.2567800899971937,
+            -1.4407824895923405e-06
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 1740,
+          "trigger_ms": 1095,
+          "zero_command_ms": 1095
+        }
+      }
+    },
+    "ice-reverse": {
+      "profile": {
+        "version": 1,
+        "surface": "ice",
+        "motion": "reverse",
+        "points": [
+          {
+            "speed_m_s": 0.1974617360025316,
+            "distance_m": 0.46871533634562546
+          },
+          {
+            "speed_m_s": 0.3485526678959501,
+            "distance_m": 1.456996630725877
+          },
+          {
+            "speed_m_s": 0.4991682663116496,
+            "distance_m": 2.98625340888038
+          }
+        ]
+      },
+      "runs": {
+        "slow": {
+          "braking": {
+            "distance_m": 0.46871533634562546,
+            "speed_m_s": 0.1974617360025316
+          },
+          "final_axle_m": [
+            -0.388014709794823,
+            0.014421799056050899
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 10023,
+          "trigger_ms": 5254,
+          "zero_command_ms": 5254
+        },
+        "medium": {
+          "braking": {
+            "distance_m": 1.456996630725877,
+            "speed_m_s": 0.3485526678959501
+          },
+          "final_axle_m": [
+            -2.358146662330291,
+            0.07970159080664846
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 17222,
+          "trigger_ms": 8834,
+          "zero_command_ms": 8834
+        },
+        "fast": {
+          "braking": {
+            "distance_m": 2.98625340888038,
+            "speed_m_s": 0.4991682663116496
+          },
+          "final_axle_m": [
+            -5.406640445637996,
+            0.21180837913083836
+          ],
+          "peak_overshoot_m": null,
+          "signed_marker_error_m": null,
+          "stopped_through_ms": 24413,
+          "trigger_ms": 12416,
+          "zero_command_ms": 12416
+        }
+      }
+    }
+  },
+  "stops": {
+    "di-delay": {
+      "braking": {
+        "distance_m": 0.6720979649524152,
+        "speed_m_s": 0.49991310319714616
+      },
+      "final_axle_m": [
+        1.714493594249228,
+        0.001457214713881827
+      ],
+      "peak_overshoot_m": 0.16449359424922805,
+      "signed_marker_error_m": 0.16449359424922805,
+      "stopped_through_ms": 7257,
+      "trigger_ms": 1627,
+      "zero_command_ms": 1727,
+      "trace_sha256": "88c9488f1d9442d40a77ca1cd332d65913593e50be7f9ca0de5018bd47345492",
+      "replay_sha256": "92f018e29ae3331cd9f2f049e1c84ef4563fc1c2688f36e22980e01571f4d6d9",
+      "timing": {
+        "p95_ns": 48660,
+        "p99_ns": 58680
+      }
+    },
+    "di-dry": {
+      "braking": {
+        "distance_m": 2.976486650759446,
+        "speed_m_s": 0.4999143101002993
+      },
+      "final_axle_m": [
+        4.4013077852537394,
+        -0.012943041173263614
+      ],
+      "peak_overshoot_m": 2.8513077852537396,
+      "signed_marker_error_m": 2.8513077852537396,
+      "stopped_through_ms": 14842,
+      "trigger_ms": 2492,
+      "zero_command_ms": 2492,
+      "trace_sha256": "a87b3017717e9dd945ac5d15b34c1c3e9c0ace20fdeb78b39d24ab62bc1d42c8",
+      "replay_sha256": "c3b4554036e6ee4fe5a0614309874c77c9f86be5417b563daeda29521a31046d",
+      "timing": {
+        "p95_ns": 51060,
+        "p99_ns": 59440
+      }
+    },
+    "di-eight": {
+      "braking": {
+        "distance_m": 0.6720979649524152,
+        "speed_m_s": 0.49991310319714616
+      },
+      "final_axle_m": [
+        1.714493594249228,
+        0.001457214713881827
+      ],
+      "peak_overshoot_m": 0.16449359424922805,
+      "signed_marker_error_m": 0.16449359424922805,
+      "stopped_through_ms": 7257,
+      "trigger_ms": 1727,
+      "zero_command_ms": 1727,
+      "trace_sha256": "88c9488f1d9442d40a77ca1cd332d65913593e50be7f9ca0de5018bd47345492",
+      "replay_sha256": "2d17edad80c725dab3b2e2b2fde91b07bb84b76e316852612ede7947a23e5d4a",
+      "timing": {
+        "p95_ns": 54990,
+        "p99_ns": 75990
+      }
+    },
+    "di-half": {
+      "braking": {
+        "distance_m": 0.6583670641927419,
+        "speed_m_s": 0.49992345059556603
+      },
+      "final_axle_m": [
+        1.7004272211152784,
+        0.00041120014386558656
+      ],
+      "peak_overshoot_m": 0.1504272211152784,
+      "signed_marker_error_m": 0.1504272211152784,
+      "stopped_through_ms": 7193,
+      "trigger_ms": 1726,
+      "zero_command_ms": 1726,
+      "trace_sha256": "57a4b3f42f6f4b5e1f4eafa74396ef7bb17274bd8caaf3878514a18e84147713",
+      "replay_sha256": "80f88e6d3f15023cf8ecd65d83db2ac9afa4ca8a308f1a857af7c774b175ed71",
+      "timing": {
+        "p95_ns": 104040,
+        "p99_ns": 158461
+      }
+    },
+    "di-heldout": {
+      "braking": {
+        "distance_m": 0.7223467311185381,
+        "speed_m_s": 0.4199238074997045
+      },
+      "final_axle_m": [
+        1.805477663845846,
+        -2.376352681465743e-06
+      ],
+      "peak_overshoot_m": 0.005477663845846026,
+      "signed_marker_error_m": 0.005477663845846026,
+      "stopped_through_ms": 7803,
+      "trigger_ms": 1970,
+      "zero_command_ms": 1970,
+      "trace_sha256": "e84c813076d8fdbec9609db26d859ec024d1ccea701f76aefff03d0f5ed74595",
+      "replay_sha256": "e79a423010e187e0aca027137226fb46111461b7ebebcb63837ba611529ffc0d",
+      "timing": {
+        "p95_ns": 74750,
+        "p99_ns": 154241
+      },
+      "survey": {
+        "boundary_x_m": 1.1432486678876115,
+        "crossing_ms": 2502,
+        "last_axle_x_m": 1.1430888555109266,
+        "loaded_axle_x_m": 1.1434084802642963,
+        "wheels": [
+          {
+            "exit_load_ns": 0.019979631959098843,
+            "normal_ns": 0.019979631959098843,
+            "slip_m_s": 0.0013632625568760163
+          },
+          {
+            "exit_load_ns": 0.04039608305181509,
+            "normal_ns": 0.04039608305181509,
+            "slip_m_s": 0.0010259866345779646
+          }
+        ]
+      }
+    },
+    "di-line": {
+      "braking": {
+        "distance_m": 2.976470487835584,
+        "speed_m_s": 0.4999130477067527
+      },
+      "final_axle_m": [
+        4.526769406682899,
+        -0.012955743305965661
+      ],
+      "peak_overshoot_m": 2.976769406682899,
+      "signed_marker_error_m": 2.976769406682899,
+      "stopped_through_ms": 15093,
+      "trigger_ms": 2743,
+      "zero_command_ms": 2743,
+      "trace_sha256": "ffc70fc9f74985328414f708af9a7ea9c2c633f69f1e86dbf7527ecd47770d41",
+      "replay_sha256": "938d8782d4880a1bfc37ca2ab1c5f06a262fb0b5b40e9b8ab15e4c2f28bab1c1",
+      "timing": {
+        "p95_ns": 52380,
+        "p99_ns": 64391
+      }
+    },
+    "di-near": {
+      "braking": {
+        "distance_m": 0.06863733963922725,
+        "speed_m_s": 0.36993049500230846
+      },
+      "final_axle_m": [
+        1.1102619171434462,
+        -3.82184692794274e-05
+      ],
+      "peak_overshoot_m": 0.0002665367758860615,
+      "signed_marker_error_m": 0.00026191714344614425,
+      "stopped_through_ms": 2518,
+      "trigger_ms": 2003,
+      "zero_command_ms": 2003,
+      "trace_sha256": "935bc23153db240e36af7d1797ecc7633fa24a53db3d8f7eb4404014be3d9d40",
+      "replay_sha256": "f78930074db89c8f5abb18d4650d880600af7f8de0f4cf675d2ab76657819990",
+      "timing": {
+        "p95_ns": 52351,
+        "p99_ns": 57300
+      }
+    },
+    "di-plan": {
+      "braking": {
+        "distance_m": 0.6720979649524152,
+        "speed_m_s": 0.49991310319714616
+      },
+      "final_axle_m": [
+        1.714493594249228,
+        0.001457214713881827
+      ],
+      "peak_overshoot_m": 0.16449359424922805,
+      "signed_marker_error_m": 0.16449359424922805,
+      "stopped_through_ms": 7257,
+      "trigger_ms": 1727,
+      "zero_command_ms": 1727,
+      "trace_sha256": "88c9488f1d9442d40a77ca1cd332d65913593e50be7f9ca0de5018bd47345492",
+      "replay_sha256": "2d17edad80c725dab3b2e2b2fde91b07bb84b76e316852612ede7947a23e5d4a",
+      "timing": {
+        "p95_ns": 50820,
+        "p99_ns": 75371
+      }
+    },
+    "di-survey": {
+      "braking": {
+        "distance_m": 0.5215901035041437,
+        "speed_m_s": 0.49991310483796425
+      },
+      "final_axle_m": [
+        1.5574868879620687,
+        0.0006710358114171977
+      ],
+      "peak_overshoot_m": 0.007486887962068645,
+      "signed_marker_error_m": 0.007486887962068645,
+      "stopped_through_ms": 6500,
+      "trigger_ms": 1714,
+      "zero_command_ms": 1714,
+      "trace_sha256": "351ed7a7e8837bd01c4bb71045a260545d956a6d289a378d112548fb56b6a671",
+      "replay_sha256": "ba3daa25cfbe927e03c3fa51e5e763067d3b300bf92005c05ee43f111c7cebca",
+      "timing": {
+        "p95_ns": 149711,
+        "p99_ns": 2324477
+      },
+      "survey": {
+        "boundary_x_m": 1.1432486678876115,
+        "crossing_ms": 2502,
+        "last_axle_x_m": 1.1430888555109266,
+        "loaded_axle_x_m": 1.1434084802642963,
+        "wheels": [
+          {
+            "exit_load_ns": 0.019979631959098843,
+            "normal_ns": 0.019979631959098843,
+            "slip_m_s": 0.0013632625568760163
+          },
+          {
+            "exit_load_ns": 0.04039608305181509,
+            "normal_ns": 0.04039608305181509,
+            "slip_m_s": 0.0010259866345779646
+          }
+        ]
+      }
+    },
+    "di-survey-delay": {
+      "braking": {
+        "distance_m": 0.5215901035041437,
+        "speed_m_s": 0.49991310483796425
+      },
+      "final_axle_m": [
+        1.5574868879620687,
+        0.0006710358114171977
+      ],
+      "peak_overshoot_m": 0.007486887962068645,
+      "signed_marker_error_m": 0.007486887962068645,
+      "stopped_through_ms": 6500,
+      "trigger_ms": 1614,
+      "zero_command_ms": 1714,
+      "trace_sha256": "351ed7a7e8837bd01c4bb71045a260545d956a6d289a378d112548fb56b6a671",
+      "replay_sha256": "d18f9a0778a737742596f15cca593297a98860210130ec485cd383f38b2224ee",
+      "timing": {
+        "p95_ns": 69460,
+        "p99_ns": 242181
+      },
+      "survey": {
+        "boundary_x_m": 1.1432486678876115,
+        "crossing_ms": 2502,
+        "last_axle_x_m": 1.1430888555109266,
+        "loaded_axle_x_m": 1.1434084802642963,
+        "wheels": [
+          {
+            "exit_load_ns": 0.019979631959098843,
+            "normal_ns": 0.019979631959098843,
+            "slip_m_s": 0.0013632625568760163
+          },
+          {
+            "exit_load_ns": 0.04039608305181509,
+            "normal_ns": 0.04039608305181509,
+            "slip_m_s": 0.0010259866345779646
+          }
+        ]
+      }
+    },
+    "di-survey-eight": {
+      "braking": {
+        "distance_m": 0.5215901035041437,
+        "speed_m_s": 0.49991310483796425
+      },
+      "final_axle_m": [
+        1.5574868879620687,
+        0.0006710358114171977
+      ],
+      "peak_overshoot_m": 0.007486887962068645,
+      "signed_marker_error_m": 0.007486887962068645,
+      "stopped_through_ms": 6500,
+      "trigger_ms": 1714,
+      "zero_command_ms": 1714,
+      "trace_sha256": "351ed7a7e8837bd01c4bb71045a260545d956a6d289a378d112548fb56b6a671",
+      "replay_sha256": "ba3daa25cfbe927e03c3fa51e5e763067d3b300bf92005c05ee43f111c7cebca",
+      "timing": {
+        "p95_ns": 106690,
+        "p99_ns": 396201
+      },
+      "survey": {
+        "boundary_x_m": 1.1432486678876115,
+        "crossing_ms": 2502,
+        "last_axle_x_m": 1.1430888555109266,
+        "loaded_axle_x_m": 1.1434084802642963,
+        "wheels": [
+          {
+            "exit_load_ns": 0.019979631959098843,
+            "normal_ns": 0.019979631959098843,
+            "slip_m_s": 0.0013632625568760163
+          },
+          {
+            "exit_load_ns": 0.04039608305181509,
+            "normal_ns": 0.04039608305181509,
+            "slip_m_s": 0.0010259866345779646
+          }
+        ]
+      }
+    },
+    "di-survey-half": {
+      "braking": {
+        "distance_m": 0.5226315305647604,
+        "speed_m_s": 0.4999234581946329
+      },
+      "final_axle_m": [
+        1.558692618273978,
+        0.00011470850954042877
+      ],
+      "peak_overshoot_m": 0.008692618273977937,
+      "signed_marker_error_m": 0.008692618273977937,
+      "stopped_through_ms": 6507,
+      "trigger_ms": 1714,
+      "zero_command_ms": 1714,
+      "trace_sha256": "a2241834c2a54765a36e50c639c86d6bfb6be61a9e0ff646efcc0be945943b9c",
+      "replay_sha256": "be7e09459eeb8ee135906ef0e890dc16dd065d8496db0197cc0f09512d4c0776",
+      "timing": {
+        "p95_ns": 170171,
+        "p99_ns": 2688268
+      },
+      "survey": {
+        "boundary_x_m": 1.143369387632664,
+        "crossing_ms": 2502,
+        "last_axle_x_m": 1.1432095837417795,
+        "loaded_axle_x_m": 1.1435291915235486,
+        "wheels": [
+          {
+            "exit_load_ns": 0.021819221585245685,
+            "normal_ns": 0.021819221585245685,
+            "slip_m_s": 0.0011571233546069785
+          },
+          {
+            "exit_load_ns": 0.021799550024297034,
+            "normal_ns": 0.021799550024297034,
+            "slip_m_s": 0.000995203200290089
+          }
+        ]
+      }
+    },
+    "dry-line": {
+      "braking": {
+        "distance_m": 0.08841167970078989,
+        "speed_m_s": 0.4199238429882843
+      },
+      "final_axle_m": [
+        1.6385024457219395,
+        -9.143930052907256e-05
+      ],
+      "peak_overshoot_m": 0.08850707569820693,
+      "signed_marker_error_m": 0.08850244572193944,
+      "stopped_through_ms": 3647,
+      "trigger_ms": 3082,
+      "zero_command_ms": 3082,
+      "trace_sha256": "eca7de59ee4bf4e58a1d05d5f8be5694778dafb1fb7492a26962fae249c2569c",
+      "replay_sha256": "3c7d365e103ae597be3b6312aa98d167ec78aefe810dea2e29d42714c32bc634",
+      "timing": {
+        "p95_ns": 56210,
+        "p99_ns": 89950
+      }
+    },
+    "dry-plan": {
+      "braking": {
+        "distance_m": 0.08841169940191151,
+        "speed_m_s": 0.4199240375040267
+      },
+      "final_axle_m": [
+        1.550318864132111,
+        -8.121944134498182e-05
+      ],
+      "peak_overshoot_m": 0.00032349386589336504,
+      "signed_marker_error_m": 0.0003188641321110186,
+      "stopped_through_ms": 3437,
+      "trigger_ms": 2872,
+      "zero_command_ms": 2872,
+      "trace_sha256": "541a78a3385f750654ca1a7b9723b549c870b03b0149a054f5ec18a9c2606e08",
+      "replay_sha256": "9cb6eba1c77d7e19b1ec9f0291819cc7f92ab5783d99dcafacb51558181e17ac",
+      "timing": {
+        "p95_ns": 52121,
+        "p99_ns": 62150
+      }
+    },
+    "ice-delay": {
+      "braking": {
+        "distance_m": 0.5345638311181706,
+        "speed_m_s": 0.19600446648144884
+      },
+      "final_axle_m": [
+        1.5494753180680885,
+        -0.00910289854495322
+      ],
+      "peak_overshoot_m": 0.0,
+      "signed_marker_error_m": -0.0005246819319115748,
+      "stopped_through_ms": 10372,
+      "trigger_ms": 5105,
+      "zero_command_ms": 5205,
+      "trace_sha256": "75c548f95c64f5b2103450b6a9a72f9c1cb11e9e1de68fba2cf3a81fcb9c2ccb",
+      "replay_sha256": "93b60dbcbf3d5b6a38425669f31f6af9efd9911db347e4b421753a2180182dda",
+      "timing": {
+        "p95_ns": 51130,
+        "p99_ns": 62480
+      }
+    },
+    "ice-line": {
+      "braking": {
+        "distance_m": 1.0546966859579476,
+        "speed_m_s": 0.2866189188294819
+      },
+      "final_axle_m": [
+        2.604818510451647,
+        -0.04680088237772201
+      ],
+      "peak_overshoot_m": 1.054818510451647,
+      "signed_marker_error_m": 1.054818510451647,
+      "stopped_through_ms": 14909,
+      "trigger_ms": 7427,
+      "zero_command_ms": 7427,
+      "trace_sha256": "e6175903b4725db013cb8c5948de7fd8a7e10f0f0c9d67f59e92a86c7b55a564",
+      "replay_sha256": "f80a40b097efe84b1f4ea271b66dacca047cf0d2d30b8160bf5e623dc079c4a2",
+      "timing": {
+        "p95_ns": 54861,
+        "p99_ns": 79880
+      }
+    },
+    "ice-max-delay": {
+      "braking": {
+        "distance_m": 0.5345638311181706,
+        "speed_m_s": 0.19600446648144884
+      },
+      "final_axle_m": [
+        1.5494753180680885,
+        -0.00910289854495322
+      ],
+      "peak_overshoot_m": 0.0,
+      "signed_marker_error_m": -0.0005246819319115748,
+      "stopped_through_ms": 10372,
+      "trigger_ms": 4955,
+      "zero_command_ms": 5205,
+      "trace_sha256": "75c548f95c64f5b2103450b6a9a72f9c1cb11e9e1de68fba2cf3a81fcb9c2ccb",
+      "replay_sha256": "eaf6840d55d084b9545a946c0ad7e2e8e89b6238e31fa90d68afe71e866f55d1",
+      "timing": {
+        "p95_ns": 59810,
+        "p99_ns": 89140
+      }
+    },
+    "ice-plan": {
+      "braking": {
+        "distance_m": 0.5345638311181706,
+        "speed_m_s": 0.19600446648144884
+      },
+      "final_axle_m": [
+        1.5494753180680885,
+        -0.00910289854495322
+      ],
+      "peak_overshoot_m": 0.0,
+      "signed_marker_error_m": -0.0005246819319115748,
+      "stopped_through_ms": 10372,
+      "trigger_ms": 5205,
+      "zero_command_ms": 5205,
+      "trace_sha256": "75c548f95c64f5b2103450b6a9a72f9c1cb11e9e1de68fba2cf3a81fcb9c2ccb",
+      "replay_sha256": "0b1adf8b5b6f638eea1a7b9362e4502bde77cea7ee18dac8a1cf4b9ac097828f",
+      "timing": {
+        "p95_ns": 72810,
+        "p99_ns": 110050
+      }
+    },
+    "ice-rolling": {
+      "braking": {
+        "distance_m": 0.577425280110091,
+        "speed_m_s": 0.20496855475415443
+      },
+      "final_axle_m": [
+        1.6354430755566676,
+        -0.011181296972945398
+      ],
+      "peak_overshoot_m": 0.08544307555666752,
+      "signed_marker_error_m": 0.08544307555666752,
+      "stopped_through_ms": 10805,
+      "trigger_ms": 5420,
+      "zero_command_ms": 5420,
+      "trace_sha256": "b2f44d83f836c852d657e477652d62fe3c3afad00986bd40d7c3aaf6950b3437",
+      "replay_sha256": "077eff8e04ae8b6fbfd0c137f344875f240bcd04b926243c2d68a9ed69576205",
+      "timing": {
+        "p95_ns": 58380,
+        "p99_ns": 87160
+      }
+    },
+    "id-line": {
+      "braking": {
+        "distance_m": 0.12523848450696828,
+        "speed_m_s": 0.49992512483770696
+      },
+      "final_axle_m": [
+        1.6753668580166265,
+        -0.010152496097277364
+      ],
+      "peak_overshoot_m": 0.1253711376069837,
+      "signed_marker_error_m": 0.1253668580166265,
+      "stopped_through_ms": 4981,
+      "trigger_ms": 4336,
+      "zero_command_ms": 4336,
+      "trace_sha256": "36422a953fdf33b4e6f964c95c925675b9000682fa41568c4b376459481ac018",
+      "replay_sha256": "5990a27199bcacf7b701ea3f0ba7fb031d2c3f6e201914fd748669f5ef207569",
+      "timing": {
+        "p95_ns": 50170,
+        "p99_ns": 78310
+      }
+    },
+    "id-near": {
+      "braking": {
+        "distance_m": 0.04515585756332641,
+        "speed_m_s": 0.30002588243066974
+      },
+      "final_axle_m": [
+        0.7000639676038956,
+        -0.00042782170867744496
+      ],
+      "peak_overshoot_m": 6.848972256112695e-05,
+      "signed_marker_error_m": 6.39676038955983e-05,
+      "stopped_through_ms": 2988,
+      "trigger_ms": 2543,
+      "zero_command_ms": 2543,
+      "trace_sha256": "65292269d22a88e85ab5d0860b5df07e0a9b5f692a2ba11c5afbb3490810f95f",
+      "replay_sha256": "269deac4a78e060b031e80b5c1e4037a5ed085f6009781f315e38251b79a0f2a",
+      "timing": {
+        "p95_ns": 54840,
+        "p99_ns": 62050
+      }
+    },
+    "id-plan": {
+      "braking": {
+        "distance_m": 0.12523923869534226,
+        "speed_m_s": 0.49993140184805807
+      },
+      "final_axle_m": [
+        1.5503918033781217,
+        -0.008977961449733562
+      ],
+      "peak_overshoot_m": 0.0003961137870793774,
+      "signed_marker_error_m": 0.0003918033781216135,
+      "stopped_through_ms": 4731,
+      "trigger_ms": 4086,
+      "zero_command_ms": 4086,
+      "trace_sha256": "bbf795f220a5bfd966ec5214f6b696a48a4d24155f85bf0887a8c1126a570c60",
+      "replay_sha256": "89b253ee90325c6068df301288665ebbbd057e3af466d0289096f572fccddafe",
+      "timing": {
+        "p95_ns": 50490,
+        "p99_ns": 55790
+      }
+    },
+    "id-survey": {
+      "braking": {
+        "distance_m": 0.04515585756332641,
+        "speed_m_s": 0.30002588243066974
+      },
+      "final_axle_m": [
+        0.7000639676038956,
+        -0.00042782170867744496
+      ],
+      "peak_overshoot_m": 6.848972256112695e-05,
+      "signed_marker_error_m": 6.39676038955983e-05,
+      "stopped_through_ms": 2988,
+      "trigger_ms": 2543,
+      "zero_command_ms": 2543,
+      "trace_sha256": "65292269d22a88e85ab5d0860b5df07e0a9b5f692a2ba11c5afbb3490810f95f",
+      "replay_sha256": "269deac4a78e060b031e80b5c1e4037a5ed085f6009781f315e38251b79a0f2a",
+      "timing": {
+        "p95_ns": 834212,
+        "p99_ns": 2667738
+      },
+      "survey": {
+        "boundary_x_m": 0.6354721408410466,
+        "crossing_ms": 2465,
+        "last_axle_x_m": 0.6354007820357477,
+        "loaded_axle_x_m": 0.6355434996463457,
+        "wheels": [
+          {
+            "exit_load_ns": 0.01985733558925497,
+            "normal_ns": 0.01985733558925497,
+            "slip_m_s": 0.14293018294275003
+          },
+          {
+            "exit_load_ns": 0.021140252083507696,
+            "normal_ns": 0.021140252083507696,
+            "slip_m_s": 0.208996254984436
+          }
+        ]
+      }
+    },
+    "reverse-dry": {
+      "braking": {
+        "distance_m": 0.08844483452951585,
+        "speed_m_s": 0.4199643487209644
+      },
+      "final_axle_m": [
+        -0.5002787429131368,
+        4.775408307322593e-05
+      ],
+      "peak_overshoot_m": 0.0002787429131367869,
+      "signed_marker_error_m": 0.0002787429131367869,
+      "stopped_through_ms": 3576,
+      "trigger_ms": 3011,
+      "zero_command_ms": 3011,
+      "trace_sha256": "31701c3044b88894e7dec94e4d7326eadf68aa3fcf70e9a56c4d5c676b8b66dd",
+      "replay_sha256": "aa82e21e4ad3847e77a7a504db66a5b8dacbb460c9d1c5c5774583c844bba63b",
+      "timing": {
+        "p95_ns": 58560,
+        "p99_ns": 93200
+      }
+    },
+    "reverse-ice": {
+      "braking": {
+        "distance_m": 0.5709061078175254,
+        "speed_m_s": 0.2010259776689696
+      },
+      "final_axle_m": [
+        -0.4989697350399851,
+        0.016268190067770805
+      ],
+      "peak_overshoot_m": 0.0,
+      "signed_marker_error_m": -0.0010302649600149039,
+      "stopped_through_ms": 10564,
+      "trigger_ms": 5295,
+      "zero_command_ms": 5295,
+      "trace_sha256": "4721ef9cba622037fcf78b7cd3250421dcec6049fcf7200f1501aad19b1cf61b",
+      "replay_sha256": "52f91b670ec3d0128e40f70677b1702158231f6bf697306b76c2dc73f55a9b8f",
+      "timing": {
+        "p95_ns": 51170,
+        "p99_ns": 69851
+      }
+    }
+  },
+  "browsers": {
+    "di-survey": {
+      "body_poses_and_shapes_checked": 670,
+      "captured_ms": {
+        "approach": 1000.0,
+        "brake": 1714.0,
+        "start": 0.0,
+        "stop": 6500.0
+      },
+      "coordinate_tolerance": 1e-12,
+      "frame_times_ms": [
+        0.0,
+        100.0,
+        200.0,
+        300.0,
+        400.0,
+        500.0,
+        600.0,
+        700.0,
+        800.0,
+        900.0,
+        1000.0,
+        1100.0,
+        1200.0,
+        1300.0,
+        1400.0,
+        1500.0,
+        1600.0,
+        1700.0,
+        1714.0,
+        1800.0,
+        1900.0,
+        2000.0,
+        2100.0,
+        2200.0,
+        2300.0,
+        2400.0,
+        2500.0,
+        2600.0,
+        2700.0,
+        2800.0,
+        2900.0,
+        3000.0,
+        3100.0,
+        3200.0,
+        3300.0,
+        3400.0,
+        3500.0,
+        3600.0,
+        3700.0,
+        3800.0,
+        3900.0,
+        4000.0,
+        4100.0,
+        4200.0,
+        4300.0,
+        4400.0,
+        4500.0,
+        4600.0,
+        4700.0,
+        4800.0,
+        4900.0,
+        5000.0,
+        5100.0,
+        5200.0,
+        5300.0,
+        5400.0,
+        5500.0,
+        5600.0,
+        5700.0,
+        5800.0,
+        5900.0,
+        6000.0,
+        6100.0,
+        6200.0,
+        6300.0,
+        6400.0,
+        6500.0
+      ],
+      "frames": 67,
+      "indicator_positions_checked": 0,
+      "lifecycle_catalogs_checked": 67,
+      "renderer": "WebGPU",
+      "reset_ms": 0.0,
+      "source_trajectories": 1,
+      "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11604%2F"
+    },
+    "di-line": {
+      "body_poses_and_shapes_checked": 1530,
+      "captured_ms": {
+        "approach": 1000.0,
+        "brake": 2743.0,
+        "start": 0.0,
+        "stop": 15093.0
+      },
+      "coordinate_tolerance": 1e-12,
+      "frame_times_ms": [
+        0.0,
+        100.0,
+        200.0,
+        300.0,
+        400.0,
+        500.0,
+        600.0,
+        700.0,
+        800.0,
+        900.0,
+        1000.0,
+        1100.0,
+        1200.0,
+        1300.0,
+        1400.0,
+        1500.0,
+        1600.0,
+        1700.0,
+        1800.0,
+        1900.0,
+        2000.0,
+        2100.0,
+        2200.0,
+        2300.0,
+        2400.0,
+        2500.0,
+        2600.0,
+        2700.0,
+        2743.0,
+        2800.0,
+        2900.0,
+        3000.0,
+        3100.0,
+        3200.0,
+        3300.0,
+        3400.0,
+        3500.0,
+        3600.0,
+        3700.0,
+        3800.0,
+        3900.0,
+        4000.0,
+        4100.0,
+        4200.0,
+        4300.0,
+        4400.0,
+        4500.0,
+        4600.0,
+        4700.0,
+        4800.0,
+        4900.0,
+        5000.0,
+        5100.0,
+        5200.0,
+        5300.0,
+        5400.0,
+        5500.0,
+        5600.0,
+        5700.0,
+        5800.0,
+        5900.0,
+        6000.0,
+        6100.0,
+        6200.0,
+        6300.0,
+        6400.0,
+        6500.0,
+        6600.0,
+        6700.0,
+        6800.0,
+        6900.0,
+        7000.0,
+        7100.0,
+        7200.0,
+        7300.0,
+        7400.0,
+        7500.0,
+        7600.0,
+        7700.0,
+        7800.0,
+        7900.0,
+        8000.0,
+        8100.0,
+        8200.0,
+        8300.0,
+        8400.0,
+        8500.0,
+        8600.0,
+        8700.0,
+        8800.0,
+        8900.0,
+        9000.0,
+        9100.0,
+        9200.0,
+        9300.0,
+        9400.0,
+        9500.0,
+        9600.0,
+        9700.0,
+        9800.0,
+        9900.0,
+        10000.0,
+        10100.0,
+        10200.0,
+        10300.0,
+        10400.0,
+        10500.0,
+        10600.0,
+        10700.0,
+        10800.0,
+        10900.0,
+        11000.0,
+        11100.0,
+        11200.0,
+        11300.0,
+        11400.0,
+        11500.0,
+        11600.0,
+        11700.0,
+        11800.0,
+        11900.0,
+        12000.0,
+        12100.0,
+        12200.0,
+        12300.0,
+        12400.0,
+        12500.0,
+        12600.0,
+        12700.0,
+        12800.0,
+        12900.0,
+        13000.0,
+        13100.0,
+        13200.0,
+        13300.0,
+        13400.0,
+        13500.0,
+        13600.0,
+        13700.0,
+        13800.0,
+        13900.0,
+        14000.0,
+        14100.0,
+        14200.0,
+        14300.0,
+        14400.0,
+        14500.0,
+        14600.0,
+        14700.0,
+        14800.0,
+        14900.0,
+        15000.0,
+        15093.0
+      ],
+      "frames": 153,
+      "indicator_positions_checked": 0,
+      "lifecycle_catalogs_checked": 153,
+      "renderer": "WebGPU",
+      "reset_ms": 0.0,
+      "source_trajectories": 1,
+      "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11605%2F"
+    }
+  }
+}

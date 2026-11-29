@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use super::{Case, Result};
+use super::Result;
 use glam::{DQuat, DVec3};
 use gz_physics::{BodyId, PhysicsBackend};
 use gz_physics_multifidelity::MultiFidelityBackend;
@@ -10,15 +10,13 @@ use std::collections::BTreeMap;
 
 const BASE: &str = include_str!("../../../../examples/worlds/local_offset_gripper_carry.sdf");
 
-pub fn world(case: Case) -> Result<String> {
-    let xml = super::payload::world(BASE, case.mass() / 0.20, case == Case::Mirror, None)?;
+pub fn world(mass: f64, mirror: bool, x: f64, y: f64, top: f64, obstacle: bool) -> Result<String> {
+    let xml = super::payload::world(BASE, mass / 0.20, mirror, None)?;
     // A narrow stand reaches between the long fingers. A misplaced receiver
     // still exists in the missing-receiver test but sits outside the workspace.
-    let top = case.deck_top();
-    let y = case.deck_y();
-    let receiver = deck("receiver", case.deck_x(), y, top);
-    let extra = if case == Case::Wrong {
-        deck("obstacle", case.deck_x(), 0., top)
+    let receiver = deck("receiver", x, y, top);
+    let extra = if obstacle {
+        deck("obstacle", x, 0., top)
     } else {
         String::new()
     };
@@ -64,7 +62,7 @@ pub struct Reading {
     pub native: u32,
 }
 impl Rig {
-    pub fn new(sim: &mut Simulation, case: Case) -> Self {
+    pub fn new(sim: &mut Simulation, mirror: bool) -> Self {
         let names: BTreeMap<_, _> = sim
             .world_mut()
             .query::<(&Name, &EntityId, Option<&BodyHandle>)>()
@@ -79,11 +77,7 @@ impl Rig {
             parcel: names["default::parcel::body"].1.unwrap(),
             receiver: names["default::receiver::deck"].1.unwrap(),
             obstacle: names.get("default::obstacle::deck").and_then(|v| v.1),
-            offset: if case == Case::Mirror {
-                -0.0045
-            } else {
-                0.0045
-            },
+            offset: if mirror { -0.0045 } else { 0.0045 },
         }
     }
     pub fn drive(&self, sim: &mut Simulation, jaw: [f64; 2], lift: f64) -> Result<()> {

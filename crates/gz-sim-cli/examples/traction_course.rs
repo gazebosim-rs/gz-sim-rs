@@ -18,6 +18,8 @@ use std::{
     path::{Path, PathBuf},
     time::Instant,
 };
+#[path = "traction_course/braking.rs"]
+mod braking;
 #[path = "traction_course/course.rs"]
 mod course;
 #[path = "traction_course/sensing.rs"]
@@ -26,7 +28,7 @@ use sensing::{Rig, Sample};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const END: u64 = 6500;
 
-#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Surface {
     Dry,
@@ -37,7 +39,7 @@ enum Surface {
     IceToDry,
     Stand,
 }
-#[derive(Clone, Copy, Debug, ValueEnum, Serialize)]
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Motion {
     Forward,
@@ -64,6 +66,8 @@ struct Args {
     verify_reset: bool,
     #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u16).range(1..=64))]
     threads: u16,
+    #[command(subcommand)]
+    study: Option<braking::Study>,
 }
 
 struct Trial {
@@ -71,6 +75,26 @@ struct Trial {
     frames: Vec<(String, String)>,
     costs: Vec<u64>,
 }
+fn advance(
+    sim: &mut Simulation,
+    rig: &Rig,
+    end_ms: u64,
+    command: [f64; 2],
+    half: bool,
+) -> Result<Sample> {
+    set_diff_drive_command(sim, rig.id, command[0], command[1])?;
+    sim.step_exact(1)?;
+    let first = rig.observe(sim, end_ms)?;
+    if half {
+        sim.step_exact(1)?;
+        let mut end = rig.observe(sim, end_ms)?;
+        sensing::combine(&first, &mut end);
+        Ok(end)
+    } else {
+        Ok(first)
+    }
+}
+
 fn drive(sim: &mut Simulation, sdf: &sdformat::Sdf, args: &Args, record: bool) -> Result<Trial> {
     let rig = Rig::bind(sim)?;
     let mut samples = Vec::with_capacity(END as usize + 1);
@@ -93,15 +117,7 @@ fn drive(sim: &mut Simulation, sdf: &sdformat::Sdf, args: &Args, record: bool) -
             break;
         }
         let start = Instant::now();
-        set_diff_drive_command(sim, rig.id, command[0], command[1])?;
-        sim.step_exact(1)?;
-        s = rig.observe(sim, ms + 1)?;
-        if args.half_step {
-            sim.step_exact(1)?;
-            let mut end = rig.observe(sim, ms + 1)?;
-            sensing::combine(&s, &mut end);
-            s = end;
-        }
+        s = advance(sim, &rig, ms + 1, command, args.half_step)?;
         costs.push(start.elapsed().as_nanos() as u64);
     }
     Ok(Trial {
@@ -200,6 +216,9 @@ fn execute(args: &Args, out: &Path, xml: &str) -> Result<Value> {
         &sdformat::NoResources,
         PhysicsEngine::MultiFidelity,
     )?;
+    if let Some(study) = &args.study {
+        return braking::execute(study, args, out, xml, &sdf, &mut sim);
+    }
     let mut trial = drive(&mut sim, &sdf, args, true)?;
     if args.verify_reset {
         sim.reset()?;

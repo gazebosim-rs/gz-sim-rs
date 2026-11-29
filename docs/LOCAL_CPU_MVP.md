@@ -186,7 +186,7 @@ stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install"
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example moving_grip_catch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-scene --no-default-features \
   --example loaded_joint_chain --example cable_support_reference --root "$stage/install"
 cp -a "$stage/install/bin" "$package/bin"
@@ -200,9 +200,11 @@ cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/sh
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-recovery-view.tar.xz -C "$package/share/gz-sim"
-for course in traction-course gripper-slip-course gpu-mixed-course-view; do
+for course in traction-course gripper-slip-course gpu-mixed-course-view braking-course finite-pad-calibration moving-grip-catch; do
   tar -xJf "docs/measurements/local-manipulation/$course.tar.xz" -C "$package/share/gz-sim"
 done
+mkdir -p "$package/share/gz-sim/warehouse-publish-course"
+tar -xJf docs/measurements/local-manipulation/warehouse-publish-course.tar.xz -C "$package/share/gz-sim/warehouse-publish-course"
 mkdir -p "$package/share/gz-sim/warehouse-fleet" "$package/share/gz-sim/gpu-control"
 tar -xJf docs/measurements/local-manipulation/warehouse-fleet-view.tar.xz -C "$package/share/gz-sim/warehouse-fleet"
 tar -xJf docs/measurements/local-manipulation/gpu-gripper-live-replay.tar.xz -C "$package/share/gz-sim/gpu-control"

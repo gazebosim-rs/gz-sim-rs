@@ -169,3 +169,20 @@ Start with a fresh output directory. The traction course includes the world, tim
 | `traction-course/left-ice-forward-baseline/replay` | 11592 |
 
 The CPU package can play every recording. Regenerating GPU trials uses the separate optional GPU tools. [Numbered phases, commands, results and viewer links](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/local-fifty.md)
+
+## Catch a falling parcel and stop on ice
+
+Run the moving catch and the surveyed braking course from the extracted preview. The shipped forward braking profiles were measured from three independent stops on each surface. Use a fresh directory for each output.
+
+```sh
+bin/moving_grip_catch delayed moving-catch
+profiles=share/gz-sim/braking-course
+bin/traction_course surveyed-stop --surface dry-to-ice --verify-reset stop-at --marker-x 1.55 --survey-edge --dry "$profiles/dry-forward/profile.json" --ice "$profiles/ice-forward/profile.json"
+bin/gz-sim-rs --server --replay --web-viewer 9002 surveyed-stop/replay
+```
+
+Use `moving-catch/adaptive/replay` or `moving-catch/fine/replay` to watch the moving jaws. For the warehouse, the following command verifies the complete state after a paused removal/reset, publishes the moving decks in a single pass for eligible rigid hierarchies, and saves an inspectable recording.
+
+```sh
+bin/kinematic_gates --swept --fused-publication --decks 1000 --ticks 160 --reader bulk --check-lifecycle --replay warehouse
+```

@@ -62,7 +62,7 @@ impl Support {
         let input = ContactLane::input(f.device.lanes()[0], f.material);
         let gpu = f.device.gpu.companion::<ContactLane>(1)?;
         let device = ResidentBatch::on_device(gpu, vec![input], hand, None)?;
-        let pass = |module| {
+        let pass = |module: fn() -> naga::Module| {
             device.gpu.dispatch(
                 module,
                 0,

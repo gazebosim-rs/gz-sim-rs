@@ -45,7 +45,7 @@ mod planar_arm;
 mod robot_pair;
 pub use robot_pair::{RobotPairAction, RobotPairBatch, RobotPairLane};
 mod planar_object;
-pub use parallel_gripper::{ParallelGripperBatch, ParallelGripperLane};
+pub use parallel_gripper::{FinitePad, ParallelGripperBatch, ParallelGripperLane};
 mod planar_stops;
 pub use planar_object::{FreeSphere, PlanarObjectBatch, PlanarObjectLane, SphereSurfaceMotion};
 mod planar_tool;
@@ -162,6 +162,8 @@ pub struct GpuInfo {
 
 #[derive(Debug, thiserror::Error)]
 pub enum GpuError {
+    #[error("finite pad needs positive stiffness and nonnegative damping yielding finite solver coefficients")]
+    InvalidPadMaterial,
     #[cfg(feature = "native-handoff")]
     #[error(
         "native staging requires 1 to 4 workers in a fresh world with registered native contacts"
@@ -406,7 +408,7 @@ impl<T: Pod + Send + Sync> ResidentBatch<T> {
         adapter_name: &str,
         initial: Vec<T>,
         valid: fn(T) -> bool,
-        shader_module: fn() -> naga::Module,
+        shader_module: impl FnOnce() -> naga::Module,
         block: Option<BlockSetup<T>>,
     ) -> Result<Self, GpuError> {
         if !cfg!(target_endian = "little") {
@@ -435,7 +437,7 @@ impl<T: Pod + Send + Sync> ResidentBatch<T> {
     fn on_device(
         gpu: DeviceIo,
         initial: Vec<T>,
-        shader_module: fn() -> naga::Module,
+        shader_module: impl FnOnce() -> naga::Module,
         block: Option<BlockSetup<T>>,
     ) -> Result<Self, GpuError> {
         let block_control = block.map(|setup| BlockControl {

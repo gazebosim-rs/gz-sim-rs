@@ -46,7 +46,7 @@ fn probe(adapter: &str, mut input: ContactLane, split: Option<(usize, f64)>) -> 
     let inertia = DVec3::from(input.lane.inertia);
     let mut device =
         ResidentBatch::new_profile(adapter, vec![input], |_| true, predict::<0>, None).unwrap();
-    let pass = |f| {
+    let pass = |f: fn() -> naga::Module| {
         device
             .gpu
             .dispatch(

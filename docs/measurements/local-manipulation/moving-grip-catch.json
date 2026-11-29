@@ -1,0 +1,546 @@
+{
+  "title": "Airborne recovery with moving prismatic jaws",
+  "public_dt_ns": 200000,
+  "fine_dt_ns": 1000,
+  "fine_iterations": 4,
+  "phase_range": [
+    63,
+    74
+  ],
+  "run_time_s": 1.44,
+  "cases": [
+    {
+      "adaptive": {
+        "airborne_ticks": 135,
+        "ballistic_velocity_error_m_s": 1.0408340855860843e-15,
+        "catch_height_m": 0.3912242620461369,
+        "catch_pad_vertical_ns": 0.06725935960147139,
+        "catch_tick": 1987,
+        "close_tick": 1858,
+        "detected_tick": 1828,
+        "fault_pad_v_m_s": 0.2995634179133879,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5370,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 1.9619987935912016,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.004332006921867996,
+          3.2505061216003966e-06,
+          0.29945123962309067
+        ],
+        "max_airborne_drop_m": 0.003972071152356982,
+        "p95_step_us": 26.279999999999998,
+        "peak_reclosure_tactile_slip_m_s": 0.04130930890949599,
+        "place_tick": 5533
+      },
+      "case": "rising",
+      "comparison": {
+        "capture_tick_error": 2,
+        "catch_impulse_error_ns": 0.0005598729586297202,
+        "final_position_error_m": 7.623596179844445e-05,
+        "max_path_error_before_receiver_m": 0.00016124702988331164,
+        "max_path_error_full_m": 0.00016124702988331164,
+        "pass": true,
+        "placement_tick_error": 29,
+        "receiver_tick_error": 3
+      },
+      "fine": {
+        "airborne_ticks": 138,
+        "ballistic_velocity_error_m_s": 5.208472542150844e-13,
+        "catch_height_m": 0.3912023300557166,
+        "catch_pad_vertical_ns": 0.06781923256010111,
+        "catch_tick": 1989,
+        "close_tick": 1859,
+        "detected_tick": 1829,
+        "fault_pad_v_m_s": 0.2995582299089969,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5367,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 1.9619995330813258,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.00438681781917641,
+          2.5796708665515757e-05,
+          0.2994991912253416
+        ],
+        "max_airborne_drop_m": 0.004117580019183831,
+        "p95_step_us": 5697.487999999999,
+        "peak_reclosure_tactile_slip_m_s": 2.626749561489249e-08,
+        "place_tick": 5504
+      },
+      "derived_inputs": {
+        "mass_kg": 0.2,
+        "fault_tick": 1800,
+        "response_delay_ms": 6
+      },
+      "sha256": {
+        "adaptive/replay/frames.jsonl": "2a2d3484ac7bddb254f356d6b5be8dfae2a23160ede2aedf0b0a4ad8c0d77cc5",
+        "adaptive/replay/manifest.json": "8ee478693b164a396460ca59aa4c8a61dbaba9fb8ecdbe318442bc30b216057a",
+        "adaptive/trace.csv": "abe8f189e0c2ed1ba407ab4e00e055ed575297553f2ab4eb1aaf0b378d324767",
+        "fine/replay/frames.jsonl": "3976cb2a39efa64d1b1407cae70c6af4b797b7b12f032553c6f8902840e679ca",
+        "fine/replay/manifest.json": "201a7b2b674f87bbf548094c7bff338cf9136516be0464109d80468bd76b02dd",
+        "fine/trace.csv": "5e95639486bb6fcfa16104b0cbf1b310051064b6d4fd3c6405f4ba7ce54ba707",
+        "world.sdf": "7fa76a9e1e75db21e9cc22f5936dfe62ab28a7b190b8480b07c64cd49348c44e"
+      }
+    },
+    {
+      "adaptive": {
+        "airborne_ticks": 137,
+        "ballistic_velocity_error_m_s": 1.0685896612017132e-15,
+        "catch_height_m": 0.3582755918320669,
+        "catch_pad_vertical_ns": 0.06615072313992093,
+        "catch_tick": 1439,
+        "close_tick": 1309,
+        "detected_tick": 1279,
+        "fault_pad_v_m_s": 0.31416012613352473,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5370,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 1.9619987884415726,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.004323044616751185,
+          1.9768650227854156e-06,
+          0.29945118719484304
+        ],
+        "max_airborne_drop_m": 0.003984094389190562,
+        "p95_step_us": 25.53,
+        "peak_reclosure_tactile_slip_m_s": 0.16590397763016157,
+        "place_tick": 5528
+      },
+      "case": "early",
+      "comparison": {
+        "capture_tick_error": 0,
+        "catch_impulse_error_ns": 6.730000297060224e-05,
+        "final_position_error_m": 7.840351781102133e-05,
+        "max_path_error_before_receiver_m": 1.191102455929964e-05,
+        "max_path_error_full_m": 7.840351781102133e-05,
+        "pass": true,
+        "placement_tick_error": 13,
+        "receiver_tick_error": 0
+      },
+      "fine": {
+        "airborne_ticks": 138,
+        "ballistic_velocity_error_m_s": 6.843137168033309e-13,
+        "catch_height_m": 0.3582699010480158,
+        "catch_pad_vertical_ns": 0.06608342313695033,
+        "catch_tick": 1439,
+        "close_tick": 1309,
+        "detected_tick": 1279,
+        "fault_pad_v_m_s": 0.3141680163080641,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5370,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 1.961999588617819,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.004378535069063636,
+          2.959869753187003e-05,
+          0.29949919714877077
+        ],
+        "max_airborne_drop_m": 0.0039919322928784196,
+        "p95_step_us": 6663.331,
+        "peak_reclosure_tactile_slip_m_s": 2.4966854747869653e-08,
+        "place_tick": 5515
+      },
+      "derived_inputs": {
+        "mass_kg": 0.2,
+        "fault_tick": 1250,
+        "response_delay_ms": 6
+      },
+      "sha256": {
+        "adaptive/replay/frames.jsonl": "304462361242118577cabf22b236ee030859e110a4c728172176ade8eb3d8a60",
+        "adaptive/replay/manifest.json": "51c64f9088b36547f0753d38fed1899af5da7fd57870b4828357a2008aef7532",
+        "adaptive/trace.csv": "3b10e421ad6bf3decaaaa1f9fd7c8c1a6d7023317cf2d0b47cba672efaa95532",
+        "fine/replay/frames.jsonl": "facc0ce10a8956370f5189e9e45ebe0c8ce6e5f00c708d03f65b02d74d12efe5",
+        "fine/replay/manifest.json": "f19ffcb8aa9a4970f36c10a9c8864701fff59ef235b3d58825b6e3e4a30c459a",
+        "fine/trace.csv": "d363dee5db20d6449a8ff5fc412495dda0935619a106f2f74ee8192f9b428e88",
+        "world.sdf": "7fa76a9e1e75db21e9cc22f5936dfe62ab28a7b190b8480b07c64cd49348c44e"
+      }
+    },
+    {
+      "adaptive": {
+        "airborne_ticks": 140,
+        "ballistic_velocity_error_m_s": 1.0824674490095276e-15,
+        "catch_height_m": 0.39369004107410505,
+        "catch_pad_vertical_ns": 0.07034397719698404,
+        "catch_tick": 2842,
+        "close_tick": 2710,
+        "detected_tick": 2680,
+        "fault_pad_v_m_s": -0.257396841666813,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5366,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 1.9619988237446897,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.0043236089278847105,
+          -6.585992658583059e-06,
+          0.2994511035453557
+        ],
+        "max_airborne_drop_m": 0.004145177634426289,
+        "p95_step_us": 25.27,
+        "peak_reclosure_tactile_slip_m_s": 0.01604072838578571,
+        "place_tick": 5510
+      },
+      "case": "falling",
+      "comparison": {
+        "capture_tick_error": 0,
+        "catch_impulse_error_ns": 3.5578607827935205e-07,
+        "final_position_error_m": 8.331264834499234e-05,
+        "max_path_error_before_receiver_m": 1.655668741496051e-05,
+        "max_path_error_full_m": 8.331264834499234e-05,
+        "pass": true,
+        "placement_tick_error": 13,
+        "receiver_tick_error": 1
+      },
+      "fine": {
+        "airborne_ticks": 140,
+        "ballistic_velocity_error_m_s": 1.2540801730409612e-12,
+        "catch_height_m": 0.3936823044325258,
+        "catch_pad_vertical_ns": 0.07034362141090576,
+        "catch_tick": 2842,
+        "close_tick": 2710,
+        "detected_tick": 2680,
+        "fault_pad_v_m_s": -0.257529390753792,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5365,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 1.961999526774006,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.004386286694327763,
+          1.985608486308548e-05,
+          0.29949920044238976
+        ],
+        "max_airborne_drop_m": 0.0041599217081305095,
+        "p95_step_us": 6028.279,
+        "peak_reclosure_tactile_slip_m_s": 0.0393111672163476,
+        "place_tick": 5523
+      },
+      "derived_inputs": {
+        "mass_kg": 0.2,
+        "fault_tick": 2650,
+        "response_delay_ms": 6
+      },
+      "sha256": {
+        "adaptive/replay/frames.jsonl": "11d0392c2115c8d0a8b95dbca040d86b618704d7702c779506a14d2637f4f533",
+        "adaptive/replay/manifest.json": "551316b8f6be54fea7ab309dbd6530a6a4d878dd10893cce4caac4418daabe83",
+        "adaptive/trace.csv": "337348a22e1acdb55363b39dcc550e0f5ea2419e1a85e81b5b2d4086293e5644",
+        "fine/replay/frames.jsonl": "d9cfe5273e118e564aae50450b5c7bea2d979912f42382139ad61ec5d8e362c9",
+        "fine/replay/manifest.json": "7b5630efb65aa0e12e26f4528cd148bbf98eb2632fc914af10a9a5a9daedb363",
+        "fine/trace.csv": "10c21c8c40031a90ef75c4131833fc14b951c04d0782b7c8b330c6b629e08517",
+        "world.sdf": "7fa76a9e1e75db21e9cc22f5936dfe62ab28a7b190b8480b07c64cd49348c44e"
+      }
+    },
+    {
+      "adaptive": {
+        "airborne_ticks": 204,
+        "ballistic_velocity_error_m_s": 2.275957200481571e-15,
+        "catch_height_m": 0.39041614101632405,
+        "catch_pad_vertical_ns": 0.08963782316861825,
+        "catch_tick": 2056,
+        "close_tick": 1938,
+        "detected_tick": 1828,
+        "fault_pad_v_m_s": 0.2995634179133879,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5244,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 1.9619983113935917,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.004339525889719334,
+          2.4188756215066945e-06,
+          0.2994502564805091
+        ],
+        "max_airborne_drop_m": 0.008535948926888692,
+        "p95_step_us": 25.54,
+        "peak_reclosure_tactile_slip_m_s": 0.09929873736513957,
+        "place_tick": 5389
+      },
+      "case": "delayed",
+      "comparison": {
+        "capture_tick_error": 1,
+        "catch_impulse_error_ns": 0.0002928595688115182,
+        "final_position_error_m": 8.806714298400091e-05,
+        "max_path_error_before_receiver_m": 8.729111371956956e-05,
+        "max_path_error_full_m": 8.806714298400091e-05,
+        "pass": true,
+        "placement_tick_error": 18,
+        "receiver_tick_error": 2
+      },
+      "fine": {
+        "airborne_ticks": 205,
+        "ballistic_velocity_error_m_s": 5.208472542150844e-13,
+        "catch_height_m": 0.390395978125162,
+        "catch_pad_vertical_ns": 0.08993068273742977,
+        "catch_tick": 2057,
+        "close_tick": 1939,
+        "detected_tick": 1829,
+        "fault_pad_v_m_s": 0.2995582299089969,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5242,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 1.9619989153191426,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.0044037607709722214,
+          3.7634128388077146e-05,
+          0.2994991398895185
+        ],
+        "max_airborne_drop_m": 0.008611659927511228,
+        "p95_step_us": 6018.609,
+        "peak_reclosure_tactile_slip_m_s": 0.11602885631641026,
+        "place_tick": 5371
+      },
+      "derived_inputs": {
+        "mass_kg": 0.2,
+        "fault_tick": 1800,
+        "response_delay_ms": 22
+      },
+      "sha256": {
+        "adaptive/replay/frames.jsonl": "fc95ae4b19940f4da0dc027ebeb3633949c44b3b928bf47d8f75955e14cb8861",
+        "adaptive/replay/manifest.json": "606f6f594039fd02bf621d0cfb10a2c87b3a5754dad046be2d1826b535267329",
+        "adaptive/trace.csv": "99d7d6bd10cf333f9930f2f0d1474864e062f27dc7905c82528a2c6b3e7c6f02",
+        "fine/replay/frames.jsonl": "c571f768d24dff969ee39029e8013e4e8a5c980dca9a036a418bf20bdcde6754",
+        "fine/replay/manifest.json": "c81c17e1b317ff810fd03e099165fd3baf02c65fe29afe6b1a426ae161468607",
+        "fine/trace.csv": "57dad2e01830aae897677361eea20f1f1e8ab3047b6ebd17b22a59d7c2611748",
+        "world.sdf": "7fa76a9e1e75db21e9cc22f5936dfe62ab28a7b190b8480b07c64cd49348c44e"
+      }
+    },
+    {
+      "adaptive": {
+        "airborne_ticks": 135,
+        "ballistic_velocity_error_m_s": 1.0408340855860843e-15,
+        "catch_height_m": 0.3911120505410445,
+        "catch_pad_vertical_ns": 0.08868470928082062,
+        "catch_tick": 1987,
+        "close_tick": 1858,
+        "detected_tick": 1828,
+        "fault_pad_v_m_s": 0.299563476685846,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5367,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 2.648697719728234,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.004299188157292784,
+          -1.4087662379582769e-05,
+          0.29945124565853853
+        ],
+        "max_airborne_drop_m": 0.004083401333018766,
+        "p95_step_us": 26.56,
+        "peak_reclosure_tactile_slip_m_s": 0.06308843393008595,
+        "place_tick": 5524
+      },
+      "case": "heavy",
+      "comparison": {
+        "capture_tick_error": 3,
+        "catch_impulse_error_ns": 0.0012950413905116614,
+        "final_position_error_m": 0.00010116789651208858,
+        "max_path_error_before_receiver_m": 0.00016486084340426309,
+        "max_path_error_full_m": 0.00016486084340426309,
+        "pass": true,
+        "placement_tick_error": 7,
+        "receiver_tick_error": 4
+      },
+      "fine": {
+        "airborne_ticks": 137,
+        "ballistic_velocity_error_m_s": 5.191264085269154e-13,
+        "catch_height_m": 0.3911433361203573,
+        "catch_pad_vertical_ns": 0.08997975067133228,
+        "catch_tick": 1990,
+        "close_tick": 1859,
+        "detected_tick": 1829,
+        "fault_pad_v_m_s": 0.29955828938833756,
+        "final_phase": "Placed",
+        "first_receiver_tick": 5363,
+        "last_basin_force_n": 0.0,
+        "last_deck_force_n": 2.648698534727165,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          0.004379149031937868,
+          2.514100143016885e-05,
+          0.29949922809018154
+        ],
+        "max_airborne_drop_m": 0.004230642521945993,
+        "p95_step_us": 5801.419000000001,
+        "peak_reclosure_tactile_slip_m_s": 0.3154895663561192,
+        "place_tick": 5517
+      },
+      "derived_inputs": {
+        "mass_kg": 0.27,
+        "fault_tick": 1800,
+        "response_delay_ms": 6
+      },
+      "sha256": {
+        "adaptive/replay/frames.jsonl": "2dfb3de55548dac9af4e5508d8e2c68baa0fb020284bddb7789c046d80e6f5fc",
+        "adaptive/replay/manifest.json": "61d9a010cd35b103e584cd41d26bf86131bf7bce923596850009fbeedafa1076",
+        "adaptive/trace.csv": "9be70eb230fbba2e4773afdfeb05f7e80110c5953bff0373ee4deed1a3bd2a38",
+        "fine/replay/frames.jsonl": "949ed8731c90cc87fffd870bfbb65738bfeabf5ecd8d309c6c8aed3590df8859",
+        "fine/replay/manifest.json": "e080eaaf2c1314263172f260a31a0607237b70427c8df204b21210375ce31801",
+        "fine/trace.csv": "c4fd056c5b286432d1ccb004654c23491c8f2284283bcb8a4471fafbaf0541e5",
+        "world.sdf": "a2cbf6bed92289e3c792b4584caa62ffccdd8c599760423aa5d866e9369c4f1e"
+      }
+    },
+    {
+      "adaptive": {
+        "airborne_ticks": 638,
+        "ballistic_velocity_error_m_s": 4.063416270128073e-14,
+        "catch_height_m": null,
+        "catch_pad_vertical_ns": 0.0,
+        "catch_tick": null,
+        "close_tick": null,
+        "detected_tick": 1828,
+        "fault_pad_v_m_s": 0.2995634179133879,
+        "final_phase": "Missed",
+        "first_receiver_tick": 2627,
+        "last_basin_force_n": 1.9620035541886367,
+        "last_deck_force_n": 0.0,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          -0.05165720571535304,
+          -0.0067325099907784335,
+          0.23694693296690966
+        ],
+        "max_airborne_drop_m": 0.07395183114121068,
+        "p95_step_us": 25.299999999999997,
+        "peak_reclosure_tactile_slip_m_s": 0.0,
+        "place_tick": null
+      },
+      "case": "miss",
+      "comparison": {
+        "capture_tick_error": null,
+        "catch_impulse_error_ns": 0.0,
+        "final_position_error_m": 0.05023678010790789,
+        "max_path_error_before_receiver_m": 6.854618766777117e-05,
+        "max_path_error_full_m": 0.053350323515946894,
+        "pass": true,
+        "placement_tick_error": null,
+        "receiver_tick_error": 1
+      },
+      "fine": {
+        "airborne_ticks": 638,
+        "ballistic_velocity_error_m_s": 3.272382365082649e-12,
+        "catch_height_m": null,
+        "catch_pad_vertical_ns": 0.0,
+        "catch_tick": null,
+        "close_tick": null,
+        "detected_tick": 1829,
+        "fault_pad_v_m_s": 0.2995582299089969,
+        "final_phase": "Missed",
+        "first_receiver_tick": 2628,
+        "last_basin_force_n": 1.9620000127226405,
+        "last_deck_force_n": 0.0,
+        "last_jaw_force_n": [
+          0.0,
+          0.0
+        ],
+        "last_parcel_m": [
+          -0.027975217227351756,
+          0.03752921489402994,
+          0.2349982905969505
+        ],
+        "max_airborne_drop_m": 0.07390795585183763,
+        "p95_step_us": 5270.137000000001,
+        "peak_reclosure_tactile_slip_m_s": 0.0,
+        "place_tick": null
+      },
+      "derived_inputs": {
+        "mass_kg": 0.2,
+        "fault_tick": 1800,
+        "response_delay_ms": 150
+      },
+      "sha256": {
+        "adaptive/replay/frames.jsonl": "0648d4625aedae07f6b525c77e4b04993e1269f33a424b94ec2ad35ee3cdcb9f",
+        "adaptive/replay/manifest.json": "4d45cb323f39bcfb2bb660887cd101258074fcc516d79fe271ad833c02d2bf9f",
+        "adaptive/trace.csv": "2d390d80a16b3f34da789cd07a1662948de4f4ecd8ceba8ed14748d32ca50e84",
+        "fine/replay/frames.jsonl": "c234d8785a7196026c9be4307b5d52ee73d47289ae855bded283e9ffd6479721",
+        "fine/replay/manifest.json": "981aa5a0361eae34922cea17abd84b9222b9435f8751b00a2bcc6cdaf60143f2",
+        "fine/trace.csv": "636cdf115b34bf00e18a9bc1e61f9be36467804f3b34f4c0ea657e8e089b240a",
+        "world.sdf": "7fa76a9e1e75db21e9cc22f5936dfe62ab28a7b190b8480b07c64cd49348c44e"
+      }
+    }
+  ],
+  "browser": {
+    "body_poses_and_shapes_checked": 870,
+    "captured_ms": {
+      "airborne": 390.0,
+      "lower": 900.0,
+      "placed": 1440.0,
+      "regrasp": 420.0,
+      "rising": 320.0,
+      "start": 0.0
+    },
+    "coordinate_tolerance": 1e-12,
+    "frames": 145,
+    "indicator_positions_checked": 0,
+    "lifecycle_catalogs_checked": 145,
+    "renderer": "WebGPU",
+    "reset_ms": 0.0,
+    "source_trajectories": 1,
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11602%2F"
+  },
+  "repeat": "All twelve native frame files, manifests and numerical traces reproduced byte for byte on a second release run.",
+  "replay_tar_xz_sha256": "55823feaf468a8c08619abbbe4067b88e215115fdeea771f6a13dc022b553f30",
+  "coverage": {
+    "gz-sim-cli": {
+      "covered_lines": 285,
+      "mapped_lines": 293,
+      "covered_regions": 540,
+      "mapped_regions": 564,
+      "line_pct": 97.27,
+      "region_pct": 95.745
+    },
+    "combined": {
+      "covered_lines": 344,
+      "mapped_lines": 352,
+      "covered_regions": 631,
+      "mapped_regions": 656,
+      "line_pct": 97.727,
+      "region_pct": 96.189
+    },
+    "gz-sim-scene": {
+      "covered_lines": 59,
+      "mapped_lines": 59,
+      "covered_regions": 91,
+      "mapped_regions": 92,
+      "line_pct": 100.0,
+      "region_pct": 98.913
+    }
+  }
+}

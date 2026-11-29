@@ -20,14 +20,18 @@ fn tile(name: &str, x: f64, y: f64, z: f64, size: &str, mu: f64) -> String {
     )
 }
 
-pub(super) fn world(args: &Args) -> String {
-    let mut decks = String::new();
-    // Put the return to dry ground within reach of wheels accelerating on ice.
-    let seam = if args.surface == Surface::IceToDry {
+pub(super) fn seam(surface: Surface) -> f64 {
+    if surface == Surface::IceToDry {
         0.64
     } else {
         1.15
-    };
+    }
+}
+
+pub(super) fn world(args: &Args) -> String {
+    let mut decks = String::new();
+    // Put the return to dry ground within reach of wheels accelerating on ice.
+    let seam = seam(args.surface);
     for (i, name) in TILES.iter().enumerate() {
         let icy = match args.surface {
             Surface::Dry | Surface::Stand => false,
@@ -49,6 +53,11 @@ pub(super) fn world(args: &Args) -> String {
     }
     if args.surface == Surface::Stand {
         decks += &tile("stand", -0.15, 0., 0.175, "1 0.6 0.35", 1.);
+    }
+    if let Some(braking::Study::StopAt { marker_x, .. }) = args.study.as_ref() {
+        for (post, y) in [("stop_left", 1.65), ("stop_right", -1.65)] {
+            decks += &tile(post, *marker_x, y, 0.22, "0.07 0.14 0.44", 1.);
+        }
     }
     let (header, _) = STOCK.split_once("    <light ").unwrap();
     let (_, robot) = STOCK.split_once("    <model name='vehicle'>").unwrap();

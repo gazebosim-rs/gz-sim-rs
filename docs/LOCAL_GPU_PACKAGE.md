@@ -17,7 +17,7 @@ RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-cli --no-default-feat
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-physics-gpu --no-default-features \
   --example mixed_robot_course --root "$stage/install"
 cp "$stage/install/bin/gripper_slip_course" "$stage/install/bin/mixed_robot_course" "$package/bin/"
-for course in gripper-slip-course gpu-mixed-course-view; do
+for course in gripper-slip-course gpu-mixed-course-view finite-pad-calibration; do
   tar -xJf "docs/measurements/local-manipulation/$course.tar.xz" -C "$package/share/gz-sim"
 done
 cp LICENSE NOTICE "$package/"
@@ -36,6 +36,7 @@ Extract the archive into a fresh directory and change into it. Select the adapte
 ```sh
 sha256sum --quiet -c SHA256SUMS
 ./bin/gripper_slip_course 'NVIDIA GeForce RTX 5090' release-run --case release --cpu-contact-hz 1200
+./bin/gripper_slip_course 'NVIDIA GeForce RTX 5090' finite-run --case release --pad-stiffness 4000 --pad-damping 10
 ./bin/mixed_robot_course 'NVIDIA GeForce RTX 5090' 4 mixed-run
 ```
 

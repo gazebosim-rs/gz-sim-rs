@@ -40,6 +40,9 @@ struct Args {
     ticks: usize,
     #[arg(long, value_enum, default_value = "sparse")]
     reader: Reader,
+    /// Combine native link and flat hierarchy publication on the swept warehouse.
+    #[arg(long, requires = "swept")]
+    fused_publication: bool,
     /// On Linux, place workers on distinct allowed cores sharing one L3 cache.
     /// Prefer the most cores and then the largest cache.
     #[arg(long)]
@@ -169,7 +172,14 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         // Fill columns from y=0 with one deck per 4 m square cell.
         let side = args.decks.isqrt();
         let columns = (side + usize::from(side * side != args.decks)).max(3);
-        fleet::grid_scene(args.decks, false, columns, true, true)?
+        fleet::grid_scene_with_publication(
+            args.decks,
+            false,
+            columns,
+            true,
+            true,
+            args.fused_publication,
+        )?
     } else {
         fleet::scene(args.decks, false)?
     };
@@ -468,6 +478,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let output = tmp.path().join("run");
         run(Args {
+            fused_publication: false,
             prefer_shared_cache: false,
             decks: 3,
             swept: false,
@@ -491,6 +502,7 @@ mod tests {
             assert_eq!(rows[tick]["occupied"], serde_json::json!(occupancy));
         }
         run(Args {
+            fused_publication: false,
             prefer_shared_cache: false,
             decks: 3,
             swept: false,
@@ -507,6 +519,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let out = tmp.path().join("warehouse");
         run(Args {
+            fused_publication: false,
             prefer_shared_cache: false,
             decks: 256,
             ticks: 160,
@@ -527,6 +540,7 @@ mod tests {
     fn invalid_sizes_and_existing_output_are_refused() {
         assert!(
             run(Args {
+                fused_publication: false,
                 prefer_shared_cache: false,
                 decks: 100_001,
                 ticks: 1,
@@ -540,6 +554,7 @@ mod tests {
         for (decks, ticks) in [(2, 1), (3, 0), (3, usize::MAX)] {
             assert!(
                 run(Args {
+                    fused_publication: false,
                     prefer_shared_cache: false,
                     decks,
                     swept: false,
@@ -553,6 +568,7 @@ mod tests {
         }
         assert!(
             run(Args {
+                fused_publication: false,
                 prefer_shared_cache: false,
                 decks: 3,
                 swept: false,

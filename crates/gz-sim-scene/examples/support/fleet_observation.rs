@@ -3,8 +3,8 @@
 //! End-to-end loaded SDF benchmark: hierarchical model/link/collision/visual poses and a real IMU.
 use gz_sim_core::{EntityId, Simulation};
 use gz_sim_scene::{
-    ImuSample, Name, PhysicsEngine, Velocity, WorldPose, load_world_with_sdf_step,
-    queue_link_world_velocity, reset_loaded_world,
+    ImuSample, Name, PhysicsEngine, Velocity, WorldPose, queue_link_world_velocity,
+    reset_loaded_world,
 };
 use std::{error::Error, fmt::Write, time::Instant};
 pub(super) fn scene(count: usize, mixed: bool) -> Result<Simulation, Box<dyn Error>> {
@@ -33,6 +33,16 @@ pub(super) fn grid_scene(
     columns: usize,
     imu: bool,
     warehouse: bool,
+) -> Result<Simulation, Box<dyn Error>> {
+    grid_scene_with_publication(count, mixed, columns, imu, warehouse, false)
+}
+pub(super) fn grid_scene_with_publication(
+    count: usize,
+    mixed: bool,
+    columns: usize,
+    imu: bool,
+    warehouse: bool,
+    fused: bool,
 ) -> Result<Simulation, Box<dyn Error>> {
     if columns == 0 {
         return Err("fleet requires at least one grid column".into());
@@ -64,12 +74,21 @@ pub(super) fn grid_scene(
         xml.push_str("</link></model>");
     }
     xml.push_str("</world></sdf>");
-    Ok(load_world_with_sdf_step(
+    Ok(gz_sim_scene::load_world_with_runtime(
         &xml,
         "observed-fleet.sdf",
         "default",
         &sdformat::NoResources,
-        PhysicsEngine::MultiFidelity,
+        gz_sim_scene::WorldLoadOptions {
+            engine: PhysicsEngine::MultiFidelity,
+            step: None,
+            noise_seed: [0; 32],
+            distributed_worker: None,
+        },
+        gz_sim_scene::WorldRuntimeOptions {
+            fused_fleet_publication: fused,
+            ..Default::default()
+        },
     )?)
 }
 pub(super) fn sample(sim: &Simulation) -> &ImuSample {

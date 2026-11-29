@@ -705,6 +705,8 @@ pub use gz_physics_distributed::pool::PeriodicPlacement;
 /// Application-selected execution policies. Omitted policies retain the engine defaults.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WorldRuntimeOptions<'a> {
+    /// Publish native link, model and relative poses together in local flat fleets.
+    pub fused_fleet_publication: bool,
     /// Select one Coulomb constraint per rigid contact point in local Rapier, local multi-fidelity or a three- to eight-worker pool.
     pub rapier_per_point_friction: bool,
     /// Resolve cold, fully supported free cylinder cap impacts with a centered native row.
@@ -1221,6 +1223,11 @@ fn load_world_with_automatic_owner(
     );
     debug_assert!(cameras.next().is_none());
     inputs::install(&mut sim);
+    let fused_fleet = runtime.fused_fleet_publication
+        && engine == PhysicsEngine::MultiFidelity
+        && distributed_worker.is_none()
+        && !deformable::installed(sim.world())
+        && backend.is_some();
     match backend {
         Some(backend) => {
             #[cfg(feature = "distributed-physics")]
@@ -1304,16 +1311,20 @@ fn load_world_with_automatic_owner(
                 #[cfg(not(feature = "distributed-physics"))]
                 gz_physics::install(&mut sim, backend)?;
             }
-            sim.add_systems(Phase::PhysicsCommit, sync_bodies.before(sync_models));
-            sim.add_systems(
-                Phase::Reset,
-                sync_bodies.after(PhysicsReset).before(sync_models),
-            );
+            if !fused_fleet {
+                sim.add_systems(Phase::PhysicsCommit, sync_bodies.before(sync_models));
+                sim.add_systems(
+                    Phase::Reset,
+                    sync_bodies.after(PhysicsReset).before(sync_models),
+                );
+            }
         }
         None if engine == PhysicsEngine::Tpe => tpe::install(&mut sim)?,
         None => {}
     }
-    if dense_local_fleet {
+    if fused_fleet {
+        flat_publication::fused::install(&mut sim);
+    } else if dense_local_fleet {
         flat_publication::install(&mut sim);
     } else {
         sim.add_systems(
@@ -2697,6 +2708,22 @@ fn sync_attached_poses(
     }
 }
 
+fn publish_body(
+    state: gz_physics::BodyState,
+    center: Option<&LinkCenterOfMass>,
+    pose: &mut WorldPose,
+    velocity: &mut Velocity,
+) {
+    pose.translation = state.position;
+    pose.rotation = state.orientation;
+    velocity.linear = center.map_or(state.velocity, |center| {
+        (DVec3::from_array(state.velocity)
+            - center.velocity_shift(state.orientation, state.angular_velocity))
+        .to_array()
+    });
+    velocity.angular = state.angular_velocity;
+}
+
 fn sync_bodies(
     backend: Res<PhysicsBackend>,
     mut bodies: Query<(
@@ -2706,19 +2733,6 @@ fn sync_bodies(
         &mut Velocity,
     )>,
 ) {
-    let publish = |state: gz_physics::BodyState,
-                   center: Option<&LinkCenterOfMass>,
-                   pose: &mut WorldPose,
-                   velocity: &mut Velocity| {
-        pose.translation = state.position;
-        pose.rotation = state.orientation;
-        velocity.linear = center.map_or(state.velocity, |center| {
-            (DVec3::from_array(state.velocity)
-                - center.velocity_shift(state.orientation, state.angular_velocity))
-            .to_array()
-        });
-        velocity.angular = state.angular_velocity;
-    };
     if parallel_pose_updates(bodies.count())
         && let Ok(tables) = bodies.contiguous_iter_mut()
     {
@@ -2748,7 +2762,7 @@ fn sync_bodies(
                             {
                                 let state =
                                     states.state(handle.0).expect("scene owns body lifecycle");
-                                publish(state, centers.map(|s| &s[i]), pose, velocity);
+                                publish_body(state, centers.map(|s| &s[i]), pose, velocity);
                             }
                         });
                     });
@@ -2759,7 +2773,7 @@ fn sync_bodies(
     }
     backend.read_states(&mut |states| {
         for (body, center, mut pose, mut velocity) in &mut bodies {
-            publish(
+            publish_body(
                 states.state(body.0).expect("scene owns body lifecycle"),
                 center,
                 &mut pose,

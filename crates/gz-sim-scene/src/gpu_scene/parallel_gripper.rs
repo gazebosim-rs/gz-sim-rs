@@ -3,7 +3,7 @@
 //! Authored three-slider GPU gripper, its public link twists, joint samples and contact loads.
 use super::*;
 use gz_physics_gpu::{
-    CarryGripperBatch, ParallelGripperBatch, ParallelGripperLane,
+    CarryGripperBatch, FinitePad, ParallelGripperBatch, ParallelGripperLane,
     simulation::install_parallel_gripper,
 };
 use std::collections::BTreeMap;
@@ -157,11 +157,11 @@ pub(super) fn install(
     let owner = if let Some(track) = p.track {
         carry::install(sim, &p.adapter, *track, links)?
     } else {
-        let batch = ParallelGripperBatch::with_centered_grip(
-            &p.adapter,
-            p.rows.iter().map(|row| row.lane).collect(),
-            p.centered,
-        )?;
+        let lanes = p.rows.iter().map(|row| row.lane).collect();
+        let batch = match p.pad {
+            Some(pad) => ParallelGripperBatch::with_finite_pads(&p.adapter, lanes, pad),
+            None => ParallelGripperBatch::with_centered_grip(&p.adapter, lanes, p.centered),
+        }?;
         let owner = batch.owner();
         install_parallel_gripper(sim, batch)?;
         owner

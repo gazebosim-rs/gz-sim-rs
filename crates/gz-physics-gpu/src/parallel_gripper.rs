@@ -37,6 +37,28 @@ pub struct ParallelGripperLane {
 }
 pub(crate) const WIDTH: usize = 52;
 const _: () = assert!(size_of::<ParallelGripperLane>() == 8 * WIDTH);
+/// Unilateral Kelvin–Voigt normal law for each pad, combined with native Coulomb friction.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FinitePad {
+    /// Normal stiffness per pad in newtons per metre.
+    pub stiffness_n_m: f64,
+    /// Normal viscous damping per pad in newton seconds per metre.
+    pub damping_ns_m: f64,
+}
+impl FinitePad {
+    fn coefficients(self, h: f64) -> Result<[f64; 2], GpuError> {
+        let s = self.damping_ns_m + 0.5 * h * self.stiffness_n_m;
+        let values = [self.stiffness_n_m / s, (h * s).recip()];
+        if self.stiffness_n_m > 0.
+            && self.damping_ns_m >= 0.
+            && values.iter().all(|v| v.is_normal())
+        {
+            Ok(values)
+        } else {
+            Err(GpuError::InvalidPadMaterial)
+        }
+    }
+}
 pub type ParallelGripperBatch = ResidentBatch<ParallelGripperLane>;
 impl ParallelGripperLane {
     pub(crate) fn accepts_target(&self, target: [f64; 3]) -> bool {
@@ -121,6 +143,27 @@ impl ParallelGripperBatch {
             None,
         )
     }
+    /// Both finite pads share material parameters. Table and slider stops stay rigid.
+    pub fn with_finite_pads(
+        adapter: &str,
+        lanes: Vec<ParallelGripperLane>,
+        pad: FinitePad,
+    ) -> Result<Self, GpuError> {
+        let h = STEP.as_secs_f64() / 4.;
+        let [bias, gamma] = pad.coefficients(h)?;
+        Self::new_profile(
+            adapter,
+            lanes,
+            ParallelGripperLane::valid,
+            || {
+                kernel::build::<WIDTH, 20>(&[h, 0., 1., 0.5, bias, gamma], |v, c| {
+                    advance_with_pads(v, c, false, true)
+                })
+            },
+            None,
+        )
+    }
+
     pub fn set_targets(&mut self, index: usize, target: [f64; 3]) -> Result<(), GpuError> {
         let l = self
             .committed
@@ -186,6 +229,7 @@ pub(crate) struct Contacts<T, const D: usize, const C: usize> {
     mob: [[Row<T, D>; 2]; C],
     gaps: [T; C],
     k: [[T; 3]; C],
+    regularization: Option<[[T; 2]; C]>,
 }
 impl<T: Scalar, const D: usize, const C: usize> Contacts<T, D, C> {
     pub(crate) fn new(rows: [[Row<T, D>; 2]; C], inv: Row<T, D>, gaps: [T; C]) -> Self {
@@ -197,7 +241,13 @@ impl<T: Scalar, const D: usize, const C: usize> Contacts<T, D, C> {
                 dot(rows[i][1], mob[i][1]),
             ]
         });
-        Self { rows, mob, gaps, k }
+        Self {
+            rows,
+            mob,
+            gaps,
+            k,
+            regularization: None,
+        }
     }
     /// Block Coulomb contacts and unilateral slider limits share the same velocity iteration.
     pub(crate) fn project<const POSITION: bool>(
@@ -220,7 +270,18 @@ impl<T: Scalar, const D: usize, const C: usize> Contacts<T, D, C> {
                     [(z - vn).maximum(z) / nn, z]
                 } else {
                     let vt = dot(self.rows[i][1], speed) - nt * pn - tt * pt;
-                    crate::planar_tool::impact([vn, vt], self.k[i], mu[i], z, one)
+                    if let Some(reg) = &self.regularization {
+                        let [bias, gamma] = reg[i];
+                        crate::planar_tool::impact(
+                            [vn + bias, vt],
+                            [nn + gamma, nt, tt],
+                            mu[i],
+                            z,
+                            one,
+                        )
+                    } else {
+                        crate::planar_tool::impact([vn, vt], self.k[i], mu[i], z, one)
+                    }
                 };
                 let [qn, qt] = new.map(|p| self.gaps[i].at_most(z).select(p, z));
                 for (j, w) in speed.iter_mut().enumerate() {
@@ -272,7 +333,16 @@ fn settled_faces<T: Scalar>(v: &[T; WIDTH], z: T, gap_tol: T, speed_tol: T) -> T
         .and(abs(v[15] - v[5]).at_most(speed_tol))
 }
 
-fn advance<T: Scalar>(mut v: [T; WIDTH], constants: &[T], centered: bool) -> [(usize, T); 20] {
+fn advance<T: Scalar>(v: [T; WIDTH], constants: &[T], centered: bool) -> [(usize, T); 20] {
+    advance_with_pads(v, constants, centered, false)
+}
+
+fn advance_with_pads<T: Scalar>(
+    mut v: [T; WIDTH],
+    constants: &[T],
+    centered: bool,
+    finite: bool,
+) -> [(usize, T); 20] {
     let [dt, z, one, half, ..] = *constants else {
         unreachable!()
     };
@@ -329,16 +399,24 @@ fn advance<T: Scalar>(mut v: [T; WIDTH], constants: &[T], centered: bool) -> [(u
             };
             [row(x, h, z), row(h, z - x, v[19])]
         });
-        let contacts = Contacts::new(rows, inv, gaps);
+        let mut contacts = Contacts::new(rows, inv, gaps);
+        let free = [v[3], v[4], v[5], v[15], v[16], v[18]];
+        if finite {
+            // Backward normal force at the trapezoidal endpoint:
+            // lambda = max(0, -h * (k * gap_end + c * vn_end)).
+            // gap_end = gap_free + h/2 * (vn_end - vn_free) in the predicted contact frame.
+            let reg = |i: usize| {
+                [
+                    constants[4] * (gaps[i] - half * dt * dot(rows[i][0], free)),
+                    constants[5],
+                ]
+            };
+            contacts.regularization = Some([reg(0), reg(1), [z, z]]);
+        }
         let limits = std::array::from_fn(|i| [v[i] - v[46 + i], v[49 + i] - v[i]]);
         let mu = [v[35], v[36], v[37]];
-        let (speeds, imp) = contacts.project::<false>(
-            [v[3], v[4], v[5], v[15], v[16], v[18]],
-            mu,
-            z,
-            one,
-            fixed_stops::<false, T>(limits, z),
-        );
+        let (speeds, imp) =
+            contacts.project::<false>(free, mu, z, one, fixed_stops::<false, T>(limits, z));
         if let Some(settled) = settled {
             // Free prediction already includes half of the motor and gravity velocity increments.
             // In sustained opposed face contact, include half of the balancing contact increment too.
@@ -362,10 +440,20 @@ fn advance<T: Scalar>(mut v: [T; WIDTH], constants: &[T], centered: bool) -> [(u
             v[17] = v[17] + eligible.select(hdt * (speeds[5] - v[18]), z);
         }
         [v[3], v[4], v[5], v[15], v[16], v[18]] = speeds;
-        let (dx, _) =
-            contacts.project::<true>([z; 6], mu, z, one, fixed_stops::<true, T>(limits, z));
-        for (i, d) in [0, 1, 2, 13, 14].into_iter().zip(dx) {
-            v[i] = v[i] + d;
+        if finite {
+            for (j, i) in [0, 1, 2, 13, 14, 17].into_iter().enumerate() {
+                v[i] = v[i] + half * dt * (speeds[j] - free[j]);
+            }
+            for i in 0..3 {
+                v[i] = v[i].maximum(v[46 + i]).minimum(v[49 + i]);
+            }
+            v[14] = v[14].maximum(v[19] + v[22]);
+        } else {
+            let (dx, _) =
+                contacts.project::<true>([z; 6], mu, z, one, fixed_stops::<true, T>(limits, z));
+            for (i, d) in [0, 1, 2, 13, 14].into_iter().zip(dx) {
+                v[i] = v[i] + d;
+            }
         }
         for i in 0..3 {
             normal[i] = normal[i] + imp[i][0];

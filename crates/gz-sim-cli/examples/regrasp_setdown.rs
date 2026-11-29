@@ -91,7 +91,14 @@ pub(crate) fn run(case: Case, grid: Grid, output: &Path) -> Result<Value> {
         .prefix(name)
         .rand_bytes(0)
         .tempdir_in(parent)?;
-    let xml = rig::world(case)?;
+    let xml = rig::world(
+        case.mass(),
+        case == Case::Mirror,
+        case.deck_x(),
+        case.deck_y(),
+        case.deck_top(),
+        case == Case::Wrong,
+    )?;
     let file = "regrasp_setdown.sdf";
     let sdf = sdformat::load_str(&xml, file, &sdformat::NoResources)?;
     let mut sim = load_world_with_sdf_step(
@@ -102,7 +109,7 @@ pub(crate) fn run(case: Case, grid: Grid, output: &Path) -> Result<Value> {
         PhysicsEngine::MultiFidelity,
     )?;
     rig::configure(&mut sim, grid)?;
-    let rig = Rig::new(&mut sim, case);
+    let rig = Rig::new(&mut sim, case == Case::Mirror);
     let visuals = gz_sim_cli::ArchiveVisuals::new(&sim)?;
     let mut frames = vec![visuals.frame(&sim, &sdf, "default", 1)?];
     let mut log = BufWriter::new(fs::File::create(output.join("ticks.jsonl"))?);

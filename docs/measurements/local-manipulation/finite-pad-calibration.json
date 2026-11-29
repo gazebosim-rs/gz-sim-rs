@@ -1,0 +1,2245 @@
+{
+  "adapter": "NVIDIA GeForce RTX 5090",
+  "driver": "595.99.02",
+  "gpu_substep_us": 250,
+  "public_step_ms": 1,
+  "rapier_hz": 30,
+  "rapier_substeps": 16,
+  "direct_cpu_substeps": 64,
+  "matched_initial_and_terminal": 48,
+  "compared_cases": 48,
+  "max_matching_grid_path_m": 0.00031222101128058953,
+  "slip_count": 23,
+  "max_slip_difference_ms": 0,
+  "return_count": 20,
+  "max_return_difference_ms": 1,
+  "sweep": [
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "hold",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        5.052714843745143e-10,
+        0.11471068701225542
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819009425385,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00031222101128058953
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "release",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        925
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        1101
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        5.052714843745143e-10,
+        -5.310663679348321e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819009425385,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00031222101128058953
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "open",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.474807508208974e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        0.0,
+        0.0
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "frictionless",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.475126497748618e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819003814367,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 1.9432089120383175e-18
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "low-friction",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.584804214885415e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819009425385,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00013046169590084762
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "high-friction",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        936,
+        936,
+        950
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1122,
+        1122,
+        1116
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.4868103033471858e-09,
+        -6.508826442431712e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819009425385,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00019188298959690875
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "light",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        980,
+        980,
+        957
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1162,
+        1162,
+        1117
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        2.214838843578315e-09,
+        -8.223042340186129e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962818964531966,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0001477002364636583
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "heavy",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        871
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        1049
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.6103760304420067e-09,
+        -4.65136302485146e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819020528349,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00011300502962034942
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "above-threshold",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        985
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        1192
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        5.052714843745143e-10,
+        -7.318273207758408e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819009425385,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00031222101128058953
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "below-threshold",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        959
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        1144
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        5.052714843745143e-10,
+        -4.2445857120595315e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819009425385,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00031222101128058953
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "fast-release",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        744
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        895
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        5.052714843745143e-10,
+        -6.783847642123988e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819009425385,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00031222101128058953
+    },
+    {
+      "material": [
+        1000.0,
+        5.0
+      ],
+      "case": "catch",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        925
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        5.052714843745143e-10,
+        0.11051093814411594
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        4.962819009425385,
+        4.995466702768906
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00031222101128058953
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "hold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.10908557575553385,
+        0.10909190817083081,
+        0.11471068701225542
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249372590089,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 5.1759154576131975e-05
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "release",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        923,
+        923,
+        925
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1106,
+        1106,
+        1101
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        8.508374492802173e-08,
+        8.36333703679859e-10,
+        -5.310663679348321e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249372590089,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00017220851168193302
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "open",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.474807508208974e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        0.0,
+        0.0
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "frictionless",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.475126497748618e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249287064051,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.350923567809284e-18
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "low-friction",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        2.3084660363825726e-09,
+        -6.584804214885415e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249372590089,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 6.23504594392731e-05
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "high-friction",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        963,
+        963,
+        950
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1143,
+        1143,
+        1116
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.2513332939279032e-09,
+        -6.508826442431712e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249372590089,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00011324730642675238
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "light",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        994,
+        994,
+        957
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1183,
+        1183,
+        1117
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        3.3230030879738415e-10,
+        -8.223042340186129e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.24325013230343,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 9.15160066857399e-05
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "heavy",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        871
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        1049
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        9.4157720509358e-10,
+        -4.65136302485146e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249363401505,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 9.889778092127495e-05
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "above-threshold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        983,
+        983,
+        985
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1187,
+        1187,
+        1192
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.2124769174781669e-09,
+        -7.318273207758408e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249372590089,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00022801693372632645
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "below-threshold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        957,
+        957,
+        959
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1146,
+        1147,
+        1144
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.8018032552080676e-09,
+        -4.2445857120595315e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249372590089,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00019426707860993597
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "fast-release",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        747,
+        747,
+        744
+      ],
+      "return_ms_gpu_direct_rapier": [
+        901,
+        901,
+        895
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.1350550395416992e-09,
+        -6.783847642123988e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249372590089,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0001098990291761616
+    },
+    {
+      "material": [
+        2000.0,
+        10.0
+      ],
+      "case": "catch",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        923,
+        923,
+        925
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.10481194465238453,
+        0.10481081030841588,
+        0.11051093814411594
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        8.243249372590089,
+        8.373289991074001
+      ],
+      "max_gpu_direct_sphere_difference_m": 5.1759154576131975e-05
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "hold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.11475480793736945,
+        0.11473433901663069,
+        0.11471068701225542
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.027813431322267e-05
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "release",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        944,
+        944,
+        925
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1128,
+        1128,
+        1101
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.5653167095841525e-09,
+        -5.310663679348321e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0001473160622746869
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "open",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.474807508208974e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        0.0,
+        0.0
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "frictionless",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.475126497748618e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168146860113,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 7.906565816928491e-18
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "low-friction",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.9661995399877785e-09,
+        -6.584804214885415e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0001019814531551449
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "high-friction",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        976,
+        976,
+        950
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1155,
+        1155,
+        1116
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        8.602366770305014e-10,
+        -6.508826442431712e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.027813431322267e-05
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "light",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        1002,
+        1002,
+        957
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1202,
+        1202,
+        1117
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        2.775120515330354e-10,
+        -8.223042340186129e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.71016951361346,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 9.151177513349641e-05
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "heavy",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        871
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        1049
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        2.988201665277135e-10,
+        -4.65136302485146e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168216797763,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00029585061536842224
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "above-threshold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        1010,
+        1010,
+        985
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1302,
+        1302,
+        1192
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        4.70465097435202e-10,
+        -7.318273207758408e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.027813431322267e-05
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "below-threshold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        981,
+        981,
+        959
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1188,
+        1188,
+        1144
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        6.049005185637668e-10,
+        -4.2445857120595315e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.780828694474746e-05
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "fast-release",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        749,
+        749,
+        744
+      ],
+      "return_ms_gpu_direct_rapier": [
+        911,
+        911,
+        895
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        8.686422900416879e-10,
+        -6.783847642123988e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 9.841647440922072e-05
+    },
+    {
+      "material": [
+        4000.0,
+        10.0
+      ],
+      "case": "catch",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        944,
+        944,
+        925
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.11345968619315064,
+        0.11343259749574316,
+        0.11051093814411594
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.027813431322267e-05
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "hold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.11475472479814397,
+        0.11473433594994847,
+        0.11471068701225542
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717992136678358,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.023263743007084e-05
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "release",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        958,
+        958,
+        925
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1138,
+        1138,
+        1101
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        4.4534847684629675e-10,
+        -5.310663679348321e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717992136678358,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.023263743007084e-05
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "open",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.474807508208974e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        0.0,
+        0.0
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "frictionless",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        0.0,
+        -6.475126497748618e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717990268376695,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 9.970529532797733e-17
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "low-friction",
+      "suspended_gpu_direct_rapier": [
+        false,
+        false,
+        false
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.705261584716844e-09,
+        -6.584804214885415e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717992136678358,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0001669717913339625
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "high-friction",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        984,
+        984,
+        950
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1165,
+        1165,
+        1116
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        6.425273507693063e-10,
+        -6.508826442431712e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717992136678358,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00015193172830191976
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "light",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        1006,
+        1006,
+        957
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1231,
+        1231,
+        1117
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        1.8237183291303083e-09,
+        -8.223042340186129e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717997815848776,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.000144779543550657
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "heavy",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        895,
+        895,
+        871
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1070,
+        1070,
+        1049
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        2.3054688748358476e-09,
+        -4.65136302485146e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717990780304028,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00013772264076033006
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "above-threshold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        null,
+        null,
+        985
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        1192
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.11475472479814397,
+        0.11473433594994847,
+        -7.318273207758408e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717992136678358,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.023263743007084e-05
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "below-threshold",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        998,
+        998,
+        959
+      ],
+      "return_ms_gpu_direct_rapier": [
+        1227,
+        1227,
+        1144
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        1.9827008777145716e-07,
+        7.703357743360506e-11,
+        -4.2445857120595315e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717992136678358,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.00011291499725340354
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "fast-release",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        750,
+        750,
+        744
+      ],
+      "return_ms_gpu_direct_rapier": [
+        914,
+        914,
+        895
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.0,
+        7.958221477644134e-10,
+        -6.783847642123988e-05
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717992136678358,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 0.0001335775186901561
+    },
+    {
+      "material": [
+        16000.0,
+        20.0
+      ],
+      "case": "catch",
+      "suspended_gpu_direct_rapier": [
+        true,
+        true,
+        true
+      ],
+      "slip_ms_gpu_direct_rapier": [
+        958,
+        958,
+        925
+      ],
+      "return_ms_gpu_direct_rapier": [
+        null,
+        null,
+        null
+      ],
+      "terminal_height_gpu_direct_rapier_m": [
+        0.11446901617334482,
+        0.11444513516609087,
+        0.11051093814411594
+      ],
+      "initial_peak_force_gpu_direct_n": [
+        24.717992136678358,
+        25.772297529970572
+      ],
+      "max_gpu_direct_sphere_difference_m": 8.023263743007084e-05
+    }
+  ],
+  "static": [
+    {
+      "k": 1000.0,
+      "nominal": 1.1,
+      "analytic_depth_m": 0.0005238095238095238,
+      "analytic_force_n": 0.5238095238095238,
+      "gpu_depth_m": [
+        0.0005238095238095306,
+        0.0005238095238095306
+      ],
+      "gpu_force_n": [
+        0.5238095238095241,
+        0.5238095238095241
+      ]
+    },
+    {
+      "k": 1000.0,
+      "nominal": 3.3,
+      "analytic_depth_m": 0.0015714285714285715,
+      "analytic_force_n": 1.5714285714285714,
+      "gpu_depth_m": [
+        0.0015714285714285847,
+        0.0015714285714285847
+      ],
+      "gpu_force_n": [
+        1.5714285714285718,
+        1.5714285714285718
+      ]
+    },
+    {
+      "k": 1000.0,
+      "nominal": 6.6,
+      "analytic_depth_m": 0.003142857142857143,
+      "analytic_force_n": 3.142857142857143,
+      "gpu_depth_m": [
+        0.0031428571428571694,
+        0.0031428571428571694
+      ],
+      "gpu_force_n": [
+        3.1428571428571455,
+        3.1428571428571455
+      ]
+    },
+    {
+      "k": 16000.0,
+      "nominal": 1.1,
+      "analytic_depth_m": 6.432748538011695e-05,
+      "analytic_force_n": 1.0292397660818713,
+      "gpu_depth_m": [
+        6.432748538010707e-05,
+        6.432748538010707e-05
+      ],
+      "gpu_force_n": [
+        1.0292397660817751,
+        1.0292397660817751
+      ]
+    },
+    {
+      "k": 16000.0,
+      "nominal": 3.3,
+      "analytic_depth_m": 0.00019298245614035088,
+      "analytic_force_n": 3.087719298245614,
+      "gpu_depth_m": [
+        0.00019298245614034898,
+        0.00019298245614034898
+      ],
+      "gpu_force_n": [
+        3.087719298245591,
+        3.087719298245591
+      ]
+    },
+    {
+      "k": 16000.0,
+      "nominal": 6.6,
+      "analytic_depth_m": 0.00038596491228070175,
+      "analytic_force_n": 6.175438596491228,
+      "gpu_depth_m": [
+        0.00038596491228071184,
+        0.00038596491228071184
+      ],
+      "gpu_force_n": [
+        6.175438596491316,
+        6.175438596491316
+      ]
+    },
+    {
+      "k": 4000.0,
+      "nominal": 1.1,
+      "analytic_depth_m": 0.00021568627450980392,
+      "analytic_force_n": 0.8627450980392157,
+      "gpu_depth_m": [
+        0.00021568627450978262,
+        0.00021568627450978262
+      ],
+      "gpu_force_n": [
+        0.862745098039165,
+        0.862745098039165
+      ]
+    },
+    {
+      "k": 4000.0,
+      "nominal": 3.3,
+      "analytic_depth_m": 0.0006470588235294118,
+      "analytic_force_n": 2.588235294117647,
+      "gpu_depth_m": [
+        0.000647058823529438,
+        0.000647058823529438
+      ],
+      "gpu_force_n": [
+        2.588235294117697,
+        2.588235294117697
+      ]
+    },
+    {
+      "k": 4000.0,
+      "nominal": 6.6,
+      "analytic_depth_m": 0.0012941176470588236,
+      "analytic_force_n": 5.176470588235294,
+      "gpu_depth_m": [
+        0.0012941176470587512,
+        0.0012941176470587512
+      ],
+      "gpu_force_n": [
+        5.176470588235157,
+        5.176470588235157
+      ]
+    }
+  ],
+  "frictional_table_control": [
+    {
+      "k": 1000.0,
+      "nominal": 1.1,
+      "analytic_force_n": 0.5238095238095238,
+      "gpu_force_n": [
+        0.5080718374287598,
+        0.5395473054202073
+      ],
+      "sphere_horizontal_offset_m": 2.9791603258513984e-05
+    },
+    {
+      "k": 1000.0,
+      "nominal": 3.3,
+      "analytic_force_n": 1.5714285714285714,
+      "gpu_force_n": [
+        1.5487274082081424,
+        1.5941295886085953
+      ],
+      "sphere_horizontal_offset_m": 4.298947769556603e-05
+    },
+    {
+      "k": 1000.0,
+      "nominal": 6.6,
+      "analytic_force_n": 3.142857142857143,
+      "gpu_force_n": [
+        3.1196933662392548,
+        3.1660207969639327
+      ],
+      "sphere_horizontal_offset_m": 4.386384239630621e-05
+    },
+    {
+      "k": 16000.0,
+      "nominal": 1.1,
+      "analytic_force_n": 1.0292397660818713,
+      "gpu_force_n": [
+        0.9865778363942878,
+        1.071901650240579
+      ],
+      "sphere_horizontal_offset_m": 4.110119514615578e-05
+    },
+    {
+      "k": 16000.0,
+      "nominal": 3.3,
+      "analytic_force_n": 3.087719298245614,
+      "gpu_force_n": [
+        3.0440793616449864,
+        3.1313591934106166
+      ],
+      "sphere_horizontal_offset_m": 4.2042499111681226e-05
+    },
+    {
+      "k": 16000.0,
+      "nominal": 6.6,
+      "analytic_force_n": 6.175438596491228,
+      "gpu_force_n": [
+        6.129916229577392,
+        6.220960930482652
+      ],
+      "sphere_horizontal_offset_m": 4.385600660836579e-05
+    },
+    {
+      "k": 4000.0,
+      "nominal": 1.1,
+      "analytic_force_n": 0.8627450980392157,
+      "gpu_force_n": [
+        0.8236363904106784,
+        0.9018538176706729
+      ],
+      "sphere_horizontal_offset_m": 4.498394643879192e-05
+    },
+    {
+      "k": 4000.0,
+      "nominal": 3.3,
+      "analytic_force_n": 2.588235294117647,
+      "gpu_force_n": [
+        2.5514602825980206,
+        2.625010211464396
+      ],
+      "sphere_horizontal_offset_m": 4.2306922301072786e-05
+    },
+    {
+      "k": 4000.0,
+      "nominal": 6.6,
+      "analytic_force_n": 5.176470588235294,
+      "gpu_force_n": [
+        5.1384877289511115,
+        5.214453370001565
+      ],
+      "sphere_horizontal_offset_m": 4.3695994457621666e-05
+    }
+  ],
+  "worst_static_force_abs_n": 1.376676550535194e-13,
+  "worst_static_depth_fraction": 1.5354384430565915e-13,
+  "damping": [
+    {
+      "c": 0.0,
+      "peak_n_gpu_direct": [
+        13.317235267068451,
+        13.491666092399443
+      ],
+      "relative_peak_difference": -0.012928783156682,
+      "gpu_slip_ms": 944
+    },
+    {
+      "c": 10.0,
+      "peak_n_gpu_direct": [
+        11.710168262126613,
+        11.915548542442336
+      ],
+      "relative_peak_difference": -0.01723632609813741,
+      "gpu_slip_ms": 944
+    },
+    {
+      "c": 30.0,
+      "peak_n_gpu_direct": [
+        20.8607241807254,
+        19.10807554494743
+      ],
+      "relative_peak_difference": 0.09172292791365932,
+      "gpu_slip_ms": 942
+    }
+  ],
+  "repeat_sha256": {
+    "trace.jsonl": "206afad4b863602721cc2fc9a1d803fba5fe7f99ac9dd1f4d7ef2c091d339949",
+    "replay/frames.jsonl": "fca1d391bab54762b9d57324873e24a526ae5d1c4dd568c678d0cb626510fdc3",
+    "cpu-replay/frames.jsonl": "02bdcce8fb2faa48d5ce24fe998b695d212fd112b62032a872de31a94ff57efb"
+  },
+  "refinement": [
+    {
+      "cpu_substeps": 64,
+      "onset": 944,
+      "return_ms": 1128
+    },
+    {
+      "cpu_substeps": 128,
+      "onset": 944,
+      "return_ms": 1128
+    }
+  ],
+  "cost": {
+    "public_step_gpu_p95_ns": {
+      "finite": [
+        686463,
+        337981,
+        323991,
+        2117337
+      ],
+      "rigid": [
+        427812,
+        358311,
+        983803,
+        1168803
+      ]
+    },
+    "median_p95_ns": {
+      "finite": 512222.0,
+      "rigid": 705807.5
+    }
+  },
+  "coverage": {
+    "baseline": "c03c58e",
+    "changed_production_and_runnable_example_files": {
+      "crates/gz-physics-gpu/src/carry_gripper/flight/support.rs": {
+        "lines": [
+          0,
+          1
+        ],
+        "regions": [
+          0,
+          2
+        ],
+        "uncovered_lines": [
+          65
+        ],
+        "uncovered_regions": [
+          [
+            65,
+            51,
+            65,
+            52
+          ],
+          [
+            65,
+            13,
+            65,
+            17
+          ]
+        ]
+      },
+      "crates/gz-physics-gpu/src/device.rs": {
+        "lines": [
+          1,
+          1
+        ],
+        "regions": [
+          0,
+          0
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": []
+      },
+      "crates/gz-physics-gpu/src/lib.rs": {
+        "lines": [
+          2,
+          2
+        ],
+        "regions": [
+          0,
+          0
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": []
+      },
+      "crates/gz-physics-gpu/src/parallel_gripper.rs": {
+        "lines": [
+          78,
+          78
+        ],
+        "regions": [
+          142,
+          142
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": []
+      },
+      "crates/gz-sim-cli/examples/gripper_slip_course.rs": {
+        "lines": [
+          27,
+          27
+        ],
+        "regions": [
+          79,
+          80
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": [
+          [
+            182,
+            48,
+            182,
+            49
+          ]
+        ]
+      },
+      "crates/gz-sim-cli/examples/gripper_slip_course/fixture.rs": {
+        "lines": [
+          8,
+          8
+        ],
+        "regions": [
+          14,
+          14
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": []
+      },
+      "crates/gz-sim-cli/examples/gripper_slip_course/compliant.rs": {
+        "lines": [
+          106,
+          110
+        ],
+        "regions": [
+          205,
+          211
+        ],
+        "uncovered_lines": [
+          87,
+          88,
+          91,
+          92
+        ],
+        "uncovered_regions": [
+          [
+            86,
+            44,
+            89,
+            18
+          ],
+          [
+            87,
+            21,
+            87,
+            43
+          ],
+          [
+            88,
+            21,
+            88,
+            30
+          ],
+          [
+            90,
+            44,
+            93,
+            18
+          ],
+          [
+            91,
+            21,
+            91,
+            43
+          ],
+          [
+            92,
+            21,
+            92,
+            30
+          ]
+        ]
+      },
+      "crates/gz-sim-scene/src/gpu_scene/parallel_gripper.rs": {
+        "lines": [
+          4,
+          5
+        ],
+        "regions": [
+          15,
+          16
+        ],
+        "uncovered_lines": [
+          164
+        ],
+        "uncovered_regions": [
+          [
+            164,
+            10,
+            164,
+            11
+          ]
+        ]
+      },
+      "crates/gz-sim-scene/src/gpu_scene/parallel_gripper/carry.rs": {
+        "lines": [
+          0,
+          1
+        ],
+        "regions": [
+          0,
+          1
+        ],
+        "uncovered_lines": [
+          500
+        ],
+        "uncovered_regions": [
+          [
+            500,
+            18,
+            500,
+            22
+          ]
+        ]
+      },
+      "crates/gz-sim-scene/src/gpu_scene/parallel_gripper/configuration.rs": {
+        "lines": [
+          17,
+          20
+        ],
+        "regions": [
+          19,
+          22
+        ],
+        "uncovered_lines": [
+          73,
+          74,
+          75
+        ],
+        "uncovered_regions": [
+          [
+            73,
+            28,
+            75,
+            23
+          ],
+          [
+            78,
+            66,
+            78,
+            67
+          ],
+          [
+            79,
+            64,
+            79,
+            65
+          ]
+        ]
+      }
+    },
+    "totals": {
+      "lines": [
+        243,
+        253
+      ],
+      "regions": [
+        474,
+        488
+      ]
+    }
+  },
+  "browser": {
+    "body_poses_and_shapes_checked": 1128,
+    "captured_ms": {
+      "breakaway": 940.0,
+      "falling": 1080.0,
+      "final": 1400.0,
+      "initial": 0.0,
+      "landed": 1200.0,
+      "leaving": 1010.0,
+      "suspended": 700.0
+    },
+    "coordinate_tolerance": 1e-12,
+    "frame_times_ms": [
+      0.0,
+      10.0,
+      20.0,
+      30.0,
+      40.0,
+      50.0,
+      60.0,
+      70.0,
+      80.0,
+      90.0,
+      100.0,
+      110.0,
+      120.0,
+      130.0,
+      140.0,
+      150.0,
+      160.0,
+      170.0,
+      180.0,
+      190.0,
+      200.0,
+      210.0,
+      220.0,
+      230.0,
+      240.0,
+      250.0,
+      260.0,
+      270.0,
+      280.0,
+      290.0,
+      300.0,
+      310.0,
+      320.0,
+      330.0,
+      340.0,
+      350.0,
+      360.0,
+      370.0,
+      380.0,
+      390.0,
+      400.0,
+      410.0,
+      420.0,
+      430.0,
+      440.0,
+      450.0,
+      460.0,
+      470.0,
+      480.0,
+      490.0,
+      500.0,
+      510.0,
+      520.0,
+      530.0,
+      540.0,
+      550.0,
+      560.0,
+      570.0,
+      580.0,
+      590.0,
+      600.0,
+      610.0,
+      620.0,
+      630.0,
+      640.0,
+      650.0,
+      660.0,
+      670.0,
+      680.0,
+      690.0,
+      700.0,
+      710.0,
+      720.0,
+      730.0,
+      740.0,
+      750.0,
+      760.0,
+      770.0,
+      780.0,
+      790.0,
+      800.0,
+      810.0,
+      820.0,
+      830.0,
+      840.0,
+      850.0,
+      860.0,
+      870.0,
+      880.0,
+      890.0,
+      900.0,
+      910.0,
+      920.0,
+      930.0,
+      940.0,
+      950.0,
+      960.0,
+      970.0,
+      980.0,
+      990.0,
+      1000.0,
+      1010.0,
+      1020.0,
+      1030.0,
+      1040.0,
+      1050.0,
+      1060.0,
+      1070.0,
+      1080.0,
+      1090.0,
+      1100.0,
+      1110.0,
+      1120.0,
+      1130.0,
+      1140.0,
+      1150.0,
+      1160.0,
+      1170.0,
+      1180.0,
+      1190.0,
+      1200.0,
+      1210.0,
+      1220.0,
+      1230.0,
+      1240.0,
+      1250.0,
+      1260.0,
+      1270.0,
+      1280.0,
+      1290.0,
+      1300.0,
+      1310.0,
+      1320.0,
+      1330.0,
+      1340.0,
+      1350.0,
+      1360.0,
+      1370.0,
+      1380.0,
+      1390.0,
+      1400.0
+    ],
+    "frames": 141,
+    "indicator_positions_checked": 0,
+    "lifecycle_catalogs_checked": 141,
+    "renderer": "WebGPU",
+    "reset_ms": 0.0,
+    "source_trajectories": 1,
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11601%2F"
+  }
+}

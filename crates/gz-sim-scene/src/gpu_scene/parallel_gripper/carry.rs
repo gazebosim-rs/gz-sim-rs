@@ -497,6 +497,7 @@ impl Plan {
         };
         Ok(configuration::Plan {
             centered: false,
+            pad: None,
             adapter: adapter.into(),
             floor: floor_name,
             rows: vec![row],

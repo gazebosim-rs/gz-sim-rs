@@ -3,6 +3,8 @@
 //! Publish a dense row of independent canonical models together with their relative link poses.
 use super::*;
 
+pub(super) mod fused;
+
 #[derive(Resource, Default)]
 struct Published(bool);
 

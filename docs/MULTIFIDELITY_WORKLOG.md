@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-29 — Local physics phases 51–100
+
+At nearly 0.5 m/s the wheeled robot needed 0.125 m to stop on dry ground and 2.905 m on ice. Measuring where both front wheels actually loaded the icy tile reduced overshoot at the posts from 2.977 m to 7.49 mm. The RTX gripper and independent CPU material model agreed on all 23 slip onset times across 48 tests. Fusing pose publication sped up the 1,000-deck case and slowed the 100,000-deck full reader, so it remains opt-in. [Runnable phases, coverage and recordings](measurements/local-manipulation/contact-fifty.md)
+
+The moving gripper caught and placed five falling parcels, including a heavier parcel and a release during descent. Against a continuously fine CPU run, the worst successful-catch path error was 0.165 mm. Both runs recognized the 150 ms miss, although the parcel tumbled to resting positions 50.2 mm apart. All twelve traces and replays reproduced, and both changed crates exceeded 95% line and region coverage. [Phases 63–74, measurements and gz-web-rs replay](measurements/local-manipulation/moving-grip-catch.md)
+
 ## 2026-11-29 — Fifty local physics phases
 
 The GPU and stiff CPU grippers first slipped at 962 ms in the suspended release test. One RTX 5090 advanced 1,024 arms and 1,024 grippers at 3.00 million robot-steps/s. A wheel-slip limiter cut the heading change on split friction from 48.9° to 9.1° at the cost of travel distance. Reading fleet motion in bulk improved total throughput from 2.53× to 2.73× at 100,000 decks, with a slower whole-tick p95. All four changed-code scopes exceeded 95% line and region coverage and the installed CPU and GPU Ubuntu previews reproduced their recordings. Next, calibrate finite gripper-pad compliance and test slip and regrasp during movement. [Numbered phase log, recordings and qualification](measurements/local-manipulation/local-fifty.md)

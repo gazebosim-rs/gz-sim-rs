@@ -162,6 +162,8 @@ impl GraspRetention {
     }
 }
 
+mod airborne_catch;
+pub use airborne_catch::{AirborneCatch, AirbornePhase, AirborneReading};
 mod contact_recovery;
 mod contact_slip;
 mod deck_margin;

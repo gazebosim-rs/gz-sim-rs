@@ -155,7 +155,7 @@ impl DeviceIo {
     }
     pub(super) fn dispatch(
         &self,
-        shader_module: fn() -> naga::Module,
+        shader_module: impl FnOnce() -> naga::Module,
         offset: u64,
         bytes: u64,
         stride: u64,

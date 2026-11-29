@@ -72,3 +72,85 @@ fn centered_step_respects_floor_and_lift_stop_under_bilateral_load() {
         assert!(v[0] >= v[46] - 1e-12 && v[0] <= v[49] + 1e-12);
     }
 }
+
+#[test]
+fn pad_material_rejects_nonfinite_and_unrepresentable_coefficients() {
+    for (k, c) in [
+        (0., 1.),
+        (-1., 0.),
+        (1., -1.),
+        (f64::NAN, 1.),
+        (1., f64::INFINITY),
+        (f64::INFINITY, 1.),
+        (f64::MIN_POSITIVE, 0.),
+    ] {
+        let pad = FinitePad {
+            stiffness_n_m: k,
+            damping_ns_m: c,
+        };
+        assert!(matches!(
+            ParallelGripperBatch::with_finite_pads("", vec![], pad),
+            Err(GpuError::InvalidPadMaterial)
+        ));
+    }
+    assert!(
+        FinitePad {
+            stiffness_n_m: 1000.,
+            damping_ns_m: 0.
+        }
+        .coefficients(0.00025)
+        .is_ok()
+    );
+}
+
+#[test]
+fn symmetric_preload_realizes_series_springs_and_releases_without_adhesion() {
+    for k in [1000., 4000., 16000.] {
+        for nominal in [1.1, 3.3, 6.6] {
+            let mut v = [0.; WIDTH];
+            v[0..3].copy_from_slice(&[0.12, -0.028, 0.028]);
+            v[6..13].copy_from_slice(&[0.38, 0.12, 0.12, 0.006, 0.018, 0.006, 0.018]);
+            v[14] = v[0];
+            v[19] = 0.022;
+            v[20] = 0.2;
+            let target = -0.028 + nominal / 1100.;
+            v[23..38].copy_from_slice(&[
+                0.12, target, -target, 270., 1100., 1100., 23., 16., 16., 25., 9., 9., 0.6, 0.6,
+                0.3,
+            ]);
+            v[46..52].copy_from_slice(&[0.02, -0.07, 0.015, 0.22, -0.015, 0.07]);
+            let [bias, gamma] = FinitePad {
+                stiffness_n_m: k,
+                damping_ns_m: 10.,
+            }
+            .coefficients(0.00025)
+            .unwrap();
+            let expected = nominal * k / (1100. + k);
+            let step = |v: &mut [f64; WIDTH]| {
+                for (i, x) in
+                    advance_with_pads(*v, &[0.00025, 0., 1., 0.5, bias, gamma], false, true)
+                {
+                    v[i] = x;
+                }
+            };
+            for _ in 0..600 {
+                step(&mut v);
+            }
+            for (gap, pn) in [(v[13] - v[1] - 0.028, v[38]), (v[2] - v[13] - 0.028, v[39])] {
+                assert!(
+                    (pn * 1000. - expected).abs() < 1e-8,
+                    "force {} vs {expected}",
+                    pn * 1000.
+                );
+                assert!((gap + expected / k).abs() < 1e-10);
+            }
+            v[24] = -0.06;
+            v[25] = 0.06;
+            for _ in 0..200 {
+                step(&mut v);
+                assert!(v[38] >= 0. && v[39] >= 0.);
+            }
+            assert_eq!(&v[38..40], &[0., 0.]);
+        }
+    }
+}
