@@ -34,11 +34,11 @@ class SelectedNativeGate(unittest.TestCase):
         root = Path(temporary.name) / 'workspace'
         root.mkdir()
         ignore = shutil.ignore_patterns('artifacts', 'target', '__pycache__', '.git')
-        for name in ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo',
-                     'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
-                     'crates', 'tests/support', 'examples/multifidelity_curved_shuttle.sdf',
-                     'examples/distributed_grasp_fleet.sdf', 'examples/distributed_sphere_pair_island.sdf',
-                     *verify.local_scene_courses.FIXTURES]:
+        # Mirror the simulator's SDF inputs so the fixture also covers new qualification worlds.
+        worlds = sorted(str(path.relative_to(ROOT)) for path in (ROOT / 'examples').rglob('*.sdf'))
+        for name in dict.fromkeys(['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo',
+                                   'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
+                                   'crates', 'tests/support', *worlds, *verify.local_scene_courses.FIXTURES]):
             source, target = ROOT / name, root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
@@ -126,6 +126,10 @@ class SelectedNativeGate(unittest.TestCase):
         execute()
         self.assertEqual(profiles, ['headless', 'renderer'])
         index = json.loads((root / 'artifacts/coverage/profile-index.json').read_text())
+        for name in ('gpu_commanded_tool_world.sdf', 'worlds/local_robot_serial_transfer.sdf',
+                     'distributed_stack.sdf'):
+            key = 'examples/' + name
+            self.assertEqual(index['inputs'][key], digest((root / key).read_bytes()))
         for path in verify.zenoh_peer.CLIENTS.values():
             self.assertEqual(index['inputs'][path], digest((root / path).read_bytes()))
         self.assertEqual(index['inputs']['scripts/profile_process.py'],
