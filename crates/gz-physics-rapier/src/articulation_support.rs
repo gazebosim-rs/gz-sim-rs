@@ -316,6 +316,7 @@ impl RapierBackend {
         fresh: Option<&crate::box_features::BoxFeatures>,
         rows: &[collision::SuppressedRows],
     ) {
+        self.last_contact_step_s = Some(self.world.integration_parameters.dt);
         self.parked_shared.clear();
         self.solved_shared_groups.clear();
         let trial = if self.parked_speed.is_empty() {

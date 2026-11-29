@@ -235,6 +235,53 @@ impl RapierBackend {
         })
     }
 
+    /// Whether any solved contact point on this link received more than the
+    /// given mean upward normal force (world Z, N) from fixed geometry in the
+    /// latest native solve. Tangential friction and inactive cached points are excluded.
+    pub fn has_upward_fixed_contact(
+        &self,
+        link: BodyId,
+        min_point_force_n: f64,
+    ) -> Result<bool, PhysicsError> {
+        if !min_point_force_n.is_finite() || min_point_force_n < 0. {
+            return Err(PhysicsError::InvalidValue);
+        }
+        let body = self.bodies.get(&link).ok_or(PhysicsError::MissingBody)?.0;
+        let step_s = self
+            .last_contact_step_s
+            .unwrap_or(self.world.integration_parameters.dt);
+        let min_point_impulse_ns = min_point_force_n * step_s;
+        for &collider in self.world.bodies[body].colliders() {
+            for pair in self
+                .world
+                .narrow_phase
+                .contact_pairs_with(collider)
+                .filter(|p| p.has_any_active_contact())
+            {
+                let (other, sign) = if pair.collider1 == collider {
+                    (pair.collider2, -1.)
+                } else {
+                    (pair.collider1, 1.)
+                };
+                if self.world.colliders[other]
+                    .parent()
+                    .is_some_and(|h| !self.world.bodies[h].is_fixed())
+                {
+                    continue;
+                }
+                for manifold in pair.solver_manifolds() {
+                    let up = sign * manifold.data.normal.z;
+                    if super::solved_point_indices(manifold)
+                        .any(|i| up * manifold.points[i].data.impulse > min_point_impulse_ns)
+                    {
+                        return Ok(true);
+                    }
+                }
+            }
+        }
+        Ok(false)
+    }
+
     /// Read solved geometric points on demand. A caller using external
     /// substepping can read each native step before advancing the solver again.
     pub fn rigid_contact_patches(&self) -> Vec<RigidContactPatch> {

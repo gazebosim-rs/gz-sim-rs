@@ -94,3 +94,16 @@ These two commands run the same 1 kg pick-and-place task. After delivery the emp
 ```
 
 To test loss of support, repeat both commands with `--remove-receiver-during-standby` and separate output paths for the recordings, logs and reference trace. This removes the shelf supporting the delivered parcel while the simulation clock is paused. To repeat the handoff stress test, run `./bin/serial_switch_soak soak.json --threads 1`. [Watch the adaptive run in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11566%2F)
+
+## Walk the humanoid over a 5 mm rise
+
+The platform is fixed and each foot lands through contact. Try two pushes with the same start time and duration. The controller stays on its 1 ms clock if you halve the contact step. Use fresh output directories for each command.
+
+```sh
+./bin/humanoid_terrain recovered --push-n=-120
+./bin/humanoid_terrain adverse --push-n=-60
+./bin/humanoid_terrain fine --push-n=-60 --continuous --reference-substeps 2
+./bin/gz-sim-rs recovered/replay --server --replay --web-viewer 11572
+```
+
+The unpushed course SDF is in `share/gz-sim/local_humanoid_terrain.sdf`. Each new trial also saves its exact world, result, trace and browser recording. [Open the recovery in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&url=ws%3A%2F%2F127.0.0.1%3A11572%2F)

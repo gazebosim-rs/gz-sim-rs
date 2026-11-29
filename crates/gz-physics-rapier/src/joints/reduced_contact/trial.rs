@@ -39,6 +39,7 @@ impl RapierBackend {
         let w = &self.world;
         let mut result = Self::new_multifidelity(w.gravity.to_array())?;
         result.world = Self::copy_native_world(w);
+        result.last_contact_step_s = self.last_contact_step_s;
         result.welded_projection = self.welded_projection.as_ref().map(|p| p.duplicate());
         result.welded_exclusion = self.welded_exclusion;
         result.bodies = self.bodies.clone();
@@ -212,6 +213,7 @@ impl ArticulatedNativeInterval<'_> {
     }
     pub fn commit(self) {
         self.owner.world = self.trial.world;
+        self.owner.last_contact_step_s = self.trial.last_contact_step_s;
         self.owner.welded_projection = self.trial.welded_projection;
         self.owner.welded_exclusion = self.trial.welded_exclusion;
         self.owner.joints = self.trial.joints;

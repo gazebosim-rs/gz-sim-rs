@@ -61,21 +61,21 @@ fn smooth(fraction: f64) -> f64 {
     let x = fraction.clamp(0., 1.);
     x * x * (3. - 2. * x)
 }
-fn foot_loaded(be: &PhysicsBackend, foot: BodyId, floor: BodyId) -> Result<bool, PhysicsError> {
+fn foot_loaded(be: &PhysicsBackend, foot: BodyId, _floor: BodyId) -> Result<bool, PhysicsError> {
     if let Some(world) = be.downcast_ref::<gz_physics_multifidelity::MultiFidelityBackend>() {
-        return Ok(world
-            .rigid_contact_patches()
-            .into_iter()
-            .filter(|p| p.a == foot && p.b == floor || p.a == floor && p.b == foot)
-            .any(|p| p.points.iter().any(|c| c.normal_impulse > 1.0e-3)));
+        return world.has_upward_fixed_contact(foot, 1.);
     }
     #[cfg(feature = "distributed-physics")]
     if let Some(world) = be.downcast_ref::<crate::distributed_hinge::DistributedGroundedRobot>() {
         return Ok(world
-            .fixed_ground_patches(floor)?
+            .fixed_ground_patches(_floor)?
             .iter()
             .filter(|p| p.body == foot)
             .any(|p| p.points.iter().any(|c| c.normal_impulse > 1.0e-3)));
     }
     Err(PhysicsError::InvalidValue)
 }
+
+#[cfg(test)]
+#[path = "../../../tests/private/terrain_support.rs"]
+mod terrain_support;

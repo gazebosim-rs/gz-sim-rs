@@ -298,6 +298,7 @@ impl RapierBackend {
         receipt.lower.contact = current.contact;
         trial.world.integration_parameters = parameters;
         self.world = trial.world;
+        self.last_contact_step_s = trial.last_contact_step_s;
         self.joints = trial.joints;
         self.pending_wrenches = trial.pending_wrenches;
         self.welded_projection = trial.welded_projection;

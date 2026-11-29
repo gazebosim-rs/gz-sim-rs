@@ -453,8 +453,10 @@ mod hanging_wrist_tests {
 
     #[test]
     fn retiring_a_prediction_refuses_event_pairs_penetration_and_incomplete_cuts_atomically() {
-        let mut w = PhysicsWorld::default();
-        w.gravity = Vector::ZERO;
+        let mut w = PhysicsWorld {
+            gravity: Vector::ZERO,
+            ..Default::default()
+        };
         let actors = [0., 0.1005, -0.09, 2., 3., 3.1005].map(|x| {
             let h = w.insert_body(RigidBodyBuilder::dynamic().translation(Vector::X * x));
             let c = w.insert_collider(ColliderBuilder::ball(0.05), Some(h));
@@ -547,8 +549,10 @@ mod hanging_wrist_tests {
 
     #[test]
     fn a_removed_bridge_can_split_at_handoff_but_a_live_contact_or_joint_cannot() {
-        let mut w = PhysicsWorld::default();
-        w.gravity = Vector::ZERO;
+        let mut w = PhysicsWorld {
+            gravity: Vector::ZERO,
+            ..Default::default()
+        };
         // Contacts connect a to its satellite at the left, and d to its
         // satellite at the right. Two rotor assemblies share one removable bridge.
         let centers = [0., 0.08, -0.5, 1.0, 1.08, 1.5, 2.];

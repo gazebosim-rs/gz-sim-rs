@@ -142,6 +142,15 @@ arm=target/release/examples/serial_transfer
 target/release/examples/serial_switch_soak soak.json --threads 1
 ```
 
+## Walk a humanoid over a raised platform
+
+Run four torque-controlled steps onto a 5 mm platform and apply an 80 ms sideways push to the chest. Each fresh output directory contains the exact SDF, a per-millisecond trace of foot reactions and body motion, an outcome report and a gz-web-rs recording. Use `--height-mm 0` to repeat the trial on level ground and `--continuous --reference-substeps 2` for a 0.5 ms contact step with the same 1 ms controller clock. [Terrain and gait measurements](measurements/local-manipulation/humanoid-terrain.md) · [Measured pushes](measurements/local-manipulation/humanoid-push-envelope.md) · [Watch in gz-web-rs](measurements/local-manipulation/humanoid-terrain-view.md)
+
+```sh
+RUSTC_WRAPPER= cargo run --release --locked --no-default-features -p gz-sim-cli --example humanoid_terrain -- recovered --push-n=-120
+target/release/examples/humanoid_terrain adverse --push-n=-60
+```
+
 ## What this build covers
 
 The CPU solver has physical regression tests for fixed, revolute, prismatic, ball, universal and screw joints. The independently authored model qualifies a free-base revolute joint, sustained effort, loaded inertia, plane contact, friction and reset. The full gripper task qualifies multiple joints, contact impulses and automatic tier changes against an always-dynamic run. The motor was checked against analytical acceleration and a native Gazebo DART run at eight matched times. The gripper's reference uses the same dynamic solver. [Motor measurements and source](measurements/local-manipulation/mvp-independent-robot.md) · [Gripper accuracy, p95 and real-time factor](measurements/local-manipulation/mvp-local-performance.md)
@@ -161,7 +170,7 @@ stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --root "$stage/install"
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --root "$stage/install"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-scene --no-default-features \
   --example loaded_joint_chain --root "$stage/install"
 cp -a "$stage/install/bin" "$package/bin"
@@ -171,6 +180,8 @@ cp examples/worlds/upstream_{joint_force,double_pendulum,diff_drive,joint_positi
 cp examples/multifidelity_{rocking_foot,two_support_foot}.sdf examples/worlds/local_fast_obstacle.sdf \
   examples/replay/{course_foot_edge,course_paused_support,local_fast_obstacle}.json "$package/share/gz-sim/"
 cp examples/worlds/{local_robot_serial_obstacle,loaded_joint_chain}.sdf "$package/share/gz-sim/"
+cp examples/worlds/local_humanoid_terrain.sdf "$package/share/gz-sim/"
+tar -xJf docs/measurements/local-manipulation/humanoid-terrain-view.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/adaptive-arm-view.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/controlled-arm-view.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/contact-course-view.tar.xz -C "$package/share/gz-sim"

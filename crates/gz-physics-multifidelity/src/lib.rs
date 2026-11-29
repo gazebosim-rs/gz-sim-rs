@@ -1336,6 +1336,17 @@ impl MultiFidelityBackend {
         self.solver.rigid_surface_witnesses()
     }
 
+    /// Test whether a point on this link carried an upward load above the threshold (N) from fixed terrain in the last native solve.
+    pub fn has_upward_fixed_contact(
+        &self,
+        link: BodyId,
+        min_point_force_n: f64,
+    ) -> Result<bool, PhysicsError> {
+        self.solver
+            .has_upward_fixed_contact(link, min_point_force_n)
+            .map_err(engine_error)
+    }
+
     /// Contact-point geometry and per-point normal impulses from the last native rigid solve.
     pub fn rigid_contact_patches(&self) -> Vec<RigidContactPatch> {
         self.solver.rigid_contact_patches()

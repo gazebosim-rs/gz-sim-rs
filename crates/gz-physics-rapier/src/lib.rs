@@ -179,6 +179,9 @@ pub struct RapierBackend {
     owner: Arc<()>,
     exchange_epoch: Arc<()>,
     world: PhysicsWorld,
+    // Duration represented by the latest solved contact manifold, even after
+    // a subdivided interval restores the public integration parameters.
+    last_contact_step_s: Option<f64>,
     bodies: BTreeMap<BodyId, BodyEntry>,
     axial_caps: Option<axial_cap::Registry>,
     joints: joints::Joints,
@@ -432,6 +435,7 @@ impl RapierBackend {
             next_id: 0,
             pending_wrenches: BTreeSet::new(),
             exchange_reactions: None,
+            last_contact_step_s: None,
             max_boundary_spin: 0.0,
             held_wrenches: BTreeMap::new(),
             #[cfg(feature = "landing-audit")]
@@ -1145,6 +1149,7 @@ impl DynamicBackend for RapierBackend {
         }
         self.pending_wrenches.clear();
         self.exchange_reactions = None;
+        self.last_contact_step_s = None;
         self.exchange_epoch = Arc::new(());
         self.release_welded_projection();
         self.held_wrenches.clear();

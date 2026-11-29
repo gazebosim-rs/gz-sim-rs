@@ -132,6 +132,9 @@ impl RapierBackend {
             self.pair_observer = prepared.pair_observer;
             self.grasp_payload_observer = prepared.grasp_payload_observer;
         }
+        self.last_contact_step_s = None;
+        self.exchange_reactions = None;
+        self.exchange_epoch = std::sync::Arc::new(());
         self.world = prepared.world;
         self.bodies = prepared.bodies;
         if self.axial_caps.is_some() {

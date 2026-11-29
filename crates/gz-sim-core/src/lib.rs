@@ -213,6 +213,24 @@ impl Simulation {
         )
     }
 
+    /// Count the systems in one phase without running or retiring them.
+    pub fn phase_system_count(
+        &mut self,
+        phase: Phase,
+    ) -> Result<usize, bevy_ecs::schedule::ScheduleError> {
+        let schedule = if phase == Phase::Reset {
+            &mut self.reset_schedule
+        } else {
+            &mut self.schedule
+        };
+        schedule.initialize(&mut self.world)?;
+        // In an initialized graph the only missing lookup is an unregistered phase.
+        Ok(schedule
+            .graph()
+            .systems_in_set(phase.intern())
+            .map_or(0, |set| set.len()))
+    }
+
     /// Retires all systems in a Bevy set while retaining ordering for reactivation.
     /// Owned system and per-system condition state is released before success.
     /// Collective/set-level condition state remains with retained ordering sets.
