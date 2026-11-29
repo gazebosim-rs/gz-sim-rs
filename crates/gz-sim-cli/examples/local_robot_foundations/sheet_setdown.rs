@@ -47,20 +47,31 @@ fn drive(
     if mode == Mode::Timed || (mode == Mode::Supported && t < 2.55) {
         return arm_cable::lift_with_jaws(c, sim, t, arm_sheet::JAW_STROKE);
     }
+    drive_carry(c, sim, t, cmd, (0., 0., 0.), arm_sheet::JAW_STROKE)
+}
+
+pub(super) fn drive_carry(
+    c: &Controller,
+    sim: &mut Simulation,
+    t: f64,
+    cmd: SetdownCommand,
+    yaw: (f64, f64, f64),
+    stroke: f64,
+) -> Result<()> {
     let (approach, va) = gripper::ramp(t, 0., 0.25);
     let (close, vc) = gripper::ramp(t, 0.10, 0.55);
     let (raise, vu) = gripper::ramp(t, 0.85, 0.55);
     let (lower, vd) = gripper::ramp(t, 2., 0.55);
     let (open, vo) = gripper::ramp(f64::from(cmd.opening_ms) * 0.001, 0., 0.35);
     let jaw = (
-        arm_sheet::JAW_STROKE * (close - open),
-        arm_sheet::JAW_STROKE * (vc - if cmd.advancing_opening { vo } else { 0. }),
+        stroke * (close - open),
+        stroke * (vc - if cmd.advancing_opening { vo } else { 0. }),
         0.,
     );
     c.actuate(
         sim,
         [
-            (0., 0., 0.),
+            yaw,
             (
                 arm_cable::LIFT_TRAVEL * (raise - lower) - 0.010 * approach + cmd.lift_offset_m,
                 arm_cable::LIFT_TRAVEL * (vu - vd) - 0.010 * va,

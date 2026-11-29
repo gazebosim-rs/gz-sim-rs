@@ -276,10 +276,23 @@ pub(super) fn study(out: &Path, settings: Settings, window: Option<(usize, usize
 
 /// Same hard, viscous fingers and elastic folded sheet as the matched landing study.
 pub(super) fn setdown_world(exchanges: usize, finite: bool, public: bool) -> Result<String> {
-    let case = Case {
-        substeps: 1,
-        ..Default::default()
-    };
+    setdown_case_world(
+        exchanges,
+        finite,
+        public,
+        Case {
+            substeps: 1,
+            ..Default::default()
+        },
+    )
+}
+
+pub(super) fn setdown_case_world(
+    exchanges: usize,
+    finite: bool,
+    public: bool,
+    case: Case,
+) -> Result<String> {
     let mut xml = timed_scene(
         1. / 64.,
         0.001 / 64.,

@@ -13,6 +13,8 @@ mod arm_sheet;
 mod arm_switching;
 #[path = "local_robot_foundations/closing_sheet_scene.rs"]
 mod closing_sheet_scene;
+#[path = "local_robot_foundations/cloth_course.rs"]
+mod cloth_course;
 #[path = "local_robot_foundations/envelope.rs"]
 mod envelope;
 #[path = "local_robot_foundations/fold_closure.rs"]
@@ -148,6 +150,12 @@ enum Study {
         output: PathBuf,
         #[arg(long, default_value_t = 16)]
         incoming: usize,
+    },
+    /// Carry a folded sheet across a finite bench and release on measured support.
+    ClothCourse {
+        output: PathBuf,
+        #[arg(long, value_enum, default_value = "nominal")]
+        case: cloth_course::Trial,
     },
     /// Place the folded sheet using measured table loads on a 1 ms actuator clock.
     SheetSetdown {
@@ -401,6 +409,9 @@ fn main() -> Result<()> {
         }),
         Study::SheetRebound { output, incoming } => {
             write_new(&output, |out| sheet_setdown::rebound::run(out, incoming))
+        }
+        Study::ClothCourse { output, case } => {
+            write_new(&output, |out| cloth_course::run(out, case))
         }
         Study::SheetSetdown {
             output,

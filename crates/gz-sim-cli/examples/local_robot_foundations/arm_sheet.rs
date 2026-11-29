@@ -7,7 +7,7 @@ use gz_sim_scene::deformable::{DeformableSample, bodies};
 use serde::Serialize;
 use std::fmt::Write;
 
-const COLUMNS: usize = 3;
+pub(super) const COLUMNS: usize = 3;
 const ROWS: usize = 4;
 pub(super) const COUNT: usize = COLUMNS * ROWS;
 pub(super) const RADIUS: f64 = 0.011;
@@ -69,6 +69,19 @@ pub(super) fn seed(i: usize, flare: f64) -> DVec3 {
         (col as f64 - 1.) * 0.053,
         BENCH + RADIUS + 0.043 * top,
     )
+}
+pub(super) fn structural_edges(flare: f64) -> Vec<(usize, usize, f64)> {
+    (0..COUNT)
+        .flat_map(|i| {
+            [
+                (i % COLUMNS + 1 < COLUMNS).then_some(i + 1),
+                (i + COLUMNS < COUNT).then_some(i + COLUMNS),
+            ]
+            .into_iter()
+            .flatten()
+            .map(move |j| (i, j, seed(i, flare).distance(seed(j, flare))))
+        })
+        .collect()
 }
 fn panel(i: usize) -> usize {
     usize::from(i / COLUMNS >= ROWS / 2)
@@ -354,17 +367,7 @@ pub(super) fn simulate_with_jaw_damping(
     let mut frames = vec![];
     let mut momentum = DVec3::ZERO;
     let mut relative_at_hold_start = [0.; 2];
-    let edges: Vec<_> = (0..COUNT)
-        .flat_map(|i| {
-            [
-                (i % COLUMNS + 1 < COLUMNS).then_some(i + 1),
-                (i + COLUMNS < COUNT).then_some(i + COLUMNS),
-            ]
-            .into_iter()
-            .flatten()
-            .map(move |j| (i, j, seed(i, flare).distance(seed(j, flare))))
-        })
-        .collect();
+    let edges = structural_edges(flare);
     if out.is_some() {
         capture(&mut r, &mut frames)?
     }
