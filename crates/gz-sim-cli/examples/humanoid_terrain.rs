@@ -20,6 +20,8 @@ use std::{
     io::{BufWriter, Write},
     path::{Path, PathBuf},
 };
+#[path = "humanoid_terrain/landing.rs"]
+mod landing;
 #[path = "humanoid_terrain/placement.rs"]
 mod placement;
 #[path = "humanoid_terrain/reference.rs"]
@@ -51,6 +53,15 @@ struct Args {
     continuous: bool,
     #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..=16))]
     reference_substeps: u32,
+    /// Refine only advancing solves in [start, end), measured in public clock ticks.
+    #[arg(long, conflicts_with = "auto_landing")]
+    landing_window: Option<landing::Window>,
+    /// Refine near an airborne foot approaching the terrain and through its first 10 ms of load.
+    #[arg(long)]
+    auto_landing: bool,
+    /// Write per-step wall-clock timing percentiles separately from deterministic results.
+    #[arg(long)]
+    timings: bool,
     #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u16).range(1..=64))]
     threads: u16,
 }
@@ -74,6 +85,7 @@ fn course(args: &Args) -> Result<String> {
         ),
         args.steps,
     );
+    landing::validate(args)?;
     let mut xml = BASE.replace("      <balance ", &footsteps);
     if args.height_mm > 0 {
         let height = f64::from(args.height_mm) * 0.001;
@@ -201,15 +213,19 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
     };
     let mut trace = BufWriter::new(File::create(dir.join("trace.jsonl"))?);
     let mut frames = Vec::new();
+    let mut schedule = landing::Schedule::default();
+    let mut last_cuts = 1;
+    let mut costs = Vec::new();
     for tick in 0..=args.ticks {
         if model_fidelity(&sim, robot.id)? != ArticulationTier::Dynamic {
             return Err("walking robot lost its dynamic owner".into());
         }
-        let s = robot.observe(&sim, tick, args.reference_substeps > 1)?;
+        let s = robot.observe(&sim, tick, last_cuts > 1)?;
         serde_json::to_writer(&mut trace, &s)?;
         trace.write_all(b"\n")?;
         let event = report.update(s);
         if event
+            || (args.landing_window.is_some() || args.auto_landing) && last_cuts > 1
             || tick % 40 == 0
             || tick == args.ticks
             || tick == args.push_at
@@ -223,11 +239,29 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
             )?);
         }
         if tick < args.ticks {
+            let start = args.timings.then(std::time::Instant::now);
+            let cuts = schedule.next(args, &robot, &sim, &report.last)?;
+            if args.reference_substeps > 1 {
+                sim.world_mut().resource_mut::<reference::Cuts>().0 = cuts;
+            }
             sim.step_exact(1)?;
+            if let Some(start) = start {
+                costs.push((cuts, start.elapsed().as_nanos() as u64));
+            }
+            last_cuts = cuts;
             report.dynamic_solves += 1;
         }
     }
     trace.flush()?;
+    if args.auto_landing || args.landing_window.is_some() {
+        serde_json::to_writer_pretty(File::create(dir.join("landing.json"))?, &schedule)?;
+    }
+    if args.timings {
+        serde_json::to_writer_pretty(
+            File::create(dir.join("timings.json"))?,
+            &landing::timings(&costs),
+        )?;
+    }
     gz_sim_cli::export_archive(&dir.join("replay"), Default::default(), frames)?;
     File::create(dir.join("result.json"))?.write_all(&serde_json::to_vec_pretty(&report)?)?;
     Ok(report)

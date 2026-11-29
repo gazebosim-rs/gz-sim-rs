@@ -8,7 +8,7 @@ pub(super) struct Robot {
     sill: Option<BodyId>,
     pelvis: BodyId,
     chest: BodyId,
-    feet: [BodyId; 2],
+    pub(super) feet: [BodyId; 2],
     axes: Vec<(JointId, [f64; 2])>,
 }
 impl Robot {

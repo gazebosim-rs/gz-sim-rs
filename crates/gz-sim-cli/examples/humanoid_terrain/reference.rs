@@ -1,11 +1,14 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Refine the native contact clock in the reference lane only.
+//! Advance contact at the requested resolution while holding the public inputs.
 use bevy_ecs::prelude::{Res, ResMut};
 use gz_physics::{DynamicBackend, NativeStepGrid, PhysicsBackend, PhysicsError};
 use gz_physics_multifidelity::MultiFidelityBackend;
 use gz_sim_core::{Phase, Simulation, StepFault, UpdateInfo};
 use std::time::Duration;
+
+#[derive(bevy_ecs::prelude::Resource)]
+pub(super) struct Cuts(pub(super) u32);
 
 pub(super) fn configure(
     sim: &mut Simulation,
@@ -14,8 +17,8 @@ pub(super) fn configure(
     if subdivisions == 1 {
         return Ok(());
     }
-    if !matches!(subdivisions, 2 | 4) {
-        return Err("reference-substeps must be 1, 2 or 4".into());
+    if !matches!(subdivisions, 2 | 4 | 8 | 16) {
+        return Err("reference-substeps must be 1, 2, 4, 8 or 16".into());
     }
     let backend = sim
         .world()
@@ -33,9 +36,11 @@ pub(super) fn configure(
         return Err("humanoid reference requires exactly one rigid step owner".into());
     }
     sim.remove_systems_in_set(Phase::PhysicsStep, Phase::PhysicsStep)?;
+    sim.world_mut().insert_resource(Cuts(subdivisions));
     sim.add_systems(
         Phase::PhysicsStep,
         move |time: Res<UpdateInfo>,
+              cuts: Res<Cuts>,
               fault: Res<StepFault>,
               mut resource: Option<ResMut<PhysicsBackend>>| {
             let result = resource
@@ -45,7 +50,7 @@ pub(super) fn configure(
                     engine: "reference",
                     capability: "local multi-fidelity backend",
                 })
-                .and_then(|be| advance(be, time.dt, subdivisions));
+                .and_then(|be| advance(be, time.dt, cuts.0));
             if let Err(error) = result {
                 fault.report(error);
             }
@@ -59,7 +64,7 @@ fn advance(
     dt: Duration,
     subdivisions: u32,
 ) -> Result<(), PhysicsError> {
-    if dt.is_zero() {
+    if subdivisions == 1 || dt.is_zero() {
         return be.step(dt);
     }
     let grid = NativeStepGrid::new(dt, subdivisions)?;
@@ -82,7 +87,7 @@ mod tests {
     #[test]
     fn subdivisions_keep_the_entire_weight_impulse_and_a_single_input_clock() {
         let dt = Duration::from_millis(1);
-        for n in [1, 2, 4] {
+        for n in [1, 2, 4, 8, 16] {
             let mut be = MultiFidelityBackend::new([0., 0., -9.81]).unwrap();
             let floor = be
                 .spawn_static_plane(PlaneSpec {
