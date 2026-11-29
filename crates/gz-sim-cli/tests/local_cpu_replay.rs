@@ -55,6 +55,51 @@ fn shared(a: &Value, b: &Value, keys: &[&str]) {
 const STATE: &[&str] = &["scene", "physics", "contacts", "inputs", "imu"];
 
 #[test]
+fn trailing_reference_data_keeps_the_final_recording_unpublished() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/worlds/upstream_joint_force.sdf");
+    let journal = file(
+        dir.path(),
+        "journal.json",
+        r#"{"seed":"verify","commands":[{"op":"step","count":2}]}"#,
+    );
+    let trace = dir.path().join("trace.jsonl");
+    let trace = trace.to_str().unwrap();
+    success(run(&world, &journal, &["--trace", trace]));
+    let valid = fs::read_to_string(trace).unwrap();
+    let last = valid.lines().last().unwrap();
+    let stale = file(dir.path(), "stale.jsonl", &format!("{valid}{last}\n"));
+    let rejected = dir.path().join("rejected");
+    let result = run(
+        &world,
+        &journal,
+        &[
+            "--verify",
+            stale.to_str().unwrap(),
+            "--record",
+            rejected.to_str().unwrap(),
+        ],
+    );
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("extra data after final replay observation"),
+        "{result:?}"
+    );
+    assert!(!rejected.join("epoch-0/manifest.json").exists());
+
+    let accepted = dir.path().join("accepted");
+    success(run(
+        &world,
+        &journal,
+        &["--verify", trace, "--record", accepted.to_str().unwrap()],
+    ));
+    assert!(accepted.join("epoch-0/manifest.json").is_file());
+    assert_eq!(fs::read_to_string(trace).unwrap(), valid);
+}
+
+#[test]
 fn independent_processes_reconstruct_lifecycle_warm_contact_and_pending_inputs() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();

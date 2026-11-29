@@ -608,17 +608,15 @@ fn run(args: Args) -> Result<()> {
             c.sample(&sim, &sdf, &world.name)?;
         }
     }
-    if let Some(c) = &mut capture {
-        c.finish(&sim, &sdf, &world.name)?;
-    }
-    if sink
-        .expected
-        .as_mut()
-        .is_some_and(|rows| rows.next().is_some())
+    if let Some(expected) = &mut sink.expected
+        && expected.next().transpose()?.is_some()
     {
         return Err("extra data after final replay observation".into());
     }
     sink.output.flush()?;
+    if let Some(c) = &mut capture {
+        c.finish(&sim, &sdf, &world.name)?;
+    }
     eprintln!("{} profile and state records", sink.line);
     Ok(())
 }
