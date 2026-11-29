@@ -1,0 +1,59 @@
+{
+  "source": "88b3e07aea7efb9e341c810f0f16b3ab789b01f9",
+  "base": "c03c58e88e38f6355e5debe29f81c05b00b8c10d",
+  "coverage_fields": [
+    "covered_executable_lines",
+    "mapped_executable_lines",
+    "covered_regions",
+    "mapped_regions"
+  ],
+  "changed_code_by_crate": {
+    "gz-physics-gpu": [
+      81,
+      82,
+      142,
+      144
+    ],
+    "gz-sim-cli": [
+      815,
+      833,
+      1514,
+      1571
+    ],
+    "gz-sim-scene": [
+      227,
+      232,
+      356,
+      362
+    ]
+  },
+  "local_cpu_library_and_integration": {
+    "crates": [
+      "gz-sim-core",
+      "gz-sim-scene",
+      "gz-sim-cli"
+    ],
+    "passed": 1618,
+    "ignored_in_profile": 15,
+    "native_peer": "The clock peer was built and the test rerun successfully in the pinned Ubuntu environment with the qualified Gazebo Zenoh SDK."
+  },
+  "gpu_library_including_hardware": 58,
+  "cpu_archive": "gz-sim-local-cpu-preview.tar.xz",
+  "sha256": "f96d407da603031391d8c1601b780f2bf2b391240924c4562ab9ec22ae4e4644",
+  "platform": "Ubuntu 24.04 x86_64, read-only root, unprivileged, networking disabled",
+  "recordings": {
+    "catch/delayed/adaptive": "fc95ae4b19940f4da0dc027ebeb3633949c44b3b928bf47d8f75955e14cb8861",
+    "catch/delayed/fine": "c571f768d24dff969ee39029e8013e4e8a5c980dca9a036a418bf20bdcde6754",
+    "catch/miss/adaptive": "0648d4625aedae07f6b525c77e4b04993e1269f33a424b94ec2ad35ee3cdcb9f",
+    "catch/miss/fine": "c234d8785a7196026c9be4307b5d52ee73d47289ae855bded283e9ffd6479721",
+    "braking/di-survey": "ba3daa25cfbe927e03c3fa51e5e763067d3b300bf92005c05ee43f111c7cebca",
+    "braking/di-line": "938d8782d4880a1bfc37ca2ab1c5f06a262fb0b5b40e9b8ab15e4c2f28bab1c1",
+    "warehouse/fused": "93be3b55291e1be1e584b01aad7b68bdec214ddd4b1aa1896ddee4d990ddff24"
+  },
+  "wheel_errors_m": {
+    "di-survey": 0.007486887962068645,
+    "di-line": 2.976769406682899
+  },
+  "older_courses": "The installed preview repeated cloth, humanoid, original warehouse, both split-traction runs and full-sized scalar/bulk warehouse lifecycle checks.",
+  "source_ci": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46294535302"
+}

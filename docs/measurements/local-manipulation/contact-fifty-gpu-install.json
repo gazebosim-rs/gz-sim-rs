@@ -1,0 +1,86 @@
+{
+  "source_revision": "88b3e07aea7efb9e341c810f0f16b3ab789b01f9",
+  "archive": "gz-sim-gpu-courses.tar.xz",
+  "size_bytes": 12601508,
+  "archive_sha256": "144bf4e5413e242562aa873022aee8286601d1143ef485d63c1ddedfdbcf9ef4",
+  "build_toolchain": [
+    "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "binary: rustc",
+    "commit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452",
+    "commit-date: 2026-07-14",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.97.1",
+    "LLVM version: 22.1.6"
+  ],
+  "os": "Ubuntu 24.04 x86-64",
+  "physical_device": "NVIDIA GeForce RTX 5090, 595.99.02",
+  "build_image": "sha256:f4948d5c311353c0bab95e7b151d3276374bd515fcda4bbeeb1ddf496c4d83ad",
+  "runtime_image": "sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8",
+  "checksummed_files": 162,
+  "runtime": {
+    "host_gpu_libraries_mounted_read_only": true,
+    "rootfs_read_only": true,
+    "user_id": 1000,
+    "network": "none",
+    "source_mounted": false
+  },
+  "finite_material": {
+    "k_n_m": 4000,
+    "c_ns_m": 10,
+    "gpu_slip_tick": 944,
+    "direct_cpu_slip_tick": 944,
+    "gpu_landing_tick": 1128,
+    "static_result": {
+      "analytic_depth_m": 0.0006470588235294118,
+      "analytic_force_n": 2.588235294117647,
+      "gpu_depth_m": [
+        0.000647058823529438,
+        0.000647058823529438
+      ],
+      "gpu_force_n": [
+        2.588235294117697,
+        2.588235294117697
+      ]
+    },
+    "world.sdf": "8da296bd9cfa89dcdbdfbda048fb29fce2f385327c2bc2cd074d1871e2fbea71",
+    "trace.jsonl": "206afad4b863602721cc2fc9a1d803fba5fe7f99ac9dd1f4d7ef2c091d339949",
+    "archives": {
+      "replay": {
+        "frames": 141,
+        "manifest.json": "ef4741a23ccc2d7a7c9df37c9f788a88f957aafb5943eec1e94967973a504283",
+        "frames.jsonl": "fca1d391bab54762b9d57324873e24a526ae5d1c4dd568c678d0cb626510fdc3"
+      },
+      "cpu-replay": {
+        "frames": 141,
+        "manifest.json": "05d3d46efd201a2f08f72e0acadb4f13bce8952b25656c6f6c02d58402a585c2",
+        "frames.jsonl": "02bdcce8fb2faa48d5ce24fe998b695d212fd112b62032a872de31a94ff57efb"
+      }
+    }
+  },
+  "rigid_gripper": {
+    "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+    "trace.jsonl": "e74d7989a7147abe7551bdb0fe202e8f69220d03d9b0bbe0402e8ef06b926b7c",
+    "archives": {
+      "replay": {
+        "frames": 141,
+        "manifest.json": "872f86adc60c014aaa601d430c7af8d4192cc5780d2b6c24ec4c4c8eba43315c",
+        "frames.jsonl": "e6d1e8cdb585e42170b4a5ef488e5e33883e478d6fc7811f95cfce924cfdde99"
+      },
+      "cpu-replay": {
+        "frames": 141,
+        "manifest.json": "50dfb3c3a7ecdd0c17aee1a26b633071947c1c362f14cb058ca516165f6b9584",
+        "frames.jsonl": "44cd7920569783e012e6e9c9b08538c6e1597e79dec4bb9aca1f166c7f08cf52"
+      }
+    }
+  },
+  "mixed": {
+    "pairs": 4,
+    "archive": {
+      "frames": 41,
+      "manifest.json": "e67b238cd965108630df2e35c1ccac31ebbe66e762aa6f158ca18c0fc4502fa2",
+      "frames.jsonl": "42b2e7de8a5474e74c91eee22872a06ea54d4b8c3aef677f2eb6acbe62a8ad13"
+    },
+    "samples_sha256": "7fe70fd3af2e97b2063aadde54afdfaf5157a16aa559803797c5f4979c083daa",
+    "two_epochs_and_separate_worlds_sha256": "25a202905828c03d9827ed2979664d76e0f2bd957649b01c57757a899b813c08"
+  }
+}
