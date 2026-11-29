@@ -489,3 +489,173 @@ fn posture_plan_requires_a_supported_motion_and_finite_joint_actuation() -> Resu
     );
     Ok(())
 }
+
+#[test]
+fn invalid_posture_controls_keep_the_active_torque_and_retirement_clears_its_receipt() -> Result<()>
+{
+    use gz_physics::{JointId, PhysicsError};
+    let mut sim = load(ROBOT)?;
+    let model = public_id(&sim, "default::humanoid");
+    let shoulder = public_id(&sim, "default::humanoid::right_shoulder_pitch");
+    let handle = sim
+        .world()
+        .get::<JointHandle>(entity_by_id(sim.world(), shoulder).unwrap())
+        .unwrap()
+        .id();
+    let limit = {
+        let mut postures = sim.world_mut().resource_mut::<JointPostures>();
+        let ctl = postures.get_mut(model).unwrap();
+        let limit = ctl
+            .axes()
+            .iter()
+            .find(|a| a.joint == handle)
+            .unwrap()
+            .max_effort;
+        ctl.set_target(handle, -0.2)?;
+        ctl.set_feedforward(handle, 1.5)?;
+        ctl.set_direct_effort(handle, Some(2. * limit))?;
+        ctl.set_balance_offset([0.001, 0.])?;
+        let expected = ctl.targets();
+        assert!(matches!(
+            ctl.set_feedforward(handle, f64::INFINITY),
+            Err(PhysicsError::InvalidValue)
+        ));
+        assert!(matches!(
+            ctl.set_direct_effort(handle, Some(f64::NAN)),
+            Err(PhysicsError::InvalidValue)
+        ));
+        assert!(matches!(
+            ctl.set_balance_offset([0., f64::NAN]),
+            Err(PhysicsError::InvalidValue)
+        ));
+        assert!(matches!(
+            ctl.set_target(handle, 1000.),
+            Err(PhysicsError::InvalidValue)
+        ));
+        let unknown = JointId::from_raw(u64::MAX);
+        assert!(matches!(
+            ctl.set_target(unknown, 0.),
+            Err(PhysicsError::MissingJoint)
+        ));
+        assert!(matches!(
+            ctl.set_feedforward(unknown, 0.),
+            Err(PhysicsError::MissingJoint)
+        ));
+        assert!(matches!(
+            ctl.set_direct_effort(unknown, None),
+            Err(PhysicsError::MissingJoint)
+        ));
+        assert_eq!(ctl.targets(), expected);
+        limit
+    };
+    sim.step_exact(1)?;
+    let mut detached = sim
+        .world()
+        .resource::<JointPostures>()
+        .get(model)
+        .unwrap()
+        .clone();
+    let accepted = detached
+        .last_commands()
+        .iter()
+        .find(|c| c.joint == handle)
+        .unwrap();
+    assert_eq!((accepted.effort_nm, accepted.target_rad), (limit, -0.2));
+    gz_sim_scene::remove_model(&mut sim, model)?;
+    assert!(matches!(
+        detached.apply(&mut sim.world_mut().resource_mut::<PhysicsBackend>()),
+        Err(PhysicsError::MissingBody | PhysicsError::MissingJoint)
+    ));
+    assert!(detached.last_commands().is_empty());
+    reset_loaded_world(&mut sim, |_| ())?;
+    sim.step_exact(1)?;
+    let restored = sim.world().resource::<JointPostures>().get(model).unwrap();
+    let accepted = restored
+        .last_commands()
+        .iter()
+        .find(|c| c.joint == handle)
+        .unwrap();
+    assert_eq!(accepted.target_rad, 0.);
+    assert!(accepted.effort_nm.abs() < limit);
+    Ok(())
+}
+
+#[test]
+fn walking_feedforward_requires_a_complete_mass_and_joint_tree_before_it_can_be_rebound()
+-> Result<()> {
+    use gz_sim_scene::BodyHandle;
+    let xml = fixture();
+    let sdf = sdformat::load_str(&xml, "walk.sdf", &sdformat::NoResources)?;
+    let world = &sdf.worlds[0];
+    let model = world.models.iter().find(|m| m.name == "humanoid").unwrap();
+    let mut sim = load(&xml)?;
+    let mut reference = load(&xml)?;
+    for s in [&mut sim, &mut reference] {
+        s.step_exact(120)?;
+    }
+    let try_bind = |s: &Simulation| FootstepController::bind(&sdf, world, model, s, walking_plan());
+    let rejected = |s: &Simulation, detail: &str| {
+        let e = try_bind(s)
+            .err()
+            .expect("incomplete limb admitted to inverse dynamics");
+        assert!(
+            matches!(&e,LoadError::JointPosture{reason,..} if reason.contains(detail)),
+            "{e}"
+        );
+    };
+    // Neither is a selected gait axis, but its articulated mass still affects the foot loads.
+    let arm = entity_by_id(
+        sim.world(),
+        public_id(&sim, "default::humanoid::right_forearm"),
+    )
+    .unwrap();
+    let wrist = entity_by_id(
+        sim.world(),
+        public_id(&sim, "default::humanoid::right_forearm_yaw"),
+    )
+    .unwrap();
+    let handle = sim
+        .world_mut()
+        .entity_mut(arm)
+        .take::<BodyHandle>()
+        .unwrap();
+    rejected(&sim, "missing gait link");
+    sim.world_mut().entity_mut(arm).insert(handle);
+    let name = sim.world_mut().entity_mut(arm).take::<Name>().unwrap();
+    rejected(&sim, "missing gait link entity");
+    sim.world_mut().entity_mut(arm).insert(name);
+    let handle = sim
+        .world_mut()
+        .entity_mut(wrist)
+        .take::<JointHandle>()
+        .unwrap();
+    rejected(&sim, "missing native gait joint");
+    sim.world_mut().entity_mut(wrist).insert(handle);
+    let name = sim.world_mut().entity_mut(wrist).take::<Name>().unwrap();
+    rejected(&sim, "missing gait joint entity");
+    sim.world_mut().entity_mut(wrist).insert(name);
+    try_bind(&sim)?;
+    let model_id = public_id(&sim, "default::humanoid");
+    for _ in 0..16 {
+        sim.step_exact(1)?;
+        reference.step_exact(1)?;
+        assert_eq!(
+            sim.world()
+                .resource::<JointPostures>()
+                .get(model_id)
+                .unwrap()
+                .last_commands(),
+            reference
+                .world()
+                .resource::<JointPostures>()
+                .get(model_id)
+                .unwrap()
+                .last_commands()
+        );
+        assert_eq!(
+            positions(&sim, hips(&sim)),
+            positions(&reference, hips(&reference))
+        );
+    }
+    Ok(())
+}

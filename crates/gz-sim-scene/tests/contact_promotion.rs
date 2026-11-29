@@ -774,3 +774,37 @@ fn prospective_rotor_sweep_matches_the_installed_transport_and_rejects_tumbling(
     assert_eq!(model_fidelity(&sim, arm).unwrap(), Dynamic);
     assert!(contact_promotion::last_promotion(&sim, arm).is_none());
 }
+
+#[test]
+fn clock_reset_preserves_retirement_and_loaded_reset_restores_the_collision_guard() {
+    let mut intact = load(AUTHORED);
+    let rotor = id(&intact, "rotor");
+    let tip = id(&intact, "rotor::tip");
+    let mut timeline = Vec::new();
+    for _ in 0..45 {
+        intact.step_exact(1).unwrap();
+        timeline.push((model_fidelity(&intact, rotor).unwrap(), state(&intact, tip)));
+    }
+    assert!(timeline.iter().any(|r| r.0 == Prescribed) && timeline.last().unwrap().0 == Dynamic);
+    for retired in ["rotor", "stop"] {
+        let mut sim = load(AUTHORED);
+        sim.step_exact(3).unwrap();
+        let id = id(&sim, retired);
+        remove_model(&mut sim, id).unwrap();
+        sim.reset().unwrap();
+        assert!(entity_by_id(sim.world(), id).is_none());
+        sim.step_exact(1).unwrap();
+        if retired == "stop" {
+            assert_eq!(model_fidelity(&sim, rotor).unwrap(), Dynamic);
+        }
+        assert!(contact_promotion::last_promotion(&sim, rotor).is_none());
+        reset_loaded_world(&mut sim, |_| ()).unwrap();
+        for expected in &timeline {
+            sim.step_exact(1).unwrap();
+            assert_eq!(
+                (model_fidelity(&sim, rotor).unwrap(), state(&sim, tip)),
+                *expected
+            );
+        }
+    }
+}
