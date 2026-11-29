@@ -324,6 +324,39 @@ class FeatureProfiles(unittest.TestCase):
             self.assertTrue((root / "profile/renderer-build-output.log").is_file())
             self.assertEqual((root / "profile/test-output.log").read_text(), "actual test failure")
 
+    def test_headless_cold_build_preserves_test_selection_and_propagates_failures(self):
+        import subprocess
+        command = ["cargo", "test", "--locked", "--workspace", "--all-targets", "--no-fail-fast",
+                   "--features", "gz-sim-cli/landing-audit", "--exclude", "gz-renderer"]
+        for build_status in (0, 1):
+            with self.subTest(build_status=build_status), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                source = root / "main.rs"
+                source.write_text("fn main() {}")
+                built = SimpleNamespace(returncode=build_status, stdout="build log", stderr="", args=command)
+                failed = SimpleNamespace(returncode=2, stdout="test log", stderr="", args=command)
+                with patch.object(verify, "ROOT", root), patch.object(
+                        verify.profile_process, "run", side_effect=[built, failed]) as execute:
+                    with self.assertRaises(subprocess.CalledProcessError) as error:
+                        verify.profile_coverage("headless", {"gz-sim-cli": [source]}, command,
+                                                root / "out", {}, root / "wrapper", root, "rustc")
+                build = execute.call_args_list[0]
+                self.assertEqual(build.args[0], [*command, "--no-run", "--message-format=json"])
+                self.assertEqual(build.kwargs["label"], "headless-build")
+                self.assertEqual((root / "out/headless-build-output.log").read_text(), "build log")
+                if build_status:
+                    self.assertEqual(execute.call_count, 1)
+                    self.assertEqual(error.exception.returncode, build_status)
+                    self.assertFalse((root / "out/test-output.log").exists())
+                else:
+                    self.assertEqual(execute.call_count, 2)
+                    test = execute.call_args_list[1]
+                    self.assertEqual(test.args[0], [*command, "--message-format=json"])
+                    self.assertEqual(test.kwargs["label"], "tests")
+                    self.assertEqual(test.kwargs["env"], build.kwargs["env"])
+                    self.assertEqual(error.exception.returncode, 2)
+                    self.assertEqual((root / "out/test-output.log").read_text(), "test log")
+
     def test_failed_renderer_preparation_preserves_diagnostics_without_running_tests(self):
         import subprocess
         with tempfile.TemporaryDirectory() as tmp:

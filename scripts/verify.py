@@ -520,16 +520,17 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if name == "renderer":
         # Worker integration tests pass this exact path as the child's LLVM_PROFILE_FILE.
         env["GZ_RENDER_WORKER_PROFILE"] = str(raw_dir / "worker-%p-%m.profraw")
-        if "gz-sim-cli" in crates:
-            # Build-only preparation supplies actual cross-package paths before
-            # tests run. It executes no test, CLI, renderer or network probe.
-            preparation = profile_process.run([*command, "--no-run", "--message-format=json"],
-                                              cwd=ROOT, env=env, directory=directory,
-                                              label="renderer-build")
-            (directory / "renderer-build-output.log").write_text(preparation.stdout + preparation.stderr)
-            if preparation.returncode:
-                raise subprocess.CalledProcessError(preparation.returncode, preparation.args,
-                                                    preparation.stdout, preparation.stderr)
+    if "gz-sim-cli" in crates:
+        # Build the complete, identically instrumented target set before the
+        # bounded execution. A cold workspace build took 13m22s on hosted CI.
+        label = f"{name}-build"
+        preparation = profile_process.run([*command, "--no-run", "--message-format=json"],
+                                          cwd=ROOT, env=env, directory=directory, label=label)
+        (directory / f"{label}-output.log").write_text(preparation.stdout + preparation.stderr)
+        if preparation.returncode:
+            raise subprocess.CalledProcessError(preparation.returncode, preparation.args,
+                                                preparation.stdout, preparation.stderr)
+        if name == "renderer":
             prepared_executables = renderer_executables(preparation.stdout, env["CARGO_TARGET_DIR"])
             env["GZ_RENDER_CLI_PATH"] = prepared_executables["gz-sim-rs"]["cargo_artifact"]["executable"]
             env["GZ_RENDER_WORKER_PATH"] = prepared_executables["gz-render-worker"]["cargo_artifact"]["executable"]
@@ -1087,9 +1088,11 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                 required.append("worker-returned-humanoid.gzgroundedrobot")
         # Partial child transcripts survive an interrupted profile even when
         # no final test-output/evidence file was produced.
-        for diagnostic in ("tests.stdout", "tests.stderr", "renderer-build.stdout", "renderer-build.stderr"):
+        for diagnostic in ("tests.stdout", "tests.stderr", f"{profile}-build.stdout", f"{profile}-build.stderr"):
             if (base / diagnostic).is_file():
                 required.append(diagnostic)
+        if profile == "headless" and (base / "headless-build-output.log").is_file():
+            required.append("headless-build-output.log")
         if profile == "renderer":
             required.append("facade-audit.json")
             if contract_path.is_file() and RGB_FEATURE in contract["profiles"]["renderer"].get("features", []):
