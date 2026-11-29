@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-29 — Recover balance during the humanoid’s first weight transfer
+
+The ordinary 1 ms walk loses its right-foot platform load and falls backward at 7.686 s after a sideways 60 N shove. The new opt-in weight-transfer policy completed all four steps using finer contact for 7.8% of the walk. It matched continuous 0.25 ms contact on crossing or falling at all seven tested forces. In the first 8 s, median p95 step time was 0.62 ms ordinary, 1.13 ms automatic and 2.66 ms continuously fine. All 24 humanoid tests passed and the changed example reached 100% executable-line and region coverage. Next, compare slip onset and sliding distance on the CPU and GPU grippers. [Measurements and limits](measurements/local-manipulation/humanoid-recovery.md) · [Watch the fall and recovery](measurements/local-manipulation/humanoid-recovery-view.md)
+
 ## 2026-11-29 — Keep warehouse workers on cores sharing a cache
 
 The 100,000-deck warehouse now supports opt-in shared-cache worker placement on Linux. In four process pairs, observing every pose and twist improved from 2.77× to 5.49× real time and p95 fell from 4.53 to 2.54 ms. Sparse observation improved from 5.70× to 8.07×, although its p95 rose from 2.89 to 3.05 ms. The six regression tests passed, both changed-code coverage measures exceeded 95%, and the checked public state, sensor traces and gz-web-rs frames reproduced exactly across placement and reset. The installed Ubuntu preview reproduced both reader modes. The 100× target remains open. The next robot task is the humanoid’s 60 N fall. [Timing trials, installed run and recording](measurements/local-manipulation/warehouse-placement.md) · [Where a tick goes](measurements/local-manipulation/warehouse-publication-stages.md)

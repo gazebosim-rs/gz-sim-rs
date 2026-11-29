@@ -27,7 +27,9 @@ impl std::str::FromStr for Window {
 }
 
 pub(super) fn validate(args: &Args) -> Result<()> {
-    if (args.auto_landing || args.landing_window.is_some()) && args.reference_substeps <= 1 {
+    if (args.auto_landing || args.auto_transfer || args.landing_window.is_some())
+        && args.reference_substeps <= 1
+    {
         return Err("landing refinement requires 2, 4, 8 or 16 native substeps".into());
     }
     if args.landing_window.is_some_and(|w| w.end > args.ticks) {
@@ -67,6 +69,8 @@ impl Foot {
 pub(super) struct Schedule {
     #[serde(skip)]
     feet: [Foot; 2],
+    #[serde(skip)]
+    transfer: super::transfer::Transfer,
     refined_intervals: Vec<Window>,
     refined_ticks: u64,
     native_solves: u64,
@@ -103,7 +107,9 @@ impl Schedule {
         sample: &Sample,
     ) -> Result<u32> {
         let tick = sample.tick;
-        let refine = if args.auto_landing {
+        let refine = if args.auto_transfer {
+            self.transfer.refine(sample)
+        } else if args.auto_landing {
             let physics = sim.world().resource::<PhysicsBackend>();
             let mut active = false;
             for (i, foot) in self.feet.iter_mut().enumerate() {

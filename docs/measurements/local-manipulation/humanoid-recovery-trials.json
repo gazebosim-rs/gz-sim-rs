@@ -1,0 +1,652 @@
+{
+  "format_version": 1,
+  "public_step_ms": 1,
+  "course_rise_mm": 5,
+  "push_interval_ms": [
+    3380,
+    3460
+  ],
+  "outcomes": [
+    {
+      "push_n": -500,
+      "auto_transfer": {
+        "recovered": false,
+        "first_fall": 4779,
+        "crossed": false,
+        "terminal_double_support_ticks": 0,
+        "sha256_public_trace": "d252247a78964849f07e7ebcc73dd0e011a26956000e26905408eb42a1200552",
+        "refined_intervals": [
+          {
+            "start": 3384,
+            "end": 4779
+          }
+        ],
+        "refined_ticks": 1395,
+        "native_solves": 34185
+      },
+      "continuous_by_substeps": {
+        "1": {
+          "recovered": false,
+          "first_fall": 4776,
+          "crossed": false,
+          "terminal_double_support_ticks": 0,
+          "sha256_public_trace": "263762d3d48f4d00b285d0320894ee996c314fc673587eba5e9149d8eb40b3f2"
+        },
+        "2": {
+          "recovered": false,
+          "first_fall": 4780,
+          "crossed": false,
+          "terminal_double_support_ticks": 0,
+          "sha256_public_trace": "edba4efbed8eabf440b0b3d7386af616fab0965499934662cddbbf498173c670"
+        },
+        "4": {
+          "recovered": false,
+          "first_fall": 4776,
+          "crossed": false,
+          "terminal_double_support_ticks": 0,
+          "sha256_public_trace": "906b5eac2aa1b0272860b31b11a51c30f46014b136c6afc605caf5c724eb5f2d"
+        }
+      }
+    },
+    {
+      "push_n": -260,
+      "auto_transfer": {
+        "recovered": false,
+        "first_fall": 6565,
+        "crossed": false,
+        "terminal_double_support_ticks": 0,
+        "sha256_public_trace": "682a97d97460239a835b5735f805b0f627adebd1229e2e9aef31cc398ce3b149",
+        "refined_intervals": [
+          {
+            "start": 3388,
+            "end": 3580
+          },
+          {
+            "start": 6024,
+            "end": 6154
+          }
+        ],
+        "refined_ticks": 322,
+        "native_solves": 30966
+      },
+      "continuous_by_substeps": {
+        "1": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2520,
+          "sha256_public_trace": "b0528c82afe3bca18b8d5bcf2a7615c92c48d5a26e41baca7d28245ebe0f3cf2"
+        },
+        "2": {
+          "recovered": false,
+          "first_fall": 12193,
+          "crossed": false,
+          "terminal_double_support_ticks": 0,
+          "sha256_public_trace": "8d3a696cc41197f4435e43c22cd32f667d502a253e6fc2321235fe6535b0c0cc"
+        },
+        "4": {
+          "recovered": false,
+          "first_fall": 6606,
+          "crossed": false,
+          "terminal_double_support_ticks": 0,
+          "sha256_public_trace": "8939a30958ae1545d19f6893041aabe2ea74965b93700136078b2a5b5a80211c"
+        }
+      }
+    },
+    {
+      "push_n": -120,
+      "auto_transfer": {
+        "recovered": true,
+        "first_fall": null,
+        "crossed": true,
+        "terminal_double_support_ticks": 2464,
+        "sha256_public_trace": "bd852203c6a2fa81e2fa225d4dfc57db0671c5f5ca2b60ade5537e00006b7306",
+        "refined_intervals": [
+          {
+            "start": 3396,
+            "end": 3707
+          }
+        ],
+        "refined_ticks": 311,
+        "native_solves": 30933
+      },
+      "continuous_by_substeps": {
+        "1": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2547,
+          "sha256_public_trace": "9af9695b59673cfa657e06538a339ba41cf0120ba1552c3002a371d35855c6a9"
+        },
+        "2": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2492,
+          "sha256_public_trace": "7a091c86d98a423370dd3dd5b196f315517615ddb417b9e2f6949984627b5acb"
+        },
+        "4": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2506,
+          "sha256_public_trace": "7b5c8e4d5dcd9289fe2682a2cd9915e7842c71ae9c30db300d978f5323ef05d9"
+        }
+      }
+    },
+    {
+      "push_n": -60,
+      "auto_transfer": {
+        "recovered": true,
+        "first_fall": null,
+        "crossed": true,
+        "terminal_double_support_ticks": 2489,
+        "sha256_public_trace": "1b54a399d48e6632238607f4417c993d4b1e9a175962cd434a76839500660d31",
+        "refined_intervals": [
+          {
+            "start": 3412,
+            "end": 3794
+          },
+          {
+            "start": 23857,
+            "end": 25825
+          }
+        ],
+        "refined_ticks": 2350,
+        "native_solves": 37050
+      },
+      "continuous_by_substeps": {
+        "1": {
+          "recovered": false,
+          "first_fall": 7686,
+          "crossed": false,
+          "terminal_double_support_ticks": 0,
+          "sha256_public_trace": "5c33c7de1ab80ddd62bd09b9d4324e154db66a26d8564b32f4accbe5f3d8589b"
+        },
+        "2": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2455,
+          "sha256_public_trace": "d04a82080a11ad69b9acdb7c074a95802cfd323861d9b323367becc4d3e625f0"
+        },
+        "4": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2520,
+          "sha256_public_trace": "a3a14162d801d591bec18b5728283634f5cb62129d5a8f6f492eea8ce6cc3826"
+        }
+      }
+    },
+    {
+      "push_n": -30,
+      "auto_transfer": {
+        "recovered": true,
+        "first_fall": null,
+        "crossed": true,
+        "terminal_double_support_ticks": 2565,
+        "sha256_public_trace": "5b7239bdfbec9997048bd6bb5696fa449a7e8b3c1aea83d4d581da942fda13b7",
+        "refined_intervals": [
+          {
+            "start": 3444,
+            "end": 4770
+          },
+          {
+            "start": 5645,
+            "end": 6098
+          },
+          {
+            "start": 12593,
+            "end": 13028
+          }
+        ],
+        "refined_ticks": 2214,
+        "native_solves": 36642
+      },
+      "continuous_by_substeps": {
+        "1": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2503,
+          "sha256_public_trace": "e8fe035ee3c47a54d9f5db8a50a4c44437dee92c5e504f4b60da23349d0c3332"
+        },
+        "2": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2514,
+          "sha256_public_trace": "95e1e05e45958930fe7a235d9cb3943cd4b5132fb535dd68342a0419a5f2c35f"
+        },
+        "4": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2466,
+          "sha256_public_trace": "988d460e6b16b51aeaa3458ba8a078130fa3e220358ef2338e5f6a85c6fa5898"
+        }
+      }
+    },
+    {
+      "push_n": 0,
+      "auto_transfer": {
+        "recovered": true,
+        "first_fall": null,
+        "crossed": true,
+        "terminal_double_support_ticks": 2564,
+        "sha256_public_trace": "55fcbd60c4bae71b00193214fa18c663e5c7d405ad7749d4130e3ef96c884b4f",
+        "refined_intervals": [
+          {
+            "start": 5631,
+            "end": 5996
+          },
+          {
+            "start": 12585,
+            "end": 13042
+          }
+        ],
+        "refined_ticks": 822,
+        "native_solves": 32466
+      },
+      "continuous_by_substeps": {
+        "1": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2708,
+          "sha256_public_trace": "7d4d07a3848fbe1cbb7c2e69bf5ae083d721d6b05340584b0613ad69ac68b9f7"
+        },
+        "2": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2560,
+          "sha256_public_trace": "2cddf69e226cba6870219370ed5655ed50c40d051948e320e2f1c74a38530cb5"
+        },
+        "4": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2558,
+          "sha256_public_trace": "cadabf2cebe79a55078abadc6508a1a0856b53a249c6517d84bbd5f011274bfd"
+        }
+      }
+    },
+    {
+      "push_n": 60,
+      "auto_transfer": {
+        "recovered": true,
+        "first_fall": null,
+        "crossed": true,
+        "terminal_double_support_ticks": 2486,
+        "sha256_public_trace": "d98b0bce4ab1522bd9bdbdfd3886455bcde0ec28f5c973107ddd42212a406866",
+        "refined_intervals": [
+          {
+            "start": 5644,
+            "end": 6152
+          },
+          {
+            "start": 12605,
+            "end": 13160
+          },
+          {
+            "start": 26625,
+            "end": 26845
+          }
+        ],
+        "refined_ticks": 1283,
+        "native_solves": 33849
+      },
+      "continuous_by_substeps": {
+        "1": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2564,
+          "sha256_public_trace": "1f621c0de9c0ac29c936db486c51abcaa9656c00536e6158649d64ffedfe48be"
+        },
+        "2": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2561,
+          "sha256_public_trace": "5ea3a9c27d963d5fa423eae82dc51958de1153976cc351c59d7cfbf66aebcd18"
+        },
+        "4": {
+          "recovered": true,
+          "first_fall": null,
+          "crossed": true,
+          "terminal_double_support_ticks": 2508,
+          "sha256_public_trace": "ca7f7f305d77bd34aacfd9a1d6dd9d081ffe435e734e51dc2ed296a2b235a8da"
+        }
+      }
+    }
+  ],
+  "benchmark": {
+    "cpu": "AMD Ryzen 9 9950X3D",
+    "logical_cpu": 2,
+    "physical_core": 2,
+    "threads": 1,
+    "ticks": 8000,
+    "push_n": -60,
+    "round_order": [
+      [
+        "ordinary",
+        "transfer",
+        "quarter"
+      ],
+      [
+        "quarter",
+        "ordinary",
+        "transfer"
+      ],
+      [
+        "transfer",
+        "quarter",
+        "ordinary"
+      ]
+    ],
+    "trials": [
+      {
+        "round": 1,
+        "lane": "ordinary",
+        "timing": {
+          "all": {
+            "p50_ns": 573241,
+            "p95_ns": 618091,
+            "p99_ns": 992563,
+            "ticks": 8000,
+            "total_ns": 4671078926
+          },
+          "ordinary": {
+            "p50_ns": 573241,
+            "p95_ns": 618091,
+            "p99_ns": 992563,
+            "ticks": 8000,
+            "total_ns": 4671078926
+          },
+          "refined": {
+            "p50_ns": null,
+            "p95_ns": null,
+            "p99_ns": null,
+            "ticks": 0,
+            "total_ns": 0
+          }
+        },
+        "sha256_public_trace": "fbd15946f90110046e9203e81a10efedda67aed7f2eef1aedf6c0b5f7801f55e"
+      },
+      {
+        "round": 1,
+        "lane": "transfer",
+        "timing": {
+          "all": {
+            "p50_ns": 577062,
+            "p95_ns": 1043803,
+            "p99_ns": 2318206,
+            "ticks": 8000,
+            "total_ns": 5345054748
+          },
+          "ordinary": {
+            "p50_ns": 576532,
+            "p95_ns": 616782,
+            "p99_ns": 865683,
+            "ticks": 7618,
+            "total_ns": 4460352826
+          },
+          "refined": {
+            "p50_ns": 2300127,
+            "p95_ns": 2358276,
+            "p99_ns": 3335510,
+            "ticks": 382,
+            "total_ns": 884701922
+          }
+        },
+        "sha256_public_trace": "34bf23f48a19902967c3fd6d23872193c537a56f37ee6935ca468f3cb5b2b94b"
+      },
+      {
+        "round": 1,
+        "lane": "quarter",
+        "timing": {
+          "all": {
+            "p50_ns": 2297497,
+            "p95_ns": 2741018,
+            "p99_ns": 3388909,
+            "ticks": 8000,
+            "total_ns": 18887918423
+          },
+          "ordinary": {
+            "p50_ns": null,
+            "p95_ns": null,
+            "p99_ns": null,
+            "ticks": 0,
+            "total_ns": 0
+          },
+          "refined": {
+            "p50_ns": 2297497,
+            "p95_ns": 2741018,
+            "p99_ns": 3388909,
+            "ticks": 8000,
+            "total_ns": 18887918423
+          }
+        },
+        "sha256_public_trace": "cc0f2f19e5b89774e3172545ef112a93fda1525a99b0c6d04486da81ca6a27d6"
+      },
+      {
+        "round": 2,
+        "lane": "quarter",
+        "timing": {
+          "all": {
+            "p50_ns": 2281837,
+            "p95_ns": 2656087,
+            "p99_ns": 3357710,
+            "ticks": 8000,
+            "total_ns": 18659832678
+          },
+          "ordinary": {
+            "p50_ns": null,
+            "p95_ns": null,
+            "p99_ns": null,
+            "ticks": 0,
+            "total_ns": 0
+          },
+          "refined": {
+            "p50_ns": 2281837,
+            "p95_ns": 2656087,
+            "p99_ns": 3357710,
+            "ticks": 8000,
+            "total_ns": 18659832678
+          }
+        },
+        "sha256_public_trace": "cc0f2f19e5b89774e3172545ef112a93fda1525a99b0c6d04486da81ca6a27d6"
+      },
+      {
+        "round": 2,
+        "lane": "ordinary",
+        "timing": {
+          "all": {
+            "p50_ns": 575662,
+            "p95_ns": 606251,
+            "p99_ns": 1007022,
+            "ticks": 8000,
+            "total_ns": 4686368512
+          },
+          "ordinary": {
+            "p50_ns": 575662,
+            "p95_ns": 606251,
+            "p99_ns": 1007022,
+            "ticks": 8000,
+            "total_ns": 4686368512
+          },
+          "refined": {
+            "p50_ns": null,
+            "p95_ns": null,
+            "p99_ns": null,
+            "ticks": 0,
+            "total_ns": 0
+          }
+        },
+        "sha256_public_trace": "fbd15946f90110046e9203e81a10efedda67aed7f2eef1aedf6c0b5f7801f55e"
+      },
+      {
+        "round": 2,
+        "lane": "transfer",
+        "timing": {
+          "all": {
+            "p50_ns": 580612,
+            "p95_ns": 1353784,
+            "p99_ns": 2597647,
+            "ticks": 8000,
+            "total_ns": 5596845140
+          },
+          "ordinary": {
+            "p50_ns": 579941,
+            "p95_ns": 827182,
+            "p99_ns": 1122493,
+            "ticks": 7618,
+            "total_ns": 4667030943
+          },
+          "refined": {
+            "p50_ns": 2366357,
+            "p95_ns": 2704388,
+            "p99_ns": 2845868,
+            "ticks": 382,
+            "total_ns": 929814197
+          }
+        },
+        "sha256_public_trace": "34bf23f48a19902967c3fd6d23872193c537a56f37ee6935ca468f3cb5b2b94b"
+      },
+      {
+        "round": 3,
+        "lane": "transfer",
+        "timing": {
+          "all": {
+            "p50_ns": 587212,
+            "p95_ns": 1125663,
+            "p99_ns": 2406437,
+            "ticks": 8000,
+            "total_ns": 5529002388
+          },
+          "ordinary": {
+            "p50_ns": 586511,
+            "p95_ns": 663532,
+            "p99_ns": 1044093,
+            "ticks": 7618,
+            "total_ns": 4606767013
+          },
+          "refined": {
+            "p50_ns": 2354686,
+            "p95_ns": 2687258,
+            "p99_ns": 3660060,
+            "ticks": 382,
+            "total_ns": 922235375
+          }
+        },
+        "sha256_public_trace": "34bf23f48a19902967c3fd6d23872193c537a56f37ee6935ca468f3cb5b2b94b"
+      },
+      {
+        "round": 3,
+        "lane": "quarter",
+        "timing": {
+          "all": {
+            "p50_ns": 2304437,
+            "p95_ns": 2543897,
+            "p99_ns": 3314849,
+            "ticks": 8000,
+            "total_ns": 18808044016
+          },
+          "ordinary": {
+            "p50_ns": null,
+            "p95_ns": null,
+            "p99_ns": null,
+            "ticks": 0,
+            "total_ns": 0
+          },
+          "refined": {
+            "p50_ns": 2304437,
+            "p95_ns": 2543897,
+            "p99_ns": 3314849,
+            "ticks": 8000,
+            "total_ns": 18808044016
+          }
+        },
+        "sha256_public_trace": "cc0f2f19e5b89774e3172545ef112a93fda1525a99b0c6d04486da81ca6a27d6"
+      },
+      {
+        "round": 3,
+        "lane": "ordinary",
+        "timing": {
+          "all": {
+            "p50_ns": 582322,
+            "p95_ns": 701052,
+            "p99_ns": 1044424,
+            "ticks": 8000,
+            "total_ns": 4813826960
+          },
+          "ordinary": {
+            "p50_ns": 582322,
+            "p95_ns": 701052,
+            "p99_ns": 1044424,
+            "ticks": 8000,
+            "total_ns": 4813826960
+          },
+          "refined": {
+            "p50_ns": null,
+            "p95_ns": null,
+            "p99_ns": null,
+            "ticks": 0,
+            "total_ns": 0
+          }
+        },
+        "sha256_public_trace": "fbd15946f90110046e9203e81a10efedda67aed7f2eef1aedf6c0b5f7801f55e"
+      }
+    ]
+  },
+  "coverage": {
+    "scope": "Changed executable lines and mapped regions in installed humanoid example, compared with 4504b62; regression-only code excluded.",
+    "column_order": [
+      "hit_lines",
+      "mapped_lines",
+      "hit_regions",
+      "mapped_regions"
+    ],
+    "files": [
+      {
+        "file": "crates/gz-sim-cli/examples/humanoid_terrain.rs",
+        "covered": [
+          4,
+          4,
+          14,
+          14
+        ]
+      },
+      {
+        "file": "crates/gz-sim-cli/examples/humanoid_terrain/landing.rs",
+        "covered": [
+          5,
+          5,
+          11,
+          11
+        ]
+      },
+      {
+        "file": "crates/gz-sim-cli/examples/humanoid_terrain/observation.rs",
+        "covered": [
+          3,
+          3,
+          5,
+          5
+        ]
+      },
+      {
+        "file": "crates/gz-sim-cli/examples/humanoid_terrain/transfer.rs",
+        "covered": [
+          31,
+          31,
+          63,
+          63
+        ]
+      }
+    ]
+  }
+}

@@ -103,6 +103,7 @@ The platform is fixed and each foot lands through contact. Try two pushes with t
 ./bin/humanoid_terrain recovered --push-n=-120
 ./bin/humanoid_terrain adverse --push-n=-60
 ./bin/humanoid_terrain fine --push-n=-60 --continuous --reference-substeps 2
+./bin/humanoid_terrain transfer --push-n=-60 --continuous --auto-transfer --reference-substeps 4
 ./bin/gz-sim-rs recovered/replay --server --replay --web-viewer 11572
 ```
 
@@ -137,13 +138,14 @@ On Linux, the warehouse can start its Bevy workers on distinct physical cores sh
 ./bin/kinematic_gates --prefer-shared-cache --swept --decks 100000 --ticks 240 --reader full --check-lifecycle
 ```
 
-The package includes four kinds of gz-web-rs recording. Pass one of these directories to the replay server and use the matching port.
+The package includes these gz-web-rs recordings. Pass one of these directories to the replay server and use the matching port.
 
 | Recording | Directory under `share/gz-sim/` | Port |
 | --- | --- | --- |
 | Cloth transfer or missed grasp | `cloth-course/nominal/replay` or `cloth-course/open-jaws/replay` | 11578 or 11579 |
 | Three sample decks from the warehouse | `warehouse-fleet/replay` | 11580 |
 | Four sampled GPU grippers | `gpu-control/four` | 11581 |
+| Humanoid after a 60 N push, ordinary fall and automatic recovery | `humanoid-recovery/ordinary` or `humanoid-recovery/recovery` | 11585 or 11586 |
 | Humanoid after a 120 N or 60 N push | `humanoid-landing/push-120` or `humanoid-landing/push-60` | 11582 or 11583 |
 
 All recordings play on the CPU preview. Generating the GPU population uses the optional `gpu-batch` feature and a supported adapter. [Run and view the twenty checkpoints](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/local-physics-checkpoints.md)

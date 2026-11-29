@@ -26,6 +26,8 @@ mod landing;
 mod placement;
 #[path = "humanoid_terrain/reference.rs"]
 mod reference;
+#[path = "humanoid_terrain/transfer.rs"]
+mod transfer;
 use placement::Placement;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const BASE: &str = include_str!("../../../examples/humanoid_stand.sdf");
@@ -54,11 +56,14 @@ struct Args {
     #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..=16))]
     reference_substeps: u32,
     /// Refine only advancing solves in [start, end), measured in public clock ticks.
-    #[arg(long, conflicts_with = "auto_landing")]
+    #[arg(long, conflicts_with_all = ["auto_landing","auto_transfer"])]
     landing_window: Option<landing::Window>,
     /// Refine near an airborne foot approaching the terrain and through its first 10 ms of load.
     #[arg(long)]
     auto_landing: bool,
+    /// Refine a threatened lateral transfer from single support until both feet share the load.
+    #[arg(long, conflicts_with = "auto_landing")]
+    auto_transfer: bool,
     /// Write per-step wall-clock timing percentiles separately from deterministic results.
     #[arg(long)]
     timings: bool,
@@ -144,9 +149,7 @@ struct ResultData {
 impl ResultData {
     fn update(&mut self, s: Sample) -> bool {
         let mut event = false;
-        if self.first_fall.is_none()
-            && (s.pelvis_height_m < 0.62 || s.tilt_rad > 0.6 || s.other_support_impulse_ns > 0.001)
-        {
+        if self.first_fall.is_none() && (s.fallen()) {
             self.first_fall = Some(s.tick);
             event = true;
         }
@@ -225,7 +228,8 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         trace.write_all(b"\n")?;
         let event = report.update(s);
         if event
-            || (args.landing_window.is_some() || args.auto_landing) && last_cuts > 1
+            || (args.landing_window.is_some() || args.auto_landing || args.auto_transfer)
+                && last_cuts > 1
             || tick % 40 == 0
             || tick == args.ticks
             || tick == args.push_at
@@ -253,7 +257,7 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         }
     }
     trace.flush()?;
-    if args.auto_landing || args.landing_window.is_some() {
+    if args.auto_landing || args.auto_transfer || args.landing_window.is_some() {
         serde_json::to_writer_pretty(File::create(dir.join("landing.json"))?, &schedule)?;
     }
     if args.timings {

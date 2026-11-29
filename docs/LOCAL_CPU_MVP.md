@@ -149,6 +149,7 @@ Run four torque-controlled steps onto a 5 mm platform and apply an 80 ms sideway
 ```sh
 RUSTC_WRAPPER= cargo run --release --locked --no-default-features -p gz-sim-cli --example humanoid_terrain -- recovered --push-n=-120
 target/release/examples/humanoid_terrain adverse --push-n=-60
+target/release/examples/humanoid_terrain transfer --push-n=-60 --continuous --reference-substeps 4 --auto-transfer
 ```
 
 ## Place a cable on a moving platform
@@ -167,6 +168,8 @@ The CPU solver has physical regression tests for fixed, revolute, prismatic, bal
 Ordinary SDF support is still selective. On the earlier rotor candidate three unmodified Gazebo test worlds failed at load time. The differential-drive world requests joint-state axes for a ball caster, the double pendulum specifies an offset mass center in an unsupported inertial form, and the position-controller world requests a world plugin outside the admitted set. All three now run. The position-controller qualification covers the stock free-base hinge and the three measured angle commands. [Native Gazebo comparison](measurements/local-manipulation/upstream-joint-position.md)
 
 The Linux package is a preview. On candidate `fc80ca5`, all 4,208 ordinary CPU tests passed and every local physics backend exceeded 95% line and region coverage. The full CPU gate still needs coverage in the CLI, scene and distributed crates, and a way to account for optional source files excluded from that build. The software renderer also missed its coverage targets. [Release qualification and next tests](measurements/local-manipulation/mvp-release-coverage.md)
+
+An opt-in contact schedule refines threatened weight transfers during the walk. It recovers from the 60 N shove that brings down the ordinary run. [Measured limits and cost](measurements/local-manipulation/humanoid-recovery.md) · [Watch both walks](measurements/local-manipulation/humanoid-recovery-view.md)
 
 The preview also includes cloth handling, warehouse sensors, and adaptive humanoid landings, plus a recording from the optional GPU batch. [Run the twenty checkpoints and open the recordings](measurements/local-manipulation/local-physics-checkpoints.md)
 
@@ -194,6 +197,7 @@ cp examples/worlds/{local_robot_serial_obstacle,loaded_joint_chain}.sdf "$packag
 cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/share/gz-sim/"
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
+tar -xJf docs/measurements/local-manipulation/humanoid-recovery-view.tar.xz -C "$package/share/gz-sim"
 mkdir -p "$package/share/gz-sim/warehouse-fleet" "$package/share/gz-sim/gpu-control"
 tar -xJf docs/measurements/local-manipulation/warehouse-fleet-view.tar.xz -C "$package/share/gz-sim/warehouse-fleet"
 tar -xJf docs/measurements/local-manipulation/gpu-gripper-live-replay.tar.xz -C "$package/share/gz-sim/gpu-control"

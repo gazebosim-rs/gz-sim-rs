@@ -202,3 +202,9 @@ pub(super) struct Sample {
     pub(super) max_joint_limit_excursion_rad: f64,
     pub(super) other_support_impulse_ns: f64,
 }
+
+impl Sample {
+    pub(super) fn fallen(&self) -> bool {
+        self.pelvis_height_m < 0.62 || self.tilt_rad > 0.6 || self.other_support_impulse_ns > 0.001
+    }
+}

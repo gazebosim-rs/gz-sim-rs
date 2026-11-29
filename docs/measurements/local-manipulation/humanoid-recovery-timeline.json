@@ -1,0 +1,2222 @@
+{
+  "ordinary_vs_half_ms": {
+    "a": {
+      "first_fall": 7686,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3818,
+        "com_behind_both_rear_soles_10ms": 6724,
+        "forward_50ms_after_backward": null,
+        "right_floor_and_sill_10ms": 3818,
+        "right_floor_only_50ms_after_bridge": 5344,
+        "right_sill_touchdown": 3572
+      },
+      "recovered_by_trace_end": false,
+      "trace_end_tick": 30000
+    },
+    "after_push_starts": {
+      "com_difference_over_10mm_10ms": 4819,
+      "com_difference_over_1mm_10ms": 3591,
+      "right_platform_load_disagrees_1ms": 3572,
+      "right_platform_load_disagrees_5ms": 3585,
+      "tilt_difference_over_0p01rad_10ms": 3663
+    },
+    "b": {
+      "first_fall": null,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3847,
+        "com_behind_both_rear_soles_10ms": null,
+        "forward_50ms_after_backward": 5259,
+        "right_floor_and_sill_10ms": 3847,
+        "right_floor_only_50ms_after_bridge": null,
+        "right_sill_touchdown": 3583
+      },
+      "recovered_by_trace_end": true,
+      "trace_end_tick": 30000
+    },
+    "common_trace_end_tick": 30000,
+    "first_different_public_row": 1,
+    "first_stride_analysis_ticks": [
+      3381,
+      7000
+    ],
+    "from_world_load": {
+      "com_difference_over_10mm_10ms": 4819,
+      "com_difference_over_1mm_10ms": 3591,
+      "right_platform_load_disagrees_1ms": 3572,
+      "right_platform_load_disagrees_5ms": 3585,
+      "tilt_difference_over_0p01rad_10ms": 3663
+    },
+    "push_onset_com_difference_mm": 0.3431746320519071,
+    "requested_identical_through_tick": null,
+    "samples": [
+      {
+        "a": {
+          "com_m": [
+            0.010531649344118555,
+            0.08394511197747016,
+            0.8628689689031795
+          ],
+          "com_to_rearmost_heel_x_m": 0.11481024975563309,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010771840867790927,
+          "velocity_m_s": [
+            0.009496163350810759,
+            -0.007492817081781959,
+            0.001713149383551299
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.010540622921850254,
+            0.08428816522372844,
+            0.8628706342014457
+          ],
+          "com_to_rearmost_heel_x_m": 0.11478897132788213,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010951266798920532,
+          "velocity_m_s": [
+            0.009467507380046281,
+            -0.0074751094947439,
+            0.0017042109581904248
+          ]
+        },
+        "tick": 3380
+      },
+      {
+        "a": {
+          "com_m": [
+            0.01138307266554468,
+            0.0809733783269095,
+            0.8620087204908103
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561595616425349,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013336148544498747,
+          "velocity_m_s": [
+            0.008512647133701978,
+            -0.06533248846893487,
+            -0.05454655092920432
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011393752443765394,
+            0.0813291445532641,
+            0.8620754386377971
+          ],
+          "com_to_rearmost_heel_x_m": 0.11563043670440691,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.012936894125068205,
+          "velocity_m_s": [
+            0.008777577281653374,
+            -0.06502303610988842,
+            -0.05168801142824138
+          ]
+        },
+        "tick": 3460
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011246396620894744,
+            0.07484672967587416,
+            0.8573988531873462
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561144659575771,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.09763203445272102,
+          "tilt_rad": 0.025048448623394757,
+          "velocity_m_s": [
+            -0.006700489247782472,
+            -0.04829244206927259,
+            -0.010602966519530443
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011352917572819816,
+            0.07524183229352527,
+            0.8576510244856126
+          ],
+          "com_to_rearmost_heel_x_m": 0.11568875059551845,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.02444079557681972,
+          "velocity_m_s": [
+            -0.005239918016329316,
+            -0.04741231826419207,
+            -0.010937982940231511
+          ]
+        },
+        "tick": 3572
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011240280415890681,
+            0.07479908334993117,
+            0.8573936278791812
+          ],
+          "com_to_rearmost_heel_x_m": 0.11562849903388928,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.025183221186941288,
+          "velocity_m_s": [
+            -0.004817867336353465,
+            -0.04734727899514604,
+            -0.0007629288906744235
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.01134768274887977,
+            0.07519442113526614,
+            0.8576399194890411
+          ],
+          "com_to_rearmost_heel_x_m": 0.11568157190787993,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.024570453230496118,
+          "velocity_m_s": [
+            -0.00523151956384089,
+            -0.04740983907633902,
+            -0.011251362759308109
+          ]
+        },
+        "tick": 3573
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011164347445819905,
+            0.07430035297367069,
+            0.8574188106691294
+          ],
+          "com_to_rearmost_heel_x_m": 0.11554410902377124,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.7433888544752448,
+          "tilt_rad": 0.02655195508673222,
+          "velocity_m_s": [
+            -0.012942924697312664,
+            -0.05126678684501238,
+            0.04684910970502137
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011295984704135339,
+            0.07472010027403277,
+            0.8575098077534967
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561062173059938,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.10916406073377939,
+          "tilt_rad": 0.0258712740219591,
+          "velocity_m_s": [
+            -0.005791754298411274,
+            -0.04762096197443481,
+            -0.013436898723610166
+          ]
+        },
+        "tick": 3583
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011151962902765686,
+            0.07424875728759629,
+            0.8574701082254049
+          ],
+          "com_to_rearmost_heel_x_m": 0.11553106562392211,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.026695108069688677,
+          "velocity_m_s": [
+            -0.011921906346737947,
+            -0.0523189608048083,
+            0.056597622082763345
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011291181946026052,
+            0.07467301064209367,
+            0.8575010896412589
+          ],
+          "com_to_rearmost_heel_x_m": 0.11560851870773836,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.0260021570910845,
+          "velocity_m_s": [
+            -0.0031842771494442323,
+            -0.04747116860904972,
+            -0.0026960862188284457
+          ]
+        },
+        "tick": 3584
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0033373153445139703,
+            0.017378924553757412,
+            0.8693500401298248
+          ],
+          "com_to_rearmost_heel_x_m": 0.09816438601841325,
+          "right_floor_impulse_ns": 0.14389984514091048,
+          "right_platform_impulse_ns": 0.2804900482773576,
+          "tilt_rad": 0.024468365213195977,
+          "velocity_m_s": [
+            -0.05726469773176133,
+            -0.08887022684217993,
+            0.006886006931250763
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.0031908996773573777,
+            0.021663472577371803,
+            0.8691650424072
+          ],
+          "com_to_rearmost_heel_x_m": 0.09699878082753736,
+          "right_floor_impulse_ns": 0.13870004816477793,
+          "right_platform_impulse_ns": 0.2808488397297589,
+          "tilt_rad": 0.02308616390591028,
+          "velocity_m_s": [
+            -0.0506709053879934,
+            -0.09875877685866032,
+            0.007836662580591439
+          ]
+        },
+        "tick": 4000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.036326932631978934,
+            0.0013609412816991103,
+            0.8688978200335992
+          ],
+          "com_to_rearmost_heel_x_m": 0.06443163155258477,
+          "right_floor_impulse_ns": 0.13022600677988896,
+          "right_platform_impulse_ns": 0.13539716954750722,
+          "tilt_rad": 0.041557141975619036,
+          "velocity_m_s": [
+            -0.06654308639529856,
+            0.0017103320865039656,
+            -0.004858481237423205
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.03165230884926314,
+            0.0032534867843367703,
+            0.8690433809353504
+          ],
+          "com_to_rearmost_heel_x_m": 0.06800883844295996,
+          "right_floor_impulse_ns": 0.1372559191406371,
+          "right_platform_impulse_ns": 0.14171345235826835,
+          "tilt_rad": 0.03491452046961097,
+          "velocity_m_s": [
+            -0.05472530022198077,
+            0.0015997459206747457,
+            -0.0037933514452051413
+          ]
+        },
+        "tick": 4500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0616529322424365,
+            -0.00485600290878842,
+            0.867054079749468
+          ],
+          "com_to_rearmost_heel_x_m": 0.03901659996385779,
+          "right_floor_impulse_ns": 0.22372043865263797,
+          "right_platform_impulse_ns": 0.06619749126557992,
+          "tilt_rad": 0.09071141562041851,
+          "velocity_m_s": [
+            -0.04044973242091699,
+            -0.02155699571326137,
+            -0.0027999020653356964
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.04822486625444617,
+            -0.00009121085902295049,
+            0.8680115371550035
+          ],
+          "com_to_rearmost_heel_x_m": 0.051261616402959044,
+          "right_floor_impulse_ns": 0.20650934847472105,
+          "right_platform_impulse_ns": 0.08926772277923614,
+          "tilt_rad": 0.06591689343007184,
+          "velocity_m_s": [
+            -0.014471839629665108,
+            -0.01438092858110472,
+            -0.00009528593834332137
+          ]
+        },
+        "tick": 5000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.07646020501995943,
+            -0.015149046389992012,
+            0.8656357129376667
+          ],
+          "com_to_rearmost_heel_x_m": 0.024252636172340067,
+          "right_floor_impulse_ns": 0.3064460851436336,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.1427366869123429,
+          "velocity_m_s": [
+            -0.015667863414527406,
+            -0.024734618767587122,
+            0.002457725781289694
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.04185961750725321,
+            -0.005060796225401111,
+            0.8683863042889989
+          ],
+          "com_to_rearmost_heel_x_m": 0.057710261760177226,
+          "right_floor_impulse_ns": 0.2758181163814668,
+          "right_platform_impulse_ns": 0.03551589693819515,
+          "tilt_rad": 0.0758806259684313,
+          "velocity_m_s": [
+            0.055258556800632956,
+            -0.010946264662680295,
+            0.0037912889028946873
+          ]
+        },
+        "tick": 5500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.08112603949010506,
+            -0.025917245952050433,
+            0.8662772932537302
+          ],
+          "com_to_rearmost_heel_x_m": 0.01973278524099341,
+          "right_floor_impulse_ns": 0.33358981236593205,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.18763673842040127,
+          "velocity_m_s": [
+            -0.007938445877040958,
+            -0.01703552464619891,
+            -0.0012244781061191813
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.0065016342524647185,
+            0.003334350549895833,
+            0.8685906125718257
+          ],
+          "com_to_rearmost_heel_x_m": 0.10661790671709663,
+          "right_floor_impulse_ns": 0.15514957532889037,
+          "right_platform_impulse_ns": 0.33172725914064793,
+          "tilt_rad": 0.04064344147561299,
+          "velocity_m_s": [
+            0.09201930887980535,
+            0.08926247745196589,
+            0.01603784329242822
+          ]
+        },
+        "tick": 6000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.12920822612628916,
+            -0.036846535050645196,
+            0.8599103617622396
+          ],
+          "com_to_rearmost_heel_x_m": -0.0284377436302303,
+          "right_floor_impulse_ns": 0.3102996037906019,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.25393686128154846,
+          "velocity_m_s": [
+            -0.15131803059106705,
+            -0.026176496592742016,
+            -0.01466756802352331
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.038734698950838,
+            0.01591772484183539,
+            0.8674557328742586
+          ],
+          "com_to_rearmost_heel_x_m": 0.1391037905634679,
+          "right_floor_impulse_ns": 0.03876705838135322,
+          "right_platform_impulse_ns": 0.3568314971033335,
+          "tilt_rad": 0.01126209435698139,
+          "velocity_m_s": [
+            -0.033344038482820165,
+            -0.019234448916720763,
+            0.00020483807744980516
+          ]
+        },
+        "tick": 7000
+      }
+    ]
+  },
+  "ordinary_vs_quarter_ms": {
+    "a": {
+      "first_fall": 7686,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3818,
+        "com_behind_both_rear_soles_10ms": 6724,
+        "forward_50ms_after_backward": null,
+        "right_floor_and_sill_10ms": 3818,
+        "right_floor_only_50ms_after_bridge": 5344,
+        "right_sill_touchdown": 3572
+      },
+      "recovered_by_trace_end": false,
+      "trace_end_tick": 30000
+    },
+    "after_push_starts": {
+      "com_difference_over_10mm_10ms": 4679,
+      "com_difference_over_1mm_10ms": 3381,
+      "right_platform_load_disagrees_1ms": 3572,
+      "right_platform_load_disagrees_5ms": 3585,
+      "tilt_difference_over_0p01rad_10ms": 3671
+    },
+    "b": {
+      "first_fall": null,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3866,
+        "com_behind_both_rear_soles_10ms": null,
+        "forward_50ms_after_backward": 5151,
+        "right_floor_and_sill_10ms": 3866,
+        "right_floor_only_50ms_after_bridge": null,
+        "right_sill_touchdown": 3582
+      },
+      "recovered_by_trace_end": true,
+      "trace_end_tick": 30000
+    },
+    "common_trace_end_tick": 30000,
+    "first_different_public_row": 1,
+    "first_stride_analysis_ticks": [
+      3381,
+      7000
+    ],
+    "from_world_load": {
+      "com_difference_over_10mm_10ms": 4679,
+      "com_difference_over_1mm_10ms": 376,
+      "right_platform_load_disagrees_1ms": 3572,
+      "right_platform_load_disagrees_5ms": 3585,
+      "tilt_difference_over_0p01rad_10ms": 3671
+    },
+    "push_onset_com_difference_mm": 1.5362648485729036,
+    "requested_identical_through_tick": null,
+    "samples": [
+      {
+        "a": {
+          "com_m": [
+            0.010531649344118555,
+            0.08394511197747016,
+            0.8628689689031795
+          ],
+          "com_to_rearmost_heel_x_m": 0.11481024975563309,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010771840867790927,
+          "velocity_m_s": [
+            0.009496163350810759,
+            -0.007492817081781959,
+            0.001713149383551299
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.010545246077862825,
+            0.0854811557056804,
+            0.862846732023493
+          ],
+          "com_to_rearmost_heel_x_m": 0.11478193104986015,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010577882624840102,
+          "velocity_m_s": [
+            0.0094390546641873,
+            -0.007448742448051093,
+            0.0016766472870673032
+          ]
+        },
+        "tick": 3380
+      },
+      {
+        "a": {
+          "com_m": [
+            0.01138307266554468,
+            0.0809733783269095,
+            0.8620087204908103
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561595616425349,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013336148544498747,
+          "velocity_m_s": [
+            0.008512647133701978,
+            -0.06533248846893487,
+            -0.05454655092920432
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011385754700739704,
+            0.08253166592613365,
+            0.8619903854559386
+          ],
+          "com_to_rearmost_heel_x_m": 0.1156371687046232,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013466834291361184,
+          "velocity_m_s": [
+            0.008316344529280397,
+            -0.06472594168591717,
+            -0.05479958154224418
+          ]
+        },
+        "tick": 3460
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011246396620894744,
+            0.07484672967587416,
+            0.8573988531873462
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561144659575771,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.09763203445272102,
+          "tilt_rad": 0.025048448623394757,
+          "velocity_m_s": [
+            -0.006700489247782472,
+            -0.04829244206927259,
+            -0.010602966519530443
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011282404752108594,
+            0.07653467249898706,
+            0.8576626439993889
+          ],
+          "com_to_rearmost_heel_x_m": 0.11560274222922282,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.0246619815751349,
+          "velocity_m_s": [
+            -0.005587965079085661,
+            -0.046319280761719164,
+            -0.009271420213276217
+          ]
+        },
+        "tick": 3572
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011240280415890681,
+            0.07479908334993117,
+            0.8573936278791812
+          ],
+          "com_to_rearmost_heel_x_m": 0.11562849903388928,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.025183221186941288,
+          "velocity_m_s": [
+            -0.004817867336353465,
+            -0.04734727899514604,
+            -0.0007629288906744235
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011276828506603822,
+            0.0764883554941775,
+            0.8576531991879888
+          ],
+          "com_to_rearmost_heel_x_m": 0.11559585130630025,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.024786416579595974,
+          "velocity_m_s": [
+            -0.005566736974998151,
+            -0.04631489519995613,
+            -0.00962120000666505
+          ]
+        },
+        "tick": 3573
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011175597926214887,
+            0.07435246388050101,
+            0.8573811009437134
+          ],
+          "com_to_rearmost_heel_x_m": 0.1155356591659722,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.09294186207039933,
+          "tilt_rad": 0.02639993868436151,
+          "velocity_m_s": [
+            -0.00937473366968738,
+            -0.05065698745353788,
+            0.026898270268343828
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011227100394161929,
+            0.0760713307336382,
+            0.8575524262397065
+          ],
+          "com_to_rearmost_heel_x_m": 0.11553418473404743,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.13117303255027718,
+          "tilt_rad": 0.025906104438709995,
+          "velocity_m_s": [
+            -0.006159916483523692,
+            -0.04650229912128627,
+            -0.011396662639131997
+          ]
+        },
+        "tick": 3582
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011164347445819905,
+            0.07430035297367069,
+            0.8574188106691294
+          ],
+          "com_to_rearmost_heel_x_m": 0.11554410902377124,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.7433888544752448,
+          "tilt_rad": 0.02655195508673222,
+          "velocity_m_s": [
+            -0.012942924697312664,
+            -0.05126678684501238,
+            0.04684910970502137
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011220853361375216,
+            0.07602483245171165,
+            0.8575411120069931
+          ],
+          "com_to_rearmost_heel_x_m": 0.11552661939820977,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.04065689522192409,
+          "tilt_rad": 0.02602764810363593,
+          "velocity_m_s": [
+            -0.006369445726295891,
+            -0.04649851685273333,
+            -0.011079106850392755
+          ]
+        },
+        "tick": 3583
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0033373153445139703,
+            0.017378924553757412,
+            0.8693500401298248
+          ],
+          "com_to_rearmost_heel_x_m": 0.09816438601841325,
+          "right_floor_impulse_ns": 0.14389984514091048,
+          "right_platform_impulse_ns": 0.2804900482773576,
+          "tilt_rad": 0.024468365213195977,
+          "velocity_m_s": [
+            -0.05726469773176133,
+            -0.08887022684217993,
+            0.006886006931250763
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.0021428857870772165,
+            0.019536478735039116,
+            0.8691079529098357
+          ],
+          "com_to_rearmost_heel_x_m": 0.09766613165025602,
+          "right_floor_impulse_ns": 0.1455306396179586,
+          "right_platform_impulse_ns": 0.2886147728774162,
+          "tilt_rad": 0.02677148289047587,
+          "velocity_m_s": [
+            -0.04742357500304141,
+            -0.1125751278077278,
+            0.009417311202551007
+          ]
+        },
+        "tick": 4000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.036326932631978934,
+            0.0013609412816991103,
+            0.8688978200335992
+          ],
+          "com_to_rearmost_heel_x_m": 0.06443163155258477,
+          "right_floor_impulse_ns": 0.13022600677988896,
+          "right_platform_impulse_ns": 0.13539716954750722,
+          "tilt_rad": 0.041557141975619036,
+          "velocity_m_s": [
+            -0.06654308639529856,
+            0.0017103320865039656,
+            -0.004858481237423205
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.029537291055752767,
+            -0.0004256238871387302,
+            0.8691324170965599
+          ],
+          "com_to_rearmost_heel_x_m": 0.06964001516898483,
+          "right_floor_impulse_ns": 0.13851585489890966,
+          "right_platform_impulse_ns": 0.14304156542968863,
+          "tilt_rad": 0.03137886269796541,
+          "velocity_m_s": [
+            -0.05108347404144127,
+            0.0027818158018938564,
+            -0.0036853008271248164
+          ]
+        },
+        "tick": 4500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0616529322424365,
+            -0.00485600290878842,
+            0.867054079749468
+          ],
+          "com_to_rearmost_heel_x_m": 0.03901659996385779,
+          "right_floor_impulse_ns": 0.22372043865263797,
+          "right_platform_impulse_ns": 0.06619749126557992,
+          "tilt_rad": 0.09071141562041851,
+          "velocity_m_s": [
+            -0.04044973242091699,
+            -0.02155699571326137,
+            -0.0027999020653356964
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.042797336144403585,
+            -0.002779784774798443,
+            0.8683850093866761
+          ],
+          "com_to_rearmost_heel_x_m": 0.056124417708433384,
+          "right_floor_impulse_ns": 0.20594293550182685,
+          "right_platform_impulse_ns": 0.09850782271825578,
+          "tilt_rad": 0.055133347122572875,
+          "velocity_m_s": [
+            -0.004598937409723195,
+            -0.011776941937247527,
+            0.0006010318771070692
+          ]
+        },
+        "tick": 5000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.07646020501995943,
+            -0.015149046389992012,
+            0.8656357129376667
+          ],
+          "com_to_rearmost_heel_x_m": 0.024252636172340067,
+          "right_floor_impulse_ns": 0.3064460851436336,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.1427366869123429,
+          "velocity_m_s": [
+            -0.015667863414527406,
+            -0.024734618767587122,
+            0.002457725781289694
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.02891291914794662,
+            -0.005554724935015396,
+            0.8686855870128668
+          ],
+          "com_to_rearmost_heel_x_m": 0.07016965520594202,
+          "right_floor_impulse_ns": 0.2198324885851016,
+          "right_platform_impulse_ns": 0.12314311331239988,
+          "tilt_rad": 0.052269055033173396,
+          "velocity_m_s": [
+            0.07002283533180353,
+            -0.0003262692029037704,
+            -0.0018064924705736552
+          ]
+        },
+        "tick": 5500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.08112603949010506,
+            -0.025917245952050433,
+            0.8662772932537302
+          ],
+          "com_to_rearmost_heel_x_m": 0.01973278524099341,
+          "right_floor_impulse_ns": 0.33358981236593205,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.18763673842040127,
+          "velocity_m_s": [
+            -0.007938445877040958,
+            -0.01703552464619891,
+            -0.0012244781061191813
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.012805324475596982,
+            0.007438615634504125,
+            0.8688804883329327
+          ],
+          "com_to_rearmost_heel_x_m": 0.11216442113785013,
+          "right_floor_impulse_ns": 0.10499570623890983,
+          "right_platform_impulse_ns": 0.32254380240166347,
+          "tilt_rad": 0.02948869864765764,
+          "velocity_m_s": [
+            0.06511028035341679,
+            0.10471968762460739,
+            0.02694921399018464
+          ]
+        },
+        "tick": 6000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.12920822612628916,
+            -0.036846535050645196,
+            0.8599103617622396
+          ],
+          "com_to_rearmost_heel_x_m": -0.0284377436302303,
+          "right_floor_impulse_ns": 0.3102996037906019,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.25393686128154846,
+          "velocity_m_s": [
+            -0.15131803059106705,
+            -0.026176496592742016,
+            -0.01466756802352331
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.037548653992117424,
+            0.011002293573058704,
+            0.8674715010074514
+          ],
+          "com_to_rearmost_heel_x_m": 0.13730752494850396,
+          "right_floor_impulse_ns": 0.03519200160536545,
+          "right_platform_impulse_ns": 0.3457231523845376,
+          "tilt_rad": 0.01019313763110896,
+          "velocity_m_s": [
+            -0.029256200938676417,
+            -0.0096495712311816,
+            0.00018573770062692486
+          ]
+        },
+        "tick": 7000
+      }
+    ]
+  },
+  "ordinary_vs_automatic_touchdown": {
+    "a": {
+      "first_fall": 7686,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3818,
+        "com_behind_both_rear_soles_10ms": 6724,
+        "forward_50ms_after_backward": null,
+        "right_floor_and_sill_10ms": 3818,
+        "right_floor_only_50ms_after_bridge": 5344,
+        "right_sill_touchdown": 3572
+      },
+      "recovered_by_trace_end": false,
+      "trace_end_tick": 30000
+    },
+    "after_push_starts": {
+      "com_difference_over_10mm_10ms": 5575,
+      "com_difference_over_1mm_10ms": 4160,
+      "right_platform_load_disagrees_1ms": 3584,
+      "right_platform_load_disagrees_5ms": 5306,
+      "tilt_difference_over_0p01rad_10ms": 5327
+    },
+    "b": {
+      "first_fall": 6822,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3837,
+        "com_behind_both_rear_soles_10ms": 5855,
+        "forward_50ms_after_backward": null,
+        "right_floor_and_sill_10ms": 3837,
+        "right_floor_only_50ms_after_bridge": 5306,
+        "right_sill_touchdown": 3572
+      },
+      "recovered_by_trace_end": false,
+      "trace_end_tick": 30000
+    },
+    "common_trace_end_tick": 30000,
+    "first_different_public_row": 3566,
+    "first_stride_analysis_ticks": [
+      3381,
+      7000
+    ],
+    "from_world_load": {
+      "com_difference_over_10mm_10ms": 5575,
+      "com_difference_over_1mm_10ms": 4160,
+      "right_platform_load_disagrees_1ms": 3584,
+      "right_platform_load_disagrees_5ms": 5306,
+      "tilt_difference_over_0p01rad_10ms": 5327
+    },
+    "push_onset_com_difference_mm": 0.0,
+    "requested_identical_through_tick": 3565,
+    "samples": [
+      {
+        "a": {
+          "com_m": [
+            0.010531649344118555,
+            0.08394511197747016,
+            0.8628689689031795
+          ],
+          "com_to_rearmost_heel_x_m": 0.11481024975563309,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010771840867790927,
+          "velocity_m_s": [
+            0.009496163350810759,
+            -0.007492817081781959,
+            0.001713149383551299
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.010531649344118555,
+            0.08394511197747016,
+            0.8628689689031795
+          ],
+          "com_to_rearmost_heel_x_m": 0.11481024975563309,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010771840867790927,
+          "velocity_m_s": [
+            0.009496163350810759,
+            -0.007492817081781959,
+            0.001713149383551299
+          ]
+        },
+        "tick": 3380
+      },
+      {
+        "a": {
+          "com_m": [
+            0.01138307266554468,
+            0.0809733783269095,
+            0.8620087204908103
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561595616425349,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013336148544498747,
+          "velocity_m_s": [
+            0.008512647133701978,
+            -0.06533248846893487,
+            -0.05454655092920432
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.01138307266554468,
+            0.0809733783269095,
+            0.8620087204908103
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561595616425349,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013336148544498747,
+          "velocity_m_s": [
+            0.008512647133701978,
+            -0.06533248846893487,
+            -0.05454655092920432
+          ]
+        },
+        "tick": 3460
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011246396620894744,
+            0.07484672967587416,
+            0.8573988531873462
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561144659575771,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.09763203445272102,
+          "tilt_rad": 0.025048448623394757,
+          "velocity_m_s": [
+            -0.006700489247782472,
+            -0.04829244206927259,
+            -0.010602966519530443
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011246121431070403,
+            0.0748466904454598,
+            0.8573985989747215
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561969504718272,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.11429573464160638,
+          "tilt_rad": 0.02504995670346382,
+          "velocity_m_s": [
+            -0.006842570391705168,
+            -0.04831604518929608,
+            -0.010511344363773382
+          ]
+        },
+        "tick": 3572
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011240280415890681,
+            0.07479908334993117,
+            0.8573936278791812
+          ],
+          "com_to_rearmost_heel_x_m": 0.11562849903388928,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.025183221186941288,
+          "velocity_m_s": [
+            -0.004817867336353465,
+            -0.04734727899514604,
+            -0.0007629288906744235
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011240541642312947,
+            0.07479860718706084,
+            0.8573933096630559
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561345920672308,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.025184815188536575,
+          "velocity_m_s": [
+            -0.004248618935852179,
+            -0.04833969711586612,
+            0.0006095834833008116
+          ]
+        },
+        "tick": 3573
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0033373153445139703,
+            0.017378924553757412,
+            0.8693500401298248
+          ],
+          "com_to_rearmost_heel_x_m": 0.09816438601841325,
+          "right_floor_impulse_ns": 0.14389984514091048,
+          "right_platform_impulse_ns": 0.2804900482773576,
+          "tilt_rad": 0.024468365213195977,
+          "velocity_m_s": [
+            -0.05726469773176133,
+            -0.08887022684217993,
+            0.006886006931250763
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.003119342450647089,
+            0.017468344708409488,
+            0.8692766474515625
+          ],
+          "com_to_rearmost_heel_x_m": 0.09825111697789563,
+          "right_floor_impulse_ns": 0.13976462694807767,
+          "right_platform_impulse_ns": 0.2839238595498266,
+          "tilt_rad": 0.026526802540662055,
+          "velocity_m_s": [
+            -0.055751372754374494,
+            -0.09601877981805097,
+            0.007920221812502798
+          ]
+        },
+        "tick": 4000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.036326932631978934,
+            0.0013609412816991103,
+            0.8688978200335992
+          ],
+          "com_to_rearmost_heel_x_m": 0.06443163155258477,
+          "right_floor_impulse_ns": 0.13022600677988896,
+          "right_platform_impulse_ns": 0.13539716954750722,
+          "tilt_rad": 0.041557141975619036,
+          "velocity_m_s": [
+            -0.06654308639529856,
+            0.0017103320865039656,
+            -0.004858481237423205
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.03624972655696932,
+            -0.0006945018049093819,
+            0.8689546387368106
+          ],
+          "com_to_rearmost_heel_x_m": 0.06445833472439663,
+          "right_floor_impulse_ns": 0.13106840414888044,
+          "right_platform_impulse_ns": 0.13898580579151398,
+          "tilt_rad": 0.04116302459729831,
+          "velocity_m_s": [
+            -0.06956481032763907,
+            0.0012423673595964877,
+            -0.005072577544991036
+          ]
+        },
+        "tick": 4500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0616529322424365,
+            -0.00485600290878842,
+            0.867054079749468
+          ],
+          "com_to_rearmost_heel_x_m": 0.03901659996385779,
+          "right_floor_impulse_ns": 0.22372043865263797,
+          "right_platform_impulse_ns": 0.06619749126557992,
+          "tilt_rad": 0.09071141562041851,
+          "velocity_m_s": [
+            -0.04044973242091699,
+            -0.02155699571326137,
+            -0.0027999020653356964
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.06386922320416501,
+            -0.006952965961556146,
+            0.8668541286634621
+          ],
+          "com_to_rearmost_heel_x_m": 0.03670043083430123,
+          "right_floor_impulse_ns": 0.22570374698429055,
+          "right_platform_impulse_ns": 0.062003453320525974,
+          "tilt_rad": 0.09525384693467769,
+          "velocity_m_s": [
+            -0.04630699081957977,
+            -0.02331432313268527,
+            -0.0036049489475378283
+          ]
+        },
+        "tick": 5000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.07646020501995943,
+            -0.015149046389992012,
+            0.8656357129376667
+          ],
+          "com_to_rearmost_heel_x_m": 0.024252636172340067,
+          "right_floor_impulse_ns": 0.3064460851436336,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.1427366869123429,
+          "velocity_m_s": [
+            -0.015667863414527406,
+            -0.024734618767587122,
+            0.002457725781289694
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.08397542827404915,
+            -0.01861210176966512,
+            0.864958191554943
+          ],
+          "com_to_rearmost_heel_x_m": 0.0166649711249756,
+          "right_floor_impulse_ns": 0.306908240677009,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.15704290712221255,
+          "velocity_m_s": [
+            -0.03606325955514725,
+            -0.027974019544794348,
+            -0.00013328793291649996
+          ]
+        },
+        "tick": 5500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.08112603949010506,
+            -0.025917245952050433,
+            0.8662772932537302
+          ],
+          "com_to_rearmost_heel_x_m": 0.01973278524099341,
+          "right_floor_impulse_ns": 0.33358981236593205,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.18763673842040127,
+          "velocity_m_s": [
+            -0.007938445877040958,
+            -0.01703552464619891,
+            -0.0012244781061191813
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.11341246630716907,
+            -0.03350892380845919,
+            0.8633724256522558
+          ],
+          "com_to_rearmost_heel_x_m": -0.012736584708785512,
+          "right_floor_impulse_ns": 0.3201798893780897,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.2420987500867572,
+          "velocity_m_s": [
+            -0.10799395661825911,
+            -0.03634131254191523,
+            -0.005643994862337689
+          ]
+        },
+        "tick": 6000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.12920822612628916,
+            -0.036846535050645196,
+            0.8599103617622396
+          ],
+          "com_to_rearmost_heel_x_m": -0.0284377436302303,
+          "right_floor_impulse_ns": 0.3102996037906019,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.25393686128154846,
+          "velocity_m_s": [
+            -0.15131803059106705,
+            -0.026176496592742016,
+            -0.01466756802352331
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.7143125076209027,
+            -0.09533574512051302,
+            0.4888323673998696
+          ],
+          "com_to_rearmost_heel_x_m": -0.6662926105712099,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 1.133950157976853,
+          "velocity_m_s": [
+            -1.0870559721893829,
+            0.056509597859916806,
+            -2.028586444245694
+          ]
+        },
+        "tick": 7000
+      }
+    ]
+  },
+  "ordinary_vs_automatic_transfer": {
+    "a": {
+      "first_fall": 7686,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3818,
+        "com_behind_both_rear_soles_10ms": 6724,
+        "forward_50ms_after_backward": null,
+        "right_floor_and_sill_10ms": 3818,
+        "right_floor_only_50ms_after_bridge": 5344,
+        "right_sill_touchdown": 3572
+      },
+      "recovered_by_trace_end": false,
+      "trace_end_tick": 30000
+    },
+    "after_push_starts": {
+      "com_difference_over_10mm_10ms": 5135,
+      "com_difference_over_1mm_10ms": 3592,
+      "right_platform_load_disagrees_1ms": 3572,
+      "right_platform_load_disagrees_5ms": 3611,
+      "tilt_difference_over_0p01rad_10ms": 3674
+    },
+    "b": {
+      "first_fall": null,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3852,
+        "com_behind_both_rear_soles_10ms": null,
+        "forward_50ms_after_backward": 5409,
+        "right_floor_and_sill_10ms": 3852,
+        "right_floor_only_50ms_after_bridge": 5511,
+        "right_sill_touchdown": 3581
+      },
+      "recovered_by_trace_end": true,
+      "trace_end_tick": 30000
+    },
+    "common_trace_end_tick": 30000,
+    "first_different_public_row": 3413,
+    "first_stride_analysis_ticks": [
+      3381,
+      7000
+    ],
+    "from_world_load": {
+      "com_difference_over_10mm_10ms": 5135,
+      "com_difference_over_1mm_10ms": 3592,
+      "right_platform_load_disagrees_1ms": 3572,
+      "right_platform_load_disagrees_5ms": 3611,
+      "tilt_difference_over_0p01rad_10ms": 3674
+    },
+    "push_onset_com_difference_mm": 0.0,
+    "requested_identical_through_tick": 3412,
+    "samples": [
+      {
+        "a": {
+          "com_m": [
+            0.010531649344118555,
+            0.08394511197747016,
+            0.8628689689031795
+          ],
+          "com_to_rearmost_heel_x_m": 0.11481024975563309,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010771840867790927,
+          "velocity_m_s": [
+            0.009496163350810759,
+            -0.007492817081781959,
+            0.001713149383551299
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.010531649344118555,
+            0.08394511197747016,
+            0.8628689689031795
+          ],
+          "com_to_rearmost_heel_x_m": 0.11481024975563309,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010771840867790927,
+          "velocity_m_s": [
+            0.009496163350810759,
+            -0.007492817081781959,
+            0.001713149383551299
+          ]
+        },
+        "tick": 3380
+      },
+      {
+        "a": {
+          "com_m": [
+            0.01138307266554468,
+            0.0809733783269095,
+            0.8620087204908103
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561595616425349,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013336148544498747,
+          "velocity_m_s": [
+            0.008512647133701978,
+            -0.06533248846893487,
+            -0.05454655092920432
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011379977844752146,
+            0.08098339818366898,
+            0.8619943176471957
+          ],
+          "com_to_rearmost_heel_x_m": 0.1156661060157166,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013265022309202916,
+          "velocity_m_s": [
+            0.008432760826339737,
+            -0.06498701523334963,
+            -0.05530600014930585
+          ]
+        },
+        "tick": 3460
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011246396620894744,
+            0.07484672967587416,
+            0.8573988531873462
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561144659575771,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.09763203445272102,
+          "tilt_rad": 0.025048448623394757,
+          "velocity_m_s": [
+            -0.006700489247782472,
+            -0.04829244206927259,
+            -0.010602966519530443
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011290169027735332,
+            0.07495650281116585,
+            0.8575836311066081
+          ],
+          "com_to_rearmost_heel_x_m": 0.11564431483003086,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.024981643769506488,
+          "velocity_m_s": [
+            -0.005527774014531179,
+            -0.04667852572336296,
+            -0.010269571057866685
+          ]
+        },
+        "tick": 3572
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011240280415890681,
+            0.07479908334993117,
+            0.8573936278791812
+          ],
+          "com_to_rearmost_heel_x_m": 0.11562849903388928,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.025183221186941288,
+          "velocity_m_s": [
+            -0.004817867336353465,
+            -0.04734727899514604,
+            -0.0007629288906744235
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.01128465164598336,
+            0.07490982450063267,
+            0.8575731838927692
+          ],
+          "com_to_rearmost_heel_x_m": 0.1156374871463382,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.02511569740505164,
+          "velocity_m_s": [
+            -0.005509051122835555,
+            -0.046678000295349936,
+            -0.010625834722780642
+          ]
+        },
+        "tick": 3573
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011185546808829971,
+            0.07440167844264836,
+            0.857360391151724
+          ],
+          "com_to_rearmost_heel_x_m": 0.1155706930139214,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.8985157584585707,
+          "tilt_rad": 0.026238673907430433,
+          "velocity_m_s": [
+            -0.01139501322306995,
+            -0.04827374328529581,
+            0.015430075159573136
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011240593708463493,
+            0.07453606080172769,
+            0.8574772336245947
+          ],
+          "com_to_rearmost_heel_x_m": 0.11558285389078768,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.13101780750537623,
+          "tilt_rad": 0.02618830996712794,
+          "velocity_m_s": [
+            -0.006139721335779624,
+            -0.04693018896433889,
+            -0.012039194264111607
+          ]
+        },
+        "tick": 3581
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011175597926214887,
+            0.07435246388050101,
+            0.8573811009437134
+          ],
+          "com_to_rearmost_heel_x_m": 0.1155356591659722,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.09294186207039933,
+          "tilt_rad": 0.02639993868436151,
+          "velocity_m_s": [
+            -0.00937473366968738,
+            -0.05065698745353788,
+            0.026898270268343828
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011234352864177025,
+            0.07448913134647099,
+            0.8574653030937462
+          ],
+          "com_to_rearmost_heel_x_m": 0.1155752996864406,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.04290140781947448,
+          "tilt_rad": 0.026319577945079838,
+          "velocity_m_s": [
+            -0.006365906142429985,
+            -0.04693244338565556,
+            -0.011685316606660825
+          ]
+        },
+        "tick": 3582
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0033373153445139703,
+            0.017378924553757412,
+            0.8693500401298248
+          ],
+          "com_to_rearmost_heel_x_m": 0.09816438601841325,
+          "right_floor_impulse_ns": 0.14389984514091048,
+          "right_platform_impulse_ns": 0.2804900482773576,
+          "tilt_rad": 0.024468365213195977,
+          "velocity_m_s": [
+            -0.05726469773176133,
+            -0.08887022684217993,
+            0.006886006931250763
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.0026484342540188583,
+            0.01754705547505415,
+            0.8691076206029767
+          ],
+          "com_to_rearmost_heel_x_m": 0.09722614574266301,
+          "right_floor_impulse_ns": 0.15309698103910663,
+          "right_platform_impulse_ns": 0.2813003824018216,
+          "tilt_rad": 0.02563726146865352,
+          "velocity_m_s": [
+            -0.04986897927118925,
+            -0.1065722768796592,
+            0.008549093051801392
+          ]
+        },
+        "tick": 4000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.036326932631978934,
+            0.0013609412816991103,
+            0.8688978200335992
+          ],
+          "com_to_rearmost_heel_x_m": 0.06443163155258477,
+          "right_floor_impulse_ns": 0.13022600677988896,
+          "right_platform_impulse_ns": 0.13539716954750722,
+          "tilt_rad": 0.041557141975619036,
+          "velocity_m_s": [
+            -0.06654308639529856,
+            0.0017103320865039656,
+            -0.004858481237423205
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.03240830681242482,
+            -0.0016865748145625543,
+            0.8690661193476462
+          ],
+          "com_to_rearmost_heel_x_m": 0.0667974430380485,
+          "right_floor_impulse_ns": 0.13942065499648015,
+          "right_platform_impulse_ns": 0.1432258605807703,
+          "tilt_rad": 0.036374941037846865,
+          "velocity_m_s": [
+            -0.06091210391683789,
+            0.0029881636954823807,
+            -0.004295014012022381
+          ]
+        },
+        "tick": 4500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0616529322424365,
+            -0.00485600290878842,
+            0.867054079749468
+          ],
+          "com_to_rearmost_heel_x_m": 0.03901659996385779,
+          "right_floor_impulse_ns": 0.22372043865263797,
+          "right_platform_impulse_ns": 0.06619749126557992,
+          "tilt_rad": 0.09071141562041851,
+          "velocity_m_s": [
+            -0.04044973242091699,
+            -0.02155699571326137,
+            -0.0027999020653356964
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.0536992057710662,
+            -0.005361400936507851,
+            0.8675861912418851
+          ],
+          "com_to_rearmost_heel_x_m": 0.045332535492289536,
+          "right_floor_impulse_ns": 0.21610477230114433,
+          "right_platform_impulse_ns": 0.077817754893254,
+          "tilt_rad": 0.07718992047607574,
+          "velocity_m_s": [
+            -0.02730152099145296,
+            -0.018442613811815643,
+            -0.0012092883869994683
+          ]
+        },
+        "tick": 5000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.07646020501995943,
+            -0.015149046389992012,
+            0.8656357129376667
+          ],
+          "com_to_rearmost_heel_x_m": 0.024252636172340067,
+          "right_floor_impulse_ns": 0.3064460851436336,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.1427366869123429,
+          "velocity_m_s": [
+            -0.015667863414527406,
+            -0.024734618767587122,
+            0.002457725781289694
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.05723507765808436,
+            -0.01320781259682953,
+            0.8671161994807126
+          ],
+          "com_to_rearmost_heel_x_m": 0.04185035264676193,
+          "right_floor_impulse_ns": 0.3046102420497674,
+          "right_platform_impulse_ns": 0.0022492497262714315,
+          "tilt_rad": 0.10731622067918765,
+          "velocity_m_s": [
+            0.026194914239346872,
+            -0.0187564535980297,
+            0.0019047852492092802
+          ]
+        },
+        "tick": 5500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.08112603949010506,
+            -0.025917245952050433,
+            0.8662772932537302
+          ],
+          "com_to_rearmost_heel_x_m": 0.01973278524099341,
+          "right_floor_impulse_ns": 0.33358981236593205,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.18763673842040127,
+          "velocity_m_s": [
+            -0.007938445877040958,
+            -0.01703552464619891,
+            -0.0012244781061191813
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.013362750976695186,
+            -0.01627555354333416,
+            0.8687332605899639
+          ],
+          "com_to_rearmost_heel_x_m": 0.08633381619787162,
+          "right_floor_impulse_ns": 0.22761523248740548,
+          "right_platform_impulse_ns": 0.20144731216112738,
+          "tilt_rad": 0.07011871235627778,
+          "velocity_m_s": [
+            0.14094304580759662,
+            0.02864231751845524,
+            -0.004495193492210174
+          ]
+        },
+        "tick": 6000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.12920822612628916,
+            -0.036846535050645196,
+            0.8599103617622396
+          ],
+          "com_to_rearmost_heel_x_m": -0.0284377436302303,
+          "right_floor_impulse_ns": 0.3102996037906019,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.25393686128154846,
+          "velocity_m_s": [
+            -0.15131803059106705,
+            -0.026176496592742016,
+            -0.01466756802352331
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.04254645377219303,
+            0.016168812689997095,
+            0.8674414320148816
+          ],
+          "com_to_rearmost_heel_x_m": 0.1427333590072863,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.3729011434318069,
+          "tilt_rad": 0.020091734105388673,
+          "velocity_m_s": [
+            -0.028535549900530786,
+            -0.03884566732184045,
+            -0.0031891278259884846
+          ]
+        },
+        "tick": 7000
+      }
+    ]
+  },
+  "fixed_end_3569_vs_3589": {
+    "a": {
+      "first_fall": 7103,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3833,
+        "com_behind_both_rear_soles_10ms": 6141,
+        "forward_50ms_after_backward": null,
+        "right_floor_and_sill_10ms": 3833,
+        "right_floor_only_50ms_after_bridge": 5322,
+        "right_sill_touchdown": 3577
+      },
+      "recovered_by_trace_end": false,
+      "trace_end_tick": 30000
+    },
+    "after_push_starts": {
+      "com_difference_over_10mm_10ms": 5443,
+      "com_difference_over_1mm_10ms": 3737,
+      "right_platform_load_disagrees_1ms": 3578,
+      "right_platform_load_disagrees_5ms": 5322,
+      "tilt_difference_over_0p01rad_10ms": 5157
+    },
+    "b": {
+      "first_fall": null,
+      "first_stride": {
+        "backward_100ms_after_bridge": 3816,
+        "com_behind_both_rear_soles_10ms": null,
+        "forward_50ms_after_backward": 5519,
+        "right_floor_and_sill_10ms": 3816,
+        "right_floor_only_50ms_after_bridge": 5386,
+        "right_sill_touchdown": 3577
+      },
+      "recovered_by_trace_end": true,
+      "trace_end_tick": 30000
+    },
+    "common_trace_end_tick": 30000,
+    "first_different_public_row": 3570,
+    "first_stride_analysis_ticks": [
+      3381,
+      7000
+    ],
+    "from_world_load": {
+      "com_difference_over_10mm_10ms": 5443,
+      "com_difference_over_1mm_10ms": 3737,
+      "right_platform_load_disagrees_1ms": 3578,
+      "right_platform_load_disagrees_5ms": 5322,
+      "tilt_difference_over_0p01rad_10ms": 5157
+    },
+    "push_onset_com_difference_mm": 0.0,
+    "requested_identical_through_tick": 3569,
+    "samples": [
+      {
+        "a": {
+          "com_m": [
+            0.010531649344118555,
+            0.08394511197747016,
+            0.8628689689031795
+          ],
+          "com_to_rearmost_heel_x_m": 0.11481024975563309,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010771840867790927,
+          "velocity_m_s": [
+            0.009496163350810759,
+            -0.007492817081781959,
+            0.001713149383551299
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.010531649344118555,
+            0.08394511197747016,
+            0.8628689689031795
+          ],
+          "com_to_rearmost_heel_x_m": 0.11481024975563309,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.010771840867790927,
+          "velocity_m_s": [
+            0.009496163350810759,
+            -0.007492817081781959,
+            0.001713149383551299
+          ]
+        },
+        "tick": 3380
+      },
+      {
+        "a": {
+          "com_m": [
+            0.01138307266554468,
+            0.0809733783269095,
+            0.8620087204908103
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561595616425349,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013336148544498747,
+          "velocity_m_s": [
+            0.008512647133701978,
+            -0.06533248846893487,
+            -0.05454655092920432
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.01138307266554468,
+            0.0809733783269095,
+            0.8620087204908103
+          ],
+          "com_to_rearmost_heel_x_m": 0.11561595616425349,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.013336148544498747,
+          "velocity_m_s": [
+            0.008512647133701978,
+            -0.06533248846893487,
+            -0.05454655092920432
+          ]
+        },
+        "tick": 3460
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011222602589509982,
+            0.07465307217710504,
+            0.8574722428421824
+          ],
+          "com_to_rearmost_heel_x_m": 0.11553711608090521,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.12199435202418034,
+          "tilt_rad": 0.02571081527413615,
+          "velocity_m_s": [
+            -0.006665507418940823,
+            -0.047432235733354845,
+            -0.010777113069631642
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011222467137861139,
+            0.07465310378604226,
+            0.8574725397274109
+          ],
+          "com_to_rearmost_heel_x_m": 0.11554702070391745,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.12879747458696775,
+          "tilt_rad": 0.025711802559746526,
+          "velocity_m_s": [
+            -0.006777125557464767,
+            -0.0473771247844074,
+            -0.01078692413300965
+          ]
+        },
+        "tick": 3577
+      },
+      {
+        "a": {
+          "com_m": [
+            0.011216613025187819,
+            0.07460626300588172,
+            0.8574667503833402
+          ],
+          "com_to_rearmost_heel_x_m": 0.1155528043356545,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.025848014185465507,
+          "velocity_m_s": [
+            -0.004745608372469598,
+            -0.04656617478351415,
+            -0.0010876368281194507
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.011215597133044423,
+            0.07460572208473899,
+            0.8574618587444748
+          ],
+          "com_to_rearmost_heel_x_m": 0.11553893465616763,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.04059530718162789,
+          "tilt_rad": 0.02584518564101051,
+          "velocity_m_s": [
+            -0.006988618659936147,
+            -0.04739224281499299,
+            -0.010433085850913132
+          ]
+        },
+        "tick": 3578
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0029507765782133518,
+            0.017511306254006324,
+            0.8692858220240528
+          ],
+          "com_to_rearmost_heel_x_m": 0.09838691052251886,
+          "right_floor_impulse_ns": 0.14156088637081984,
+          "right_platform_impulse_ns": 0.2843150317336921,
+          "tilt_rad": 0.0265383463264706,
+          "velocity_m_s": [
+            -0.05605970795609898,
+            -0.09464717228544375,
+            0.007794600160517445
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.003287688117370611,
+            0.01661186171321535,
+            0.8693504277176517
+          ],
+          "com_to_rearmost_heel_x_m": 0.09867424419732775,
+          "right_floor_impulse_ns": 0.14672374052391016,
+          "right_platform_impulse_ns": 0.281255333299172,
+          "tilt_rad": 0.025189933483953555,
+          "velocity_m_s": [
+            -0.057394065391203654,
+            -0.08965569951130445,
+            0.007009153175945128
+          ]
+        },
+        "tick": 4000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.03613682778862325,
+            0.00004702612727821207,
+            0.868893777318199
+          ],
+          "com_to_rearmost_heel_x_m": 0.06450510630728118,
+          "right_floor_impulse_ns": 0.1307296207580972,
+          "right_platform_impulse_ns": 0.13778968128888697,
+          "tilt_rad": 0.041097049797838583,
+          "velocity_m_s": [
+            -0.06873316776018772,
+            0.0022194184025445553,
+            -0.005046902351505103
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.03636366706576024,
+            0.0007574864504576033,
+            0.8688070352524884
+          ],
+          "com_to_rearmost_heel_x_m": 0.06484708188620908,
+          "right_floor_impulse_ns": 0.12992828762627254,
+          "right_platform_impulse_ns": 0.1333062078282451,
+          "tilt_rad": 0.041661549565351425,
+          "velocity_m_s": [
+            -0.06552471675802246,
+            0.0027368353554869597,
+            -0.00485583410587959
+          ]
+        },
+        "tick": 4500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.06278241053174367,
+            -0.005884652777307504,
+            0.866898435720318
+          ],
+          "com_to_rearmost_heel_x_m": 0.03772989395226073,
+          "right_floor_impulse_ns": 0.22455488530654127,
+          "right_platform_impulse_ns": 0.06318908827091711,
+          "tilt_rad": 0.09304117920392635,
+          "velocity_m_s": [
+            -0.04309425951481441,
+            -0.022481850782357548,
+            -0.003065031643789815
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.059742359181298284,
+            -0.005088737858244107,
+            0.8671647864258863
+          ],
+          "com_to_rearmost_heel_x_m": 0.041395500697859154,
+          "right_floor_impulse_ns": 0.22297342378651447,
+          "right_platform_impulse_ns": 0.06799940331413495,
+          "tilt_rad": 0.08653155274351752,
+          "velocity_m_s": [
+            -0.033463744847793325,
+            -0.02033695370220419,
+            -0.0019786102954422622
+          ]
+        },
+        "tick": 5000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0795388436495994,
+            -0.01669213616073363,
+            0.8653658564519431
+          ],
+          "com_to_rearmost_heel_x_m": 0.021029936714060837,
+          "right_floor_impulse_ns": 0.3055768083498209,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.14826832219314806,
+          "velocity_m_s": [
+            -0.02302494354709032,
+            -0.025668068767342594,
+            0.00156441195752342
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.06822663212795033,
+            -0.013998547899168557,
+            0.8663132923809185
+          ],
+          "com_to_rearmost_heel_x_m": 0.03294305472758491,
+          "right_floor_impulse_ns": 0.30498336741309806,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.12649866788400665,
+          "velocity_m_s": [
+            0.00795017619446473,
+            -0.020909165615532514,
+            0.004275663300395889
+          ]
+        },
+        "tick": 5500
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.0930192628239624,
+            -0.028620711575073773,
+            0.8646677740157965
+          ],
+          "com_to_rearmost_heel_x_m": 0.007635866755785162,
+          "right_floor_impulse_ns": 0.3298948446335506,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.21200190612953107,
+          "velocity_m_s": [
+            -0.04243417477582845,
+            -0.021881184721049905,
+            -0.006167784511551272
+          ]
+        },
+        "b": {
+          "com_m": [
+            -0.04583637916718674,
+            -0.020157623717956638,
+            0.8693883389107706
+          ],
+          "com_to_rearmost_heel_x_m": 0.055601752171875636,
+          "right_floor_impulse_ns": 0.34751603656330904,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.11693123326181902,
+          "velocity_m_s": [
+            0.09545363574563967,
+            0.0002895111474992918,
+            0.006402396985446064
+          ]
+        },
+        "tick": 6000
+      },
+      {
+        "a": {
+          "com_m": [
+            -0.3964342231989407,
+            -0.07638532588411154,
+            0.794624968605607
+          ],
+          "com_to_rearmost_heel_x_m": -0.29408234728595267,
+          "right_floor_impulse_ns": 0.38214215645178035,
+          "right_platform_impulse_ns": 0.0,
+          "tilt_rad": 0.4887026959778262,
+          "velocity_m_s": [
+            -0.9634733040724283,
+            -0.06883673924398058,
+            -0.3809564732265712
+          ]
+        },
+        "b": {
+          "com_m": [
+            0.0436867529867608,
+            0.02389476700393553,
+            0.8680228081277944
+          ],
+          "com_to_rearmost_heel_x_m": 0.14621441742936123,
+          "right_floor_impulse_ns": 0.0,
+          "right_platform_impulse_ns": 0.33142119989929797,
+          "tilt_rad": 0.02869671998615388,
+          "velocity_m_s": [
+            -0.004862470545978176,
+            -0.018467946397359894,
+            -0.002319483522942469
+          ]
+        },
+        "tick": 7000
+      }
+    ]
+  }
+}
