@@ -142,3 +142,83 @@ fn damaged_files_and_inconsistent_action_counts_fail_before_running_physics() {
         assert!(RecoveryPlan::open(&path).is_err());
     }
 }
+
+#[test]
+fn actions_from_another_robot_cannot_resume_against_the_wrong_body_ledger() {
+    use gz_physics_distributed::physics::BodyWrench;
+    use sha2::{Digest, Sha256};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut seeds = initial();
+    let mut original = seeds[1][0].clone();
+    original.id = 102;
+    seeds[1][0] = original.clone();
+    let (donor_peers, _) = peers(seeds);
+    let mut donor = Coordinator::new_recorded(RUN, donor_peers, 256).unwrap();
+    let wrench = BodyWrench {
+        id: original.id,
+        force: [0.15, 0., 0.],
+        torque: [0., 0., 0.02],
+    };
+    donor
+        .set_velocity(original.id, [0.01, 0., 0.], [0.; 3])
+        .unwrap();
+    donor
+        .impulse_now(original.id, [0.01, 0., 0.], [0.; 3])
+        .unwrap();
+    donor.queue_impulse(original.id, [0.01, 0., 0.]).unwrap();
+    donor
+        .advance_routed_with_wrenches(std::slice::from_ref(&wrench))
+        .unwrap();
+    donor
+        .advance_in_field([0., 0., -9.81], std::slice::from_ref(&wrench))
+        .unwrap();
+    donor
+        .replace_state(
+            original.id,
+            gz_physics::BodyState {
+                position: original.position,
+                orientation: original.orientation,
+                velocity: original.linear,
+                angular_velocity: original.angular,
+            },
+        )
+        .unwrap();
+    donor.retire(original.id).unwrap();
+    let donor_file = dir.path().join("donor");
+    donor.save_recovery(&donor_file).unwrap();
+    assert_eq!(resume(&donor_file).frame(), donor.frame());
+
+    let (recipient_peers, _) = peers(initial());
+    let mut recipient = Coordinator::new_recorded(RUN, recipient_peers, 256).unwrap();
+    recipient.advance().unwrap();
+    let accepted = dir.path().join("recipient");
+    recipient.save_recovery(&accepted).unwrap();
+    let bytes = fs::read(&accepted).unwrap();
+    let header = std::str::from_utf8(&bytes[40..])
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap();
+    let donor_bytes = fs::read(&donor_file).unwrap();
+    let foreign = std::str::from_utf8(&donor_bytes[40..]).unwrap();
+    let mixed = dir.path().join("mixed");
+    let mut actions = 0;
+    for action in foreign.lines().skip(1) {
+        let payload = format!("{header}\n{action}\n");
+        let mut envelope = bytes[..8].to_vec();
+        envelope.extend_from_slice(&Sha256::digest(payload.as_bytes()));
+        envelope.extend_from_slice(payload.as_bytes());
+        fs::write(&mixed, envelope).unwrap();
+        assert!(
+            matches!(
+                RecoveryPlan::open(&mixed).unwrap().resume(fresh),
+                Err(RecoveryError::Coordinator(_))
+            ),
+            "foreign action accepted or reached journal verification: {action}"
+        );
+        actions += 1;
+    }
+    assert_eq!(actions, 7);
+    assert_eq!(resume(&accepted).frame(), recipient.frame());
+}
