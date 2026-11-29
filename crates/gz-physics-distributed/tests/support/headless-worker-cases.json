@@ -28,6 +28,7 @@
     "grounded_robot::pool::page_state::an_interrupted_handoff_cannot_replace_the_loaded_source_or_replay_a_step",
     "moving::crash_tests::moving_controller_sigkill_rolls_back_partial_steps_and_publishes_whole_transitions",
     "moving::crash_tests::moving_controller_sigkill_with_continuous_drive",
+    "moving::worker::tests::leased_worker_recovers_its_exact_attached_state_after_rejected_barriers",
     "multi_sphere::crash_tests::cold_inspection_reconstructs_native_samples_and_rejects_checksummed_inconsistency",
     "multi_sphere::crash_tests::controller_kill_during_atomic_effort_and_advance",
     "multi_sphere::crash_tests::controller_kill_during_membership_changes_and_double_loaded_transfer",

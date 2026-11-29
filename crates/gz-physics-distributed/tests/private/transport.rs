@@ -744,3 +744,60 @@ fn explicit_frictions_are_bound_to_cold_image_and_observation_wires() {
         }
     }
 }
+
+#[test]
+fn physics_previews_sampling_and_checkpoints_require_their_own_receipt() {
+    let (mut peer, server) = scripted_peer(|_| {
+        [
+            Response::ProbeStarted(Ok(())),
+            Response::ProbeResult(Some(Vec::new())),
+            Response::ScheduledProbeStarted(Ok(())),
+            Response::ProbeResult(None),
+            Response::ProbeStarted(Ok(())),
+            Response::ProbeResult(Some(Vec::new())),
+            Response::ProbeStarted(Ok(())),
+            Response::ProbeResult(None),
+            Response::Stopped,
+        ]
+        .into_iter()
+        .map(|reply| {
+            let exit = matches!(reply, Response::Stopped);
+            (ReplyAction::Answer(encode(&reply).unwrap()), exit)
+        })
+        .collect()
+    });
+    let impulse = crate::protocol::SpatialImpulse {
+        id: 1,
+        linear: [0., 0., 0.5],
+        angular: [0.; 3],
+    };
+    assert!(matches!(
+        peer.preview_impulse(1, 0, impulse),
+        Err(TransportError::Wire(_))
+    ));
+    assert!(matches!(
+        peer.start_probe(0, 4),
+        Err(TransportError::Wire(_))
+    ));
+    assert!(matches!(
+        peer.read_probe(0, 4),
+        Err(TransportError::Wire(_))
+    ));
+    let peers = std::slice::from_mut(&mut peer);
+    assert!(matches!(
+        WorkerProcess::start_pool_probes(peers, 0, 4, true, REQUEST_TIMEOUT, 1),
+        Err(TransportError::Wire(_))
+    ));
+    assert!(matches!(
+        WorkerProcess::read_pool_probes(peers, 0, 4, REQUEST_TIMEOUT, 1),
+        Err(TransportError::Wire(_))
+    ));
+    assert!(matches!(
+        peer.fetch_image(1, 0),
+        Err(TransportError::Wire(_))
+    ));
+    peer.start_probe(0, 4).unwrap();
+    assert_eq!(peer.read_probe(0, 4).unwrap(), None);
+    peer.shutdown().unwrap();
+    server.join().unwrap();
+}

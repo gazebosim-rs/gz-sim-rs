@@ -583,3 +583,7 @@ impl Drop for Peer {
         let _ = self.child.wait();
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/moving_worker.rs"]
+mod tests;
