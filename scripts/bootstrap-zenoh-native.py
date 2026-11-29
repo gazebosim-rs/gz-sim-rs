@@ -95,6 +95,40 @@ def validate_lock(lock, baseline):
     validate_package_pins(json.loads((ROOT / 'planning/zenoh-native-packages.json').read_text()), lock)
 
 
+def exact_package_dependencies(record):
+    """Return only unambiguous strict hard-dependency equalities, not an APT solution."""
+    required = {}
+    for field in ('Depends', 'Pre-Depends'):
+        text = record.get(field)
+        if not isinstance(text, str):
+            raise ValueError('package proof hard dependency field differs: ' + field)
+        for clause in text.split(','):
+            if not re.search(r'(?<![<>])=', clause):
+                continue
+            match = re.fullmatch(r'\s*([a-z0-9][a-z0-9+.-]*)\s*\(\s*=\s*([0-9][a-zA-Z0-9:+.~_-]*)\s*\)\s*', clause)
+            if match is None:
+                raise ValueError('ambiguous or unsupported exact package dependency: ' + clause)
+            name, version = match.groups()
+            if name in required and required[name] != version:
+                raise ValueError('conflicting exact package dependency: ' + name)
+            required[name] = version
+    return required
+
+
+def selected_package_record(row, suite, component):
+    """Bind complete hard dependency text along with the existing signed fields."""
+    fields = ('Package', 'Version', 'Architecture', 'Filename', 'SHA256', 'Size')
+    return {'suite': suite, 'component': component,
+            **{key: row[key] for key in fields},
+            **{key: row.get(key, '') for key in ('Depends', 'Pre-Depends')}}
+
+
+def validate_package_records(observed, expected):
+    normalize = lambda rows: sorted(json.dumps(row, sort_keys=True) for row in rows)
+    if normalize(observed) != normalize(expected):
+        raise ValueError('locked packages differ from signed snapshot indexes')
+
+
 def validate_package_pins(pins, lock):
     validate_no_ruby_packages(lock['packages'])
     validate_no_ruby_packages(row['Package'] for row in pins['packages'])
@@ -109,6 +143,9 @@ def validate_package_pins(pins, lock):
             raise ValueError('package proof version differs: ' + row['Package'])
         if row['Architecture'] not in ['amd64', 'all'] or not re.fullmatch('[0-9a-f]{64}', row['SHA256']):
             raise ValueError('package proof artifact differs')
+        for name, version in exact_package_dependencies(row).items():
+            if lock['packages'].get(name) != version:
+                raise ValueError('locked exact package dependency differs: ' + row['Package'] + ' -> ' + name)
         found.add(row['Package'])
     if found != set(lock['packages']):
         raise ValueError('package proof does not cover every locked direct dependency')
@@ -140,16 +177,23 @@ def release_hashes(text):
 
 
 def package_records(path):
-    record = {}
+    record = {}; current = None
     with lzma.open(path, 'rt', encoding='utf-8') as stream:
         for line in stream:
             if line == '\n':
                 if 'Package' in record:
                     yield record
-                record = {}
-            elif not line.startswith(' '):
-                key, _, value = line.rstrip('\n').partition(': ')
-                record[key] = value
+                record = {}; current = None
+            elif line[:1].isspace():
+                if current is None:
+                    raise ValueError('package field continuation lacks a field')
+                if current in ('Depends', 'Pre-Depends'):
+                    record[current] = (record[current] + ' ' + line.strip()).strip()
+            else:
+                current, separator, value = line.rstrip('\n').partition(':')
+                if not separator:
+                    raise ValueError('package field lacks a separator')
+                record[current] = value.lstrip()
     if 'Package' in record:
         yield record
 
@@ -161,7 +205,6 @@ def verify_package_indexes(directory, lock):
     if directory.is_symlink():
         raise ValueError('metadata root must be a real directory')
     observed = []
-    fields = ['Package', 'Version', 'Architecture', 'Filename', 'SHA256', 'Size']
     env = git_environment()
     for release in pins['releases']:
         suite = release['suite']
@@ -191,10 +234,8 @@ def verify_package_indexes(directory, lock):
                 raise ValueError('Ubuntu package index size differs')
             for row in package_records(packages):
                 if row.get('Package') in lock['packages'] and lock['packages'][row['Package']] == row.get('Version'):
-                    observed.append({'suite': suite, 'component': index['component'], **{key: row[key] for key in fields}})
-    normalize = lambda rows: sorted(json.dumps(row, sort_keys=True) for row in rows)
-    if normalize(observed) != normalize(pins['packages']):
-        raise ValueError('locked packages differ from signed snapshot indexes')
+                    observed.append(selected_package_record(row, suite, index['component']))
+    validate_package_records(observed, pins['packages'])
     return {'snapshot': pins['snapshot'], 'direct_packages': len(lock['packages']),
             'matching_records': len(observed), 'signing_key': pins['signing_key']}
 

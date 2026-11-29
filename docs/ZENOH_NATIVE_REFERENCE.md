@@ -11,7 +11,7 @@ remain required. No new full SDK build or hosted acceptance is claimed yet.
 
 `planning/zenoh-native-lock.json` pins the existing five canonical source commits (gz-cmake, gz-utils, gz-math,
 gz-msgs and gz-transport),
-Ubuntu 24.04 amd64 direct build package versions and the ROS Jazzy
+Ubuntu 24.04 amd64 exact install package versions and the ROS Jazzy
 `zenoh_cpp_vendor` Debian archive. The archive version is
 `0.2.11-1noble.20260914.172423`, SHA256
 `94325816203f7017b57713975d00ff63a5e5e304d31a5bfb1e992ddb06664c37`.
@@ -34,7 +34,8 @@ be installed, or use machine-specific expected ELF hashes. It requires the
 locked host packages before building. Provision them from the fixed Ubuntu
 snapshot rather than a live unpinned package repository.
 
-All 15 direct package versions are present in the signed
+The 15 original direct build pins and their 12 strict equality dependencies
+are all present in the signed
 `20261129T000000Z` noble, noble-updates and noble-security main/universe indexes.
 `planning/zenoh-native-packages.json` records their package archive hashes and
 filenames, the signed release hashes and the six compressed index hashes/sizes.
@@ -50,6 +51,45 @@ the exact package records. It downloads only metadata, installs nothing and
 does not build the SDK. Raw signed inputs and verification streams remain in
 `artifacts/zenoh-native-package-metadata`. Historical release expiry does not
 replace signature or content-hash verification.
+
+## Complete exact dependency closure (2026-11-29)
+
+M117's frozen `04b31ed5` passed its full normal and independent local DATA.
+Its first hosted attempt failed during APT installation, before product checks:
+`libsqlite3-dev=3.45.1-1ubuntu2.8` requires exactly the same runtime version,
+while APT selected the newer `libsqlite3-0=3.45.1-1ubuntu2.11`, which is present
+in the updates index. The installer's selection reason is unknown.
+All signed indexes had downloaded successfully. This was an incomplete explicit
+install closure, not a snapshot availability failure. Preserve that failed run
+and its original logs; a local pass does not turn it into hosted qualification.
+
+The isolated integrated successor preserves every original direct version and
+adds all twelve recursively required strict `Depends`/`Pre-Depends` equality
+packages to the lock: CMake data; three protobuf runtimes; TinyXML2, ZeroMQ,
+UUID, SQLite and spdlog runtimes; and three binutils components. The resulting
+27 exact install and host-verification pins have 40 signed suite records.
+SQLite runtime 2.8 is present in the retained noble-security index. The same
+nine-member signed metadata archive, its public URL and SHA-256 stay unchanged.
+
+Each selected package record now binds the complete hard-dependency field text.
+The bootstrap preserves folded fields, rejects missing, ambiguous or conflicting
+strict equalities, and requires every equality endpoint at its locked version.
+The signed-index comparison includes both dependency fields. General version
+inequalities, virtual providers, alternatives without a strict equality and
+recommendations remain APT's responsibility; this is not a replacement package
+solver or a claim that installation has passed. Existing signature, index,
+archive, Ruby rejection, host-version and functional checks remain mandatory.
+
+Changing the lock, package proof and bootstrap changes three of the eight
+native reference inputs. The previous SDK remains historical evidence; it
+cannot qualify the new input domain. No host package installation or downgrade
+is authorized by this source change. Complete the whole implementation,
+regression source, documentation and independent review before one consolidated
+qualification cycle for the combined native correction and reviewed M118–M121
+rate controls. The real `04b31ed5` parent supplies normal/local evidence only;
+its failed hosted result is not inherited as a pass. The full normal, every
+strict coverage base, exact hosted CI, independent audits and formal acceptance
+gates remain required for the new candidate.
 
 ## Host dependency refresh (2026-11-29)
 

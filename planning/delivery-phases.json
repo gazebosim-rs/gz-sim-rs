@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-11-25T04:19:14.414216+00:00",
+  "as_of": "2026-11-29",
   "execution_state": "active",
-  "current_phase": "M117",
+  "current_phase": "M121",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -14638,6 +14638,222 @@
         "existing_auxiliary_scenarios": 2
       },
       "independent_Source_review_scope": "All code reviewed; two pre-execution Source findings (raw historical JSON bytes and a box-only request oracle) are being closed before final metadata review and formatting."
+    },
+    {
+  "id": "M118",
+  "title": "Periodic RGB camera runtime rate control",
+  "max_working_days": 5,
+  "depends_on": [
+    "M63"
+  ],
+  "scope": "Programmatic read/set of one existing periodic RGB output owner using the existing SensorSchedule. Native direct SetUpdateRate policy is uncapped; preserve pending deadlines, in-flight frames, sequences and owner identity.",
+  "acceptance": "Complete implementation, regression source, docs and independent review; batch fixes before formatting and one consolidated staged-hook, strict coverage, independent local DATA, exact hosted CI and official audit. Prove exact changed cadence, real Image/CameraInfo stamps and sequences, continuous/nonfinite policy and atomic invalid-period refusal, all owner/mode/lifecycle refusals and unchanged defaults.",
+  "excluded": "Remote rate service, CLI controls, depth/trigger/pair/family expansion, new IO/runtime/worker/protocol/schema/framework, Ruby, DART/MuJoCo, Fuel, cleanup and live-demo actions.",
+  "delivery_guide": "docs/M118_DELIVERY.md",
+  "source_parent": "1a3706d19043fde0db8688fd7d5a070ffaf177dd",
+  "source_foundation_tree": "0a8f76b17aff8f6c09d0863eada46bbaf37a4231",
+  "source_foundation_reviewed": true,
+  "source_foundation_product_qualified": false,
+  "implementation_started": true,
+  "implementation_complete": true,
+  "regression_Source_complete": true,
+  "independent_whole_Source_review_complete": true,
+  "checks_run": false,
+  "Source_control_declarations": {
+    "unique": 14,
+    "headless": 2,
+    "renderer": 14,
+    "shared": 2,
+    "public": 6,
+    "private": 8,
+    "new_auxiliary": 0,
+    "new_Python": 0,
+    "Python_obligation": 510
+  },
+  "future_tree": null,
+  "future_commit": null,
+  "normal_actual": null,
+  "local_DATA_actual": null,
+  "hosted_actual": null,
+  "official_actual": null,
+  "actual_new_test_passes": null,
+  "accepted": false,
+  "Main_promoted": false,
+  "qualification_inherited": false,
+  "verification_dependency": "Reconcile and independently review the feature delta against the actually qualified M117 successor before verification; M117 remains frozen and its old results do not transfer.",
+  "formatter_run": true,
+  "formatter_child_exit_code": 0,
+  "formatter_equivalence_review_complete": true,
+  "source_composition": {
+    "state": "INDEPENDENT_SOURCE_REVIEW_CLEAR_AWAITING_QUALIFIED_PREDECESSOR",
+    "original_formatted_M118_tree": "00d5a766a3ffaf858c68d1b33bf5093cab28bdf7",
+    "original_M117_source_foundation": "91fe1e0106b5ef7c0e0cfc9dacbaecb7942076dc",
+    "host_dependency_foundation": "0a8f76b17aff8f6c09d0863eada46bbaf37a4231",
+    "original_feature_review_and_formatting_preserved": true,
+    "qualification_inherited": false
+  }
+},
+    {
+  "id": "M119",
+  "title": "Explicit periodic depth-camera runtime rate control",
+  "max_working_days": 5,
+  "depends_on": [
+    "M68",
+    "M118"
+  ],
+  "scope": "Explicit programmatic getter/setter for one periodic depth owner using the existing rate/schedule/ownership kernel. Preserve all RGB APIs and their depth refusal.",
+  "acceptance": "Complete source, meaningful depth cadence/nonfinite/atomicity/identity/lifecycle and real Image/CameraInfo pixel/calibration/stamp/sequence regressions, docs and whole independent review. Batch findings before formatting and one full normal/strict coverage/local DATA/exact hosted/official audit cycle on the genuinely qualified M118 predecessor.",
+  "excluded": "RGB API widening; trigger/pair/mixed/family rates; rate service or CLI; new scheduler, state owner, IO, renderer, worker, transport, schema, dependency or framework; Ruby, DART/MuJoCo, Fuel, cleanup and live-demo action.",
+  "delivery_guide": "docs/M119_DELIVERY.md",
+  "source_parent": "1a3706d19043fde0db8688fd7d5a070ffaf177dd",
+  "source_foundation_tree": "b88fcc0a2f536d170f7641aabc6b15b72e2b9b6a",
+  "source_foundation_reviewed": true,
+  "source_foundation_product_qualified": false,
+  "implementation_started": true,
+  "implementation_complete": true,
+  "regression_Source_complete": true,
+  "independent_whole_Source_review_complete": true,
+  "checks_run": false,
+  "future_commit": null,
+  "normal_actual": null,
+  "local_DATA_actual": null,
+  "hosted_actual": null,
+  "official_actual": null,
+  "actual_new_test_passes": null,
+  "accepted": false,
+  "Main_promoted": false,
+  "qualification_inherited": false,
+  "verification_dependency": "Adopt the genuinely qualified M118 successor and review resulting differences before any M119 product checks. M117 is running separately; source copying conveys no qualification.",
+  "Source_control_declarations": {
+    "unique": 10,
+    "headless": 0,
+    "renderer": 10,
+    "shared": 0,
+    "public": 6,
+    "private": 4,
+    "new_auxiliary": 0,
+    "new_Python": 0,
+    "Python_obligation": 510
+  },
+  "formatter_run": true,
+  "formatter_child_exit_code": 0,
+  "formatter_equivalence_review_complete": true,
+  "source_counts": {
+    "files": 1901,
+    "changed_vs_actual_parent": 45,
+    "new": 17,
+    "Rust": 27,
+    "production_Rust": 11,
+    "own_delta_paths": 13
+  }
+},
+    {
+      "id": "M120",
+      "title": "Independent periodic RGB-pair runtime rate control",
+      "max_working_days": 5,
+      "depends_on": [
+        "M63",
+        "M119"
+      ],
+      "scope": "Explicit CameraServer per-original-ID RGB pair rate getters/setters using existing slot output owners and schedules; preserve peer cadence and surviving original subset.",
+      "acceptance": "Meaningful independent cadence, pure selector/error/lifetime failures, removal/repair, in-flight/retirement/reset and actual two-worker RGB/calibration/stamp/sequence regressions; whole Source review then one mandatory normal/strict coverage/local DATA/exact hosted/official cycle on genuinely qualified M119.",
+      "excluded": "Scalar API widening; depth/mixed/family/trigger pair rates; rate services/CLI; new output owner/scheduler/state/worker/transport/schema/dependency/framework; Ruby/DART/MuJoCo/Fuel/cleanup/live-demo actions.",
+      "delivery_guide": "docs/M120_DELIVERY.md",
+      "source_parent": "1a3706d19043fde0db8688fd7d5a070ffaf177dd",
+      "source_foundation_tree": "09317f773dfff3da43582972d54ad321b9fa9028",
+      "source_foundation_reviewed": true,
+      "source_foundation_product_qualified": false,
+      "implementation_started": true,
+      "implementation_complete": true,
+      "regression_Source_complete": true,
+      "independent_whole_Source_review_complete": true,
+      "checks_run": false,
+      "future_commit": null,
+      "normal_actual": null,
+      "local_DATA_actual": null,
+      "hosted_actual": null,
+      "official_actual": null,
+      "actual_new_test_passes": null,
+      "accepted": false,
+      "Main_promoted": false,
+      "qualification_inherited": false,
+      "verification_dependency": "Actual qualified M119 adoption and independent reconciliation before M120 checks.",
+      "Source_control_declarations": {
+        "unique": 12,
+        "headless": 0,
+        "renderer": 12,
+        "shared": 0,
+        "public": 7,
+        "private": 5,
+        "new_auxiliary": 0,
+        "new_Python": 0,
+        "Python_obligation": 510
+      },
+      "formatter_run": true,
+      "formatter_child_exit_code": 0,
+      "formatter_equivalence_review_complete": true,
+      "source_counts": {
+        "files": 1905,
+        "changed_vs_actual_parent": 49,
+        "new": 21,
+        "Rust": 30,
+        "production_Rust": 11,
+        "own_delta_paths": 12
+      }
+    },
+    {
+      "id": "M121",
+      "title": "Independent periodic depth-pair runtime rate control",
+      "max_working_days": 5,
+      "depends_on": [
+        "M69",
+        "M120"
+      ],
+      "scope": "Explicit per-original-ID depth-pair rate getters/setters on existing CameraServer slots. Preserve peer cadence, surviving originals, all scalar/RGB-pair APIs and original metadata.",
+      "acceptance": "Complete source, meaningful pure mode/clock/ID/peer repair and independent cadence/nonfinite/atomicity/inflight/retirement/reset controls, plus two actual depth-worker Image/CameraInfo fullpixel/calibration/stamp/sequence cases. Whole review before one mandatory normal/strict coverage/local DATA/exact hosted/official cycle on genuinely qualified M120.",
+      "excluded": "RGB API widening; mixed/family/trigger rates; services/CLI; new state/owner/scheduler/worker/Scene/renderer/transport/schema/dependency/framework; Ruby/DART/MuJoCo/Fuel/cleanup/live-demo actions.",
+      "delivery_guide": "docs/M121_DELIVERY.md",
+      "source_parent": "1a3706d19043fde0db8688fd7d5a070ffaf177dd",
+      "source_foundation_tree": "ab09f5388ede80e48c2f0bc7d32660d55a30a5de",
+      "source_foundation_reviewed": true,
+      "source_foundation_product_qualified": false,
+      "implementation_started": true,
+      "implementation_complete": true,
+      "regression_Source_complete": true,
+      "independent_whole_Source_review_complete": true,
+      "checks_run": false,
+      "formatter_run": true,
+      "future_commit": null,
+      "normal_actual": null,
+      "local_DATA_actual": null,
+      "hosted_actual": null,
+      "official_actual": null,
+      "actual_new_test_passes": null,
+      "accepted": false,
+      "Main_promoted": false,
+      "qualification_inherited": false,
+      "verification_dependency": "Adopt genuinely qualified M120 and independently reconcile all resulting changes before M121 checks.",
+      "Source_control_declarations": {
+        "unique": 12,
+        "headless": 0,
+        "renderer": 12,
+        "shared": 0,
+        "public": 7,
+        "private": 5,
+        "new_auxiliary": 0,
+        "new_Python": 0,
+        "Python_obligation": 510
+      },
+      "formatter_child_exit_code": 0,
+      "formatter_equivalence_review_complete": true,
+      "source_counts": {
+        "files": 1909,
+        "changed_vs_actual_parent": 53,
+        "new": 25,
+        "Rust": 33,
+        "production_Rust": 11,
+        "own_delta_paths": 11
+      }
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -14757,7 +14973,11 @@
     "M113": "regression_compilation_lint_correction_unqualified",
     "M114": "in_progress",
     "M115": "in_progress",
-    "M116": "in_progress"
+    "M116": "in_progress",
+    "M118": "in_progress",
+    "M119": "in_progress",
+    "M120": "source_reviewed_formatted_awaiting_qualified_predecessor",
+    "M121": "source_contract_review"
   },
   "resumed_at": "2026-11-02T22:33:50.311634Z",
   "phase_started_at": "2026-11-24T13:57:14.048804+00:00",
@@ -14802,7 +15022,11 @@
     "M114",
     "M115",
     "M116",
-    "M117"
+    "M117",
+    "M118",
+    "M119",
+    "M120",
+    "M121"
   ],
   "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -16158,40 +16382,70 @@
       ],
       "max_working_days": 5,
       "integration": "Disjoint Scene/render/CLI, camera-owner and Server/native Source leases; whole independent review and all finding closures before one combined tooling/M117 qualification cycle. No old results transfer."
+    },
+    {
+      "phases": [
+        "M118"
+      ],
+      "max_working_days": 5,
+      "integration": "Disjoint schedule primitive, output-owner and CameraServer/real-image source lanes. One integrator, independent complete Source review and no checks until the bounded feature and actual predecessor adoption are complete."
+    },
+    {
+  "phases": [
+    "M119"
+  ],
+  "max_working_days": 5,
+  "integration": "Disjoint output-owner and CameraServer/real-depth-image source lanes, Root integration and independent whole review. Source preparation only while M117 verifies; actual M118 qualification and adoption precede M119 checks."
+},
+    {
+      "phases": [
+        "M120"
+      ],
+      "max_working_days": 5,
+      "integration": "Disjoint CameraServer/private and public/two-worker regression source lanes, Root integration and independent whole review. Source only on reviewed M119; actual qualified M119 adoption before M120 checks."
+    },
+    {
+      "phases": [
+        "M121"
+      ],
+      "max_working_days": 5,
+      "integration": "Disjoint application/private and public/two-depth-worker source lanes; Root integration and independent whole review. Source only on reviewed M120; actual qualified M120 adoption before checks."
     }
   ],
-  "acceptance_boundary": "M117 Source work overlaps the Ruby-free tooling capacity hold. Finish complete Source/regressions/docs/review before one combined mandatory verification cycle; no native build or predecessor normal implies descendant qualification or phase acceptance.",
+  "acceptance_boundary": "The combined candidate is unqualified after real test failures. Its isolated correction retains every phase identity, strict gate and accepted count; native reference reuse is limited to exact unchanged inputs and payload closure.",
   "current_delivery_group": [
-    "M117"
+    "M118",
+    "M119",
+    "M120",
+    "M121"
   ],
-  "current_development_phase": "M117",
+  "current_development_phase": "M121",
   "board": {
-    "updated_at": "2026-11-25T04:19:14.414216+00:00",
+    "updated_at": "2026-11-29T20:26:49.845030+00:00",
     "current": {
-      "title": "M117 triggered-depth implementation complete; final Source review",
+      "title": "Correct the combined camera-rate check failures",
       "items": [
-        "The three implementation lanes are complete with 25 new Rust regression declarations. The complete Source finding batch is being closed before formatting or checks.",
-        "The reviewed Ruby-free C++ reference passed. Final product checks remain held below the unchanged SSD starting reserve."
+        "The first combined check exposed an IMU scheduling regression and new pair-camera test setup/startup errors. Its original renderer run is still collecting findings.",
+        "An isolated successor separates raw IMU deadlines from direct camera admission and corrects the new test setup without weakening assertions.",
+        "The native27 reference and Python514 passed in the original run; they do not qualify the corrected candidate."
       ]
     },
     "done": [
-      "M116 completed its full normal; independent qualification remains separate.",
-      "Ruby-free native tooling passed independent Source review and a fresh C++ build/probe."
+      "Completed independent source diagnosis of all three observed finding classes.",
+      "Preserved the frozen candidate, original tests and native timing/frame oracles.",
+      "Kept all accepted counts and the persistent live demo unchanged."
     ],
     "next": [
-      "Close the complete Source finding batch and final metadata review, then one affected formatter.",
-      "Resolve the SSD reserve before one combined full verification cycle, then independent local, hosted and official qualification.",
-      "Preserve formal browser and owner-confirmed shutdown requirements before acceptance."
+      "Finish the whole correction and independent source review after all available failures are collected.",
+      "Run one consolidated full normal with fresh product and coverage outputs, then independent local DATA.",
+      "Publish the qualified review candidate and require exact hosted success and official audit."
     ],
     "blocker": {
-      "text": "Formal acceptance still awaits M77 browser and owner-confirmed shutdown evidence. The persistent demo stays running.",
-      "url": "https://github.com/gazebosim-rs/gz-sim-rs/blob/57b44de10713dc6132c5549d769dac00dc041f56/docs/M77_DELIVERY.md"
+      "text": "The combined candidate has real test failures; acceptance and publication remain held. No owner decision is required for this correction."
     },
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
-  "parallel_source_phases": [
-    "M117"
-  ],
+  "parallel_source_phases": [],
   "camera_integration": {
     "scope": "Atomic M61\u2013M64 qualification on accepted M60; no new phase",
     "basis_accepted_commit": "a1a01192661281fc4691fe5c048a65e1986aefa4",
@@ -16339,7 +16593,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Close the two complete Source-review findings and final roster/census review, then one affected formatter. Final product checks remain held on the SSD starting reserve.",
+  "current_development_task": "Close all observed combined scheduler/test-fixture findings as one reviewed batch, then one consolidated full qualification cycle.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -22365,7 +22619,7 @@
     "phase_catalog_checkpoint_scope": "First101 phase objects and prior58 parallel groups are exact historical parent observations. Current parent qualification and newly selected102/103 Source are recorded separately; no phase is accepted here.",
     "phase_started_at_scope": "Actual Root selection ca34205a followed by implementation dispatch4e9d; no verification result."
   },
-  "current_wave_projection_scope": "Earlier phase/group objects retain exact observation-time checkpoints. Current M115 alias owns all four qualification stages without acceptance; current M116 compiler/coverage correction is isolated and unexecuted.",
+  "current_wave_projection_scope": "The integrated M118–M121 rate-wave contract is current. Earlier phase/group objects retain raw observation-time history, including superseded prospective serial adoption. No qualification or acceptance is inherited.",
   "current_M114_parent_qualification": {
     "state": "OWN_NORMAL_LOCAL_HOSTED_OFFICIAL_QUALIFICATION_COMPLETE_UNACCEPTED",
     "commit": "2419c92342dcd6f869c9832ba1d691b50a51a020",
@@ -22885,7 +23139,7 @@
     "depends_on": [
       "M115"
     ],
-    "scope": "One explicit triggered 64x64 RGB camera on the existing application, worker and world Session. Canonical Boolean events including false/default coalesce into one pending bit; preserve periodic defaults, forced schedule phase, lazy demand and exact lifetime/loaded-original endpoint reservations.",
+    "scope": "Historical phase source and original feature contract are retained. Current integration uses locally qualified04b plus the native closure correction and all rate-source bodies under docs/M118_M121_RATE_WAVE.md; no checks or inherited qualification.",
     "acceptance": "Complete implementation, meaningful regressions, guides and independent Source review; close all findings before one affected formatter and consolidated mandatory staged hook. Prove native Boolean admission and actual software-rendered Image/CameraInfo pixels, calibration, sequence and early stamps; quiet, pause/busy/inactive/no-demand, reset/removal/metadata/callback retirement and original-key ownership. Require both profiles, strict workspace/crate/changed-base coverage, own local DATA, exact hosted CI and official originals. Formal browser/shutdown gates remain.",
     "excluded": "Depth/mixed/multi-RGB triggering, new workers/renderers/protocols/schemas/SDK or backend campaigns, scheduler frameworks, DART/MuJoCo, Fuel, live demo and cleanup changes.",
     "delivery_guide": "docs/M116_DELIVERY.md",
@@ -24061,7 +24315,10 @@
     "new_Source_files": 9,
     "Rust_paths": 20,
     "production_Rust_paths": 12,
-    "verification_Python_production_files": 1
+    "verification_Python_production_files": 1,
+    "state": "HISTORICAL_SOURCE_BASIS_CURRENT_COMBINED_INTEGRATION_AUTHORITY",
+    "current_qualification_authority": "current_native_equality_closure_wave",
+    "old_observations_retained_as_history": true
   },
   "historical_before_M116_current_alias_refresh": {
     "as_of": "2026-11-24T18:30:24.812667+00:00",
@@ -24100,7 +24357,7 @@
     "M116_current_worktree": "/home/nkoenig/work/gazebo/rust/gz-sim-m116-triggered-rgb-fixture-correction"
   },
   "current_M117_Source": {
-    "state": "IMPLEMENTATION_COMPLETE_FINAL_SOURCE_FINDING_CLOSURE",
+    "state": "HISTORICAL_SOURCE_BASIS_CURRENT_COMBINED_INTEGRATION_AUTHORITY",
     "parent": "1a3706d19043fde0db8688fd7d5a070ffaf177dd",
     "foundation_tree": "68852ae9274b208dc7a02ce81cf00dff4f26a99f",
     "source_selection_sha256": "85ec1beb790568ed6d796f0e9fbe53d335cc22ede52fadad9772134298742376",
@@ -24121,7 +24378,7 @@
       "new_auxiliary": 0,
       "new_Python_methods": 0,
       "expected_Python_methods": 510,
-      "scope": "Source declarations only; no M117 case or product check has executed."
+      "scope": "Source declarations and required obligations only; no new M117 test pass count or full product result is claimed."
     },
     "required_controls": {
       "headless": 469,
@@ -24130,34 +24387,344 @@
       "existing_auxiliary_scenarios": 2
     },
     "Source_roster_sha256": "f193c956b18b14c47ec440adcad8e75d47c883405fb20d83ab711bb2e5897179",
-    "checks_run": false,
-    "formatter_run": false
+    "checks_run": true,
+    "formatter_run": true,
+    "scope": "Historical phase source and original feature contract are retained. Current integration uses locally qualified04b plus the native closure correction and all rate-source bodies under docs/M118_M121_RATE_WAVE.md; no checks or inherited qualification.",
+    "Source_count": 1892,
+    "changed_Source_paths": 35,
+    "new_Source_paths": 8,
+    "affected_Rust_paths": 19,
+    "changed_production_Rust_paths": 10,
+    "independent_whole_Source_review_complete": true,
+    "documentation_Source_review_complete": true,
+    "source_findings_closed": true,
+    "formatter_actual": {
+      "filename": "m117-final-formatter-actual.json",
+      "sha256": "abcb4f9e5ead0f595b4cc36322bc4305b088194175f75f29ba9d6f00ed66ac37",
+      "bytes": 8633,
+      "mode": 436
+    },
+    "Root_formatter_actual": {
+      "tool": "1e3750",
+      "actual_exit_code": 0
+    },
+    "formatter_independent_review_complete": true,
+    "formatted_Source_snapshot": {
+      "filename": "m117-formatted-source-snapshot.json",
+      "sha256": "8145b4c2f9d8a26a2069baad6438f6454e61e713d99505aa73c614f4767a7340",
+      "bytes": 561821,
+      "mode": 436
+    },
+    "formatted_Source_tree": "91fe1e0106b5ef7c0e0cfc9dacbaecb7942076dc",
+    "Source_roster": {
+      "filename": "M117_Source_control_declarations.json",
+      "sha256": "f193c956b18b14c47ec440adcad8e75d47c883405fb20d83ab711bb2e5897179",
+      "bytes": 15859,
+      "mode": 436
+    },
+    "whole_Source_metadata": {
+      "filename": "m117-metadata-census-source-successor.json",
+      "sha256": "6257ae4ad459596229184cf658cedd5025673a9c2f161bafcdaa953150d370eb",
+      "bytes": 6675,
+      "mode": 436
+    },
+    "Source_selection": {
+      "filename": "source-selection.json",
+      "sha256": "85ec1beb790568ed6d796f0e9fbe53d335cc22ede52fadad9772134298742376",
+      "bytes": 3285,
+      "mode": 436
+    },
+    "Source_contract_amendment": {
+      "filename": "source-contract-amendment.json",
+      "sha256": "bdae1620b49ed7d95bbc1510088430e970a2bb37fd122eb79346d7ff9080e38a",
+      "bytes": 1040,
+      "mode": 436
+    },
+    "held_normal_Source": {
+      "filename": "run-m117-host-refresh-final-checks-held.py",
+      "sha256": "ffb541efa0107b5dc30447a1c82ae64e39dc25c67561ed883fbc0ab293ea41d0",
+      "bytes": 19335,
+      "mode": 436
+    },
+    "held_normal_Source_review": "Independent whole Source CLEAR; Root released one exact execution-flag inverse.",
+    "required_control_obligations": {
+      "headless": 469,
+      "renderer": 399,
+      "existing_auxiliary_cases": 1,
+      "existing_auxiliary_scenarios": 2
+    },
+    "new_auxiliary_case_IDs": 0,
+    "Python_obligation": 510,
+    "strict_base_policy": "Retain every required strict base and threshold from the genuine parent; no Source or predecessor result transfers.",
+    "normal_running": true,
+    "verification_released": true,
+    "resource_admitted": true,
+    "normal_actual": null,
+    "local_DATA_actual": null,
+    "hosted_actual": null,
+    "official_actual": null,
+    "future_commit": null,
+    "actual_new_test_passes": null,
+    "qualified": false,
+    "Main_promoted": false,
+    "qualification_inherited": false,
+    "delivery_guide_url": null,
+    "all_eight_native_bootstrap_inputs_unchanged": true,
+    "native_reference_scope": "The genuinely completed refreshed reference6f499279 binds all eight current bootstrap inputs exactly. Its build/probe and retained consistency pass do not transfer a product or acceptance result.",
+    "capacity_hold": {
+      "state": "RESOLVED_BY_EXTERNAL_CAPACITY_RESTORATION",
+      "required_initial_SSD_bytes": 35433480192,
+      "observed_SSD_bytes": 34351304704,
+      "observation_basis": {
+        "filename": "m117-final-formatter-actual.json",
+        "sha256": "abcb4f9e5ead0f595b4cc36322bc4305b088194175f75f29ba9d6f00ed66ac37",
+        "bytes": 8633,
+        "mode": 436
+      },
+      "owner_requested_free_SSD_GiB": 36,
+      "owner_decision": "Owner chose to free or add space; fresh observation exceeds the retained starting reserve.",
+      "full_normal_released": true,
+      "new_cleanup_authorized": false,
+      "future_fit_guarantee": false,
+      "latest_observed_SSD_bytes": 274515013632,
+      "current_capacity_blocker": false
+    },
+    "formatted_Source_review": {
+      "filename": "m117-formatted-source-review.json",
+      "sha256": "35943ffc3d98012208e8138f770acb4dffccf8d6485f8b3abb7684207b118995",
+      "bytes": 2831,
+      "mode": 436
+    },
+    "Source_and_formatting_review_complete": true,
+    "checks_run_scope": "One mandatory cycle has started; checks are in progress and no terminal/full result or test pass count is claimed.",
+    "current_reviewed_tree": "0a8f76b17aff8f6c09d0863eada46bbaf37a4231",
+    "current_source_snapshot": {
+      "filename": "m117-host-refresh-source-snapshot.json",
+      "sha256": "e43e45d3c6ecb75470a8bcabf8fe0b4c2ebf0f6d6e643f48b90356d0056c2a73",
+      "bytes": 565286,
+      "mode": 436
+    },
+    "current_source_review": {
+      "filename": "m117-host-refresh-source-review.json",
+      "sha256": "6efec094ee54c3b40b310d00047f7501f687ea5cd874842ad9e60b567f78d076",
+      "bytes": 3816,
+      "mode": 436
+    },
+    "current_source_census": {
+      "filename": "m117-host-refresh-source-census.json",
+      "sha256": "97bb4c8527776c0d96a6856c8a4dcd3c3d83b7276e7f5cb81a1eea3891237ab0",
+      "bytes": 3310,
+      "mode": 436
+    },
+    "original_formatted_source_fields_scope": "The original91fe formatted tree/snapshot/review/census are historical; every Rust file is unchanged. Current successor identity is current_reviewed_tree and current_source_*.",
+    "released_normal_source_sha256": "c06ad2a91aca5683cbfa8cc93860876e7c5f52afeba85daa503b9e6505f33123",
+    "normal_launch": {
+      "Root_session": 35836,
+      "launch_tool": "c952e6",
+      "actual_terminal_exit_code": null,
+      "actual_git_exit_code": null,
+      "state": "RUNNING"
+    },
+    "current_qualification_authority": "current_native_equality_closure_wave",
+    "old_observations_retained_as_history": true
   },
-  "current_M117_dispatch_coverage_correction": {
-    "state": "REGRESSION_SOURCE_IN_PROGRESS",
-    "basis_tree": "2d8a296dba41827649ebe1fb67e9f1fa7938a04c",
-    "failure_record": "artifacts/m117-delivery/m117-depth-preflight-correction-normal-failure.json",
-    "failure_inventory": "artifacts/m117-delivery/m117-depth-preflight-correction-failure-inventory.json",
-    "available_findings_batched": true,
-    "new_private_CLI_controls": 1,
-    "declarations": {
-      "Rust_unique": 26,
-      "primary": 26,
-      "headless": 12,
-      "renderer": 20,
-      "shared": 6,
-      "public": 12,
-      "private": 14,
-      "new_auxiliary": 0,
-      "Python": 510
+  "current_M120_Source": {
+    "worktree": "/home/nkoenig/work/gazebo/rust/gz-sim-m120-pair-camera-rate",
+    "state": "HISTORICAL_SOURCE_BASIS_CURRENT_COMBINED_INTEGRATION_AUTHORITY",
+    "source_foundation_tree": "09317f773dfff3da43582972d54ad321b9fa9028",
+    "no_checks_released": true,
+    "contract_independent_Source_review": true,
+    "tests_or_lint_run": false,
+    "formatter_run": true,
+    "independent_whole_Source_review_complete": true,
+    "source_counts": {
+      "files": 1905,
+      "changed_vs_actual_parent": 49,
+      "new": 21,
+      "Rust": 30,
+      "production_Rust": 11,
+      "own_delta_paths": 12
     },
-    "required_controls": {
-      "headless": 470,
-      "renderer": 400
+    "current_qualification_authority": "current_native_equality_closure_wave",
+    "old_observations_retained_as_history": true,
+    "scope": "Historical phase source and original feature contract are retained. Current integration uses locally qualified04b plus the native closure correction and all rate-source bodies under docs/M118_M121_RATE_WAVE.md; no checks or inherited qualification."
+  },
+  "current_M117_qualification": {
+    "state": "HISTORICAL_NORMAL_LOCAL_PASSED_HOSTED_PACKAGE_DEPENDENCY_FAILED",
+    "tree": "79f128dd29ab1ff046e5aa7c9a2f55c4db0e3128",
+    "Root_session": 93056,
+    "launch_tool": "36c343",
+    "actual_terminal_exit_code": 0,
+    "new_CLI_case_headless_observation": "ok in existing full normal, tool70cddc; no targeted trial",
+    "previous_failed_normal": {
+      "state": "CORRECTED_NORMAL_FAILED_CLI_CHANGED_LINE_COVERAGE",
+      "tree": "2d8a296dba41827649ebe1fb67e9f1fa7938a04c",
+      "actual_outer_exit_code": 1,
+      "actual_Git_exit_code": 1,
+      "seconds": 4490.565086395014,
+      "confirmed_changed_line_coverage": {
+        "crate": "gz-sim-cli",
+        "covered": 76,
+        "executable": 97,
+        "requirement": "strictly greater than 95%",
+        "profiles": [
+          "headless",
+          "renderer"
+        ]
+      },
+      "failure_card": "artifacts/m117-delivery/m117-depth-preflight-correction-normal-failure.json",
+      "all_available_failure_review_pending": false,
+      "retry_released": false,
+      "qualified": false,
+      "authoritative_over_historical_current_M117_Source": true,
+      "correction_source_state": "FINITE_CLI_LAUNCH_CONTROL_COMPLETE_REVIEW_PENDING"
     },
-    "product_tests_or_lint_run": false,
-    "retry_released": false,
+    "qualified": false,
+    "authoritative_over_historical_current_M117_Source": true,
+    "retained_current_M117_Source_scope": "The older current_M117_Source alias retains its original0a/35836 observation-time record. That run failed; it is not another active job. Only this79f/93056 record is current.",
+    "normal_passed": true,
+    "local_DATA_passed": true,
+    "hosted_run": 46296852604,
+    "hosted_attempt": 1,
+    "hosted_conclusion": "failure",
+    "current_heavy_job_active": false,
+    "authority": "current_native_equality_closure_wave for NEW candidate; parent observation facts are not inherited passes"
+  },
+  "current_M121_Source": {
+    "worktree": "/home/nkoenig/work/gazebo/rust/gz-sim-m121-depth-pair-rate",
+    "state": "HISTORICAL_SOURCE_BASIS_CURRENT_COMBINED_INTEGRATION_AUTHORITY",
+    "source_foundation_tree": "ab09f5388ede80e48c2f0bc7d32660d55a30a5de",
+    "actual_parent": "1a3706d19043fde0db8688fd7d5a070ffaf177dd",
+    "tests_or_lint_run": false,
+    "formatter_run": true,
     "accepted": false,
-    "history_scope": "Earlier phase objects and current_M117_Source are retained observation-time checkpoints, not the result of this successor."
+    "contract_independent_Source_review_complete": true,
+    "implementation_complete": true,
+    "regression_Source_complete": true,
+    "Source_control_declarations": {
+      "unique": 12,
+      "headless": 0,
+      "renderer": 12,
+      "shared": 0,
+      "public": 7,
+      "private": 5,
+      "new_auxiliary": 0,
+      "new_Python": 0,
+      "Python_obligation": 510
+    },
+    "independent_whole_Source_review_complete": true,
+    "source_counts": {
+      "files": 1909,
+      "changed_vs_actual_parent": 53,
+      "new": 25,
+      "Rust": 33,
+      "production_Rust": 11,
+      "own_delta_paths": 11
+    },
+    "prospective_D31_wave": "Separate reviewed M118–M121 candidate plan may supersede only future serial-adoption ordering; no original candidate is qualified and no check is released.",
+    "current_qualification_authority": "current_native_equality_closure_wave",
+    "old_observations_retained_as_history": true,
+    "scope": "Historical phase source and original feature contract are retained. Current integration uses locally qualified04b plus the native closure correction and all rate-source bodies under docs/M118_M121_RATE_WAVE.md; no checks or inherited qualification."
+  },
+  "current_camera_rate_wave": {
+    "state": "CORRECTING_FIRST_COMBINED_CHECK_FINDINGS",
+    "phases": [
+      "M118",
+      "M119",
+      "M120",
+      "M121"
+    ],
+    "contract": "docs/M118_M121_RATE_WAVE.md",
+    "max_working_days": 5,
+    "source_basis_tree": "86cb8d10823e93584b213a341a9db6321b47fa94",
+    "reviewed_predecessor_source_tree_not_commit": "79f128dd29ab1ff046e5aa7c9a2f55c4db0e3128",
+    "actual_Git_parent": "04b31ed536f43f8ba4b26024b0dea4c48b349b5a",
+    "actual_fully_qualified_M117_commit": null,
+    "M117_current_normal_session": null,
+    "new_controls": {
+      "unique": 48,
+      "H": 2,
+      "R": 48,
+      "shared": 2,
+      "public": 26,
+      "private": 22
+    },
+    "combined_obligations": {
+      "unique": 116,
+      "primary": 115,
+      "H": 32,
+      "R": 98,
+      "shared": 15,
+      "public": 51,
+      "private": 65,
+      "auxiliary": 1,
+      "requiredH": 472,
+      "requiredR": 448,
+      "Python": 514,
+      "Python_aggregate": 514
+    },
+    "strict_base_policy": "All22 retained actual commit bases plus actual04b Git parent as23rd; no qualification or coverage transfers.",
+    "individual_serial_adoption_contracts": "Superseded prospectively by independently reviewed D31 combined native-closure/rate-wave amendment; all original trees/contracts/failures remain history.",
+    "native_inputs_changed": true,
+    "rate_feature_test_bodies_changed_for_integration": true,
+    "predecessor_test_leaf_replaced_exactly": "crates/gz-sim-cli/tests/private/triggered_depth_cli.rs from reviewed79f, carrying both corrections",
+    "tests_or_lint_run": false,
+    "new_formatter_run": false,
+    "execution_released": false,
+    "qualification_inherited": false,
+    "normal_actual": null,
+    "local_DATA_actual": null,
+    "hosted_actual": null,
+    "official_actual": null,
+    "accepted": false,
+    "Main_promoted": false,
+    "independent_whole_Source_review_complete": false,
+    "integration_reviewer": null,
+    "historical_M117_normal_session": 93056,
+    "parent_normal_and_local_DATA_passed": true,
+    "parent_hosted_failed": true,
+    "parent_fully_qualified": false,
+    "native_eight_input_drift": [
+      "planning/zenoh-native-lock.json",
+      "planning/zenoh-native-packages.json",
+      "scripts/bootstrap-zenoh-native.py"
+    ],
+    "fresh_native_reference_required": true,
+    "Python_514_scope": "Four authored append-only controls pending final census and actual verification; old510 bodies preserved.",
+    "parent_actual_Python_obligation": 510,
+    "current_qualification_authority": "current_native_equality_closure_wave",
+    "correction_scope": "Raw/direct scheduler gate separation; five isolated real-server constructors; two bounded worker PID startup helpers. All existing parent tests and new numerical/frame assertions retained."
+  },
+  "current_native_equality_closure_wave": {
+    "state": "SCHEDULER_AND_NEW_TEST_SETUP_CORRECTION_SOURCE_IN_PROGRESS",
+    "at": "2026-11-29T20:26:49.845048+00:00",
+    "contract": "docs/M118_M121_RATE_WAVE.md",
+    "Source_amendment_review_clear": true,
+    "phase_identities": [
+      "M116",
+      "M117",
+      "M118",
+      "M119",
+      "M120",
+      "M121"
+    ],
+    "actual_parent": "04b31ed536f43f8ba4b26024b0dea4c48b349b5a",
+    "native_packages": 27,
+    "signed_records": 40,
+    "strict_equality_edges": 17,
+    "old_direct_versions_changed": false,
+    "whole_implementation_review_complete": false,
+    "tests_or_native_or_CI_released": false,
+    "qualification_inherited": false,
+    "accepted": false,
+    "previous_source_tree": "3aa4c836ac06804dcdc36bdc7ee8cc37bd698c19",
+    "observed_failed_cases": {
+      "headless_existing_IMU": 3,
+      "renderer_new_private_setup": 2,
+      "renderer_new_worker_startup": 4
+    },
+    "original_normal_terminal_result_known": false,
+    "native_eight_inputs_changed_by_correction": false,
+    "native_reference_reuse": "Exact existing native27 input and payload closure; preserve builder tree3aa4 separately from corrected product candidate."
   }
 }

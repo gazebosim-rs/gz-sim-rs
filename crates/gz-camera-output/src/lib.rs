@@ -47,6 +47,30 @@ use zenoh::{
     pubsub::{Publisher, Subscriber},
 };
 
+/// Authored metadata and the current owner-local periodic RGB or depth cadence.
+/// The authored value remains raw; only runtime setter requests clamp negatives.
+#[derive(Debug, Clone, Copy)]
+pub struct CameraRateInfo {
+    pub authored_rate_hz: f64,
+    pub effective_rate_hz: f64,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CameraRateError {
+    #[error("no live camera output owner")]
+    NoCamera,
+    #[error("rate control requires one periodic camera matching the selected RGB or depth mode")]
+    UnsupportedMode,
+    #[error("camera rate ID {0} is outside the original pair")]
+    UnknownCamera(u64),
+    #[error("camera rate owner binding is invalid")]
+    OwnerInvalid,
+    #[error("rate has no representable native sampling period")]
+    InvalidPeriod,
+    #[error(transparent)]
+    Clock(#[from] gz_sim_core::StepError),
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CameraOutputError {
     #[error("scheduled output supports exactly one loaded camera")]

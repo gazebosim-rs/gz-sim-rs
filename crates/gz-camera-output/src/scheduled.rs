@@ -1,11 +1,13 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use crate::{
-    CameraOutput, CameraOutputConfig, CameraOutputError, CameraWriterScope, Progress, TriggeredKind,
+    CameraOutput, CameraOutputConfig, CameraOutputError, CameraRateError, CameraRateInfo,
+    CameraWriterScope, Progress, TriggeredKind,
 };
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use gz_render_scene::SnapshotError;
 use gz_sim_core::{EntityId, Simulation, UpdateInfo};
-use gz_sim_scene::{CameraSensor, SensorSchedule};
+use gz_sim_scene::{CameraSensor, EntityKind, LocalName, Name, SensorSchedule};
 use std::time::Duration;
 use zenoh::Session;
 
@@ -24,6 +26,73 @@ pub struct ScheduledCameraOutput {
     epoch: u64,
     last_attempt: Option<Duration>,
     active: bool,
+    authored_rate_hz: f64,
+    effective_rate_hz: f64,
+    rate_ancestry: Option<Vec<RateNode>>,
+}
+
+// Captured only for the RGB/depth rate APIs. Missing or malformed ancestry must not
+// change any retained constructor, request or pump admission behavior.
+struct RateNode {
+    entity: Entity,
+    id: u64,
+    kind: EntityKind,
+    local: String,
+    scoped: String,
+    parent: Option<Entity>,
+}
+
+fn rate_ancestry(sim: &Simulation, start: Entity) -> Option<Vec<RateNode>> {
+    let world = sim.world();
+    let mut entity = start;
+    let mut nodes: Vec<RateNode> = Vec::new();
+    // Every iteration visits a distinct live entity. This bounds malformed
+    // hierarchies without introducing a new maximum legal nesting depth.
+    for _ in 0..world.entities().len() {
+        if nodes.iter().any(|node| node.entity == entity) {
+            return None;
+        }
+        let id = world.get::<EntityId>(entity)?.get();
+        let kind = *world.get::<EntityKind>(entity)?;
+        let local = world.get::<LocalName>(entity)?.0.clone();
+        let scoped = world.get::<Name>(entity)?.0.clone();
+        let parent = world.get::<ChildOf>(entity).map(ChildOf::parent);
+        if gz_sim_core::entity_by_id(world, id) != Some(entity)
+            || local.is_empty()
+            || local.contains("::")
+            || nodes
+                .last()
+                .is_some_and(|child| child.scoped != format!("{scoped}::{}", child.local))
+        {
+            return None;
+        }
+        match (nodes.len(), kind) {
+            (0, EntityKind::Sensor) | (1, EntityKind::Link) => {}
+            (depth, EntityKind::Model) if depth >= 2 => {}
+            (depth, EntityKind::World) if depth >= 3 && parent.is_none() && scoped == local => {
+                nodes.push(RateNode {
+                    entity,
+                    id,
+                    kind,
+                    local,
+                    scoped,
+                    parent,
+                });
+                return Some(nodes);
+            }
+            _ => return None,
+        }
+        nodes.push(RateNode {
+            entity,
+            id,
+            kind,
+            local,
+            scoped,
+            parent,
+        });
+        entity = parent?;
+    }
+    None
 }
 
 impl ScheduledCameraOutput {
@@ -142,7 +211,18 @@ impl ScheduledCameraOutput {
             .world()
             .get::<CameraSensor>(entity)
             .ok_or(SnapshotError::MissingCamera(id))?;
-        let schedule = SensorSchedule::new(camera.0.update_rate)?;
+        let authored_rate_hz = camera.0.update_rate;
+        let schedule = SensorSchedule::new(authored_rate_hz)?;
+        let rate_ancestry = if selected_trigger.is_none()
+            && camera
+                .0
+                .effective_type()
+                .is_some_and(|kind| matches!(kind.as_str(), "camera" | "depth_camera"))
+        {
+            rate_ancestry(sim, entity)
+        } else {
+            None
+        };
         let output = if let Some((kind, key)) = selected_trigger {
             match kind {
                 TriggeredKind::Rgb => {
@@ -161,6 +241,115 @@ impl ScheduledCameraOutput {
             epoch: sim.epoch(),
             last_attempt: None,
             active: true,
+            authored_rate_hz,
+            effective_rate_hz: authored_rate_hz,
+            rate_ancestry,
+        })
+    }
+
+    /// Read an existing periodic RGB owner's cadence without querying demand,
+    /// advancing physics, publishing or altering worker/lifetime state.
+    pub fn update_rate(&self, sim: &Simulation) -> Result<CameraRateInfo, CameraRateError> {
+        self.rate_for_mode(sim, "camera")
+    }
+
+    /// Read an existing periodic depth owner's cadence without querying demand,
+    /// advancing physics, publishing or altering worker/lifetime state.
+    /// Stale identity, ancestry or epoch, a faulted simulation or closed session
+    /// returns `OwnerInvalid`; otherwise RGB/triggered owners return `UnsupportedMode`.
+    pub fn depth_update_rate(&self, sim: &Simulation) -> Result<CameraRateInfo, CameraRateError> {
+        self.rate_for_mode(sim, "depth_camera")
+    }
+
+    fn rate_for_mode(
+        &self,
+        sim: &Simulation,
+        mode: &str,
+    ) -> Result<CameraRateInfo, CameraRateError> {
+        if !self.binding_valid(sim) || self.output.session.is_closed() {
+            return Err(CameraRateError::OwnerInvalid);
+        }
+        if self.output.trigger.is_some()
+            || !self
+                .output
+                .bound_sensor
+                .0
+                .effective_type()
+                .is_some_and(|kind| kind.as_str() == mode)
+        {
+            return Err(CameraRateError::UnsupportedMode);
+        }
+        let nodes = self
+            .rate_ancestry
+            .as_ref()
+            .ok_or(CameraRateError::OwnerInvalid)?;
+        let world = sim.world();
+        if !nodes.iter().all(|node| {
+            gz_sim_core::entity_by_id(world, node.id) == Some(node.entity)
+                && world.get::<EntityKind>(node.entity) == Some(&node.kind)
+                && world
+                    .get::<LocalName>(node.entity)
+                    .is_some_and(|n| n.0 == node.local)
+                && world
+                    .get::<Name>(node.entity)
+                    .is_some_and(|n| n.0 == node.scoped)
+                && world.get::<ChildOf>(node.entity).map(ChildOf::parent) == node.parent
+        }) {
+            return Err(CameraRateError::OwnerInvalid);
+        }
+        Ok(CameraRateInfo {
+            authored_rate_hz: self.authored_rate_hz,
+            effective_rate_hz: self.effective_rate_hz,
+        })
+    }
+
+    /// Native direct SetUpdateRate semantics, without the separate service's
+    /// authored-rate ceiling. Only cadence changes; the pending deadline,
+    /// acquisition, last attempt, sequence, reservations and worker stay intact.
+    pub fn set_update_rate(
+        &mut self,
+        sim: &Simulation,
+        requested_hz: f64,
+    ) -> Result<CameraRateInfo, CameraRateError> {
+        self.set_rate_for_mode(sim, requested_hz, "camera")
+    }
+
+    /// Change an existing periodic depth owner's cadence with native direct
+    /// SetUpdateRate semantics. Negative requests become zero, with no authored
+    /// ceiling. Signed zero and NaN remain continuous; positive infinity uses a
+    /// one-nanosecond period. The pending deadline, in-flight frame and owner state
+    /// stay intact. Clock validation precedes binding, mode and period validation;
+    /// every failure leaves the owner unchanged.
+    pub fn set_depth_update_rate(
+        &mut self,
+        sim: &Simulation,
+        requested_hz: f64,
+    ) -> Result<CameraRateInfo, CameraRateError> {
+        self.set_rate_for_mode(sim, requested_hz, "depth_camera")
+    }
+
+    fn set_rate_for_mode(
+        &mut self,
+        sim: &Simulation,
+        requested_hz: f64,
+        mode: &str,
+    ) -> Result<CameraRateInfo, CameraRateError> {
+        sim.validate_steps(0)?;
+        self.rate_for_mode(sim, mode)?;
+        let effective_rate_hz = if requested_hz < 0.0 {
+            0.0
+        } else {
+            requested_hz
+        };
+        let mut schedule = self.schedule.clone();
+        schedule
+            .change_runtime_rate(effective_rate_hz)
+            .map_err(|_| CameraRateError::InvalidPeriod)?;
+        self.schedule = schedule;
+        self.effective_rate_hz = effective_rate_hz;
+        Ok(CameraRateInfo {
+            authored_rate_hz: self.authored_rate_hz,
+            effective_rate_hz,
         })
     }
 
@@ -255,7 +444,7 @@ impl ScheduledCameraOutput {
             || time.paused
             || time.dt.is_zero()
             || self.last_attempt == Some(sim.elapsed())
-            || !self.schedule.is_due(sim.elapsed())
+            || !self.schedule.is_direct_update_due(sim.elapsed())
         {
             return Ok(None);
         }
@@ -316,3 +505,11 @@ mod triggered_rgb_tests;
 #[cfg(test)]
 #[path = "../tests/private/m117_triggered_depth.rs"]
 mod triggered_depth_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/m118_camera_rate.rs"]
+mod camera_rate_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/m119_depth_rate.rs"]
+mod depth_rate_tests;

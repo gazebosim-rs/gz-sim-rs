@@ -20,7 +20,7 @@ pub struct SampleSchedule {
 impl SampleSchedule {
     /// Runtime control preserves phase. Native NaN is continuous; positive
     /// infinity has a zero reciprocal, clamped to one native clock tick.
-    pub(super) fn change_runtime_rate(&mut self, rate_hz: f64) -> Result<(), ScheduleError> {
+    pub fn change_runtime_rate(&mut self, rate_hz: f64) -> Result<(), ScheduleError> {
         let period = if rate_hz.is_nan() {
             None
         } else if rate_hz == f64::INFINITY {
@@ -56,8 +56,17 @@ impl SampleSchedule {
         })
     }
 
+    /// Raw pending-deadline readiness for collective sensor-manager admission.
+    /// A runtime continuous rate does not erase or bypass that raw deadline.
     pub fn is_due(&self, now: Duration) -> bool {
         now >= self.next
+    }
+
+    /// Cadence admission for a direct sensor update, such as a camera request.
+    /// Continuous rates bypass a future deadline without changing its phase;
+    /// collective manager gates must continue to use the raw `is_due` predicate.
+    pub fn is_direct_update_due(&self, now: Duration) -> bool {
+        self.period.is_none() || self.is_due(now)
     }
 
     pub fn take_sample(&mut self, now: Duration, forced: bool) -> Result<bool, ScheduleError> {
@@ -89,3 +98,7 @@ impl SampleSchedule {
 #[cfg(test)]
 #[path = "../tests/private/schedule.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/private/m118_schedule.rs"]
+mod m118_tests;

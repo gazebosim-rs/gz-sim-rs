@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Concrete programmatic camera application; the ordinary Server stays headless.
 use crate::{
-    CameraOutputConfig, CameraOutputError, CameraWriterScope, Progress, ScheduledCameraOutput,
-    TriggeredKind,
+    CameraOutputConfig, CameraOutputError, CameraRateError, CameraRateInfo, CameraWriterScope,
+    Progress, ScheduledCameraOutput, TriggeredKind,
 };
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use gz_render_client::TrustedWorker;
@@ -34,6 +34,8 @@ pub enum CameraServerError {
     Server(#[from] gz_sim_server::Error),
     #[error(transparent)]
     Camera(#[from] CameraOutputError),
+    #[error(transparent)]
+    Rate(#[from] CameraRateError),
     #[error(transparent)]
     Topic(#[from] SetupError),
 }
@@ -163,7 +165,7 @@ impl Drop for CameraPair {
 /// step. A full update may have committed physics before returning a camera
 /// error, including Busy. No error causes an implicit repeated acquisition.
 /// Raw Server access retains its explicit headless/critical-step contracts.
-/// Dynamic sensor registration and camera set_rate are absent.
+/// Dynamic sensor registration and remote camera rate services are absent.
 pub struct CameraServer {
     // Drop camera IO before the world Server even on constructor/error unwind.
     runtime: Option<CameraRuntime>,
@@ -882,6 +884,279 @@ impl CameraServer {
     }
     pub fn server_mut(&mut self) -> &mut Server {
         &mut self.server
+    }
+
+    /// Observe authored and effective rates of the single periodic RGB owner.
+    /// This does not prepare IO, inspect demand or change worker ownership.
+    pub fn camera_update_rate(&self) -> Result<CameraRateInfo, CameraServerError> {
+        self.require_rate_running()?;
+        self.validate_rate_owner()?;
+        Ok(self
+            .runtime
+            .as_ref()
+            .expect("validated rate owner")
+            .output
+            .update_rate(self.server.simulation())?)
+    }
+
+    /// Change this owner's periodic RGB cadence without changing SDF metadata.
+    /// Clock and owner failures leave the schedule, IO and in-flight image intact.
+    /// Reset reconstruction restores the authored rate; other camera modes refuse.
+    pub fn set_camera_update_rate(&mut self, hz: f64) -> Result<CameraRateInfo, CameraServerError> {
+        self.require_rate_running()?;
+        self.server
+            .simulation()
+            .validate_steps(0)
+            .map_err(CameraRateError::Clock)?;
+        self.validate_rate_owner()?;
+        Ok(self
+            .runtime
+            .as_mut()
+            .expect("validated rate owner")
+            .output
+            .set_update_rate(self.server.simulation(), hz)?)
+    }
+
+    /// Observe authored and effective rates of the single periodic depth owner.
+    /// This does not prepare IO, inspect demand or change worker ownership.
+    pub fn depth_camera_update_rate(&self) -> Result<CameraRateInfo, CameraServerError> {
+        self.require_rate_running()?;
+        self.validate_rate_owner()?;
+        Ok(self
+            .runtime
+            .as_ref()
+            .expect("validated rate owner")
+            .output
+            .depth_update_rate(self.server.simulation())?)
+    }
+
+    /// Change only the existing periodic depth owner's cadence.
+    /// Clock and owner failures preserve IO, the pending phase and in-flight image.
+    /// Reset reconstruction restores the authored rate; other camera modes refuse.
+    pub fn set_depth_camera_update_rate(
+        &mut self,
+        hz: f64,
+    ) -> Result<CameraRateInfo, CameraServerError> {
+        self.require_rate_running()?;
+        self.server
+            .simulation()
+            .validate_steps(0)
+            .map_err(CameraRateError::Clock)?;
+        self.validate_rate_owner()?;
+        Ok(self
+            .runtime
+            .as_mut()
+            .expect("validated rate owner")
+            .output
+            .set_depth_update_rate(self.server.simulation(), hz)?)
+    }
+
+    /// Observe one original periodic RGB-pair owner's cadence by immutable ID.
+    /// This preserves the complete pair and performs no preparation, demand
+    /// observation, publication or worker operation. Other camera modes refuse.
+    /// Unknown IDs return `UnknownCamera`; a lost original target or invalid
+    /// present peer returns `OwnerInvalid`. A healthy surviving peer stays eligible.
+    pub fn pair_camera_update_rate(
+        &self,
+        camera_id: u64,
+    ) -> Result<CameraRateInfo, CameraServerError> {
+        self.require_rate_running()?;
+        self.validate_pair_rate_owner(camera_id)?;
+        Ok(self
+            .pair
+            .as_ref()
+            .expect("validated pair rate owner")
+            .outputs[&camera_id]
+            .output
+            .update_rate(self.server.simulation())?)
+    }
+
+    /// Change only the selected original RGB-pair owner's cadence, with native
+    /// direct setter semantics and no authored-rate ceiling. Pending deadlines,
+    /// in-flight frames, sequences, keys and peer state remain unchanged.
+    /// Validation orders closed server, clock, mode, original ID, lifetime and
+    /// period; every failure is pure. Reset restores both authored rates.
+    pub fn set_pair_camera_update_rate(
+        &mut self,
+        camera_id: u64,
+        hz: f64,
+    ) -> Result<CameraRateInfo, CameraServerError> {
+        self.require_rate_running()?;
+        self.server
+            .simulation()
+            .validate_steps(0)
+            .map_err(CameraRateError::Clock)?;
+        self.validate_pair_rate_owner(camera_id)?;
+        Ok(self
+            .pair
+            .as_mut()
+            .expect("validated pair rate owner")
+            .outputs
+            .get_mut(&camera_id)
+            .expect("validated original pair target")
+            .output
+            .set_update_rate(self.server.simulation(), hz)?)
+    }
+
+    /// Observe one original periodic depth-pair owner's cadence by immutable ID.
+    /// This performs no preparation, demand query, publication or worker operation.
+    /// No camera intent returns `NoCamera`; scalar, RGB-pair and other modes
+    /// return `UnsupportedMode`. Unknown IDs return `UnknownCamera`; a lost original
+    /// target or invalid present peer returns `OwnerInvalid`. Healthy surviving
+    /// originals stay eligible.
+    pub fn depth_pair_camera_update_rate(
+        &self,
+        camera_id: u64,
+    ) -> Result<CameraRateInfo, CameraServerError> {
+        self.require_rate_running()?;
+        self.validate_pair_rate_owner_kind(camera_id, CameraKind::Depth)?;
+        Ok(self
+            .pair
+            .as_ref()
+            .expect("validated depth pair rate owner")
+            .outputs[&camera_id]
+            .output
+            .depth_update_rate(self.server.simulation())?)
+    }
+
+    /// Change only the selected original depth-pair owner's cadence, preserving
+    /// its pending phase, in-flight frame, sequence, metadata, keys and peer state.
+    /// Native direct setter semantics have no authored-rate ceiling. Negative
+    /// requests become zero; signed zero and NaN are continuous, while positive
+    /// infinity uses a one-nanosecond period. Validation orders closed server,
+    /// clock, mode, original ID, lifetime and period; every failure is pure.
+    /// Worker retirement retains rates; reset restores authored rates.
+    pub fn set_depth_pair_camera_update_rate(
+        &mut self,
+        camera_id: u64,
+        hz: f64,
+    ) -> Result<CameraRateInfo, CameraServerError> {
+        self.require_rate_running()?;
+        self.server
+            .simulation()
+            .validate_steps(0)
+            .map_err(CameraRateError::Clock)?;
+        self.validate_pair_rate_owner_kind(camera_id, CameraKind::Depth)?;
+        Ok(self
+            .pair
+            .as_mut()
+            .expect("validated depth pair rate owner")
+            .outputs
+            .get_mut(&camera_id)
+            .expect("validated original depth pair target")
+            .output
+            .set_depth_update_rate(self.server.simulation(), hz)?)
+    }
+
+    fn validate_pair_rate_owner(&self, camera_id: u64) -> Result<(), CameraRateError> {
+        self.validate_pair_rate_owner_kind(camera_id, CameraKind::Rgb)
+    }
+
+    fn validate_pair_rate_owner_kind(
+        &self,
+        camera_id: u64,
+        kind: CameraKind,
+    ) -> Result<(), CameraRateError> {
+        let Some(ids) = self.pair_ids else {
+            return Err(
+                if self.runtime.is_none()
+                    && self.pair.is_none()
+                    && self.triggered.is_none()
+                    && self.rgb_family_ids.is_none()
+                {
+                    CameraRateError::NoCamera
+                } else {
+                    CameraRateError::UnsupportedMode
+                },
+            );
+        };
+        let pair_kind = match kind {
+            CameraKind::Rgb => PairKind::Rgb,
+            CameraKind::Depth => PairKind::Depth,
+        };
+        if self.triggered.is_some()
+            || self.rgb_family_ids.is_some()
+            || self.pair_kind != pair_kind
+            || self.pair_sensor_kinds != Some([kind; 2])
+        {
+            return Err(CameraRateError::UnsupportedMode);
+        }
+        if !ids.contains(&camera_id) {
+            return Err(CameraRateError::UnknownCamera(camera_id));
+        }
+        let sim = self.server.simulation();
+        if self.server.io_preparation_required()
+            || self.prepared_epoch != sim.epoch()
+            || sim.is_faulted()
+        {
+            return Err(CameraRateError::OwnerInvalid);
+        }
+        let pair = self.pair.as_ref().ok_or(CameraRateError::OwnerInvalid)?;
+        if pair.session.is_closed() {
+            return Err(CameraRateError::OwnerInvalid);
+        }
+        for node in sim
+            .world()
+            .iter_entities()
+            .filter(|node| node.contains::<CameraSensor>())
+        {
+            let id = node
+                .get::<EntityId>()
+                .ok_or(CameraRateError::OwnerInvalid)?
+                .get();
+            if entity_by_id(sim.world(), id) != Some(node.id())
+                || !ids.contains(&id)
+                || !pair.outputs.contains_key(&id)
+            {
+                return Err(CameraRateError::OwnerInvalid);
+            }
+        }
+        for (&id, owner) in &pair.outputs {
+            // Normal capture prunes these peers. A rate operation only observes
+            // their disappearance and must leave every owner and worker intact.
+            if id != camera_id
+                && entity_by_id(sim.world(), id).is_none()
+                && sim
+                    .world()
+                    .get_entity(owner.binding.nodes[0].entity)
+                    .is_err()
+            {
+                continue;
+            }
+            if !owner.binding.current(sim) {
+                return Err(CameraRateError::OwnerInvalid);
+            }
+            match kind {
+                CameraKind::Rgb => owner.output.update_rate(sim)?,
+                CameraKind::Depth => owner.output.depth_update_rate(sim)?,
+            };
+        }
+        if !pair.outputs.contains_key(&camera_id) {
+            return Err(CameraRateError::OwnerInvalid);
+        }
+        Ok(())
+    }
+
+    fn require_rate_running(&self) -> Result<(), CameraServerError> {
+        if self.server.is_shutdown() {
+            return Err(gz_sim_server::Error::WorldClosed.into());
+        }
+        Ok(())
+    }
+
+    fn validate_rate_owner(&self) -> Result<(), CameraRateError> {
+        if self.triggered.is_some() || self.pair_ids.is_some() || self.rgb_family_ids.is_some() {
+            return Err(CameraRateError::UnsupportedMode);
+        }
+        let runtime = self.runtime.as_ref().ok_or(CameraRateError::NoCamera)?;
+        let sim = self.server.simulation();
+        if self.server.io_preparation_required()
+            || self.prepared_epoch != sim.epoch()
+            || !runtime.binding.current(sim)
+        {
+            return Err(CameraRateError::OwnerInvalid);
+        }
+        Ok(())
     }
 
     /// Whether this application currently owns configured camera IO, not whether
@@ -1831,3 +2106,11 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/private/m111_rgb_family.rs"]
 mod rgb_family_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/m120_pair_rate.rs"]
+mod pair_rate_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/m121_depth_pair_rate.rs"]
+mod depth_pair_rate_tests;

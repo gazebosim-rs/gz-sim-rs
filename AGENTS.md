@@ -1,39 +1,123 @@
-## Current M117 correction: exercise the real triggered-depth CLI launch
+## Current combined scheduler-gate correction
 
-The corrected fixture control passed, but full normal2d8a failed CLI changed-line
-coverage76/97 in both profiles. Independent retained analysis found no other
-available test/compiler/aggregate/changed-base coverage failure. Add one isolated
-positive finite crate::run case that admits Sensors-enabled triggered depth,
-executes two1ms TPE steps through the actual CLI dispatch and asserts terminal
-iterations/time/body identity. Use a child-owned ephemeral-loopback configuration
-and an absolute never-started worker, with no image demand or trigger. Preserve
-all existing test bodies, native inputs and production behavior. Root owns docs,
-roster/census and one serial normal release after whole independent review.
-No per-edit test/lint/build/formatter, no native replay and no live-demo action.
-Both failed source trees and packets remain frozen. Earlier records are history.
+This isolated successor keeps actual parent `04b31ed5` and the complete combined
+M116–M121 scope. The frozen `3aa4c836` check reported three existing IMU failures,
+two new private test setup failures and four new worker-test startup failures.
+Their original source and evidence remain intact; no pass transfers here.
+
+Restore the shared raw deadline predicate used by IMU's collective native gate.
+Camera admission instead uses an explicit direct-update predicate for continuous
+rates while retaining the pending finite phase. The two new schedule controls now
+assert both contracts. Give all five new real-server test constructors nonempty
+isolated partitions. Before comparing worker PIDs across rate changes, wait for
+both existing supervisors to publish their PIDs without pumping or advancing time.
+Keep every existing parent test, numerical oracle, error ordering, frame, cadence,
+sequence, ownership and retirement assertion.
+
+The 27-package native reference passed on builder tree `3aa4c836`. Its eight native
+inputs are unchanged here: retain that build provenance and reuse its reviewed
+result only with exact input and payload closure. This is not a new native build
+or a product-test pass. Finish the entire correction, regression source, docs and
+independent review before one consolidated mandatory check cycle. All 116 Rust
+controls, 23 actual strict bases, 514 Python obligations, coverage thresholds,
+local DATA, exact hosted and official gates remain. Root alone releases heavy
+jobs. Preserve Fuel, frozen trees and the running no-expiry demo.
 
 ---
 
-## Current M117 qualification correction: configured CLI preflight fixture
+## Historical combined source before scheduler-gate correction
 
-The first full normal for source0a8f76b1 failed after4476.733 seconds. One new
-CLI preflight case failed in both profiles because its local camera fixture lacked
-the Sensors plugin, so the runtime correctly followed its camera-free path. The
-frozen failing tree and full packet remain unchanged. See docs/M117_DELIVERY.md.
+Follow docs/M118_M121_RATE_WAVE.md. This NEW candidate uses actual Git parent
+04b31ed536f43f8ba4b26024b0dea4c48b349b5a, whose full normal and independent local
+DATA passed. Its hosted run 46296852604 attempt 1 failed native package resolution
+before product verification. It is not a fully qualified or accepted parent.
 
-This isolated correction changes only the new test's local SDF setup and adds
-configured-world/kind/trigger preconditions. Preserve all four matrix cases,
-relative worker path, exact error assertions and child-isolation guards. No
-production/shared fixture/native-input or old RGB test changes. Batch the sealed
-run's findings and complete independent Source review before one affected
-formatter and one mandatory retry. M118/M119 remain source-ready, unqualified;
-all staged hooks, coverage, hosted/audit gates, Fuel and live demo stay protected.
+The independently reviewed D31 amendment combines the completed M118–M121 rate
+source with the whole native exact-dependency correction in one candidate. It
+supersedes only prospective serial intermediate qualification ordering. All six
+phase identities, 116 Rust controls, 22 retained strict bases plus actual 04b as
+the 23rd base, and full normal/local/exact-hosted/official gates remain required.
+Four new Python controls are planned; 514 is a declaration target, not a pass.
+Changes to three native inputs require fresh reviewed admission and a new native
+reference; the prior reference remains historical evidence.
+
+Root owns integration, shared docs/catalog and serial execution. The native author
+owns only the lock, package pins, bootstrap, its regression module and native guide.
+Complete implementation/regression/docs and independent whole Source review before
+any formatter, check, native build or CI operation. None is released by this file.
+Preserve every old test body/assertion, frozen source/evidence, Fuel and the live
+no-expiry demo. Formal M77/browser/owner-confirmed shutdown/Main/release gates and
+accepted 76 phases/202 slices remain unchanged. Older checkpoints below describe
+their original observation times; their serial ordering is superseded here.
+
+---
+
+## Historical M121: independent periodic depth-pair runtime rate control
+
+Read docs/M121_DELIVERY.md before edits. Reuse the existing per-slot depth kernel
+and pure pair validation, preserving scalar/RGB-pair APIs and every old test body.
+M69's backdrop makes every depth pixel finite; do not copy M6 infinity assumptions.
+Source foundation is reviewed M120 ab09f538; actual parent is normal-only M116
+1a3706d1. Actual qualified M120 adoption precedes checks. Root alone watches the
+separate M117 normal93056. No M121 formatter/test/lint/build is released before
+complete source/regressions/docs and whole independent review. Earlier records
+below retain their observation-time scope. Preserve Fuel and the persistent demo.
+
+---
+
+## Historical M120: independent periodic RGB-pair runtime rate control
+
+Read docs/M120_DELIVERY.md before edits. Reuse existing application pair slots;
+keep scalar APIs, all existing test bodies, native inputs and live demo unchanged.
+Source foundation is reviewed M119 09317f77; actual parent remains normal-only
+M116 1a3706d1. Genuine qualified M119 adoption precedes M120 checks. Root alone
+releases heavy jobs. The M117 corrected normal failed CLI changed-line coverage;
+its full failure batch is under review and no retry is released. No M120 tests/lint/build are released.
+Finish the bounded implementation/regressions/docs and whole independent review
+before one consolidated verification cycle. Earlier checkpoints are historical.
+
+---
+
+## Historical M119: periodic depth-camera runtime rate control
+
+Prepare one explicit depth-owner rate API using the reviewed M118 rate kernel.
+Read `docs/M119_DELIVERY.md` for scope, ownership and regression obligations.
+The frozen M118 integration basis is b88fcc0a; actual Git parent remains normal-only
+M1161a3706d1. M117 qualification is running separately. This is Source preparation
+only: genuine qualified M118 adoption and all M119 gates remain required.
+
+Preserve every existing RGB method, mode refusal, test body and assertion. Keep
+all native inputs, Scene/schedule code, worker, IO, physics, Fuel and live demo
+unchanged. Finish all source/regressions/docs and independent review before one
+consolidated verification cycle. Root alone releases and watches heavy jobs.
 
 Earlier checkpoints below are historical observations.
 
 ---
 
-## Current qualification dependency correction (2026-11-29)
+## Historical M118: periodic RGB camera runtime rate control
+
+M118 adds a programmatic rate getter/setter for one existing periodic RGB camera.
+The existing scheduler, output owner, worker and Session remain in use. Follow the
+native direct setter without an SDF ceiling; keep pending deadlines, in-flight
+frames, sequences and lifetime checks. No rate service or CLI expansion is included.
+Read [the delivery contract](docs/M118_DELIVERY.md). Implementation and regression source are complete and code-reviewed.
+
+This isolated source integration preserves the original M118 tree `00d5a766`
+and carries the reviewed M117 host dependency refresh at source tree `0a8f76b1`.
+The fresh Ruby-free C++ reference passed; M117's mandatory verification is running.
+This candidate inherits no pass. Adopt the genuinely qualified M117 commit and
+review any resulting changes before M118 checks; the current Git parent remains
+normal-only M116 `1a3706d1`. Do not duplicate the running M117 cycle.
+Finish the entire implementation/review batch before formatting or testing. Keep
+all staged-hook, strict coverage, hosted and audit gates; accepted 76 phases and
+202 slices, Fuel and the persistent M77 demo remain unchanged.
+
+Earlier checkpoints below retain their historical observations.
+
+---
+
+## Historical qualification dependency correction (2026-11-29)
 
 The owner resumed development. Disk capacity is restored. This isolated M117
 successor refreshes the exact binutils pin and signed Ubuntu snapshot after host
@@ -46,7 +130,7 @@ host package installation/downgrade or weakened gate is selected.
 
 Earlier checkpoints below are historical.
 
-## Current M117: explicit triggered-depth capture
+## Historical M117: explicit triggered-depth capture
 
 M117 adds one explicitly selected 64x64 triggered depth camera using the existing
 worker, pending Boolean event, demand-aware schedule and original-key lifetime.
@@ -98,7 +182,7 @@ Earlier checkpoints below are retained historical observations.
 
 ---
 
-## Current M116 compiler and coverage correction
+## Historical M116 compiler and coverage correction
 
 The third full normal failed after 4,497.041 seconds. Both primary test profiles
 reported zero failed test rows, and the quiet Python aggregate passed 503 tests.

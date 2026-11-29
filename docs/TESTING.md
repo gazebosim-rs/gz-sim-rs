@@ -1,14 +1,121 @@
-## Current M117 launch coverage correction obligations
+## Current combined scheduler-gate correction
 
-Add one private primary CLI case in both profiles, preserving every existing case
-and auxiliary scenario. M117 declarations become26unique (12headless/20renderer,
-6shared/12public/14private); combined required controls become470headless and
-400renderer with unchanged510Python methods. Declarations are not observed passes.
-Retain every22actual strict commit base, all thresholds and normal/local/hosted/
-official evidence. No targeted trial or native rebuild is released. The preceding
-normal genuinely failed only CLI changed-line coverage across all retained bases;
-its originally failing test passed. Batch complete source review before one final
-consolidated retry. Historical testing records below are unchanged.
+This isolated successor keeps actual parent `04b31ed5` and the complete combined
+M116–M121 scope. The frozen `3aa4c836` check reported three existing IMU failures,
+two new private test setup failures and four new worker-test startup failures.
+Their original source and evidence remain intact; no pass transfers here.
+
+Restore the shared raw deadline predicate used by IMU's collective native gate.
+Camera admission instead uses an explicit direct-update predicate for continuous
+rates while retaining the pending finite phase. The two new schedule controls now
+assert both contracts. Give all five new real-server test constructors nonempty
+isolated partitions. Before comparing worker PIDs across rate changes, wait for
+both existing supervisors to publish their PIDs without pumping or advancing time.
+Keep every existing parent test, numerical oracle, error ordering, frame, cadence,
+sequence, ownership and retirement assertion.
+
+The 27-package native reference passed on builder tree `3aa4c836`. Its eight native
+inputs are unchanged here: retain that build provenance and reuse its reviewed
+result only with exact input and payload closure. This is not a new native build
+or a product-test pass. Finish the entire correction, regression source, docs and
+independent review before one consolidated mandatory check cycle. All 116 Rust
+controls, 23 actual strict bases, 514 Python obligations, coverage thresholds,
+local DATA, exact hosted and official gates remain. Root alone releases heavy
+jobs. Preserve Fuel, frozen trees and the running no-expiry demo.
+
+---
+
+## Historical combined source before scheduler-gate correction
+
+Follow docs/M118_M121_RATE_WAVE.md. This NEW candidate uses actual Git parent
+04b31ed536f43f8ba4b26024b0dea4c48b349b5a, whose full normal and independent local
+DATA passed. Its hosted run 46296852604 attempt 1 failed native package resolution
+before product verification. It is not a fully qualified or accepted parent.
+
+The independently reviewed D31 amendment combines the completed M118–M121 rate
+source with the whole native exact-dependency correction in one candidate. It
+supersedes only prospective serial intermediate qualification ordering. All six
+phase identities, 116 Rust controls, 22 retained strict bases plus actual 04b as
+the 23rd base, and full normal/local/exact-hosted/official gates remain required.
+Four new Python controls are planned; 514 is a declaration target, not a pass.
+Changes to three native inputs require fresh reviewed admission and a new native
+reference; the prior reference remains historical evidence.
+
+Root owns integration, shared docs/catalog and serial execution. The native author
+owns only the lock, package pins, bootstrap, its regression module and native guide.
+Complete implementation/regression/docs and independent whole Source review before
+any formatter, check, native build or CI operation. None is released by this file.
+Preserve every old test body/assertion, frozen source/evidence, Fuel and the live
+no-expiry demo. Formal M77/browser/owner-confirmed shutdown/Main/release gates and
+accepted 76 phases/202 slices remain unchanged. Older checkpoints below describe
+their original observation times; their serial ordering is superseded here.
+
+---
+
+## M121 depth-pair rate-control verification scope
+
+Add only new depth-pair cases; preserve every older test body and assertion. Use
+M69's independent three-box axial depth oracle at the retained1e-4 tolerance for
+all4096 finite pixels, distinct1.8m/2.8m centers, full calibration and canonical
+headers/stamps/sequences. Preserve native rate/phase/atomicity, pure whole-pair
+identity/error repair, surviving subsets, in-flight ownership, retirement/reset.
+Both separate and shared sessions are selected; no production worker changes.
+
+Declarations remain unobserved until actual checks. Finish complete source/docs/
+regressions and independent review, batch fixes, then one formatter and mandatory
+cycle after genuine qualified M120 adoption. Retain all strict bases/thresholds,
+510Python obligations, normal/local/hosted/official gates and exact native inputs.
+No per-edit or targeted trial is authorized. Older records below are history.
+
+---
+
+## M120 RGB-pair rate-control verification scope
+
+Preserve every existing test body and all scalar RGB/depth pair refusals. Add new
+pair-specific controls for original-ID selection, pure whole-present-pair failure
+and repair, surviving original subsets, independent cadence/nonfinite/atomicity,
+in-flight ownership, retirement and loaded reset. Two real software-worker cases
+must check both M63 RGB views, full calibration, exact stamps and independent
+sequences at the contract's fixed oracles. See [M120_DELIVERY.md](M120_DELIVERY.md).
+
+All new cases are Source declarations until observed. Finish implementation,
+regression source, docs and independent whole review before one affected formatter
+and consolidated cycle; do not run per-edit checks. Adopt genuinely qualified M119
+and review resulting differences before M120 checks. Keep strict workspace/crate/
+changed-base coverage, 510 Python controls, full hook, retained local DATA, exact
+hosted CI and official evidence. Native inputs stay unchanged. Older testing
+records below retain their observation-time scope.
+
+---
+
+## M119 depth rate-control verification scope
+
+M119 is source preparation only. Preserve every existing RGB and depth test body,
+assertion and gate. Add depth-specific cadence, atomic refusal, ownership/lifecycle
+and actual software-worker Image/CameraInfo controls described in M119_DELIVERY.md.
+The complete case roster is recorded after source is finished; declarations are
+not observed passes. Reuse only exact unchanged native inputs under maintained
+validation. Before one final consolidated cycle, adopt the genuinely qualified
+M118 parent and independently review the complete source and any merge findings.
+Do not add targeted trials or rerun old checks while implementation is incomplete.
+
+Earlier testing records below are historical observations.
+
+---
+
+## M118 periodic RGB runtime rate control: source obligations
+
+M118 adds 14 Rust regression declarations: two headless and 14 renderer, with
+two shared, six public and eight private. They cover native phase-preserving
+rate changes, continuous/nonfinite controls and atomic refusals, owner lifetime,
+and actual software-worker Image/CameraInfo cadence. These are unexecuted source
+obligations. The existing 510 Python methods and all strict gates remain.
+See [the delivery contract](M118_DELIVERY.md).
+
+The inherited M116/M117 source declarations are retained. No old result qualifies
+M118. Reconcile its complete delta against the actually qualified M117 successor,
+review any affected changes, then one consolidated mandatory verification cycle.
+No tests or lint ran during implementation or review.
 
 ---
 

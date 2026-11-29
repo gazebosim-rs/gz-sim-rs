@@ -562,5 +562,80 @@ class BootstrapZenohTests(unittest.TestCase):
                 bootstrap.validate_linkage('\n'.join(rows+[f'{name} => /never-read/runtime (0x02)']), prefix, vendor)
 
 
+    def test_exact_dependency_closure_requires_locked_matching_versions(self):
+        row = {'Depends': 'peer (= 2.0), core (>= 1.0)',
+               'Pre-Depends': 'boot (= 1:3.0+u1)'}
+        self.assertEqual(bootstrap.exact_package_dependencies(row),
+                         {'peer': '2.0', 'boot': '1:3.0+u1'})
+        pins = json.loads((ROOT/'planning/zenoh-native-packages.json').read_text())
+        bootstrap.validate_package_pins(pins, self.lock)
+        for runtime in ['libsqlite3-0', 'binutils-common']:
+            for action in ['missing', 'wrong-version']:
+                lock = copy.deepcopy(self.lock); proof = copy.deepcopy(pins)
+                if action == 'missing':
+                    del lock['packages'][runtime]
+                    proof['packages'] = [r for r in proof['packages'] if r['Package'] != runtime]
+                else:
+                    lock['packages'][runtime] = '0.0'
+                    for record in proof['packages']:
+                        if record['Package'] == runtime:
+                            record['Version'] = '0.0'
+                with self.subTest(runtime=runtime, action=action):
+                    with self.assertRaisesRegex(ValueError, 'exact package dependency'):
+                        bootstrap.validate_package_pins(proof, lock)
+
+    def test_exact_dependency_parser_refuses_ambiguous_or_conflicting_equalities(self):
+        for text in ['peer (= 2) | fallback', 'peer:any (= 2)', 'peer (= )',
+                     'peer = 2', 'peer =(2)',
+                     'peer (= 2) [amd64]', 'peer (= 2), peer (= 3)']:
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(ValueError, 'exact package dependency'):
+                    bootstrap.exact_package_dependencies({'Depends': text, 'Pre-Depends': ''})
+        for row in [{'Depends': ''}, {'Depends': '', 'Pre-Depends': None}]:
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(ValueError, 'hard dependency field'):
+                    bootstrap.exact_package_dependencies(row)
+        self.assertEqual(bootstrap.exact_package_dependencies({
+            'Depends': 'peer (= 1:2.0~rc1+u1), peer (= 1:2.0~rc1+u1), core (<= 9)',
+            'Pre-Depends': ''}), {'peer': '1:2.0~rc1+u1'})
+
+    def test_package_records_preserves_folded_hard_dependencies_and_final_record(self):
+        path = self.root/'folded-Packages.xz'
+        text = ('Package: alpha\nVersion: 1\nDepends: runtime (= 2),\n helper (>= 1)\n'
+                'Pre-Depends:\n boot (= 1:3.0+u1)\n\n'
+                'Package: omega\nVersion: 2\nDepends: final (= 4)\n')
+        path.write_bytes(lzma.compress(text.encode()))
+        rows = list(bootstrap.package_records(path))
+        self.assertEqual(rows, [
+            {'Package': 'alpha', 'Version': '1', 'Depends': 'runtime (= 2), helper (>= 1)',
+             'Pre-Depends': 'boot (= 1:3.0+u1)'},
+            {'Package': 'omega', 'Version': '2', 'Depends': 'final (= 4)'}])
+        self.assertEqual(bootstrap.exact_package_dependencies(rows[0]),
+                         {'runtime': '2', 'boot': '1:3.0+u1'})
+        self.assertEqual(bootstrap.exact_package_dependencies({**rows[1], 'Pre-Depends': ''}),
+                         {'final': '4'})
+        path.write_bytes(lzma.compress(b' orphan (= 2)\n'))
+        with self.assertRaisesRegex(ValueError, 'continuation lacks a field'):
+            list(bootstrap.package_records(path))
+
+    def test_signed_package_projection_keeps_dependency_fields_in_evidence(self):
+        row = {'Package': 'owner', 'Version': '1', 'Architecture': 'amd64',
+               'Filename': 'pool/owner.deb', 'SHA256': 'a'*64, 'Size': '42',
+               'Depends': 'runtime (= 2)', 'Pre-Depends': 'boot (= 3)'}
+        expected = {'suite': 'noble', 'component': 'main', **row}
+        projected = bootstrap.selected_package_record(row, 'noble', 'main')
+        bootstrap.validate_package_records([projected], [expected])
+        for field in ['Depends', 'Pre-Depends']:
+            changed = {**row, field: 'different (= 9)'}
+            with self.subTest(field=field):
+                observed = bootstrap.selected_package_record(changed, 'noble', 'main')
+                self.assertTrue(all(observed[k] == expected[k] for k in row if k != field))
+                with self.assertRaisesRegex(ValueError, 'signed snapshot indexes'):
+                    bootstrap.validate_package_records([observed], [expected])
+        no_dependencies = {k: v for k, v in row.items() if k not in ('Depends', 'Pre-Depends')}
+        self.assertEqual(bootstrap.selected_package_record(no_dependencies, 'noble', 'main'),
+                         {**expected, 'Depends': '', 'Pre-Depends': ''})
+
+
 if __name__ == '__main__':
     unittest.main()
