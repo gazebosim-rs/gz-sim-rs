@@ -788,7 +788,14 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if name == "renderer" and not list(raw_dir.glob("worker-*.profraw")):
         raise ValueError("renderer worker emitted no raw profile")
     merged = directory / "merged.profdata"
-    run([str(llvm / "llvm-profdata"), "merge", "-sparse", *map(str, raw), "-o", str(merged)])
+    # Workers each own a profile. Large suites and long checkout paths exceed
+    # the kernel argument limit even though LLVM can merge the complete set.
+    raw_inputs = directory / "raw-inputs.txt"
+    if any("\n" in str(path) or "\r" in str(path) for path in raw):
+        raise ValueError(f"{name}: coverage input path cannot be represented in an LLVM file list")
+    raw_inputs.write_text("".join(f"{path}\n" for path in raw))
+    run([str(llvm / "llvm-profdata"), "merge", "-sparse", "--failure-mode=any",
+         "--input-files=" + str(raw_inputs), "-o", str(merged)])
     export = [str(llvm / "llvm-cov"), "export", "--fatal-warnings", "-instr-profile=" + str(merged)]
     for binary in dict.fromkeys(objects):
         export += ["-object", binary]
