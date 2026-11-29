@@ -1,14 +1,14 @@
 # Run a robot with the local Rust physics engine
 
-Source candidate `2e7d155` includes published Gazebo port commit `dddf1f4` and runs rigid-body robots in a local Bevy world. The two starting points are an unchanged Gazebo motor on a free base and a screw-driven gripper that lifts a 200 g parcel. Start with the gripper to see a full task, or use the motor to test your own torque commands. The examples below use the locked Rust toolchain and an empty output directory.
+The Linux CPU package runs rigid-body robots in a local Bevy world. The source includes the published Gazebo Rust port at `dddf1f4`. The two starting points are an unchanged Gazebo motor on a free base and a screw-driven gripper that lifts a 200 g parcel. Start with the gripper to see a full task, or use the motor to test your own torque commands. The examples below use the locked Rust toolchain and an empty output directory.
 
 ## Run a downloadable physics release
 
-Use the tag and full source commit printed together on the physics release page. These commands download the Linux x86-64 CPU tools into an empty directory, verify the archive before extraction and exercise a robot using just the installed binaries. GNU tar, xz and SHA-256 utilities are required. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
+The commands below install public release candidate 1. For another version, use the tag and full source commit printed together on its release page. These commands download the Linux x86-64 CPU tools into an empty directory, verify the archive before extraction and exercise a robot using just the installed binaries. GNU tar, xz and SHA-256 utilities are required. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
 
 ```sh
-tag=RELEASE_TAG
-commit=FULL_SOURCE_COMMIT
+tag=physics-mvp-v0.1.0-rc.1
+commit=70ee226b9e9abb238176ed2ac68d011140660b86
 asset=gz-sim-physics-mvp-linux-x86_64.tar.xz
 mkdir physics-install && cd physics-install
 gh release download "$tag" --repo gazebosim-rs/gz-sim-rs -p "$asset" -p "$asset.sha256"
@@ -24,10 +24,10 @@ The receipt is in `robot-check/receipt.json`. To watch the gripper that just ran
 
 ## Get the simulator source
 
-From the directory where you keep Gazebo projects, clone the physics review branch. The optional browser viewer builds from its own repository alongside the simulator. The recordings and physics tests live in the simulator checkout.
+From the directory where you keep Gazebo projects, clone the release tag to reproduce the downloaded package. The optional browser viewer builds from its own repository alongside the simulator. The recordings and physics tests live in the simulator checkout.
 
 ```sh
-git clone --branch review/local-cpu-mvp-20261124 https://github.com/gazebosim-rs/gz-sim-rs.git
+git clone --branch physics-mvp-v0.1.0-rc.1 https://github.com/gazebosim-rs/gz-sim-rs.git
 git clone --branch review/physics-worker-recovery-ui https://github.com/gazebosim-rs/gzweb-rs.git
 cd gz-sim-rs
 ```

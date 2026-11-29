@@ -1,0 +1,40 @@
+{
+  "source_commit": "e70614fca50cf8ab666409f4d6231e66d6d3f73d",
+  "installed_robot": {
+    "adaptive_and_fine_replays_match": true,
+    "final_position_error_m": 0.00008806714298400091,
+    "gripper_outcome": "Placed",
+    "motor_records_verified": 610,
+    "source_commit": "e70614fca50cf8ab666409f4d6231e66d6d3f73d"
+  },
+  "mirrored_contacts": {
+    "source_commit": "e70614fca50cf8ab666409f4d6231e66d6d3f73d",
+    "package_sha256": "a4b5b0376a298cb0cf8eff343c6afbd6b2f1c5438c65046254c56e2f6838204c",
+    "bevy_workers": 8,
+    "mirror_lanes": 7,
+    "exact_mirror_files": 51,
+    "previous_clock_native_steps_us": [
+      200,
+      20,
+      1,
+      0.5
+    ],
+    "exact_four_clock_files": 23,
+    "independent_geometric_touch_exact": true,
+    "all_package_checksums_valid": true
+  },
+  "physical_gpu": {
+    "name": "NVIDIA GeForce RTX 5090",
+    "targets": 14,
+    "tests": 89
+  },
+  "port": {
+    "candidate": "e70614fca50cf8ab666409f4d6231e66d6d3f73d",
+    "renderer_harnesses": 13,
+    "tests": {
+      "passed": 1086,
+      "failed": 0,
+      "ignored": 1
+    }
+  }
+}
