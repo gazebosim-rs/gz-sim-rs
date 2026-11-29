@@ -880,14 +880,50 @@ fn a_loaded_robot_reopens_locally_with_its_staged_push_then_rejoins_at_the_next_
     assert!(local.rejoin_workers_at(exe, 0, tick, &first).is_err());
     assert!(local.checkpoint_native(0, tick, &first).is_err());
 
+    let mut ordinary = load_world_with_sdf_step(
+        HUMAN,
+        "human.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::MultiFidelity,
+    )?;
+    let pelvis = named(&ordinary, "default::humanoid::pelvis").1;
+    let floor = named(&ordinary, "default::floor::ground").1;
+    let body = ordinary
+        .world()
+        .get::<BodyHandle>(entity_by_id(ordinary.world(), link).unwrap())
+        .unwrap()
+        .id();
+    let axis = ordinary
+        .world()
+        .resource::<JointPostures>()
+        .get(spec.model_id)
+        .unwrap()
+        .axes()
+        .iter()
+        .find(|axis| axis.entity_id == joint)
+        .unwrap()
+        .joint;
+    let mut backend = ordinary.world_mut().resource_mut::<PhysicsBackend>();
+    backend
+        .downcast_mut::<MultiFidelityBackend>()
+        .unwrap()
+        .restore_grounded_robot_tree(pelvis, floor, local.native_image())?;
+    backend.add_joint_effort(axis, local.inputs().efforts[0].1)?;
+    backend.add_world_wrench(body, local.inputs().forces[0].1, [0.; 3])?;
+    backend.step(std::time::Duration::from_millis(1))?;
+    let next_image = backend
+        .downcast_ref::<MultiFidelityBackend>()
+        .unwrap()
+        .checkpoint_grounded_robot_tree(pelvis, floor)?;
     control.advance_with_inputs_at(0, tick, &inputs.efforts, &inputs.forces)?;
-    let next_image = control.native_image().expect("loaded control image");
-    local.checkpoint_native(0, tick + 1, next_image)?;
+    assert_eq!(Some(next_image.as_slice()), control.native_image());
+    local.checkpoint_native(0, tick + 1, &next_image)?;
     assert_eq!(local.inputs(), &RobotLocalInputs::default());
     drop(local);
     let mut local = ReturnedGroundedRobot::resume(dir.path())?;
-    let mut workers = local.rejoin_workers_at(exe, 0, tick + 1, next_image)?;
-    assert!(local.checkpoint_native(0, tick + 2, next_image).is_err());
+    let mut workers = local.rejoin_workers_at(exe, 0, tick + 1, &next_image)?;
+    assert!(local.checkpoint_native(0, tick + 2, &next_image).is_err());
     assert_eq!(workers.ground_patches(), control.ground_patches());
     for _ in 0..6 {
         control.advance()?;
