@@ -104,3 +104,6 @@ fn numerical_fault_preserves_epoch_observation_and_blocks_publication() {
     assert!(sim.world().resource::<BatchTiming>().last.is_none());
     assert_eq!(sim.world().resource::<Publications>().0, 0);
 }
+
+#[path = "private/paired_robot.rs"]
+mod paired_robot;
