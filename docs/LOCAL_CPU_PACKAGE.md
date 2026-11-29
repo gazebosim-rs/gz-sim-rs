@@ -1,7 +1,7 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Run the local CPU physics preview on Linux x86-64
+# Run local CPU robot physics on Linux x86-64
 
 Extract the archive in an empty directory. The simulation runs locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO.
 
@@ -11,6 +11,14 @@ sha256sum --quiet -c SHA256SUMS
 ./bin/gz-sim-local-replay share/gz-sim/upstream_joint_force.sdf share/gz-sim/upstream_joint_force.json --threads 1 --trace motor.jsonl
 ./bin/gz-sim-local-replay share/gz-sim/upstream_joint_force.sdf share/gz-sim/upstream_joint_force.json --threads 8 --verify motor.jsonl
 ```
+
+To check the complete installed robot, copy the full source commit from the release or build record and replace `COMMIT` below. Use a new output directory. The check compares the motor across one and eight Bevy threads, runs the moving gripper, and compares both recordings with the packaged references. It writes the measured placement error and source commit to `receipt.json`.
+
+```sh
+./bin/local_cpu_smoke COMMIT "$PWD/robot-check"
+```
+
+`physics-dependencies.json` maps Cargo packages compiled for each set of tools to the shipped license texts. The archive also includes the port’s source-backed notices and the copyright record for the Rust standard library used in this build.
 
 To operate the rotor, start the server and leave it running. In a second terminal, check its current state and step once.
 

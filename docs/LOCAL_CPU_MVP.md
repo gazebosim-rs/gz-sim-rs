@@ -181,16 +181,34 @@ Run the following commands from a clean source checkout on Linux x86-64 with Bas
 
 ```bash
 set -eu
+test -z "$(git status --porcelain --untracked-files=normal)"
 mkdir -p target
 stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
-RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install"
-RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-scene --no-default-features \
-  --example loaded_joint_chain --example cable_support_reference --root "$stage/install"
+RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-cli --no-default-features \
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install" >"$stage/cli-build.jsonl"
+RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-scene --no-default-features \
+  --example loaded_joint_chain --example cable_support_reference --root "$stage/install" >"$stage/scene-build.jsonl"
+audit=tools/physics-audit/numerics
+RUSTC_WRAPPER= cargo install --locked --message-format=json --path "$audit" \
+  --bin local_cpu_smoke --root "$stage/install" >"$stage/smoke-build.jsonl"
 cp -a "$stage/install/bin" "$package/bin"
 cp LICENSE NOTICE "$package/"
+# Reuse the immutable port notice bundle for identical Cargo package identities.
+port=gz-preview-m70-linux-x86_64.tar.gz
+curl --fail --location --silent --show-error \
+  "https://github.com/gazebosim-rs/gz-sim-rs/releases/download/m70-preview/$port" -o "$stage/$port"
+(cd "$stage" && echo "f3d6e9eb9d735c181357cade6883005ee8e4ee7a48b5b53c8fba7ae185f8ead3  $port" | sha256sum -c -)
+tar -xzf "$stage/$port" -C "$package" --wildcards --strip-components=1 '*/notices.json' '*/notices/*'
+toolchain_doc="$(rustc --print sysroot)/share/doc/rust"
+cp "$toolchain_doc/COPYRIGHT-library.html" "$package/notices/Rust-stdlib-COPYRIGHT.html"
+cargo metadata --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu >"$stage/sim-metadata.json"
+cargo metadata --locked --manifest-path "$audit/Cargo.toml" --format-version 1 \
+  --filter-platform x86_64-unknown-linux-gnu >"$stage/audit-metadata.json"
+RUSTC_WRAPPER= cargo run --locked --release --manifest-path "$audit/Cargo.toml" --bin local_cpu_notices -- \
+  "$package" "$stage/sim-metadata.json" "$stage/audit-metadata.json" \
+  "$stage/cli-build.jsonl" "$stage/scene-build.jsonl" "$stage/smoke-build.jsonl"
 cp docs/measurements/local-manipulation/parcel-first-touch.json "$package/share/gz-sim/"
 cp docs/LOCAL_CPU_PACKAGE.md "$package/README.md"
 cp examples/worlds/upstream_{joint_force,double_pendulum,diff_drive,joint_position}.sdf examples/replay/upstream_{joint_force,double_pendulum,diff_drive,joint_position}.json "$package/share/gz-sim/"
@@ -222,7 +240,7 @@ tar -xJf docs/measurements/local-manipulation/mvp-robot-replays.tar.xz -C "$stag
 cp -a "$stage/recordings/switched" "$package/share/gz-sim/gripper-replay"
 git rev-parse HEAD > "$package/BUILD-INFO"
 rustc -vV >> "$package/BUILD-INFO"
-(cd "$package" && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
+(cd "$package" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 tar -cJf "$stage/gz-sim-local-cpu-preview.tar.xz" -C "$package" .
 sha256sum "$stage/gz-sim-local-cpu-preview.tar.xz"
 ```
