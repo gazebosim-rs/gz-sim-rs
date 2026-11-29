@@ -140,6 +140,32 @@ impl Schedule {
     }
 }
 
+/// Keep evenly spaced playback and physical events through the end of long trials.
+pub(super) fn record_frame(
+    args: &Args,
+    tick: u64,
+    cuts: u32,
+    event: bool,
+    recorded: usize,
+) -> bool {
+    const PERIOD: u64 = 40;
+    const FRAME_LIMIT: u64 = 4096; // Native replay format v1.
+    if event
+        || tick.is_multiple_of(PERIOD)
+        || tick == args.ticks
+        || tick == args.push_at
+        || tick == args.push_at + args.push_ticks
+    {
+        return true;
+    }
+    // Reserve every remaining periodic frame and up to six exceptional frames:
+    // first load on each foot, first fall, two push boundaries, and the final tick.
+    let reserve = args.ticks / PERIOD - tick / PERIOD + 6;
+    cuts > 1
+        && (args.landing_window.is_some() || args.auto_landing || args.auto_transfer)
+        && (recorded as u64 + reserve < FRAME_LIMIT)
+}
+
 pub(super) fn timings(costs: &[(u32, u64)]) -> serde_json::Value {
     let summary = |mut ns: Vec<u64>| {
         ns.sort_unstable();

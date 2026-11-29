@@ -26,9 +26,11 @@ Every trial ran for 30 s on the 5 mm rise. A crossing required four placements, 
 | 0 N | Crossed | Crossed | Crossed | Crossed | 822 |
 | +60 N | Crossed | Crossed | Crossed | Crossed | 1,283 |
 
+With the same automatic selector at −60 N, four, eight and sixteen native contact solves per refined tick completed the crossing. Two solves fell at 7.017 s even though the continuously fine two-solve run crossed. This is a tested setting for the upright walking course. The sixteen-solve trial also exercised the 4,096-frame archive limit. The recorder now reserves space for the whole walk, both push boundaries, first platform loads and the first fall. All 4,090 retained frames in that run matched their 1 ms physical observations through 30 s. The full physics trace still contains every millisecond.
+
 ## Cost over the first eight simulated seconds
 
-Each release binary ran three times with one worker pinned to logical CPU 2 on the Ryzen 9 9950X3D, rotating the three lane orders. The duration includes choosing contact resolution and advancing the public step. Trace serialization and recording frames take place outside that timer. The table gives medians of three process measurements. Each lane’s three public traces matched byte for byte. The 8 s horizon covers the first transfer and the ordinary fall. [Nine timing trials and changed-code coverage](humanoid-recovery-trials.json)
+Each mode of the release binary at `5e466d0` ran three times with one worker pinned to logical CPU 2 on the Ryzen 9 9950X3D, rotating the three lane orders. The duration includes choosing contact resolution and advancing the public step. Trace serialization and recording frames take place outside that timer. The table gives medians of three process measurements. Each lane’s three public traces matched byte for byte. The 8 s horizon covers the first transfer and the ordinary fall. [Nine timing trials and changed-code coverage](humanoid-recovery-trials.json)
 
 | Contact mode | Native solves in 8 s | p95 public step | p99 public step | Total measured stepping time |
 |---|---:|---:|---:|---:|
@@ -36,4 +38,14 @@ Each release binary ran three times with one worker pinned to logical CPU 2 on t
 | Automatic transfer | 9,146 | 1.126 ms | 2.406 ms | 5.529 s |
 | Continuous fine | 32,000 | 2.656 ms | 3.358 ms | 18.808 s |
 
-All 24 humanoid example tests passed. One and eight worker threads reproduced the −60 N result, contact schedule, complete public trace and both replay files byte for byte. Ordinary stepping, automatic touchdown and manual interval selection reproduced the previous binary’s outputs through the first 3.85 s. Instrumented unit tests and native walks covered all 43 changed executable lines and all 93 mapped regions in the shipped example.
+To repeat a timing trial from the extracted Linux preview, run each command with a fresh output directory and substitute an allowed CPU on your machine. Read `all.p95_ns` in the generated `timings.json`. Use the default 30,000 ticks for the crossing verdict.
+
+```sh
+taskset -c 2 ./bin/humanoid_terrain cost-ordinary --continuous --push-n=-60 --ticks 8000 --timings
+taskset -c 2 ./bin/humanoid_terrain cost-transfer --continuous --push-n=-60 --ticks 8000 --timings --auto-transfer --reference-substeps 4
+taskset -c 2 ./bin/humanoid_terrain cost-fine --continuous --push-n=-60 --ticks 8000 --timings --reference-substeps 4
+```
+
+## Verification
+
+All 25 humanoid example tests passed. One and eight worker threads reproduced the −60 N result, contact schedule, complete public trace and both replay files byte for byte. Ordinary stepping, automatic touchdown and manual interval selection reproduced the previous binary’s outputs through the first 3.85 s. Instrumented unit tests and native walks covered all 61 changed executable lines and all 114 mapped regions in the shipped example.

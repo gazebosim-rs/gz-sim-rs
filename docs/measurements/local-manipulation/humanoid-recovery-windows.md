@@ -21,6 +21,8 @@ Loss and return here require 20 consecutive public samples on the same side of 0
 
 The archive contains the command matrix, per-run outcomes and solve counts, SHA-256 digests for the original traces, and the Rust auditor’s results. It includes three continuous controls and 33 fixed-window executions, including a repeated setting. The auditor checked each public history through its branch point and checked 43 pairs of nested intervals through the end of the shorter interval. Three additional runs with two worker threads reproduced the one-thread trace, scene, summaries and replay byte for byte. [Download the evidence and full reproduction commands](humanoid-recovery-windows.tar.xz)
 
+The auditor rejected all 27 adverse cases, including a mismatched force, a changed incoming state, disagreement inside a shared refined interval, and incorrect native solve counts. LLVM coverage of the standalone audit executable was 246/246 lines, 420/432 regions (97.22%) and 17/17 functions. The candidate executable reproduced the entire four-substep 280 ms run byte for byte.
+
 To reproduce the 280 ms interval with four substeps, start from the source checkout and use a fresh output directory.
 
 ```sh

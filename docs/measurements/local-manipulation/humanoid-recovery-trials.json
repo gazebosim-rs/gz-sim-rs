@@ -614,19 +614,19 @@
       {
         "file": "crates/gz-sim-cli/examples/humanoid_terrain.rs",
         "covered": [
-          4,
-          4,
-          14,
-          14
+          3,
+          3,
+          16,
+          16
         ]
       },
       {
         "file": "crates/gz-sim-cli/examples/humanoid_terrain/landing.rs",
         "covered": [
-          5,
-          5,
-          11,
-          11
+          24,
+          24,
+          30,
+          30
         ]
       },
       {
@@ -648,5 +648,87 @@
         ]
       }
     ]
+  },
+  "automatic_grids_minus60_n": {
+    "2": {
+      "recovered": false,
+      "first_fall": 7017,
+      "crossed": false,
+      "terminal_double_support_ticks": 0,
+      "sha256_public_trace": "52cb4186a47d63634fde3ce3f0841d92d8367c7f56c876d7d6be3227d3fb7991",
+      "refined_intervals": [
+        {
+          "start": 3412,
+          "end": 3788
+        }
+      ],
+      "refined_ticks": 376,
+      "native_solves": 30376,
+      "replay_frames": 1120
+    },
+    "4": {
+      "recovered": true,
+      "first_fall": null,
+      "crossed": true,
+      "terminal_double_support_ticks": 2489,
+      "sha256_public_trace": "1b54a399d48e6632238607f4417c993d4b1e9a175962cd434a76839500660d31",
+      "refined_intervals": [
+        {
+          "start": 3412,
+          "end": 3794
+        },
+        {
+          "start": 23857,
+          "end": 25825
+        }
+      ],
+      "refined_ticks": 2350,
+      "native_solves": 37050,
+      "replay_frames": 3045
+    },
+    "8": {
+      "recovered": true,
+      "first_fall": null,
+      "crossed": true,
+      "terminal_double_support_ticks": 2491,
+      "sha256_public_trace": "aadb9dfc6ab46fc49aba332e57b2419efb15181fe98de1ea20b5553ead40d3f9",
+      "refined_intervals": [
+        {
+          "start": 3412,
+          "end": 3812
+        },
+        {
+          "start": 23834,
+          "end": 25815
+        }
+      ],
+      "refined_ticks": 2381,
+      "native_solves": 46667,
+      "replay_frames": 3074
+    },
+    "16": {
+      "recovered": true,
+      "first_fall": null,
+      "crossed": true,
+      "terminal_double_support_ticks": 2488,
+      "sha256_public_trace": "4b2e9cc6249c5bba46bfd5d2b8cd28c330e9f9781fcf1760c9bf790f93821da4",
+      "refined_intervals": [
+        {
+          "start": 3412,
+          "end": 3807
+        },
+        {
+          "start": 3815,
+          "end": 3885
+        },
+        {
+          "start": 23795,
+          "end": 26903
+        }
+      ],
+      "refined_ticks": 3573,
+      "native_solves": 83595,
+      "replay_frames": 4090
+    }
   }
 }

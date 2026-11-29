@@ -149,7 +149,7 @@ struct ResultData {
 impl ResultData {
     fn update(&mut self, s: Sample) -> bool {
         let mut event = false;
-        if self.first_fall.is_none() && (s.fallen()) {
+        if self.first_fall.is_none() && s.fallen() {
             self.first_fall = Some(s.tick);
             event = true;
         }
@@ -227,14 +227,7 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         serde_json::to_writer(&mut trace, &s)?;
         trace.write_all(b"\n")?;
         let event = report.update(s);
-        if event
-            || (args.landing_window.is_some() || args.auto_landing || args.auto_transfer)
-                && last_cuts > 1
-            || tick % 40 == 0
-            || tick == args.ticks
-            || tick == args.push_at
-            || tick == args.push_at + args.push_ticks
-        {
+        if landing::record_frame(args, tick, last_cuts, event, frames.len()) {
             frames.push(gz_sim_cli::primitive_frame(
                 &sim,
                 &sdf,

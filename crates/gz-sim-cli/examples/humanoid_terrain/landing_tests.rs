@@ -71,3 +71,38 @@ fn percentiles_use_nearest_rank_with_separate_clocks() {
     assert_eq!(value["refined"]["ticks"], 1);
     assert!(timings(&[])["all"]["p50_ns"].is_null());
 }
+
+#[test]
+fn long_refinement_keeps_physical_events_and_the_end_of_the_recording() {
+    let args = Args::parse_from([
+        "walk",
+        "out",
+        "--ticks",
+        "119999",
+        "--push-at",
+        "103781",
+        "--push-ticks",
+        "80",
+        "--auto-transfer",
+        "--continuous",
+        "--reference-substeps",
+        "4",
+    ]);
+    let mut frames = Vec::new();
+    let events = [113307, 115309, 118303];
+    for tick in 0..=args.ticks {
+        if record_frame(&args, tick, 4, events.contains(&tick), frames.len()) {
+            frames.push(tick);
+        }
+    }
+    assert!(frames.len() <= 4096);
+    assert!(frames.len() > 4000);
+    for tick in (0..=args.ticks)
+        .step_by(40)
+        .chain([args.push_at, args.push_at + args.push_ticks, args.ticks])
+        .chain(events)
+    {
+        assert!(frames.binary_search(&tick).is_ok(), "missing frame {tick}");
+    }
+    assert!(frames.contains(&1));
+}
