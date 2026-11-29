@@ -236,6 +236,40 @@ fn refused_scene_reinstall_parks_without_reissuing_authority() -> Result<()> {
     assert_eq!(offer["tick"], TICK);
     assert_eq!(offer["epoch"], installed["epoch"]);
     assert_eq!(fs::read(&archive)?, original);
+    // A fresh installed operator must inspect the offered fence before it sends a command.
+    let control = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_gz-sim-control"))
+            .args(["--port", &addr.port().to_string()])
+            .args(args)
+            .output()
+    };
+    let inspect = control(&["status"])?;
+    assert!(inspect.status.success(), "{inspect:?}");
+    let snapshot: Value = serde_json::from_slice(&inspect.stdout)?;
+    assert_eq!(snapshot["operator_fence"], offer);
+    assert_eq!(snapshot["scene"]["visuals"], fenced_scene["visuals"]);
+    let epoch = offer["epoch"].as_u64().ok_or("missing epoch")?;
+    let token = offer["token"].as_str().ok_or("missing token")?;
+    for (e, tick, proof) in [
+        (epoch + 1, TICK, token),
+        (epoch, TICK + 1, token),
+        (epoch, TICK, "stale"),
+    ] {
+        let output = control(&["recover", &e.to_string(), &tick.to_string(), proof])?;
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("fence does not authorize"),
+            "{output:?}"
+        );
+        assert!(output.stdout.is_empty());
+    }
+    let play = control(&["play"])?;
+    assert!(!play.status.success());
+    assert!(
+        String::from_utf8_lossy(&play.stderr).contains("parked workers cannot advance"),
+        "{play:?}"
+    );
+    assert_eq!(fs::read(&archive)?, original);
     drop(lease);
     send(&mut eligible, recover(&offer, 1))?;
     assert_eq!(receive(&mut eligible, "operator_reply")?["accepted"], true);

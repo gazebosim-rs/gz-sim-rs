@@ -49,6 +49,9 @@ fn interrupt(port: u16, executable: &Path, cut: Cut) {
         let (mut server, _) =
             tungstenite::client(format!("ws://127.0.0.1:{port}/?operator=1"), connect(port))
                 .unwrap();
+        let ping = tungstenite::Bytes::from_static(&[1, 2, 3]);
+        client.send(Message::Ping(ping.clone())).unwrap();
+        assert_eq!(client.read().unwrap(), Message::Pong(ping));
         client.send(read_kind(&mut server, "scene")).unwrap();
         let step = read_kind(&mut client, "operator_step");
         let request = json(&step);
@@ -66,7 +69,14 @@ fn interrupt(port: u16, executable: &Path, cut: Cut) {
                 .send(Message::Text(receipt.to_string().into()))
                 .unwrap();
         }
-        // Drop the TCP connection without returning a WebSocket receipt.
+        if matches!(cut, Cut::AfterCommit) {
+            let close = tungstenite::protocol::CloseFrame {
+                code: tungstenite::protocol::frame::coding::CloseCode::Away,
+                reason: "operator link closing".into(),
+            };
+            client.close(Some(close.clone())).unwrap();
+            assert_eq!(client.read().unwrap(), Message::Close(Some(close)));
+        }
     });
     let result = run_operator(executable, proxy_port, &["step", "0", "0"]);
     assert!(!result.status.success());

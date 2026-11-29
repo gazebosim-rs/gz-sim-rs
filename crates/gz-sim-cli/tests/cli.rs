@@ -42,6 +42,67 @@ fn fixture() -> &'static str {
 }
 
 #[test]
+fn incompatible_physics_options_fail_before_creating_a_worker_session() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("robot-session");
+    let session = path.to_str().unwrap();
+    let cases: &[(&[&str], &str)] = &[
+        (
+            &["--physics-workers", "3"],
+            "--physics-workers requires --physics-engine distributed",
+        ),
+        (
+            &["--adaptive-contacts"],
+            "--adaptive-contacts requires --physics-engine distributed",
+        ),
+        (
+            &["--hinge-session", session],
+            "--hinge-session requires --physics-engine distributed",
+        ),
+        (
+            &["--returned-robot-session", session],
+            "--returned-robot-session requires --physics-engine multifidelity",
+        ),
+        (
+            &[
+                "--physics-engine",
+                "multifidelity",
+                "--step-ns",
+                "500000",
+                "--returned-robot-session",
+                session,
+            ],
+            "its authored 1 ms step",
+        ),
+        (
+            &["--physics-engine", "tpe", "--rapier-per-point-friction"],
+            "--rapier-per-point-friction requires",
+        ),
+    ];
+    for (options, reason) in cases {
+        let mut args = vec![fixture(), "--iterations", "1"];
+        args.extend_from_slice(options);
+        let output = command(&args);
+        assert_eq!(output.status.code(), Some(1), "{options:?}: {output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(reason),
+            "{output:?}"
+        );
+        assert!(output.stdout.is_empty());
+        assert!(!path.exists());
+    }
+    let retry = command(&[
+        fixture(),
+        "--physics-engine",
+        "multifidelity",
+        "--iterations",
+        "1",
+    ]);
+    assert!(retry.status.success(), "{retry:?}");
+    assert!(String::from_utf8_lossy(&retry.stdout).contains("iterations=1"));
+}
+
+#[test]
 fn lifecycle_cli_is_explicit_rapier_only_and_refuses_camera_domain_expansion() {
     assert!(
         String::from_utf8(command(&["--help"]).stdout)

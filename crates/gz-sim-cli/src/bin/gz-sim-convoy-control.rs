@@ -49,6 +49,11 @@ fn frame(ws: &mut WebSocket<TcpStream>, deadline: Instant) -> Result<Value> {
         match ws.read()? {
             Message::Text(s) => return Ok(serde_json::from_str(&s)?),
             Message::Ping(_) | Message::Pong(_) => ws.flush()?,
+            Message::Close(_) => {
+                // Reading Close queues the handshake reply. Deliver it before dropping this socket.
+                ws.flush()?;
+                return Err("connection closed before receipt".into());
+            }
             _ => return Err("connection closed before receipt".into()),
         }
     }

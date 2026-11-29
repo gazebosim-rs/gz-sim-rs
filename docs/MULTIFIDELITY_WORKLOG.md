@@ -2638,3 +2638,9 @@ The corner returned at 2.205 s in both mirrored GPU releases. Through 2.215 s th
 ## 2026-11-24 — The shelf edge stops sliding
 
 In both mirrored releases, the independent control found one corner stopped 787.648 µs after the 2.240 s match and the other stopped 0.628 µs later. Both device corners were still sliding at 750 µs and were holding by the next readback at 875 µs, with less than 4.47 µm/s of residual slip. Adding 20 mm/s kept both corners sliding. All 50 hardware and corner tests passed and each native replay checked 2,800 visual poses. The next local check is the rolling edge’s transition to a new contact or loss of support. [Control convergence, force checks and native gz-web-rs recordings](measurements/local-manipulation/gpu-shelf-stick.md)
+
+## 2026-11-29 — Reconnect the installed controller after a lost step receipt
+
+A real local rotor advanced one millisecond before its gateway closed the WebSocket and withheld the receipt. The controller reported the uncertain result, but dropped the connection before replying to the close frame. The fix completes the handshake. In six repeated runs the operator handled a heartbeat, reconnected at the correct tick, rejected the stale step, advanced once, and reproduced the same poses after reset.
+
+New CLI checks reject incompatible engine, friction and session settings before creating a session. The installed controller also inspects a real loaded worker fence and refuses a stale epoch, tick or token without changing its checkpoint. On the same 862 instrumented Cargo objects these checks added 13 covered CLI lines and 20 regions. The official whole-profile coverage and hosted release checks remain separate.
