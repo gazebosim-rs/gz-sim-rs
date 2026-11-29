@@ -145,12 +145,27 @@ mod tests {
             assert_eq!(sim.elapsed(), Duration::from_millis(501));
         }
     }
+    fn native_fixture() -> MultiFidelityBackend {
+        let mut be = MultiFidelityBackend::new([0., 0., -9.81]).unwrap();
+        be.spawn_link(
+            BodySpec {
+                shape: Shape::Box {
+                    half_extents: [0.05; 3],
+                },
+                position: [0., 0., 1.],
+                velocity: [0.; 3],
+                mass: Some(2.),
+            },
+            Default::default(),
+            None,
+        )
+        .unwrap();
+        be
+    }
     #[test]
     fn preflight_preserves_an_ambiguous_phase_and_reports_a_lost_backend() {
         let mut sim = Simulation::new(Duration::from_millis(1)).unwrap();
-        let mut rigid = MultiFidelityBackend::new([0., 0., -9.81]).unwrap();
-        rigid.disable_fleet_isolation();
-        gz_physics::install(&mut sim, rigid).unwrap();
+        gz_physics::install(&mut sim, native_fixture()).unwrap();
         fn extra_step() {}
         sim.add_systems(Phase::PhysicsStep, extra_step);
         let revision = sim.schedule_revision();
@@ -182,9 +197,7 @@ mod tests {
     fn configuration_refuses_an_unowned_reference_phase() {
         let mut sim = Simulation::new(Duration::from_millis(1)).unwrap();
         assert!(configure(&mut sim, 2).is_err());
-        let mut rigid = MultiFidelityBackend::new([0., 0., -9.81]).unwrap();
-        rigid.disable_fleet_isolation();
-        gz_physics::install(&mut sim, rigid).unwrap();
+        gz_physics::install(&mut sim, native_fixture()).unwrap();
         sim.remove_systems_in_set(Phase::PhysicsStep, Phase::PhysicsStep)
             .unwrap();
         assert!(configure(&mut sim, 4).is_err());

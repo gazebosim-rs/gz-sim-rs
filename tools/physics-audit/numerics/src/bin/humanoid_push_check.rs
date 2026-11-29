@@ -121,6 +121,9 @@ fn evaluate<R: BufRead>(
     if last < 500
         || last <= end
         || duration == 0
+        || ticks(sample, "reference_substeps")? != 1
+        || ticks(&zero.report, "reference_substeps")? != 1
+        || !matches!(ticks(&control.report, "reference_substeps")?, 1 | 2 | 4)
         || sample["continuous"] != false
         || control.report["continuous"] != true
         || quiet_control.report["continuous"] != true
@@ -237,20 +240,33 @@ fn evaluate<R: BufRead>(
     if push != 0. && (first_changed != Some(begin + 1) || force_end_velocity == 0.) {
         return Err("force failed to change motion at the first loaded solve".into());
     }
-    Ok(
-        json!({"height_mm":trial.report["height_mm"],"push_n":push,"impulse_ns":push*(duration as f64)*0.001,
-        "steps":last,"push_start_ms":begin,"first_changed_ms":first_changed,
-        "reference_substeps":control.report["reference_substeps"],"bit_identical_continuous_required":exact,
-        "force_end_com_change_from_zero_m":force_end_com,"force_end_com_velocity_change_from_zero_m_s":force_end_velocity,
-        "incoming_com_distance_m":incoming_com,"incoming_com_velocity_distance_m_s":incoming_velocity,
-        "first_500ms_max_com_distance_m":early_max_com,"terminal_mean_upward_all_link_force_n":terminal_load.map(|x|x/0.5),
-        "max_com_distance_m":max_com,"post_push_max_abs_joint_excursion_difference_rad":max_joint_error,
-        "post_push_rms_vertical_impulse_error_ns":rms.map(|s|(s/(last-begin) as f64).sqrt()),
-        "post_push_max_abs_vertical_impulse_error_ns":peak,"post_push_loaded_slip_paths_m":slip,
-        "ordinary":landing[0].json(),"continuous":landing[1].json(),
-        "ordinary_recovered":trial.report["recovered"],"continuous_recovered":control.report["recovered"],
-        "ordinary_first_fall":trial.report["first_fall"],"continuous_first_fall":control.report["first_fall"]}),
-    )
+    Ok(json!({
+        "height_mm": trial.report["height_mm"],
+        "push_n": push,
+        "impulse_ns": push * duration as f64 * 0.001,
+        "steps": last,
+        "push_start_ms": begin,
+        "first_changed_ms": first_changed,
+        "reference_substeps": control.report["reference_substeps"],
+        "bit_identical_continuous_required": exact,
+        "force_end_com_change_from_zero_m": force_end_com,
+        "force_end_com_velocity_change_from_zero_m_s": force_end_velocity,
+        "incoming_com_distance_m": incoming_com,
+        "incoming_com_velocity_distance_m_s": incoming_velocity,
+        "first_500ms_max_com_distance_m": early_max_com,
+        "terminal_mean_upward_all_link_force_n": terminal_load.map(|x| x / 0.5),
+        "max_com_distance_m": max_com,
+        "post_push_max_abs_joint_excursion_difference_rad": max_joint_error,
+        "post_push_rms_vertical_impulse_error_ns": rms.map(|s| (s / (last - begin) as f64).sqrt()),
+        "post_push_max_abs_vertical_impulse_error_ns": peak,
+        "post_push_loaded_slip_paths_m": slip,
+        "ordinary": landing[0].json(),
+        "continuous": landing[1].json(),
+        "ordinary_recovered": trial.report["recovered"],
+        "continuous_recovered": control.report["recovered"],
+        "ordinary_first_fall": trial.report["first_fall"],
+        "continuous_first_fall": control.report["first_fall"]
+    }))
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -364,6 +380,30 @@ mod tests {
             .is_err()
         );
     }
+    #[test]
+    fn misaligned_and_ineffective_candidate_pulses_are_rejected() {
+        fn comparison(zero: Trace<Cursor<Vec<u8>>>, trial: Trace<Cursor<Vec<u8>>>) -> String {
+            evaluate(zero, trial, fixture(-20., 2, true), fixture(0., 2, true))
+                .unwrap_err()
+                .to_string()
+        }
+        let mut ineffective = fixture(0., 1, false);
+        ineffective.report["push_n"] = json!(-20.);
+        assert!(comparison(fixture(0., 1, false), ineffective).contains("failed to change motion"));
+        let mut zero = fixture(0., 1, false);
+        let mut rows = zero.lines.collect::<std::io::Result<Vec<_>>>().unwrap();
+        let mut first: Value = serde_json::from_str(&rows[0]).unwrap();
+        first["com_m"][0] = json!(1.);
+        rows[0] = first.to_string();
+        zero.lines = Cursor::new(rows.join("\n").into_bytes()).lines();
+        assert!(comparison(zero, fixture(-20., 1, false)).contains("unmatched incoming"));
+        let mut long = fixture(0., 1, false);
+        let mut rows = long.lines.collect::<std::io::Result<Vec<_>>>().unwrap();
+        rows.push("{}".into());
+        long.lines = Cursor::new(rows.join("\n").into_bytes()).lines();
+        assert!(comparison(long, fixture(-20., 1, false)).contains("longer than simulation"));
+    }
+
     #[test]
     fn landing_and_bilateral_dwell_must_follow_a_real_release() {
         let mut air = Landing::default();
