@@ -162,7 +162,9 @@ pub struct GpuInfo {
 
 #[derive(Debug, thiserror::Error)]
 pub enum GpuError {
-    #[error("finite pad needs positive stiffness and nonnegative damping yielding finite solver coefficients")]
+    #[error(
+        "finite pad needs positive stiffness and nonnegative damping yielding finite solver coefficients"
+    )]
     InvalidPadMaterial,
     #[cfg(feature = "native-handoff")]
     #[error(

@@ -5,6 +5,12 @@
 mod compare;
 #[path = "moving_grip_catch/control.rs"]
 mod control;
+#[path = "moving_grip_catch/impact.rs"]
+mod impact;
+#[path = "moving_grip_catch/landing.rs"]
+mod landing;
+#[path = "moving_grip_catch/landing_recorder.rs"]
+mod landing_recorder;
 #[path = "closed_loop_carry/payload.rs"]
 mod payload;
 #[path = "regrasp_setdown/rig.rs"]
@@ -32,6 +38,23 @@ struct Args {
     case: Case,
     /// A new directory for coarse/fine observations, replay archives and comparison.
     output: PathBuf,
+    /// Bevy compute workers for this local run.
+    #[arg(long, default_value_t=1, value_parser=clap::value_parser!(u16).range(1..=64))]
+    threads: u16,
+    /// Shift just the narrow receiver along world X, in micrometres from its authored position.
+    #[arg(long, default_value_t=0, allow_hyphen_values=true, value_parser=clap::value_parser!(i32).range(-1000..=1000))]
+    receiver_shift_um: i32,
+    /// Refine ground impacts after the moving-jaw guard detects an irreversible miss.
+    #[arg(long)]
+    refine_landing: bool,
+    #[arg(long, requires = "refine_landing", default_value_t = 200, value_parser=clap::value_parser!(u32).range(1..=800))]
+    landing_steps: u32,
+    /// Native solves on every reference tick when qualifying a refined landing.
+    #[arg(long, requires = "refine_landing", default_value_t = 200, value_parser=clap::value_parser!(u32).range(1..=800))]
+    reference_steps: u32,
+    /// Repeat the fine approach and measure the first stand impact on four clocks.
+    #[arg(long, conflicts_with = "refine_landing")]
+    impact_study: bool,
 }
 #[derive(Serialize)]
 struct Metrics {
@@ -56,8 +79,17 @@ struct Metrics {
     final_phase: String,
     p95_step_us: f64,
 }
-fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
-    fs::create_dir(dir)?;
+fn run(
+    case: Case,
+    grid: Grid,
+    xml: &str,
+    dir: &Path,
+    landing_steps: Option<u32>,
+    mut study: Option<&mut impact::Study>,
+) -> Result<Metrics> {
+    if study.is_none() {
+        fs::create_dir(dir)?;
+    }
     let file = "moving_grip_catch.sdf";
     let sdf = sdformat::load_str(xml, file, &sdformat::NoResources)?;
     let mut sim = load_world_with_sdf_step(
@@ -67,8 +99,22 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
         &sdformat::NoResources,
         PhysicsEngine::MultiFidelity,
     )?;
-    rig::configure(&mut sim, grid)?;
+    if let (Grid::Fine, Some(calls)) = (grid, landing_steps) {
+        rig::interval::set_native_calls(&mut sim, calls)?;
+    } else {
+        rig::configure(&mut sim, grid)?;
+    }
     let rig = Rig::new(&mut sim, false);
+    let mut landing = landing_steps
+        .filter(|_| grid == Grid::Adaptive)
+        .map(|_| landing::Landing::bind(&sim, &sdf))
+        .transpose()?;
+    let mut recorder = landing_steps
+        .map(|_| landing_recorder::Recorder::new(&sim, dir))
+        .transpose()?;
+    if let Some(r) = &mut recorder {
+        r.record(&sim, &sdf, 0)?;
+    }
     let visual = gz_sim_cli::ArchiveVisuals::new(&sim)?;
     let mut frames = vec![visual.frame(&sim, &sdf, "default", 1)?];
     let mut log = BufWriter::new(fs::File::create(dir.join("trace.csv"))?);
@@ -90,6 +136,7 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
     let mut catch_height = None;
     let mut airborne_ticks = 0;
     let mut costs = Vec::new();
+    let mut native_calls = 0_u64;
     let mut deck = 0.;
     let mut basin = 0.;
     let mut arrival = None;
@@ -102,6 +149,10 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
         sim.step_exact(1)?;
         costs.push(t.elapsed().as_secs_f64() * 1e6);
         let o = rig.read(&sim);
+        native_calls += u64::from(o.native);
+        if let Some(r) = &mut recorder {
+            r.record(&sim, &sdf, tick)?;
+        }
         let relative_z = o.parcel_com[2] - o.pad_z;
         let relative_v = o.parcel_velocity[2] - o.pad_v;
         phase = c.observe(
@@ -127,6 +178,11 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
                 placed.get_or_insert(tick);
             }
             _ => {}
+        }
+        if tick < END
+            && let (Grid::Adaptive, Some(policy), Some(calls)) = (grid, &mut landing, landing_steps)
+        {
+            policy.prepare(&mut sim, phase, o.other_vertical, calls)?;
         }
         history.push(o.parcel_com);
         if tick > case.fault() && o.receiver > 0.2 * case.mass() * 9.81 {
@@ -174,11 +230,11 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
         }
         let holding = (phase == Phase::Holding && tick < case.fault())
             || matches!(phase, Phase::Closing | Phase::Caught);
-        rig.drive(
-            &mut sim,
-            [jaw; 2],
-            control::lift_force(tick, o.pad_z, o.pad_v, case.mass(), holding),
-        )?;
+        let lift = control::lift_force(tick, o.pad_z, o.pad_v, case.mass(), holding);
+        rig.drive(&mut sim, [jaw; 2], lift)?;
+        if let Some(probe) = study.as_deref_mut() {
+            probe.after_tick(&mut sim, tick, dir, &o, jaw, lift)?;
+        }
         writeln!(
             log,
             "{tick},{:?},{},{},{},{},{},{},{},{},{},{},{},{}",
@@ -196,7 +252,7 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
             o.clearance,
             o.native
         )?;
-        if tick % 50 == 0 {
+        if tick % 50 == 0 || (study.is_some() && (impact::CUT..=impact::CUT + 53).contains(&tick)) {
             frames.push(visual.frame(&sim, &sdf, "default", frames.len() as u64 + 1)?);
         }
         if tick > END - 200 {
@@ -209,6 +265,15 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
         final_position = o.parcel_com;
     }
     log.flush()?;
+    if let Some(r) = recorder {
+        r.finish(dir)?;
+    }
+    if let Some(l) = landing {
+        fs::write(
+            dir.join("landing.json"),
+            serde_json::to_vec_pretty(&l.counts)?,
+        )?;
+    }
     gz_sim_cli::export_archive_at(
         &dir.join("replay"),
         visual.files(),
@@ -217,6 +282,13 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
         frames,
     )?;
     costs.sort_by(f64::total_cmp);
+    if let Some(calls) = landing_steps {
+        let report = serde_json::json!({"requested_native_calls":calls,"public_ticks":costs.len(),"actual_native_calls":native_calls,"physics_step_time_ms":costs.iter().sum::<f64>()/1000.,"physics_p95_us":costs[(costs.len()*95).div_ceil(100)-1]});
+        fs::write(
+            dir.join("landing-cost.json"),
+            serde_json::to_vec_pretty(&report)?,
+        )?;
+    }
     Ok(Metrics {
         fault_pad_v_m_s: fault_v,
         airborne_ticks,
@@ -239,9 +311,20 @@ fn run(case: Case, grid: Grid, xml: &str, dir: &Path) -> Result<Metrics> {
         p95_step_us: costs[(costs.len() * 95).div_ceil(100) - 1],
     })
 }
+fn run_study(xml: &str, dir: &Path, study: &mut impact::Study) -> Result<()> {
+    run(Case::Miss, Grid::Fine, xml, dir, None, Some(study)).map(|_| ())
+}
+
 fn main() -> Result<()> {
     let args = Args::parse();
-    ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
+    ComputeTaskPool::get_or_init(|| {
+        TaskPoolBuilder::new()
+            .num_threads(usize::from(args.threads))
+            .build()
+    });
+    if args.impact_study && args.case != Case::Miss {
+        return Err("impact study requires the missed catch".into());
+    }
     fs::create_dir(&args.output)?;
     // A broad lower plate catches a parcel that tips off the narrow receiver.
     let basin = r#"<model name="catch_basin"><static>true</static><link name="floor">
@@ -250,22 +333,49 @@ fn main() -> Result<()> {
       <visual name="plate"><geometry><box><size>0.36 0.20 0.01</size></box></geometry>
       <material><diffuse>0.35 0.40 0.44 1</diffuse></material></visual>
       </link></model></world>"#;
-    let xml =
-        rig::world(args.case.mass(), false, 0.003, 0., 0.2875, false)?.replace("  </world>", basin);
+    let xml = rig::world(
+        args.case.mass(),
+        false,
+        0.003 + f64::from(args.receiver_shift_um) * 1e-6,
+        0.,
+        0.2875,
+        false,
+    )?
+    .replace("  </world>", basin);
     fs::write(args.output.join("world.sdf"), &xml)?;
+    if args.impact_study {
+        return impact::execute(&xml, &args.output);
+    }
     let public = run(
         args.case,
         Grid::Adaptive,
         &xml,
         &args.output.join("adaptive"),
+        args.refine_landing.then_some(args.landing_steps),
+        None,
     )?;
-    let reference = run(args.case, Grid::Fine, &xml, &args.output.join("fine"))?;
+    let reference = run(
+        args.case,
+        Grid::Fine,
+        &xml,
+        &args.output.join("fine"),
+        args.refine_landing.then_some(args.reference_steps),
+        None,
+    )?;
     let comparison = compare::compare(args.case, &public, &reference);
-    let summary = serde_json::json!({"case":args.case,"adaptive":public,"fine":reference,"comparison":comparison});
+    let mut summary = serde_json::json!({"case":args.case,"adaptive":public,"fine":reference,"comparison":comparison});
+    let placement_pass = if args.refine_landing && args.case == Case::Miss {
+        let pass =
+            comparison.final_position_error_m < 0.010 && comparison.max_path_error_full_m < 0.030;
+        summary["landing_accuracy"] = serde_json::json!({"landing_steps":args.landing_steps,"reference_steps":args.reference_steps,"endpoint_limit_m":0.010,"peak_path_limit_m":0.030,"pass":pass});
+        pass
+    } else {
+        true
+    };
     let json = serde_json::to_string_pretty(&summary)?;
     fs::write(args.output.join("summary.json"), &json)?;
     println!("{json}");
-    if !comparison.pass {
+    if !comparison.pass || !placement_pass {
         return Err("moving catch exceeded its qualification limits".into());
     }
     Ok(())

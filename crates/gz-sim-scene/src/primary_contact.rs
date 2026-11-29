@@ -6,6 +6,7 @@
 mod early_face;
 use early_face::EarlyFace;
 mod geometry;
+pub mod landing_bounds;
 mod returning_pad;
 pub use returning_pad::PadImpact;
 use returning_pad::{CornerHistory, PadMotion};

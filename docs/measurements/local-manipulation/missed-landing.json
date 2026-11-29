@@ -1,0 +1,406 @@
+{
+  "public_dt_us": 200,
+  "cut_for_equal_clock_check_ms": 535.6,
+  "continuous": {
+    "100": {
+      "final_com_m": [
+        -0.04201622124287144,
+        0.04098926694008066,
+        0.23499617450663413
+      ],
+      "error_to_0_25us": {
+        "same_clock_pose_error_535_6ms_m": 0.00011199349817927524,
+        "final_m": 0.0786397743266134,
+        "peak_m": 0.07864073068152205
+      }
+    },
+    "200": {
+      "final_com_m": [
+        -0.027975217227351756,
+        0.03752921489402994,
+        0.2349982905969505
+      ],
+      "error_to_0_25us": {
+        "same_clock_pose_error_535_6ms_m": 0.00014067772273707022,
+        "final_m": 0.07365733306888272,
+        "peak_m": 0.07365834657031685
+      }
+    },
+    "400": {
+      "final_com_m": [
+        -0.04206983638413682,
+        -0.03837339028668018,
+        0.23499912139966833
+      ],
+      "error_to_0_25us": {
+        "same_clock_pose_error_535_6ms_m": 0.00012373724622289254,
+        "final_m": 0.015685010729381384,
+        "peak_m": 0.016032654867488234
+      }
+    },
+    "800": {
+      "final_com_m": [
+        -0.026548365521517344,
+        -0.03611429675023172,
+        0.2349996064157764
+      ],
+      "error_to_0_25us": {
+        "same_clock_pose_error_535_6ms_m": 0.0,
+        "final_m": 0.0,
+        "peak_m": 0.0
+      }
+    }
+  },
+  "selective": {
+    "1": {
+      "final_com_m": [
+        -0.05165720571535304,
+        -0.0067325099907784335,
+        0.23694693296690966
+      ],
+      "against_continuous": {
+        "100": {
+          "same_clock_pose_error_535_6ms_m": 0.0008666966745749542,
+          "final_m": 0.048724963146293335,
+          "peak_m": 0.05306178214863843
+        },
+        "200": {
+          "same_clock_pose_error_535_6ms_m": 0.0008658205893348364,
+          "final_m": 0.05023678010790789,
+          "peak_m": 0.0533503235159469
+        },
+        "400": {
+          "same_clock_pose_error_535_6ms_m": 0.0008939610521789769,
+          "final_m": 0.0331188303913983,
+          "peak_m": 0.0532471335545511
+        },
+        "800": {
+          "same_clock_pose_error_535_6ms_m": 0.0008880395254300933,
+          "final_m": 0.038698001624816646,
+          "peak_m": 0.05346959870884362
+        }
+      },
+      "refined_ticks": 1466,
+      "positive_stand_impulse_to_535_6ms_ns": 0.3065723475679964,
+      "native_trace_sha256": "895523dc5444b99969e26ab980dada73f20c87f06c6c5ac6456ad7d1701a7687",
+      "physics_cost": {
+        "native_calls": 7200,
+        "physics_ms": 219.85686800000042,
+        "p95_us": 40.800999999999995
+      }
+    },
+    "8": {
+      "final_com_m": [
+        -0.055003841266010475,
+        0.034606721463329625,
+        0.2349152385956621
+      ],
+      "against_continuous": {
+        "100": {
+          "same_clock_pose_error_535_6ms_m": 0.0009509045925673894,
+          "final_m": 0.014471410133429364,
+          "peak_m": 0.02231379427044456
+        },
+        "200": {
+          "same_clock_pose_error_535_6ms_m": 0.000878109302087966,
+          "final_m": 0.02718629034845623,
+          "peak_m": 0.02788119147645799
+        },
+        "400": {
+          "same_clock_pose_error_535_6ms_m": 0.0009514659599553798,
+          "final_m": 0.07411742190371343,
+          "peak_m": 0.07413132519948128
+        },
+        "800": {
+          "same_clock_pose_error_535_6ms_m": 0.0009483280458742762,
+          "final_m": 0.07623111985886986,
+          "peak_m": 0.07624955878966405
+        }
+      },
+      "refined_ticks": 1050,
+      "positive_stand_impulse_to_535_6ms_ns": 0.3135464156841865,
+      "native_trace_sha256": "203cb34607f8738fc2f067fbdf0882bd13ca8a02a1f1a056c01f27c8a8aa2b9c",
+      "physics_cost": null
+    },
+    "25": {
+      "final_com_m": [
+        -0.030001738146332557,
+        -0.02718027931976565,
+        0.2349151901502093
+      ],
+      "against_continuous": {
+        "100": {
+          "same_clock_pose_error_535_6ms_m": 0.0013064416872096184,
+          "final_m": 0.06922023836867604,
+          "peak_m": 0.06924288817174981
+        },
+        "200": {
+          "same_clock_pose_error_535_6ms_m": 0.0012567295646704483,
+          "final_m": 0.06474127226217105,
+          "peak_m": 0.06476541631350022
+        },
+        "400": {
+          "same_clock_pose_error_535_6ms_m": 0.0013273221523625272,
+          "final_m": 0.01646000524451898,
+          "peak_m": 0.023322951908927074
+        },
+        "800": {
+          "same_clock_pose_error_535_6ms_m": 0.0012410547389984533,
+          "final_m": 0.009578599899755026,
+          "peak_m": 0.025833944530077427
+        }
+      },
+      "refined_ticks": 1222,
+      "positive_stand_impulse_to_535_6ms_ns": 0.3044927236731274,
+      "native_trace_sha256": "7a4640577371020a10f78012ddfcbd8a8f4964eff250eb60ef75a9dc6e67f58d",
+      "physics_cost": null
+    },
+    "50": {
+      "final_com_m": [
+        -0.0312782884087824,
+        0.03902776395614331,
+        0.2349166177569213
+      ],
+      "against_continuous": {
+        "100": {
+          "same_clock_pose_error_535_6ms_m": 0.001162777262379547,
+          "final_m": 0.010915906961028364,
+          "peak_m": 0.018426151969830672
+        },
+        "200": {
+          "same_clock_pose_error_535_6ms_m": 0.001118835259620523,
+          "final_m": 0.003628029626940348,
+          "peak_m": 0.0217653463853582
+        },
+        "400": {
+          "same_clock_pose_error_535_6ms_m": 0.0011834065845925785,
+          "final_m": 0.07814987519297004,
+          "peak_m": 0.07817053671961532
+        },
+        "800": {
+          "same_clock_pose_error_535_6ms_m": 0.0010890071292754071,
+          "final_m": 0.07529082510397613,
+          "peak_m": 0.07531160491269653
+        }
+      },
+      "refined_ticks": 1449,
+      "positive_stand_impulse_to_535_6ms_ns": 0.3082709603457111,
+      "native_trace_sha256": "a85c5ea1fdcbe66905e536e6ca84a984a5d06a1e3241d349700994fef920a0e9",
+      "physics_cost": null
+    },
+    "100": {
+      "final_com_m": [
+        -0.031010040541404462,
+        0.04219545946032867,
+        0.23491547393082915
+      ],
+      "against_continuous": {
+        "100": {
+          "same_clock_pose_error_535_6ms_m": 0.0013289900653786378,
+          "final_m": 0.01107237222153327,
+          "peak_m": 0.020775063078957524
+        },
+        "200": {
+          "same_clock_pose_error_535_6ms_m": 0.0012809097586648527,
+          "final_m": 0.005566942563042817,
+          "peak_m": 0.024016396670236667
+        },
+        "400": {
+          "same_clock_pose_error_535_6ms_m": 0.0013494892883587869,
+          "final_m": 0.08132444669678393,
+          "peak_m": 0.08134603192294053
+        },
+        "800": {
+          "same_clock_pose_error_535_6ms_m": 0.0012599955733723362,
+          "final_m": 0.07843679965434279,
+          "peak_m": 0.0784590355188932
+        }
+      },
+      "refined_ticks": 1078,
+      "positive_stand_impulse_to_535_6ms_ns": 0.30519753685488876,
+      "native_trace_sha256": "b1e26b6acd11ae116742d87f89cdbf0691570abd3bf31fac6fa3e93eca905f2d",
+      "physics_cost": {
+        "native_calls": 113922,
+        "physics_ms": 1719.2547179999997,
+        "p95_us": 1436.024
+      }
+    },
+    "200": {
+      "final_com_m": [
+        -0.02907809510495969,
+        0.039430746305372674,
+        0.23491539741168244
+      ],
+      "against_continuous": {
+        "100": {
+          "same_clock_pose_error_535_6ms_m": 0.0012662615904158133,
+          "final_m": 0.013031907744777608,
+          "peak_m": 0.017924308759919773
+        },
+        "200": {
+          "same_clock_pose_error_535_6ms_m": 0.0012229536669480078,
+          "final_m": 0.0021997801256952837,
+          "peak_m": 0.02123295002730131
+        },
+        "400": {
+          "same_clock_pose_error_535_6ms_m": 0.0012865818427861442,
+          "final_m": 0.07888140479229598,
+          "peak_m": 0.07890502292096016
+        },
+        "800": {
+          "same_clock_pose_error_535_6ms_m": 0.0011905611644731735,
+          "final_m": 0.07558743383125818,
+          "peak_m": 0.0756111913210828
+        }
+      },
+      "refined_ticks": 1347,
+      "positive_stand_impulse_to_535_6ms_ns": 0.30652222001567925,
+      "native_trace_sha256": "a4183b23865352e806529d26365b429acd7db6a50c97aa135180c91a1c52103f",
+      "physics_cost": {
+        "native_calls": 275253,
+        "physics_ms": 4038.5065770000006,
+        "p95_us": 3133.1789999999996
+      }
+    },
+    "400": {
+      "final_com_m": [
+        -0.03813101855965654,
+        0.038571149160731275,
+        0.23491499310085548
+      ],
+      "against_continuous": {
+        "100": {
+          "same_clock_pose_error_535_6ms_m": 0.001233567105094295,
+          "final_m": 0.004576973225299669,
+          "peak_m": 0.011150951314064848
+        },
+        "200": {
+          "same_clock_pose_error_535_6ms_m": 0.0011841205711861506,
+          "final_m": 0.010209449847578751,
+          "peak_m": 0.014828023171977008
+        },
+        "400": {
+          "same_clock_pose_error_535_6ms_m": 0.0012518462318745912,
+          "final_m": 0.07704533414944321,
+          "peak_m": 0.07706663072141418
+        },
+        "800": {
+          "same_clock_pose_error_535_6ms_m": 0.00116239508582724,
+          "final_m": 0.07557830933365972,
+          "peak_m": 0.07560073363372108
+        }
+      },
+      "refined_ticks": 1212,
+      "positive_stand_impulse_to_535_6ms_ns": 0.30715230258439896,
+      "native_trace_sha256": "6efa0604d9cd781a27bda52471d7f37e6064291e789af1d656196210a6a54472",
+      "physics_cost": {
+        "native_calls": 490788,
+        "physics_ms": 6943.29014499999,
+        "p95_us": 6036.138
+      }
+    },
+    "800": {
+      "final_com_m": [
+        -0.03212435294250048,
+        -0.023971020430366818,
+        0.2349156707618306
+      ],
+      "against_continuous": {
+        "100": {
+          "same_clock_pose_error_535_6ms_m": 0.0013806654305430267,
+          "final_m": 0.06570916583381599,
+          "peak_m": 0.06572991057612378
+        },
+        "200": {
+          "same_clock_pose_error_535_6ms_m": 0.0013356635443499982,
+          "final_m": 0.0616400932687164,
+          "peak_m": 0.061661937120810195
+        },
+        "400": {
+          "same_clock_pose_error_535_6ms_m": 0.0014000735602818937,
+          "final_m": 0.01750279584451758,
+          "peak_m": 0.01750279584451758
+        },
+        "800": {
+          "same_clock_pose_error_535_6ms_m": 0.0013048538080370007,
+          "final_m": 0.013362553674113238,
+          "peak_m": 0.02173136506694579
+        }
+      },
+      "refined_ticks": 1161,
+      "positive_stand_impulse_to_535_6ms_ns": 0.3056217820825369,
+      "native_trace_sha256": "7cf0e1888ec8d9aeb113a59bddbfe4ab4a41e2d73d03c121d079538187cf3c48",
+      "physics_cost": {
+        "native_calls": 934839,
+        "physics_ms": 13029.92498600001,
+        "p95_us": 11486.253999999999
+      }
+    }
+  },
+  "protected_catches": {
+    "rising": {
+      "full_error_m": 0.00016124702988331164,
+      "original_frames_and_trace_reproduce": true,
+      "refined_after_reach_loss": 0
+    },
+    "early": {
+      "full_error_m": 7.840351781102133e-05,
+      "original_frames_and_trace_reproduce": true,
+      "refined_after_reach_loss": 0
+    },
+    "falling": {
+      "full_error_m": 8.331264834499234e-05,
+      "original_frames_and_trace_reproduce": true,
+      "refined_after_reach_loss": 0
+    },
+    "delayed": {
+      "full_error_m": 8.806714298400091e-05,
+      "original_frames_and_trace_reproduce": true,
+      "refined_after_reach_loss": 0
+    },
+    "heavy": {
+      "full_error_m": 0.00016486084340426309,
+      "original_frames_and_trace_reproduce": true,
+      "refined_after_reach_loss": 0
+    }
+  },
+  "paired_timing": [
+    {
+      "adaptive": {
+        "native_calls": 275253,
+        "physics_ms": 3224.2844489999966,
+        "p95_us": 2425.198
+      },
+      "fine": {
+        "native_calls": 1440000,
+        "physics_ms": 23543.272804000015,
+        "p95_us": 4202.033
+      }
+    },
+    {
+      "adaptive": {
+        "native_calls": 275253,
+        "physics_ms": 3766.095308999999,
+        "p95_us": 2678.868
+      },
+      "fine": {
+        "native_calls": 1440000,
+        "physics_ms": 24090.594444999995,
+        "p95_us": 5146.816
+      }
+    },
+    {
+      "adaptive": {
+        "native_calls": 275253,
+        "physics_ms": 3449.647239000007,
+        "p95_us": 2571.618
+      },
+      "fine": {
+        "native_calls": 1440000,
+        "physics_ms": 20722.32649399996,
+        "p95_us": 3592.471
+      }
+    }
+  ],
+  "scope": "SDF-authored geometry and gravity, one local native world per run, one pinned application thread. Median of three one-core release runs timing the Bevy physics step under shared host load."
+}

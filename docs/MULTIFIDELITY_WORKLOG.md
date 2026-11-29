@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-29 — Local physics phases 101–120
+
+Starting from the same airborne state at 525 ms, the first coarse solve loaded four points on the narrow stand. The three finer solves loaded two points on its right edge. An independent rigid-body calculation puts the geometric crossing at 525.426229 ms. The numbered release tests follow that contact through the tumble and compare the resulting support load and resting position. [Previous miss and five catches](measurements/local-manipulation/moving-grip-catch.md)
+
 ## 2026-11-29 — Local physics phases 51–100
 
 At nearly 0.5 m/s the wheeled robot needed 0.125 m to stop on dry ground and 2.905 m on ice. Measuring where both front wheels actually loaded the icy tile reduced overshoot at the posts from 2.977 m to 7.49 mm. The RTX gripper and independent CPU material model agreed on all 23 slip onset times across 48 tests. Fusing pose publication sped up the 1,000-deck case and slowed the 100,000-deck full reader, so it remains opt-in. [Runnable phases, coverage and recordings](measurements/local-manipulation/contact-fifty.md)

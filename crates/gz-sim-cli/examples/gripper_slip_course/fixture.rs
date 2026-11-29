@@ -102,7 +102,8 @@ pub const STATIC: &[Case] = &[
 impl Case {
     pub fn sdf(self) -> String {
         let tensor = (0.4 * self.mass * 0.022_f64.powi(2)).to_string();
-        let source = BASE.lines()
+        let source = BASE
+            .lines()
             .filter(|line| !line.trim_start().starts_with("<target tick="))
             .collect::<Vec<_>>()
             .join("\n")

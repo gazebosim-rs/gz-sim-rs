@@ -186,11 +186,12 @@ stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example moving_grip_catch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install"
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-scene --no-default-features \
   --example loaded_joint_chain --example cable_support_reference --root "$stage/install"
 cp -a "$stage/install/bin" "$package/bin"
 cp LICENSE NOTICE "$package/"
+cp docs/measurements/local-manipulation/parcel-first-touch.json "$package/share/gz-sim/"
 cp docs/LOCAL_CPU_PACKAGE.md "$package/README.md"
 cp examples/worlds/upstream_{joint_force,double_pendulum,diff_drive,joint_position}.sdf examples/replay/upstream_{joint_force,double_pendulum,diff_drive,joint_position}.json "$package/share/gz-sim/"
 cp examples/multifidelity_{rocking_foot,two_support_foot}.sdf examples/worlds/local_fast_obstacle.sdf \
@@ -200,7 +201,7 @@ cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/sh
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-recovery-view.tar.xz -C "$package/share/gz-sim"
-for course in traction-course gripper-slip-course gpu-mixed-course-view braking-course finite-pad-calibration moving-grip-catch; do
+for course in traction-course gripper-slip-course gpu-mixed-course-view braking-course finite-pad-calibration moving-grip-catch missed-impact missed-catch-view; do
   tar -xJf "docs/measurements/local-manipulation/$course.tar.xz" -C "$package/share/gz-sim"
 done
 mkdir -p "$package/share/gz-sim/warehouse-publish-course"

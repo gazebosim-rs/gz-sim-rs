@@ -12,8 +12,8 @@ pub(super) struct Comparison {
     receiver_tick_error: u32,
     catch_impulse_error_ns: f64,
     max_path_error_before_receiver_m: f64,
-    max_path_error_full_m: f64,
-    final_position_error_m: f64,
+    pub(super) max_path_error_full_m: f64,
+    pub(super) final_position_error_m: f64,
 }
 
 pub(super) fn compare(case: Case, a: &Metrics, b: &Metrics) -> Comparison {

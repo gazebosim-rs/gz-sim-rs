@@ -34,7 +34,7 @@ fn deck(name: &str, x: f64, y: f64, top: f64) -> String {
 }
 
 #[path = "../closed_loop_carry/interval.rs"]
-mod interval;
+pub(crate) mod interval;
 pub(crate) use interval::{DT, Grid, configure};
 
 pub struct Rig {

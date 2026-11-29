@@ -186,3 +186,17 @@ Use `moving-catch/adaptive/replay` or `moving-catch/fine/replay` to watch the mo
 ```sh
 bin/kinematic_gates --swept --fused-publication --decks 1000 --ticks 160 --reader bulk --check-lifecycle --replay warehouse
 ```
+
+## Diagnose a missed catch
+
+The package includes the measured world and pre-impact state, so the independent geometric calculation takes only a moment. To repeat the original robot trajectory with selective landing steps, or produce fresh matched contact evidence, use a fresh output directory for each run.
+
+```sh
+p=share/gz-sim/missed-impact
+bin/parcel_first_touch "$p/world.sdf" "$p/incoming.json"
+bin/moving_grip_catch miss selective --refine-landing
+bin/moving_grip_catch miss matched --impact-study
+bin/gz-sim-rs --server --replay --web-viewer 9002 selective/adaptive/landing-replay
+```
+
+Use `--threads 8` to repeat a course with eight Bevy workers. Use `--receiver-shift-um 25` or `--receiver-shift-um -25` to change the position of the narrow stand along X by 25 µm. A run which exceeds its requested trajectory tolerance returns an error after writing the numerical result and recordings.
