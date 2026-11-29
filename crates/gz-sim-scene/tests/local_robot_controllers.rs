@@ -216,3 +216,51 @@ fn serial_screw_and_wrist_reach_both_targets_under_a_moving_payload() {
         reset_loaded_world(&mut sim, |_| ()).unwrap();
     }
 }
+
+#[test]
+fn paused_drive_commands_are_atomic_for_the_loaded_screw_and_wrist() {
+    use gz_sim_scene::{held_joint_controller_target, set_joint_position_drives_enabled};
+
+    let xml = include_str!("../../../examples/worlds/local_robot_screw_wrist.sdf");
+    let mut robot = load(xml);
+    let mut reference = load(xml);
+    let spindle = id(&robot, "default::robot::spindle");
+    let tool = id(&robot, "default::robot::tool");
+    let wrist_id = id(&robot, "default::robot::wrist");
+    let drives = [spindle, wrist_id];
+    let sample = |sim: &Simulation| (scalar(sim, spindle), wrist(sim, wrist_id));
+    for sim in [&mut robot, &mut reference] {
+        for (joint, target) in [(spindle, 1.3), (wrist_id, -0.55)] {
+            set_joint_controller_command(sim, joint, target).unwrap();
+        }
+        sim.step_exact(250).unwrap();
+    }
+
+    // A tool link is a valid entity, but cannot be the second drive in this command.
+    for invalid in [tool, u64::MAX] {
+        assert!(set_joint_position_drives_enabled(&mut robot, &[spindle, invalid], false).is_err());
+        robot.step_exact(1).unwrap();
+        reference.step_exact(1).unwrap();
+        assert_eq!(sample(&robot), sample(&reference));
+    }
+
+    let before = sample(&robot);
+    set_joint_position_drives_enabled(&mut robot, &drives, false).unwrap();
+    assert_eq!(sample(&robot), before);
+    robot.step_exact(100).unwrap();
+    reference.step_exact(100).unwrap();
+    assert!((sample(&robot).0[0] - sample(&reference).0[0]).abs() > 1e-3);
+    assert_eq!(held_joint_controller_target(&robot, spindle), Some(1.3));
+    assert_eq!(held_joint_controller_target(&robot, wrist_id), Some(-0.55));
+    set_joint_position_drives_enabled(&mut robot, &drives, true).unwrap();
+    robot.step_exact(5000).unwrap();
+    assert!((scalar(&robot, spindle)[0] - 1.3).abs() < 0.002);
+    assert!((wrist(&robot, wrist_id).0[1] + 0.55).abs() < 0.002);
+
+    set_joint_position_drives_enabled(&mut robot, &drives, false).unwrap();
+    reset_loaded_world(&mut robot, |_| ()).unwrap();
+    let mut fresh = load(xml);
+    robot.step_exact(300).unwrap();
+    fresh.step_exact(300).unwrap();
+    assert_eq!(sample(&robot), sample(&fresh));
+}
