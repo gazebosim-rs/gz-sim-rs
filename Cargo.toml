@@ -28,6 +28,7 @@ rapier3d-f64 = { version = "=0.36.1", features = ["enhanced-determinism"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(gz_physics_coverage_vulkan)'] }
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"

@@ -30,6 +30,24 @@ pub(super) fn adapter(selector: &str) -> Result<wgpu::Adapter, GpuError> {
     descriptor.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(descriptor);
     let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
+    #[cfg(gz_physics_coverage_vulkan)]
+    if selector == "llvmpipe" && std::env::var("GZ_GPU_TEST_SOFTWARE").as_deref() == Ok("llvmpipe")
+    {
+        let mut software = adapters.into_iter().filter(|adapter| {
+            let info = adapter.get_info();
+            info.backend == wgpu::Backend::Vulkan
+                && info.device_type == wgpu::DeviceType::Cpu
+                && info.driver == "llvmpipe"
+                && info.name.starts_with("llvmpipe (")
+        });
+        let adapter = software
+            .next()
+            .ok_or_else(|| GpuError::NoAdapter(selector.into()))?;
+        if software.next().is_some() {
+            return Err(GpuError::AmbiguousAdapter(selector.into()));
+        }
+        return Ok(adapter);
+    }
     let infos = adapters.iter().map(|adapter| {
         let info = adapter.get_info();
         (info.device_type, info.name)

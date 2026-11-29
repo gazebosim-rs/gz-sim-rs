@@ -252,6 +252,13 @@ server's complete native client suite. Headless enables the worker trace test
 features so their optional Rust sources and the tests that turn on recording
 are instrumented. Release binaries still use Cargo’s normal feature defaults.
 
+The renderer physics suite runs its f64 contact and robot cases on the actual
+Mesa llvmpipe Vulkan compute driver. Only the coverage compiler wrapper can
+build the explicit software test path. The ordinary Cargo library must reject
+the same software selector, even with the test environment active. When a
+physical adapter is specified, a separate invocation runs the hardware suite
+and retains its own receipt. A software receipt cannot qualify a physical GPU.
+
 The earlier client teardown test counted named `/proc/self/task` entries
 immediately after `Drop`. A separate Linux pthread experiment observed joined
 threads still visible there (including as running and accepting signal zero),

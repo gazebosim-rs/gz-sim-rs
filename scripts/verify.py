@@ -673,7 +673,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         (directory / "gpu-module-ownership.json").write_text(json.dumps(module_proof, indent=2) + "\n")
     if not objects:
         raise ValueError(f"{name}: no instrumented test binaries")
-    if name == "renderer" and "gz-physics-gpu" in crates and env.get("GZ_GPU_ADAPTER"):
+    if name == "renderer" and "gz-physics-gpu" in crates:
         source = ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs"
         harnesses = {Path(a["executable"]) for a in artifacts
                      if a["profile"]["test"] and Path(a["target"]["src_path"]) == source}
@@ -683,12 +683,18 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         harness = harnesses.pop()
         if harness.is_symlink() or not harness.is_file() or not harness.resolve().is_relative_to(target_root):
             raise ValueError("renderer hardware qualification harness is outside the owned target")
-        (directory / "gpu-hardware-artifacts.json").write_text(json.dumps(artifacts))
-        result = profile_process.run([str(harness), "--ignored", "--exact", "selected_hardware_physics"],
-                                     cwd=ROOT, env=dict(env, GZ_GPU_PROFILE_EVIDENCE=str(directory)),
-                                     directory=directory, label="gpu-hardware-qualification")
-        if result.returncode or not (directory / "gpu-hardware.json").is_file():
-            raise ValueError(f"GPU hardware qualification failed: {result.stdout}{result.stderr}")
+        profiles = ["software", "hardware"] if env.get("GZ_GPU_ADAPTER") else ["software"]
+        for profile in profiles:
+            label = f"gpu-{profile}"
+            (directory / f"{label}-artifacts.json").write_text(json.dumps(artifacts))
+            raw_pattern = Path(env["LLVM_PROFILE_FILE"])
+            selected = dict(env, GZ_GPU_PROFILE_EVIDENCE=str(directory),
+                            LLVM_PROFILE_FILE=str(raw_pattern.with_name(label + "-" + raw_pattern.name)))
+            result = profile_process.run([str(harness), "--ignored", "--exact", f"selected_{profile}_physics"],
+                                         cwd=ROOT, env=selected, directory=directory, label=label + "-qualification")
+            if (result.returncode or not (directory / f"{label}.json").is_file()
+                    or not any(path.stat().st_size for path in raw_dir.glob(label + "-*.profraw"))):
+                raise ValueError(f"{label} qualification failed: {result.stdout}{result.stderr}")
     shared_operators = name == "renderer" and "gz-physics-distributed" in command
     if (name == "headless" and "gz-physics-distributed" in crates) or shared_operators:
         source = ROOT / HEADLESS_WORKER_TEST
@@ -923,6 +929,7 @@ def coverage(changed_file=None):
                                  *native_peer_inputs(),
                                  wrapper, ROOT / "scripts/verify.py", ROOT / "scripts/profile_process.py",
                                  ROOT / "scripts/coverage-test-runner.rs",
+                                 ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs",
                                  ROOT / HEADLESS_WORKER_TEST, ROOT / HEADLESS_WORKER_CASES,
                                  ROOT / "crates/gz-physics-distributed/tests/support/curved_checkpoint.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/partition_cuts.rs",
@@ -968,6 +975,7 @@ def coverage(changed_file=None):
         raise ValueError("runtime probe selector source differs")
     index = {"run": run_dir.name, "profiles": sorted(plan), "rustc": version,
              "sources": hashes, "inputs": input_hashes,
+             "physics_hardware_adapter": os.environ.get("GZ_GPU_ADAPTER") or None,
              "zenoh_reference": {"root": str(native_root),
                                   "environment_sha256": hashlib.sha256(native_bytes).hexdigest(),
                                   "runtime_probe": native_selection["runtime_probe"],
@@ -1182,6 +1190,11 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         if profile == "headless" and (base / "headless-build-output.log").is_file():
             required.append("headless-build-output.log")
         if profile == "renderer":
+            if "crates/gz-physics-gpu/tests/hardware_qualification.rs" in data.get("inputs", {}):
+                required.extend(["gpu-software.json", "gpu-software-artifacts.json"])
+                if data.get("physics_hardware_adapter"):
+                    required.extend(["gpu-hardware.json", "gpu-hardware-artifacts.json"])
+                required.extend(path.name for path in sorted(base.glob("gpu-*.std*")))
             required.append("facade-audit.json")
             if contract_path.is_file() and RGB_FEATURE in contract["profiles"]["renderer"].get("features", []):
                 required.append("renderer-build-output.log")
@@ -1369,6 +1382,11 @@ def main():
         run(["cargo", "test", "--locked", "--doc", *doc_selected, "--features", "gz-renderer/gpu"])
         run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"])
         run(["cargo", "test", "--locked", "--workspace", "--doc"])
+        # Check the independent ordinary Cargo library, with the same explicit
+        # test selector that will subsequently work only in the coverage graph.
+        run(["cargo", "test", "--locked", "-p", "gz-physics-gpu", "--test", "hardware_qualification",
+             "--", "--ignored", "--exact", "ordinary_build_rejects_the_software_qualification_selector"],
+            env=dict(os.environ, GZ_GPU_TEST_SOFTWARE="llvmpipe", RUSTC_WORKSPACE_WRAPPER=""))
     run([sys.executable, "scripts/qualify-rapier-runtime.py"])
     coverage(args.changed_lines)
 
