@@ -88,20 +88,33 @@ const PIPE_CHILD_FLAG: &str = "GZ_DISTRIBUTED_TRANSPORT_PIPE_CHILD";
 #[ignore = "invoked as a subprocess by the scripted Zenoh peer"]
 fn pipe_child() {
     if std::env::var_os(PIPE_CHILD_FLAG).is_some() {
+        // Signal from inside the helper so the parent exercises a live pipe.
+        io::stderr().lock().write_all(b"R").unwrap();
         io::copy(&mut io::stdin().lock(), &mut io::sink()).unwrap();
     }
 }
 
 fn pipe_process() -> ChildGuard {
-    ChildGuard(
+    let mut child = ChildGuard(
         Command::new(std::env::current_exe().unwrap())
             .args(["--ignored", "--exact", "transport::tests::pipe_child"])
             .env(PIPE_CHILD_FLAG, "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap(),
-    )
+    );
+    let mut ready = [0; 1];
+    child
+        .0
+        .stderr
+        .take()
+        .unwrap()
+        .read_exact(&mut ready)
+        .unwrap();
+    assert_eq!(&ready, b"R", "pipe helper failed during startup");
+    child
 }
 
 enum ReplyAction {

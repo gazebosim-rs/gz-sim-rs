@@ -1,0 +1,210 @@
+{
+  "hosted_run": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46314762677",
+  "hosted_source_commit": "e70614fca50cf8ab666409f4d6231e66d6d3f73d",
+  "hosted_artifact_id": 15336180006,
+  "module_signature": "11429050618515562418_0",
+  "suspect": "78190-11429050618515562418_0.profraw",
+  "suspect_bytes": 786432,
+  "suspect_sha256": "20f62cd511e793a325b329c7d8f12ccd44aafd103c26b04dc00f203f753ceb04",
+  "peer_files": 543,
+  "peer_bytes": 1359800,
+  "ordinary_peers_executing_only_pipe_child": [
+    78199,
+    78206,
+    78210,
+    78214,
+    78260
+  ],
+  "tests": [
+    "broken_seed_or_readiness_pipe_aborts_without_reporting_an_address",
+    "an_old_or_wrong_startup_offer_never_receives_an_extended_seed",
+    "point_profiles_bind_capacity_and_friction_before_any_cold_or_image_bytes"
+  ],
+  "local_runs": [
+    {
+      "baseline": "old",
+      "trial": 0,
+      "raw_count": 3,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 0,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 1,
+      "raw_count": 3,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 1,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 2,
+      "raw_count": 2,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 2,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 3,
+      "raw_count": 2,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 3,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 4,
+      "raw_count": 2,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 4,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 5,
+      "raw_count": 2,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 5,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 6,
+      "raw_count": 2,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 6,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 7,
+      "raw_count": 2,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 7,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 8,
+      "raw_count": 3,
+      "merge_exit": 1,
+      "sizes": [
+        335872,
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 8,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    },
+    {
+      "baseline": "old",
+      "trial": 9,
+      "raw_count": 2,
+      "merge_exit": 0,
+      "sizes": [
+        1377968
+      ]
+    },
+    {
+      "baseline": "ready",
+      "trial": 9,
+      "raw_count": 23,
+      "merge_exit": 0,
+      "sizes": [
+        1377872
+      ]
+    }
+  ],
+  "merge_options": [
+    "-sparse",
+    "--failure-mode=any"
+  ]
+}

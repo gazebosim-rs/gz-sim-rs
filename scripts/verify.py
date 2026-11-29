@@ -1057,6 +1057,7 @@ def coverage(changed_file=None):
                                  ROOT / "crates/gz-physics-distributed/tests/support/tree_worker_leases.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/live_operator_checkpoint.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/private/operator_signal.rs",
+                                 ROOT / "crates/gz-physics-distributed/tests/private/transport.rs",
                                  ROOT / "crates/gz-sim-cli/tests/private/web_lifecycle_contract.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/private/passive_pose_proof.rs",
                                  ROOT / "examples/distributed_stack.sdf",
