@@ -168,6 +168,8 @@ Ordinary SDF support is still selective. On the earlier rotor candidate three un
 
 The Linux package is a preview. On candidate `fc80ca5`, all 4,208 ordinary CPU tests passed and every local physics backend exceeded 95% line and region coverage. The full CPU gate still needs coverage in the CLI, scene and distributed crates, and a way to account for optional source files excluded from that build. The software renderer also missed its coverage targets. [Release qualification and next tests](measurements/local-manipulation/mvp-release-coverage.md)
 
+The preview also includes cloth handling, warehouse sensors, and adaptive humanoid landings, plus a recording from the optional GPU batch. [Run the twenty checkpoints and open the recordings](measurements/local-manipulation/local-physics-checkpoints.md)
+
 ## Build the installable preview
 
 Run the following commands from a clean source checkout on Linux x86-64 with Bash, GNU tar, xz, the locked Rust toolchain, `protoc` 3.21.12 and its matching protobuf development includes. The build verifies `google/protobuf/any.proto` from those includes. The archive is created in a fresh staging directory and includes a checksum manifest, runnable worlds and input journals, measured robot and contact-course recordings, and standalone instructions.
@@ -179,7 +181,7 @@ stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example serial_cable --root "$stage/install"
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-scene --no-default-features \
   --example loaded_joint_chain --example cable_support_reference --root "$stage/install"
 cp -a "$stage/install/bin" "$package/bin"
@@ -190,6 +192,11 @@ cp examples/multifidelity_{rocking_foot,two_support_foot}.sdf examples/worlds/lo
   examples/replay/{course_foot_edge,course_paused_support,local_fast_obstacle}.json "$package/share/gz-sim/"
 cp examples/worlds/{local_robot_serial_obstacle,loaded_joint_chain}.sdf "$package/share/gz-sim/"
 cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/share/gz-sim/"
+tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
+tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
+mkdir -p "$package/share/gz-sim/warehouse-fleet" "$package/share/gz-sim/gpu-control"
+tar -xJf docs/measurements/local-manipulation/warehouse-fleet-view.tar.xz -C "$package/share/gz-sim/warehouse-fleet"
+tar -xJf docs/measurements/local-manipulation/gpu-gripper-live-replay.tar.xz -C "$package/share/gz-sim/gpu-control"
 tar -xJf docs/measurements/local-manipulation/moving-cable-view.tar.xz -C "$package/share/gz-sim"
 cp examples/worlds/local_humanoid_terrain.sdf "$package/share/gz-sim/"
 tar -xJf docs/measurements/local-manipulation/humanoid-terrain-view.tar.xz -C "$package/share/gz-sim"
@@ -213,4 +220,11 @@ After extracting, run the commands in the package README. To repeat the lost-req
 ```sh
 GZ_TEST_LOCAL_CPU_INSTALL=/absolute/path/to/extracted/package RUSTC_WRAPPER= \
   cargo test --release --locked --no-default-features -p gz-sim-cli --test native installed_rotor_reconciles
+```
+
+For the cloth, humanoid and warehouse preview checks, pass the extracted package and a fresh output directory to the Rust verifier. It repeats the two grasps, two walks and 100,000-deck lifecycle test and compares each recorded frame with the package.
+
+```sh
+RUSTC_WRAPPER= cargo run --release --locked --manifest-path tools/physics-audit/numerics/Cargo.toml \
+  --bin local_preview_check -- /absolute/path/to/extracted/package target/installed-local-courses
 ```

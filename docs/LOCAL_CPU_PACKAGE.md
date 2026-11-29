@@ -119,3 +119,25 @@ Run four transfers into a fresh directory and serve the two-substep recording. T
 ```
 
 The package also contains the two scenes in `share/gz-sim/` and ready-to-play recordings under `share/gz-sim/moving-cable-view/`. [Watch the transfer in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11576%2F)
+
+## Transfer cloth, run a warehouse and inspect humanoid landings
+
+These commands use the installed CPU executables. The cloth command writes the nominal transfer. Add `--case open-jaws` with a fresh directory for the missed pickup. The warehouse runs its sensors while the decks move and checks a paused removal and restoration. The humanoid selects the extra contact steps from each foot’s measured clearance during the run. Give each new recording a fresh output directory.
+
+```sh
+./bin/local_robot_foundations cloth-course cloth-trials
+./bin/kinematic_gates --decks 100000 --ticks 120 --reader sparse --swept --check-lifecycle
+./bin/humanoid_terrain walk --push-n=-120 --continuous --auto-landing --reference-substeps 4 --timings
+./bin/gz-sim-rs walk/replay --server --replay --web-viewer 11582
+```
+
+The package includes four kinds of gz-web-rs recording. Pass one of these directories to the replay server and use the matching port.
+
+| Recording | Directory under `share/gz-sim/` | Port |
+| --- | --- | --- |
+| Cloth transfer or missed grasp | `cloth-course/nominal/replay` or `cloth-course/open-jaws/replay` | 11578 or 11579 |
+| Three sample decks from the warehouse | `warehouse-fleet/replay` | 11580 |
+| Four sampled GPU grippers | `gpu-control/four` | 11581 |
+| Humanoid after a 120 N or 60 N push | `humanoid-landing/push-120` or `humanoid-landing/push-60` | 11582 or 11583 |
+
+All recordings play on the CPU preview. Generating the GPU population uses the optional `gpu-batch` feature and a supported adapter. [Run and view the twenty checkpoints](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/local-physics-checkpoints.md)
