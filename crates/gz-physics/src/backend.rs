@@ -297,6 +297,23 @@ pub trait DynamicBackend: Send + Sync + 'static {
         })
     }
 
+    /// IDs touched by a closed AABB translating by `delta` against each
+    /// collider's current world bounds, sorted and unique. Both endpoints are
+    /// included. Bounds must be ordered and finite at start and end. A point
+    /// or zero displacement is valid. For a uniformly translating population,
+    /// callers can express relative motion in the current population frame.
+    fn bodies_swept_by_aabb(
+        &self,
+        _min: [f64; 3],
+        _max: [f64; 3],
+        _delta: [f64; 3],
+    ) -> Result<Vec<BodyId>, PhysicsError> {
+        Err(PhysicsError::Unsupported {
+            engine: self.engine(),
+            capability: "swept body AABB overlap",
+        })
+    }
+
     fn remove(&mut self, id: BodyId) -> bool;
 
     /// Preflights an atomic world-space pose and velocity replacement.

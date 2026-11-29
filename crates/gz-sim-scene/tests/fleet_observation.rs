@@ -80,3 +80,32 @@ fn moving_fleet_lidar_sees_the_next_deck_after_an_edit_and_original_range_after_
     sim.step_exact(1).unwrap();
     check(&sim, 1, 0.6);
 }
+
+#[test]
+fn the_warehouse_keeps_its_cell_area_in_a_partially_filled_column() {
+    use gz_sim_scene::{Name, Velocity, WorldPose};
+    let mut sim = observation::grid_scene(10, false, 4, true, true).unwrap();
+    sim.step_exact(1).unwrap();
+    let world = sim.world();
+    let mut links = 0;
+    for e in world.iter_entities().filter(|e| e.contains::<Velocity>()) {
+        let model = &e.get::<Name>().unwrap().0;
+        let index: usize = model
+            .strip_prefix("default::deck_")
+            .unwrap()
+            .strip_suffix("::body")
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            e.get::<WorldPose>().unwrap().translation,
+            [
+                (index / 4) as f64 * 4. + 0.0025,
+                (index % 4) as f64 * 4.,
+                0.,
+            ]
+        );
+        links += 1;
+    }
+    assert_eq!(links, 10);
+}

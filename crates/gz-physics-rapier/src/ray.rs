@@ -302,6 +302,49 @@ pub(super) fn overlaps(
         return Err(PhysicsError::InvalidValue);
     }
     let query = Aabb::new(min, max);
+    query_bounds(backend, min, max, |bounds| bounds.intersects(&query))
+}
+
+pub(super) fn sweep(
+    backend: &RapierBackend,
+    min: [f64; 3],
+    max: [f64; 3],
+    delta: [f64; 3],
+) -> Result<Vec<BodyId>, PhysicsError> {
+    let (min, max, delta) = (Vector::from(min), Vector::from(max), Vector::from(delta));
+    let (end_min, end_max) = (min + delta, max + delta);
+    if !min.is_finite()
+        || !max.is_finite()
+        || !min.cmple(max).all()
+        || !end_min.is_finite()
+        || !end_max.is_finite()
+    {
+        return Err(PhysicsError::InvalidValue);
+    }
+    query_bounds(backend, min.min(end_min), max.max(end_max), |bounds| {
+        let (mut entry, mut exit) = (0.0_f64, 1.0_f64);
+        for axis in 0..3 {
+            if delta[axis] == 0.0 {
+                if max[axis] < bounds.mins[axis] || min[axis] > bounds.maxs[axis] {
+                    return false;
+                }
+            } else {
+                let a = (bounds.mins[axis] - max[axis]) / delta[axis];
+                let b = (bounds.maxs[axis] - min[axis]) / delta[axis];
+                entry = entry.max(a.min(b));
+                exit = exit.min(a.max(b));
+            }
+        }
+        entry <= exit
+    })
+}
+
+fn query_bounds(
+    backend: &RapierBackend,
+    min: Vector,
+    max: Vector,
+    intersects: impl Fn(&Aabb) -> bool,
+) -> Result<Vec<BodyId>, PhysicsError> {
     let mut hits = Vec::new();
     let limit = fleet_isolation::MAX_COORDINATE;
     if min.abs().max_element() <= limit
@@ -315,7 +358,7 @@ pub(super) fn overlaps(
         let local = Aabb::new(min - offset - pad, max - offset + pad);
         for leaf in index.tree.intersect_aabb(&local) {
             let (id, handle) = index.entries[leaf as usize];
-            if body_overlaps(backend, handle, &query)? {
+            if body_overlaps(backend, handle, &intersects)? {
                 hits.push(id);
             }
         }
@@ -323,7 +366,7 @@ pub(super) fn overlaps(
         return Ok(hits);
     }
     for (&id, &(handle, ..)) in &backend.bodies {
-        if body_overlaps(backend, handle, &query)? {
+        if body_overlaps(backend, handle, &intersects)? {
             hits.push(id);
         }
     }
@@ -333,7 +376,7 @@ pub(super) fn overlaps(
 fn body_overlaps(
     backend: &RapierBackend,
     handle: RigidBodyHandle,
-    query: &Aabb,
+    intersects: &impl Fn(&Aabb) -> bool,
 ) -> Result<bool, PhysicsError> {
     let body = &backend.world.bodies[handle];
     let parent = Pose::from_parts(backend.current_translation(handle, body), *body.rotation());
@@ -345,10 +388,7 @@ fn body_overlaps(
         let local = collider
             .position_wrt_parent()
             .expect("owned collider has a body");
-        collider
-            .shape()
-            .compute_aabb(&(parent * local))
-            .intersects(query)
+        intersects(&collider.shape().compute_aabb(&(parent * local)))
     }))
 }
 

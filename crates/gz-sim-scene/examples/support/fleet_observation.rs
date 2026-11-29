@@ -24,6 +24,16 @@ pub(super) fn scene_with_sensor(
     columns: usize,
     imu: bool,
 ) -> Result<Simulation, Box<dyn Error>> {
+    grid_scene(count, mixed, columns, imu, false)
+}
+
+pub(super) fn grid_scene(
+    count: usize,
+    mixed: bool,
+    columns: usize,
+    imu: bool,
+    warehouse: bool,
+) -> Result<Simulation, Box<dyn Error>> {
     if columns == 0 {
         return Err("fleet requires at least one grid column".into());
     }
@@ -33,6 +43,8 @@ pub(super) fn scene_with_sensor(
     for i in 0..count {
         let [x, y] = if mixed {
             [(i % columns) as f64 * 1.1, (i / columns) as f64 * 1.1]
+        } else if warehouse {
+            [4. * (i / columns) as f64, 4. * (i % columns) as f64]
         } else {
             [0., 4. * i as f64]
         };

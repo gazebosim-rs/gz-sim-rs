@@ -2094,6 +2094,17 @@ impl DynamicBackend for MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    fn bodies_swept_by_aabb(
+        &self,
+        min: [f64; 3],
+        max: [f64; 3],
+        delta: [f64; 3],
+    ) -> Result<Vec<BodyId>, PhysicsError> {
+        self.solver
+            .bodies_swept_by_aabb(min, max, delta)
+            .map_err(engine_error)
+    }
+
     fn cast_ray(
         &self,
         origin: [f64; 3],

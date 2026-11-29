@@ -414,3 +414,32 @@ fn a_rotated_box_reports_its_world_bounds_including_empty_corners() {
         None
     );
 }
+
+#[test]
+fn swept_gates_test_the_continuous_path_and_reject_invalid_endpoints() {
+    let (mut world, ids) = lane();
+    world.step(Duration::from_millis(10)).unwrap();
+    let x = world.state(ids[0]).unwrap().position[0];
+    let hit = |p, travel| world.bodies_swept_by_aabb(p, p, travel).unwrap();
+    // Both endpoints clear, with the same hit in either direction.
+    assert_eq!(hit([x, -2., 0.], [0., 4., 0.]), [ids[0]]);
+    assert_eq!(hit([x, 2., 0.], [0., -4., 0.]), [ids[0]]);
+    assert_eq!(hit([x, 0.35, 0.], [0.; 3]), [ids[0]]);
+    assert_eq!(hit([x, -1.35, 0.], [0., 1.0000000000000002, 0.]), [ids[0]]);
+    assert!(hit([x, -2., 1.], [0., 4., 0.]).is_empty());
+    // Broad-phase hull clips the first deck. The simultaneous x/y intervals miss.
+    assert!(!hit([x - 2., 0.3, 0.], [2., 2., 0.]).contains(&ids[0]));
+    assert_eq!(hit([x - 1., 0., 0.], [4.1, 0., 0.]), ids[..4]);
+    for (lo, hi, delta) in [
+        ([f64::NAN; 3], [0.; 3], [0.; 3]),
+        ([0.; 3], [f64::INFINITY; 3], [0.; 3]),
+        ([1.; 3], [0.; 3], [0.; 3]),
+        ([0.; 3], [1.; 3], [f64::NAN; 3]),
+        ([f64::MAX; 3], [f64::MAX; 3], [f64::MAX; 3]),
+    ] {
+        assert_eq!(
+            world.bodies_swept_by_aabb(lo, hi, delta),
+            Err(PhysicsError::InvalidValue)
+        );
+    }
+}

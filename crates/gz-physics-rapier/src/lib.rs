@@ -928,6 +928,15 @@ impl DynamicBackend for RapierBackend {
         ray::overlaps(self, min, max)
     }
 
+    fn bodies_swept_by_aabb(
+        &self,
+        min: [f64; 3],
+        max: [f64; 3],
+        delta: [f64; 3],
+    ) -> Result<Vec<BodyId>, PhysicsError> {
+        ray::sweep(self, min, max, delta)
+    }
+
     fn cast_ray(
         &self,
         origin: [f64; 3],
