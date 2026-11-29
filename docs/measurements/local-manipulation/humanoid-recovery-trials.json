@@ -730,5 +730,37 @@
       "native_solves": 83595,
       "replay_frames": 4090
     }
+  },
+  "installed_preview": {
+    "tested_revision": "3fadea6914306085c080d8df56b9d2ab40066493",
+    "package_sha256": "18ebcb3f0be83b5127190a25aa9370cc01c181b0f3fe7ea0ce255e5213bc795d",
+    "bytes": 75005844,
+    "container": "ubuntu:24.04, read-only, unprivileged, networking disabled",
+    "walks": {
+      "ordinary": {
+        "frames": 755,
+        "recovered": false,
+        "first_fall_tick": 7686,
+        "public_ticks": 30000,
+        "trace_sha256": "5c33c7de1ab80ddd62bd09b9d4324e154db66a26d8564b32f4accbe5f3d8589b",
+        "frame_stream_sha256": "ee1257361448ada245546280e79b09702dfb52e769df2e601d270993408c50fd"
+      },
+      "recovery": {
+        "frames": 3045,
+        "recovered": true,
+        "first_fall_tick": null,
+        "public_ticks": 30000,
+        "trace_sha256": "1b54a399d48e6632238607f4417c993d4b1e9a175962cd434a76839500660d31",
+        "frame_stream_sha256": "69587cb6306c0d4a351b6f911cae300ad7f98d8b45a83fc347227a0b985dc689"
+      },
+      "sixteen": {
+        "frames": 4090,
+        "recovered": true,
+        "first_fall_tick": null,
+        "public_ticks": 30000,
+        "trace_sha256": "4b2e9cc6249c5bba46bfd5d2b8cd28c330e9f9781fcf1760c9bf790f93821da4",
+        "frame_stream_sha256": "8c23d3fd6ceac7adab2d691343397525fa81a9ceeb2e067238772d606d5e859f"
+      }
+    }
   }
 }
