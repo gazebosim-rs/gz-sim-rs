@@ -21,6 +21,7 @@
     "floating_tree::placement::crash_tests::controller_kills_at_split_and_rejoin_publish_one_physical_interval",
     "floating_tree::placement::fleet::crash_tests::fleet_controller_deaths_retain_both_grasps_and_one_clock",
     "floating_tree::placement::fleet::crash_tests::fleet_rejected_crossing_controller_death_preserves_all_committed_bodies",
+    "grounded_robot::crash_tests::actual_seventh_native_substep_and_publication_expose_an_entire_batch_or_the_original",
     "grounded_robot::crash_tests::published_high_dof_pressure_holds_through_partial_pages_source_fence_and_rename",
     "grounded_robot::pool::import::tests::initial_robot_handoff_crash_preserves_the_warm_source_or_full_new_cut",
     "grounded_robot::pool::local_owner::tests::local_owner_process_deaths_publish_one_authority_and_one_recovery_point",

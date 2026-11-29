@@ -199,6 +199,21 @@ fn actual_seventh_native_substep_and_publication_expose_an_entire_batch_or_the_o
     let w = Path::new(&w);
     let original = fs::read(std::env::var("GZ_ROBOT_LOADED_CUT")?)?;
     let program = batch_program()?;
+    // Every crash starts at the same cut and runs the same commands. Keep the
+    // independently solved reference bytes for every subsequent comparison.
+    let control = tempfile::tempdir()?;
+    fs::write(control.path().join(FILE), &original)?;
+    let mut reference = GroundedRobotPool::resume(w, control.path())?;
+    let first_receipt = reference
+        .advance_posture_batch_at(0, 1050, &program)?
+        .clone();
+    let accepted = fs::read(control.path().join(FILE))?;
+    let mut continuation = Vec::new();
+    for _ in 0..8 {
+        reference.advance_posture_batch_at(0, reference.tick(), &program)?;
+        continuation.push(fs::read(control.path().join(FILE))?);
+    }
+    drop(reference);
     for edge in [
         "robot-packed-receipt",
         "robot-receipt-verified",
@@ -211,11 +226,7 @@ fn actual_seventh_native_substep_and_publication_expose_an_entire_batch_or_the_o
         "seven-controller",
     ] {
         let dir = tempfile::tempdir()?;
-        let ctrl = tempfile::tempdir()?;
-        for d in [&dir, &ctrl] {
-            fs::write(d.path().join(FILE), &original)?;
-        }
-        let mut reference = GroundedRobotPool::resume(w, ctrl.path())?;
+        fs::write(dir.path().join(FILE), &original)?;
         let mut already = matches!(edge, "after-rename" | "after-sync");
         if edge.starts_with("seven-") {
             let marker = dir.path().join("native-interval-seven");
@@ -261,27 +272,16 @@ fn actual_seventh_native_substep_and_publication_expose_an_entire_batch_or_the_o
         } else {
             terminate_probe(BATCH_PROBE, dir.path(), "batch", edge, 1050)?;
         }
-        if already {
-            reference.advance_posture_batch_at(0, 1050, &program)?;
-        }
-        assert_eq!(
-            fs::read(dir.path().join(FILE))?,
-            fs::read(ctrl.path().join(FILE))?
-        );
+        let expected = if already { &accepted } else { &original };
+        assert_eq!(&fs::read(dir.path().join(FILE))?, expected);
         let mut p = GroundedRobotPool::resume(w, dir.path())?;
         if !already {
             p.advance_posture_batch_at(0, 1050, &program)?;
-            reference.advance_posture_batch_at(0, 1050, &program)?;
         }
-        assert_eq!(p.last_posture_batch(), reference.last_posture_batch());
-        for _ in 0..8 {
-            let start = p.tick();
-            p.advance_posture_batch_at(0, start, &program)?;
-            reference.advance_posture_batch_at(0, start, &program)?;
-            assert_eq!(
-                fs::read(dir.path().join(FILE))?,
-                fs::read(ctrl.path().join(FILE))?
-            );
+        assert_eq!(p.last_posture_batch(), Some(&first_receipt));
+        for expected in &continuation {
+            p.advance_posture_batch_at(0, p.tick(), &program)?;
+            assert_eq!(&fs::read(dir.path().join(FILE))?, expected);
         }
         eprintln!(
             "batch_fault={edge} whole_command_committed={already} identical_continuation_native_intervals=128 full_feedback_receipts={}",
