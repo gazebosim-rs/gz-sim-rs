@@ -4,7 +4,11 @@ use glam::{DQuat, DVec3};
 use gz_physics::{PhysicsBackend, PhysicsError};
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    JointHandle, LoadError, Name, PhysicsEngine, WorldPose, joint_posture::JointPostures,
+    JointHandle, LoadError, Name, PhysicsEngine, WorldPose,
+    joint_posture::{
+        JointPostures,
+        footsteps::{FootstepController, FootstepMotion, FootstepPlan},
+    },
     load_world_with_sdf_step, queue_link_world_wrench, reset_loaded_world,
 };
 
@@ -188,17 +192,8 @@ fn invalid_heading_gains_and_hips_fail_during_sdf_load() {
     ));
 }
 
-#[test]
-fn a_walk_cannot_rebind_or_drive_with_a_retired_heading_body() -> Result<()> {
-    use gz_sim_scene::{
-        BodyHandle,
-        joint_posture::footsteps::{FootstepController, FootstepMotion, FootstepPlan},
-    };
-    let xml = fixture();
-    let sdf = sdformat::load_str(&xml, "walk.sdf", &sdformat::NoResources)?;
-    let world = &sdf.worlds[0];
-    let model = world.models.iter().find(|m| m.name == "humanoid").unwrap();
-    let plan = FootstepPlan {
+fn walking_plan() -> FootstepPlan {
+    FootstepPlan {
         motion: FootstepMotion::Walk,
         lateral_m: 0.08,
         length_m: 0.10,
@@ -208,7 +203,17 @@ fn a_walk_cannot_rebind_or_drive_with_a_retired_heading_body() -> Result<()> {
         lateral_correction_limit_m: None,
         heading_gain: Some(0.6),
         recovery_landing: false,
-    };
+    }
+}
+
+#[test]
+fn a_walk_cannot_rebind_or_drive_with_a_retired_heading_body() -> Result<()> {
+    use gz_sim_scene::BodyHandle;
+    let xml = fixture();
+    let sdf = sdformat::load_str(&xml, "walk.sdf", &sdformat::NoResources)?;
+    let world = &sdf.worlds[0];
+    let model = world.models.iter().find(|m| m.name == "humanoid").unwrap();
+    let plan = walking_plan();
     for name in ["pelvis", "left_foot", "right_foot"] {
         let mut sim = load(&xml)?;
         let model_id = public_id(&sim, "default::humanoid");
@@ -238,5 +243,60 @@ fn a_walk_cannot_rebind_or_drive_with_a_retired_heading_body() -> Result<()> {
             Err(PhysicsError::MissingBody)
         ));
     }
+    Ok(())
+}
+
+#[test]
+fn walking_rejects_a_footprint_or_floor_outside_the_controller_geometry() -> Result<()> {
+    let base = fixture();
+    let native = load(&base)?;
+    let sole = "<collision name=\"body\"><geometry><box><size>0.25500 0.11600 0.10000</size></box></geometry></collision>";
+    let floor = "<collision name=\"support\"><geometry><plane><normal>0 0 1</normal><size>12 12</size></plane></geometry></collision>";
+    for (from, to, expected) in [
+        (sole, String::new(), "one support box per sole"),
+        (
+            sole,
+            sole.replace(
+                "<box><size>0.25500 0.11600 0.10000</size></box>",
+                "<sphere><radius>0.06</radius></sphere>",
+            ),
+            "box soles",
+        ),
+        (
+            sole,
+            sole.replace("<geometry>", "<pose>0.01 0 0 0 0 0</pose><geometry>"),
+            "centered sole collisions",
+        ),
+        (sole, sole.replace("0.11600", "0.10399"), "too small"),
+        (
+            floor,
+            floor.replace("<geometry>", "<pose>0 0 0.01 0 0 0</pose><geometry>"),
+            "world height zero",
+        ),
+        (
+            floor,
+            format!(
+                "{floor}{}",
+                floor.replace("name=\"support\"", "name=\"second\"")
+            ),
+            "one physical horizontal floor",
+        ),
+    ] {
+        assert!(base.contains(from));
+        let xml = base.replacen(from, &to, 1);
+        let sdf = sdformat::load_str(&xml, "walk.sdf", &sdformat::NoResources)?;
+        let world = &sdf.worlds[0];
+        let model = world.models.iter().find(|m| m.name == "humanoid").unwrap();
+        let err = FootstepController::bind(&sdf, world, model, &native, walking_plan())
+            .err()
+            .expect("incompatible walking geometry");
+        assert!(
+            matches!(&err, LoadError::JointPosture {reason,..} if reason.contains(expected)),
+            "{err}"
+        );
+    }
+    let mut sim = load(&base.replacen(sole, &sole.replace("0.11600", "0.10400"), 1))?;
+    sim.step_exact(1)?;
+    assert!(targets(&sim, hips(&sim)).iter().all(|q| q.is_finite()));
     Ok(())
 }

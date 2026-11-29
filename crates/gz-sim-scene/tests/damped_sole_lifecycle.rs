@@ -488,3 +488,91 @@ fn static_collisionless_observer_sees_a_foot_without_perturbing_its_contact() {
     let extra=observer.replace("<visual name=\"marker\">","<collision name=\"c\"><geometry><sphere><radius>0.01</radius></sphere></geometry></collision><visual name=\"marker\">");
     assert!(load(&fixture.replace("</world>", &format!("{extra}</world>"))).is_err());
 }
+
+#[test]
+fn coating_admits_only_one_responder_for_each_physical_support() {
+    let base = scene(0.119);
+    let support = "<support>default::deck::body</support>";
+    let deck_geometry = "<geometry><box><size>1 1 0.12</size></box></geometry>";
+    let cases = [
+        (
+            base.replace(CONTROL, &format!("{CONTROL}{CONTROL}")),
+            "one DampedSole plugin",
+        ),
+        (
+            base.replace(support, &format!("{support}{support}")),
+            "duplicate support link",
+        ),
+        (
+            base.replace(
+                "<model name=\"foot\">",
+                "<model name=\"foot\"><static>true</static>",
+            ),
+            "foot must be a dynamic box",
+        ),
+        (
+            base.replace(
+                deck_geometry,
+                "<geometry><sphere><radius>0.5</radius></sphere></geometry>",
+            ),
+            "single box link",
+        ),
+        (
+            base.replace(
+                deck_geometry,
+                &format!("<pose>0.01 0 0 0 0 0</pose>{deck_geometry}"),
+            ),
+            "single box link",
+        ),
+    ];
+    for (xml, expected) in cases {
+        let error = load(&xml).err().expect("ambiguous or unsupported response");
+        assert!(
+            matches!(&error, LoadError::DampedSole { reason, .. } if reason.contains(expected)),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn adaptive_sole_work_budget_requires_a_valid_refinement_grid() {
+    let base = scene(0.119);
+    for (fields, reason) in [
+        (
+            "<work_tolerance>0.01</work_tolerance>".to_owned(),
+            "requires an adaptive grid",
+        ),
+        (
+            format!("{ADAPT}<work_tolerance>-0.01</work_tolerance>"),
+            "finite and nonnegative",
+        ),
+        (
+            ADAPT.replace("<max_substeps>16", "<max_substeps>2"),
+            "adaptive tolerances or grid bounds",
+        ),
+        (
+            "<flat_elastic_fast_path>sometimes</flat_elastic_fast_path>".to_owned(),
+            "must be true or false",
+        ),
+    ] {
+        let xml = base.replacen("</plugin>", &format!("{fields}</plugin>"), 1);
+        let error = load(&xml).err().expect("incompatible sole policy");
+        assert!(
+            matches!(&error, LoadError::DampedSole { reason: actual, .. } if actual.contains(reason)),
+            "{error}"
+        );
+    }
+    let xml = base.replacen(
+        "</plugin>",
+        &format!("{ADAPT}<work_tolerance>0.01</work_tolerance></plugin>"),
+        1,
+    );
+    let mut sim = load(&xml).unwrap();
+    sim.step_exact(1).unwrap();
+    let first = last_step(&sim).unwrap();
+    let grid = first
+        .panel_accuracy
+        .expect("requested the per-panel work estimate");
+    assert!(grid.temporal.support_work_j <= 0.01 && grid.spatial.support_work_j <= 0.01);
+    assert!(first.step.normal_impulse > 0.);
+}
