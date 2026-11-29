@@ -338,6 +338,22 @@ impl Study {
                 first: None,
                 loads: Loads::default(),
             };
+            if self.branch.is_some() {
+                let engine = sim.world().resource::<PhysicsBackend>();
+                let native = engine.downcast_ref::<MultiFidelityBackend>().unwrap();
+                let cache = |support| -> Result<Value> {
+                    let w = native.native_contact_warmstart(p.parcel, support)?;
+                    Ok(
+                        json!({"points":w.points, "normal_ns":w.normal_ns, "tangent_on_parcel_ns":w.tangent_on_a_ns}),
+                    )
+                };
+                fs::write(
+                    dir.join("checkpoint-cache.json"),
+                    serde_json::to_vec_pretty(&json!({
+                        "stand":cache(p.stand)?, "tray":cache(p.tray)?
+                    }))?,
+                )?;
+            }
             if sim.remove_systems_in_set(Schedule::PhysicsStep, Schedule::PhysicsStep)? != 1 {
                 return Err("expected a single fine stepping system".into());
             }
