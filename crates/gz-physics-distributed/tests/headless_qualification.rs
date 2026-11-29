@@ -18,6 +18,8 @@ use std::{
 mod curved_checkpoint;
 #[path = "support/loaded_grippers.rs"]
 mod loaded_grippers;
+#[path = "support/partition_cuts.rs"]
+mod partition_cuts;
 #[path = "support/production_example.rs"]
 mod production_example;
 #[cfg(target_os = "linux")]
@@ -350,4 +352,10 @@ fn requires_all_selected_parents_in_the_final_libtest_summary() {
         2
     ));
     assert!(!all_parents_passed("", 0));
+}
+
+#[test]
+#[ignore = "requires the instrumented worker and curved-material example from Cargo"]
+fn partitioned_material_matches_a_single_world_through_recovery() -> Result<()> {
+    partition_cuts::run(Inputs::load()?)
 }

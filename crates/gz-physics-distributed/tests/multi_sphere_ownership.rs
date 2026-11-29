@@ -260,3 +260,50 @@ fn an_oblique_impulse_redirects_a_stationary_sphere_into_the_hinge_join_margin()
     assert_eq!(p.worker_steps(2), Some(0));
     Ok(())
 }
+
+#[cfg(feature = "sphere-pair-trace")]
+#[test]
+fn stage_timings_observe_a_step_without_changing_its_checkpoint() -> Result<()> {
+    const CASE: &str = "stage_timings_observe_a_step_without_changing_its_checkpoint";
+    const CHECKPOINT: &str = "GZ_TEST_SPHERE_TIMING_CHECKPOINT";
+    const TRACE: &str = "GZ_MULTI_SPHERE_TRACE_DIR";
+    if let Some(directory) = std::env::var_os(CHECKPOINT) {
+        let mut pool =
+            MultiSpherePool::create(Path::new(WORKER), Path::new(&directory), 3, spec()?)?;
+        pool.advance()?;
+        pool.advance()?;
+        assert_eq!(pool.observation().hinge.tick, 2);
+        return Ok(());
+    }
+    let plain = tempfile::tempdir()?;
+    let measured = tempfile::tempdir()?;
+    let traces = tempfile::tempdir()?;
+    for (directory, enabled) in [(plain.path(), false), (measured.path(), true)] {
+        let mut command = std::process::Command::new(std::env::current_exe()?);
+        command
+            .args(["--exact", CASE])
+            .env(CHECKPOINT, directory)
+            .env_remove(TRACE);
+        if enabled {
+            command.env(TRACE, traces.path());
+        }
+        assert!(command.status()?.success());
+    }
+    assert_eq!(
+        fs::read(plain.path().join("barrier.gzmultisphere"))?,
+        fs::read(measured.path().join("barrier.gzmultisphere"))?
+    );
+    let mut native_step = false;
+    let mut archive_sync = false;
+    for file in fs::read_dir(traces.path())? {
+        for line in fs::read_to_string(file?.path())?.lines() {
+            let event: serde_json::Value = serde_json::from_str(line)?;
+            assert!(event["elapsed_ns"].as_u64().unwrap() > 0);
+            native_step |=
+                event["role"] == "worker" && event["native_step_ns"].as_u64().unwrap() > 0;
+            archive_sync |= event["role"] == "disk" && event["file_sync_ns"].as_u64().unwrap() > 0;
+        }
+    }
+    assert!(native_step && archive_sync);
+    Ok(())
+}

@@ -232,8 +232,8 @@ percentages across reports. A missing backend/GPU profile blocks qualification.
 
 The experimental RENDER-01 verifier declares separate headless and renderer
 profiles in `planning/coverage-profiles.json`. It keeps their raw profiles and
-reports separate, includes the full simulator core and scene crates in the renderer
-feature union along with `gz-render-scene`, and
+reports separate, includes the full simulator core and scene and server crates in the
+renderer profile along with `gz-render-scene`, and
 requires the actual worker binary and worker-produced raw data. The explicitly
 identified test-support package contains only helper fixtures and is not a
 production package; it is still built and tested in the renderer profile. No
@@ -242,6 +242,15 @@ renderer crate's declaration-only facade as having no executable code, but only
 when the actual GPU module is independently instrumented and passes both coverage
 thresholds. An inactive GPU module, unproven facade, missing raw profile, or missing
 retained evidence fails the gate.
+
+The GPU scene and server module trees are compiled only with `gpu-batch`. The
+verifier checks both against the Rust compiler's dependency lists from the
+actual Cargo library artifacts. All GPU-only files must appear in the renderer
+report, all shared files are gated separately in both profiles, and any GPU-only
+file instrumented in headless fails verification. The renderer also runs the
+server's complete native client suite. Headless enables the worker trace test
+features so their optional Rust sources and the tests that turn on recording
+are instrumented. Release binaries still use Cargo’s normal feature defaults.
 
 The earlier client teardown test counted named `/proc/self/task` entries
 immediately after `Drop`. A separate Linux pthread experiment observed joined

@@ -274,11 +274,75 @@ RENDER_PACKAGES = frozenset({
     "gz-render-frame", "gz-renderer", "gz-render-protocol",
     "gz-render-client", "gz-render-worker", "gz-render-scene",
 })
-RENDER_SHARED_PACKAGES = frozenset({"gz-sim-core", "gz-sim-scene", "gz-sim-cli", proto_inputs.PACKAGE})
+RENDER_SHARED_PACKAGES = frozenset({"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-server", proto_inputs.PACKAGE})
+# These two complete module trees are owned by the GPU-enabled build. Shared
+# source files, including their conditional branches, remain in both reports.
+GPU_MODULES = {"gz-sim-scene": "gpu_scene", "gz-sim-server": "gpu_control"}
+
+
+def gpu_module_files(crate, sources):
+    if crate not in GPU_MODULES:
+        return set()
+    module = ROOT / "crates" / crate / "src" / GPU_MODULES[crate]
+    return {path for path in sources if path == module.with_suffix(".rs") or path.is_relative_to(module)}
+
+
+def required_native_clients(profile, contract):
+    servers = set(zenoh_peer.CLIENTS) - {"camera"}
+    if profile == "headless":
+        return servers
+    if "gz-sim-server" in contract["profiles"]["renderer"].get("packages", []):
+        return servers | {"camera"}
+    return {"camera"}
+
+
+def check_gpu_module_dependencies(profile, artifacts, target_dir):
+    """Bind each conditional module to the exact package lib compiled by Cargo."""
+    proof = {}
+    for crate, name in GPU_MODULES.items():
+        src = ROOT / "crates" / crate / "src"
+        if not src.is_dir():
+            continue
+        expected = gpu_module_files(crate, src.rglob("*.rs"))
+        if src / (name + ".rs") not in expected:
+            raise ValueError(f"{crate}: missing declared GPU module root")
+        active = profile == "renderer"
+        builds = [item for item in artifacts
+                  if item["target"]["kind"] == ["lib"]
+                  and Path(item["target"]["src_path"]) == src / "lib.rs"
+                  and not item["profile"]["test"]]
+        outputs = {Path(file) for item in builds for file in item["filenames"]}
+        metadata = [path for path in outputs if path.suffix == ".rmeta"]
+        libraries = [path for path in outputs if path.suffix == ".rlib"]
+        if (len(metadata) != 1 or len(libraries) != 1
+                or any(("gpu-batch" in item["features"]) != active for item in builds)):
+            raise ValueError(f"{crate}: wrong GPU module feature graph for {profile}")
+        rmeta, library = metadata[0], libraries[0]
+        dep_info = rmeta.with_name(rmeta.stem.removeprefix("lib") + ".d")
+        if (not rmeta.name.startswith("lib" + crate.replace("-", "_") + "-")
+                or any(path.is_symlink() or not path.is_file()
+                       or not path.resolve().is_relative_to(target_dir.resolve())
+                       for path in (library, rmeta, dep_info))):
+            raise ValueError(f"{crate}: invalid Cargo library dependency file")
+        data = dep_info.read_bytes()
+        # rustc emits one stand-alone make target per source file as well as
+        # the combined output rules. Resolve the former relative to Cargo's cwd.
+        used = {(ROOT / line[:-1].replace("\\ ", " ")).resolve()
+                for line in data.decode().splitlines() if line.endswith(".rs:")}
+        if src / "lib.rs" not in used or (expected & used) != (expected if active else set()):
+            raise ValueError(f"{crate}: compiled modules disagree with {profile} ownership")
+        proof[crate] = {"feature": "gpu-batch", "enabled": active,
+                        "dep_info_sha256": hashlib.sha256(data).hexdigest(),
+                        "modules": sorted(str(p.relative_to(ROOT)) for p in expected)}
+    return proof
+
+
 # These native clients exercise the same renderer-feature scene and CLI binaries.
 RENDER_CONSUMERS = ("gz-physics-distributed",)
 RGB_FEATURE = "gz-sim-cli/rgb-camera"
-HEADLESS_FEATURES = [RGB_FEATURE, "gz-sim-cli/landing-audit"]
+HEADLESS_FEATURES = [RGB_FEATURE, "gz-sim-cli/landing-audit", "gz-physics-distributed/barrier-trace",
+                     "gz-physics-distributed/lane-trace", "gz-physics-distributed/sphere-pair-trace",
+                     "gz-physics-distributed/smooth-plane-diagnostics"]
 RENDER_FEATURES = ["gz-renderer/gpu", RGB_FEATURE, "gz-sim-cli/gpu-batch"]
 
 
@@ -297,6 +361,7 @@ def load_profile_contract():
                          "consumer_packages": list(RENDER_CONSUMERS),
                          "features": RENDER_FEATURES, "runner": "vulkan"},
         },
+        "gpu_module_roots": GPU_MODULES,
         "excluded_sources": [],
         "test_support_packages": [TEST_SUPPORT_PACKAGE],
     }
@@ -313,7 +378,11 @@ def profile_plan(sources):
     unexpected = {name for name in sources if name.startswith("gz-render") and name not in RENDER_PACKAGES}
     if unexpected:
         raise ValueError(f"undeclared renderer packages: {sorted(unexpected)}")
-    headless = {name: files for name, files in sources.items() if name not in RENDER_PACKAGES}
+    headless = {}
+    for name, files in sources.items():
+        if name not in RENDER_PACKAGES:
+            gpu_only = gpu_module_files(name, files)
+            headless[name] = [path for path in files if path not in gpu_only]
     render = {name: sources[name] for name in sorted(RENDER_PACKAGES | RENDER_SHARED_PACKAGES)}
     if not headless or any(not files for files in sources.values()):
         raise ValueError("empty production crate or headless profile")
@@ -557,12 +626,13 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                                   renderer_executables(result.stdout, env["CARGO_TARGET_DIR"]))
     contract_path = ROOT / "planning/coverage-profiles.json"
     if contract_path.is_file() and json.loads(contract_path.read_text()).get("version") == 2:
-        expected = {"camera"} if name == "renderer" else {"clock", "rate", "force", "robot_sensors", "odometry_publisher", "apply_link_wrench", "wrench_odometry", "odometry_3d", "odometry_translation_offsets", "odometry_rotation_offsets", "odometry_noise", "air_speed_wind", "joint_force_feedback", "imu_reference_frames", "imu_custom_world", "imu_world_heading", "multiple_altimeters", "multiple_air_pressures", "multiple_air_speeds", "multiple_magnetometers", "multiple_logical_cameras", "multiple_lidars", "multiple_pose_publishers", "multiple_odometry_publishers", "multiple_joint_states", "multiple_joint_controllers", "multiple_diff_drives"}
+        expected = required_native_clients(name, json.loads(contract_path.read_text()))
         peers = check_native_peer_evidence(directory / "native-peers", expected)
         (directory / "native-peers.json").write_text(json.dumps(peers, indent=2) + "\n")
     objects = []
     artifacts = []
     worker_objects = []
+    library_builds = []
     audit_objects = []
     proto_auditors, proto_ids, build_events = [], set(), []
     for line in result.stdout.splitlines():
@@ -577,6 +647,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
             build_events.append(item)
         if item.get("reason") == "compiler-artifact":
             target = item.get("target", {})
+            if target.get("kind") == ["lib"]:
+                library_builds.append(item)
             source = Path(target.get("src_path", "")).resolve()
             if source == (ROOT / proto_inputs.BUILD).resolve() and "custom-build" in target.get("kind", []):
                 proto_ids.add(item["package_id"])
@@ -596,6 +668,9 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     and source == (ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs").resolve()
                     and not item.get("profile", {}).get("test", False)):
                 audit_objects.append(item["executable"])
+    module_proof = check_gpu_module_dependencies(name, library_builds, Path(env["CARGO_TARGET_DIR"]))
+    if module_proof:
+        (directory / "gpu-module-ownership.json").write_text(json.dumps(module_proof, indent=2) + "\n")
     if not objects:
         raise ValueError(f"{name}: no instrumented test binaries")
     if name == "renderer" and "gz-physics-gpu" in crates and env.get("GZ_GPU_ADAPTER"):
@@ -629,13 +704,14 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         suite = "renderer_scene_operators" if shared_operators else "real_worker_fixtures"
         result = profile_process.run([str(harness), "--ignored", "--exact", "--test-threads=1",
                                       suite, "real_trajectory_checkpoint", "loaded_supervisor_operators",
-                                      "loaded_grippers_match_local_scene"],
+                                      "loaded_grippers_match_local_scene",
+                                      "partitioned_material_matches_a_single_world_through_recovery"],
                                      cwd=ROOT, env=dict(env, GZ_HEADLESS_EVIDENCE=str(directory),
                                                         GZ_PHYSICS_CARGO_SELECTION=json.dumps(command[2:])),
                                      directory=directory, label="worker-qualification")
         if result.returncode or not (directory / "headless-workers.json").is_file():
             raise ValueError(f"physical worker qualification failed: {result.stdout}{result.stderr}")
-        for label in ("worker-trajectory", "worker-grippers", "worker-supervisor"):
+        for label in ("worker-trajectory", "worker-grippers", "worker-supervisor", "worker-partition"):
             receipt = json.loads((directory / f"{label}.json").read_text())
             entries = receipt["examples"] if label == "worker-supervisor" else [receipt]
             for entry in entries:
@@ -705,6 +781,11 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     with (directory / "proto-coverage.json").open("w") as output:
         run(export, stdout=output)
     unfiltered = json.loads((directory / "proto-coverage.json").read_text())
+    if name == "headless":
+        claimed_gpu = {ROOT / module for proof in module_proof.values() for module in proof["modules"]}
+        measured = {Path(file["filename"]).resolve() for data in unfiltered["data"] for file in data["files"]}
+        if overlap := claimed_gpu & measured:
+            raise ValueError(f"headless binary instruments renderer-owned modules: {sorted(overlap)}")
     if proto_proof is not None:
         proto_inputs.generated_report(unfiltered, proto_evidence)
     lcov = run([*export, "-format=lcov"], capture_output=True).stdout.decode("utf-8")
@@ -754,6 +835,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     "source_sha256": source_hashes[str(path.relative_to(ROOT))],
                     "auditor": str(proto_audit if path == (ROOT / proto_inputs.FACADE).resolve() else facade_audit)} for path in zero_executable},
                 "objects": object_evidence}
+    evidence["gpu_module_ownership"] = module_proof
     evidence["test_profile"] = {"opt_level": 1, "debug_assertions": True, "overflow_checks": True}
     if prepared_executables is not None:
         evidence["prepared_executables"] = prepared_executables
@@ -843,6 +925,7 @@ def coverage(changed_file=None):
                                  ROOT / "scripts/coverage-test-runner.rs",
                                  ROOT / HEADLESS_WORKER_TEST, ROOT / HEADLESS_WORKER_CASES,
                                  ROOT / "crates/gz-physics-distributed/tests/support/curved_checkpoint.rs",
+                                 ROOT / "crates/gz-physics-distributed/tests/support/partition_cuts.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/production_example.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/supervisor.rs",
                                  ROOT / "crates/gz-sim-cli/examples/convoy_supervisor_trial.rs",
@@ -1076,6 +1159,8 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                             and "gz-physics-distributed" in contract.get("profiles", {}).get("renderer", {}).get("consumer_packages", []))
         if (profile == "headless" or shared_operators) and HEADLESS_WORKER_TEST in data.get("inputs", {}):
             required.append("headless-workers.json")
+            if "crates/gz-physics-distributed/tests/support/partition_cuts.rs" in data["inputs"]:
+                required.append("worker-partition.json")
             if "crates/gz-physics-distributed/tests/support/supervisor.rs" in data["inputs"]:
                 required.append("worker-supervisor.json")
             if "crates/gz-physics-distributed/tests/support/curved_checkpoint.rs" in data["inputs"]:
@@ -1091,6 +1176,9 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         for diagnostic in ("tests.stdout", "tests.stderr", f"{profile}-build.stdout", f"{profile}-build.stderr"):
             if (base / diagnostic).is_file():
                 required.append(diagnostic)
+        if (contract_path.is_file() and contract.get("gpu_module_roots")
+                and any(path.startswith("crates/gz-sim-scene/src/gpu_scene") for path in data.get("sources", {}))):
+            required.append("gpu-module-ownership.json")
         if profile == "headless" and (base / "headless-build-output.log").is_file():
             required.append("headless-build-output.log")
         if profile == "renderer":
@@ -1105,7 +1193,7 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             else:
                 peer_index = base / "native-peers.json"
                 if peer_index.is_file() and not peer_index.is_symlink():
-                    expected = {"camera"} if profile == "renderer" else {"clock", "rate", "force", "robot_sensors", "odometry_publisher", "apply_link_wrench", "wrench_odometry", "odometry_3d", "odometry_translation_offsets", "odometry_rotation_offsets", "odometry_noise", "air_speed_wind", "joint_force_feedback", "imu_reference_frames", "imu_custom_world", "imu_world_heading", "multiple_altimeters", "multiple_air_pressures", "multiple_air_speeds", "multiple_magnetometers", "multiple_logical_cameras", "multiple_lidars", "multiple_pose_publishers", "multiple_odometry_publishers", "multiple_joint_states", "multiple_joint_controllers", "multiple_diff_drives"}
+                    expected = required_native_clients(profile, contract)
                     try:
                         actual = check_native_peer_evidence(peers, expected, {
                             "reference_sha256": data["zenoh_reference"]["environment_sha256"],

@@ -16,7 +16,11 @@
       "runner": "cpu",
       "features": [
         "gz-sim-cli/rgb-camera",
-        "gz-sim-cli/landing-audit"
+        "gz-sim-cli/landing-audit",
+        "gz-physics-distributed/barrier-trace",
+        "gz-physics-distributed/lane-trace",
+        "gz-physics-distributed/sphere-pair-trace",
+        "gz-physics-distributed/smooth-plane-diagnostics"
       ]
     },
     "renderer": {
@@ -32,7 +36,8 @@
         "gz-sim-cli",
         "gz-sim-core",
         "gz-sim-proto",
-        "gz-sim-scene"
+        "gz-sim-scene",
+        "gz-sim-server"
       ],
       "features": [
         "gz-renderer/gpu",
@@ -49,5 +54,9 @@
   "test_support_packages": [
     "gz-render-test-support"
   ],
-  "native_reference": "gazebo-zenoh-client-v1"
+  "native_reference": "gazebo-zenoh-client-v1",
+  "gpu_module_roots": {
+    "gz-sim-scene": "gpu_scene",
+    "gz-sim-server": "gpu_control"
+  }
 }

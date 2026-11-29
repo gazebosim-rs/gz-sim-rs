@@ -23,7 +23,7 @@ def report(crates, covered=100):
 
 def sources():
     return {name: [Path("/virtual") / name / "src/lib.rs"]
-            for name in verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto"}}
+            for name in verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto", "gz-sim-server"}}
 
 
 class FeatureProfiles(unittest.TestCase):
@@ -138,8 +138,8 @@ class FeatureProfiles(unittest.TestCase):
         crates = sources()
         plan = verify.profile_plan(crates)
         self.assertEqual(set(plan), {"headless", "renderer"})
-        self.assertEqual(set(plan["headless"][0]), {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto"})
-        self.assertEqual(set(plan["renderer"][0]), verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto"})
+        self.assertEqual(set(plan["headless"][0]), {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto", "gz-sim-server"})
+        self.assertEqual(set(plan["renderer"][0]), verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto", "gz-sim-server"})
         self.assertEqual(set(plan["headless"][0]) | set(plan["renderer"][0]), set(crates))
         for profile in ("headless", "renderer"):
             command = plan[profile][1]
@@ -154,6 +154,39 @@ class FeatureProfiles(unittest.TestCase):
         self.assertIn(verify.TEST_SUPPORT_PACKAGE, plan["renderer"][1])
         self.assertIn("gz-physics-distributed", plan["renderer"][1])
         self.assertNotIn("gz-physics-distributed", plan["renderer"][0])
+
+    def test_gpu_module_files_require_the_owning_compiler_feature_graph(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "crates/gz-sim-scene/src"
+            (src / "gpu_scene").mkdir(parents=True)
+            paths = [src / name for name in ("lib.rs", "gpu_scene.rs", "gpu_scene/nested.rs", "other.rs")]
+            for path in paths:
+                path.touch()
+            crates = dict(sources(), **{"gz-sim-scene": paths})
+            library = root / "target/libgz_sim_scene-bead.rlib"
+            library.parent.mkdir()
+            library.touch()
+            library.with_suffix(".rmeta").touch()
+            deps = library.with_name("gz_sim_scene-bead.d")
+            item = {"target": {"kind": ["lib"], "src_path": str(paths[0])},
+                    "profile": {"test": False}, "filenames": [str(library), str(library.with_suffix(".rmeta"))], "features": []}
+            with patch.object(verify, "ROOT", root):
+                plan = verify.profile_plan(crates)
+                self.assertEqual(set(plan["headless"][0]["gz-sim-scene"]), {paths[0], paths[3]})
+                self.assertEqual(plan["renderer"][0]["gz-sim-scene"], paths)
+                for profile, expected in [("headless", [paths[0], paths[3]]), ("renderer", paths)]:
+                    with self.subTest(profile=profile):
+                        item["features"] = ["gpu-batch"] if profile == "renderer" else []
+                        deps.write_text("".join(f"{p.relative_to(root)}:\n" for p in expected))
+                        proof = verify.check_gpu_module_dependencies(profile, [item], library.parent)
+                        self.assertEqual(len(proof["gz-sim-scene"]["modules"]), 2)
+                        bad = [paths[0]] if profile == "renderer" else paths
+                        deps.write_text("".join(f"{p.relative_to(root)}:\n" for p in bad))
+                        with self.assertRaisesRegex(ValueError, "compiled modules"):
+                            verify.check_gpu_module_dependencies(profile, [item], library.parent)
+                        with self.assertRaisesRegex(ValueError, "wrong GPU module feature"):
+                            verify.check_gpu_module_dependencies(profile, [], library.parent)
 
     def test_missing_package_empty_source_and_duplicate_ownership_fail(self):
         crates = sources()

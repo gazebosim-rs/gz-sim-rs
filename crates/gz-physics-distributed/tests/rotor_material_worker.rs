@@ -529,3 +529,55 @@ fn tilted_translated_world_axes_preserve_the_signed_impact_and_recovered_orbit()
     }
     Ok(())
 }
+
+#[test]
+fn invalid_rotor_constructions_fail_before_creating_a_worker_archive() -> Result<()> {
+    let loaded = distributed_rotor_material_contact_spec(CABLE, "rotor.sdf", "default")?;
+    let valid = AutomaticRotorMaterialSpec {
+        pad: loaded.pad,
+        material_name: loaded.material_name,
+        step_ns: loaded.step.as_nanos() as u64,
+        restitution: loaded.restitution,
+    };
+    type Change = fn(&mut AutomaticRotorMaterialSpec);
+    let invalid: &[Change] = &[
+        |s| s.step_ns = 0,
+        |s| s.step_ns = 1_000_000_001,
+        |s| s.material_name.clear(),
+        |s| s.material_name = "x".repeat(257),
+        |s| s.restitution = f64::NAN,
+        |s| s.pad.link.id = s.pad.joint_id,
+        |s| s.pad.anchor[0] = f64::INFINITY,
+        |s| s.pad.axis = [0.; 3],
+        |s| s.pad.lower = f64::NAN,
+        |s| s.pad.upper = f64::INFINITY,
+        |s| s.pad.lower = 0.,
+        |s| s.pad.upper = 0.,
+        |s| s.pad.link.radius = f64::NAN,
+        |s| s.pad.link.radius = 0.,
+        |s| s.pad.link.mass = f64::INFINITY,
+        |s| s.pad.link.mass = 0.,
+    ];
+    let directory = tempfile::tempdir()?;
+    for mutate in invalid {
+        let mut spec = valid.clone();
+        mutate(&mut spec);
+        let result = RotorMaterialPool::create(
+            Path::new(env!("CARGO_BIN_EXE_physics_worker")),
+            directory.path(),
+            3,
+            spec,
+            loaded.material.clone(),
+        );
+        let error = result
+            .err()
+            .ok_or("invalid physical construction was accepted")?;
+        assert!(
+            error
+                .to_string()
+                .contains("invalid finite world-revolute material construction")
+        );
+        assert_eq!(directory.path().read_dir()?.count(), 0);
+    }
+    Ok(())
+}
