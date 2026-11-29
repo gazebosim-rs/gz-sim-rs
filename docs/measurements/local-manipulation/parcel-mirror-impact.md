@@ -38,7 +38,7 @@ The following values are 3D distances between one resting COM and the reflected 
 
 The 20 µs stress run with eight early sweeps hit a different failure. Its initially centered parcel touched a returning jaw after reaching the tray. The study rejected the comparison at 1.0658 s because the gripper had become a third source of impulse. All six fine-clock comparisons above completed with zero jaw load after the split.
 
-VERIFICATION_SUMMARY
+The independent Rust reader checked 6,090 parcel poses after the split across all 42 recordings, including the exact edited pose at 525 ms. It measured zero position and orientation difference. In the gz-web-rs front view, four complete 198-frame recordings passed 4,752 body pose and shape checks and rewound to time zero. Ten focused Rust tests passed. LLVM covered 258/264 changed executable lines (97.73%) and 482/502 changed mapped regions (96.02%) in the installed example and its support modules.
 
 ## Repeat the experiment
 
