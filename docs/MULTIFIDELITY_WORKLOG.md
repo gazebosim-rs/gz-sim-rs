@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-29 — Release hardware and robot reset checks
+
+On the exact public RC 2 commit, an RTX 5090 passed all 89 GPU physics checks across 14 executables built for Ubuntu. The receipt identifies every executable by SHA-256 and lists its passed tests. The preceding integration commit ran 4,368 passing ordinary test results on GitHub before its coverage check stopped at 14,997 of 15,879 command-tool regions, matching the independent local result. [RC 2 hardware receipt](measurements/local-manipulation/physics-mvp-rc2-hardware.json) · [Hosted result on the preceding commit](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46314767753)
+
+The follow-up branch exercises a humanoid landing at 3.597 s, the sole and receiver after removal, and the screw and wrist drives after reset. All 77 tests across the six affected Rust test programs passed. On the frozen CPU report those cases reached 165 previously untested scene regions. Both the ordinary and adaptive CPU solvers also carried a freely moving parcel 4 mm in four seconds with sleep disabled. The otherwise identical parcel stopped early with sleep enabled. Both runs repeated after reset. The release suite now selects the existing gripper pressure trials on two clocks and checks that a live controller can retry a refused checkpoint. [Run the packaged robot](LOCAL_CPU_MVP.md) · [Watch the mirrored landing](measurements/local-manipulation/parcel-mirror-impact.md)
+
 ## 2026-11-29 — Robot and command checks after RC 2
 
 A 2 kg rocking foot and upper link landed, separated from the moving support and landed again. For both orders of the models in the world file, the reported upward impulse agreed with the change in the whole robot’s momentum within 0.1 mm/s of center-of-mass speed at both strikes. The SDF loader also rejected 19 malformed cable and cloth inputs with the faulty physical field named, then ran the corrected scene.
