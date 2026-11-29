@@ -15,6 +15,8 @@ The follow-up branch exercises a humanoid landing at 3.597 s, the sole and recei
 
 The hosted follow-up exposed a missing two-joint robot world in the release verifier’s test workspace. That workspace now copies the repository’s SDF example files and checks that the result binds the server robot, gripper and live checkpoint worlds by hash. All 492 verification-tool tests passed on the pinned Ubuntu image after the fix. [Initial hosted fixture failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46323275478)
 
+A restored scene now has a regression for a parcel that the operator had already removed. Its original amber box stayed in the browser’s template list, a new copy retained its size and color, and the physical copy moved at its commanded speed on the next solve. The 128-model viewer limit passed at the boundary. Eleven catalogue checks passed with the ordinary worker, and both gripper pressure trials completed under the release selector. The anonymous test fixtures in the verifier and these application checks all use the original coverage thresholds.
+
 ## 2026-11-29 — Robot and command checks after RC 2
 
 A 2 kg rocking foot and upper link landed, separated from the moving support and landed again. For both orders of the models in the world file, the reported upward impulse agreed with the change in the whole robot’s momentum within 0.1 mm/s of center-of-mass speed at both strikes. The SDF loader also rejected 19 malformed cable and cloth inputs with the faulty physical field named, then ran the corrected scene.

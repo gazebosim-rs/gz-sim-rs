@@ -712,3 +712,127 @@ fn imu_model_stays_visible_readonly_while_only_the_free_box_becomes_a_template()
         scene_before
     );
 }
+
+#[cfg(feature = "distributed-physics")]
+#[test]
+#[ignore = "requires the release profile's native physics worker"]
+fn reopening_a_retired_parcel_keeps_its_web_template_and_physical_shape()
+-> Result<(), Box<dyn std::error::Error>> {
+    use gz_sim_scene::{
+        WorldLoadOptions, WorldRuntimeOptions, passive_checkpoint::PassivePoolScene,
+    };
+    let worker = std::path::PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let xml = include_str!("../../../../examples/distributed_stack.sdf");
+    let source = "stack.sdf";
+    let sdf = sdformat::load_str(xml, source, &sdformat::NoResources)?;
+    let options = WorldLoadOptions {
+        engine: PhysicsEngine::DistributedIslands(3),
+        step: None,
+        noise_seed: [0; 32],
+        distributed_worker: Some(&worker),
+    };
+    let runtime = WorldRuntimeOptions {
+        distributed_packed_handoffs: true,
+        ..Default::default()
+    };
+    let mut live = PassivePoolScene::load(xml, source, "default", options, runtime)?;
+    let scene = snapshot::extract(live.simulation(), "default", 1)?;
+    let catalogue = Lifecycle::new(live.simulation(), &sdf, "default", &scene)?;
+    let initial = catalogue.catalog(live.simulation(), &scene)?;
+    let original = initial
+        .models
+        .iter()
+        .find(|m| m.name == "default::first")
+        .unwrap();
+    let visual_id = original.visual_ids[0];
+    let original_visual = serde_json::to_value(scene.visual(visual_id).unwrap())?;
+    assert_eq!(
+        original_visual["shape"],
+        json!({"kind": "box", "size": [0.6, 0.6, 0.6]})
+    );
+    assert!(original_visual["color"].is_array());
+    let source_id = original.model_id;
+    live.retire(source_id)?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("retired.gzscene");
+    live.save(&path)?;
+    drop(live);
+
+    let mut resumed = PassivePoolScene::resume(xml, source, "default", options, runtime, &path)?
+        .into_simulation();
+    let scene = snapshot::extract(&resumed, "default", 2)?;
+    assert!(scene.visual(visual_id).is_none());
+    let catalogue = Lifecycle::new(&resumed, &sdf, "default", &scene)?;
+    let restored = catalogue.catalog(&resumed, &scene)?;
+    assert!(restored.models.iter().all(|m| m.model_id != source_id));
+    assert_eq!(
+        serde_json::to_value(initial.templates)?,
+        serde_json::to_value(restored.templates)?
+    );
+    let template = catalogue
+        .templates
+        .iter()
+        .find(|t| t.info.label == "first")
+        .unwrap();
+    let recovered_visual = serde_json::to_value(&template.visual)?;
+    assert_eq!(recovered_visual["shape"], original_visual["shape"]);
+    assert_eq!(recovered_visual["color"], original_visual["color"]);
+    let pose = WorldPose {
+        translation: [3., 4., 5.],
+        rotation: [0., 0., 0., 1.],
+    };
+    let clone = gz_sim_scene::spawn_model_template(&mut resumed, &template.native, pose)?;
+    assert_ne!(clone, source_id);
+    let mut state = model_state(&resumed, clone)?;
+    state.linear_velocity = [0.1, 0., 0.];
+    gz_sim_scene::set_model_state(&mut resumed, clone, state)?;
+    resumed.step_exact(1)?;
+    let advanced = model_state(&resumed, clone)?;
+    assert!(
+        (advanced.translation[0] - (3.0 + 0.1 * resumed.step_duration().as_secs_f64())).abs()
+            < 1e-12
+    );
+    let scene = snapshot::extract(&resumed, "default", 3)?;
+    let updated = catalogue.catalog(&resumed, &scene)?;
+    let visible = updated.models.iter().find(|m| m.model_id == clone).unwrap();
+    let actual = serde_json::to_value(scene.visual(visible.visual_ids[0]).unwrap())?;
+    assert_eq!(actual["shape"], original_visual["shape"]);
+    assert_eq!(actual["color"], original_visual["color"]);
+    Ok(())
+}
+
+#[test]
+fn web_template_count_and_label_limits_apply_to_loaded_robots() {
+    let robot = |label: &str, x: usize| {
+        format!(
+            r#"<model name="{label}"><pose>{x} 0 0 0 0 0</pose><link name="body">
+        <collision name="solid"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>
+        <visual name="paint"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></visual>
+        </link></model>"#
+        )
+    };
+    let check = |models: String, admitted: Option<usize>| {
+        let xml = format!(
+            r#"<sdf version="1.12"><world name="lab"><gravity>0 0 0</gravity>{models}</world></sdf>"#
+        );
+        let sdf = sdformat::load_str(&xml, "catalog.sdf", &sdformat::NoResources).unwrap();
+        let sim = gz_sim_scene::load_world_with_sdf_step(
+            &xml,
+            "catalog.sdf",
+            "lab",
+            &sdformat::NoResources,
+            PhysicsEngine::MultiFidelity,
+        )
+        .unwrap();
+        let catalog = snapshot::extract(&sim, "lab", 0)
+            .and_then(|scene| Lifecycle::new(&sim, &sdf, "lab", &scene)?.catalog(&sim, &scene));
+        match admitted {
+            Some(count) => assert_eq!(catalog.unwrap().templates.len(), count),
+            None => assert!(matches!(catalog, Err(e) if e.kind() == io::ErrorKind::InvalidData)),
+        }
+    };
+    let fleet: String = (0..128).map(|i| robot(&format!("robot_{i}"), i)).collect();
+    check(fleet.clone(), Some(128));
+    check(fleet + &robot("robot_128", 128), None);
+    check(robot(&"r".repeat(257), 0), None);
+}
