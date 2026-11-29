@@ -637,3 +637,64 @@ fn stock_articulation_session_hosts_and_recovers_named_deformable_visuals() -> R
     eprintln!("ordinary_and_stock_visual_frames=181 four_true_material_corners=724 live_reopens=2");
     Ok(())
 }
+
+#[test]
+fn reopened_contact_time_uses_the_original_cable_and_owner() -> Result<()> {
+    let exe = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    let (spec, cold) = recipe(FAST)?;
+    let (_, shifted) = recipe(&FAST.replace("0.32259511", "0.32269511"))?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("barrier.gzautmaterial");
+    assert!(AutomaticMaterialPool::create(exe, dir.path(), 1, spec.clone(), cold.clone()).is_err());
+    assert!(!path.exists());
+    let mut p = AutomaticMaterialPool::create(exe, dir.path(), 2, spec.clone(), cold.clone())?;
+    let cold_copy = tempfile::tempdir()?;
+    fs::copy(&path, cold_copy.path().join("barrier.gzautmaterial"))?;
+    let changed = AutomaticMaterialPool::resume(exe, cold_copy.path(), shifted.clone())
+        .err()
+        .expect("changed unadvanced cable");
+    assert!(
+        changed
+            .to_string()
+            .contains("initial flight source differs"),
+        "{changed}"
+    );
+    p.advance()?;
+    let tick = p.tick();
+    let image = p.native_image().unwrap().to_vec();
+    let material = p.material_image().to_vec();
+    let dt = p.last_native_duration();
+    p.transfer(1)?;
+    assert_eq!((p.owner(), p.generation()), (1, 1));
+    let cut = fs::read(&path)?;
+    assert!(p.transfer(1).is_err() && p.transfer(2).is_err());
+    drop(p);
+    assert!(AutomaticMaterialPool::create(exe, dir.path(), 2, spec, cold.clone()).is_err());
+    let mismatch = AutomaticMaterialPool::resume(exe, dir.path(), shifted)
+        .err()
+        .expect("changed incoming cable");
+    assert!(
+        mismatch
+            .to_string()
+            .contains("event head differs from the authored flight"),
+        "{mismatch}"
+    );
+    assert_eq!(fs::read(&path)?, cut);
+    fs::write(&path, &cut[..cut.len() - 1])?;
+    let malformed = AutomaticMaterialPool::resume(exe, dir.path(), cold.clone())
+        .err()
+        .expect("truncated contact time");
+    assert!(malformed.to_string().contains("digest"));
+    fs::write(path, cut)?;
+    let mut recovered = AutomaticMaterialPool::resume(exe, dir.path(), cold)?;
+    assert_eq!(
+        (recovered.owner(), recovered.generation(), recovered.tick()),
+        (1, 1, tick)
+    );
+    assert_eq!(recovered.native_image(), Some(image.as_slice()));
+    assert_eq!(recovered.material_image(), material);
+    assert_eq!(recovered.last_native_duration(), dt);
+    recovered.advance()?;
+    assert_eq!(recovered.tick(), tick + 1);
+    Ok(())
+}

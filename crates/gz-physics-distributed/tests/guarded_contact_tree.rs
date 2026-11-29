@@ -149,3 +149,65 @@ fn guarded_batch_regenerates_cross_link_mobility_and_applies_one_native_impulse_
     );
     Ok(())
 }
+
+#[test]
+fn failed_point_sampling_leaves_the_contact_step_available_after_owner_loss() -> Result<()> {
+    let a = distributed_material_contact_tree_spec(XML, "cloth.sdf", "default")?;
+    let spec = ContactTreeSpec {
+        tree: a.tree,
+        limits: a.limits,
+    };
+    let exe = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    let dir = tempfile::tempdir()?;
+    let twin = tempfile::tempdir()?;
+    let file = "barrier.gzcontacttree";
+    let mut p = ContactTreePool::open_scene(exe, dir.path(), None, spec.clone())?;
+    p.advance()?;
+    let cut = fs::read(dir.path().join(file))?;
+    fs::write(twin.path().join(file), &cut)?;
+    let mut reference = ContactTreePool::resume(exe, twin.path())?;
+    let site = ArticulatedPointSite {
+        link: spec.tree.links[1].id,
+        local_point: [0.015, 0.03, -0.02],
+    };
+    let missing = ArticulatedPointSite {
+        link: u64::MAX,
+        ..site
+    };
+    let invalid = ArticulatedPointSite {
+        local_point: [0., f64::NAN, 0.],
+        ..site
+    };
+    let over = vec![site; gz_physics_multifidelity::MAX_ARTICULATED_CONTACT_SITES + 1];
+    for sites in [&[][..], &[missing], &[invalid], &over] {
+        let error = p
+            .sample_contact_points_at(0, 1, sites)
+            .expect_err("invalid contact sites");
+        assert!(error.to_string().contains("invalid site count"));
+    }
+    let original = p.worker_pid(p.owner()).unwrap();
+    assert!(
+        Command::new("kill")
+            .args(["-KILL", &original.to_string()])
+            .status()?
+            .success()
+    );
+    let sample = p.sample_contact_points_at(0, 1, &[site])?;
+    let control = reference.sample_contact_points_at(0, 1, &[site])?;
+    assert_ne!(p.worker_pid(p.owner()), Some(original));
+    assert_eq!(
+        (sample.epoch(), sample.tick(), sample.generation()),
+        (0, 1, 0)
+    );
+    assert_eq!(sample.sites(), &[site]);
+    assert_eq!(sample.basis(), control.basis());
+    assert!(sample.basis().mobility(0, 1).is_none());
+    assert_eq!(fs::read(dir.path().join(file))?, cut);
+    let impulses = [[0.013, -0.009, 0.004]];
+    let accepted = p.advance_with_contact_impulses(&sample, &impulses)?;
+    let expected = reference.advance_with_contact_impulses(&control, &impulses)?;
+    assert_eq!(accepted, expected);
+    assert_ne!(accepted.after_velocities, sample.basis().velocities);
+    assert_eq!(p.image().unwrap(), reference.image().unwrap());
+    Ok(())
+}

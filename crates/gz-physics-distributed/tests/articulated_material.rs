@@ -203,3 +203,67 @@ fn material_and_native_keep_one_clock_across_true_contact_owner_loss_and_reopen(
     }
     Ok(())
 }
+
+#[test]
+fn invalid_impact_schedule_and_changed_cold_material_preserve_the_last_published_motion()
+-> Result<()> {
+    let exe = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    let (spec, cold) = setup(CLOTH)?;
+    let (_, cable) = setup(CABLE)?;
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join(FILE);
+    let impact = spec.barriers[0].clone();
+    for barriers in [
+        vec![],
+        vec![impact.clone(), impact.clone()],
+        vec![MaterialImpactBarrier {
+            tick: 0,
+            ..impact.clone()
+        }],
+        vec![MaterialImpactBarrier {
+            restitution: 1.01,
+            ..impact.clone()
+        }],
+        vec![MaterialImpactBarrier {
+            links: vec![impact.links[0]; 2],
+            ..impact.clone()
+        }],
+        vec![MaterialImpactBarrier {
+            links: vec![u64::MAX],
+            ..impact.clone()
+        }],
+    ] {
+        let changed = ArticulatedMaterialSpec {
+            barriers,
+            ..spec.clone()
+        };
+        assert!(
+            ArticulatedMaterialPool::create(exe, dir.path(), 2, changed, cold.clone()).is_err()
+        );
+        assert!(!file.exists());
+    }
+    let mut pool = ArticulatedMaterialPool::create(exe, dir.path(), 2, spec.clone(), cold.clone())?;
+    pool.advance()?;
+    let native = pool.native_image().unwrap().to_vec();
+    let cloth = pool.material_image().to_vec();
+    drop(pool);
+    let cut = fs::read(&file)?;
+    assert!(ArticulatedMaterialPool::create(exe, dir.path(), 2, spec, cold.clone()).is_err());
+    let mismatch = ArticulatedMaterialPool::resume(exe, dir.path(), cable)
+        .err()
+        .expect("different cold material");
+    assert!(mismatch.to_string().contains("cold materials differ"));
+    assert_eq!(fs::read(&file)?, cut);
+    fs::write(&file, &cut[..cut.len() - 1])?;
+    let malformed = ArticulatedMaterialPool::resume(exe, dir.path(), cold.clone())
+        .err()
+        .expect("truncated checkpoint");
+    assert!(malformed.to_string().contains("digest"));
+    fs::write(file, cut)?;
+    let mut recovered = ArticulatedMaterialPool::resume(exe, dir.path(), cold)?;
+    assert_eq!(recovered.native_image(), Some(native.as_slice()));
+    assert_eq!(recovered.material_image(), cloth);
+    recovered.advance_with_efforts_at(0, 1, &[])?;
+    assert_eq!(recovered.tick(), 2);
+    Ok(())
+}
