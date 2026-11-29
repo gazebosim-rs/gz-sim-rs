@@ -63,7 +63,7 @@ pub(super) fn run(inputs: Inputs) -> Result<()> {
         "worker-trajectory",
     )?;
     let session = tempfile::tempdir_in(directory)?;
-    let pattern = super::raw_profile(&directory, "worker-trajectory");
+    let pattern = super::raw_profile(directory, "worker-trajectory");
     let output = Command::new(&program)
         .arg("run")
         .arg(worker)
