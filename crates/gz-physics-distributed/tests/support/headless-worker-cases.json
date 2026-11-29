@@ -76,5 +76,12 @@
   ],
   "gz-sim-cli/tests/native.rs": [
     "warm_physics_cli::authored_worlds_resume_from_offline_and_operator_selected_warm_cuts"
+  ],
+  "gz-physics-distributed/tests/live_operator_checkpoint.rs": [
+    "operator_signal::running_refusal_pause_ack_filesystem_retry_and_no_clobber_use_one_live_signal"
+  ],
+  "gz-sim-cli/examples/serial_transfer.rs": [
+    "carry::tests::pressure_tests::serial_pressure_matrix_half_ms",
+    "carry::tests::pressure_tests::serial_pressure_matrix_historical"
   ]
 }

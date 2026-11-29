@@ -261,7 +261,8 @@ fn qualify_worker_suites(scene_operators_only: bool) -> Result<()> {
         let digest = sha256(&suite)?;
         let humanoid = source == "gz-sim-cli/examples/humanoid_stand.rs";
         let returned = directory.join("worker-returned-humanoid.gzgroundedrobot");
-        let cli = humanoid
+        let live_checkpoint = source == "gz-physics-distributed/tests/live_operator_checkpoint.rs";
+        let cli = (humanoid || live_checkpoint)
             .then(|| {
                 executable(
                     &artifacts,
@@ -273,10 +274,14 @@ fn qualify_worker_suites(scene_operators_only: bool) -> Result<()> {
             .transpose()?;
         let mut input_env = Vec::new();
         if let Some(path) = &cli {
-            input_env.push(("GZ_ROBOT_RETURN_WITNESS", returned.as_path()));
-            input_env.push(("GZ_RETURN_LOCAL_CLI", path.as_path()));
-            if !scene_operators_only {
-                input_env.push(("GZ_ROBOT_RETURN_CHECKPOINT", local_checkpoint.as_path()));
+            if live_checkpoint {
+                input_env.push(("GZ_OPERATOR_CLI", path.as_path()));
+            } else {
+                input_env.push(("GZ_ROBOT_RETURN_WITNESS", returned.as_path()));
+                input_env.push(("GZ_RETURN_LOCAL_CLI", path.as_path()));
+                if !scene_operators_only {
+                    input_env.push(("GZ_ROBOT_RETURN_CHECKPOINT", local_checkpoint.as_path()));
+                }
             }
         }
         let mut elapsed = run_cases(&suite, &worker, &directory, &label, &cases, &input_env)?;
