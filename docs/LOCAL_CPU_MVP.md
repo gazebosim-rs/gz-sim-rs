@@ -241,7 +241,9 @@ cp -a "$stage/recordings/switched" "$package/share/gz-sim/gripper-replay"
 git rev-parse HEAD > "$package/BUILD-INFO"
 rustc -vV >> "$package/BUILD-INFO"
 (cd "$package" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
-tar -cJf "$stage/gz-sim-local-cpu-preview.tar.xz" -C "$package" .
+source_time=$(git show -s --format=%ct HEAD)
+tar --sort=name --mtime="@$source_time" --owner=0 --group=0 --numeric-owner \
+  -cJf "$stage/gz-sim-local-cpu-preview.tar.xz" -C "$package" .
 sha256sum "$stage/gz-sim-local-cpu-preview.tar.xz"
 ```
 
