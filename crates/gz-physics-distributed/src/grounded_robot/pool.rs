@@ -10,9 +10,6 @@ use std::{
     path::PathBuf,
 };
 
-#[cfg(test)]
-#[path = "../../tests/private/grounded_page_state.rs"]
-mod page_state;
 #[path = "import.rs"]
 mod import;
 #[path = "local_owner.rs"]
@@ -607,3 +604,7 @@ impl GroundedRobotPool {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/grounded_page_state.rs"]
+mod page_state;
