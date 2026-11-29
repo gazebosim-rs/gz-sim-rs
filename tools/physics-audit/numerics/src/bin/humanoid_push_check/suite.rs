@@ -14,6 +14,20 @@ fn summary(root: &Path, case: &str) -> Result<Value> {
     }))
 }
 
+fn check_case(report: &Value, height: u16, push: i32, cuts: u64) -> Result<()> {
+    if report["height_mm"] != height
+        || report["push_n"].as_f64() != Some(f64::from(push))
+        || report["reference_substeps"] != cuts
+        || report["dynamic_solves"] != 30000
+        || report["push_at"] != 3380
+        || report["push_ticks"] != 80
+        || report["steps"] != 4
+    {
+        return Err("recorded terrain, input journal or clock differs from suite".into());
+    }
+    Ok(())
+}
+
 fn quarter_case(height: u16, force: i32) -> bool {
     height == 5 && matches!(force, 0 | -30 | -60 | -120 | -500)
 }
@@ -31,10 +45,12 @@ pub(super) fn collect(root: &Path) -> Result<Value> {
                     continue;
                 }
                 let case = format!("{name}-{lane}");
+                let control = Trace::open(&root.join(&case))?;
+                check_case(&control.report, height, push, cuts)?;
                 let metrics = evaluate(
                     Trace::open(&root.join(format!("{surface}-n0-candidate")))?,
                     Trace::open(&root.join(&trial))?,
-                    Trace::open(&root.join(&case))?,
+                    control,
                     Trace::open(&root.join(format!("{surface}-n0-{lane}")))?,
                 )
                 .map_err(|e| format!("{case}: {e}"))?;
@@ -51,4 +67,28 @@ pub(super) fn collect(root: &Path) -> Result<Value> {
         "joint_count":30, "mass_kg":75, "gravity_m_s2":9.81, "foot_order":["left","right"],
         "rows":rows
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn report_must_match_the_suite_entry() {
+        let real = json!({"height_mm":5, "push_n":-120., "reference_substeps":2,
+            "dynamic_solves":30000,"push_at":3380,"push_ticks":80,"steps":4});
+        check_case(&real, 5, -120, 2).unwrap();
+        for field in [
+            "height_mm",
+            "push_n",
+            "reference_substeps",
+            "dynamic_solves",
+            "push_at",
+            "push_ticks",
+            "steps",
+        ] {
+            let mut different = real.clone();
+            different[field] = json!(7);
+            assert!(check_case(&different, 5, -120, 2).is_err());
+        }
+    }
 }

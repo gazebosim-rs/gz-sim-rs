@@ -39,7 +39,7 @@ The final level-floor vertical reactions were 351.5 and 384.3 N on the left and 
 
 ## Run the course
 
-From the installed local CPU preview, choose fresh output directories under an existing parent. The default run takes 30,000 public steps. Use `--push-n` for a signed force at the chest along world Y and `--push-at` and `--push-ticks` to specify its start and length in 1 ms ticks.
+From the installed local CPU preview, choose fresh output directories under an existing parent. The default run takes 30,000 public steps. The result field `dynamic_solves` counts advancing public updates with a dynamic owner. With two native substeps per update, that same 30-second trial performs 60,000 native solves. Use `--push-n` for a signed force at the chest along world Y and `--push-at` and `--push-ticks` to specify its start and length in 1 ms ticks.
 
 ```sh
 ./bin/humanoid_terrain terrain-level --height-mm 0
