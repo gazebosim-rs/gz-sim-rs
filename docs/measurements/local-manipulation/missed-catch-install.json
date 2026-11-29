@@ -1,0 +1,216 @@
+{
+  "source": "c9de31376742f20f72eac7e0651006c6db5afaf9",
+  "platform": "Ubuntu 24.04 x86_64; unprivileged, read-only root, network disabled",
+  "archive_sha256": "15a1a72d28bffb908ed32de16d8d50b3ba7c830482d1c9a4cc0ba52645ee9dfc",
+  "archive_bytes": 99632952,
+  "checksummed_files": 792,
+  "matched": {
+    "coarse": {
+      "trace_sha256": "5a1218607ae1d433a38c256d405ce2e77bc4a85bfefc7c23170f641582e33d70",
+      "frames_sha256": "c29e4188d3dc93bb6a8792f044efbb01e1815c2664ee2a1103cf2c0ddb58c45a",
+      "verified": {
+        "cut_time_ns": 525000000,
+        "end_time_ns": 1440000000,
+        "first": {
+          "end_time_ns": 525400000,
+          "max_distance_between_frozen_anchors_m": 1.734723475976807e-18,
+          "max_support_anchor_outside_box_m": 0.0001563985258243904,
+          "native_incoming_separating_axis_gap_m": 0.0002988852623909185,
+          "normal_angular_impulse_nms": [
+            -2.899236009308668e-09,
+            -0.0002681353745537219,
+            2.0166636794118297e-12
+          ],
+          "normal_impulse_ns": [
+            7.226877538288742e-05,
+            0.0,
+            0.10389646923878038
+          ],
+          "points": 4,
+          "sample_time_ns": 525400000
+        },
+        "max_com_error_m": 0.0,
+        "native_frames": 198,
+        "physical_pose_check": {
+          "compared_frames": 145,
+          "max_angle_rad": 0.0,
+          "max_link_distance_m": 0.0
+        }
+      }
+    },
+    "medium": {
+      "trace_sha256": "8e2d8d295c269cfbb1b311206e7af61824505fa81ee63e4e3bb1101ddd450d60",
+      "frames_sha256": "38e23d4b9f96490eff9dc8e06e3d00fae98a1e852f4f93ad3bcfa93cde757e63",
+      "verified": {
+        "cut_time_ns": 525000000,
+        "end_time_ns": 1440000000,
+        "first": {
+          "end_time_ns": 525440000,
+          "max_distance_between_frozen_anchors_m": 0.0004754339212630909,
+          "max_support_anchor_outside_box_m": 0.0002418371662097395,
+          "native_incoming_separating_axis_gap_m": 8.227573980635998e-06,
+          "normal_angular_impulse_nms": [
+            -2.9914023909859144e-08,
+            -0.0019640859628168653,
+            2.0790106629195744e-11
+          ],
+          "normal_impulse_ns": [
+            0.0001604280005740126,
+            0.0,
+            0.2308332097841175
+          ],
+          "points": 2,
+          "sample_time_ns": 525600000
+        },
+        "max_com_error_m": 0.0,
+        "native_frames": 198,
+        "physical_pose_check": {
+          "compared_frames": 145,
+          "max_angle_rad": 0.0,
+          "max_link_distance_m": 0.0
+        }
+      }
+    },
+    "fine": {
+      "trace_sha256": "a4181d6208a5b5078cd875f5720044bc090d49f4dd458c9ba94645f4feb98de6",
+      "frames_sha256": "c4160c5167b47d4431e3c59fe6caaffd9d30b92a3f3ed5a81a0d35a05e2f59e2",
+      "verified": {
+        "cut_time_ns": 525000000,
+        "end_time_ns": 1440000000,
+        "first": {
+          "end_time_ns": 525426000,
+          "max_distance_between_frozen_anchors_m": 0.000499181977678842,
+          "max_support_anchor_outside_box_m": 0.00025041027376127446,
+          "native_incoming_separating_axis_gap_m": 1.625097977477584e-06,
+          "normal_angular_impulse_nms": [
+            -5.797345905670818e-07,
+            -0.00011147851404594701,
+            4.0288110953689005e-10
+          ],
+          "normal_impulse_ns": [
+            9.10491901531463e-06,
+            0.0,
+            0.013101722499616641
+          ],
+          "points": 2,
+          "sample_time_ns": 525600000
+        },
+        "max_com_error_m": 0.0,
+        "native_frames": 198,
+        "physical_pose_check": {
+          "compared_frames": 145,
+          "max_angle_rad": 0.0,
+          "max_link_distance_m": 0.0
+        }
+      }
+    },
+    "finer": {
+      "trace_sha256": "371a9fd1d95075088c7d586bf9a8a694ce49689dfd664f39604336027e97c45a",
+      "frames_sha256": "f269bb826748101003708afda7d44f01571a370102742f55f5dae71e92efd4ca",
+      "verified": {
+        "cut_time_ns": 525000000,
+        "end_time_ns": 1440000000,
+        "first": {
+          "end_time_ns": 525426500,
+          "max_distance_between_frozen_anchors_m": 0.000501163556585249,
+          "max_support_anchor_outside_box_m": 0.0002507399794847197,
+          "native_incoming_separating_axis_gap_m": 3.028774437380949e-07,
+          "normal_angular_impulse_nms": [
+            -1.1980321345415532e-06,
+            -0.0019680303148154393,
+            8.325586604186747e-10
+          ],
+          "normal_impulse_ns": [
+            0.00016073681661435475,
+            3.826479885397033e-25,
+            0.23129646073353025
+          ],
+          "points": 2,
+          "sample_time_ns": 525600000
+        },
+        "max_com_error_m": 0.0,
+        "native_frames": 198,
+        "physical_pose_check": {
+          "compared_frames": 145,
+          "max_angle_rad": 0.0,
+          "max_link_distance_m": 0.0
+        }
+      }
+    }
+  },
+  "course": {
+    "nominal": {
+      "gate": true,
+      "endpoint_error_m": 0.0021997801256952837,
+      "frames": {
+        "adaptive": "7c7bf28e7a8688590bccb103b87c44d1ff0c8b39ab00d0aed85c7535d58dcca0",
+        "fine": "c4dfc0cd214d716b4846c359395eed6c5fcdcf0c1d6661e5337be43e85d847d8"
+      },
+      "landing_gate": {
+        "endpoint_limit_m": 0.01,
+        "landing_steps": 200,
+        "pass": true,
+        "peak_path_limit_m": 0.03,
+        "reference_steps": 200
+      }
+    },
+    "adverse": {
+      "gate": true,
+      "endpoint_error_m": 0.013362553674113238,
+      "frames": {
+        "adaptive": "73cbd3a6f878099dabc181f6f0a5e27965f87571fc4c38738ba246e8cdbf7525",
+        "fine": "1d32a0bb130971808d34da2fe427df514e3756ef92d483cdaccef9c47248b9f1"
+      },
+      "landing_gate": {
+        "endpoint_limit_m": 0.01,
+        "landing_steps": 800,
+        "pass": false,
+        "peak_path_limit_m": 0.03,
+        "reference_steps": 800
+      }
+    },
+    "good": {
+      "gate": true,
+      "endpoint_error_m": 8.806714298400091e-05,
+      "frames": {
+        "adaptive": "ec5d4e7b25ab70996e6ecf71ccfdcb159208834e6276581b1f6563c25cf83bae",
+        "fine": "5f871d90ac3bd76d2fb271d2e57d6b86bacd639b2e7a10f2e16ea1a832dcbcde"
+      }
+    }
+  },
+  "independent_first_touch_s": 0.5254262292186941,
+  "native_library_tests": 562,
+  "hosted_check": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46302129091",
+  "coverage_fields": [
+    "covered_lines",
+    "mapped_lines",
+    "covered_regions",
+    "mapped_regions"
+  ],
+  "changed_executable_coverage": {
+    "gz-sim-cli": [
+      836,
+      847,
+      1670,
+      1726
+    ],
+    "gz-sim-scene": [
+      71,
+      71,
+      101,
+      101
+    ],
+    "gz-physics-gpu": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "missed_catch_readback": [
+      283,
+      286,
+      637,
+      657
+    ]
+  }
+}

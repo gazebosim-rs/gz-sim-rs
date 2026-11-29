@@ -39,3 +39,15 @@ The authored stand is 20 mm wide. We shifted it along world X while leaving the 
 | +100 µm | 69.63 mm |
 
 In a separate clock comparison the continuous 0.5 and 0.25 µs runs both went toward negative Y and finished 15.69 mm apart. The selective 0.25 µs run also tipped that way and ended 13.36 mm from its corresponding continuous run. With the original 1 µs clocks, both went toward positive Y. The direction and resting position of this nearly symmetric three-dimensional impact remain unresolved. The eight-worker unshifted miss and delayed successful catch reproduced their one-worker physical traces and landing recordings byte for byte. [Five shifted-stand trials and exit codes](missed-placement-sensitivity.json) · [Time-step comparisons](missed-landing.json)
+
+## Installed qualification
+
+The Linux CPU preview was built from a fresh checkout of upstream candidate `c9de313`. A separate unprivileged Ubuntu 24.04 process with a read-only root and networking disabled verified all 792 package checksums. Using eight Bevy workers, the installed tool reproduced the four matched impact histories, the successful delayed catch, the original 1 µs landing comparison and the failed 0.25 µs comparison. The independent geometric reference reproduced byte for byte. Five gz-web-rs recordings played and rewound with 6,006 displayed pose and shape checks. [Package checksum and installed outcomes](missed-catch-install.json) · [Build the package](../../LOCAL_CPU_MVP.md#build-the-installable-preview)
+
+The core, scene, CLI and multifidelity backend passed 562 release-mode CPU library tests. Earlier nominal, mirrored and wrong-receiver gripper tasks reproduced their physical tick histories and replay files. The GPU gripper's hardware release trace also reproduced after correcting two formatting differences from the previous preview. The full-repository hosted gate runs separately. [Hosted run for the tested source](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46302129091)
+
+| Changed Rust code | Executable lines | Mapped regions |
+|---|---:|---:|
+| gz-sim-cli | 836/847 (98.70%) | 1670/1726 (96.76%) |
+| gz-sim-scene | 71/71 (100.00%) | 101/101 (100.00%) |
+| missed_catch_readback | 283/286 (98.95%) | 637/657 (96.96%) |

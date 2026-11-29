@@ -9,7 +9,7 @@ Each new development phase includes visual output from the measured simulation a
 
 ## 2026-11-29 — Local physics phases 101–120
 
-Starting from the same airborne state at 525 ms, the first coarse solve loaded four points on the narrow stand. The three finer solves loaded two points on its right edge. An independent rigid-body calculation puts the geometric crossing at 525.426229 ms. The numbered release tests follow that contact through the tumble and compare the resulting support load and resting position. [Previous miss and five catches](measurements/local-manipulation/moving-grip-catch.md)
+At 525 ms, four runs had the same airborne parcel and applied inputs. The coarse solver loaded four points on both edges of the stand. Three finer grids first loaded only its right edge. An independent rigid-body calculation placed geometric contact at 525.426229 ms. Selecting finer steps only near the supports reduced the original landing difference from 50.24 to 2.20 mm with 80.9% fewer native solves than continuous 1 µs. All five successful catches reproduced. A clean Ubuntu install regenerated the matched and full-course results. Both changed-code coverage measures exceeded 95% in the CLI, scene crate and independent replay checker. The two finest continuous robot runs still landed 15.69 mm apart, and the position tolerance failed for each of four small shifts to the stand. Next is the first sideways angular impulse in the tumble, with mirrored contacts and states. [Twenty runnable phases and install qualification](measurements/local-manipulation/missed-catch-release.md) · [See the original and finer tumbles](measurements/local-manipulation/missed-catch-view.md)
 
 ## 2026-11-29 — Local physics phases 51–100
 

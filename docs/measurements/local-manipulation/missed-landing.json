@@ -402,5 +402,86 @@
       }
     }
   ],
-  "scope": "SDF-authored geometry and gravity, one local native world per run, one pinned application thread. Median of three one-core release runs timing the Bevy physics step under shared host load."
+  "scope": "SDF-authored geometry and gravity, one local native world per run, one pinned application thread. Median of three one-core release runs timing the Bevy physics step under shared host load.",
+  "coverage": {
+    "base": "51ff97a",
+    "source": "c9de313",
+    "scope": "Changed executable Rust and native examples in moving_grip_catch, the shared interval, landing recorder, impact diagnostic and local scene landing utility. Test-only modules and non-executable declarations excluded. Per-source records canonicalize module paths.",
+    "fields": [
+      "covered_lines",
+      "executable_lines",
+      "covered_regions",
+      "mapped_regions"
+    ],
+    "files": {
+      "crates/gz-sim-cli/examples/closed_loop_carry/interval.rs": [
+        21,
+        21,
+        31,
+        33
+      ],
+      "crates/gz-sim-cli/examples/moving_grip_catch.rs": [
+        91,
+        92,
+        202,
+        215
+      ],
+      "crates/gz-sim-cli/examples/moving_grip_catch/compare.rs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "crates/gz-sim-cli/examples/moving_grip_catch/impact.rs": [
+        288,
+        291,
+        509,
+        523
+      ],
+      "crates/gz-sim-cli/examples/moving_grip_catch/landing.rs": [
+        86,
+        86,
+        132,
+        140
+      ],
+      "crates/gz-sim-cli/examples/moving_grip_catch/landing_recorder.rs": [
+        57,
+        59,
+        81,
+        87
+      ],
+      "crates/gz-sim-cli/examples/regrasp_setdown/rig.rs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "crates/gz-sim-scene/src/primary_contact.rs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "crates/gz-sim-scene/src/primary_contact/landing_bounds.rs": [
+        71,
+        71,
+        101,
+        101
+      ]
+    },
+    "crates": {
+      "gz-sim-cli": [
+        543,
+        549,
+        955,
+        998
+      ],
+      "gz-sim-scene": [
+        71,
+        71,
+        101,
+        101
+      ]
+    }
+  }
 }
