@@ -9,7 +9,7 @@ Each new development phase includes visual output from the measured simulation a
 
 ## 2026-11-29 — Fifty local physics phases
 
-This campaign measures GPU gripper slip, adds a compact Bevy warehouse reader, runs two robot topologies in one GPU batch, and tests wheel contact on mixed surfaces. [Numbered phase log, recordings and qualification](measurements/local-manipulation/local-fifty.md)
+The GPU and stiff CPU grippers first slipped at 962 ms in the suspended release test. One RTX 5090 advanced 1,024 arms and 1,024 grippers at 3.00 million robot-steps/s. A wheel-slip limiter cut the heading change on split friction from 48.9° to 9.1° at the cost of travel distance. Reading fleet motion in bulk improved total throughput from 2.53× to 2.73× at 100,000 decks, with a slower whole-tick p95. All four changed-code scopes exceeded 95% line and region coverage and the installed CPU and GPU Ubuntu previews reproduced their recordings. Next, calibrate finite gripper-pad compliance and test slip and regrasp during movement. [Numbered phase log, recordings and qualification](measurements/local-manipulation/local-fifty.md)
 
 ## 2026-11-29 — Recover balance during the humanoid’s first weight transfer
 

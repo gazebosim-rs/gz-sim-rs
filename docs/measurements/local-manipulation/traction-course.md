@@ -34,3 +34,7 @@ target/release/gz-sim-rs --server --replay --web-viewer 11591 target/wheels/repl
 ```
 
 The 52 native runs cover seven surfaces, three command sequences and the limiter on and off, eight finer-clock runs and two eight-thread reset trials. Their 338,052 public observations and 6,812 archived frames passed the independent audit. Chromium played both split-surface recordings through 6.5 s and rewound them, checking 2,096 displayed poses and shapes. The portable archive contains all 42 ordinary-clock combinations plus their SDFs and outcomes. Select a directory such as `traction-course/ice-to-dry-forward-limited/replay` and pass it to the replay server. [Portable recordings](traction-course.tar.xz) · [Measured outcomes and trace digests](traction-course.json)
+
+## Verification
+
+All six Rust example regressions and strict Clippy passed. Focused coverage of the installed course reached 293/296 executable lines (98.99%) and 598/620 mapped regions (96.45%). The independent Rust trace and replay checker reached 88/88 executable lines and 187/190 regions. It rejected missing wheels, duplicate wheels, incorrect recorded positions, broken clocks and corrupt load histories.

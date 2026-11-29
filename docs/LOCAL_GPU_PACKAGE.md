@@ -48,3 +48,7 @@ The gripper saves the world, physical trace, summary and separate GPU and CPU-re
 ```
 
 With gz-web-rs on port 8082, open the corresponding course and press Play. [View the GPU gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11588%2F) · [View the two robot types](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11590%2F) · [Local frontend setup](LOCAL_CPU_MVP.md#watch-the-recordings)
+
+## Verified hardware preview
+
+The optional package from review revision `6fa8bd25759d4d6e889e558386f317e12aa03006` was built on Ubuntu 24.04 x86-64 with Rust 1.97.1. Both installed programs ran in a separate unprivileged, read-only Ubuntu 24.04 container with networking disabled, the host’s Vulkan loader and NVIDIA graphics driver, and a physical RTX 5090 running driver 595.99.02. The gripper reproduced the recorded CPU and GPU frames, world and physical trace. Four mixed pairs reproduced the shipped samples and frames, including the same full state after reset and in separately scheduled worlds. The archive SHA-256 is `170282468a0328f1644787e072c68db1113501e914a9b2defc1142534444f03b`. Building on Ubuntu 24.04 avoids a newer glibc requirement encountered when linking on the development host. [Installed package and recording checksums](measurements/local-manipulation/local-fifty-gpu-install.json)
