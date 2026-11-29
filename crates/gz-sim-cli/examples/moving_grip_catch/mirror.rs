@@ -214,6 +214,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn equal_edge_loads_have_zero_roll_and_gravity_is_removed_once() {
+        let b = BodyState {
+            position: [0.; 3],
+            velocity: [0.2, -0.1, 0.],
+            orientation: DQuat::IDENTITY.to_array(),
+            angular_velocity: [0.; 3],
+        };
+        let mut a = b;
+        a.velocity = [0.2, 0.1, 0.5 - 0.001 * 9.81];
+        a.angular_velocity[0] = 2.;
+        let witness = |y| Point {
+            lever_m: [0.015, y, -0.012],
+            support_anchor_m: [0.; 3],
+            normal_on_parcel: [0., 0., 1.],
+            normal_ns: 0.05,
+            tangent_on_parcel_ns: None,
+        };
+        let points = [witness(-0.01), witness(0.01)];
+        let n = Native::new(
+            "stand",
+            Motion::new(0, b),
+            Motion::new(1_000_000, a),
+            &points,
+        );
+        assert!(distance(n.net_contact_ns, [0., 0.04, 0.10]) < 1e-14);
+        assert!(distance(n.normal_angular_nms, [0., -0.0015, 0.]) < 1e-14);
+        assert!(distance(n.net_angular_nms, [2. * INERTIA.x, 0., 0.]) < 1e-14);
+        assert_eq!(n.witnesses.len(), 2);
+    }
+
+    #[test]
+    fn invalid_checkpoint_cannot_start_a_comparison() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        assert!(execute("missing scene", dir.path(), 1, 1).is_err());
+        let mut sim = Simulation::new(rig::DT)?;
+        assert!(install_cut(&mut sim, Input::Measured).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn reflection_transforms_offset_com_rotation_and_angular_momentum() {
         let q = DQuat::from_scaled_axis(DVec3::new(0.2, -0.4, 0.9));
         let s = BodyState {
