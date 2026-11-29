@@ -1191,3 +1191,68 @@ fn rocking_grid_requires_an_enrolled_face_and_a_valid_intermediate_budget() {
     }
     assert!(saw_rocking);
 }
+
+#[test]
+fn released_rocker_reacquires_support_and_reports_the_impulse_on_the_foot() {
+    let rocker_start = SDF.find("    <model name=\"rocker\">").unwrap();
+    let lift_start = SDF.find("    <model name=\"lift\">").unwrap();
+    let models_end = SDF.find("  </world>").unwrap();
+    let reversed = format!(
+        "{}{}{}{}",
+        &SDF[..rocker_start],
+        &SDF[lift_start..models_end],
+        &SDF[rocker_start..lift_start],
+        &SDF[models_end..]
+    );
+
+    for sdf in [SDF, &reversed] {
+        let mut sim = load(sdf);
+        let foot = id(&sim, "rocker::foot");
+        let upper = id(&sim, "rocker::upper");
+        let pad = id(&sim, "lift::pad");
+        let momentum_z =
+            |sim: &Simulation| state(sim, foot).velocity[2] + state(sim, upper).velocity[2];
+        let mut strikes = 0;
+        let mut separated = false;
+        for _ in 0..1200 {
+            let before = momentum_z(&sim);
+            let previous = last_refinement(&sim).map(|r| r.iteration);
+            sim.step_exact(1).unwrap();
+            let after = momentum_z(&sim);
+            if strikes == 1 && state(&sim, foot).position[2] - state(&sim, pad).position[2] > 0.15 {
+                separated = true;
+            }
+            let Some(r) = last_refinement(&sim) else {
+                continue;
+            };
+            if Some(r.iteration) == previous {
+                continue;
+            }
+            let Some(reaction) = r
+                .requested_pairs
+                .iter()
+                .find(|p| p.foot_link == foot && p.support_link == pad && p.normal_impulse > 0.)
+            else {
+                continue;
+            };
+            // Both rigid links have mass 1 kg. The hinge forces cancel in their total momentum.
+            let measured = after - before + 2. * 9.81 * sim.step_duration().as_secs_f64();
+            let reported = reaction.normal_impulse_on_foot[2]
+                + reaction.tangent_impulse_on_foot.unwrap_or([0.; 3])[2];
+            // Limit the equivalent center-of-mass speed error to 0.1 mm/s.
+            assert!(
+                reported > 0. && (measured - reported).abs() / 2. < 1e-4,
+                "strike {strikes}: {measured} vs {reported}"
+            );
+            strikes += 1;
+            if strikes == 2 {
+                break;
+            }
+            for link in [foot, upper] {
+                queue_link_world_wrench(&mut sim, link, [20., 0., 2600.], [0.; 3]).unwrap();
+            }
+        }
+        assert!(separated, "foot never cleared the finite pad");
+        assert_eq!(strikes, 2);
+    }
+}
