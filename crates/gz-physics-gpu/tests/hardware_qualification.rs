@@ -28,6 +28,8 @@ const TARGETS: &[&str] = &[
     "gz-sim-scene/tests/gpu_sensors.rs",
     "gz-sim-scene/tests/native_gpu.rs",
     "gz-sim-cli/tests/gpu_sensor_transport.rs",
+    "gz-sim-server/src/lib.rs",
+    "gz-sim-server/tests/gpu_commanded_tool.rs",
 ];
 
 fn digest(path: &Path) -> Result<String> {
