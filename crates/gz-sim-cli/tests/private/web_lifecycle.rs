@@ -1222,3 +1222,91 @@ fn live_curved_deliveries_reuse_the_mesh_and_can_be_removed_after_the_source() {
     assert_eq!(ack["ok"], true);
     assert_eq!(initial["visuals"], restored["visuals"]);
 }
+
+#[test]
+fn reconnect_after_unacknowledged_spawn_observes_one_model_and_reset_retires_it() {
+    let mut fixture = Fixture::new(true);
+    let mut original = fixture.connect("/?lifecycle=1");
+    let (scene, catalog) = fixture.bootstrap(&mut original);
+    let world = scene["world_id"].as_u64().unwrap();
+    let position = [2.25, 1.5, 3.0];
+    let spawn_id = next_entity_id(fixture.server.simulation().world()).unwrap();
+    original
+        .send(Message::Text(
+            spawn(1, world, 0, template(&catalog, "box"), position)
+                .to_string()
+                .into(),
+        ))
+        .unwrap();
+    wait("spawn did not reach the physics thread", || {
+        assert!(fixture.bridge.controls(&mut fixture.server).is_empty());
+        !fixture
+            .bridge
+            .lifecycle
+            .as_ref()
+            .unwrap()
+            .pending
+            .is_empty()
+    });
+    fixture.server.prepare_io().unwrap();
+    fixture.server.tick().unwrap();
+    fixture
+        .bridge
+        .apply_lifecycle(&mut fixture.server, "default")
+        .unwrap();
+    assert!(fixture.bridge.lifecycle.as_ref().unwrap().has_replies());
+    assert_eq!(
+        model_state(fixture.server.simulation(), spawn_id)
+            .unwrap()
+            .translation,
+        position
+    );
+    // The CPU has committed the spawn. Lose the socket before the bridge can deliver its reply.
+    drop(original);
+    wait("old socket is still active", || {
+        fixture.bridge.connected.load(Ordering::Acquire) == 0
+    });
+    fixture
+        .bridge
+        .publish(fixture.server.simulation(), "default", Vec::new())
+        .unwrap();
+    let mut replacement = fixture.connect("/?lifecycle=1");
+    let (current, inventory) = fixture.bootstrap(&mut replacement);
+    assert_eq!(current["epoch"], 0);
+    assert_eq!(current["nanoseconds"], 0);
+    let models = inventory["models"].as_array().unwrap();
+    assert_eq!(
+        models.len(),
+        catalog["models"].as_array().unwrap().len() + 1
+    );
+    assert_eq!(
+        models
+            .iter()
+            .filter(|model| model["model_id"] == spawn_id)
+            .count(),
+        1
+    );
+    let (_, _, state) =
+        fixture.command(&mut replacement, target(1, world, 0, "get_state", spawn_id));
+    assert_eq!(state["ok"], true);
+    assert_eq!(state["state"]["translation"], json!(position));
+    let (_, restored, reply) = fixture.command(
+        &mut replacement,
+        json!({"version":1,"kind":"control","request_id":2,"action":"reset"}),
+    );
+    assert_eq!(reply["ok"], true);
+    assert_eq!(restored["models"], catalog["models"]);
+    let (_, _, stale) = fixture.command(
+        &mut replacement,
+        spawn(3, world, 0, template(&catalog, "box"), position),
+    );
+    assert_eq!(stale["ok"], false);
+    assert_eq!(stale["epoch"], 1);
+    let (_, _, fresh) = fixture.command(
+        &mut replacement,
+        spawn(4, world, 1, template(&catalog, "box"), position),
+    );
+    assert_eq!(fresh["ok"], true);
+    assert_eq!(fresh["epoch"], 1);
+    assert_eq!(fixture.server.simulation().elapsed(), Duration::ZERO);
+}

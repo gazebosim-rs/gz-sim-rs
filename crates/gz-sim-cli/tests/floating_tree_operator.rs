@@ -640,7 +640,24 @@ fn fleet_cli_routes_atomic_inputs_and_preserves_the_clock_through_owner_changes(
             .unwrap()
             .to_string();
         let force = format!("{part}=0,.3,0");
-        call(&["queue", &joint, ".017"])?;
+        let enabled = call(&["motor", &joint, "-0.25", "0.12"])?;
+        assert_eq!(enabled["tick"], 0);
+        let motors = &enabled["assemblies"][0]["velocity_motors"];
+        assert_eq!(motors[0]["target_velocity"], -0.25);
+        assert_eq!(motors[0]["max_force"], 0.12);
+        assert_eq!(call(&["inspect"])?, enabled);
+        let queued = call(&["queue", &joint, ".017"])?;
+        let disabled = call(&["motor-off", &joint])?;
+        assert_eq!(disabled["tick"], 0);
+        assert!(disabled["assemblies"][0]["velocity_motors"][0]["max_force"].is_null());
+        assert_eq!(
+            disabled["assemblies"][0]["state"],
+            queued["assemblies"][0]["state"]
+        );
+        assert_eq!(
+            disabled["assemblies"][0]["state"]["joints"][0]["pending_effort"],
+            0.017
+        );
         let bytes = fs::read(session.join(archive))?;
         for invalid in [
             vec!["step", "--load", &force, "--load", &force],
@@ -652,6 +669,9 @@ fn fleet_cli_routes_atomic_inputs_and_preserves_the_clock_through_owner_changes(
                 "--expect-tick=1",
             ],
             vec!["step", "--load", "99999=1,2,3"],
+            vec!["step", "--payload-force", "0,.3,0"],
+            vec!["transfer-payload", "2"],
+            vec!["motor", &joint, "0.25", "--", "-0.1"],
         ] {
             assert!(call(&invalid).is_err());
             assert_eq!(fs::read(session.join(archive))?, bytes);
@@ -686,6 +706,10 @@ fn fleet_cli_routes_atomic_inputs_and_preserves_the_clock_through_owner_changes(
             accepted["assemblies"][1]["payload"]
         );
         assert_eq!(call(&["inspect"])?, migrated);
+        let replaced = call(&["recover", "2"])?;
+        assert_eq!(replaced["tick"], migrated["tick"]);
+        assert_eq!(replaced["owners"], migrated["owners"]);
+        assert_eq!(replaced["assemblies"], migrated["assemblies"]);
         let reset = call(&["reset"])?;
         assert_eq!(
             (reset["epoch"].as_u64(), reset["tick"].as_u64()),
@@ -693,6 +717,139 @@ fn fleet_cli_routes_atomic_inputs_and_preserves_the_clock_through_owner_changes(
         );
         assert!(call(&["step", "--expect-epoch=0", "--expect-tick=0"]).is_err());
         assert_eq!(call(&["inspect"])?, reset);
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires GZ_MULTI_TEST_WORKER with grounded and payload tree support"]
+fn grounded_and_payload_sessions_reopen_with_the_local_contact_solution() -> Result<()> {
+    use gz_physics_multifidelity::MultiFidelityBackend;
+    use gz_sim_scene::{BodyHandle, PhysicsEngine, load_world_with_sdf_step};
+
+    let worker = std::env::var_os("GZ_MULTI_TEST_WORKER").ok_or("missing worker")?;
+    let directory = tempfile::tempdir()?;
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    for (kind, fixture, authored_pose, touching_pose) in [
+        (
+            "ground",
+            "distributed_grounded_leg.sdf",
+            "0 0 0.87",
+            "0 0 0.72",
+        ),
+        (
+            "payload",
+            "distributed_gripper_payload.sdf",
+            "0.317 0.004 0.58",
+            "0.317 0.04 0.58",
+        ),
+    ] {
+        let original = fs::read_to_string(examples.join(fixture))?;
+        assert_eq!(original.matches(authored_pose).count(), 1);
+        let xml = original.replace(authored_pose, touching_pose);
+        let sdf = directory.path().join(fixture);
+        fs::write(&sdf, &xml)?;
+        let session = directory.path().join(kind);
+        let run = |args: &[&str]| -> Result<Value> {
+            let result = Command::new(CLI)
+                .arg(&session)
+                .arg("--worker")
+                .arg(&worker)
+                .args(args)
+                .output()?;
+            if !result.status.success() {
+                return Err(String::from_utf8_lossy(&result.stderr).into_owned().into());
+            }
+            Ok(serde_json::from_slice(&result.stdout)?)
+        };
+        let mut local = load_world_with_sdf_step(
+            &xml,
+            sdf.to_str().unwrap(),
+            "default",
+            &sdformat::NoResources,
+            PhysicsEngine::MultiFidelity,
+        )?;
+        let initial = run(&["create", sdf.to_str().unwrap()])?;
+        assert_eq!(initial, run(&["inspect"])?);
+        let other_public = if kind == "ground" {
+            &initial[kind]["link_id"]
+        } else {
+            &initial[kind]["state"]["id"]
+        }
+        .as_u64()
+        .unwrap();
+        let joint = initial["state"]["joints"][0]["joint_id"].as_u64().unwrap();
+        let mut loaded = false;
+        for tick in 0..3 {
+            let accepted = run(&[
+                "step",
+                "--expect-epoch",
+                "0",
+                "--expect-tick",
+                &tick.to_string(),
+                "--effort",
+                &format!("{joint}=0.75"),
+            ])?;
+            queue_joint_effort(&mut local, joint, 0.75)?;
+            local.step_exact(1)?;
+            assert_eq!(accepted["state"]["tick"], tick + 1);
+            let body = |id| {
+                local
+                    .world()
+                    .get::<BodyHandle>(entity_by_id(local.world(), id).unwrap())
+                    .unwrap()
+                    .id()
+            };
+            let backend = local.world().resource::<PhysicsBackend>();
+            let native = backend.downcast_ref::<MultiFidelityBackend>().unwrap();
+            let links = accepted["state"]["links"].as_array().unwrap();
+            let reactions = accepted[kind]["reactions"].as_array().unwrap();
+            assert_eq!(reactions.len(), links.len());
+            for (row, observed) in reactions.iter().zip(links) {
+                assert_eq!(row["link_id"], observed["id"]);
+                let link = body(row["link_id"].as_u64().unwrap());
+                let other = body(other_public);
+                let reaction = if kind == "ground" {
+                    serde_json::to_value(native.ground_reaction(link, other)?)?
+                } else {
+                    serde_json::to_value(native.payload_tree_reaction(link, other)?)?
+                };
+                assert_eq!(row["reaction"], reaction, "{kind} reaction at tick {tick}");
+                loaded |=
+                    reaction["active"] == true && reaction["normal_impulse"].as_f64().unwrap() > 0.;
+            }
+            for observed in links.iter().chain(accepted[kind].get("state")) {
+                let state = backend
+                    .state(body(observed["id"].as_u64().unwrap()))
+                    .unwrap();
+                assert_eq!(observed["position"], serde_json::to_value(state.position)?);
+                assert_eq!(
+                    observed["orientation"],
+                    serde_json::to_value(state.orientation)?
+                );
+                assert_eq!(observed["velocity"], serde_json::to_value(state.velocity)?);
+                assert_eq!(
+                    observed["angular_velocity"],
+                    serde_json::to_value(state.angular_velocity)?
+                );
+            }
+            assert_eq!(run(&["inspect"])?, accepted);
+        }
+        assert!(loaded, "{kind} never carried a load");
+        let cut = run(&["inspect"])?;
+        for unsupported in [
+            &["step", "--payload-force", "1,0,0"][..],
+            &["step", "--load", "2=1,0,0"],
+            &["transfer-payload", "1"],
+            &["transfer", "1", "--model", "2"],
+        ] {
+            assert!(run(unsupported).is_err(), "{kind} accepted {unsupported:?}");
+            assert_eq!(run(&["inspect"])?, cut);
+        }
+        let reset = run(&["reset"])?;
+        assert_eq!(reset["epoch"], 1);
+        assert_eq!(reset["state"], initial["state"]);
+        assert_eq!(reset[kind], initial[kind]);
     }
     Ok(())
 }
