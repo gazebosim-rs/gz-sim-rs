@@ -553,6 +553,103 @@ def same_renderer_executables(prepared, actual):
         raise ValueError("renderer executable changed between preparation and execution")
 
 
+def cargo_build_rows(output):
+    """Read Cargo's machine records alongside ordinary libtest output."""
+    rows = []
+    for line in output.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(item, dict) and item.get("reason") == "compiler-artifact":
+            rows.append(item)
+    return rows
+
+
+HEADLESS_TEST_GROUPS = ("primary", "cli", "scene")
+
+
+def headless_test_groups(prepared):
+    """Split only Cargo targets that the full feature-aware cold build selected."""
+    roots = [row for row in prepared if row["profile"]["test"] and row.get("executable")]
+    groups = {name: [] for name in HEADLESS_TEST_GROUPS}
+    flags = {name: set() for name in groups}
+    # Cargo selects a target name across packages. Keep collisions in one
+    # group, and keep one integration target with each example family so Cargo
+    # unifies its binary/dev dependency graph exactly as in --all-targets.
+    families = {"cli": "gz-sim-cli", "scene": "gz-sim-scene"}
+    owners = {}
+    for row in roots:
+        kind, = row["target"]["kind"]
+        package = Path(row["manifest_path"]).parent.name
+        owners.setdefault((kind, row["target"]["name"]), set()).add(package)
+    anchors = {}
+    for group, package in families.items():
+        candidates = sorted(name for (kind, name), packages in owners.items()
+                            if kind == "test" and packages == {package})
+        if not candidates:
+            raise ValueError(f"no integration companion for headless {package} examples")
+        anchors[candidates[0]] = group
+    for row in roots:
+        kind, = row["target"]["kind"]
+        name = row["target"]["name"]
+        group = "primary"
+        if kind == "example":
+            group = next((g for g, package in families.items() if package in owners[(kind, name)]), group)
+        elif kind == "test":
+            group = anchors.get(name, group)
+        elif kind not in ("lib", "proc-macro", "bin", "bench"):
+            raise ValueError(f"unsupported headless Cargo test target: {kind} {name}")
+        selector = {"lib": ("--lib",), "proc-macro": ("--lib",), "bin": ("--bins",)}.get(kind, ("--" + kind, name))
+        flags[group].add(selector)
+        groups[group].append(row["executable"])
+    if len({row["executable"] for row in roots}) != len(roots):
+        raise ValueError("duplicate prepared headless test executable")
+    return [(group, [arg for selector in sorted(flags[group]) for arg in selector], sorted(roots))
+            for group, roots in groups.items()]
+
+
+def headless_test_execution(command, prepared_output, directory, env):
+    if command.count("--all-targets") != 1 or "--" in command:
+        raise ValueError("unexpected headless Cargo target selection")
+    prepared = cargo_build_rows(prepared_output)
+    groups = headless_test_groups(prepared)
+    # The exact output filenames bind Cargo's dependency fingerprints. Verify
+    # all library/build and execution records, allowing only Cargo's fresh bit
+    # to vary between preparation and execution.
+    def identity(row):
+        return json.dumps({k: v for k, v in row.items() if k != "fresh"}, sort_keys=True)
+
+    expected = {identity(row) for row in prepared}
+    seen = set()
+    results = []
+    plan = []
+    for group, selectors, roots in groups:
+        args = [arg for arg in command if arg != "--all-targets"] + selectors
+        plan.append({"name": group, "command": args, "test_executables": roots})
+    (directory / "headless-test-groups.json").write_text(json.dumps(plan, indent=2) + "\n")
+    for item in plan:
+        result = profile_process.run(item["command"], cwd=ROOT, env=env, directory=directory,
+                                     label="tests-" + item["name"])
+        results.append(result)
+        if result.returncode:
+            # --no-fail-fast applies across these Cargo commands as well.
+            continue
+        rows = cargo_build_rows(result.stdout)
+        roots = sorted(row["executable"] for row in rows if row["profile"]["test"] and row.get("executable"))
+        actual = {identity(row) for row in rows}
+        if roots != item["test_executables"] or not actual <= expected:
+            raise ValueError(f"headless group {item['name']} changed the prepared Cargo graph")
+        seen.update(actual)
+    status = next((result.returncode for result in results if result.returncode), 0)
+    if not status and seen != expected:
+        raise ValueError("headless test groups omitted prepared Cargo artifacts")
+    return subprocess.CompletedProcess(command, status, "".join(r.stdout for r in results),
+                                      "".join(r.stderr for r in results))
+
+
 HEADLESS_WORKER_TEST = "crates/gz-physics-distributed/tests/headless_qualification.rs"
 HEADLESS_WORKER_CASES = "crates/gz-physics-distributed/tests/support/headless-worker-cases.json"
 
@@ -620,8 +717,11 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if name == "renderer":
         # Preserve adapter identity in evidence, including for successful tests.
         test_command += ["--", "--nocapture"]
-    result = profile_process.run(test_command, cwd=ROOT, env=env,
-                                 directory=directory, label="tests")
+    grouped = name == "headless" and {"gz-sim-cli", "gz-sim-scene", "gz-physics-distributed"} <= crates.keys()
+    if grouped:
+        result = headless_test_execution(test_command, preparation.stdout, directory, env)
+    else:
+        result = profile_process.run(test_command, cwd=ROOT, env=env, directory=directory, label="tests")
     (directory / "test-output.log").write_text(result.stdout + result.stderr)
     if result.returncode:
         raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
@@ -639,7 +739,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     library_builds = []
     audit_objects = []
     proto_auditors, proto_ids, build_events = [], set(), []
-    for line in result.stdout.splitlines():
+    cargo_output = preparation.stdout if grouped else result.stdout
+    for line in cargo_output.splitlines():
         try:
             item = json.loads(line)
         except json.JSONDecodeError:
@@ -858,6 +959,9 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                 "objects": object_evidence}
     evidence["gpu_module_ownership"] = module_proof
     evidence["test_profile"] = {"opt_level": 1, "debug_assertions": True, "overflow_checks": True}
+    if grouped:
+        evidence["headless_test_groups_sha256"] = hashlib.sha256(
+            (directory / "headless-test-groups.json").read_bytes()).hexdigest()
     if prepared_executables is not None:
         evidence["prepared_executables"] = prepared_executables
     (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -998,6 +1102,8 @@ def coverage(changed_file=None):
                                   "runtime_probe": native_selection["runtime_probe"],
                                   "runtime_probe_helper_sha256": native_selection["helper_source"]["sha256"],
                                   "runtime_probe_files": runtime_files}}
+    if {"gz-sim-cli", "gz-sim-scene", "gz-physics-distributed"} <= plan["headless"][0].keys():
+        index["headless_test_groups"] = list(HEADLESS_TEST_GROUPS)
     (out / "profile-index.json").write_text(json.dumps(index, indent=2) + "\n")
     (run_dir / "zenoh-native-reference.json").write_bytes(native_bytes)
     reports, zero_sources = {}, {}
@@ -1198,6 +1304,12 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                 required.append("worker-returned-humanoid.gzgroundedrobot")
         # Partial child transcripts survive an interrupted profile even when
         # no final test-output/evidence file was produced.
+        if profile == "headless" and "headless_test_groups" in data:
+            if data["headless_test_groups"] != list(HEADLESS_TEST_GROUPS):
+                raise ValueError("unexpected staged headless test groups")
+            required.append("headless-test-groups.json")
+            required.extend(f"tests-{name}.{stream}" for name in HEADLESS_TEST_GROUPS
+                            for stream in ("stdout", "stderr"))
         for diagnostic in ("tests.stdout", "tests.stderr", f"{profile}-build.stdout", f"{profile}-build.stderr"):
             if (base / diagnostic).is_file():
                 required.append(diagnostic)

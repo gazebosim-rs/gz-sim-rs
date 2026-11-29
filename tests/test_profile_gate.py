@@ -390,6 +390,59 @@ class FeatureProfiles(unittest.TestCase):
                     self.assertEqual(error.exception.returncode, 2)
                     self.assertEqual((root / "out/test-output.log").read_text(), "test log")
 
+    def test_headless_groups_run_each_real_cargo_target_once_and_retain_failures(self):
+        import os
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "Cargo.toml").write_text('[workspace]\nmembers=["gz-sim-cli","gz-sim-scene"]\nresolver="3"\n')
+            for package, test in (("gz-sim-cli", "floating_tree_operator"), ("gz-sim-scene", "camera_metadata")):
+                base = root / package
+                for folder in ("src", "tests", "examples"):
+                    (base / folder).mkdir(parents=True)
+                (base / "Cargo.toml").write_text(
+                    f'[package]\nname="{package}"\nversion="0.1.0"\nedition="2024"\n'
+                    '[features]\noptional=[]\n[[example]]\nname="off"\nrequired-features=["optional"]\n')
+                (base / "src/lib.rs").write_text("#[test] fn library() {}")
+                (base / "tests" / (test + ".rs")).write_text("#[test] fn integration() {}")
+                for example in ("shared", package.replace("-", "_"), "off"):
+                    (base / "examples" / (example + ".rs")).write_text("fn main() {}\n#[test] fn example() {}")
+            command = ["cargo", "test", "--workspace", "--all-targets", "--no-fail-fast", "--message-format=json"]
+            env = dict(os.environ, RUSTC_WRAPPER="", CARGO_TARGET_DIR=str(root / "target"),
+                       CARGO_INCREMENTAL="0", CARGO_NET_OFFLINE="true")
+            for failing in (False, True):
+                if failing:
+                    (root / "gz-sim-cli/src/lib.rs").write_text('#[test] fn library() { panic!("expected failure"); }')
+                prepare = subprocess.run([*command, "--no-run"], cwd=root, env=env, capture_output=True,
+                                         text=True, check=True, timeout=90)
+                output = root / str(failing)
+                output.mkdir()
+                with patch.object(verify, "ROOT", root):
+                    observed = verify.headless_test_execution(command, prepare.stdout, output, env)
+                self.assertEqual(bool(observed.returncode), failing)
+                groups = json.loads((output / "headless-test-groups.json").read_text())
+                roots = [exe for group in groups for exe in group["test_executables"]]
+                self.assertEqual((len(roots), len(set(roots))), (8, 8))
+                self.assertEqual(observed.stdout.count("test result:"), 8)
+                for group in groups:
+                    self.assertNotIn("off", group["command"])
+                    self.assertNotIn("--all-targets", group["command"])
+                    self.assertIn("--no-fail-fast", group["command"])
+                    self.assertTrue((output / ("tests-" + group["name"] + ".stderr")).is_file())
+                if failing:
+                    self.assertIn("expected failure", observed.stdout)
+                else:
+                    altered = root / "altered"
+                    altered.mkdir()
+                    rows = verify.cargo_build_rows((output / "tests-primary.stdout").read_text())
+                    rows[0]["features"] = ["unexpected-feature"]
+                    drift = subprocess.CompletedProcess(command, 0, "\n".join(map(json.dumps, rows)), "")
+                    with patch.object(verify, "ROOT", root), patch.object(
+                            verify.profile_process, "run", return_value=drift):
+                        with self.assertRaisesRegex(ValueError, "changed the prepared Cargo graph"):
+                            verify.headless_test_execution(command, prepare.stdout, altered, env)
+
     def test_failed_renderer_preparation_preserves_diagnostics_without_running_tests(self):
         import subprocess
         with tempfile.TemporaryDirectory() as tmp:
@@ -763,6 +816,24 @@ class FeatureProfiles(unittest.TestCase):
             self.assertEqual(missing, [])
             self.assertEqual((output / "profiles-test/headless/raw/one.profraw").read_text(), "headless")
             self.assertEqual((output / "profiles-test/renderer/raw/one.profraw").read_text(), "renderer")
+            index_path = coverage / "profile-index.json"
+            index = json.loads(index_path.read_text())
+            index["headless_test_groups"] = list(verify.HEADLESS_TEST_GROUPS)
+            index_path.write_text(json.dumps(index))
+            grouped = coverage / "profiles-test/headless"
+            (grouped / "headless-test-groups.json").write_text("[]")
+            for name in verify.HEADLESS_TEST_GROUPS:
+                for stream in ("stdout", "stderr"):
+                    (grouped / f"tests-{name}.{stream}").write_text(name + stream)
+            absent = grouped / "tests-cli.stderr"
+            absent.unlink()
+            partial = Path(tmp) / "group-partial"
+            partial.mkdir()
+            group_hashes, group_missing = {}, []
+            verify.retain_profile_evidence(candidate, partial, group_hashes, group_missing)
+            self.assertEqual(group_missing, ["profiles-test/headless/tests-cli.stderr"])
+            self.assertEqual((partial / "profiles-test/headless/tests-cli.stdout").read_text(), "clistdout")
+            absent.write_text("clistderr")
             for profile in ("headless", "renderer"):
                 for channel in ("stdout", "stderr"):
                     relative = f"profiles-test/{profile}/tests.{channel}"
