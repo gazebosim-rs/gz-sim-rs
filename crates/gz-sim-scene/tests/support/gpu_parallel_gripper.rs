@@ -313,11 +313,19 @@ fn streamed_actions_reproduce_the_authored_load_and_release_at_every_tick() {
     let order: String = nodes.iter().rev().map(|r| &reversed[r.clone()]).collect();
     reversed.replace_range(nodes[0].start..nodes.last().unwrap().end, &order);
     let mut live = load(&reversed, Some(&name)).unwrap();
+    let mut previous = None;
     for tick in 1..=1000 {
         let actions: [_; 8] = std::array::from_fn(|i| population::action(i, tick));
         set_population_targets(&mut live, &actions).unwrap();
         scheduled.step_exact(1).unwrap();
         live.step_exact(1).unwrap();
+        let transfer = live
+            .world()
+            .resource::<gz_physics_gpu::simulation::BatchTiming>()
+            .last
+            .unwrap();
+        assert_eq!(transfer.uploaded_bytes > 0, previous != Some(actions));
+        previous = Some(actions);
         for ((a, l), (b, r)) in observations(&scheduled)
             .unwrap()
             .zip(observations(&live).unwrap())

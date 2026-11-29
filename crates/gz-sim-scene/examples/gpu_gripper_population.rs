@@ -82,12 +82,27 @@ fn summarize_cpu(
             let mut max_error = 0.0_f64;
             let mut loads = [None; 2];
             let mut min_clear = [f64::INFINITY; 2];
+            // Rows are left pad, right pad and table. Sum over all four GPU
+            // substeps and all sixteen native substeps at each public boundary.
+            let mut totals = [[0.; 3]; 2];
+            let mut table = [Vec::new(), Vec::new()];
+            let mut cumulative_error = [0.; 3];
+            let mut peak_tick_error = [0.0_f64; 3];
             let mut times = Vec::new();
             for (t, states) in history.iter().enumerate() {
                 let l = &states[i];
                 let start = Instant::now();
                 let (n, _) = native.step(l);
                 times.push(start.elapsed().as_secs_f64() * 1e6);
+                table[0].push(l.normal_impulse[2]);
+                table[1].push(n[2]);
+                for (j, (gpu, cpu)) in l.normal_impulse.into_iter().zip(n).enumerate() {
+                    totals[0][j] += gpu;
+                    totals[1][j] += cpu;
+                    let error = (gpu - cpu).abs();
+                    cumulative_error[j] += error;
+                    peak_tick_error[j] = peak_tick_error[j].max(error);
+                }
                 let (_, b) = native.state();
                 max_error = max_error.max((b[0] - l.ball[0]).hypot(b[1] - l.ball[1]));
                 for (j, (height, contacts)) in [(l.ball[1], l.normal_impulse), (b[1], n)]
@@ -102,11 +117,50 @@ fn summarize_cpu(
                     }
                 }
             }
+            // Compare landing time separately from impulse magnitude. A single
+            // hard impact can straddle different public ticks in the two solvers.
+            let impact = table.map(|samples| {
+                let (tick, &peak) = samples
+                    .iter()
+                    .enumerate()
+                    .skip(640)
+                    .max_by(|a, b| a.1.total_cmp(b.1))
+                    .unwrap();
+                (peak > 10. * initial.ball_mass * initial.gravity * 0.001).then(|| {
+                    let end = (tick + 6).min(samples.len());
+                    let impulse = samples[tick.saturating_sub(5)..end].iter().sum::<f64>();
+                    (tick + 1, impulse)
+                })
+            });
+            let lifted = matches!(ids[i] % 8, 0 | 1 | 2 | 7);
+            assert!(impact.iter().all(|event| event.is_some() == lifted));
+            if let [Some((gpu_tick, gpu)), Some((cpu_tick, cpu))] = impact {
+                assert!(
+                    gpu_tick.abs_diff(cpu_tick) <= 2,
+                    "landing clock, lane {}",
+                    ids[i]
+                );
+                assert!(
+                    (gpu - cpu).abs() <= 0.02 * cpu,
+                    "landing impulse, lane {}",
+                    ids[i]
+                );
+            }
+            let landing = impact.map(|event| {
+                event.map(|(tick, impulse)| {
+                json!({"peak_tick_ms":tick, "window_normal_impulse_ns":impulse})
+            })
+            });
             json!({
                 "id": ids[i],
+                "table_landing_gpu_native": landing,
                 "mass_kg": initial.ball_mass,
                 "pad_mu": initial.friction[0],
                 "first_grip_ms": loads,
+                "normal_impulse_gpu_ns": totals[0],
+                "normal_impulse_native_ns": totals[1],
+                "sum_absolute_tick_impulse_error_ns": cumulative_error,
+                "peak_tick_impulse_error_ns": peak_tick_error,
                 "minimum_hold_clearance_gpu_native_m": min_clear,
                 "max_path_error_m": max_error,
                 "native_fine_p95_us": quantile(&times,95)

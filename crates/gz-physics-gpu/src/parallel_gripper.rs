@@ -42,6 +42,12 @@ impl ParallelGripperLane {
     fn accepts_target(&self, target: [f64; 3]) -> bool {
         (0..3).all(|i| (self.lower[i]..=self.upper[i]).contains(&target[i]))
     }
+    /// Preserve the bit pattern used for observation and replay, including signed zero.
+    fn update_target(&mut self, target: [f64; 3]) -> bool {
+        let changed = bytemuck::bytes_of(&self.target) != bytemuck::bytes_of(&target);
+        self.target = target;
+        changed
+    }
     pub(super) fn mechanism_valid(self) -> bool {
         let finite = bytemuck::cast_ref::<_, [f64; WIDTH]>(&self)
             .iter()
@@ -114,8 +120,7 @@ impl ParallelGripperBatch {
         if !l.accepts_target(target) {
             return Err(GpuError::InvalidArmTarget(index));
         }
-        l.target = target;
-        self.upload_needed = true;
+        self.upload_needed |= l.update_target(target);
         Ok(())
     }
     /// Install displacements from each initial slider pose in physical row order.
@@ -137,9 +142,8 @@ impl ParallelGripperBatch {
         }
         for ((current, initial), delta) in self.committed.iter_mut().zip(&self.initial).zip(actions)
         {
-            current.target = absolute(initial, delta);
+            self.upload_needed |= current.update_target(absolute(initial, delta));
         }
-        self.upload_needed = true;
         Ok(())
     }
 }
