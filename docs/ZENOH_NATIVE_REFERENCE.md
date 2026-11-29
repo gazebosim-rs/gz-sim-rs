@@ -9,7 +9,8 @@ qualify an entire C++ SDK test suite, or introduce a Rust ZeroMQ target. The
 ordinary functional fixtures, strict coverage, staged checks and hosted checks
 remain required. No new full SDK build or hosted acceptance is claimed yet.
 
-`planning/zenoh-native-lock.json` pins the existing six canonical source commits,
+`planning/zenoh-native-lock.json` pins the existing five canonical source commits (gz-cmake, gz-utils, gz-math,
+gz-msgs and gz-transport),
 Ubuntu 24.04 amd64 direct build package versions and the ROS Jazzy
 `zenoh_cpp_vendor` Debian archive. The archive version is
 `0.2.11-1noble.20260914.172423`, SHA256
@@ -33,8 +34,8 @@ be installed, or use machine-specific expected ELF hashes. It requires the
 locked host packages before building. Provision them from the fixed Ubuntu
 snapshot rather than a live unpinned package repository.
 
-All 16 direct package versions are present in the signed
-`20261024T000000Z` noble, noble-updates and noble-security main/universe indexes.
+All 15 direct package versions are present in the signed
+`20261129T000000Z` noble, noble-updates and noble-security main/universe indexes.
 `planning/zenoh-native-packages.json` records their package archive hashes and
 filenames, the signed release hashes and the six compressed index hashes/sizes.
 The Ubuntu archive signing key is
@@ -49,6 +50,50 @@ the exact package records. It downloads only metadata, installs nothing and
 does not build the SDK. Raw signed inputs and verification streams remain in
 `artifacts/zenoh-native-package-metadata`. Historical release expiry does not
 replace signature or content-hash verification.
+
+## Host dependency refresh (2026-11-29)
+
+The host security update installed binutils `2.42-4ubuntu2.11`; the prior
+reference pinned `2.42-4ubuntu2.10`. The fixed snapshot and signed metadata now
+select the installed version, retaining the other fourteen exact direct pins,
+all five source commits, compiler flags and Zenoh vendor bytes. The bootstrap
+and metadata stager still reject any other snapshot, including the retired one.
+The original signed inputs, source trees and reference remain historical evidence.
+
+Changed readelf and Kerberos library bytes require a fresh C++ reference build
+and functional probe. Do not rewrite an old environment manifest or transfer its
+qualification. The new reference and M117 successor still need the normal hook,
+strict coverage, independent local audit, exact hosted CI and official audit.
+No host package installation or downgrade is part of this correction.
+
+## Ruby-free client selection
+
+The Rust products and their active tooling do not use Ruby. The selected C++
+reference no longer requires the Ruby host package or builds gz-tools, whose
+`gz` dispatcher is a Ruby program. The upstream source pins, C++ client fixtures,
+compiler flags, Zenoh kernel and functional checks remain unchanged.
+
+The pinned gz-msgs and gz-transport sources unconditionally install four Ruby
+command shims and four dispatcher-only YAML registrations, even when gz-tools
+is absent. They provide no CMake switch to disable those files. After a fresh
+build, the bootstrap explicitly omits only those eight known outputs from the
+selected installation, before the C++ probe runs. It compares each output with
+its retained generated build file and owning CMake install manifest before any
+removal. The environment records the exact omitted paths and hashes; subsequent
+validation checks those retained originals and rejects restored or unexpected
+Ruby outputs. C++ libraries, headers, protobuf outputs, topic/service binaries
+and all functional checks remain selected. The upstream sources stay unmodified.
+
+This changes the bootstrap input identity. An older six-repository environment
+cannot qualify this selection; build and validate a fresh reference and run the
+normal simulator checks against it. Do not rewrite an old environment manifest
+or transfer its qualification. Historical locks and upstream inventories remain
+retained evidence, not active Ruby requirements. A pre-existing system Ruby is
+not removed, required or invoked by this bootstrap.
+
+Implementation and regression source must complete independent review before
+one consolidated verification cycle. A source-only change is not proof that the
+fresh Ruby-free C++ reference or hosted CI has passed.
 
 After the locked dependencies are provisioned:
 

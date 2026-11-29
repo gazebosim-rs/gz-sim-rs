@@ -14,10 +14,27 @@ use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
     CameraSensor, EntityKind, VisualGeometry, VisualMaterial, VisualProperties, WorldLight,
     WorldPose, supports_camera_sensor, supports_camera_visibility_bits,
-    supports_triggered_rgb_camera_sensor,
+    supports_triggered_depth_camera_sensor, supports_triggered_rgb_camera_sensor,
 };
 
 const MAX_VISUALS: usize = 128;
+
+#[derive(Clone, Copy)]
+enum CameraSelection {
+    Periodic,
+    TriggeredRgb,
+    TriggeredDepth,
+}
+
+impl CameraSelection {
+    fn supports(self, sensor: &sdformat::Sensor) -> bool {
+        match self {
+            Self::Periodic => supports_camera_sensor(sensor),
+            Self::TriggeredRgb => supports_triggered_rgb_camera_sensor(sensor),
+            Self::TriggeredDepth => supports_triggered_depth_camera_sensor(sensor),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SnapshotError {
@@ -61,7 +78,7 @@ pub fn camera_calibrations(
     sensor: &sdformat::Sensor,
     sensor_id: u64,
 ) -> Result<CameraCalibrations, SnapshotError> {
-    camera_calibrations_mode(sensor, sensor_id, false)
+    camera_calibrations_mode(sensor, sensor_id, CameraSelection::Periodic)
 }
 
 /// Calibrations for explicitly selected triggered RGB metadata only.
@@ -70,20 +87,25 @@ pub fn triggered_rgb_camera_calibrations(
     sensor: &sdformat::Sensor,
     sensor_id: u64,
 ) -> Result<CameraCalibrations, SnapshotError> {
-    camera_calibrations_mode(sensor, sensor_id, true)
+    camera_calibrations_mode(sensor, sensor_id, CameraSelection::TriggeredRgb)
+}
+
+/// Calibrations for explicitly selected triggered depth metadata only.
+/// Projection, clipping and CameraInfo intrinsics retain their existing rules.
+pub fn triggered_depth_camera_calibrations(
+    sensor: &sdformat::Sensor,
+    sensor_id: u64,
+) -> Result<CameraCalibrations, SnapshotError> {
+    camera_calibrations_mode(sensor, sensor_id, CameraSelection::TriggeredDepth)
 }
 
 fn camera_calibrations_mode(
     sensor: &sdformat::Sensor,
     sensor_id: u64,
-    triggered_rgb: bool,
+    selection: CameraSelection,
 ) -> Result<CameraCalibrations, SnapshotError> {
     let invalid = || SnapshotError::InvalidCamera(sensor_id);
-    let supported = if triggered_rgb {
-        supports_triggered_rgb_camera_sensor(sensor)
-    } else {
-        supports_camera_sensor(sensor)
-    };
+    let supported = selection.supports(sensor);
     if !supported {
         return Err(invalid());
     }
@@ -148,7 +170,13 @@ pub fn extract_camera(
     request_id: u64,
     origin: [f64; 3],
 ) -> Result<Request, SnapshotError> {
-    extract_camera_mode(sim, sensor_id, request_id, origin, false)
+    extract_camera_mode(
+        sim,
+        sensor_id,
+        request_id,
+        origin,
+        CameraSelection::Periodic,
+    )
 }
 
 /// Extract through the explicitly selected triggered RGB domain. This is still
@@ -159,7 +187,30 @@ pub fn extract_triggered_rgb_camera(
     request_id: u64,
     origin: [f64; 3],
 ) -> Result<Request, SnapshotError> {
-    extract_camera_mode(sim, sensor_id, request_id, origin, true)
+    extract_camera_mode(
+        sim,
+        sensor_id,
+        request_id,
+        origin,
+        CameraSelection::TriggeredRgb,
+    )
+}
+
+/// Pure snapshot through the selected triggered-depth domain. This neither
+/// consumes an input event nor starts a camera worker or publisher.
+pub fn extract_triggered_depth_camera(
+    sim: &Simulation,
+    sensor_id: u64,
+    request_id: u64,
+    origin: [f64; 3],
+) -> Result<Request, SnapshotError> {
+    extract_camera_mode(
+        sim,
+        sensor_id,
+        request_id,
+        origin,
+        CameraSelection::TriggeredDepth,
+    )
 }
 
 fn extract_camera_mode(
@@ -167,7 +218,7 @@ fn extract_camera_mode(
     sensor_id: u64,
     request_id: u64,
     origin: [f64; 3],
-    triggered_rgb: bool,
+    selection: CameraSelection,
 ) -> Result<Request, SnapshotError> {
     let world = sim.world();
     // Only an actual calibrated RGB/depth camera admits curved primitives.
@@ -200,11 +251,7 @@ fn extract_camera_mode(
     let sensor = entity
         .get::<CameraSensor>()
         .ok_or(SnapshotError::MissingCamera(sensor_id))?;
-    let supported = if triggered_rgb {
-        supports_triggered_rgb_camera_sensor(&sensor.0)
-    } else {
-        supports_camera_sensor(&sensor.0)
-    };
+    let supported = selection.supports(&sensor.0);
     if !supported {
         return Err(SnapshotError::InvalidCamera(sensor_id));
     }
@@ -212,7 +259,7 @@ fn extract_camera_mode(
         .get::<WorldPose>()
         .ok_or(SnapshotError::MissingCamera(sensor_id))?;
     let invalid = || SnapshotError::InvalidCamera(sensor_id);
-    let calibrations = camera_calibrations_mode(&sensor.0, sensor_id, triggered_rgb)?;
+    let calibrations = camera_calibrations_mode(&sensor.0, sensor_id, selection)?;
     let config = calibrations.projection.config();
     gz_render_frame::camera::to_render_camera_pose(
         RenderWorldPose {

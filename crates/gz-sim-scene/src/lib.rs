@@ -233,16 +233,25 @@ pub fn supports_camera_visibility_bits(value: u32) -> bool {
 /// Whether RGB/depth metadata is in the bounded 64×64 calibrated camera domain.
 /// This admits metadata only and does not schedule or publish sensor samples.
 pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
-    supports_camera_sensor_mode(sensor, false)
+    supports_camera_sensor_mode(sensor, None)
 }
 
 /// Explicit admission for the bounded triggered RGB output path. This does not
 /// activate a camera or admit triggered metadata through the legacy helpers.
 pub fn supports_triggered_rgb_camera_sensor(sensor: &sdformat::Sensor) -> bool {
-    supports_camera_sensor_mode(sensor, true)
+    supports_camera_sensor_mode(sensor, Some(sdformat::SensorType::Camera))
 }
 
-fn supports_camera_sensor_mode(sensor: &sdformat::Sensor, triggered_rgb: bool) -> bool {
+/// Explicit admission for one triggered depth output. Loading this metadata
+/// does not create an output owner or widen the legacy/RGB-only domains.
+pub fn supports_triggered_depth_camera_sensor(sensor: &sdformat::Sensor) -> bool {
+    supports_camera_sensor_mode(sensor, Some(sdformat::SensorType::DepthCamera))
+}
+
+fn supports_camera_sensor_mode(
+    sensor: &sdformat::Sensor,
+    triggered_kind: Option<sdformat::SensorType>,
+) -> bool {
     let Some(camera) = sensor.camera() else {
         return false;
     };
@@ -257,10 +266,9 @@ fn supports_camera_sensor_mode(sensor: &sdformat::Sensor, triggered_rgb: bool) -
         && camera.image_height == 64
         && camera.pixel_format == sdformat::CameraPixelFormat::RgbInt8
         && camera.anti_aliasing == 4
-        && (if triggered_rgb {
-            sensor.effective_type() == Some(sdformat::SensorType::Camera) && camera.triggered
-        } else {
-            !camera.triggered
+        && (match triggered_kind {
+            Some(kind) => sensor.effective_type() == Some(kind) && camera.triggered,
+            None => !camera.triggered,
         })
         && !camera.save_frames
         && camera.image_noise == sdformat::Noise::default()

@@ -6,6 +6,33 @@ use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{CameraSensor, EntityKind, LocalName, Name, PendingResetRemoval};
 use std::{collections::BTreeSet, sync::Arc};
 
+#[derive(Clone, Copy)]
+enum TriggeredKind {
+    Rgb,
+    Depth,
+}
+
+impl TriggeredKind {
+    fn supports(self, sensor: &CameraSensor) -> bool {
+        match self {
+            Self::Rgb => gz_sim_scene::supports_triggered_rgb_camera_sensor(&sensor.0),
+            Self::Depth => gz_sim_scene::supports_triggered_depth_camera_sensor(&sensor.0),
+        }
+    }
+
+    fn endpoints(
+        self,
+        metadata: &CameraSensor,
+        default_image: &str,
+        config: &ServerOptions,
+    ) -> Result<[String; 3], Error> {
+        match self {
+            Self::Rgb => endpoints(metadata, default_image, config),
+            Self::Depth => endpoints_for(self, metadata, default_image, config),
+        }
+    }
+}
+
 fn typed_image_topic(sim: &Simulation, camera: Entity) -> Result<String, Error> {
     let mut nodes = Vec::new();
     let mut entity = camera;
@@ -66,7 +93,16 @@ fn endpoints(
     default_image: &str,
     config: &ServerOptions,
 ) -> Result<[String; 3], Error> {
-    if !gz_sim_scene::supports_triggered_rgb_camera_sensor(&metadata.0) {
+    endpoints_for(TriggeredKind::Rgb, metadata, default_image, config)
+}
+
+fn endpoints_for(
+    kind: TriggeredKind,
+    metadata: &CameraSensor,
+    default_image: &str,
+    config: &ServerOptions,
+) -> Result<[String; 3], Error> {
+    if !kind.supports(metadata) {
         return Err(Error::CameraIdentity);
     }
     let camera = metadata.0.camera().ok_or(Error::CameraIdentity)?;
@@ -113,6 +149,37 @@ pub fn validate_triggered_rgb_camera_endpoints(
     camera_id: u64,
     keys: [&str; 3],
 ) -> Result<(), Error> {
+    validate_endpoints(TriggeredKind::Rgb, sim, world_name, config, camera_id, keys)
+}
+
+/// Validate one explicitly selected triggered-depth role and its image,
+/// CameraInfo and trigger keys before IO. Removed loaded originals retain their
+/// keys for reset; RGB and legacy admission domains remain unchanged.
+pub fn validate_triggered_depth_camera_endpoints(
+    sim: &Simulation,
+    world_name: &str,
+    config: &ServerOptions,
+    camera_id: u64,
+    keys: [&str; 3],
+) -> Result<(), Error> {
+    validate_endpoints(
+        TriggeredKind::Depth,
+        sim,
+        world_name,
+        config,
+        camera_id,
+        keys,
+    )
+}
+
+fn validate_endpoints(
+    kind: TriggeredKind,
+    sim: &Simulation,
+    world_name: &str,
+    config: &ServerOptions,
+    camera_id: u64,
+    keys: [&str; 3],
+) -> Result<(), Error> {
     config.validate()?;
     let world_name = options::as_valid_topic(world_name);
     if world_name.is_empty() {
@@ -142,7 +209,7 @@ pub fn validate_triggered_rgb_camera_endpoints(
         if id != camera_id
             || entity_by_id(sim.world(), id) != Some(entity.id())
             || entity.get::<EntityKind>() != Some(&EntityKind::Sensor)
-            || !gz_sim_scene::supports_triggered_rgb_camera_sensor(&metadata.0)
+            || !kind.supports(metadata)
             || original.is_some_and(|saved| !Arc::ptr_eq(&metadata.0, &saved.sensor.0))
         {
             return Err(Error::CameraIdentity);
@@ -171,10 +238,10 @@ pub fn validate_triggered_rgb_camera_endpoints(
         if current.is_none() && !pending && entity_by_id(sim.world(), camera_id).is_some() {
             return Err(Error::CameraIdentity);
         }
-        endpoints(saved.sensor, &saved.default_image_topic, config)?
+        kind.endpoints(saved.sensor, &saved.default_image_topic, config)?
     } else if let Some(entity) = current {
         let metadata = entity.get::<CameraSensor>().ok_or(Error::CameraIdentity)?;
-        endpoints(metadata, &typed_image_topic(sim, entity.id())?, config)?
+        kind.endpoints(metadata, &typed_image_topic(sim, entity.id())?, config)?
     } else {
         return Err(Error::CameraIdentity);
     };
@@ -197,3 +264,7 @@ pub fn validate_triggered_rgb_camera_endpoints(
 #[cfg(test)]
 #[path = "../tests/private/triggered_camera.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/private/m117_triggered_depth.rs"]
+mod depth_tests;

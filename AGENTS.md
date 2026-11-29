@@ -1,3 +1,103 @@
+## Current M117 correction: exercise the real triggered-depth CLI launch
+
+The corrected fixture control passed, but full normal2d8a failed CLI changed-line
+coverage76/97 in both profiles. Independent retained analysis found no other
+available test/compiler/aggregate/changed-base coverage failure. Add one isolated
+positive finite crate::run case that admits Sensors-enabled triggered depth,
+executes two1ms TPE steps through the actual CLI dispatch and asserts terminal
+iterations/time/body identity. Use a child-owned ephemeral-loopback configuration
+and an absolute never-started worker, with no image demand or trigger. Preserve
+all existing test bodies, native inputs and production behavior. Root owns docs,
+roster/census and one serial normal release after whole independent review.
+No per-edit test/lint/build/formatter, no native replay and no live-demo action.
+Both failed source trees and packets remain frozen. Earlier records are history.
+
+---
+
+## Current M117 qualification correction: configured CLI preflight fixture
+
+The first full normal for source0a8f76b1 failed after4476.733 seconds. One new
+CLI preflight case failed in both profiles because its local camera fixture lacked
+the Sensors plugin, so the runtime correctly followed its camera-free path. The
+frozen failing tree and full packet remain unchanged. See docs/M117_DELIVERY.md.
+
+This isolated correction changes only the new test's local SDF setup and adds
+configured-world/kind/trigger preconditions. Preserve all four matrix cases,
+relative worker path, exact error assertions and child-isolation guards. No
+production/shared fixture/native-input or old RGB test changes. Batch the sealed
+run's findings and complete independent Source review before one affected
+formatter and one mandatory retry. M118/M119 remain source-ready, unqualified;
+all staged hooks, coverage, hosted/audit gates, Fuel and live demo stay protected.
+
+Earlier checkpoints below are historical observations.
+
+---
+
+## Current qualification dependency correction (2026-11-29)
+
+The owner resumed development. Disk capacity is restored. This isolated M117
+successor refreshes the exact binutils pin and signed Ubuntu snapshot after host
+security updates; it does not change the triggered-depth implementation. See
+`docs/ZENOH_NATIVE_REFERENCE.md` and `docs/M117_DELIVERY.md`. Preserve frozen M117
+and M118 source and old references. Finish the complete dependency metadata,
+regression additions, docs and independent review before one fresh native build
+and the consolidated mandatory M117 verification cycle. No Ruby, Fuel, live demo,
+host package installation/downgrade or weakened gate is selected.
+
+Earlier checkpoints below are historical.
+
+## Current M117: explicit triggered-depth capture
+
+M117 adds one explicitly selected 64x64 triggered depth camera using the existing
+worker, pending Boolean event, demand-aware schedule and original-key lifetime.
+Implementation and regression Source are complete. The complete review finding
+batch and final roster/census review are closing. Read [the contract](docs/M117_DELIVERY.md). Three disjoint implementation lanes share
+one isolated candidate over M116 `1a3706d1` plus the reviewed Ruby-free tooling
+foundation `68852ae9`. Earlier frozen trees remain unchanged.
+
+M116 passed its full normal. The Ruby-free C++ reference passed its build/probe;
+neither result qualifies this new Source. Finish implementation, meaningful
+regressions, documentation and independent review before one affected formatter
+and one combined mandatory verification cycle. The preserved initial SSD reserve
+is still held, so no tests, lint, build or native replay is released here.
+
+Keep RGB and periodic defaults, all quality gates and old assertions. Exactly two
+old depth-loader refusal premises receive the documented metadata-admission
+disposition, and the retained feature-disabled CLI case gains an append-only
+depth scenario. All prior statement prefixes and neighboring controls remain.
+No new auxiliary ID or old proof transfer. No DART/MuJoCo, Fuel, live-demo,
+cleanup, renderer, transport, schema or runtime framework work is included.
+Accepted 76 phases/202 slices and formal release gates remain unchanged.
+
+Earlier checkpoints below are historical observations.
+
+---
+
+## Current tooling correction: remove the Ruby requirement
+
+The owner prohibited Ruby in the Rust rewrite on 2026-11-24. This candidate is
+isolated over M116 commit `1a3706d1`, whose full normal hook exited 0 after
+4,502.547 seconds. That frozen result does not qualify this new tooling change;
+M116 independent retained audit, hosted qualification and acceptance are separate.
+
+Task `TOOL-NO-RUBY` removes the inherited Ruby APT prerequisite and gz-tools
+from the selected C++ client reference, then explicitly omits only its unused
+Ruby shims and dispatcher registrations. Keep C++ client interoperability,
+all existing regression bodies, strict coverage and mandatory gates. See
+[the reference contract](docs/ZENOH_NATIVE_REFERENCE.md). Historical inputs,
+upstream sources, prior results, Fuel and the no-expiry M77 demo stay intact.
+
+Root owns lock/package selection and documentation; Package owns bootstrap and
+regression source; Scope independently reviews the complete batch. Finish all
+implementation, regression source, documentation and independent review before
+one consolidated check. Fresh native reference qualification remains required;
+no old environment may be rewritten or treated as Ruby-free. Do not release a
+new Ruby-dependent job. No new cleanup or live-demo action is authorized here.
+
+Earlier checkpoints below are retained historical observations.
+
+---
+
 ## Current M116 compiler and coverage correction
 
 The third full normal failed after 4,497.041 seconds. Both primary test profiles

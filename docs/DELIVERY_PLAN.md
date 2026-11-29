@@ -1,3 +1,45 @@
+## Current M117: finite triggered-depth CLI launch coverage correction
+
+The corrected preflight case passed in both profiles, but normal2d8a failed CLI
+changed-line coverage76/97. Full retained analysis found no other available test,
+compiler, aggregate or22-base changed-line failure. Preserve both actual failed
+runs; neither created a qualification commit. One append-only positive finite CLI
+launch control is being added with actual terminal time/iteration/body oracles.
+Read [M117_DELIVERY.md](M117_DELIVERY.md). Production/native inputs and all old
+assertions remain unchanged. Finish source/docs/roster and independent review
+before one formatter and one mandatory retry; no threshold or base is weakened.
+Accepted76phases/202slices, Fuel and the persistent demo remain protected.
+Earlier checkpoints below retain their observation-time scope.
+
+---
+
+## Current M117: explicit triggered-depth capture
+
+M117 adds one explicitly selected 64x64 triggered depth camera using the existing
+worker, pending Boolean event, demand-aware schedule and original-key lifetime.
+Implementation and regression Source are complete. The complete review finding
+batch and final roster/census review are closing. Read [the contract](M117_DELIVERY.md). Three disjoint implementation lanes share
+one isolated candidate over M116 `1a3706d1` plus the reviewed Ruby-free tooling
+foundation `68852ae9`. Earlier frozen trees remain unchanged.
+
+M116 passed its full normal. The Ruby-free C++ reference passed its build/probe;
+neither result qualifies this new Source. Finish implementation, meaningful
+regressions, documentation and independent review before one affected formatter
+and one combined mandatory verification cycle. The preserved initial SSD reserve
+is still held, so no tests, lint, build or native replay is released here.
+
+Keep RGB and periodic defaults, all quality gates and old assertions. Exactly two
+old depth-loader refusal premises receive the documented metadata-admission
+disposition, and the retained feature-disabled CLI case gains an append-only
+depth scenario. All prior statement prefixes and neighboring controls remain.
+No new auxiliary ID or old proof transfer. No DART/MuJoCo, Fuel, live-demo,
+cleanup, renderer, transport, schema or runtime framework work is included.
+Accepted 76 phases/202 slices and formal release gates remain unchanged.
+
+Earlier checkpoints below are historical observations.
+
+---
+
 ## Current M116 compiler and coverage correction
 
 The third full normal failed after 4,497.041 seconds. Both primary test profiles

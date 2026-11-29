@@ -37,6 +37,7 @@ class BootstrapZenohTests(unittest.TestCase):
             ('cmake', dict(self.lock['cmake'], CMAKE_BUILD_TYPE='Debug')),
             ('transport_cmake', dict(self.lock['transport_cmake'], GZ_TRANSPORT_ENABLE_ZENOH='OFF')),
             ('platform', dict(self.lock['platform'], ubuntu_snapshot='latest')),
+            ('platform', dict(self.lock['platform'], ubuntu_snapshot='20261024T000000Z')),
             ('packages', {'--unsafe-option': '1.0'}),
             ('vendor', dict(self.lock['vendor'], sha256='unbound')),
             ('vendor', dict(self.lock['vendor'], url='https://example.invalid/decoy.deb')),
@@ -281,13 +282,14 @@ class BootstrapZenohTests(unittest.TestCase):
     def test_package_proof_covers_exact_versions_and_all_direct_dependencies(self):
         pins = json.loads((ROOT/'planning/zenoh-native-packages.json').read_text())
         bootstrap.validate_package_pins(pins, self.lock)
-        for action in ['missing', 'version', 'snapshot', 'key', 'architecture']:
+        for action in ['missing', 'version', 'snapshot', 'retired_snapshot', 'key', 'architecture']:
             changed = copy.deepcopy(pins)
             if action == 'missing':
                 name = changed['packages'][0]['Package']
                 changed['packages'] = [row for row in changed['packages'] if row['Package'] != name]
             if action == 'version': changed['packages'][0]['Version'] = '0.0'
             if action == 'snapshot': changed['snapshot'] = 'latest'
+            if action == 'retired_snapshot': changed['snapshot'] = '20261024T000000Z'
             if action == 'key': changed['signing_key'] = '0'*40
             if action == 'architecture': changed['packages'][0]['Architecture'] = 'arm64'
             with self.subTest(action=action), self.assertRaises(ValueError):
@@ -354,6 +356,210 @@ class BootstrapZenohTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'tool changed'):
                 bootstrap.publish_manifest(self.root, self.lock, metadata)
         self.assertFalse((self.root/'environment.json').exists())
+
+
+    def ruby_reference(self, name):
+        reference = self.root/name
+        outputs = [
+            ('lib/ruby/gz/cmdmsgs.rb', 'gz-msgs', 'core/cmd/cmdmsgs.rb'),
+            ('share/gz/msgs.yaml', 'gz-msgs', 'conf/msgs.yaml'),
+            ('lib/ruby/gz/cmdtransport.rb', 'gz-transport', 'src/cmd/cmdtransport.rb'),
+            ('share/gz/transport.yaml', 'gz-transport', 'conf/transport.yaml'),
+            ('lib/ruby/gz/cmdlog.rb', 'gz-transport', 'log/src/cmd/cmdlog.rb'),
+            ('share/gz/transportlog.yaml', 'gz-transport', 'log/src/cmd/transportlog.yaml'),
+            ('lib/ruby/gz/cmdparam.rb', 'gz-transport', 'parameters/src/cmd/cmdparam.rb'),
+            ('share/gz/transportparam.yaml', 'gz-transport', 'parameters/src/cmd/transportparam.yaml'),
+        ]
+        cpp = [
+            'libexec/gz/msgs/gz-msgs',
+            'libexec/gz/transport/gz-transport-topic',
+            'libexec/gz/transport/gz-transport-service',
+            'libexec/gz/transport/gz-transport-log-main',
+            'include/gz/retained.hpp',
+            'share/tests/retained.cc',
+        ]
+        manifests = {'gz-msgs': [], 'gz-transport': []}
+        for installed, owner, generated in outputs:
+            output = reference/'install'/installed
+            built = reference/'build'/owner/generated
+            template = reference/'sources'/owner/(generated+'.in')
+            for path in [output, built, template]:
+                path.parent.mkdir(parents=True, exist_ok=True)
+            payload = (b'#!/usr/bin/ruby\n# synthetic nonexecuted launcher\n' if installed.endswith('.rb')
+                       else ('---\n# synthetic command routing for '+str(reference)+'\n').encode())
+            output.write_bytes(payload); output.chmod(0o644)
+            built.write_bytes(payload); built.chmod(0o664)
+            template.write_bytes(b'# retained upstream template, never edited\n')
+            manifests[owner].append(str(output))
+        for relative in cpp:
+            path = reference/'install'/relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'\x7fELF synthetic nonexecuted C++ payload '+relative.encode())
+            manifests['gz-msgs' if relative.startswith('libexec/gz/msgs/') else 'gz-transport'].append(str(path))
+        for owner, rows in manifests.items():
+            (reference/'build'/owner/'install_manifest.txt').write_text('\n'.join(rows)+'\n')
+        return reference, outputs, cpp
+
+    def test_exact_eight_generated_ruby_omissions_keep_cpp_and_original_build_inputs(self):
+        reference, outputs, cpp = self.ruby_reference('positive')
+        self.assertEqual(bootstrap.RUBY_OMISSIONS,
+                         {installed: (owner, generated) for installed, owner, generated in outputs})
+        originals = {str(path.relative_to(reference)): path.read_bytes()
+                     for path in reference.rglob('*') if path.is_file()}
+        metadata = bootstrap.omit_ruby_outputs(reference)
+        self.assertEqual(metadata['state'], 'omitted')
+        self.assertEqual([row['installed'] for row in metadata['files']], [row[0] for row in outputs])
+        self.assertEqual(len(metadata['files']), 8)
+        for installed, owner, generated in outputs:
+            self.assertFalse(os.path.lexists(reference/'install'/installed))
+            for relative in [f'build/{owner}/{generated}', f'sources/{owner}/{generated}.in',
+                             f'build/{owner}/install_manifest.txt']:
+                self.assertEqual((reference/relative).read_bytes(), originals[relative])
+        for relative in cpp:
+            self.assertEqual((reference/'install'/relative).read_bytes(), originals['install/'+relative])
+        self.assertEqual(bootstrap.ruby_outputs(reference/'install'), set())
+        self.assertEqual(json.loads((reference/'ruby-omissions.json').read_text()), metadata)
+        bootstrap.validate_ruby_omissions(reference, metadata)
+        self.assertFalse((reference/'ruby-omissions.partial.json').exists())
+
+    def test_unknown_ruby_output_names_suffixes_and_shebangs_refuse_before_omission(self):
+        candidates = [
+            ('lib/ruby/gz/extra', b'unknown Ruby payload'),
+            ('share/gz/extra.yaml', b'---\nunknown command'),
+            ('share/gz/extra.yml', b'---\nunknown command'),
+            ('bin/gz', b'\x7fELF still outside the selected command domain'),
+            ('bin/unknown.rb', b'not a shebang'),
+            ('share/unknown.gemspec', b'Gem::Specification.new'),
+            ('bin/without_extension', b'#!/usr/bin/env -S ruby -w\n'),
+            ('bin/versioned', b'#!/usr/bin/ruby3.2\n'),
+            ('bin/ruby3.2', b'\x7fELF unknown interpreter'),
+            ('lib/libruby-3.2.so', b'\x7fELF unknown runtime'),
+        ]
+        for index, (relative, payload) in enumerate(candidates):
+            with self.subTest(relative=relative):
+                reference, outputs, cpp = self.ruby_reference('unknown-'+str(index))
+                path = reference/'install'/relative
+                path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(payload)
+                with self.assertRaisesRegex(ValueError, 'unknown or missing Ruby'):
+                    bootstrap.omit_ruby_outputs(reference)
+                self.assertTrue(all((reference/'install'/row[0]).is_file() for row in outputs))
+                self.assertTrue(all((reference/'install'/name).is_file() for name in cpp))
+                self.assertFalse((reference/'ruby-omissions.json').exists())
+
+    def test_ruby_omission_refuses_links_hardlinks_mismatch_and_wrong_manifest_owner(self):
+        cases = ['output-link', 'generated-link', 'parent-link', 'hardlink', 'generated-drift',
+                 'missing-manifest', 'duplicate-manifest', 'wrong-manifest']
+        for case in cases:
+            with self.subTest(case=case):
+                reference, outputs, _ = self.ruby_reference(case)
+                installed, owner, generated = outputs[0]
+                output = reference/'install'/installed
+                built = reference/'build'/owner/generated
+                manifest = reference/'build'/owner/'install_manifest.txt'
+                if case == 'output-link':
+                    output.unlink(); output.symlink_to(built)
+                elif case == 'generated-link':
+                    target = built.with_suffix('.saved'); built.rename(target); built.symlink_to(target.name)
+                elif case == 'parent-link':
+                    parent = reference/'install/lib/ruby'; saved = reference/'saved-ruby'
+                    parent.rename(saved); parent.symlink_to(saved, target_is_directory=True)
+                elif case == 'hardlink':
+                    os.link(output, reference/'second-link')
+                elif case == 'generated-drift':
+                    built.write_bytes(b'changed generated launcher')
+                elif case == 'missing-manifest':
+                    manifest.unlink()
+                elif case == 'duplicate-manifest':
+                    manifest.write_text(manifest.read_text()+str(output)+'\n')
+                else:
+                    manifest.write_text(manifest.read_text().replace(str(output), str(output)+'.decoy'))
+                retained = [reference/'install'/row[0] for row in outputs]
+                with self.assertRaises(ValueError):
+                    bootstrap.omit_ruby_outputs(reference)
+                self.assertTrue(all(os.path.lexists(path) for path in retained))
+                self.assertFalse((reference/'ruby-omissions.json').exists())
+
+    def test_all_ruby_omission_inputs_are_rechecked_before_the_first_unlink(self):
+        reference, outputs, _ = self.ruby_reference('mutation')
+        first = 'install/'+outputs[0][0]
+        last_owner, last_generated = outputs[-1][1:]
+        reads = {}
+        original = bootstrap.reference_file
+        def changing(root, relative):
+            reads[relative] = reads.get(relative, 0)+1
+            if relative == first and reads[relative] == 2:
+                (reference/'build'/last_owner/last_generated).write_bytes(b'late generated drift')
+            return original(root, relative)
+        with patch.object(bootstrap, 'reference_file', side_effect=changing):
+            with self.assertRaisesRegex(ValueError, 'generated bytes'):
+                bootstrap.omit_ruby_outputs(reference)
+        self.assertTrue(all((reference/'install'/row[0]).is_file() for row in outputs))
+        self.assertFalse((reference/'ruby-omissions.json').exists())
+
+    def test_reference_revalidation_rejects_restored_ruby_original_drift_and_ledger_change(self):
+        reference, outputs, _ = self.ruby_reference('revalidation')
+        metadata = bootstrap.omit_ruby_outputs(reference)
+        installed, owner, generated = outputs[0]
+        built = reference/'build'/owner/generated
+        output = reference/'install'/installed
+        output.write_bytes(built.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'absence'):
+            bootstrap.validate_ruby_omissions(reference, metadata)
+        output.unlink()
+        for path in [built, reference/'build'/owner/'install_manifest.txt']:
+            original = path.read_bytes(); path.write_bytes(original+b'changed')
+            with self.assertRaisesRegex(ValueError, 'retained original changed'):
+                bootstrap.validate_ruby_omissions(reference, metadata)
+            path.write_bytes(original)
+            bootstrap.validate_ruby_omissions(reference, metadata)
+        incomplete = copy.deepcopy(metadata); incomplete['files'].pop()
+        with self.assertRaisesRegex(ValueError, 'complete closed'):
+            bootstrap.validate_ruby_omissions(reference, incomplete)
+        ledger = reference/'ruby-omissions.json'
+        expected_sha = bootstrap.digest(ledger)
+        # Semantically identical JSON must still retain its exact durable bytes.
+        ledger.write_bytes(ledger.read_bytes()+b' ')
+        record = {'profile': bootstrap.PROFILE, 'lock': self.lock, 'inputs_sha256': {},
+                  'ruby_omissions': metadata, 'ruby_omissions_sha256': expected_sha}
+        with patch.object(bootstrap, 'validate_lock'), patch.object(bootstrap, 'inputs', return_value={}), \
+             patch.object(bootstrap, 'verify_host', side_effect=AssertionError('no host probe')):
+            with self.assertRaisesRegex(ValueError, 'ledger checksum'):
+                bootstrap.validate_reference(reference, self.lock, record)
+
+    def test_ruby_prerequisites_and_gz_tools_cannot_reenter_the_cpp_profile(self):
+        self.assertEqual(bootstrap.SOURCES, ('gz-cmake', 'gz-utils', 'gz-math', 'gz-msgs', 'gz-transport'))
+        pins = json.loads((ROOT/'planning/zenoh-native-packages.json').read_text())
+        for package in ['ruby', 'ruby-dev', 'ruby3.2', 'libruby3.2', 'rubygems-integration',
+                        'rake', 'bundler', 'jruby', 'mruby', 'libmruby-dev']:
+            changed = copy.deepcopy(self.lock); changed['packages'][package] = '1.0'
+            with self.subTest(package=package):
+                with self.assertRaisesRegex(ValueError, 'Ruby-family'):
+                    bootstrap.validate_lock(changed, self.baseline)
+                with self.assertRaisesRegex(ValueError, 'Ruby-family'):
+                    bootstrap.validate_package_pins(pins, changed)
+                with patch.object(bootstrap.builder, 'output', side_effect=AssertionError('no host query')):
+                    with self.assertRaisesRegex(ValueError, 'Ruby-family'):
+                        bootstrap.verify_host(changed, {})
+        proof = copy.deepcopy(pins); proof['packages'][0]['Package'] = 'ruby-dev'
+        with self.assertRaisesRegex(ValueError, 'Ruby-family'):
+            bootstrap.validate_package_pins(proof, self.lock)
+        tools = next(row for row in self.baseline['repositories'] if row['name'] == 'gz-tools')
+        changed = copy.deepcopy(self.lock)
+        changed['repositories'].append({'name': 'gz-tools', 'sha': tools['commit'], 'url': tools['upstream_url']})
+        with self.assertRaisesRegex(ValueError, 'source selection'):
+            bootstrap.validate_lock(changed, self.baseline)
+
+    def test_native_linkage_refuses_ruby_even_with_every_required_cpp_library(self):
+        prefix, vendor = self.root/'install', self.root/'vendor'
+        (prefix/'lib').mkdir(parents=True); (vendor/'lib').mkdir(parents=True)
+        selected = [('libgz-transport.so.16', prefix), ('libgz-msgs.so.13', prefix), ('libzenohc.so', vendor)]
+        rows = []
+        for name, root in selected:
+            path = root/'lib'/name; path.write_bytes(b'synthetic nonexecuted ELF')
+            rows.append(f'{name} => {path} (0x01)')
+        for name in ['libruby-3.2.so', 'libruby.so.3.2', 'libjruby.so', 'libmruby.so']:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Ruby runtime linkage'):
+                bootstrap.validate_linkage('\n'.join(rows+[f'{name} => /never-read/runtime (0x02)']), prefix, vendor)
 
 
 if __name__ == '__main__':

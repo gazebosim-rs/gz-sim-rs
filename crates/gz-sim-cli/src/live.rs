@@ -81,6 +81,13 @@ enum Runtime {
     },
 }
 
+#[derive(Clone, Copy)]
+enum CameraTrigger {
+    Periodic,
+    Rgb,
+    Depth,
+}
+
 impl Runtime {
     fn new(
         simulation: Simulation,
@@ -89,6 +96,30 @@ impl Runtime {
         mixed_pair: bool,
         rgb_family: bool,
         triggered_rgb: bool,
+        lidar_point_clouds: bool,
+    ) -> Result<Self, Box<dyn Error>> {
+        Self::new_selected(
+            simulation,
+            world,
+            worker,
+            mixed_pair,
+            rgb_family,
+            if triggered_rgb {
+                CameraTrigger::Rgb
+            } else {
+                CameraTrigger::Periodic
+            },
+            lidar_point_clouds,
+        )
+    }
+
+    fn new_selected(
+        simulation: Simulation,
+        world: &str,
+        worker: Option<PathBuf>,
+        mixed_pair: bool,
+        rgb_family: bool,
+        trigger: CameraTrigger,
         lidar_point_clouds: bool,
     ) -> Result<Self, Box<dyn Error>> {
         let mut options = gz_sim_server::ServerOptions::from_env()?;
@@ -110,14 +141,20 @@ impl Runtime {
                 origin: [0.0; 3],
                 zenoh: config.clone(),
             };
-            let constructor = if triggered_rgb {
-                gz_camera_output::CameraServer::new_triggered_rgb_with_server_session
-            } else if rgb_family {
-                gz_camera_output::CameraServer::new_rgb_family_with_server_session
-            } else if mixed_pair {
-                gz_camera_output::CameraServer::new_mixed_pair_with_server_session
-            } else {
-                gz_camera_output::CameraServer::new_with_server_session
+            let constructor = match trigger {
+                CameraTrigger::Depth => {
+                    gz_camera_output::CameraServer::new_triggered_depth_with_server_session
+                }
+                CameraTrigger::Rgb => {
+                    gz_camera_output::CameraServer::new_triggered_rgb_with_server_session
+                }
+                CameraTrigger::Periodic if rgb_family => {
+                    gz_camera_output::CameraServer::new_rgb_family_with_server_session
+                }
+                CameraTrigger::Periodic if mixed_pair => {
+                    gz_camera_output::CameraServer::new_mixed_pair_with_server_session
+                }
+                CameraTrigger::Periodic => gz_camera_output::CameraServer::new_with_server_session,
             };
             let application =
                 constructor(simulation, world, options, config, budget, &camera_options)?;
@@ -133,7 +170,10 @@ impl Runtime {
         }
         #[cfg(not(feature = "rgb-camera"))]
         debug_assert!(
-            worker.is_none() && !mixed_pair && !rgb_family && !triggered_rgb,
+            worker.is_none()
+                && !mixed_pair
+                && !rgb_family
+                && matches!(trigger, CameraTrigger::Periodic),
             "feature checked before loading"
         );
         Ok(Self::Headless(Box::new(Server::new(
@@ -240,7 +280,7 @@ pub(super) struct CameraOptions {
 }
 
 pub(super) fn run(
-    mut simulation: Simulation,
+    simulation: Simulation,
     world: &str,
     running: bool,
     iterations: u64,
@@ -248,6 +288,47 @@ pub(super) fn run(
     camera: CameraOptions,
     viewer: ViewerOptions,
 ) -> Result<(Simulation, u64), Box<dyn Error>> {
+    run_selected(
+        simulation,
+        world,
+        running,
+        iterations,
+        lidar_point_clouds,
+        (camera, false),
+        viewer,
+    )
+}
+
+pub(super) fn run_triggered_depth(
+    simulation: Simulation,
+    world: &str,
+    running: bool,
+    iterations: u64,
+    lidar_point_clouds: bool,
+    camera: CameraOptions,
+    viewer: ViewerOptions,
+) -> Result<(Simulation, u64), Box<dyn Error>> {
+    run_selected(
+        simulation,
+        world,
+        running,
+        iterations,
+        lidar_point_clouds,
+        (camera, true),
+        viewer,
+    )
+}
+
+fn run_selected(
+    mut simulation: Simulation,
+    world: &str,
+    running: bool,
+    iterations: u64,
+    lidar_point_clouds: bool,
+    camera: (CameraOptions, bool),
+    viewer: ViewerOptions,
+) -> Result<(Simulation, u64), Box<dyn Error>> {
+    let (camera, triggered_depth) = camera;
     let ViewerOptions {
         port: web_viewer,
         lifecycle_sdf,
@@ -265,15 +346,27 @@ pub(super) fn run(
         .ok_or_else(|| io::Error::other("real-time update period exceeds wall-clock range"))?;
     let termination = Termination::install()?;
     simulation.set_paused(!running);
-    let mut runtime = Runtime::new(
-        simulation,
-        world,
-        camera.worker,
-        camera.mixed_pair,
-        camera.rgb_family,
-        camera.triggered_rgb,
-        lidar_point_clouds,
-    )?;
+    let mut runtime = if triggered_depth {
+        Runtime::new_selected(
+            simulation,
+            world,
+            camera.worker,
+            camera.mixed_pair,
+            camera.rgb_family,
+            CameraTrigger::Depth,
+            lidar_point_clouds,
+        )?
+    } else {
+        Runtime::new(
+            simulation,
+            world,
+            camera.worker,
+            camera.mixed_pair,
+            camera.rgb_family,
+            camera.triggered_rgb,
+            lidar_point_clouds,
+        )?
+    };
     runtime.server_mut().prepare_run(Duration::from_secs(5))?;
     let mut viewer = web_viewer
         .map(|port| match lifecycle_sdf.as_ref() {
@@ -479,3 +572,7 @@ mod tests {
 #[cfg(test)]
 #[path = "../tests/private/triggered_rgb_cli.rs"]
 mod triggered_rgb_cli_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/triggered_depth_cli.rs"]
+mod triggered_depth_cli_tests;

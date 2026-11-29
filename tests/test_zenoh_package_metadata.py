@@ -139,6 +139,8 @@ class SignedMetadataStaging(unittest.TestCase):
         manifest_path, _ = self.stage_inputs(data)
         manifest = json.loads(manifest_path.read_text())
         for key, value in (('url', 'https://example.invalid/archive'), ('snapshot', 'later'),
+                           ('snapshot', '20261024T000000Z'),
+                           ('url', STAGER.URL.replace('20261129T000000Z', '20261024T000000Z')),
                            ('profile', 'other'), ('sha256', '0' * 63),
                            ('size', True), ('size', STAGER.ARCHIVE_CAP + 512),
                            ('size', len(data) - 1), ('schema_version', True)):

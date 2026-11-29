@@ -24,7 +24,8 @@ use crate::camera_messages::{
 use gz_render_client::{Client, ClientError, SubmitError, TrustedWorker};
 use gz_render_protocol::{FailureKind, Reply, Request, Stamp};
 use gz_render_scene::{
-    SnapshotError, camera_calibrations, extract_camera, extract_triggered_rgb_camera,
+    SnapshotError, camera_calibrations, extract_camera, extract_triggered_depth_camera,
+    extract_triggered_rgb_camera, triggered_depth_camera_calibrations,
     triggered_rgb_camera_calibrations,
 };
 use gz_sim_core::{Simulation, entity_by_id};
@@ -346,6 +347,45 @@ fn publish<M: Message + Name>(
 
 const MAX_TRIGGER_BYTES: usize = 64;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TriggeredKind {
+    Rgb,
+    Depth,
+}
+
+impl TriggeredKind {
+    fn supports(self, sensor: &CameraSensor) -> bool {
+        match self {
+            Self::Rgb => gz_sim_scene::supports_triggered_rgb_camera_sensor(&sensor.0),
+            Self::Depth => gz_sim_scene::supports_triggered_depth_camera_sensor(&sensor.0),
+        }
+    }
+
+    fn extract(
+        self,
+        sim: &Simulation,
+        id: u64,
+        request: u64,
+        origin: [f64; 3],
+    ) -> Result<Request, SnapshotError> {
+        match self {
+            Self::Rgb => extract_triggered_rgb_camera(sim, id, request, origin),
+            Self::Depth => extract_triggered_depth_camera(sim, id, request, origin),
+        }
+    }
+
+    fn calibrations(
+        self,
+        sensor: &CameraSensor,
+        id: u64,
+    ) -> Result<gz_render_scene::CameraCalibrations, SnapshotError> {
+        match self {
+            Self::Rgb => triggered_rgb_camera_calibrations(&sensor.0, id),
+            Self::Depth => triggered_depth_camera_calibrations(&sensor.0, id),
+        }
+    }
+}
+
 struct TriggerState {
     active: AtomicBool,
     pending: AtomicBool,
@@ -382,6 +422,7 @@ impl TriggerState {
 }
 
 struct TriggerInput {
+    kind: TriggeredKind,
     state: Arc<TriggerState>,
     subscriber: Option<Subscriber<()>>,
     presence: Option<LivelinessToken>,
@@ -397,8 +438,10 @@ impl TriggerInput {
         limit: usize,
         reservation: Arc<WriterReservation>,
         epoch: u64,
+        kind: TriggeredKind,
     ) -> Result<Self, CameraOutputError> {
         let mut input = Self {
+            kind,
             state: Arc::new(TriggerState {
                 active: AtomicBool::new(true),
                 pending: AtomicBool::new(false),
@@ -497,7 +540,34 @@ impl CameraOutput {
         config: CameraOutputConfig,
         trigger_key: String,
     ) -> Result<Self, CameraOutputError> {
-        Self::new_selected(sim, session, scope, sensor_id, config, Some(trigger_key))
+        Self::new_selected(
+            sim,
+            session,
+            scope,
+            sensor_id,
+            config,
+            Some((TriggeredKind::Rgb, trigger_key)),
+        )
+    }
+
+    /// Explicit triggered depth owner; it shares the event and lifetime kernel,
+    /// while retaining the calibrated-depth snapshot and publication domain.
+    pub(crate) fn new_triggered_depth(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        sensor_id: u64,
+        config: CameraOutputConfig,
+        trigger_key: String,
+    ) -> Result<Self, CameraOutputError> {
+        Self::new_selected(
+            sim,
+            session,
+            scope,
+            sensor_id,
+            config,
+            Some((TriggeredKind::Depth, trigger_key)),
+        )
     }
 
     fn new_selected(
@@ -506,7 +576,7 @@ impl CameraOutput {
         scope: &CameraWriterScope,
         sensor_id: u64,
         config: CameraOutputConfig,
-        trigger_key: Option<String>,
+        selected_trigger: Option<(TriggeredKind, String)>,
     ) -> Result<Self, CameraOutputError> {
         let CameraOutputConfig {
             origin,
@@ -516,8 +586,10 @@ impl CameraOutput {
             worker_path,
             max_message_bytes,
         } = config;
-        if trigger_key.is_some() {
-            extract_triggered_rgb_camera(sim, sensor_id, 1, origin)?;
+        let trigger_kind = selected_trigger.as_ref().map(|(kind, _)| *kind);
+        let trigger_key = selected_trigger.map(|(_, key)| key);
+        if let Some(kind) = trigger_kind {
+            kind.extract(sim, sensor_id, 1, origin)?;
         } else {
             extract_camera(sim, sensor_id, 1, origin)?;
         }
@@ -586,6 +658,7 @@ impl CameraOutput {
                     max_message_bytes.get(),
                     Arc::clone(&reservation),
                     sim.epoch(),
+                    trigger_kind.expect("trigger key has an explicit kind"),
                 )
             })
             .transpose()?;
@@ -678,8 +751,10 @@ impl CameraOutput {
         let next = capture_id
             .checked_add(1)
             .ok_or(CameraOutputError::IdExhausted)?;
-        let request = if self.trigger.is_some() {
-            extract_triggered_rgb_camera(sim, self.sensor_id, snapshot_id, self.origin)?
+        let request = if let Some(trigger) = &self.trigger {
+            trigger
+                .kind
+                .extract(sim, self.sensor_id, snapshot_id, self.origin)?
         } else {
             extract_camera(sim, self.sensor_id, snapshot_id, self.origin)?
         };
@@ -691,8 +766,10 @@ impl CameraOutput {
             _ => unreachable!(),
         };
         let acquisition = Duration::new(stamp.seconds, stamp.nanoseconds);
-        let calibrations = if self.trigger.is_some() {
-            triggered_rgb_camera_calibrations(&self.bound_sensor.0, self.sensor_id)?
+        let calibrations = if let Some(trigger) = &self.trigger {
+            trigger
+                .kind
+                .calibrations(&self.bound_sensor, self.sensor_id)?
         } else {
             camera_calibrations(&self.bound_sensor.0, self.sensor_id)?
         };

@@ -17,12 +17,23 @@ import platform
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = 'gazebo-zenoh-client-v1'
-SOURCES = ('gz-cmake', 'gz-utils', 'gz-math', 'gz-tools', 'gz-msgs', 'gz-transport')
+SOURCES = ('gz-cmake', 'gz-utils', 'gz-math', 'gz-msgs', 'gz-transport')
+RUBY_OMISSIONS = {
+    'lib/ruby/gz/cmdmsgs.rb': ('gz-msgs', 'core/cmd/cmdmsgs.rb'),
+    'share/gz/msgs.yaml': ('gz-msgs', 'conf/msgs.yaml'),
+    'lib/ruby/gz/cmdtransport.rb': ('gz-transport', 'src/cmd/cmdtransport.rb'),
+    'share/gz/transport.yaml': ('gz-transport', 'conf/transport.yaml'),
+    'lib/ruby/gz/cmdlog.rb': ('gz-transport', 'log/src/cmd/cmdlog.rb'),
+    'share/gz/transportlog.yaml': ('gz-transport', 'log/src/cmd/transportlog.yaml'),
+    'lib/ruby/gz/cmdparam.rb': ('gz-transport', 'parameters/src/cmd/cmdparam.rb'),
+    'share/gz/transportparam.yaml': ('gz-transport', 'parameters/src/cmd/transportparam.yaml'),
+}
 LAUNCHERS = ('CMAKE_C_COMPILER_LAUNCHER', 'CMAKE_CXX_COMPILER_LAUNCHER',
              'CMAKE_C_LINKER_LAUNCHER', 'CMAKE_CXX_LINKER_LAUNCHER')
 INPUTS = ('scripts/bootstrap-zenoh-native.py', 'scripts/zenoh_native_probe.cc',
@@ -47,12 +58,18 @@ def inputs(root=ROOT):
     return {name: digest(root / name) for name in INPUTS}
 
 
+def validate_no_ruby_packages(packages):
+    families = ('ruby', 'libruby', 'rubygems', 'jruby', 'mruby', 'libmruby', 'rake', 'bundler')
+    if any(name.startswith(families) for name in packages):
+        raise ValueError('Ruby-family host prerequisite is outside the selected C++ reference')
+
+
 def validate_lock(lock, baseline):
     if lock['schema_version'] != 1 or lock['profile'] != PROFILE:
         raise ValueError('unknown Zenoh native profile')
     if lock['cmake'] != COMMON or lock['transport_cmake'] != TRANSPORT or lock['functional_implementation'] != 'zenoh':
         raise ValueError('Zenoh client build flags differ')
-    if lock['platform'] != {'os': 'ubuntu', 'version': '24.04', 'architecture': 'amd64', 'ubuntu_snapshot': '20261024T000000Z'}:
+    if lock['platform'] != {'os': 'ubuntu', 'version': '24.04', 'architecture': 'amd64', 'ubuntu_snapshot': '20261129T000000Z'}:
         raise ValueError('unsupported native platform or dependency snapshot')
     pins = {row['name']: row for row in baseline['repositories']}
     if [row['name'] for row in lock['repositories']] != list(SOURCES):
@@ -74,10 +91,13 @@ def validate_lock(lock, baseline):
                                    or not re.fullmatch('[0-9][a-zA-Z0-9:+.~_-]*', version)
                                    for key, version in lock['packages'].items()):
         raise ValueError('invalid host package pins')
+    validate_no_ruby_packages(lock['packages'])
     validate_package_pins(json.loads((ROOT / 'planning/zenoh-native-packages.json').read_text()), lock)
 
 
 def validate_package_pins(pins, lock):
+    validate_no_ruby_packages(lock['packages'])
+    validate_no_ruby_packages(row['Package'] for row in pins['packages'])
     if (pins['schema_version'] != 1 or pins['profile'] != 'ubuntu-zenoh-native-packages-v1'
             or pins['snapshot'] != lock['platform']['ubuntu_snapshot']
             or pins['signing_key'] != 'F6ECB3762474EDA9D21B7022871920D1991BC93C'
@@ -219,6 +239,7 @@ def tool_identities(env):
 
 
 def verify_host(lock, env):
+    validate_no_ruby_packages(lock['packages'])
     os_release = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
     if (os_release.get('ID') != 'ubuntu' or os_release.get('VERSION_ID', '').strip('"') != '24.04'
             or platform.machine() != 'x86_64'):
@@ -241,6 +262,167 @@ def inventory(root):
         if not (path.is_symlink() or path.is_file() or path.is_dir()):
             raise ValueError('unsupported reference installed entry: ' + str(path))
     return builder.files_under(root)
+
+
+def file_identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_nlink)
+
+
+def sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def reference_file(reference, relative):
+    """Read a bounded ordinary file without accepting aliased build inputs."""
+    reference = reference.absolute()
+    parts = Path(relative).parts
+    if (reference.is_symlink() or reference.resolve(strict=True) != reference
+            or not parts or Path(relative).is_absolute() or any(p in ('.', '..') for p in parts)):
+        raise ValueError('omission input must be an ordinary in-root file')
+    path = reference
+    try:
+        for part in parts[:-1]:
+            path /= part
+            if not stat.S_ISDIR(path.lstat().st_mode):
+                raise ValueError('omission input parent must be an ordinary directory')
+        path = reference / relative
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > 4 * 1024**2:
+                raise ValueError('omission input must be an ordinary bounded single-link file')
+            raw = stream.read(4 * 1024**2 + 1)
+            after = os.fstat(stream.fileno())
+        if len(raw) != before.st_size or file_identity(before) != file_identity(after) or file_identity(after) != file_identity(path.lstat()):
+            raise ValueError('omission input changed while being read')
+    except OSError as error:
+        raise ValueError('omission input must be an ordinary in-root file: ' + relative) from error
+    return raw, {'path': relative, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(),
+                 'mode': stat.S_IMODE(before.st_mode)}, file_identity(before)
+
+
+def ruby_outputs(prefix):
+    """Recognize Ruby launchers; never generalize the eight-path deletion list."""
+    inventory(prefix)
+    result = set()
+    for path in sorted(prefix.rglob('*')):
+        if path.is_dir():
+            continue
+        relative = path.relative_to(prefix).as_posix()
+        with path.open('rb') as stream:
+            first = stream.read(4096).split(b'\n', 1)[0]
+        ruby = (relative in RUBY_OMISSIONS or relative == 'bin/gz'
+                or relative.startswith('lib/ruby/')
+                or (relative.startswith('share/gz/') and path.suffix.lower() in ('.yaml', '.yml'))
+                or path.suffix.lower() in ('.rb', '.ruby', '.rake', '.gemspec', '.gem')
+                or path.name.lower() in ('gemfile', 'rakefile')
+                or re.fullmatch(r'(?:ruby|irb|gem|rake|bundle|bundler|jruby|mruby)[0-9.]*', path.name.lower())
+                or path.name.lower().startswith(('libruby', 'libjruby', 'libmruby'))
+                or (first.startswith(b'#!') and re.search(
+                    rb'(?:^|[/\s])(?:ruby[0-9.]*|jruby|mruby)(?:\s|$)', first[2:])))
+        if ruby:
+            result.add(relative)
+    return result
+
+
+def omission_records(reference):
+    records = []
+    for installed, (owner, generated) in RUBY_OMISSIONS.items():
+        output, output_card, output_identity = reference_file(reference, 'install/' + installed)
+        build, build_card, _ = reference_file(reference, f'build/{owner}/{generated}')
+        _, template, _ = reference_file(reference, f'sources/{owner}/{generated}.in')
+        manifest, manifest_card, _ = reference_file(reference, f'build/{owner}/install_manifest.txt')
+        if (manifest.decode('utf-8').splitlines().count(str(reference.absolute()/'install'/installed)) != 1
+                or output != build or output_card['sha256'] != build_card['sha256']):
+            raise ValueError('Ruby omission must match its generated bytes and owning install manifest: ' + installed)
+        records.append({'installed': installed, 'owner': owner, 'output': output_card,
+                        'generated': build_card, 'template': template, 'install_manifest': manifest_card,
+                        '_output_identity': output_identity})
+    return records
+
+
+def omit_ruby_outputs(reference):
+    prefix = reference/'install'
+    if ruby_outputs(prefix) != set(RUBY_OMISSIONS):
+        raise ValueError('unknown or missing Ruby output; no omission is permitted')
+    records = omission_records(reference)
+    # Every record is checked again before the first unlink, not incrementally
+    # discovered after earlier launchers have already been removed.
+    if omission_records(reference) != records or ruby_outputs(prefix) != set(RUBY_OMISSIONS):
+        raise ValueError('Ruby omission inputs changed before removal')
+    public = [{key: value for key, value in row.items() if key != '_output_identity'} for row in records]
+    metadata = {'policy': 'closed-eight-generated-ruby-launchers-v1', 'state': 'prepared', 'files': public}
+    ledger = reference/'ruby-omissions.json'
+    with ledger.open('x') as stream:
+        json.dump(metadata, stream, indent=2); stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
+    sync_directory(reference)
+    for row in records:
+        _, current, identity = reference_file(reference, 'install/' + row['installed'])
+        if current != row['output'] or identity != row['_output_identity']:
+            raise ValueError('Ruby output changed before its exact unlink')
+        descriptors = []
+        try:
+            parent = os.open(reference, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            descriptors.append(parent)
+            for part in ('install', *Path(row['installed']).parts[:-1]):
+                parent = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                descriptors.append(parent)
+            name = Path(row['installed']).name
+            if file_identity(os.stat(name, dir_fd=parent, follow_symlinks=False)) != identity:
+                raise ValueError('Ruby output identity changed before descriptor-relative unlink')
+            os.unlink(name, dir_fd=parent)
+            os.fsync(parent)
+        finally:
+            for descriptor in reversed(descriptors):
+                os.close(descriptor)
+    metadata['state'] = 'omitted'
+    validate_ruby_omissions(reference, metadata, ledger_required=False)
+    temporary = reference/'ruby-omissions.partial.json'
+    with temporary.open('x') as stream:
+        json.dump(metadata, stream, indent=2); stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
+    temporary.replace(ledger)
+    sync_directory(reference)
+    return metadata
+
+
+def validate_ruby_omissions(reference, metadata, ledger_required=True):
+    if (not isinstance(metadata, dict) or set(metadata) != {'policy', 'state', 'files'}
+            or metadata['policy'] != 'closed-eight-generated-ruby-launchers-v1'
+            or metadata['state'] != 'omitted' or not isinstance(metadata['files'], list)
+            or len(metadata['files']) != len(RUBY_OMISSIONS)):
+        raise ValueError('complete closed Ruby omission metadata required')
+    for row, (installed, (owner, generated)) in zip(metadata['files'], RUBY_OMISSIONS.items()):
+        if (not isinstance(row, dict)
+                or set(row) != {'installed', 'owner', 'output', 'generated', 'template', 'install_manifest'}
+                or row['installed'] != installed or row['owner'] != owner
+                or os.path.lexists(reference/'install'/installed)):
+            raise ValueError('Ruby omission identity or absence differs')
+        for key, relative in [('generated', f'build/{owner}/{generated}'),
+                              ('template', f'sources/{owner}/{generated}.in'),
+                              ('install_manifest', f'build/{owner}/install_manifest.txt')]:
+            raw, current, _ = reference_file(reference, relative)
+            if current != row[key]:
+                raise ValueError('Ruby omission retained original changed: ' + relative)
+            if key == 'install_manifest' and raw.decode('utf-8').splitlines().count(str(reference.absolute()/'install'/installed)) != 1:
+                raise ValueError('Ruby omission owning install manifest differs')
+        output = row['output']
+        if (not isinstance(output, dict) or set(output) != {'path', 'bytes', 'sha256', 'mode'}
+                or output['path'] != 'install/' + installed
+                or type(output['mode']) is not int or not 0 <= output['mode'] <= 0o7777
+                or output['bytes'] != row['generated']['bytes']
+                or output['sha256'] != row['generated']['sha256']):
+            raise ValueError('Ruby omission original installed/generated proof differs')
+    if ruby_outputs(reference/'install'):
+        raise ValueError('Ruby output reintroduced into selected reference')
+    if ledger_required:
+        raw, _, _ = reference_file(reference, 'ruby-omissions.json')
+        if json.loads(raw) != metadata:
+            raise ValueError('Ruby omission durable ledger differs')
 
 
 def vendor_versions(vendor, expected):
@@ -315,6 +497,8 @@ def validate_linkage(text, prefix, vendor):
             continue
         name, target = line.strip().split('=>', 1)
         name = name.strip()
+        if name.startswith(('libruby', 'libjruby', 'libmruby')):
+            raise ValueError('Ruby runtime linkage is outside the selected C++ reference')
         path = Path(target.split()[0]).resolve(strict=True)
         if name.startswith('libgz-') and not path.is_relative_to(prefix.resolve()):
             raise ValueError('native Gazebo dependency escapes selected prefix: ' + name)
@@ -392,6 +576,10 @@ def validate_reference(reference, lock=None, metadata=None):
     if metadata.get('profile') != PROFILE or metadata.get('lock') != lock or metadata.get('inputs_sha256') != inputs():
         raise ValueError('Zenoh reference contract differs')
     prefix = reference / 'install'
+    validate_ruby_omissions(reference, metadata.get('ruby_omissions'))
+    _, omission_ledger, _ = reference_file(reference, 'ruby-omissions.json')
+    if omission_ledger['sha256'] != metadata.get('ruby_omissions_sha256'):
+        raise ValueError('Ruby omission durable ledger checksum differs')
     vendor = reference / 'vendor' / lock['vendor']['prefix']
     env = build_environment(prefix, vendor)
     if verify_host(lock, env) != metadata['packages'] or tool_identities(env) != metadata['tools']:
@@ -501,6 +689,7 @@ def main():
             builder.run(['/usr/bin/cmake', '--install', build], log, env)
             builder.verify_source(source, row, env)
             verify_inputs(initial)
+        ruby_omissions = omit_ruby_outputs(reference)
         probe = build_probe(reference, prefix, vendor, env, log)
         if tool_identities(env) != tools or verify_host(lock, env) != packages:
             raise ValueError('native build tools or packages changed during build')
@@ -509,6 +698,8 @@ def main():
         verify_inputs(initial)
         metadata = {'profile': PROFILE, 'lock': lock, 'inputs_sha256': initial, 'packages': packages, 'tools': tools,
                     'installed_files': inventory(prefix), 'vendor_files': vendor_files, 'vendor_features': features, 'probe': probe,
+                    'ruby_omissions': ruby_omissions,
+                    'ruby_omissions_sha256': digest(reference/'ruby-omissions.json'),
                     'cache_sha256': {row['name']: digest(reference / 'build' / row['name'] / 'CMakeCache.txt') for row in lock['repositories']}}
         for row in lock['repositories']:
             builder.verify_source(reference / 'sources' / row['name'], row, env)

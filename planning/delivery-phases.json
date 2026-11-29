@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-11-25T00:27:40.055560+00:00",
+  "as_of": "2026-11-25T04:19:14.414216+00:00",
   "execution_state": "active",
-  "current_phase": "M116",
+  "current_phase": "M117",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -14579,6 +14579,65 @@
       "production_Rust_paths": 12,
       "verification_Python_production_files": 1,
       "current_worktree": "/home/nkoenig/work/gazebo/rust/gz-sim-m116-triggered-rgb-coverage-correction"
+    },
+    {
+      "id": "M117",
+      "title": "Explicit single triggered-depth capture",
+      "max_working_days": 5,
+      "depends_on": [
+        "M116"
+      ],
+      "scope": "One explicitly selected 64x64 triggered depth Image and CameraInfo path, sharing the existing pending-bit input, schedule, worker and complete live/original endpoint ownership. Existing RGB and periodic domains stay unchanged.",
+      "acceptance": "Complete implementation, meaningful regressions, documentation and independent Source review; close the complete batch before one affected formatter and combined mandatory full normal. Prove true/false/default Boolean admission, demand and clock/lifetime policy, actual R_FLOAT32 axial pixels and infinity background, Image sequence and paired stamp/frame/calibration, quiet windows, reset/retirement and unchanged RGB/legacy refusals. Require strict profile/crate/workspace/changed-base coverage, independent local DATA, exact hosted CI and official originals. Formal release gates remain.",
+      "excluded": "Multi-camera or mixed triggering, depth point clouds, new rendering/protocol/schema/runtime framework, image/noise/clip expansion, native render-binary equivalence, DART/MuJoCo, Fuel, demo and cleanup actions.",
+      "delivery_guide": "docs/M117_DELIVERY.md",
+      "source_parent": "1a3706d19043fde0db8688fd7d5a070ffaf177dd",
+      "source_foundation_tree": "68852ae9274b208dc7a02ce81cf00dff4f26a99f",
+      "source_foundation_reviewed": true,
+      "source_foundation_product_qualified": false,
+      "parent_normal_passed": true,
+      "parent_independent_qualification_complete": false,
+      "parent_accepted": false,
+      "implementation_started": true,
+      "implementation_complete": true,
+      "regression_Source_complete": true,
+      "independent_whole_Source_review_complete": false,
+      "checks_run": false,
+      "new_Python_methods": 0,
+      "expected_Python_methods": 510,
+      "feature_disabled_control": "Existing auxiliary ID now checks RGB and depth in two unconditional scenarios; no new auxiliary ID or prior proof transfer.",
+      "retained_test_dispositions": "Two exact loader-refusal premises become successful metadata load plus retained legacy/RGB refusals; the existing cfg-off case receives an append-only depth scenario. All neighboring statements/assertions remain.",
+      "Source_control_declarations": {
+        "Rust_unique": 25,
+        "primary": 25,
+        "headless": 11,
+        "renderer": 19,
+        "shared": 5,
+        "public": 12,
+        "private": 13,
+        "new_auxiliary": 0,
+        "new_Python_methods": 0,
+        "expected_Python_methods": 510,
+        "scope": "Source declarations only; no M117 case or product check has executed."
+      },
+      "future_tree": null,
+      "future_commit": null,
+      "normal_actual": null,
+      "local_DATA_actual": null,
+      "hosted_actual": null,
+      "official_actual": null,
+      "actual_new_test_passes": null,
+      "accepted": false,
+      "Main_promoted": false,
+      "qualification_inherited": false,
+      "author_Source_reviews_complete": true,
+      "required_control_obligations": {
+        "headless": 469,
+        "renderer": 399,
+        "existing_auxiliary_cases": 1,
+        "existing_auxiliary_scenarios": 2
+      },
+      "independent_Source_review_scope": "All code reviewed; two pre-execution Source findings (raw historical JSON bytes and a box-only request oracle) are being closed before final metadata review and formatting."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -14742,9 +14801,10 @@
     "M113",
     "M114",
     "M115",
-    "M116"
+    "M116",
+    "M117"
   ],
-  "execution_policy": "D30–D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
+  "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
     {
       "phases": [
@@ -16091,31 +16151,37 @@
       ],
       "max_working_days": 5,
       "integration": "Disjoint Scene/extraction, camera-owner, CLI and Root Server/native-proof Source lanes. Whole code reviews and complete finding closures precede one consolidated cycle. Bind exact M115 parent after its local audit; parent remote qualification still precedes descendant review publication. No inherited qualification or acceptance."
+    },
+    {
+      "phases": [
+        "M117"
+      ],
+      "max_working_days": 5,
+      "integration": "Disjoint Scene/render/CLI, camera-owner and Server/native Source leases; whole independent review and all finding closures before one combined tooling/M117 qualification cycle. No old results transfer."
     }
   ],
-  "acceptance_boundary": "M115 owns full normal, independent local DATA, exact hosted CI and official-original audit qualification, without acceptance or Main promotion. M116 normal3 failed compilation/coverage; its complete correction code is Source reviewed, combined docs/roster/census review and one three-file formatter/full normal remain. Accepted76phases/202slices and M77formalbrowser/shutdown gates remain unchanged.",
+  "acceptance_boundary": "M117 Source work overlaps the Ruby-free tooling capacity hold. Finish complete Source/regressions/docs/review before one combined mandatory verification cycle; no native build or predecessor normal implies descendant qualification or phase acceptance.",
   "current_delivery_group": [
-    "M116"
+    "M117"
   ],
-  "current_development_phase": "M116",
+  "current_development_phase": "M117",
   "board": {
-    "updated_at": "2026-11-25T00:27:40.055560+00:00",
+    "updated_at": "2026-11-25T04:19:14.414216+00:00",
     "current": {
-      "title": "M116 compiler and coverage correction ready for final review",
+      "title": "M117 triggered-depth implementation complete; final Source review",
       "items": [
-        "The third normal preserved a CLI test-dependency compilation error and strict coverage failures. All primary test summaries had zero failed rows; Python503 passed in that frozen run.",
-        "The isolated correction adds the test-only dependency and11privatebehavioralcontrols. All code batches passed independent Source review; combined docs/roster/census review is closing.",
-        "M115 owns all four Source qualification stages. Release acceptance and Main promotion remain held."
+        "The three implementation lanes are complete with 25 new Rust regression declarations. The complete Source finding batch is being closed before formatting or checks.",
+        "The reviewed Ruby-free C++ reference passed. Final product checks remain held below the unchanged SSD starting reserve."
       ]
     },
     "done": [
-      "Preserved all three M116 failures and completed independent Source review of the compiler fix and11newprivatecontrols.",
-      "Retained all old assertions, production Rust, lockfile, 21 strict bases and required coverage thresholds."
+      "M116 completed its full normal; independent qualification remains separate.",
+      "Ruby-free native tooling passed independent Source review and a fresh C++ build/probe."
     ],
     "next": [
-      "Finish the combined Source review, then run one three-file formatter and one full mandatory normal with fresh resource admission.",
-      "After actual normal success, complete independent local audit, exact review publication, hosted CI and original-artifact audit.",
-      "Complete formal browser and owner-confirmed shutdown evidence before acceptance."
+      "Close the complete Source finding batch and final metadata review, then one affected formatter.",
+      "Resolve the SSD reserve before one combined full verification cycle, then independent local, hosted and official qualification.",
+      "Preserve formal browser and owner-confirmed shutdown requirements before acceptance."
     ],
     "blocker": {
       "text": "Formal acceptance still awaits M77 browser and owner-confirmed shutdown evidence. The persistent demo stays running.",
@@ -16124,10 +16190,10 @@
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
   "parallel_source_phases": [
-    "M116"
+    "M117"
   ],
   "camera_integration": {
-    "scope": "Atomic M61–M64 qualification on accepted M60; no new phase",
+    "scope": "Atomic M61\u2013M64 qualification on accepted M60; no new phase",
     "basis_accepted_commit": "a1a01192661281fc4691fe5c048a65e1986aefa4",
     "donor_staged_trees": {
       "M63": "33ec6cd49c14a145a889d3ca07637bb49fb7f4f4",
@@ -16273,7 +16339,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Close combined M116 correction docs/roster/census Source review, then one three-file formatter and one complete mandatory normal with fresh resource admission.",
+  "current_development_task": "Close the two complete Source-review findings and final roster/census review, then one affected formatter. Final product checks remain held on the SSD starting reserve.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -16469,7 +16535,7 @@
       "bytes": 2682,
       "sha256": "a650e9805d4daf62208c5679bf7c8becb39db0f824f9b309c5ee255f174f6726"
     },
-    "own_head_admission_scope": "Retained M70–M75 six-head admission; the separate exact M76 receipt binds this newly accepted increment.",
+    "own_head_admission_scope": "Retained M70\u2013M75 six-head admission; the separate exact M76 receipt binds this newly accepted increment.",
     "historical_pre_shared_next_selection": "M79 bounded VelocityControl selected under explicit continuation; disjoint Source over qualified unaccepted57 while M78 qualification runs. Final actual M78 parent reconciliation precedes own checks; no inherited acceptance."
   },
   "historical_held_work_before_closeout": {
@@ -16482,7 +16548,7 @@
       "M75"
     ],
     "source_commit": "616cc3e2105a7ef9479ac823a6b05e832a92defc",
-    "reason": "Selected local obligations are complete provisionally and qualified Source is on GitHub for review. M74 hosted and official gates passed; M75’s automatic hosted run was initially in progress. Other exact per-head hosted/official gates and final accepted-parent/Main reconciliation remain pending.",
+    "reason": "Selected local obligations are complete provisionally and qualified Source is on GitHub for review. M74 hosted and official gates passed; M75\u2019s automatic hosted run was initially in progress. Other exact per-head hosted/official gates and final accepted-parent/Main reconciliation remain pending.",
     "accepted": false,
     "included_in_this_candidate": true
   },
@@ -16735,7 +16801,7 @@
             "M46",
             "M47"
           ],
-          "integration": "Frozen M43–M46 qualification and evidence remain unchanged while M47 contract and disjoint Source leaves are prepared over exact locally qualified M46 cca6. Root owns shared seams and serial heavy operations; complete independent contract and Source review precedes new local qualification. All accepted-predecessor/hosted/official/Main release gates remain mandatory.",
+          "integration": "Frozen M43\u2013M46 qualification and evidence remain unchanged while M47 contract and disjoint Source leaves are prepared over exact locally qualified M46 cca6. Root owns shared seams and serial heavy operations; complete independent contract and Source review precedes new local qualification. All accepted-predecessor/hosted/official/Main release gates remain mandatory.",
           "max_working_days": 5
         },
         {
@@ -16747,7 +16813,7 @@
             "M47",
             "M48"
           ],
-          "integration": "Frozen M43–M47 candidates and original evidence remain unchanged while bounded M48 heading-reference Source is prepared over locally qualified M47 f27a. Disjoint Scene and Server/reference leaves share one integrator; Root alone releases serial heavy checks after complete independent review. Actual accepted predecessors and all hosted/official/Main gates remain mandatory for publication and acceptance.",
+          "integration": "Frozen M43\u2013M47 candidates and original evidence remain unchanged while bounded M48 heading-reference Source is prepared over locally qualified M47 f27a. Disjoint Scene and Server/reference leaves share one integrator; Root alone releases serial heavy checks after complete independent review. Actual accepted predecessors and all hosted/official/Main gates remain mandatory for publication and acceptance.",
           "max_working_days": 5
         },
         {
@@ -16760,7 +16826,7 @@
             "M48",
             "M49"
           ],
-          "integration": "Frozen M43–M48 and original evidence remain unchanged. M49 uses the exact locally qualified a204 parent for disjoint Scene and Server/native Source lanes, one Root integrator and serial reviewed heavy execution. Hosted closeout and all accepted-predecessor/publication/acceptance gates remain separate and mandatory.",
+          "integration": "Frozen M43\u2013M48 and original evidence remain unchanged. M49 uses the exact locally qualified a204 parent for disjoint Scene and Server/native Source lanes, one Root integrator and serial reviewed heavy execution. Hosted closeout and all accepted-predecessor/publication/acceptance gates remain separate and mandatory.",
           "max_working_days": 5
         },
         {
@@ -16774,7 +16840,7 @@
             "M49",
             "M50"
           ],
-          "integration": "Freeze M43–M49 and original evidence. Prepare M50 disjoint Scene and Server/reference Source over exact locally qualified4ccd with one integrator and serial reviewed heavy operations. Hosted closeout and every accepted-predecessor/publication/acceptance gate stay mandatory.",
+          "integration": "Freeze M43\u2013M49 and original evidence. Prepare M50 disjoint Scene and Server/reference Source over exact locally qualified4ccd with one integrator and serial reviewed heavy operations. Hosted closeout and every accepted-predecessor/publication/acceptance gate stay mandatory.",
           "max_working_days": 5
         },
         {
@@ -16896,7 +16962,7 @@
             "M64",
             "M65"
           ],
-          "integration": "M61–M64 exact192ede local normal/DATA passed; hosted/official/Main closeout stays separate while disjoint M65 package/helper Source preparation proceeds over192ede. Actual predecessor acceptance and complete independent Source review precede any M65 checks. Every feature/distribution proof remains mandatory; Root alone releases serial heavy operations, no result transfer.",
+          "integration": "M61\u2013M64 exact192ede local normal/DATA passed; hosted/official/Main closeout stays separate while disjoint M65 package/helper Source preparation proceeds over192ede. Actual predecessor acceptance and complete independent Source review precede any M65 checks. Every feature/distribution proof remains mandatory; Root alone releases serial heavy operations, no result transfer.",
           "max_working_days": 5
         },
         {
@@ -16954,7 +17020,7 @@
           "max_working_days": 5
         }
       ],
-      "acceptance_boundary": "M1–M69/202 slices remain accepted and M65 Latest has35 installed examples. M70 distribution/runtime and M71–M74 local normal/strict/audits passed provisionally; qualified Source is on the owner-authorized GitHub review branch, with no Main promotion or release acceptance. M75 inherits no qualification. Final accepted-parent reconciliation, exact hosted success, durable official evidence and Main gates remain mandatory. Rapier/TPE remain; DART/MuJoCo are retired.",
+      "acceptance_boundary": "M1\u2013M69/202 slices remain accepted and M65 Latest has35 installed examples. M70 distribution/runtime and M71\u2013M74 local normal/strict/audits passed provisionally; qualified Source is on the owner-authorized GitHub review branch, with no Main promotion or release acceptance. M75 inherits no qualification. Final accepted-parent reconciliation, exact hosted success, durable official evidence and Main gates remain mandatory. Rapier/TPE remain; DART/MuJoCo are retired.",
       "current_delivery_group": [
         "M75"
       ],
@@ -16970,15 +17036,15 @@
           ]
         },
         "done": [
-          "M1–M69 and202 slices remain accepted; M65 Latest has35 installed examples.",
-          "M70 local distribution/runtime and M71–M74 local normal/strict qualification and independent audits passed provisionally; qualified commits are on the owner-authorized GitHub review branch, not accepted or released."
+          "M1\u2013M69 and202 slices remain accepted; M65 Latest has35 installed examples.",
+          "M70 local distribution/runtime and M71\u2013M74 local normal/strict qualification and independent audits passed provisionally; qualified commits are on the owner-authorized GitHub review branch, not accepted or released."
         ],
         "next": [
           "After complete source finding clearance, run one full M75 normal/strict cycle and one reviewed retained audit.",
           "Final accepted-parent reconciliation, exact hosted success, durable official evidence and Main gates remain mandatory for acceptance or release."
         ],
         "blocker": {
-          "text": "M74 automatic hosted run44627469212 completed signed snapshot/native setup steps1–8 successfully and was running product verification at the last observation. Whole CI success remains unproven; historical HTTP401 failures are retained, with no manual retry/probe.",
+          "text": "M74 automatic hosted run44627469212 completed signed snapshot/native setup steps1\u20138 successfully and was running product verification at the last observation. Whole CI success remains unproven; historical HTTP401 failures are retained, with no manual retry/probe.",
           "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/44627469212"
         }
       },
@@ -17177,7 +17243,7 @@
     "parallel_source_phases": [
       "M77"
     ],
-    "acceptance_boundary": "M1–M76 and 202 retained slices are accepted; 77 phases are cataloged. M76 own hosted run 44681392983 attempt 1, independent official DATA and actual Main/readbacks accepted exact dddf. M77 whole Source is reviewed and its unchanged parent is accepted; final factual binding review and Root release precede verification. M77 has no check or distribution result. Public Latest M70 remains Source 7094a31 with 41 installed examples; target M77 installed 47/Source 47/CLI 21 remain distinct."
+    "acceptance_boundary": "M1\u2013M76 and 202 retained slices are accepted; 77 phases are cataloged. M76 own hosted run 44681392983 attempt 1, independent official DATA and actual Main/readbacks accepted exact dddf. M77 whole Source is reviewed and its unchanged parent is accepted; final factual binding review and Root release precede verification. M77 has no check or distribution result. Public Latest M70 remains Source 7094a31 with 41 installed examples; target M77 installed 47/Source 47/CLI 21 remain distinct."
   },
   "historical_pre_M79_qualification_closeout": {
     "state": "M1_M76_ACCEPTED_M77_SOURCE_CLEAR_FINAL_BINDING_REVIEW_PENDING",
@@ -17280,7 +17346,7 @@
       "bytes": 2682,
       "sha256": "a650e9805d4daf62208c5679bf7c8becb39db0f824f9b309c5ee255f174f6726"
     },
-    "own_head_admission_scope": "Retained M70–M75 six-head admission; the separate exact M76 receipt binds this newly accepted increment."
+    "own_head_admission_scope": "Retained M70\u2013M75 six-head admission; the separate exact M76 receipt binds this newly accepted increment."
   },
   "historical_pre_shared_M78_M79_current_fields": {
     "board": {
@@ -17294,7 +17360,7 @@
         ]
       },
       "done": [
-        "M1–M76 and202slices remain accepted. M77 non-browser proofs are complete; no new phase acceptance follows from Source or a manual demo.",
+        "M1\u2013M76 and202slices remain accepted. M77 non-browser proofs are complete; no new phase acceptance follows from Source or a manual demo.",
         "M79 scope and disjoint Scene/Server/docs/native Source leases are selected; no new physics, transport framework or package refresh is needed."
       ],
       "next": [
@@ -17312,7 +17378,7 @@
       "M79"
     ]
   },
-  "historical_pre_shared_acceptance_boundary": "M1–M76 and202slices remain accepted;79phases are cataloged. M77 qualified57 remains unaccepted with its separate persistent manual demo; M78 own qualification is active with no result inferred. M79 parallel Source over57 must reconcile actualqualifiedM78 parent before ownchecks. AcceptedMainancestorDDD and trueSourceparent57 remain distinct; no inherited qualification. LatestM70 original41 and Source47finite/21CLI unchanged.",
+  "historical_pre_shared_acceptance_boundary": "M1\u2013M76 and202slices remain accepted;79phases are cataloged. M77 qualified57 remains unaccepted with its separate persistent manual demo; M78 own qualification is active with no result inferred. M79 parallel Source over57 must reconcile actualqualifiedM78 parent before ownchecks. AcceptedMainancestorDDD and trueSourceparent57 remain distinct; no inherited qualification. LatestM70 original41 and Source47finite/21CLI unchanged.",
   "historical_pre_M80_current_fields": {
     "current_phase": "M79",
     "current_delivery_group": [
@@ -17769,7 +17835,7 @@
     "official_CI_changed_line_base": "0000000000000000000000000000000000000000",
     "official_CI_basis_kind": "new_branch_all_source"
   },
-  "phase_catalog_checkpoint_scope": "The first103 phase objects and prior59 parallel groups are exact historical Source observations. M104–M113 append ten selected Source-only contracts and one integration group; no acceptance or verification result is inferred.",
+  "phase_catalog_checkpoint_scope": "The first103 phase objects and prior59 parallel groups are exact historical Source observations. M104\u2013M113 append ten selected Source-only contracts and one integration group; no acceptance or verification result is inferred.",
   "current_M86_M87_parent_qualification": {
     "commit": "ee4df6c5851cc40b77a15b19c6e992434ee7bfff",
     "tree": "d3ffae592249a6b8c0a73ba27097504a6340c639",
@@ -24032,5 +24098,66 @@
     "phase_started_at_scope": "M115 isolated Source implementation; at most five working days including independent review and all gates",
     "current_wave_projection_scope": "Earlier phase objects and groups preserve their Source-time checkpoints. Current aliases record actual M115 full normal success and M116 reviewed code Source, without descendant results or acceptance.",
     "M116_current_worktree": "/home/nkoenig/work/gazebo/rust/gz-sim-m116-triggered-rgb-fixture-correction"
+  },
+  "current_M117_Source": {
+    "state": "IMPLEMENTATION_COMPLETE_FINAL_SOURCE_FINDING_CLOSURE",
+    "parent": "1a3706d19043fde0db8688fd7d5a070ffaf177dd",
+    "foundation_tree": "68852ae9274b208dc7a02ce81cf00dff4f26a99f",
+    "source_selection_sha256": "85ec1beb790568ed6d796f0e9fbe53d335cc22ede52fadad9772134298742376",
+    "Source_guide": "docs/M117_DELIVERY.md",
+    "inherited_results": false,
+    "all_runtime_results": null,
+    "accepted": false,
+    "implementation_complete": true,
+    "regression_Source_complete": true,
+    "controls": {
+      "Rust_unique": 25,
+      "primary": 25,
+      "headless": 11,
+      "renderer": 19,
+      "shared": 5,
+      "public": 12,
+      "private": 13,
+      "new_auxiliary": 0,
+      "new_Python_methods": 0,
+      "expected_Python_methods": 510,
+      "scope": "Source declarations only; no M117 case or product check has executed."
+    },
+    "required_controls": {
+      "headless": 469,
+      "renderer": 399,
+      "existing_auxiliary_cases": 1,
+      "existing_auxiliary_scenarios": 2
+    },
+    "Source_roster_sha256": "f193c956b18b14c47ec440adcad8e75d47c883405fb20d83ab711bb2e5897179",
+    "checks_run": false,
+    "formatter_run": false
+  },
+  "current_M117_dispatch_coverage_correction": {
+    "state": "REGRESSION_SOURCE_IN_PROGRESS",
+    "basis_tree": "2d8a296dba41827649ebe1fb67e9f1fa7938a04c",
+    "failure_record": "artifacts/m117-delivery/m117-depth-preflight-correction-normal-failure.json",
+    "failure_inventory": "artifacts/m117-delivery/m117-depth-preflight-correction-failure-inventory.json",
+    "available_findings_batched": true,
+    "new_private_CLI_controls": 1,
+    "declarations": {
+      "Rust_unique": 26,
+      "primary": 26,
+      "headless": 12,
+      "renderer": 20,
+      "shared": 6,
+      "public": 12,
+      "private": 14,
+      "new_auxiliary": 0,
+      "Python": 510
+    },
+    "required_controls": {
+      "headless": 470,
+      "renderer": 400
+    },
+    "product_tests_or_lint_run": false,
+    "retry_released": false,
+    "accepted": false,
+    "history_scope": "Earlier phase objects and current_M117_Source are retained observation-time checkpoints, not the result of this successor."
   }
 }

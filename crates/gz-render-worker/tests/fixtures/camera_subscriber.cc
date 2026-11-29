@@ -39,8 +39,10 @@ int explicit_projection_mode(int argc, char **argv);
 int signed_skew_mode(int argc, char **argv);
 int camera_visibility_mode(int argc, char **argv);
 int triggered_rgb_mode();
+int triggered_depth_mode();
 
 int main(int argc, char **argv) {
+  if (argc == 2 && std::string(argv[1]) == "triggered-depth") return triggered_depth_mode();
   if (argc == 2 && std::string(argv[1]) == "triggered-rgb") return triggered_rgb_mode();
   if (argc==3 && (std::string(argv[1])=="camera-visibility" || std::string(argv[1])=="camera-visibility-hidden" || std::string(argv[1])=="camera-visibility-zero")) return camera_visibility_mode(argc, argv);
   if (argc==3 && (std::string(argv[1])=="signed-skew" || std::string(argv[1])=="signed-skew-projection")) return signed_skew_mode(argc, argv);
@@ -1264,6 +1266,125 @@ int triggered_rgb_mode() {
     return 0;
   } catch (const std::exception &error) {
     std::cerr << "triggered RGB: " << error.what() << std::endl;
+    return 1;
+  }
+}
+
+namespace {
+struct TriggeredDepthReceived {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::array<bool, 4> have{};
+  bool accepting = true;
+  bool failed = false;
+};
+
+void triggered_depth_image(const gz::msgs::Image &image, unsigned index) {
+  pair_require(image.width() == 64 && image.height() == 64 && image.step() == 256 &&
+      image.pixel_format_type() == gz::msgs::PixelFormatType::R_FLOAT32 &&
+      image.data().size() == 16384, "triggered depth dimensions/type/stride");
+  pair_require(image.header().data_size() == 2 &&
+      image.header().data(0).key() == "frame_id" && image.header().data(0).value_size() == 1 &&
+      image.header().data(0).value(0) == "camera_frame" &&
+      image.header().data(1).key() == "seq" && image.header().data(1).value_size() == 1 &&
+      image.header().data(1).value(0) == std::to_string(index), "triggered depth frame and sequence");
+  static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559,
+      "canonical depth requires IEEE binary32");
+  unsigned finite = 0, background = 0;
+  // The authored sensor is at local X=1, and the box front is X=4.5.
+  // Every planar hit therefore has axial depth 3.5 m, including oblique rays;
+  // the independent projection footprint uses half-pixel sample centres.
+  for (int y = 0; y < 64; ++y) {
+    for (int x = 0; x < 64; ++x) {
+      const auto offset = (y * 64 + x) * 4;
+      const auto byte = [&](int n) {
+        return static_cast<std::uint32_t>(static_cast<unsigned char>(image.data()[offset + n]));
+      };
+      const std::uint32_t bits = byte(0) | (byte(1) << 8) | (byte(2) << 16) | (byte(3) << 24);
+      float actual = 0;
+      std::memcpy(&actual, &bits, sizeof(actual));
+      const bool hit = std::abs((32.0 - (x + 0.5)) / 32.0 * 3.5) <= 0.5 &&
+          std::abs((32.0 - (y + 0.5)) / 32.0 * 3.5) <= 0.5;
+      if (hit) {
+        pair_require(std::isfinite(actual) && actual > 0 && std::abs(actual - 3.5) < 1e-4,
+            "independent axial box depth at every foreground pixel");
+        ++finite;
+      } else {
+        pair_require(std::isinf(actual) && actual > 0, "positive-infinity depth background");
+        ++background;
+      }
+    }
+  }
+  pair_require(finite == 100 && background == 3996, "literal complete depth footprint");
+}
+}
+
+int triggered_depth_mode() {
+  try {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    auto received = std::make_shared<TriggeredDepthReceived>();
+    gz::transport::Node node;
+    std::function<void(const gz::msgs::Image &)> image = [received](const auto &value) noexcept {
+      std::lock_guard<std::mutex> lock(received->mutex);
+      if (!received->accepting || received->failed) return;
+      try {
+        pair_require(value.ByteSizeLong() <= 32768 && value.has_header(), "triggered depth image bounds");
+        const unsigned index = triggered_rgb_stamp(value.header());
+        triggered_depth_image(value, index);
+        pair_require(!received->have[2 * index], "no duplicate triggered depth image");
+        received->have[2 * index] = true;
+      } catch (...) { received->failed = true; }
+      received->changed.notify_all();
+    };
+    std::function<void(const gz::msgs::CameraInfo &)> info = [received](const auto &value) noexcept {
+      std::lock_guard<std::mutex> lock(received->mutex);
+      if (!received->accepting || received->failed) return;
+      try {
+        pair_require(value.ByteSizeLong() <= 4096 && value.has_header(), "triggered depth info bounds");
+        const unsigned index = triggered_rgb_stamp(value.header());
+        // The new fixture has the same literal K/P/frame and early stamps as
+        // the existing RGB fixture; image representation is checked separately.
+        triggered_rgb_info(value);
+        pair_require(!received->have[2 * index + 1], "no duplicate triggered depth info");
+        received->have[2 * index + 1] = true;
+      } catch (...) { received->failed = true; }
+      received->changed.notify_all();
+    };
+    pair_require(node.Subscribe("/m117/image", image) && node.Subscribe("/m117/info", info),
+        "triggered depth image and info subscriptions");
+    auto publisher = node.Advertise<gz::msgs::Boolean>("/m117/trigger");
+    pair_require(static_cast<bool>(publisher), "canonical depth Boolean publisher");
+    while (!publisher.HasConnections()) {
+      pair_require(std::chrono::steady_clock::now() < deadline, "depth trigger discovery");
+      std::this_thread::yield();
+    }
+    std::cout << "ready triggered depth" << std::endl;
+    for (unsigned index = 0; index < 2; ++index) {
+      const std::string command = triggered_rgb_command(deadline);
+      pair_require(command == (index == 0 ? "false" : "true"), "ordered depth Boolean events");
+      gz::msgs::Boolean event;
+      if (index == 1) { event.set_data(true); }
+      pair_require(publisher.Publish(event), "native depth trigger submission");
+      std::cout << "sent " << command << std::endl;
+      std::unique_lock<std::mutex> lock(received->mutex);
+      pair_require(received->changed.wait_until(lock, deadline, [&] {
+        return received->failed || (received->have[2 * index] && received->have[2 * index + 1]);
+      }) && !received->failed, "actual triggered depth Image and CameraInfo receipt");
+      std::cout << "frame " << index << ' ' << (index == 0 ? 6000000 : 7000000) << std::endl;
+    }
+    pair_require(triggered_rgb_command(deadline) == "quiet", "depth producer quiet-window closure");
+    {
+      std::lock_guard<std::mutex> lock(received->mutex);
+      pair_require(!received->failed && received->have == std::array<bool, 4>{true, true, true, true},
+          "exactly two observed depth pairs under the Rust producer quiet-window proof");
+      received->accepting = false;
+    }
+    std::cout << "done triggered depth" << std::endl;
+    pair_require(std::cout.good() && std::chrono::steady_clock::now() < deadline,
+        "bounded depth observer completion");
+    return 0;
+  } catch (const std::exception &error) {
+    std::cerr << "triggered depth: " << error.what() << std::endl;
     return 1;
   }
 }

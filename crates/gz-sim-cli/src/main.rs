@@ -75,6 +75,9 @@ struct Args {
     /// Capture one configured triggered RGB camera on canonical Boolean events.
     #[arg(long, requires = "camera_worker", conflicts_with_all = ["camera_mixed_pair", "camera_rgb_family"])]
     camera_triggered_rgb: bool,
+    /// Capture one configured triggered depth camera on canonical Boolean events.
+    #[arg(long, requires = "camera_worker", conflicts_with_all = ["camera_triggered_rgb", "camera_mixed_pair", "camera_rgb_family"])]
+    camera_triggered_depth: bool,
 }
 
 /// Accepts short names and the upstream `gz sim --physics-engine` plugin names.
@@ -179,7 +182,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     }
     let (mut simulation, lifecycle_sdf) = loaded?;
     let iterations = if args.server {
-        let result = live::run(
+        let run_camera = if args.camera_triggered_depth {
+            live::run_triggered_depth
+        } else {
+            live::run
+        };
+        let result = run_camera(
             simulation,
             &args.world,
             args.run,

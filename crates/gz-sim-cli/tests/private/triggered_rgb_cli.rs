@@ -145,6 +145,20 @@ fn triggered_rgb_without_build_feature_refuses_before_loading_the_world() {
         crate::run(args).unwrap_err().to_string(),
         "--camera-worker requires a build with the rgb-camera feature"
     );
+    // The same retained auxiliary invocation must check depth before world IO.
+    let depth = crate::Args::try_parse_from([
+        "gz-sim-rs",
+        "/world-that-must-not-be-opened.sdf",
+        "--server",
+        "--camera-worker",
+        "/worker-that-must-not-start",
+        "--camera-triggered-depth",
+    ])
+    .unwrap();
+    assert_eq!(
+        crate::run(depth).unwrap_err().to_string(),
+        "--camera-worker requires a build with the rgb-camera feature"
+    );
 }
 
 #[cfg(feature = "rgb-camera")]
@@ -259,21 +273,25 @@ fn triggered_runtime_selection_preserves_legacy_preflight_and_refuses_periodic_o
     // The same triggered RGB input is admitted by the selected domain far
     // enough to reach the pure worker-path check; no worker is started.
     client_refusal(construct(true, true, false, "relative-worker").1.as_ref());
-    // Triggered depth remains outside the loader's metadata domain. Preserve
-    // that exact input as a typed refusal before testing application selection.
-    assert!(matches!(
-        gz_sim_scene::load_world_with_sdf_step(
-            &source(true, true),
-            "m116-runtime-preflight.sdf",
-            "default",
-            &sdformat::NoResources,
-            gz_sim_scene::PhysicsEngine::Tpe,
-        ),
-        Err(gz_sim_scene::LoadError::Unsupported {
-            entity,
-            feature: "non-IMU sensors",
-        }) if entity == "default::robot::body::camera"
-    ));
+    // M117 admits the same depth metadata, while RGB/legacy execution refuse it.
+    let loaded_depth = gz_sim_scene::load_world_with_sdf_step(
+        &source(true, true),
+        "m116-runtime-preflight.sdf",
+        "default",
+        &sdformat::NoResources,
+        gz_sim_scene::PhysicsEngine::Tpe,
+    )
+    .unwrap();
+    assert!(loaded_depth.world().iter_entities().any(|entity| {
+        entity.contains::<gz_sim_scene::CameraSensor>()
+            && entity
+                .get::<gz_sim_scene::Name>()
+                .is_some_and(|name| name.0 == "default::robot::body::camera")
+    }));
+    let (id, error) = construct(true, true, true, "relative-worker");
+    calibration_refusal(id, error.as_ref());
+    let (id, error) = construct(false, true, true, "/unstarted/m116-worker");
+    calibration_refusal(id, error.as_ref());
     // Periodic depth is valid loader metadata, so explicit triggered-RGB
     // selection must reject it before the worker-path check.
     let (id, error) = construct(true, false, true, "relative-worker");

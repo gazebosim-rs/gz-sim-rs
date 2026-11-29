@@ -106,19 +106,23 @@ fn explicit_triggered_rgb_admission_preserves_legacy_and_shared_metadata_limits(
         assert!(!supports_triggered_rgb_camera_sensor(&sensor));
     }
     let depth = source().replace("type=\"camera\"", "type=\"depth_camera\"");
-    assert!(matches!(
-        load_world_with_sdf_step(
-            &depth,
-            "triggered-depth.sdf",
-            "default",
-            &sdformat::NoResources,
-            PhysicsEngine::Tpe
-        ),
-        Err(gz_sim_scene::LoadError::Unsupported {
-            feature: "non-IMU sensors",
-            ..
-        })
-    ));
+    // M117 admits this same metadata without widening legacy/RGB execution.
+    let loaded_depth = load_world_with_sdf_step(
+        &depth,
+        "triggered-depth.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::Tpe,
+    )
+    .unwrap();
+    let depth_entity = loaded_depth
+        .world()
+        .iter_entities()
+        .find(|entity| entity.contains::<CameraSensor>())
+        .unwrap();
+    let metadata = &depth_entity.get::<CameraSensor>().unwrap().0;
+    assert!(!supports_camera_sensor(metadata));
+    assert!(!supports_triggered_rgb_camera_sensor(metadata));
     // Trigger topic wire validation belongs to the application; the metadata
     // predicate must not normalize or rewrite the authored value.
     for topic in ["", "/cam/", "explicit trigger"] {

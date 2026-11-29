@@ -1,3 +1,17 @@
+## Current M117 launch coverage correction obligations
+
+Add one private primary CLI case in both profiles, preserving every existing case
+and auxiliary scenario. M117 declarations become26unique (12headless/20renderer,
+6shared/12public/14private); combined required controls become470headless and
+400renderer with unchanged510Python methods. Declarations are not observed passes.
+Retain every22actual strict commit base, all thresholds and normal/local/hosted/
+official evidence. No targeted trial or native rebuild is released. The preceding
+normal genuinely failed only CLI changed-line coverage across all retained bases;
+its originally failing test passed. Batch complete source review before one final
+consolidated retry. Historical testing records below are unchanged.
+
+---
+
 # Test preservation and quality gates
 
 ## Acceptance rule
@@ -54,8 +68,11 @@ applicable, and build flags. Fetch repositories by immutable SHA. Preserve a
 reference binary/image for differential runs without modifying the local originals.
 
 Enumerate actual CTest targets and expanded gtest cases, not just TEST macros.
-Include Ruby, Python, CLI, integration, regression, backend, GPU, performance,
-and behavior-bearing example tests. Track disabled cases and platform/backend
+Include Python, CLI, integration, regression, backend, GPU, performance, and
+behavior-bearing example tests. Historical upstream Ruby cases stay in the
+ledger with explicit behavior dispositions; the Rust products and active
+build/CI tooling must not require Ruby. Preserve retained behavior through
+Rust or existing non-Ruby harnesses. Track disabled cases and platform/backend
 conditions. Compare runtime enumeration against the static source inventory.
 
 Each ledger entry needs:

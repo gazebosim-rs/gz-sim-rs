@@ -40,7 +40,9 @@ mod velocity_control_io;
 mod world_io;
 
 pub use options::{ServerOptions, SetupError, as_valid_topic};
-pub use triggered_camera::validate_triggered_rgb_camera_endpoints;
+pub use triggered_camera::{
+    validate_triggered_depth_camera_endpoints, validate_triggered_rgb_camera_endpoints,
+};
 
 use bevy_ecs::entity::Entity;
 use gz_sim_core::{EntityId, Simulation, StepError, UpdateInfo, entity_by_id};
@@ -1489,6 +1491,7 @@ pub struct Server {
 enum ExternalCamera {
     Single(u64),
     TriggeredRgb { id: u64, keys: [String; 3] },
+    TriggeredDepth { id: u64, keys: [String; 3] },
     Pair([u64; 2]),
     DepthPair([u64; 2]),
     MixedPair([u64; 2]),
@@ -1563,6 +1566,31 @@ impl Server {
             Some(zenoh_config),
             command_budget,
             Some(ExternalCamera::TriggeredRgb {
+                id: camera_id,
+                keys: camera_keys,
+            }),
+        )
+    }
+
+    /// Admit one explicitly selected triggered-depth role. The external
+    /// application owns its callback, publishers and worker; Server preserves
+    /// the loaded original's three endpoint reservations through removal/reset.
+    pub fn with_external_triggered_depth_camera_output(
+        simulation: Simulation,
+        world_name: &str,
+        config: ServerOptions,
+        zenoh_config: zenoh::Config,
+        command_budget: NonZeroUsize,
+        camera_id: u64,
+        camera_keys: [String; 3],
+    ) -> Result<Self, Error> {
+        Self::build(
+            simulation,
+            world_name,
+            config,
+            Some(zenoh_config),
+            command_budget,
+            Some(ExternalCamera::TriggeredDepth {
                 id: camera_id,
                 keys: camera_keys,
             }),
@@ -1680,12 +1708,22 @@ impl Server {
             .iter_entities()
             .filter(|entity| entity.contains::<gz_sim_scene::CameraSensor>());
         let camera_endpoint_reservations = match &external_camera {
-            Some(ExternalCamera::TriggeredRgb { keys, .. }) => Some(keys.clone()),
+            Some(ExternalCamera::TriggeredRgb { keys, .. })
+            | Some(ExternalCamera::TriggeredDepth { keys, .. }) => Some(keys.clone()),
             _ => None,
         };
         match (configured, cameras.next(), external_camera) {
             (true, _, Some(ExternalCamera::TriggeredRgb { id, keys })) => {
                 validate_triggered_rgb_camera_endpoints(
+                    &simulation,
+                    &world_name,
+                    &config,
+                    id,
+                    [&keys[0], &keys[1], &keys[2]],
+                )?;
+            }
+            (true, _, Some(ExternalCamera::TriggeredDepth { id, keys })) => {
+                validate_triggered_depth_camera_endpoints(
                     &simulation,
                     &world_name,
                     &config,

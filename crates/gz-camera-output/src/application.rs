@@ -3,10 +3,11 @@
 //! Concrete programmatic camera application; the ordinary Server stays headless.
 use crate::{
     CameraOutputConfig, CameraOutputError, CameraWriterScope, Progress, ScheduledCameraOutput,
+    TriggeredKind,
 };
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use gz_render_client::TrustedWorker;
-use gz_render_scene::{SnapshotError, extract_camera, extract_triggered_rgb_camera};
+use gz_render_scene::{SnapshotError, extract_camera};
 use gz_sim_core::{EntityId, Simulation, UpdateInfo, entity_by_id};
 use gz_sim_proto::prost::Name as ProtoName;
 use gz_sim_scene::{CameraSensor, EntityKind, LocalName, Name, RenderingSensorsConfiguration};
@@ -102,6 +103,7 @@ struct PreparedCamera {
 }
 
 struct TriggeredIntent {
+    kind: TriggeredKind,
     id: u64,
     keys: [String; 3],
     world_name: String,
@@ -174,7 +176,7 @@ pub struct CameraServer {
     server: Server,
     prepared_epoch: u64,
     shared_server_session: bool,
-    triggered_rgb: Option<TriggeredIntent>,
+    triggered: Option<TriggeredIntent>,
 }
 impl CameraServer {
     /// Prepare the selected camera family on the world's existing Zenoh session.
@@ -264,7 +266,7 @@ impl CameraServer {
                 server,
                 prepared_epoch: epoch,
                 shared_server_session: true,
-                triggered_rgb: None,
+                triggered: None,
             });
         }
         let prepared = prepare_camera(&simulation, &options, camera_options)?;
@@ -301,7 +303,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: true,
-            triggered_rgb: None,
+            triggered: None,
         })
     }
 
@@ -315,27 +317,86 @@ impl CameraServer {
         command_budget: NonZeroUsize,
         camera_options: &CameraServerOptions,
     ) -> Result<Self, CameraServerError> {
+        Self::new_triggered_with_server_session(
+            simulation,
+            world,
+            options,
+            server_zenoh,
+            command_budget,
+            camera_options,
+            TriggeredKind::Rgb,
+        )
+    }
+
+    /// Explicit one-camera triggered depth mode. It retains the same Boolean,
+    /// three-key ownership and loaded-reset policy as explicit RGB selection.
+    pub fn new_triggered_depth_with_server_session(
+        simulation: Simulation,
+        world: &str,
+        options: ServerOptions,
+        server_zenoh: zenoh::Config,
+        command_budget: NonZeroUsize,
+        camera_options: &CameraServerOptions,
+    ) -> Result<Self, CameraServerError> {
+        Self::new_triggered_with_server_session(
+            simulation,
+            world,
+            options,
+            server_zenoh,
+            command_budget,
+            camera_options,
+            TriggeredKind::Depth,
+        )
+    }
+
+    fn new_triggered_with_server_session(
+        simulation: Simulation,
+        world: &str,
+        options: ServerOptions,
+        server_zenoh: zenoh::Config,
+        command_budget: NonZeroUsize,
+        camera_options: &CameraServerOptions,
+        kind: TriggeredKind,
+    ) -> Result<Self, CameraServerError> {
         options.validate()?;
-        let (prepared, intent) =
-            prepare_triggered_camera(&simulation, &options, camera_options, world)?;
+        let (prepared, intent) = match kind {
+            TriggeredKind::Rgb => {
+                prepare_triggered_camera(&simulation, &options, camera_options, world)?
+            }
+            TriggeredKind::Depth => {
+                prepare_triggered_depth_camera(&simulation, &options, camera_options, world)?
+            }
+        };
         let epoch = simulation.epoch();
         let server = if let Some(intent) = &intent {
-            gz_sim_server::validate_triggered_rgb_camera_endpoints(
+            validate_triggered_endpoints(
+                kind,
                 &simulation,
                 world,
                 &options,
                 intent.id,
                 [&intent.keys[0], &intent.keys[1], &intent.keys[2]],
             )?;
-            Server::with_external_triggered_rgb_camera_output(
-                simulation,
-                world,
-                options,
-                server_zenoh,
-                command_budget,
-                intent.id,
-                intent.keys.clone(),
-            )?
+            match kind {
+                TriggeredKind::Rgb => Server::with_external_triggered_rgb_camera_output(
+                    simulation,
+                    world,
+                    options,
+                    server_zenoh,
+                    command_budget,
+                    intent.id,
+                    intent.keys.clone(),
+                )?,
+                TriggeredKind::Depth => Server::with_external_triggered_depth_camera_output(
+                    simulation,
+                    world,
+                    options,
+                    server_zenoh,
+                    command_budget,
+                    intent.id,
+                    intent.keys.clone(),
+                )?,
+            }
         } else {
             Server::with_zenoh_config(simulation, world, options, server_zenoh, command_budget)?
         };
@@ -359,7 +420,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: true,
-            triggered_rgb: intent,
+            triggered: intent,
         })
     }
 
@@ -400,7 +461,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: false,
-            triggered_rgb: None,
+            triggered: None,
         })
     }
 
@@ -436,7 +497,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: false,
-            triggered_rgb: None,
+            triggered: None,
         })
     }
 
@@ -473,7 +534,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: false,
-            triggered_rgb: None,
+            triggered: None,
         })
     }
 
@@ -511,7 +572,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: false,
-            triggered_rgb: None,
+            triggered: None,
         })
     }
 
@@ -554,7 +615,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: true,
-            triggered_rgb: None,
+            triggered: None,
         })
     }
 
@@ -596,7 +657,7 @@ impl CameraServer {
             server,
             prepared_epoch: epoch,
             shared_server_session: true,
-            triggered_rgb: None,
+            triggered: None,
         })
     }
 
@@ -847,12 +908,13 @@ impl CameraServer {
             self.pair = None;
             // Do not advance the epoch cache until preparation really succeeds.
             // The returned error is never converted into a repeated update here.
-            if let Some(intent) = &self.triggered_rgb {
-                let (prepared, current) = prepare_triggered_camera(
+            if let Some(intent) = &self.triggered {
+                let (prepared, current) = prepare_triggered_camera_mode(
                     self.server.simulation(),
                     self.server.options(),
                     options,
                     &intent.world_name,
+                    intent.kind,
                 )?;
                 if current
                     .as_ref()
@@ -860,7 +922,8 @@ impl CameraServer {
                 {
                     return Err(CameraOutputError::OwnerInvalid.into());
                 }
-                gz_sim_server::validate_triggered_rgb_camera_endpoints(
+                validate_triggered_endpoints(
+                    intent.kind,
                     self.server.simulation(),
                     &intent.world_name,
                     self.server.options(),
@@ -1022,10 +1085,10 @@ impl CameraServer {
         Ok(Some(result))
     }
 
-    /// Observe only the pending bit for a valid selected single RGB owner.
+    /// Observe only the pending bit for a valid explicitly selected RGB/depth owner.
     /// This does not acknowledge capture, start a worker or change simulation time.
     pub fn camera_trigger_pending(&self) -> Option<bool> {
-        if self.triggered_rgb.is_none()
+        if self.triggered.is_none()
             || self.server.is_shutdown()
             || self.server.io_preparation_required()
         {
@@ -1168,7 +1231,7 @@ fn prepare_selected_camera(
     camera_entity: Entity,
     root: Entity,
 ) -> Result<PreparedCamera, CameraServerError> {
-    prepare_selected_camera_mode(sim, options, settings, camera_entity, root, false)
+    prepare_selected_camera_mode(sim, options, settings, camera_entity, root, None)
 }
 
 fn prepare_selected_camera_mode(
@@ -1177,7 +1240,7 @@ fn prepare_selected_camera_mode(
     settings: &CameraServerOptions,
     camera_entity: Entity,
     root: Entity,
-    triggered: bool,
+    triggered: Option<TriggeredKind>,
 ) -> Result<PreparedCamera, CameraServerError> {
     let world = sim.world();
     let camera = world.entity(camera_entity);
@@ -1284,8 +1347,8 @@ fn prepare_selected_camera_mode(
     if config.image_key == config.info_key {
         return Err(CameraOutputError::DuplicateTopics.into());
     }
-    let trigger_key = if triggered {
-        extract_triggered_rgb_camera(sim, id, 1, config.origin)
+    let trigger_key = if let Some(kind) = triggered {
+        kind.extract(sim, id, 1, config.origin)
             .map_err(CameraOutputError::Snapshot)?;
         gz_sim_scene::SensorSchedule::new(metadata.0.update_rate)
             .map_err(CameraOutputError::Schedule)?;
@@ -1300,7 +1363,7 @@ fn prepare_selected_camera_mode(
     };
     TrustedWorker::from_operator_config(config.worker_path.clone())
         .map_err(CameraOutputError::Client)?;
-    if !triggered {
+    if triggered.is_none() {
         extract_camera(sim, id, 1, config.origin).map_err(CameraOutputError::Snapshot)?;
     }
     let kind = if metadata
@@ -1366,6 +1429,43 @@ fn prepare_triggered_camera(
     settings: &CameraServerOptions,
     world_name: &str,
 ) -> Result<(Option<PreparedCamera>, Option<TriggeredIntent>), CameraServerError> {
+    prepare_triggered_camera_mode(sim, options, settings, world_name, TriggeredKind::Rgb)
+}
+
+fn prepare_triggered_depth_camera(
+    sim: &Simulation,
+    options: &ServerOptions,
+    settings: &CameraServerOptions,
+    world_name: &str,
+) -> Result<(Option<PreparedCamera>, Option<TriggeredIntent>), CameraServerError> {
+    prepare_triggered_camera_mode(sim, options, settings, world_name, TriggeredKind::Depth)
+}
+
+fn validate_triggered_endpoints(
+    kind: TriggeredKind,
+    sim: &Simulation,
+    world: &str,
+    options: &ServerOptions,
+    id: u64,
+    keys: [&str; 3],
+) -> Result<(), gz_sim_server::Error> {
+    match kind {
+        TriggeredKind::Rgb => {
+            gz_sim_server::validate_triggered_rgb_camera_endpoints(sim, world, options, id, keys)
+        }
+        TriggeredKind::Depth => {
+            gz_sim_server::validate_triggered_depth_camera_endpoints(sim, world, options, id, keys)
+        }
+    }
+}
+
+fn prepare_triggered_camera_mode(
+    sim: &Simulation,
+    options: &ServerOptions,
+    settings: &CameraServerOptions,
+    world_name: &str,
+    kind: TriggeredKind,
+) -> Result<(Option<PreparedCamera>, Option<TriggeredIntent>), CameraServerError> {
     let roots: Vec<_> = sim
         .world()
         .iter_entities()
@@ -1403,7 +1503,7 @@ fn prepare_triggered_camera(
         return Err(CameraOutputError::MultipleCameras.into());
     }
     if let Some(original) = originals.first() {
-        if !gz_sim_scene::supports_triggered_rgb_camera_sensor(&original.sensor.0) {
+        if !kind.supports(original.sensor) {
             return Err(
                 CameraOutputError::Snapshot(SnapshotError::InvalidCamera(original.id)).into(),
             );
@@ -1412,7 +1512,7 @@ fn prepare_triggered_camera(
         let prepared = live
             .first()
             .map(|entity| {
-                prepare_selected_camera_mode(sim, options, settings, *entity, roots[0], true)
+                prepare_selected_camera_mode(sim, options, settings, *entity, roots[0], Some(kind))
             })
             .transpose()?;
         if prepared
@@ -1424,6 +1524,7 @@ fn prepare_triggered_camera(
         Ok((
             prepared,
             Some(TriggeredIntent {
+                kind,
                 id: original.id,
                 keys,
                 world_name: world_name.to_owned(),
@@ -1431,7 +1532,7 @@ fn prepare_triggered_camera(
         ))
     } else if let Some(entity) = live.first() {
         let prepared =
-            prepare_selected_camera_mode(sim, options, settings, *entity, roots[0], true)?;
+            prepare_selected_camera_mode(sim, options, settings, *entity, roots[0], Some(kind))?;
         let keys = [
             prepared.config.image_key.clone(),
             prepared.config.info_key.clone(),
@@ -1442,6 +1543,7 @@ fn prepare_triggered_camera(
                 .clone(),
         ];
         let intent = TriggeredIntent {
+            kind,
             id: prepared.binding.id,
             keys,
             world_name: world_name.to_owned(),
@@ -1694,7 +1796,22 @@ fn install_camera_with_session(
 ) -> Result<CameraRuntime, CameraOutputError> {
     let scope = CameraWriterScope::new(NonZeroUsize::new(1).expect("one camera"));
     let output = if let Some(key) = prepared.trigger_key {
-        ScheduledCameraOutput::prepare_triggered_rgb(sim, &session, &scope, prepared.config, key)?
+        match prepared.kind {
+            CameraKind::Rgb => ScheduledCameraOutput::prepare_triggered_rgb(
+                sim,
+                &session,
+                &scope,
+                prepared.config,
+                key,
+            )?,
+            CameraKind::Depth => ScheduledCameraOutput::prepare_triggered_depth(
+                sim,
+                &session,
+                &scope,
+                prepared.config,
+                key,
+            )?,
+        }
     } else {
         ScheduledCameraOutput::prepare(sim, &session, &scope, prepared.config)?
     }

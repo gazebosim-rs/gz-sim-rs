@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use crate::{CameraOutput, CameraOutputConfig, CameraOutputError, CameraWriterScope, Progress};
+use crate::{
+    CameraOutput, CameraOutputConfig, CameraOutputError, CameraWriterScope, Progress, TriggeredKind,
+};
 use gz_render_scene::SnapshotError;
 use gz_sim_core::{EntityId, Simulation, UpdateInfo};
 use gz_sim_scene::{CameraSensor, SensorSchedule};
@@ -67,6 +69,35 @@ impl ScheduledCameraOutput {
         config: CameraOutputConfig,
         trigger_key: String,
     ) -> Result<Option<Self>, CameraOutputError> {
+        Self::prepare_triggered_mode(sim, session, scope, config, trigger_key, TriggeredKind::Rgb)
+    }
+
+    /// Explicit depth selection; legacy and RGB preparation keep their domains.
+    pub(crate) fn prepare_triggered_depth(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        config: CameraOutputConfig,
+        trigger_key: String,
+    ) -> Result<Option<Self>, CameraOutputError> {
+        Self::prepare_triggered_mode(
+            sim,
+            session,
+            scope,
+            config,
+            trigger_key,
+            TriggeredKind::Depth,
+        )
+    }
+
+    fn prepare_triggered_mode(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        config: CameraOutputConfig,
+        trigger_key: String,
+        kind: TriggeredKind,
+    ) -> Result<Option<Self>, CameraOutputError> {
         let mut cameras = sim
             .world()
             .iter_entities()
@@ -81,7 +112,8 @@ impl ScheduledCameraOutput {
             .get::<EntityId>()
             .ok_or(SnapshotError::MissingCamera(0))?
             .get();
-        Self::prepare_selected_mode(sim, session, scope, id, config, Some(trigger_key)).map(Some)
+        Self::prepare_selected_mode(sim, session, scope, id, config, Some((kind, trigger_key)))
+            .map(Some)
     }
 
     /// A selected owner for the bounded application composition; legacy prepare
@@ -102,7 +134,7 @@ impl ScheduledCameraOutput {
         scope: &CameraWriterScope,
         id: u64,
         config: CameraOutputConfig,
-        trigger_key: Option<String>,
+        selected_trigger: Option<(TriggeredKind, String)>,
     ) -> Result<Self, CameraOutputError> {
         let entity =
             gz_sim_core::entity_by_id(sim.world(), id).ok_or(SnapshotError::MissingCamera(id))?;
@@ -111,8 +143,15 @@ impl ScheduledCameraOutput {
             .get::<CameraSensor>(entity)
             .ok_or(SnapshotError::MissingCamera(id))?;
         let schedule = SensorSchedule::new(camera.0.update_rate)?;
-        let output = if let Some(key) = trigger_key {
-            CameraOutput::new_triggered_rgb(sim, session, scope, id, config, key)?
+        let output = if let Some((kind, key)) = selected_trigger {
+            match kind {
+                TriggeredKind::Rgb => {
+                    CameraOutput::new_triggered_rgb(sim, session, scope, id, config, key)?
+                }
+                TriggeredKind::Depth => {
+                    CameraOutput::new_triggered_depth(sim, session, scope, id, config, key)?
+                }
+            }
         } else {
             CameraOutput::new(sim, session, scope, id, config)?
         };
@@ -273,3 +312,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/private/m116_triggered_rgb.rs"]
 mod triggered_rgb_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/m117_triggered_depth.rs"]
+mod triggered_depth_tests;
