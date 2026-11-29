@@ -541,3 +541,115 @@ fn scene_step_confirms_an_ambiguous_reply_with_held_input_exactly_once() {
         }
     }
 }
+
+#[test]
+fn a_lost_queue_reply_applies_the_impulse_once_and_preserves_the_other_bodies() {
+    for width in [2, 4] {
+        let mut reference = engine().with_worker_count(width).unwrap();
+        let mut recovered = engine().with_worker_count(width).unwrap();
+        let mut body = fixture()[0].promoted();
+        body.linear = [0.; 3];
+        body.angular = [0.; 3];
+        let mut ids = Vec::new();
+        for x in [0., 4., 8.] {
+            body.position = [x, 0., 1.];
+            let id = box_at(&mut reference, &body);
+            assert_eq!(box_at(&mut recovered, &body), id);
+            ids.push(id);
+        }
+        let target = ids[1];
+        let first = 0.25 * body.mass;
+        for scene in [&mut reference, &mut recovered] {
+            scene.queue_linear_impulse(target, [first, 0., 0.]).unwrap();
+            scene.step(STEP).unwrap();
+            assert!((scene.state(target).unwrap().velocity[0] - 0.25).abs() < 1e-12);
+        }
+        let owner = if let Some(frame) = recovered.pool_frame() {
+            frame.body(target.raw()).unwrap().0
+        } else {
+            recovered.frame().unwrap().body(target.raw()).unwrap().0
+        };
+        recovered.drop_next_acknowledgement(owner).unwrap();
+        let impulse = [-0.5 * body.mass, 0., 0.];
+        recovered.queue_linear_impulse(target, impulse).unwrap();
+        reference.queue_linear_impulse(target, impulse).unwrap();
+        for _ in 0..4 {
+            recovered.step(STEP).unwrap();
+            reference.step(STEP).unwrap();
+            assert!((recovered.state(target).unwrap().velocity[0] + 0.25).abs() < 1e-12);
+            for &id in &ids {
+                assert_eq!(recovered.state(id), reference.state(id));
+            }
+            assert_eq!(recovered.frame(), reference.frame());
+            assert_eq!(recovered.pool_frame(), reference.pool_frame());
+        }
+    }
+}
+
+#[test]
+fn placement_and_capacity_are_fixed_after_a_support_or_body_is_registered() {
+    use gz_physics::PlaneSpec;
+    use gz_physics_distributed::physics::NativeSolverProfile;
+
+    for seed_plane in [true, false] {
+        let loaded = || {
+            let mut scene = engine().with_worker_count(4).unwrap();
+            if seed_plane {
+                let plane = scene
+                    .spawn_static_plane(PlaneSpec {
+                        position: [0., 0., -0.3],
+                        orientation: [0., 0., 0., 1.],
+                        size: [20.; 2],
+                    })
+                    .unwrap();
+                assert_eq!(scene.is_dynamic(plane), Some(false));
+                assert_eq!(scene.is_kinematic(plane), Some(false));
+                assert_eq!(scene.is_jointed(plane), Some(false));
+                let before = scene.state(plane).unwrap();
+                assert!(scene.set_body_state(plane, before).is_err());
+                assert_eq!(scene.state(plane), Some(before));
+            } else {
+                box_at(&mut scene, &fixture()[0].promoted());
+            }
+            scene
+        };
+        assert!(loaded().with_worker_count(3).is_err());
+        assert!(
+            loaded()
+                .with_native_solver_profile(NativeSolverProfile::Extended64)
+                .is_err()
+        );
+        assert!(loaded().with_contact_placement().is_err());
+        assert!(loaded().with_island_refinement().is_ok());
+    }
+
+    let extended = || {
+        engine()
+            .with_worker_count(4)
+            .unwrap()
+            .with_native_solver_profile(NativeSolverProfile::Extended64)
+            .unwrap()
+    };
+    assert!(extended().with_worker_count(2).is_err());
+    assert!(
+        extended()
+            .with_contact_placement()
+            .unwrap()
+            .with_canonical_reference()
+            .is_err()
+    );
+    assert!(
+        extended()
+            .with_island_refinement()
+            .unwrap()
+            .with_canonical_reference()
+            .is_err()
+    );
+    assert!(
+        extended()
+            .with_canonical_reference()
+            .unwrap()
+            .with_island_refinement()
+            .is_err()
+    );
+}

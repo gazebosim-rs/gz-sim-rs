@@ -105,6 +105,35 @@ fn independent_ground_reactions_survive_loaded_transfer_and_native_restart() {
             }
             let replay = RecoveryPlan::open(&journal).unwrap();
             assert_eq!(replay.ground(), Some(ground));
+            assert_eq!(replay.run_id(), run);
+            for (replacement_ground, replacement_step, expected) in [
+                (
+                    None,
+                    step,
+                    "replacement workers use a different ground plane",
+                ),
+                (
+                    Some(ground),
+                    SimulationStep::Ms10,
+                    "replacement workers use a different solver interval",
+                ),
+            ] {
+                let rejected = RecoveryPlan::open(&journal).unwrap().resume_with_ground(
+                    |run, id, bodies, _, _| {
+                        WorkerProcess::spawn_with_ground(
+                            worker,
+                            run,
+                            id,
+                            bodies,
+                            replacement_step,
+                            replacement_ground,
+                        )
+                    },
+                );
+                assert!(
+                    matches!(rejected, Err(gz_physics_distributed::coordinator::RecoveryError::Format(reason)) if reason == expected)
+                );
+            }
             let replay = replay
                 .resume_with_ground(|run, id, bodies, step, ground| {
                     WorkerProcess::spawn_with_ground(worker, run, id, bodies, step, ground)
