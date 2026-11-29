@@ -1,0 +1,72 @@
+{
+  "source_commit": "355e8bb1e727039d2a1f6cc2ab71760cd5abb650",
+  "archive_sha256": "080e01a123cbeb8ae5ed94c4b26d91907f5e7394962d93c9b8109d063fcde0a8",
+  "installed_files": 2629,
+  "installed_robot": {
+    "adaptive_and_fine_replays_match": true,
+    "final_position_error_m": 8.806714298400091e-05,
+    "gripper_outcome": "Placed",
+    "motor_records_verified": 610,
+    "source_commit": "355e8bb1e727039d2a1f6cc2ab71760cd5abb650"
+  },
+  "mirrored_contacts": {
+    "source_commit": "355e8bb1e727039d2a1f6cc2ab71760cd5abb650",
+    "package_sha256": "080e01a123cbeb8ae5ed94c4b26d91907f5e7394962d93c9b8109d063fcde0a8",
+    "bevy_workers": 8,
+    "mirror_lanes": 7,
+    "exact_mirror_files": 51,
+    "previous_clock_native_steps_us": [
+      200,
+      20,
+      1,
+      0.5
+    ],
+    "exact_four_clock_files": 23,
+    "independent_geometric_touch_exact": true,
+    "all_package_checksums_valid": true
+  },
+  "operator_and_replay": {
+    "source_commit": "355e8bb1e727039d2a1f6cc2ab71760cd5abb650",
+    "os": "Ubuntu 24.04",
+    "architecture": "x86_64",
+    "environment_image": "sha256:c1fb881cdd3c52cd77b1b390acdc723ea3f9cbc24268466427e554a498d691c2",
+    "archive_name": "gz-sim-physics-mvp-linux-x86_64.tar.xz",
+    "archive_sha256": "080e01a123cbeb8ae5ed94c4b26d91907f5e7394962d93c9b8109d063fcde0a8",
+    "payload_sha256": {
+      "./BUILD-INFO": "0a4fc7842460f68eaaa8178092b2d6d16f1b7102c33552a9fc89ccd65bd0eead",
+      "./bin/gz-sim-control": "25e1c92df2051ffcff94ac7e93e0d1b10d188e8f576dbd904d2a5df7a53fdd07",
+      "./bin/gz-sim-local-replay": "e699c1a90531994f9b79838ff4652f3bd109705893dd6a3852856d200d251a3f",
+      "./bin/gz-sim-rs": "c11fbacb055d2979a840dea28e604a8c7a25b311c7869446cc827183a533d7a5",
+      "./share/gz-sim/upstream_joint_force.sdf": "a25de92ae735a8b2b349a3e180928c1941153be7a787a1dcd54076c7d5e4d323"
+    },
+    "test_source_sha256": {
+      "crates/gz-sim-cli/tests/private/local_robot_operator/interrupted_step.rs": "8d799581836e104aece542219a100038447cffc2f050c1bf29be6ec777626a61",
+      "crates/gz-sim-cli/tests/local_cpu_replay.rs": "b7e0b3b3cc1d8ea74b4e0cfd9558ba3dc01e5780400f87d0c6b0102b47e15f36"
+    },
+    "tests": [
+      {
+        "case": "local_robot_operator::interrupted_step::installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit",
+        "passed": true,
+        "log": "rotor.log",
+        "log_sha256": "ed299de470f561c308e231b89a0ef7cc4e9f6d0263007f01c209ca0783524781",
+        "harness_sha256": "ca3b78bdff89632146c6b5b2e8ba85e0e9b3dfbaa3a893049702f91ba5164acc",
+        "archive_binaries": [
+          "bin/gz-sim-rs",
+          "bin/gz-sim-control"
+        ]
+      },
+      {
+        "case": "trailing_reference_data_keeps_the_final_recording_unpublished",
+        "passed": true,
+        "log": "replay.log",
+        "log_sha256": "907e5646e76664ca82d398959d9064e06df24d8d7e6ed870b0d5164b9183a91a",
+        "harness_sha256": "0339580fdf0a552cff373e999fdba92b3f8eb8125cb1c4429771084a55b43afc",
+        "archive_binaries": [
+          "bin/gz-sim-local-replay"
+        ]
+      }
+    ],
+    "extracted_world": "share/gz-sim/upstream_joint_force.sdf",
+    "finished_utc": "2026-11-29T22:58:06.868538+00:00"
+  }
+}

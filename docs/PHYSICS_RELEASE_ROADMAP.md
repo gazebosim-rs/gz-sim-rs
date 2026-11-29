@@ -15,6 +15,8 @@ The first installable increment passed on Ubuntu 24.04.5 and 26.04.1. The lost-r
 
 The November 24 qualification recorded a repository-wide coverage shortfall. On that CPU build the CLI needs 250 more covered regions, scene needs 1,066, and distributed needs 5,931. The software-renderer profile also failed coverage. Exercise real control and contact/reset paths first. Map feature-gated sources to the build that executes them and verify complete ownership across profiles. Use the existing worker recovery scenarios for the distributed deficit. Run the canonical CPU, renderer and hosted checks against the exact candidate. The repository requires strictly above 95% line and region coverage for the workspace and each production crate, plus its changed-line checks. While that work proceeds, each local increment can ship as a clearly labeled review preview. Official releases require the repository gates and port integration to pass. [Counts and missing instrumentation](measurements/local-manipulation/mvp-release-coverage.md) · [Testing policy](TESTING.md)
 
+Release candidate 2 includes fixes for a lost controller reply and for publication of a failed replay. Both were reproduced on the downloadable Linux package. The integrated core solvers passed the preceding CPU and renderer coverage checks. The remaining release work is concentrated in the command tools, scene input and contact lifecycle, and worker recovery. [Download RC 2](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.2) · [Measured outstanding coverage](measurements/local-manipulation/physics-mvp-e70614f-coverage.json)
+
 ## Local releases in order
 
 | Iteration | What the user can run | Evidence required to ship it |
