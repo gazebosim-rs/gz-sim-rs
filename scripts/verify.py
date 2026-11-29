@@ -1054,6 +1054,7 @@ def coverage(changed_file=None):
                                  ROOT / "crates/gz-sim-server/tests/private/gpu_control.rs",
                                  ROOT / "examples/gpu_commanded_tool_world.sdf",
                                  ROOT / HEADLESS_WORKER_TEST, ROOT / HEADLESS_WORKER_CASES,
+                                 ROOT / "crates/gz-physics-distributed/tests/support/tree_worker_leases.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/grasp_fleet_role_receipts.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/curved_checkpoint.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/partition_cuts.rs",

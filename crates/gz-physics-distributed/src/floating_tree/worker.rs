@@ -232,3 +232,7 @@ fn serve_profile<S: TreeConstruction>(
         })
     })
 }
+
+#[cfg(test)]
+#[path = "../../tests/support/tree_worker_leases.rs"]
+mod tree_worker_leases;
