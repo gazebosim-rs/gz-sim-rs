@@ -16,6 +16,7 @@ import tempfile
 
 # Keep the source-bound proto proof independent of renderer test support.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local_scene_courses
 import proto_inputs
 import profile_process
 import zenoh_peer
@@ -671,6 +672,10 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     and source == (ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs").resolve()
                     and not item.get("profile", {}).get("test", False)):
                 audit_objects.append(item["executable"])
+    if "gz-sim-cli" in crates and "gz-sim-scene" in crates:
+        courses = local_scene_courses.qualify(ROOT, directory, env, command, artifacts)
+        artifacts.extend(courses)
+        objects.extend(item["executable"] for item in courses)
     module_proof = check_gpu_module_dependencies(name, library_builds, Path(env["CARGO_TARGET_DIR"]))
     if module_proof:
         (directory / "gpu-module-ownership.json").write_text(json.dumps(module_proof, indent=2) + "\n")
@@ -931,7 +936,8 @@ def coverage(changed_file=None):
                                  *[ROOT / name for name in zenoh_peer.bootstrap.INPUTS],
                                  *native_peer_inputs(),
                                  wrapper, ROOT / "scripts/verify.py", ROOT / "scripts/profile_process.py",
-                                 ROOT / "scripts/coverage-test-runner.rs",
+                                 ROOT / "scripts/coverage-test-runner.rs", ROOT / "scripts/local_scene_courses.py",
+                                 *local_scene_courses.sources(ROOT),
                                  ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs",
                                  ROOT / HEADLESS_WORKER_TEST, ROOT / HEADLESS_WORKER_CASES,
                                  ROOT / "crates/gz-physics-distributed/tests/support/curved_checkpoint.rs",
@@ -1138,7 +1144,7 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         contract = json.loads(contract_path.read_text())
         if contract.get("version") == 2 and "zenoh_reference" not in data:
             missing.append("zenoh_reference")
-    for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs"):
+    for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs", "scripts/local_scene_courses.py"):
         helper = candidate / source
         if source not in data.get("inputs", {}) and not os.path.lexists(helper):
             continue
