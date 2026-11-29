@@ -213,3 +213,106 @@ fn cuboid_rejects_unsupported_shapes_mobility_and_other_rigid_colliders_at_load(
         assert!(load_world_with_sdf_step(&xml,"guard.sdf","default",&NoResources,PhysicsEngine::MultiFidelity).is_err());
     }
 }
+
+/// Shifting to a uniformly travelling frame must preserve relative motion and
+/// the opposite impulses delivered to the cable and the moving, off-center load.
+#[test]
+fn cable_landing_on_a_travelling_receiver_agrees_in_both_frames() {
+    use gz_sim_core::EntityId;
+    use gz_sim_scene::queue_link_world_velocity;
+
+    let xml = include_str!("../../../examples/cuboid_soft_impact.sdf");
+    let boost = DVec3::new(0.25, 0.5, -0.125);
+    let shape = Shape::Box {
+        half_extents: [0.425, 0.27, 0.2],
+    };
+    for n in [1, 2, 4] {
+        let course = xml.replace("substeps=\"4\"", &format!("substeps=\"{n}\""));
+        let load = |s: &str| {
+            load_world_with_sdf_step(
+                s,
+                "receiver.sdf",
+                "default",
+                &NoResources,
+                PhysicsEngine::MultiFidelity,
+            )
+            .unwrap()
+        };
+        let mut rest = load(&course);
+        let mut moving =
+            load(&course.replace("velocity=\"3 0 0\"", "velocity=\"3.25 0.5 -0.125\""));
+        let link = moving
+            .world()
+            .iter_entities()
+            .find(|e| {
+                e.get::<Name>()
+                    .is_some_and(|v| v.0 == "default::receiver::shell")
+            })
+            .unwrap()
+            .get::<EntityId>()
+            .unwrap()
+            .get();
+        queue_link_world_velocity(&mut moving, link, boost.to_array(), [0.; 3]).unwrap();
+
+        let (mut native, body_id) = native_reference(shape);
+        let mut previous = Sample::capture(&moving);
+        previous.rigid.velocity = boost.to_array();
+        let mut max_displacement = 0.0f64;
+        let mut max_spin = 0.0f64;
+        let mut max_impulse_error = 0.0f64;
+        let mut max_angular_error = 0.0f64;
+        let mut peak_impulse = 0.0f64;
+        let mut peak_angular_impulse = 0.0f64;
+        for tick in 1..=800 {
+            rest.step_exact(1).unwrap();
+            moving.step_exact(1).unwrap();
+            let a = Sample::capture(&rest);
+            let b = Sample::capture(&moving);
+            let offset = boost * (f64::from(tick) * 0.001);
+            for (stationary, travelling) in a.soft.iter().zip(&b.soft) {
+                max_displacement = max_displacement.max(
+                    (DVec3::from(travelling.position) - offset)
+                        .distance(stationary.position.into()),
+                );
+            }
+            max_displacement = max_displacement
+                .max((DVec3::from(b.rigid.position) - offset).distance(a.rigid.position.into()));
+            max_spin = max_spin.max(
+                DVec3::from(b.rigid.angular_velocity).distance(a.rigid.angular_velocity.into()),
+            );
+            // Compare the native free-motion prediction and the published rigid endpoint
+            // about the documented, fixed start-of-tick center. Account for the cable's
+            // linear momentum separately, using just its particle velocities.
+            native.set_body_state(body_id, previous.rigid).unwrap();
+            native.step(Duration::from_millis(1)).unwrap();
+            let free = native.state(body_id).unwrap();
+            let origin = DVec3::from(previous.rigid.position);
+            let reaction = bodies(&moving).next().unwrap().1.last_boundary_impulses()[0];
+            let j = DVec3::from(reaction.linear);
+            let angular = DVec3::from(reaction.angular);
+            let cable_change: DVec3 = b
+                .soft
+                .iter()
+                .zip(&previous.soft)
+                .map(|(new, old)| {
+                    (DVec3::from(new.velocity) - DVec3::from(old.velocity)) / old.inverse_mass
+                })
+                .sum();
+            max_impulse_error = max_impulse_error
+                .max((linear(b.rigid) - linear(free)).distance(j))
+                .max((j + cable_change).length());
+            max_angular_error = max_angular_error.max(
+                (angular_about(b.rigid, origin) - angular_about(free, origin)).distance(angular),
+            );
+            peak_impulse = peak_impulse.max(j.length());
+            peak_angular_impulse = peak_angular_impulse.max(angular.length());
+            previous = b;
+        }
+        println!(
+            "soft={n} peak J={peak_impulse:e}, peak angular J={peak_angular_impulse:e}, linear residual={max_impulse_error:e}, angular residual={max_angular_error:e}, frame displacement={max_displacement:e} m, frame spin={max_spin:e} rad/s"
+        );
+        assert!(peak_impulse > 0.01 && peak_angular_impulse > 0.001);
+        assert!(max_impulse_error < 1e-10 && max_angular_error < 1e-10);
+        assert!(max_displacement < 1e-6 && max_spin < 1e-5);
+    }
+}

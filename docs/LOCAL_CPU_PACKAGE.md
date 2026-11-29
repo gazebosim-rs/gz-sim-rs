@@ -107,3 +107,15 @@ The platform is fixed and each foot lands through contact. Try two pushes with t
 ```
 
 The unpushed course SDF is in `share/gz-sim/local_humanoid_terrain.sdf`. Each new trial also saves its exact world, result, trace and browser recording. [Open the recovery in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&url=ws%3A%2F%2F127.0.0.1%3A11572%2F)
+
+## Weigh a cable and place it on a moving shelf
+
+Run four transfers into a fresh directory and serve the two-substep recording. The open-jaw trial is in `cable-trials/open/replay`. For an independent check of sag, stretch and weight on a stationary deck, run the reference executable.
+
+```sh
+./bin/serial_cable --moving-support cable-trials
+./bin/cable_support_reference > cable-equilibrium.json
+./bin/gz-sim-rs cable-trials/soft2/replay --server --replay --web-viewer 11576
+```
+
+The package also contains the two scenes in `share/gz-sim/` and ready-to-play recordings under `share/gz-sim/moving-cable-view/`. [Watch the transfer in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11576%2F)

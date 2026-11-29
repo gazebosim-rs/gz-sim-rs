@@ -1,0 +1,82 @@
+[
+  {
+    "case": "soft1",
+    "peak_cable_impulse_balance_error_ns": 3.696989387376143e-18,
+    "peak_shelf_impulse_balance_error_ns": 9.513874063560301e-18,
+    "peak_shelf_impulse_balance_error_tick": 10726,
+    "terminal_peak_shelf_impulse_balance_error_ns": 2.656295322589486e-18,
+    "peak_same_tick_shelf_error_ns": 0.00413132407118085,
+    "hold_mass_estimates_kg": [
+      0.02200470358734175,
+      0.021996522475241746,
+      0.021723934040633646
+    ],
+    "first_shelf_contact_tick": 10650,
+    "first_release_tick": 10756,
+    "suspended_mass_from_jaws_kg": 0.021996522475241746,
+    "terminal_mass_from_shelf_contact_kg": 0.022000000016940625,
+    "terminal_mass_from_shelf_acceleration_and_drive_kg": 0.022000000017182393,
+    "terminal_mass_remaining_on_pickup_kg": 0.0,
+    "shelf_travel_under_load_m": 0.019377356095516052
+  },
+  {
+    "case": "soft2",
+    "peak_cable_impulse_balance_error_ns": 5.26365772268169e-18,
+    "peak_shelf_impulse_balance_error_ns": 1.428436362249652e-17,
+    "peak_shelf_impulse_balance_error_tick": 10941,
+    "terminal_peak_shelf_impulse_balance_error_ns": 2.6834003769016235e-18,
+    "peak_same_tick_shelf_error_ns": 0.003726660834344236,
+    "hold_mass_estimates_kg": [
+      0.02202156289037278,
+      0.021990101073240582,
+      0.02172624498118785
+    ],
+    "first_shelf_contact_tick": 10653,
+    "first_release_tick": 10751,
+    "suspended_mass_from_jaws_kg": 0.021990101073240582,
+    "terminal_mass_from_shelf_contact_kg": 0.022000000016940503,
+    "terminal_mass_from_shelf_acceleration_and_drive_kg": 0.02200000001718271,
+    "terminal_mass_remaining_on_pickup_kg": 0.0,
+    "shelf_travel_under_load_m": 0.019334611557500714
+  },
+  {
+    "case": "soft4",
+    "peak_cable_impulse_balance_error_ns": 7.062095224659145e-18,
+    "peak_shelf_impulse_balance_error_ns": 1.4690939437178585e-17,
+    "peak_shelf_impulse_balance_error_tick": 11022,
+    "terminal_peak_shelf_impulse_balance_error_ns": 2.6834003769016235e-18,
+    "peak_same_tick_shelf_error_ns": 0.0022082677870099796,
+    "hold_mass_estimates_kg": [
+      0.022033634965410668,
+      0.02199511031310763,
+      0.02171279400482135
+    ],
+    "first_shelf_contact_tick": 10658,
+    "first_release_tick": 10756,
+    "suspended_mass_from_jaws_kg": 0.02199511031310763,
+    "terminal_mass_from_shelf_contact_kg": 0.022000000016940472,
+    "terminal_mass_from_shelf_acceleration_and_drive_kg": 0.022000000017182164,
+    "terminal_mass_remaining_on_pickup_kg": 0.0,
+    "shelf_travel_under_load_m": 0.019263278570256226
+  },
+  {
+    "case": "open",
+    "peak_cable_impulse_balance_error_ns": 1.0842021724855044e-19,
+    "peak_shelf_impulse_balance_error_ns": 8.660064852727967e-18,
+    "peak_shelf_impulse_balance_error_tick": 9975,
+    "terminal_peak_shelf_impulse_balance_error_ns": 1.7763595991849667e-18,
+    "peak_same_tick_shelf_error_ns": 8.660064852727967e-18,
+    "hold_mass_estimates_kg": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "first_shelf_contact_tick": null,
+    "first_release_tick": null,
+    "suspended_mass_from_jaws_kg": 0.0,
+    "terminal_mass_from_shelf_contact_kg": 0.0,
+    "terminal_mass_from_shelf_acceleration_and_drive_kg": 1.8107612872594586e-16,
+    "terminal_mass_remaining_on_pickup_kg": 0.021999999999999922,
+    "shelf_travel_under_load_m": 0.0
+  }
+]

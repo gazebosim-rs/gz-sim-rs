@@ -97,6 +97,11 @@ pub(super) fn read(source: &Path, index: &Value) -> Result<Value> {
         let samples: Vec<Value> = serde_json::from_reader(BufReader::new(samples))?;
         super::particle_visuals::verify(&frames, &samples, serde_json::from_value(names.clone())?)?;
     }
+    if let Some(path) = index["moving_cable_samples"].as_str() {
+        let samples = BufReader::new(File::open(source.join(path))?);
+        let readings = super::moving_cable::readings(&frames, samples)?;
+        frames[0]["moving_cable_readings"] = json!(readings);
+    }
     if let Some(path) = index["gpu_arm_frames"].as_str() {
         let file = File::open(source.join(path))?;
         let samples: Vec<Value> = serde_json::from_reader(BufReader::new(file))?;

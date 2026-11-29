@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-29 — Weigh a cable and deliver it to a rising shelf
+
+The local serial gripper lifted a 22 g cable by 186 mm, weighed it within 0.01 g using three suspended readings, then opened after the rising shelf took its load. The shelf’s motor independently registered 0.21582 N, and the cable stayed on the plate through roughly 19 mm of loaded travel. Open jaws left the cable on the pickup table. At one, two and four material substeps, the sum of the contact impulses balanced the cable’s measured momentum change and the receiver felt the reaction on its next 1 ms update. A separate pinned-cable benchmark matched analytic sag within 4 µm. Next is moving a garment onto a finite table and testing self-contact, stretch and release. [Physical results](measurements/local-manipulation/moving-cable.md) · [Load measurements](measurements/local-manipulation/cable-support-reference.md) · [Preview verification](measurements/local-manipulation/moving-cable-install.md) · [Watch the transfer and missed pickup](measurements/local-manipulation/moving-cable-view.md)
+
 ## 2026-11-29 — A 30-axis humanoid crosses a support edge
 
 The humanoid crossed 2, 5 and 10 mm rises without a push. On a 15 mm rise it fell at 14.869 s. Its controller now recognizes upward load on fixed terrain, including a separate platform, and uses a 1 N contact threshold at each tested physics resolution. The reference keeps the controller and force pulse on a 1 ms clock and sums contacts across every native substep. Regression tests compare those foot impulses with the change in the whole robot’s vertical momentum.

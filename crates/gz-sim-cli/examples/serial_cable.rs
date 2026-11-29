@@ -6,6 +6,8 @@
 mod geometry;
 #[path = "serial_cable/measure.rs"]
 mod measure;
+#[path = "serial_cable/moving_support.rs"]
+mod moving_support;
 #[path = "serial_cable/snag.rs"]
 mod snag;
 use bevy_ecs::entity::Entity;
@@ -357,6 +359,9 @@ fn main() -> Result<()> {
     let out = std::env::args_os()
         .nth(1)
         .ok_or("supply fresh output directory")?;
+    if out == "--moving-support" {
+        return moving_support::record(std::env::args_os().skip(2));
+    }
     if out == "--weigh" {
         let d = std::env::args_os()
             .nth(2)

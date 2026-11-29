@@ -5,6 +5,7 @@ mod authored;
 mod journal_visuals;
 mod gpu_arm_visuals;
 mod gpu_tool_visuals;
+mod moving_cable;
 mod particle_visuals;
 mod corner_preload;
 mod edge_compliance;
@@ -863,6 +864,9 @@ fn run(profile: &Path, source: &Path, index: &Path, output: &Path, port: u16, li
             if chrome.oracle.index["gpu_tool_contact"] == true {
                 result["gpu_tool_audit"] = chrome.oracle.trace[0]["gpu_tool_audit"].clone();
             }
+        }
+        if chrome.oracle.index["moving_cable_samples"].is_string() {
+            result["moving_cable_readings"] = chrome.oracle.trace[0]["moving_cable_readings"].clone();
         }
         if let Some(names) = chrome.oracle.index["particle_visuals"].as_array() {
             result["independent_particle_positions_checked"] = json!(names.len() * expected.len());
