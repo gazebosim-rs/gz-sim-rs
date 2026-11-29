@@ -14,7 +14,17 @@ pub struct Native {
 }
 impl Native {
     pub fn new(l: &Lane, substeps: usize) -> Self {
+        Self::with_contact_frequency(l, substeps, None)
+    }
+    /// Change only the native normal-contact response to measure sensitivity to compliant pads.
+    pub fn with_contact_frequency(l: &Lane, substeps: usize, frequency_hz: Option<f64>) -> Self {
         let mut world = PhysicsWorld::new();
+        if let Some(hz) = frequency_hz {
+            world
+                .integration_parameters
+                .contact_softness
+                .natural_frequency = hz;
+        }
         world.gravity = -Vector::Z * l.gravity;
         world.integration_parameters.dt = 0.001 / substeps as f64;
         world

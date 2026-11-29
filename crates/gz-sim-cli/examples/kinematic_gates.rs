@@ -7,6 +7,8 @@ mod cache_placement;
 #[allow(dead_code)]
 #[path = "../../gz-sim-scene/examples/support/fleet_observation.rs"]
 mod fleet;
+#[path = "kinematic_gates/motion_read.rs"]
+mod motion_read;
 #[allow(dead_code)]
 #[path = "../../gz-physics-distributed/examples/support/primitive_replay_view.rs"]
 mod primitive_replay_view;
@@ -25,6 +27,10 @@ const HALF: [f64; 3] = [0.05, 0.40, 0.15];
 enum Reader {
     Sparse,
     Full,
+    /// Consume every public pose and velocity using ordinary ECS rows.
+    Scalar,
+    /// Consume the same fields from borrowed component columns.
+    Bulk,
 }
 #[derive(Parser)]
 struct Args {
@@ -198,6 +204,9 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         .world_mut()
         .query::<(&EntityId, &WorldPose, &LocalPose)>();
     let mut twists = sim.world_mut().query::<&Velocity>();
+    let mut scalar = motion_read::Scalar::new(sim.world_mut());
+    let mut columns = gz_sim_scene::MotionColumns::new(sim.world_mut());
+    let mut motion_samples = Vec::new();
     let mut times = Vec::new();
     let mut first_step = [0; 2];
     let mut first_digest = String::new();
@@ -278,6 +287,18 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 black_box(*v);
             }
         }
+        let observation = match args.reader {
+            Reader::Bulk | Reader::Scalar => {
+                let timer = Instant::now();
+                let sum = if matches!(args.reader, Reader::Bulk) {
+                    motion_read::bulk(&mut columns, world)
+                } else {
+                    scalar.read(world)
+                };
+                Some((sum, timer.elapsed().as_nanos() as u64))
+            }
+            _ => None,
+        };
         let elapsed = [start.elapsed().as_nanos() as u64, readout.elapsed_ns];
         if tick == 1 {
             first_step = elapsed;
@@ -287,6 +308,9 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         }
         if tick > 20 {
             times.push(elapsed);
+            if let Some(sample) = observation {
+                motion_samples.push(sample);
+            }
         }
         if args.replay.is_some() {
             frames.push(record(tick, &state, readout));
@@ -299,6 +323,9 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         fs::write(out.join("trace.json"), serde_json::to_vec(&trace)?)?;
     }
     let mut result = json!({"decks":args.decks,"swept":args.swept,"step_ns":10_000_000,"warmup":20,"poses":poses.iter(sim.world()).count(),"twists":twists.iter(sim.world()).count(),"calls":sensor.calls,"transitions":sensor.transitions,"sample_columns":["total_ns","four_gates_ns"],"first_advancing_step":first_step,"samples":times});
+    if !motion_samples.is_empty() {
+        result["motion_samples"] = serde_json::to_value(motion_samples)?;
+    }
     if args.check_lifecycle {
         let last_digest = public_state_digest(sim.world());
         lifecycle(&mut sim, ids[1].1, ids[1].2)?;
@@ -538,3 +565,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "kinematic_gates/motion_read_tests.rs"]
+mod motion_read_tests;

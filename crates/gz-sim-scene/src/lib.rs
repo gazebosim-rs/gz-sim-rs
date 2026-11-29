@@ -26,6 +26,7 @@ mod contact_material;
 mod joint_controller;
 pub mod joint_posture;
 mod joint_state_publisher;
+mod motion_columns;
 mod odometry_publisher;
 mod pose_publisher;
 mod prescribed_motion;
@@ -49,6 +50,7 @@ pub use joint_state_publisher::{
     JointStateJointPublication, JointStateKind, JointStatePublication, JointStateSample,
     JointStateValue,
 };
+pub use motion_columns::MotionColumns;
 pub use odometry_publisher::{
     GroundTruthOdometryDimensions, GroundTruthOdometryError, GroundTruthOdometryNoise,
     GroundTruthOdometryOffsets, GroundTruthOdometryPublication, GroundTruthOdometrySample,

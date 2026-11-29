@@ -42,6 +42,8 @@ pub use carry_gripper::{
     ShelfImpact, ShelfManifold, ShelfWitness, SpatialShelf, SpatialShelfLoads,
 };
 mod planar_arm;
+mod robot_pair;
+pub use robot_pair::{RobotPairAction, RobotPairBatch, RobotPairLane};
 mod planar_object;
 pub use parallel_gripper::{ParallelGripperBatch, ParallelGripperLane};
 mod planar_stops;
@@ -180,6 +182,10 @@ pub enum GpuError {
     InvalidLane(usize),
     #[error("expected {expected} gripper actions, received {actual}")]
     GripperActionCount { expected: usize, actual: usize },
+    #[error("expected {expected} paired robot actions, received {actual}")]
+    RobotPairActionCount { expected: usize, actual: usize },
+    #[error("gripper lane {0} has a nonfinite or out-of-range slider target")]
+    InvalidGripperTarget(usize),
     #[error("unknown arm lane or nonfinite servo target for lane {0}")]
     InvalidArmTarget(usize),
     #[error("unknown free sphere or invalid center impulse in lane {0}")]

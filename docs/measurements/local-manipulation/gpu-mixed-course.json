@@ -1,0 +1,937 @@
+{
+  "adapter": "NVIDIA GeForce RTX 5090",
+  "backend": "Vulkan",
+  "driver": "595.99.02",
+  "independent_robots": 2048,
+  "pairs": 1024,
+  "cpu": "AMD Ryzen 9 9950X3D, taskset -c 8-11",
+  "state_bytes": 655360,
+  "explicit_buffers_bytes": 1310784,
+  "workgroups": 16,
+  "mixed": {
+    "median_robot_steps_s": 2998234.766803782,
+    "range_robot_steps_s": [
+      2625131.9645939493,
+      3057659.2151837563
+    ],
+    "median_p95_ms": 0.775177,
+    "median_p99_ms": 1.4773939999999999
+  },
+  "separate": {
+    "median_robot_steps_s": 2320648.4461722556,
+    "range_robot_steps_s": [
+      1976983.271511821,
+      2396585.5489940313
+    ],
+    "median_p95_ms": 0.952942,
+    "median_p99_ms": 1.979415
+  },
+  "mixed_epochs": [
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "dispatch": {
+        "p50_ns": 284864,
+        "p95_ns": 364896,
+        "p99_ns": 365088
+      },
+      "observed": {
+        "p50_ns": 719972,
+        "p95_ns": 1090773,
+        "p99_ns": 1666004
+      },
+      "readback_bytes": 524313600,
+      "resident_ticks": 768,
+      "robot_steps_s": 2666822.8476883224,
+      "seconds": 0.6143640180000001,
+      "uploaded_bytes": 20971520
+    },
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "dispatch": {
+        "p50_ns": 284832,
+        "p95_ns": 364896,
+        "p99_ns": 365088
+      },
+      "observed": {
+        "p50_ns": 731822,
+        "p95_ns": 1087823,
+        "p99_ns": 1746865
+      },
+      "readback_bytes": 524313600,
+      "resident_ticks": 768,
+      "robot_steps_s": 2625131.9645939493,
+      "seconds": 0.624121005,
+      "uploaded_bytes": 20971520
+    },
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "dispatch": {
+        "p50_ns": 284832,
+        "p95_ns": 364800,
+        "p99_ns": 365056
+      },
+      "observed": {
+        "p50_ns": 653142,
+        "p95_ns": 761842,
+        "p99_ns": 1464334
+      },
+      "readback_bytes": 524313600,
+      "resident_ticks": 768,
+      "robot_steps_s": 2990854.5094406237,
+      "seconds": 0.54780331,
+      "uploaded_bytes": 20971520
+    },
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "dispatch": {
+        "p50_ns": 284864,
+        "p95_ns": 364832,
+        "p99_ns": 365024
+      },
+      "observed": {
+        "p50_ns": 640522,
+        "p95_ns": 788512,
+        "p99_ns": 896333
+      },
+      "readback_bytes": 524313600,
+      "resident_ticks": 768,
+      "robot_steps_s": 3011529.7290608827,
+      "seconds": 0.5440424460000001,
+      "uploaded_bytes": 20971520
+    },
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "dispatch": {
+        "p50_ns": 284800,
+        "p95_ns": 364832,
+        "p99_ns": 365024
+      },
+      "observed": {
+        "p50_ns": 636991,
+        "p95_ns": 750112,
+        "p99_ns": 863833
+      },
+      "readback_bytes": 524313600,
+      "resident_ticks": 768,
+      "robot_steps_s": 3057659.2151837563,
+      "seconds": 0.53583473,
+      "uploaded_bytes": 20971520
+    },
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "dispatch": {
+        "p50_ns": 284864,
+        "p95_ns": 364800,
+        "p99_ns": 364992
+      },
+      "observed": {
+        "p50_ns": 651392,
+        "p95_ns": 746222,
+        "p99_ns": 1490454
+      },
+      "readback_bytes": 524313600,
+      "resident_ticks": 768,
+      "robot_steps_s": 3005615.0241669402,
+      "seconds": 0.5451130590000001,
+      "uploaded_bytes": 20971520
+    }
+  ],
+  "separate_trials": [
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "observed": {
+        "p50_ns": 911173,
+        "p95_ns": 1627515,
+        "p99_ns": 2993299
+      },
+      "readback_bytes": 524339200,
+      "robot_steps_s": 1976983.271511821,
+      "seconds": 0.8287374120000001,
+      "uploaded_bytes": 11304960
+    },
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "observed": {
+        "p50_ns": 843482,
+        "p95_ns": 952942,
+        "p99_ns": 1979415
+      },
+      "readback_bytes": 524339200,
+      "robot_steps_s": 2320648.4461722556,
+      "seconds": 0.706009565,
+      "uploaded_bytes": 11304960
+    },
+    {
+      "dense_stream_sha256": "4284def1f95b020164c8d12d764385b829e093cd23214d0fd13db736eda388b5",
+      "observed": {
+        "p50_ns": 816602,
+        "p95_ns": 913283,
+        "p99_ns": 1264124
+      },
+      "readback_bytes": 524339200,
+      "robot_steps_s": 2396585.5489940313,
+      "seconds": 0.6836392720000001,
+      "uploaded_bytes": 11304960
+    }
+  ],
+  "odd_65_pairs": {
+    "adapter": "NVIDIA GeForce RTX 5090",
+    "allocated_buffer_bytes": 83264,
+    "backend": "Vulkan",
+    "driver": "595.99.02",
+    "epochs": [
+      {
+        "dense_stream_sha256": "dda35b2d1a854f6e785c85deb8bf3d013e7ae25ec4dd2a9abe4ade1c9efc7651",
+        "dispatch": {
+          "p50_ns": 285120,
+          "p95_ns": 366208,
+          "p99_ns": 366880
+        },
+        "observed": {
+          "p50_ns": 355531,
+          "p95_ns": 464491,
+          "p99_ns": 1477134
+        },
+        "readback_bytes": 33305600,
+        "resident_ticks": 768,
+        "robot_steps_s": 328515.2476356307,
+        "seconds": 0.316575869,
+        "uploaded_bytes": 1331200
+      },
+      {
+        "dense_stream_sha256": "dda35b2d1a854f6e785c85deb8bf3d013e7ae25ec4dd2a9abe4ade1c9efc7651",
+        "dispatch": {
+          "p50_ns": 285120,
+          "p95_ns": 366400,
+          "p99_ns": 366944
+        },
+        "observed": {
+          "p50_ns": 352341,
+          "p95_ns": 455871,
+          "p99_ns": 617551
+        },
+        "readback_bytes": 33305600,
+        "resident_ticks": 768,
+        "robot_steps_s": 339157.58766534727,
+        "seconds": 0.306642115,
+        "uploaded_bytes": 1331200
+      }
+    ],
+    "independent_robots": 130,
+    "pairs": 65,
+    "physical_bytes": 41600,
+    "public_ticks": 800,
+    "reference": [
+      {
+        "arm_tip_max_error_m": 0.0001277026203356232,
+        "gripper_ball_max_error_m": 0.0006083857582991351,
+        "held_clearance_m_gpu_native": [
+          0.11890673288784429,
+          0.11939078881520798
+        ],
+        "normal_impulse_ns_gpu_native": [
+          [
+            4.054424804166362,
+            4.0643028209570415,
+            0.28886776045647855
+          ],
+          [
+            3.781146108734863,
+            3.761519963414628,
+            0.2906995153867927
+          ]
+        ],
+        "row": 0
+      },
+      {
+        "arm_tip_max_error_m": 0.0001328867395832813,
+        "gripper_ball_max_error_m": 0.0006727182585600311,
+        "held_clearance_m_gpu_native": [
+          0.1147662850217171,
+          0.11534154147151435
+        ],
+        "normal_impulse_ns_gpu_native": [
+          [
+            4.063001962669911,
+            4.069007732183895,
+            0.7267113234369629
+          ],
+          [
+            3.85721836085726,
+            3.8488525008685586,
+            0.7276621463414521
+          ]
+        ],
+        "row": 1
+      },
+      {
+        "arm_tip_max_error_m": 0.0001167950993765564,
+        "gripper_ball_max_error_m": 0.0002597579618689304,
+        "held_clearance_m_gpu_native": [
+          0.0,
+          -4.809220366485539e-05
+        ],
+        "normal_impulse_ns_gpu_native": [
+          [
+            1.4277411578564305,
+            1.4277411566136435,
+            0.9424361825312444
+          ],
+          [
+            1.3890477469888074,
+            1.3889941439016027,
+            0.942208084661667
+          ]
+        ],
+        "row": 2
+      },
+      {
+        "arm_tip_max_error_m": 0.00013835710275961487,
+        "gripper_ball_max_error_m": 5.4938797266711886e-05,
+        "held_clearance_m_gpu_native": [
+          0.0,
+          -4.8067123407449786e-05
+        ],
+        "normal_impulse_ns_gpu_native": [
+          [
+            0.0,
+            0.0,
+            0.6278399999999973
+          ],
+          [
+            0.0,
+            0.0,
+            0.6278399999999973
+          ]
+        ],
+        "row": 3
+      },
+      {
+        "arm_tip_max_error_m": 0.00012764644255563299,
+        "gripper_ball_max_error_m": 0.0006187330005093889,
+        "held_clearance_m_gpu_native": [
+          0.11891402450605354,
+          0.11939641109196908
+        ],
+        "normal_impulse_ns_gpu_native": [
+          [
+            4.113776775242331,
+            4.123749580965109,
+            0.28253854557813923
+          ],
+          [
+            3.832935976218146,
+            3.8131126037652163,
+            0.28438517754894643
+          ]
+        ],
+        "row": 64
+      }
+    ],
+    "separate_bevy_worlds": {
+      "dense_stream_sha256": "dda35b2d1a854f6e785c85deb8bf3d013e7ae25ec4dd2a9abe4ade1c9efc7651",
+      "observed": {
+        "p50_ns": 516811,
+        "p95_ns": 615911,
+        "p99_ns": 696262
+      },
+      "readback_bytes": 33331200,
+      "robot_steps_s": 235716.05097819248,
+      "seconds": 0.44120881700000003,
+      "uploaded_bytes": 717600
+    },
+    "workgroups": 2
+  },
+  "native_checks": [
+    {
+      "arm_tip_max_error_m": 0.0001277026203356232,
+      "gripper_ball_max_error_m": 0.0006083857582991351,
+      "held_clearance_m_gpu_native": [
+        0.11890673288784429,
+        0.11939078881520798
+      ],
+      "normal_impulse_ns_gpu_native": [
+        [
+          4.054424804166362,
+          4.0643028209570415,
+          0.28886776045647855
+        ],
+        [
+          3.781146108734863,
+          3.761519963414628,
+          0.2906995153867927
+        ]
+      ],
+      "row": 0
+    },
+    {
+      "arm_tip_max_error_m": 0.0001328867395832813,
+      "gripper_ball_max_error_m": 0.0006727182585600311,
+      "held_clearance_m_gpu_native": [
+        0.1147662850217171,
+        0.11534154147151435
+      ],
+      "normal_impulse_ns_gpu_native": [
+        [
+          4.063001962669911,
+          4.069007732183895,
+          0.7267113234369629
+        ],
+        [
+          3.85721836085726,
+          3.8488525008685586,
+          0.7276621463414521
+        ]
+      ],
+      "row": 1
+    },
+    {
+      "arm_tip_max_error_m": 0.0001167950993765564,
+      "gripper_ball_max_error_m": 0.0002597579618689304,
+      "held_clearance_m_gpu_native": [
+        0.0,
+        -4.809220366485539e-05
+      ],
+      "normal_impulse_ns_gpu_native": [
+        [
+          1.4277411578564305,
+          1.4277411566136435,
+          0.9424361825312444
+        ],
+        [
+          1.3890477469888074,
+          1.3889941439016027,
+          0.942208084661667
+        ]
+      ],
+      "row": 2
+    },
+    {
+      "arm_tip_max_error_m": 0.00013835710275961487,
+      "gripper_ball_max_error_m": 5.4938797266711886e-05,
+      "held_clearance_m_gpu_native": [
+        0.0,
+        -4.8067123407449786e-05
+      ],
+      "normal_impulse_ns_gpu_native": [
+        [
+          0.0,
+          0.0,
+          0.6278399999999973
+        ],
+        [
+          0.0,
+          0.0,
+          0.6278399999999973
+        ]
+      ],
+      "row": 3
+    },
+    {
+      "arm_tip_max_error_m": 0.0001612571339124947,
+      "gripper_ball_max_error_m": 5.4938797266711886e-05,
+      "held_clearance_m_gpu_native": [
+        0.0,
+        -4.8067123407449786e-05
+      ],
+      "normal_impulse_ns_gpu_native": [
+        [
+          0.0,
+          0.0,
+          0.6278399999999973
+        ],
+        [
+          0.0,
+          0.0,
+          0.6278399999999973
+        ]
+      ],
+      "row": 1023
+    }
+  ],
+  "largest_loaded_pad_relative_impulse_error": 0.08049481605503797,
+  "coverage_fraction_hit_mapped": {
+    "engine": {
+      "lines": [
+        58,
+        58
+      ],
+      "regions": [
+        101,
+        101
+      ]
+    },
+    "example": {
+      "lines": [
+        398,
+        406
+      ],
+      "regions": [
+        839,
+        879
+      ]
+    },
+    "combined": {
+      "lines": [
+        456,
+        464
+      ],
+      "regions": [
+        940,
+        980
+      ]
+    }
+  },
+  "coverage_per_source": {
+    "crates/gz-physics-gpu/src/robot_pair.rs": {
+      "lines": {
+        "hit": 48,
+        "mapped": 48,
+        "uncovered": []
+      },
+      "regions": {
+        "hit": 88,
+        "mapped": 88,
+        "uncovered": []
+      }
+    },
+    "crates/gz-physics-gpu/examples/mixed_robot_course.rs": {
+      "lines": {
+        "hit": 131,
+        "mapped": 135,
+        "uncovered": [
+          73,
+          85,
+          108,
+          157
+        ]
+      },
+      "regions": {
+        "hit": 298,
+        "mapped": 318,
+        "uncovered": [
+          [
+            73,
+            6,
+            73,
+            7
+          ],
+          [
+            85,
+            6,
+            85,
+            7
+          ],
+          [
+            88,
+            13,
+            88,
+            21
+          ],
+          [
+            94,
+            13,
+            94,
+            21
+          ],
+          [
+            98,
+            15,
+            98,
+            16
+          ],
+          [
+            104,
+            75,
+            104,
+            76
+          ],
+          [
+            108,
+            6,
+            108,
+            7
+          ],
+          [
+            112,
+            24,
+            112,
+            25
+          ],
+          [
+            135,
+            45,
+            135,
+            46
+          ],
+          [
+            136,
+            30,
+            136,
+            31
+          ],
+          [
+            147,
+            13,
+            147,
+            14
+          ],
+          [
+            157,
+            14,
+            157,
+            15
+          ],
+          [
+            170,
+            16,
+            170,
+            17
+          ],
+          [
+            175,
+            89,
+            175,
+            90
+          ],
+          [
+            176,
+            66,
+            176,
+            67
+          ],
+          [
+            177,
+            23,
+            177,
+            24
+          ],
+          [
+            179,
+            74,
+            179,
+            75
+          ],
+          [
+            179,
+            76,
+            179,
+            77
+          ],
+          [
+            180,
+            28,
+            180,
+            29
+          ],
+          [
+            189,
+            31,
+            189,
+            32
+          ]
+        ]
+      }
+    },
+    "crates/gz-physics-gpu/examples/support/parallel_gripper/fixture.rs": {
+      "lines": {
+        "hit": 21,
+        "mapped": 21,
+        "uncovered": []
+      },
+      "regions": {
+        "hit": 21,
+        "mapped": 21,
+        "uncovered": []
+      }
+    },
+    "crates/gz-physics-gpu/examples/support/robot_pair/checks.rs": {
+      "lines": {
+        "hit": 76,
+        "mapped": 78,
+        "uncovered": [
+          91,
+          92
+        ]
+      },
+      "regions": {
+        "hit": 202,
+        "mapped": 211,
+        "uncovered": [
+          [
+            8,
+            13,
+            8,
+            21
+          ],
+          [
+            34,
+            93,
+            34,
+            94
+          ],
+          [
+            36,
+            92,
+            36,
+            93
+          ],
+          [
+            51,
+            54,
+            51,
+            55
+          ],
+          [
+            52,
+            56,
+            52,
+            57
+          ],
+          [
+            54,
+            20,
+            54,
+            21
+          ],
+          [
+            55,
+            21,
+            55,
+            22
+          ],
+          [
+            91,
+            13,
+            91,
+            25
+          ],
+          [
+            92,
+            13,
+            92,
+            26
+          ]
+        ]
+      }
+    },
+    "crates/gz-physics-gpu/examples/support/robot_pair/separate.rs": {
+      "lines": {
+        "hit": 47,
+        "mapped": 48,
+        "uncovered": [
+          16
+        ]
+      },
+      "regions": {
+        "hit": 117,
+        "mapped": 125,
+        "uncovered": [
+          [
+            11,
+            89,
+            11,
+            90
+          ],
+          [
+            12,
+            71,
+            12,
+            72
+          ],
+          [
+            15,
+            86,
+            15,
+            87
+          ],
+          [
+            16,
+            6,
+            16,
+            7
+          ],
+          [
+            30,
+            61,
+            30,
+            62
+          ],
+          [
+            33,
+            63,
+            33,
+            64
+          ],
+          [
+            37,
+            27,
+            37,
+            28
+          ],
+          [
+            38,
+            28,
+            38,
+            29
+          ]
+        ]
+      }
+    },
+    "crates/gz-physics-gpu/examples/support/robot_pair/view.rs": {
+      "lines": {
+        "hit": 123,
+        "mapped": 124,
+        "uncovered": [
+          136
+        ]
+      },
+      "regions": {
+        "hit": 201,
+        "mapped": 204,
+        "uncovered": [
+          [
+            132,
+            89,
+            132,
+            90
+          ],
+          [
+            135,
+            53,
+            135,
+            54
+          ],
+          [
+            136,
+            10,
+            136,
+            11
+          ]
+        ]
+      }
+    },
+    "crates/gz-physics-gpu/examples/parallel_gripper.rs": {
+      "lines": {
+        "hit": 0,
+        "mapped": 0,
+        "uncovered": []
+      },
+      "regions": {
+        "hit": 0,
+        "mapped": 0,
+        "uncovered": []
+      }
+    },
+    "crates/gz-physics-gpu/src/lib.rs": {
+      "lines": {
+        "hit": 0,
+        "mapped": 0,
+        "uncovered": []
+      },
+      "regions": {
+        "hit": 0,
+        "mapped": 0,
+        "uncovered": []
+      }
+    },
+    "crates/gz-physics-gpu/src/parallel_gripper.rs": {
+      "lines": {
+        "hit": 4,
+        "mapped": 4,
+        "uncovered": []
+      },
+      "regions": {
+        "hit": 6,
+        "mapped": 6,
+        "uncovered": []
+      }
+    },
+    "crates/gz-physics-gpu/src/planar_arm.rs": {
+      "lines": {
+        "hit": 0,
+        "mapped": 0,
+        "uncovered": []
+      },
+      "regions": {
+        "hit": 0,
+        "mapped": 0,
+        "uncovered": []
+      }
+    },
+    "crates/gz-physics-gpu/src/simulation.rs": {
+      "lines": {
+        "hit": 6,
+        "mapped": 6,
+        "uncovered": []
+      },
+      "regions": {
+        "hit": 7,
+        "mapped": 7,
+        "uncovered": []
+      }
+    }
+  },
+  "browser": {
+    "body_poses_and_shapes_checked": 738,
+    "captured_ms": {
+      "gripping": 160.0,
+      "initial_state": 0.0,
+      "raised": 560.0,
+      "released": 780.0
+    },
+    "coordinate_tolerance": 1e-12,
+    "frame_times_ms": [
+      0.0,
+      20.0,
+      40.0,
+      60.0,
+      80.0,
+      100.0,
+      120.0,
+      140.0,
+      160.0,
+      180.0,
+      200.0,
+      220.0,
+      240.0,
+      260.0,
+      280.0,
+      300.0,
+      320.0,
+      340.0,
+      360.0,
+      380.0,
+      400.0,
+      420.0,
+      440.0,
+      460.0,
+      480.0,
+      500.0,
+      520.0,
+      540.0,
+      560.0,
+      580.0,
+      600.0,
+      620.0,
+      640.0,
+      660.0,
+      680.0,
+      700.0,
+      720.0,
+      740.0,
+      760.0,
+      780.0,
+      800.0
+    ],
+    "frames": 41,
+    "indicator_positions_checked": 0,
+    "lifecycle_catalogs_checked": 41,
+    "renderer": "WebGPU",
+    "reset_ms": 0.0,
+    "source_trajectories": 1,
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11590%2F"
+  },
+  "max_sampled_translation_error_m": 0,
+  "qualifying_example_binary_sha256": "625d9403b92d53c934ada83e4a280ef42f835f72d202be7657ae5c820b98cd64"
+}

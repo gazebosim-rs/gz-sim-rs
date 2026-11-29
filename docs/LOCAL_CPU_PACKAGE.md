@@ -149,3 +149,23 @@ The package includes these gz-web-rs recordings. Pass one of these directories t
 | Humanoid after a 120 N or 60 N push | `humanoid-landing/push-120` or `humanoid-landing/push-60` | 11582 or 11583 |
 
 All recordings play on the CPU preview. Generating the GPU population uses the optional `gpu-batch` feature and a supported adapter. [Run and view the twenty checkpoints](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/local-physics-checkpoints.md)
+
+## Drive on mixed surfaces and read the warehouse in bulk
+
+Start with a fresh output directory. The traction course includes the world, timestep trace, final outcome and replay. The bulk reader visits all published warehouse poses and velocities.
+
+```sh
+./bin/traction_course wheels --surface left-ice --governor --verify-reset --threads 8
+./bin/kinematic_gates --decks 100000 --ticks 160 --reader bulk --swept --check-lifecycle --replay warehouse
+./bin/gz-sim-rs --server --replay --web-viewer 11591 wheels/replay
+```
+
+| New recording under `share/gz-sim/` | Viewer port |
+|---|---:|
+| `gripper-slip-course/release/replay` | 11588 |
+| `warehouse-fleet/replay` | 11589 |
+| `gpu-mixed-course/replay` | 11590 |
+| `traction-course/left-ice-forward-limited/replay` | 11591 |
+| `traction-course/left-ice-forward-baseline/replay` | 11592 |
+
+The CPU package can play every recording. Regenerating GPU trials uses the separate optional GPU tools. [Numbered phases, commands, results and viewer links](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/local-fifty.md)

@@ -173,6 +173,8 @@ An opt-in contact schedule refines threatened weight transfers during the walk. 
 
 The preview also includes cloth handling, warehouse sensors, and adaptive humanoid landings, plus a recording from the optional GPU batch. [Run the twenty checkpoints and open the recordings](measurements/local-manipulation/local-physics-checkpoints.md)
 
+The next fifty phases add gripper slip, a two-topology GPU batch, a bulk warehouse motion reader and mixed-traction driving. [Fifty phases and gz-web-rs recordings](measurements/local-manipulation/local-fifty.md) · [Optional GPU executables](LOCAL_GPU_PACKAGE.md)
+
 ## Build the installable preview
 
 Run the following commands from a clean source checkout on Linux x86-64 with Bash, GNU tar, xz, the locked Rust toolchain, `protoc` 3.21.12 and its matching protobuf development includes. The build verifies `google/protobuf/any.proto` from those includes. The archive is created in a fresh staging directory and includes a checksum manifest, runnable worlds and input journals, measured robot and contact-course recordings, and standalone instructions.
@@ -184,7 +186,7 @@ stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install"
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install"
 RUSTC_WRAPPER= cargo install --locked --path crates/gz-sim-scene --no-default-features \
   --example loaded_joint_chain --example cable_support_reference --root "$stage/install"
 cp -a "$stage/install/bin" "$package/bin"
@@ -198,6 +200,9 @@ cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/sh
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-recovery-view.tar.xz -C "$package/share/gz-sim"
+for course in traction-course gripper-slip-course gpu-mixed-course-view; do
+  tar -xJf "docs/measurements/local-manipulation/$course.tar.xz" -C "$package/share/gz-sim"
+done
 mkdir -p "$package/share/gz-sim/warehouse-fleet" "$package/share/gz-sim/gpu-control"
 tar -xJf docs/measurements/local-manipulation/warehouse-fleet-view.tar.xz -C "$package/share/gz-sim/warehouse-fleet"
 tar -xJf docs/measurements/local-manipulation/gpu-gripper-live-replay.tar.xz -C "$package/share/gz-sim/gpu-control"

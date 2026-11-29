@@ -175,3 +175,7 @@ required-features = ["gpu-batch"]
 [[example]]
 name = "gpu_box_shelf_spatial"
 required-features = ["gpu-batch"]
+
+[[example]]
+name = "gripper_slip_course"
+required-features = ["gpu-batch"]

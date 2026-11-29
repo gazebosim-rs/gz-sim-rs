@@ -31,6 +31,14 @@ pub fn planar_arm_simulation(
     Ok(install(super::PlanarArmBatch::new(adapter_name, initial)?))
 }
 
+/// Create one Bevy clock for an equal population of independent arms and grippers.
+pub fn robot_pair_simulation(
+    adapter: &str,
+    lanes: Vec<super::RobotPairLane>,
+) -> Result<Simulation, GpuError> {
+    Ok(install(super::RobotPairBatch::new(adapter, lanes)?))
+}
+
 /// Create independent two-joint arms with a round tool and a stationary floor.
 pub fn planar_tool_simulation(
     adapter_name: &str,

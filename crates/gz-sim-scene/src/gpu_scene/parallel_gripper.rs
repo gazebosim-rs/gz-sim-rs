@@ -157,8 +157,11 @@ pub(super) fn install(
     let owner = if let Some(track) = p.track {
         carry::install(sim, &p.adapter, *track, links)?
     } else {
-        let batch =
-            ParallelGripperBatch::new(&p.adapter, p.rows.iter().map(|row| row.lane).collect())?;
+        let batch = ParallelGripperBatch::with_centered_grip(
+            &p.adapter,
+            p.rows.iter().map(|row| row.lane).collect(),
+            p.centered,
+        )?;
         let owner = batch.owner();
         install_parallel_gripper(sim, batch)?;
         owner

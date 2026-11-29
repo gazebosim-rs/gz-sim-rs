@@ -35,15 +35,15 @@ pub struct ParallelGripperLane {
     pub lower: [f64; 3],
     pub upper: [f64; 3],
 }
-const WIDTH: usize = 52;
+pub(crate) const WIDTH: usize = 52;
 const _: () = assert!(size_of::<ParallelGripperLane>() == 8 * WIDTH);
 pub type ParallelGripperBatch = ResidentBatch<ParallelGripperLane>;
 impl ParallelGripperLane {
-    fn accepts_target(&self, target: [f64; 3]) -> bool {
+    pub(crate) fn accepts_target(&self, target: [f64; 3]) -> bool {
         (0..3).all(|i| (self.lower[i]..=self.upper[i]).contains(&target[i]))
     }
     /// Preserve the bit pattern used for observation and replay, including signed zero.
-    fn update_target(&mut self, target: [f64; 3]) -> bool {
+    pub(crate) fn update_target(&mut self, target: [f64; 3]) -> bool {
         let changed = bytemuck::bytes_of(&self.target) != bytemuck::bytes_of(&target);
         self.target = target;
         changed
@@ -100,14 +100,23 @@ impl ParallelGripperLane {
 }
 impl ParallelGripperBatch {
     pub fn new(adapter: &str, lanes: Vec<ParallelGripperLane>) -> Result<Self, GpuError> {
+        Self::with_centered_grip(adapter, lanes, false)
+    }
+
+    /// Center the position update on the solved contact velocity during sustained opposed-pad contact.
+    pub fn with_centered_grip(
+        adapter: &str,
+        lanes: Vec<ParallelGripperLane>,
+        centered: bool,
+    ) -> Result<Self, GpuError> {
         Self::new_profile(
             adapter,
             lanes,
             ParallelGripperLane::valid,
-            || {
-                kernel::build::<WIDTH, 20>(&[STEP.as_secs_f64() / 4., 0., 1., 0.5], |v, c| {
-                    tick(v, c)
-                })
+            if centered {
+                module::<true>
+            } else {
+                module::<false>
             },
             None,
         )
@@ -146,6 +155,12 @@ impl ParallelGripperBatch {
         }
         Ok(())
     }
+}
+fn module<const CENTERED: bool>() -> naga::Module {
+    kernel::build::<WIDTH, 20>(
+        &[STEP.as_secs_f64() / 4., 0., 1., 0.5, 1e-9, 1e-4],
+        |v, c| advance(v, c, CENTERED),
+    )
 }
 /// Signed distance and outward normal from a finite axis-aligned rectangle to the ball.
 pub(crate) fn box_gap<T: Scalar>(p: [T; 2], half: [T; 2], radius: T, z: T, one: T) -> (T, [T; 2]) {
@@ -237,8 +252,28 @@ fn fixed_stops<const POSITION: bool, T: Scalar>(
         }
     }
 }
-fn tick<T: Scalar>(mut v: [T; WIDTH], constants: &[T]) -> [(usize, T); 20] {
-    let [dt, z, one, half] = *constants else {
+pub(crate) fn tick<T: Scalar>(v: [T; WIDTH], constants: &[T]) -> [(usize, T); 20] {
+    advance(v, constants, false)
+}
+
+// At the beginning of the native substep, both inner flat faces must already touch
+// the sphere with negligible normal relative speed. Summed public impulses cannot
+// identify a contact that opened and reimpacted inside the previous millisecond.
+fn settled_faces<T: Scalar>(v: &[T; WIDTH], z: T, gap_tol: T, speed_tol: T) -> T::Condition {
+    let abs = |x: T| x.maximum(z - x);
+    let height = abs(v[14] - v[0]);
+    (v[13] - v[1] - v[9] - v[19])
+        .at_most(gap_tol)
+        .and((v[2] - v[13] - v[11] - v[19]).at_most(gap_tol))
+        .and((v[13] - v[1]).at_least(v[9]))
+        .and((v[2] - v[13]).at_least(v[11]))
+        .and(height.at_most(v[10].minimum(v[12])))
+        .and(abs(v[15] - v[4]).at_most(speed_tol))
+        .and(abs(v[15] - v[5]).at_most(speed_tol))
+}
+
+fn advance<T: Scalar>(mut v: [T; WIDTH], constants: &[T], centered: bool) -> [(usize, T); 20] {
+    let [dt, z, one, half, ..] = *constants else {
         unreachable!()
     };
     let total = v[6] + v[7] + v[8];
@@ -254,6 +289,7 @@ fn tick<T: Scalar>(mut v: [T; WIDTH], constants: &[T]) -> [(usize, T); 20] {
     let mut tangent = [z; 3];
     let mut support = [z; 2];
     for _ in 0..4 {
+        let settled = centered.then(|| settled_faces(&v, z, constants[4], constants[5]));
         for i in 0..3 {
             let weight = if i == 0 { total * v[21] } else { z };
             let force = (v[26 + i] * (v[23 + i] - v[i]) - v[29 + i] * v[3 + i] + weight)
@@ -303,6 +339,28 @@ fn tick<T: Scalar>(mut v: [T; WIDTH], constants: &[T]) -> [(usize, T); 20] {
             one,
             fixed_stops::<false, T>(limits, z),
         );
+        if let Some(settled) = settled {
+            // Free prediction already includes half of the motor and gravity velocity increments.
+            // In sustained opposed face contact, include half of the balancing contact increment too.
+            let hdt = half * dt;
+            let carriage = v[0] + hdt * (speeds[0] - v[3]);
+            let ball = v[14] + hdt * (speeds[4] - v[16]);
+            let dz = ball - carriage;
+            let face_height = v[10].minimum(v[12]);
+            let eligible = settled
+                .and(imp[0][0].minimum(imp[1][0]).greater(z))
+                .and(imp[2][0].at_most(z))
+                .and(normals[0][0].at_least(one))
+                .and(normals[1][0].at_most(z - one))
+                .and(dz.at_least(z - face_height))
+                .and(dz.at_most(face_height))
+                .and(ball.greater(v[19] + v[22]))
+                .and(carriage.greater(v[46]))
+                .and(carriage.less(v[49]));
+            v[0] = eligible.select(carriage, v[0]);
+            v[14] = eligible.select(ball, v[14]);
+            v[17] = v[17] + eligible.select(hdt * (speeds[5] - v[18]), z);
+        }
         [v[3], v[4], v[5], v[15], v[16], v[18]] = speeds;
         let (dx, _) =
             contacts.project::<true>([z; 6], mu, z, one, fixed_stops::<true, T>(limits, z));

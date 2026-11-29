@@ -32,6 +32,7 @@ pub(super) fn plain(l: &sdformat::Link) -> bool {
 }
 pub(crate) struct Plan {
     pub(super) adapter: String,
+    pub(super) centered: bool,
     pub(super) floor: String,
     pub(super) rows: Vec<Row>,
     pub(super) track: Option<Box<carry::Plan>>,
@@ -67,7 +68,10 @@ impl Plan {
         }
         require(
             !nodes.is_empty()
-                && config::shape(root, &["name", "filename"], true)
+                && config::shape(root, &["name", "filename", "grip_position_update"], true)
+                && root
+                    .attribute("grip_position_update")
+                    .is_none_or(|value| value == "centered")
                 && w.models.len() == 2 * nodes.len() + 1
                 && w.joints.is_empty()
                 && dt == gz_physics_gpu::STEP
@@ -133,6 +137,7 @@ impl Plan {
             "gripper environments require disjoint lateral swept volumes",
         )?;
         Ok(Self {
+            centered: root.attribute("grip_position_update").is_some(),
             adapter: adapter.to_owned(),
             floor,
             rows: rows.into_values().collect(),

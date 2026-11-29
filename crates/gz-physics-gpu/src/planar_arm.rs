@@ -29,7 +29,7 @@ pub struct PlanarArmLane {
     /// Midpoint generalized torque during the last tick (initially zero).
     pub effort: [f64; 2],
 }
-const WIDTH: usize = 28;
+pub(crate) const WIDTH: usize = 28;
 const _: () = assert!(size_of::<PlanarArmLane>() == WIDTH * 8);
 pub type PlanarArmBatch = ResidentBatch<PlanarArmLane>;
 
