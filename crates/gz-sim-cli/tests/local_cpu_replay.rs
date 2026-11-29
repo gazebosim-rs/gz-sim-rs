@@ -100,6 +100,83 @@ fn trailing_reference_data_keeps_the_final_recording_unpublished() {
 }
 
 #[test]
+fn unreadable_reference_or_full_output_keeps_the_motor_epoch_unpublished() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/worlds/upstream_joint_force.sdf");
+    let journal = file(
+        dir.path(),
+        "motor.json",
+        r#"{"seed":"io","commands":[{"op":"step","count":2}]}"#,
+    );
+    let trace = dir.path().join("trace.jsonl");
+    success(run(&world, &journal, &["--trace", trace.to_str().unwrap()]));
+    let valid = fs::read(&trace).unwrap();
+    let damaged = dir.path().join("damaged.jsonl");
+    for insert_at in [0, valid.len()] {
+        let record = dir.path().join(format!("damaged-{insert_at}"));
+        let mut bytes = valid.clone();
+        bytes.splice(insert_at..insert_at, [0xff, b'\n']);
+        fs::write(&damaged, bytes).unwrap();
+        let result = run(
+            &world,
+            &journal,
+            &[
+                "--verify",
+                damaged.to_str().unwrap(),
+                "--record",
+                record.to_str().unwrap(),
+            ],
+        );
+        assert_eq!(result.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("valid UTF-8"),
+            "{result:?}"
+        );
+        assert!(!record.join("epoch-0/manifest.json").exists());
+    }
+
+    // Two ticks fail on the final flush. A longer journal fills the output
+    // buffer during stepping. Neither failure may publish a completed epoch.
+    for count in [2, 35] {
+        let record = dir.path().join(format!("full-{count}"));
+        let command = json!({"seed":"io", "commands":[{"op":"step", "count":count}]});
+        let input = file(dir.path(), "write.json", &command.to_string());
+        let failed = Command::new(env!("CARGO_BIN_EXE_gz-sim-local-replay"))
+            .arg(&world)
+            .arg(input)
+            .arg("--record")
+            .arg(&record)
+            .stdout(
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open("/dev/full")
+                    .unwrap(),
+            )
+            .output()
+            .unwrap();
+        assert_eq!(failed.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&failed.stderr).contains("StorageFull"),
+            "{failed:?}"
+        );
+        assert!(!record.join("epoch-0/manifest.json").exists());
+    }
+    let record = dir.path().join("retry");
+    success(run(
+        &world,
+        &journal,
+        &[
+            "--verify",
+            trace.to_str().unwrap(),
+            "--record",
+            record.to_str().unwrap(),
+        ],
+    ));
+    assert!(record.join("epoch-0/manifest.json").is_file());
+}
+
+#[test]
 fn independent_processes_reconstruct_lifecycle_warm_contact_and_pending_inputs() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
