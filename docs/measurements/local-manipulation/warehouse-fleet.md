@@ -39,7 +39,20 @@ The backend queries current collider world-axis-aligned bounds against a linearl
 
 ## Performance
 
-WAREHOUSE_RESULTS
+At the authored 10 ms timestep, 100× real time allows 0.10 ms wall time per tick. The indexed 1,000-deck scene exceeded this target with either reader. At 100,000 decks the scene ran at 2.89× with sparse observation and 2.49× with full observation. Reaching 100× requires average complete steps to run 34.6 and 40.2 times faster respectively. Peak resident memory was 4.47 GiB in both large runs.
+
+| Decks | Reader | Lookup | Whole step p50 / p95 / p99 (ms) | Four swept queries p50 (µs) | Mean real-time factor | Peak RSS (MiB) |
+|---:|---|---|---:|---:|---:|---:|
+| 1,000 | sparse | exhaustive | 0.134 / 0.156 / 0.180 | 91.05 | 74.11× | 57 |
+| 1,000 | sparse | indexed | 0.040 / 0.047 / 0.059 | 0.30 | 241.92× | 57 |
+| 1,000 | full | exhaustive | 0.141 / 0.158 / 0.189 | 87.11 | 69.84× | 57 |
+| 1,000 | full | indexed | 0.051 / 0.061 / 0.071 | 0.32 | 189.83× | 57 |
+| 100,000 | sparse | exhaustive | 77.392 / 116.367 / 132.117 | 73727.05 | 0.12× | 4,582 |
+| 100,000 | sparse | indexed | 2.931 / 6.756 / 10.609 | 3.18 | 2.89× | 4,582 |
+| 100,000 | full | exhaustive | 74.685 / 84.434 / 91.598 | 70070.42 | 0.13× | 4,582 |
+| 100,000 | full | indexed | 3.761 / 5.829 / 7.524 | 4.00 | 2.49× | 4,582 |
+
+At 100,000 decks, candidate pruning reduced the median cost of four swept queries from 73.73 ms to 3.18 µs with sparse observation and from 70.07 ms to 4.00 µs with full observation. The indexed queries take a small fraction of the remaining step budget. The next step is to profile physics-to-ECS publication at fixed sensor demand against the 0.10 ms budget. The sparse reader had a higher p95 than the full reader in this sample. The shared-host trials do not establish a consistent reader ordering for tail latency.
 
 Trials used an AMD Ryzen 9 9950X3D on logical CPUs 24–31. Each cell pools two fresh processes with 20 warm-up and 160 measured ticks each. The second repetition reverses the first repetition’s reader and lookup order. Results use nearest-rank percentiles and total simulated time divided by total measured step time. Peak resident memory covers each entire process including SDF loading. The host was shared and timings can vary. The control runs the same per-collider sweep against every body. The archived patch removes only candidate pruning. [Measurements and binary digests](warehouse-fleet.json) · [Per-tick observations and independent checks](warehouse-fleet-evidence.tar.xz)
 
@@ -49,4 +62,4 @@ At the paused edit boundary, a query first found the deck, then returned no hit 
 
 The blue decks show three sampled public poses from the 100,000-deck simulation. Amber bars mark the sensors at the end of each interval and each green indicator rises for a crossing anywhere in that interval. The replay contains the initial paused observation and all 180 advancing ticks through 1.8 s. The second lane triggered at 10 ms, the first joined at 610 ms, and the second cleared at 1.41 s. Chromium’s WebGPU renderer checked all 1,991 displayed poses and shapes, all 181 catalogs and a rewind to zero. [Replay, source trace and browser receipt](warehouse-fleet-view.tar.xz)
 
-WAREHOUSE_COVERAGE
+The scoped LLVM check covered 223/223 changed executable lines and 451/464 regions (97.20%) across the affected engine and fixture sources relative to `696be5d`. Coverage used the release CLI, its four example tests, native ray/overlap unit tests and the unsupported-backend control. The scene suite also checked every moving deck in a partially filled column. Strict Clippy passed for the fleet example and scene regression targets.

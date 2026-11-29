@@ -20,7 +20,7 @@ These are twenty development increments across cloth handling, a single-machine 
 | 7 | Sweep a sensor volume between successive readings | Four moving gates detected crossings between endpoints, checked against an independent moving-box calculation. |
 | 8 | Remove a deck while the clock is paused | Its identity disappeared from the query. Reset restored the first full-fleet state digest. |
 | 9 | Observe all public poses or a sparse sample | The two reader modes expose their separate costs. One and eight available CPU cores produced identical full-state digests and sampled recordings. |
-| 10 | Compare indexed swept queries with an exhaustive scan | The index reduced query time; end-to-end performance at 100,000 decks remains below the 100× target. |
+| 10 | Compare indexed swept queries with an exhaustive scan | At 100,000 decks the indexed run reached 2.89× sparse and 2.49× full. Both 1,000-deck modes exceeded 100×. |
 | 11 | Exercise mixed payloads and commands with live GPU actions | 2,048 copies of one gripper submitted 6,144 actions per tick, covering successful lifts, slipping loads and controls. |
 | 12 | Keep held targets on the device through successive commands | Upload volume dropped 88%. Reset reproduced the full output digest. |
 | 13 | Compare separate pad and table impulses with independent native robots | Sixteen CPU controls bounded the sampled landing impulse discrepancy at 0.72% over eleven ticks. Individual pad totals differed by up to 10.8%. |
@@ -34,4 +34,4 @@ These are twenty development increments across cloth handling, a single-machine 
 
 The principal scaling bottleneck is observing a populated warehouse every tick. The next local iteration should time the work of updating and publishing all public poses separately, then compare an improved implementation at the same density and sensor demand. The walking priority is to establish convergence of the first contact impulse and isolate why the smaller push still leads to a fall. The optional GPU route also needs better tail latency and tighter slip and pad-force agreement. Distributed deployment stays contingent on a demonstrated single-machine capacity need.
 
-[Build the preview](../../LOCAL_CPU_MVP.md#build-the-installable-preview) · [Installed commands](../../LOCAL_CPU_PACKAGE.md#transfer-cloth-run-a-warehouse-and-inspect-humanoid-landings) · [Roadmap](../../PHYSICS_RELEASE_ROADMAP.md)
+[Preview verification and coverage](local-preview-qualification.md) · [Build the preview](../../LOCAL_CPU_MVP.md#build-the-installable-preview) · [Installed commands](../../LOCAL_CPU_PACKAGE.md#transfer-cloth-run-a-warehouse-and-inspect-humanoid-landings) · [Roadmap](../../PHYSICS_RELEASE_ROADMAP.md)
