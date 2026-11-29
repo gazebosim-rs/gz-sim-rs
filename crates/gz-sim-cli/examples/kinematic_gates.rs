@@ -1,6 +1,9 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Measure four discrete trigger volumes and ordinary Bevy observations on a prescribed SDF fleet.
+#[cfg(target_os = "linux")]
+#[path = "kinematic_gates/cache_placement.rs"]
+mod cache_placement;
 #[allow(dead_code)]
 #[path = "../../gz-sim-scene/examples/support/fleet_observation.rs"]
 mod fleet;
@@ -31,6 +34,10 @@ struct Args {
     ticks: usize,
     #[arg(long, value_enum, default_value = "sparse")]
     reader: Reader,
+    /// On Linux, place workers on distinct allowed cores sharing one L3 cache.
+    /// Prefer the most cores and then the largest cache.
+    #[arg(long)]
+    prefer_shared_cache: bool,
     /// Arrange decks on a square 4 m grid and sweep four sensors across their lanes.
     #[arg(long)]
     swept: bool,
@@ -383,7 +390,14 @@ fn lifecycle(
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    run(Args::parse())
+    let args = Args::parse();
+    if args.prefer_shared_cache {
+        #[cfg(target_os = "linux")]
+        cache_placement::apply()?;
+        #[cfg(not(target_os = "linux"))]
+        return Err("--prefer-shared-cache requires Linux CPU topology and affinity".into());
+    }
+    run(args)
 }
 
 #[cfg(test)]
@@ -427,6 +441,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let output = tmp.path().join("run");
         run(Args {
+            prefer_shared_cache: false,
             decks: 3,
             swept: false,
             check_lifecycle: false,
@@ -449,6 +464,7 @@ mod tests {
             assert_eq!(rows[tick]["occupied"], serde_json::json!(occupancy));
         }
         run(Args {
+            prefer_shared_cache: false,
             decks: 3,
             swept: false,
             check_lifecycle: false,
@@ -464,6 +480,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let out = tmp.path().join("warehouse");
         run(Args {
+            prefer_shared_cache: false,
             decks: 256,
             ticks: 160,
             reader: Reader::Full,
@@ -483,6 +500,7 @@ mod tests {
     fn invalid_sizes_and_existing_output_are_refused() {
         assert!(
             run(Args {
+                prefer_shared_cache: false,
                 decks: 100_001,
                 ticks: 1,
                 reader: Reader::Sparse,
@@ -495,6 +513,7 @@ mod tests {
         for (decks, ticks) in [(2, 1), (3, 0), (3, usize::MAX)] {
             assert!(
                 run(Args {
+                    prefer_shared_cache: false,
                     decks,
                     swept: false,
                     check_lifecycle: false,
@@ -507,6 +526,7 @@ mod tests {
         }
         assert!(
             run(Args {
+                prefer_shared_cache: false,
                 decks: 3,
                 swept: false,
                 check_lifecycle: false,

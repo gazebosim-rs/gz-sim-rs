@@ -131,6 +131,12 @@ These commands use the installed CPU executables. The cloth command writes the n
 ./bin/gz-sim-rs walk/replay --server --replay --web-viewer 11582
 ```
 
+On Linux, the warehouse can start its Bevy workers on distinct physical cores sharing an L3 cache. This opt-in run respects the CPU mask inherited from your shell or container and prints its selection. Compare it with the ordinary command on your own machine.
+
+```sh
+./bin/kinematic_gates --prefer-shared-cache --swept --decks 100000 --ticks 240 --reader full --check-lifecycle
+```
+
 The package includes four kinds of gz-web-rs recording. Pass one of these directories to the replay server and use the matching port.
 
 | Recording | Directory under `share/gz-sim/` | Port |
