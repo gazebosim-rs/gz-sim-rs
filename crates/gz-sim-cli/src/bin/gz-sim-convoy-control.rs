@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 use std::{
     error::Error,
-    io,
+    io::{self, Write},
     net::{Ipv4Addr, SocketAddrV4, TcpStream},
     time::{Duration, Instant},
 };
@@ -39,6 +39,12 @@ enum Command {
     Reset,
 }
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+fn print_json(value: &Value) -> io::Result<()> {
+    let mut output = io::stdout().lock();
+    writeln!(output, "{value}")?;
+    output.flush()
+}
+
 fn frame(ws: &mut WebSocket<TcpStream>, deadline: Instant) -> Result<Value> {
     loop {
         let timeout = deadline
@@ -95,10 +101,7 @@ pub(crate) fn main() -> Result<()> {
     };
     let request = match a.command {
         Command::Status => {
-            println!(
-                "{}",
-                json!({"scene":scene,"operator_fence":fence,"operator_restored":handoff})
-            );
+            print_json(&json!({"scene":scene,"operator_fence":fence,"operator_restored":handoff}))?;
             return Ok(());
         }
         Command::Recover { epoch, tick, token } => {
@@ -130,8 +133,15 @@ pub(crate) fn main() -> Result<()> {
             a.port
         )
     })?;
-    println!("{reply}");
-    if reply["accepted"] == true || reply["ok"] == true {
+    let accepted = reply["accepted"] == true || reply["ok"] == true;
+    print_json(&reply).map_err(|error| {
+        let outcome = if accepted { "accepted" } else { "refused" };
+        format!(
+            "Server {outcome} the command. Could not write its receipt to stdout ({error}). Check gz-sim-control --port {} status before issuing another command.",
+            a.port
+        )
+    })?;
+    if accepted {
         Ok(())
     } else {
         Err("operator command refused".into())

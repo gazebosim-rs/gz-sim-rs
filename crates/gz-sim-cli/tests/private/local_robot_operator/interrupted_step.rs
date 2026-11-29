@@ -90,9 +90,8 @@ fn interrupt(port: u16, executable: &Path, cut: Cut) {
     proxy.join().unwrap();
 }
 
-#[test]
-fn installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit() {
-    let (world, server, client) = match std::env::var_os("GZ_TEST_LOCAL_CPU_INSTALL") {
+fn rotor_paths() -> (PathBuf, PathBuf, PathBuf) {
+    match std::env::var_os("GZ_TEST_LOCAL_CPU_INSTALL") {
         Some(path) => {
             let root = PathBuf::from(path);
             (
@@ -107,7 +106,12 @@ fn installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit() {
             PathBuf::from(env!("CARGO_BIN_EXE_gz-sim-rs")),
             PathBuf::from(env!("CARGO_BIN_EXE_gz-sim-control")),
         ),
-    };
+    }
+}
+
+#[test]
+fn installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit() {
+    let (world, server, client) = rotor_paths();
     let (_network, mut process, port) = start_server(&world, &server);
     let command = |args: &[&str], accepted: bool| {
         let result = run_operator(&client, port, args);
@@ -146,4 +150,61 @@ fn installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit() {
     let pid = rustix::process::Pid::from_child(process.0.as_ref().unwrap());
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
     assert!(process.wait(TIMEOUT).status.success());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn installed_rotor_preserves_the_known_command_outcome_when_receipt_output_fills() {
+    use super::Process;
+    use std::{
+        fs::File,
+        process::{Command, Stdio},
+    };
+
+    let (world, server, client) = rotor_paths();
+    let (_network, mut server, port) = start_server(&world, &server);
+    let status = || {
+        let result = run_operator(&client, port, &["status"]);
+        assert!(result.status.success(), "{result:?}");
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()["scene"].clone()
+    };
+    let initial = status();
+    assert_eq!(initial["nanoseconds"], 0);
+    let full_output = |arguments: &[&str]| {
+        let full = File::options().write(true).open("/dev/full").unwrap();
+        let child = Command::new(&client)
+            .args(["--port", &port.to_string()])
+            .args(arguments)
+            .stdout(full)
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let result = Process(Some(child)).wait(TIMEOUT);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        String::from_utf8(result.stderr).unwrap()
+    };
+    let step = |outcome: &str| {
+        let error = full_output(&["step", "0", "0"]);
+        assert!(
+            error.contains(&format!("Server {outcome} the command")),
+            "{error}"
+        );
+        assert!(error.contains(&format!("--port {port} status")), "{error}");
+    };
+    step("accepted");
+    let committed = status();
+    assert_eq!(committed["epoch"], 0);
+    assert_eq!(committed["nanoseconds"], 1_000_000);
+    assert_eq!(committed["paused"], true);
+    assert_ne!(committed["visuals"], initial["visuals"]);
+
+    step("refused");
+    assert!(!full_output(&["status"]).is_empty());
+    let retry = status();
+    assert_eq!(retry["epoch"], committed["epoch"]);
+    assert_eq!(retry["nanoseconds"], committed["nanoseconds"]);
+    assert_eq!(retry["visuals"], committed["visuals"]);
+    let pid = rustix::process::Pid::from_child(server.0.as_ref().unwrap());
+    rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
+    assert!(server.wait(TIMEOUT).status.success());
 }
