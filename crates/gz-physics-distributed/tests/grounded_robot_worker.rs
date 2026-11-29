@@ -804,3 +804,96 @@ fn profile_identical_stance_with_external_and_one_to_sixteen_worker_feedback_int
     }
     Ok(())
 }
+
+#[test]
+fn a_loaded_robot_reopens_locally_with_its_staged_push_then_rejoins_at_the_next_cut() -> Result<()>
+{
+    use gz_physics_distributed::grounded_robot::{ReturnedGroundedRobot, RobotLocalInputs};
+
+    let exe = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    let spec = distributed_grounded_robot_spec(HUMAN, "human.sdf", "default")?;
+    let dir = tempfile::tempdir()?;
+    let reference_dir = tempfile::tempdir()?;
+    let archive = dir.path().join("barrier.gzgroundedrobot");
+    let mut actual = GroundedRobotPool::open_scene(exe, dir.path(), Some(3), spec.clone())?;
+    let mut control = GroundedRobotPool::create(exe, reference_dir.path(), 2, spec.clone())?;
+    let supported = |p: &GroundedRobotPool| {
+        p.ground_patches()
+            .iter()
+            .any(|patch| patch.points.iter().any(|point| point.normal_impulse > 0.))
+    };
+    for _ in 0..128 {
+        actual.advance()?;
+        control.advance()?;
+        if supported(&actual) {
+            break;
+        }
+    }
+    assert!(supported(&actual));
+    assert_eq!(actual.native_image(), control.native_image());
+    let tick = actual.tick();
+    let joint = spec.joints[0].joint_id;
+    let link = spec.links[0].id;
+    let inputs = RobotLocalInputs {
+        efforts: vec![(joint, -0.25)],
+        forces: vec![(link, [3.0, -1.0, 0.])],
+    };
+    let archive_at_impact = fs::read(&archive)?;
+    drop(actual);
+    assert!(GroundedRobotPool::create(exe, dir.path(), 3, spec.clone()).is_err());
+    assert!(GroundedRobotPool::open_scene(exe, dir.path(), Some(2), spec.clone()).is_err());
+    let mut different = spec.clone();
+    different.links[0].mass *= 1.1;
+    assert!(GroundedRobotPool::open_scene(exe, dir.path(), Some(3), different).is_err());
+    let mut actual = GroundedRobotPool::open_scene(exe, dir.path(), None, spec.clone())?;
+    assert!(actual.transfer(actual.width()).is_err());
+    for bad in [
+        RobotLocalInputs {
+            forces: vec![(link, [0.; 3]); spec.links.len() + 1],
+            ..Default::default()
+        },
+        RobotLocalInputs {
+            forces: vec![(joint, [0.; 3])],
+            ..Default::default()
+        },
+        RobotLocalInputs {
+            efforts: vec![(joint, 1.), (joint, 1.)],
+            ..Default::default()
+        },
+    ] {
+        assert!(
+            actual
+                .release_to_local_at(0, tick, [0x24; 32], bad)
+                .is_err()
+        );
+    }
+    assert_eq!(fs::read(&archive)?, archive_at_impact);
+    let local = actual.release_to_local_at(0, tick, [0x24; 32], inputs.clone())?;
+    assert!(local.publication_certain());
+    drop(actual);
+    drop(local);
+    let mut local = ReturnedGroundedRobot::resume(dir.path())?;
+    assert_eq!(local.inputs(), &inputs);
+    assert_eq!(local.spec(), &spec);
+    assert_eq!(local.source_digest(), [0x24; 32]);
+    let first = local.native_image().to_vec();
+    assert!(local.rejoin_workers_at(exe, 0, tick, &first).is_err());
+    assert!(local.checkpoint_native(0, tick, &first).is_err());
+
+    control.advance_with_inputs_at(0, tick, &inputs.efforts, &inputs.forces)?;
+    let next_image = control.native_image().expect("loaded control image");
+    local.checkpoint_native(0, tick + 1, next_image)?;
+    assert_eq!(local.inputs(), &RobotLocalInputs::default());
+    drop(local);
+    let mut local = ReturnedGroundedRobot::resume(dir.path())?;
+    let mut workers = local.rejoin_workers_at(exe, 0, tick + 1, next_image)?;
+    assert!(local.checkpoint_native(0, tick + 2, next_image).is_err());
+    assert_eq!(workers.ground_patches(), control.ground_patches());
+    for _ in 0..6 {
+        control.advance()?;
+        workers.advance()?;
+        assert_eq!(workers.native_image(), control.native_image());
+        assert_eq!(workers.ground_patches(), control.ground_patches());
+    }
+    Ok(())
+}
