@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Opt-in bounded local scene recording and read-only presentation.
 mod archive;
-#[cfg(test)]
-#[path = "../../../tests/private/local_scene_courses.rs"]
-mod local_scene_courses;
 mod capture;
 mod clock;
 mod endpoint;
 mod lines;
+#[cfg(test)]
+#[path = "../../../tests/private/local_scene_courses.rs"]
+mod local_scene_courses;
 mod playback;
 mod writer;
 
