@@ -27,7 +27,7 @@ const CHILD: &str = "GZ_CONVOY_SCENE_INSTALL_CHILD";
 const TEST: &str = "refused_scene_reinstall_parks_without_reissuing_authority";
 const TICK: u64 = 150;
 
-fn supervisor(root: &Path) -> Result<()> {
+fn supervisor(root: &Path, reopen_attempts: u8) -> Result<()> {
     let worker = PathBuf::from(env::var_os("GZ_MULTI_TEST_WORKER").ok_or("missing worker")?);
     let session = root.join("session");
     let calls = Cell::new(0);
@@ -40,6 +40,7 @@ fn supervisor(root: &Path) -> Result<()> {
             session: &session,
             options: HingeWorkerOptions {
                 width: Some(3),
+                reopen_attempts,
                 ..Default::default()
             },
         },
@@ -81,11 +82,26 @@ fn supervisor(root: &Path) -> Result<()> {
             }
         },
     )?;
-    assert_eq!(calls.get(), 2);
+    assert_eq!(calls.get(), if reopen_attempts == 0 { 2 } else { 1 });
     Ok(())
 }
 
 struct Supervisor(Child);
+impl Supervisor {
+    fn stop(&mut self) -> Result<()> {
+        signal(self.0.id(), Signal::TERM)?;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Some(status) = self.0.try_wait()? {
+                assert!(status.success(), "unclean supervisor exit {status}");
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        Err("supervisor did not terminate".into())
+    }
+}
+
 impl Drop for Supervisor {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -109,13 +125,20 @@ fn receive(peer: &mut WebSocket<TcpStream>, kind: &str) -> Result<Value> {
 }
 
 fn connect_at(addr: SocketAddr, kind: &str) -> Result<(WebSocket<TcpStream>, Value)> {
+    connect_with_query(addr, kind, "operator=1")
+}
+
+fn connect_with_query(
+    addr: SocketAddr,
+    kind: &str,
+    query: &str,
+) -> Result<(WebSocket<TcpStream>, Value)> {
     let deadline = Instant::now() + Duration::from_secs(20);
     while Instant::now() < deadline {
         if let Ok(stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(1)) {
             stream.set_read_timeout(Some(Duration::from_secs(2)))?;
             stream.set_write_timeout(Some(Duration::from_secs(2)))?;
-            if let Ok((mut peer, _)) =
-                tungstenite::client(format!("ws://{addr}/?operator=1"), stream)
+            if let Ok((mut peer, _)) = tungstenite::client(format!("ws://{addr}/?{query}"), stream)
                 && let Ok(frame) = receive(&mut peer, kind)
             {
                 return Ok((peer, frame));
@@ -143,41 +166,24 @@ fn signal(raw_pid: u32, signal: Signal) -> Result<()> {
     )?)
 }
 
-#[test]
-#[ignore = "requires GZ_MULTI_TEST_WORKER pointing to the stock physics worker"]
-fn refused_scene_reinstall_parks_without_reissuing_authority() -> Result<()> {
-    if let Some(dir) = env::var_os(CHILD) {
-        return supervisor(Path::new(&dir));
-    }
-    let temp = tempfile::tempdir()?;
-    let root = temp.path();
-    let session = root.join("session");
-    let archive = session.join("barrier.gzmultisphere");
+fn start_supervisor(root: &Path, test: &str) -> Result<(Supervisor, SocketAddr)> {
     let addr = TcpListener::bind("127.0.0.1:0")?.local_addr()?;
     let config = root.join("zenoh.json");
     fs::write(&config, br#"{"mode":"peer","listen":{"endpoints":["tcp/127.0.0.1:0"]},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}}}"#)?;
     // Isolate the real supervisor's signal handlers and transport from the test harness.
-    let mut child = Supervisor(
+    let child = Supervisor(
         Command::new(env::current_exe()?)
-            .args(["--ignored", "--exact", TEST, "--nocapture"])
+            .args(["--ignored", "--exact", test, "--nocapture"])
             .env(CHILD, root)
             .env("GZ_CONVOY_TEST_PORT", addr.port().to_string())
             .env("ZENOH_CONFIG", config)
             .env("GZ_PARTITION", format!("scene-install-{}", addr.port()))
             .spawn()?,
     );
-    let (mut live, initial) = connect_at(addr, "scene")?;
-    let installed: Value = serde_json::from_slice(&fs::read(root.join("install-1.json"))?)?;
-    assert_eq!(initial["paused"], true);
-    assert_eq!(installed["pending"], -0.005);
-    assert_eq!(installed["elapsed_ms"], TICK);
-    assert!(
-        installed["state"]["sphere_reaction"]["normal_impulse"]
-            .as_f64()
-            .unwrap()
-            > 0.
-    );
-    let original = fs::read(&archive)?;
+    Ok((child, addr))
+}
+
+fn hold_failed_worker(session: &Path, installed: &Value) -> Result<File> {
     let owner = installed["owner"].as_u64().unwrap();
     signal(installed["pid"].as_u64().unwrap().try_into()?, Signal::KILL)?;
     let lease = File::open(session.join(format!("worker-{owner}.lock")))?;
@@ -191,6 +197,33 @@ fn refused_scene_reinstall_parks_without_reissuing_authority() -> Result<()> {
             Err(e) => return Err(e.into()),
         }
     }
+    Ok(lease)
+}
+
+#[test]
+#[ignore = "requires GZ_MULTI_TEST_WORKER pointing to the stock physics worker"]
+fn refused_scene_reinstall_parks_without_reissuing_authority() -> Result<()> {
+    if let Some(dir) = env::var_os(CHILD) {
+        return supervisor(Path::new(&dir), 0);
+    }
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let session = root.join("session");
+    let archive = session.join("barrier.gzmultisphere");
+    let (mut child, addr) = start_supervisor(root, TEST)?;
+    let (mut live, initial) = connect_at(addr, "scene")?;
+    let installed: Value = serde_json::from_slice(&fs::read(root.join("install-1.json"))?)?;
+    assert_eq!(initial["paused"], true);
+    assert_eq!(installed["pending"], -0.005);
+    assert_eq!(installed["elapsed_ms"], TICK);
+    assert!(
+        installed["state"]["sphere_reaction"]["normal_impulse"]
+            .as_f64()
+            .unwrap()
+            > 0.
+    );
+    let original = fs::read(&archive)?;
+    let lease = hold_failed_worker(&session, &installed)?;
     send(
         &mut live,
         json!({"version":1,"kind":"control","action":"resume","request_id":1}),
@@ -257,19 +290,99 @@ fn refused_scene_reinstall_parks_without_reissuing_authority() -> Result<()> {
     ] {
         File::open(session.join(name))?.try_lock()?;
     }
-    signal(child.0.id(), Signal::TERM)?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        if let Some(exit) = child.0.try_wait()? {
-            assert!(exit.success(), "unclean supervisor exit {exit}");
-            assert!(!root.join("install-3.json").exists());
-            assert_eq!(fs::read(&archive)?, original);
-            eprintln!(
-                "Scene reinstall at tick {TICK} rejected after restoring the loaded contact and pending effort. Original archive, inspection-only port, control denials, released leases and clean SIGTERM verified."
-            );
-            return Ok(());
-        }
-        thread::sleep(Duration::from_millis(10));
+    child.stop()?;
+    assert!(!root.join("install-3.json").exists());
+    assert_eq!(fs::read(&archive)?, original);
+    eprintln!(
+        "Scene reinstall at tick {TICK} rejected after restoring the loaded contact and pending effort. Original archive, inspection-only port, control denials, released leases and clean SIGTERM verified."
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires GZ_MULTI_TEST_WORKER and the real operator supervisor"]
+fn pending_pause_survives_viewer_disconnect_and_holds_the_first_recovered_tick() -> Result<()> {
+    const NAME: &str =
+        "pending_pause_survives_viewer_disconnect_and_holds_the_first_recovered_tick";
+    const QUERY: &str = "operator=1&recovery=1";
+    if let Some(dir) = env::var_os(CHILD) {
+        return supervisor(Path::new(&dir), 8);
     }
-    Err("supervisor did not terminate".into())
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let (mut child, addr) = start_supervisor(root, NAME)?;
+    let (mut live, before) = connect_with_query(addr, "scene", QUERY)?;
+    let installed: Value = serde_json::from_slice(&fs::read(root.join("install-1.json"))?)?;
+    assert_eq!(before["nanoseconds"], TICK * 1_000_000);
+    assert_eq!(before["paused"], true);
+    let lease = hold_failed_worker(&root.join("session"), &installed)?;
+    send(
+        &mut live,
+        json!({"version":1,"kind":"control","action":"resume","request_id":1}),
+    )?;
+    let active = receive(&mut live, "recovery_status")?;
+    assert_eq!(active["tick"], TICK);
+    assert_eq!(active["epoch"], 0);
+    assert_ne!(active["phase"], "fenced");
+    drop(live);
+    let (mut pending, scene) = connect_with_query(addr, "scene", QUERY)?;
+    assert_eq!(scene["visuals"], before["visuals"]);
+    assert_eq!(scene["nanoseconds"], before["nanoseconds"]);
+    send(
+        &mut pending,
+        json!({"version":1,"kind":"operator_step","epoch":0,"tick":TICK,"request_id":1}),
+    )?;
+    let denied = receive(&mut pending, "ack")?;
+    assert_eq!(denied["ok"], false);
+    assert_eq!(denied["error"], "cannot step during worker recovery");
+    send(
+        &mut pending,
+        json!({"version":1,"kind":"control","action":"reset","request_id":2}),
+    )?;
+    assert_eq!(
+        receive(&mut pending, "ack")?["error"],
+        "only Pause can be queued during worker recovery"
+    );
+    send(
+        &mut pending,
+        json!({"version":1,"kind":"control","action":"pause","request_id":3}),
+    )?;
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while receive(&mut pending, "recovery_status")?["pause_pending"] != true {
+        assert!(
+            Instant::now() < deadline,
+            "recovery did not record the pause"
+        );
+    }
+    drop(pending);
+    let (mut next, _) = connect_with_query(addr, "scene", QUERY)?;
+    send(
+        &mut next,
+        json!({"version":1,"kind":"control","action":"pause","request_id":1}),
+    )?;
+    assert_eq!(
+        receive(&mut next, "ack")?["error"],
+        "Pause already queued for the next boundary"
+    );
+    drop(lease);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let current = receive(&mut next, "scene")?;
+        if current["paused"] == true && current["nanoseconds"] == (TICK + 1) * 1_000_000 {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "parked clock was not published: {current}"
+        );
+    }
+    send(
+        &mut next,
+        json!({"version":1,"kind":"operator_step","epoch":0,"tick":TICK+1,"request_id":2}),
+    )?;
+    let advanced = receive(&mut next, "ack")?;
+    assert_eq!(advanced["ok"], true);
+    assert_eq!(advanced["nanoseconds"], (TICK + 2) * 1_000_000);
+    assert_eq!(advanced["paused"], true);
+    child.stop()
 }

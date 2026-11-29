@@ -246,3 +246,6 @@ fn negotiated_heartbeat_preserves_the_same_conditional_offer() {
     assert_eq!(read(&mut a), status);
     server.finish(false);
 }
+
+#[path = "../../../tests/private/parked_reconnect.rs"]
+mod reconnect;

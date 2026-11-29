@@ -118,6 +118,11 @@ impl Peer {
         }
         let text = match self.socket.read() {
             Ok(Message::Text(text)) => text,
+            Ok(Message::Close(_)) => {
+                // Tungstenite queued the close reply when it read the frame.
+                let _ = self.socket.flush();
+                return Poll::Remove;
+            }
             Ok(Message::Ping(_) | Message::Pong(_)) => {
                 return if self.socket.flush().is_ok() {
                     Poll::Stay
