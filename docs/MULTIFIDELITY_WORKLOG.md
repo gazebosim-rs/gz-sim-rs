@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-29 — Robot and command checks after RC 2
+
+A 2 kg rocking foot and upper link landed, separated from the moving support and landed again. For both orders of the models in the world file, the reported upward impulse agreed with the change in the whole robot’s momentum within 0.1 mm/s of center-of-mass speed at both strikes. The SDF loader also rejected 19 malformed cable and cloth inputs with the faulty physical field named, then ran the corrected scene.
+
+A two-joint robot ran for 24 steps through the ordinary simulation server and through a separate direct physics run on the same adapter. Both joint angles, efforts and commanded speeds matched at every step on llvmpipe and on the RTX 5090. The existing three-environment move from GPU to CPU and back passed on both as well. The served robot exercised all four previously uncovered lines that bind the GPU joints to their child links. These are targeted checks. RC 2 remains the publicly downloadable build while the full repository checks continue.
+
 ## 2026-11-29 — Installed local physics release candidate 2
 
 RC 2 runs from a clean Ubuntu install at `355e8bb`. Its gripper placed the 200 g parcel within 0.089 mm of the continuous reference, and its motor matched all 610 recorded states across one and eight Bevy threads. The installed control client handled a lost reply, and the replay tool refused to publish an epoch when the expected trace contained extra data. All 51 mirrored output files and all 23 files from four earlier landing clocks reproduced. The archive downloaded from GitHub matched SHA-256 `080e01a123cbeb8ae5ed94c4b26d91907f5e7394962d93c9b8109d063fcde0a8`. [Release and install commands](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.2) · [Install and command receipts](measurements/local-manipulation/physics-mvp-rc2-install.json) · [Watch the installed gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11620%2F)
