@@ -8,7 +8,7 @@ fn checked(command: &mut Command, directory: &Path, label: &str) -> Result<()> {
     let output = command
         .env(
             "LLVM_PROFILE_FILE",
-            directory.join("raw/worker-supervisor-%p-%m.profraw"),
+            super::raw_profile(directory, "worker-supervisor"),
         )
         .output()?;
     fs::write(

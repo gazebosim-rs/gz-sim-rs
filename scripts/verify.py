@@ -576,7 +576,10 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     env["RUSTFLAGS"] = ""
     env.pop("CARGO_ENCODED_RUSTFLAGS", None)
     env["RUSTC_WORKSPACE_WRAPPER"] = str(wrapper)
-    env["LLVM_PROFILE_FILE"] = str(raw_dir / "%p-%m.profraw")
+    # An individual mapping per PID keeps counters from workers killed during
+    # recovery. The paired relocation flag lives in rustc-coverage.py.
+    profile_name = "%p-%m%c.profraw" if sys.platform == "linux" else "%p-%m.profraw"
+    env["LLVM_PROFILE_FILE"] = str(raw_dir / profile_name)
     env["GZ_ZENOH_PEER_EVIDENCE_DIR"] = str(directory / "native-peers")
     if name == "headless" and "gz-physics-distributed" in crates:
         for variable, folder in (("GZ_DISTRIBUTED_MATERIAL_WITNESS", "articulated"),
@@ -588,7 +591,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     prepared_executables = None
     if name == "renderer":
         # Worker integration tests pass this exact path as the child's LLVM_PROFILE_FILE.
-        env["GZ_RENDER_WORKER_PROFILE"] = str(raw_dir / "worker-%p-%m.profraw")
+        env["GZ_RENDER_WORKER_PROFILE"] = str(raw_dir / f"worker-{profile_name}")
     if "gz-sim-cli" in crates:
         # Build the complete, identically instrumented target set before the
         # bounded execution. A cold workspace build took 13m22s on hosted CI.

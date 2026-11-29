@@ -123,6 +123,17 @@ fn loaded_supervisor_operators() -> Result<()> {
 }
 
 // These are the cuts actually reopened by the rigid/material, off-grid and loaded-foot cases.
+fn raw_profile(directory: &Path, label: &str) -> PathBuf {
+    // Keep the runner's continuous mode for sub-processes killed at a checkpoint.
+    let continuous = env::var("LLVM_PROFILE_FILE").is_ok_and(|name| name.ends_with("%c.profraw"));
+    let suffix = if continuous {
+        "%p-%m%c.profraw"
+    } else {
+        "%p-%m.profraw"
+    };
+    directory.join("raw").join(format!("{label}-{suffix}"))
+}
+
 fn initial_witnesses(directory: &Path) -> Result<BTreeMap<String, String>> {
     let root = directory.join("worker-inputs");
     let mut files = Vec::new();
@@ -160,7 +171,7 @@ fn run_cases(
 ) -> Result<u128> {
     let stdout = directory.join(format!("{label}.stdout"));
     let stderr = directory.join(format!("{label}.stderr"));
-    let pattern = directory.join("raw").join(format!("{label}-%p-%m.profraw"));
+    let pattern = raw_profile(directory, label);
     let mut command = Command::new(suite);
     for name in [
         "GZ_MULTI_TEST_WORKER",

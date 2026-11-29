@@ -6,6 +6,9 @@ import os
 import sys
 
 command = [*sys.argv[1:], "-C", "instrument-coverage"]
+if sys.platform == "linux":
+    # Map process-local counters so recovery can kill a worker without losing its profile.
+    command += ["-C", "llvm-args=-runtime-counter-relocation"]
 if "--crate-name" in command and command[command.index("--crate-name") + 1] == "gz_physics_gpu":
     # This cfg exists only in the qualified, instrumented library. Ordinary
     # Cargo builds (including --all-features) retain the hardware-only API.

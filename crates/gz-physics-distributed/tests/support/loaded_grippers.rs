@@ -37,7 +37,7 @@ pub(super) fn run(input: Inputs) -> Result<()> {
         .arg(&report)
         .env(
             "LLVM_PROFILE_FILE",
-            input.directory.join("raw/worker-grippers-%p-%m.profraw"),
+            super::raw_profile(&input.directory, "worker-grippers"),
         )
         .stdout(File::create_new(
             input.directory.join("worker-grippers.stdout"),
