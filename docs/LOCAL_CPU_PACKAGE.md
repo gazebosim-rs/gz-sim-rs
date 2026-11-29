@@ -208,3 +208,13 @@ bin/gz-sim-rs --server --replay --web-viewer 9002 selective/adaptive/landing-rep
 ```
 
 Use `--threads 8` to repeat a course with eight Bevy workers. Use `--receiver-shift-um 25` or `--receiver-shift-um -25` to change the position of the narrow stand along X by 25 µm. A run which exceeds its requested trajectory tolerance returns an error after writing the numerical result and recordings.
+
+## Watch the mirrored landing
+
+Both recordings start from the same gripper run at 525 ms. The second reflects the parcel across the center of the stand. Each server serves one recording. Press Play in both viewers to compare the first stand contact with the departure and tray landing. The packaged `parcel-mirror-impact.json` inside the recording directory includes the native measurements across three time steps. [Original](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F) · [Mirror](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9003%2F)
+
+```sh
+./bin/gz-sim-rs share/gz-sim/parcel-mirror-impact/s400-p1/measured/replay --server --replay --web-viewer 9002
+# In another terminal
+./bin/gz-sim-rs share/gz-sim/parcel-mirror-impact/s400-p1/mirror/replay --server --replay --web-viewer 9003
+```

@@ -239,7 +239,7 @@ cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/sh
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-recovery-view.tar.xz -C "$package/share/gz-sim"
-for course in traction-course gripper-slip-course gpu-mixed-course-view braking-course finite-pad-calibration moving-grip-catch missed-impact missed-catch-view; do
+for course in traction-course gripper-slip-course gpu-mixed-course-view braking-course finite-pad-calibration moving-grip-catch missed-impact missed-catch-view parcel-mirror-impact; do
   tar -xJf "docs/measurements/local-manipulation/$course.tar.xz" -C "$package/share/gz-sim"
 done
 mkdir -p "$package/share/gz-sim/warehouse-publish-course"
