@@ -221,3 +221,51 @@ fn visual_preflight_is_read_only_and_matches_the_real_committed_offset_visual() 
     assert_eq!(actual.rotation, projected.rotation);
     assert_eq!((sim.epoch(), sim.elapsed()), clock);
 }
+
+#[test]
+fn model_sleep_policy_preserves_slow_free_motion_across_reset() {
+    let sphere = "<geometry><sphere><radius>0.1</radius></sphere></geometry>";
+    let parcel = |name, y, can_sleep| {
+        format!(
+            r#"<model name="{name}"><pose>0 {y} 0 0 0 0</pose>
+            <allow_auto_disable>{can_sleep}</allow_auto_disable><link name="body">
+            <collision name="c">{sphere}</collision><visual name="v">{sphere}</visual>
+            </link></model>"#
+        )
+    };
+    let xml = format!(
+        r#"<sdf version="1.12"><world name="w"><gravity>0 0 0</gravity>
+        <physics name="step" type="ode"><max_step_size>0.01</max_step_size></physics>
+        {}{}</world></sdf>"#,
+        parcel("awake", 0, false),
+        parcel("sleepy", 2, true)
+    );
+    for engine in [PhysicsEngine::Rapier, PhysicsEngine::MultiFidelity] {
+        let mut sim =
+            load_world_with_sdf_step(&xml, "coast.sdf", "w", &NoResources, engine).unwrap();
+        let awake = id(&sim, "w::awake");
+        let sleepy = id(&sim, "w::sleepy");
+        let speed = 0.001;
+        for _ in 0..2 {
+            for body in [awake, sleepy] {
+                let mut launch = model_state(&sim, body).unwrap();
+                assert_eq!(launch.translation[0], 0.0);
+                launch.linear_velocity[0] = speed;
+                set_model_state(&mut sim, body, launch).unwrap();
+            }
+            sim.step_exact(400).unwrap();
+            let awake_state = model_state(&sim, awake).unwrap();
+            let sleepy_state = model_state(&sim, sleepy).unwrap();
+            assert_eq!(sim.elapsed(), std::time::Duration::from_secs(4));
+            let expected = speed * 4.0;
+            assert!(
+                (awake_state.translation[0] - expected).abs() < 1e-12,
+                "{engine:?} {awake_state:?}"
+            );
+            assert_eq!(awake_state.linear_velocity[0], speed);
+            assert!(sleepy_state.translation[0] > 0.0 && sleepy_state.translation[0] < expected);
+            assert_eq!(sleepy_state.linear_velocity[0], 0.0);
+            reset_loaded_world(&mut sim, |_| ()).unwrap();
+        }
+    }
+}
