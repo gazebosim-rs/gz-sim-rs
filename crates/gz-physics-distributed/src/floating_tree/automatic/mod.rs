@@ -225,3 +225,7 @@ fn serve_as<S: AutomaticConstruction>(slot: u8, lease: &Path) -> io::Result<()> 
 
 #[cfg(test)]
 mod crash_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/support/timed_material_interval.rs"]
+mod timed_material_interval;

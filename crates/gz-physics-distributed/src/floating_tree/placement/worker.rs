@@ -535,3 +535,7 @@ mod retained_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/support/grasp_placement_roles.rs"]
+mod grasp_placement_roles;

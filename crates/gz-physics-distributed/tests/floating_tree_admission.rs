@@ -601,3 +601,58 @@ fn invalid_authored_fleet_never_publishes_a_checkpoint_over_another_profile() ->
     assert_eq!(fs::read(path)?, before);
     Ok(())
 }
+
+#[test]
+fn split_payload_migration_without_a_durable_commit_preserves_both_owners_and_the_next_load()
+-> Result<()> {
+    use gz_physics_distributed::articulation::ArticulationError;
+    let mut s = fleet()?.assemblies.remove(0);
+    s.payload.payload.position[0] += 2.;
+    let id = s.payload.tree.joints[0].joint_id;
+    let dir = tempfile::tempdir()?;
+    let twin = tempfile::tempdir()?;
+    let file = "barrier.gzsplitgrasp";
+    let policy = GraspPlacement::Adaptive { release_dwell: 2 };
+    let mut p = SplitGraspPool::open_scene(worker(), dir.path(), Some(3), s.clone(), policy)?;
+    for _ in 0..4 {
+        p.advance()?;
+    }
+    assert_eq!(p.stats().splits, 1);
+    assert_eq!(p.owners(), [0, 1]);
+    p.queue_effort(id, 0.004)?;
+    let cut = fs::read(dir.path().join(file))?;
+    fs::write(twin.path().join(file), &cut)?;
+    let mut reference = SplitGraspPool::resume(worker(), twin.path())?;
+    let pending = dir.path().join("barrier.pending.gzhinge");
+    fs::create_dir(&pending)?;
+    assert!(matches!(
+        p.transfer_payload(2),
+        Err(ArticulationError::Publication(_))
+    ));
+    assert_eq!(fs::read(dir.path().join(file))?, cut);
+    assert_eq!(p.owners(), reference.owners());
+    assert_eq!(p.worker_pid(0), None);
+    assert!(p.advance().is_err());
+    fs::remove_dir(pending)?;
+    drop(p);
+    let mut p = SplitGraspPool::open_scene(worker(), dir.path(), Some(3), s, policy)?;
+    assert_eq!(p.generation(), reference.generation());
+    assert_eq!(p.pending_joint_effort(id), Some(0.004));
+    p.transfer_payload(2)?;
+    p.transfer(1)?;
+    assert_eq!(p.owners(), [1, 2]);
+    for slot in 0..3 {
+        let pid = p.worker_pid(slot).unwrap();
+        p.replace_worker(slot)?;
+        assert_ne!(p.worker_pid(slot), Some(pid));
+    }
+    let force = [0.3, -0.1, 0.05];
+    p.advance_with_payload_force(&[], force)?;
+    reference.advance_with_payload_force(&[], force)?;
+    assert_eq!(p.observation(), reference.observation());
+    assert_eq!(p.image().unwrap(), reference.image().unwrap());
+    assert_eq!(p.payload_state(), reference.payload_state());
+    assert_eq!(p.payload_reactions(), reference.payload_reactions());
+    assert_eq!(p.stats(), reference.stats());
+    Ok(())
+}
