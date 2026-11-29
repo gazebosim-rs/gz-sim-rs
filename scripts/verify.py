@@ -947,6 +947,7 @@ def coverage(changed_file=None):
                                  *local_scene_courses.sources(ROOT),
                                  ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs",
                                  ROOT / HEADLESS_WORKER_TEST, ROOT / HEADLESS_WORKER_CASES,
+                                 ROOT / "crates/gz-physics-distributed/tests/support/grasp_fleet_role_receipts.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/curved_checkpoint.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/partition_cuts.rs",
                                  ROOT / "crates/gz-physics-distributed/tests/support/production_example.rs",

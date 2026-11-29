@@ -32,8 +32,10 @@
     "multi_sphere::crash_tests::cold_inspection_reconstructs_native_samples_and_rejects_checksummed_inconsistency",
     "multi_sphere::crash_tests::controller_kill_during_atomic_effort_and_advance",
     "multi_sphere::crash_tests::controller_kill_during_membership_changes_and_double_loaded_transfer",
-    "multi_sphere::crash_tests::controller_kill_during_pair_formation_warm_transfer_and_merge"
+    "multi_sphere::crash_tests::controller_kill_during_pair_formation_warm_transfer_and_merge",
     "multi_sphere::native::contact_tests::optimistic_separation_yields_to_verified_contacts_before_committing_the_step",
+    "floating_tree::placement::fleet::worker::grasp_fleet_role_receipts::every_member_lane_preserves_the_loaded_gripper_after_rejected_requests",
+    "floating_tree::placement::fleet::worker::grasp_fleet_role_receipts::legacy_contact_archive_keeps_its_live_normal_impulse_after_transfer_and_reopen"
   ],
   "gz-sim-cli/tests/atomic_hinge.rs": [
     "operator_atomic_step_accumulates_pending_torque_and_matches_split_archive"

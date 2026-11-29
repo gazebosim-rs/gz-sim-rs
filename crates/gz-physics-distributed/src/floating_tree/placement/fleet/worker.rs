@@ -109,3 +109,7 @@ fn serve_members(slot: u8, lease: &Path, lane: MemberLane) -> io::Result<()> {
     })
 }
 use std::collections::BTreeMap;
+
+#[cfg(test)]
+#[path = "../../../../tests/support/grasp_fleet_role_receipts.rs"]
+mod grasp_fleet_role_receipts;
