@@ -238,3 +238,60 @@ fn cancelling_efforts_and_rejected_overflow_survive_reopen() -> Result<()> {
     assert!(loaded, "expected a coupled loaded receipt");
     Ok(())
 }
+
+#[test]
+fn replacing_the_loaded_owner_preserves_the_next_impulse_across_transports() -> Result<()> {
+    use gz_physics_distributed::moving::WorkerTransport;
+
+    let directory = tempfile::tempdir()?;
+    let exe = Path::new(WORKER);
+    let spec = spec()?;
+    let joint = spec.hinge.joint_id;
+    let archive = directory.path().join(ARCHIVE);
+    let mut native = Reference::load(&spec)?;
+    let mut pool = MovingPool::create(exe, directory.path(), 2, spec)?;
+    for _ in 0..205 {
+        pool.advance()?;
+        native.advance()?;
+    }
+    let impact = native.observe(&spec, 205)?;
+    assert!(impact.reactions[1].normal_impulse > 1.);
+    assert_eq!(pool.observation(), &impact);
+    pool.queue_effort(joint, -2.25)?;
+    native.queue(joint, -2.25)?;
+    let image = pool.image().expect("coupled contact image").to_owned();
+    let archive_at_impact = fs::read(&archive)?;
+    let owner = pool.owners()[0];
+    let other = (owner + 1) % pool.width();
+    let active_pid = pool.worker_pid(owner).unwrap();
+    let idle_pid = pool.worker_pid(other).unwrap();
+
+    assert!(pool.replace_worker(pool.width()).is_err());
+    assert!(pool.transfer(owner).is_err());
+    assert!(pool.queue_effort(spec.sphere.id, 8.).is_err());
+    pool.replace_worker(owner)?;
+    assert_ne!(pool.worker_pid(owner), Some(active_pid));
+    assert_eq!(pool.worker_pid(other), Some(idle_pid));
+    assert_eq!(pool.worker_steps(owner), Some(0));
+    assert_eq!(pool.image(), Some(image.as_slice()));
+    assert_eq!(pool.pending_joint_effort(), Some(-2.25));
+    assert_eq!(fs::read(&archive)?, archive_at_impact);
+
+    drop(pool);
+    assert!(MovingPool::create(exe, directory.path(), 2, spec).is_err());
+    assert!(MovingPool::open_scene(exe, directory.path(), Some(3), spec).is_err());
+    let mut pool =
+        MovingPool::resume_with_transport(exe, directory.path(), WorkerTransport::LoopbackZenoh)?;
+    assert_eq!(pool.image(), Some(image.as_slice()));
+    assert_eq!(pool.observation(), &impact);
+    assert_eq!(pool.pending_joint_effort(), Some(-2.25));
+    pool.drop_next_acknowledgement(owner)?;
+    for tick in 206..=209 {
+        pool.advance()?;
+        native.advance()?;
+        assert_eq!(pool.observation(), &native.observe(&spec, tick)?);
+        assert_eq!(pool.worker_steps(owner), Some(tick - 205));
+        assert_eq!(pool.pending_joint_effort(), None);
+    }
+    Ok(())
+}
