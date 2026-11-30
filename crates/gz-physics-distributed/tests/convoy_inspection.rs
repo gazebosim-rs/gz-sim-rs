@@ -207,6 +207,21 @@ fn inspector_compares_si_units_and_identifies_unmatched_bodies_and_joints()
         Ok(serde_json::from_slice(&output.stdout)?)
     };
     let reference = publish("reference", spec)?;
+    #[cfg(target_os = "linux")]
+    {
+        let before = fs::read(&reference)?;
+        let output = Command::new(env!("CARGO_BIN_EXE_convoy_inspect"))
+            .arg("--compare")
+            .arg(&reference)
+            .arg(&reference)
+            .stdout(fs::OpenOptions::new().write(true).open("/dev/full")?)
+            .stderr(std::process::Stdio::piped())
+            .spawn()?
+            .wait_with_output()?;
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("No space left"));
+        assert_eq!(fs::read(&reference)?, before);
+    }
     let radians: f64 = 2.5e-10;
     let mut shifted = spec;
     let sphere = &mut shifted.spheres[0];

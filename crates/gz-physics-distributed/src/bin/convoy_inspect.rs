@@ -6,7 +6,13 @@ mod compare;
 #[path = "convoy_inspect/series.rs"]
 mod series;
 use gz_physics_distributed::multi_sphere::inspect_published_path;
-use std::{env, error::Error, ffi::OsStr, path::Path};
+use std::{
+    env,
+    error::Error,
+    ffi::OsStr,
+    io::{self, Write},
+    path::Path,
+};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const USAGE: &str = "usage: convoy_inspect ARCHIVE | --compare REFERENCE CANDIDATE | --series MANIFEST.json
@@ -14,22 +20,28 @@ The manifest is an ordered JSON array of {reference, candidate} path pairs relat
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let json = match args.as_slice() {
+    let mut output = io::BufWriter::new(io::stdout().lock());
+    match args.as_slice() {
         [flag] if flag == OsStr::new("--help") || flag == OsStr::new("-h") => {
-            println!("{USAGE}");
+            writeln!(output, "{USAGE}")?;
+            output.flush()?;
             return Ok(());
         }
-        [archive] => serde_json::to_string_pretty(&inspect_published_path(Path::new(archive))?)?,
+        [archive] => {
+            serde_json::to_writer_pretty(&mut output, &inspect_published_path(Path::new(archive))?)?
+        }
         [flag, a, b] if flag == OsStr::new("--compare") => {
             let a = inspect_published_path(Path::new(a))?;
             let b = inspect_published_path(Path::new(b))?;
-            serde_json::to_string_pretty(&compare::Comparison::new(&a, &b)?)?
+            serde_json::to_writer_pretty(&mut output, &compare::Comparison::new(&a, &b)?)?
         }
-        [flag, manifest] if flag == OsStr::new("--series") => {
-            serde_json::to_string_pretty(&series::compare_series(Path::new(manifest))?)?
-        }
+        [flag, manifest] if flag == OsStr::new("--series") => serde_json::to_writer_pretty(
+            &mut output,
+            &series::compare_series(Path::new(manifest))?,
+        )?,
         _ => return Err(USAGE.into()),
     };
-    println!("{json}");
+    writeln!(output)?;
+    output.flush()?;
     Ok(())
 }
