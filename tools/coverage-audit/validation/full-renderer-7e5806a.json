@@ -1,0 +1,141 @@
+{
+  "profile": "renderer",
+  "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+  "owned_files": 274,
+  "functions": 22865,
+  "binaries": 893,
+  "counter_binaries": 543,
+  "verified_object_digests": 893,
+  "scratch_peak_bytes": 125126678,
+  "workspace": {
+    "original": {
+      "production": {
+        "regions": [
+          98308,
+          104258
+        ],
+        "lines": [
+          64316,
+          67123
+        ],
+        "changed_lines": [
+          33186,
+          34814
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          10900,
+          10983
+        ],
+        "lines": [
+          5733,
+          5758
+        ],
+        "changed_lines": [
+          1980,
+          1984
+        ]
+      },
+      "registered": {
+        "regions": [
+          109208,
+          115241
+        ],
+        "lines": [
+          70049,
+          72881
+        ],
+        "changed_lines": [
+          35166,
+          36798
+        ]
+      }
+    },
+    "observed": {
+      "production": {
+        "regions": [
+          98346,
+          104258
+        ],
+        "lines": [
+          64362,
+          67123
+        ],
+        "changed_lines": [
+          33233,
+          34814
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          10900,
+          10983
+        ],
+        "lines": [
+          5733,
+          5758
+        ],
+        "changed_lines": [
+          1980,
+          1984
+        ]
+      },
+      "registered": {
+        "regions": [
+          109246,
+          115241
+        ],
+        "lines": [
+          70095,
+          72881
+        ],
+        "changed_lines": [
+          35213,
+          36798
+        ]
+      }
+    }
+  },
+  "raw_counters": 8621,
+  "selected_executables": 894,
+  "cargo_filenames": 2199,
+  "per_crate_changes": {
+    "gz-camera-output": {},
+    "gz-physics-gpu": {
+      "regions": 9,
+      "lines": 9,
+      "changed_lines": 9
+    },
+    "gz-render-client": {},
+    "gz-render-frame": {
+      "regions": 3,
+      "lines": 3
+    },
+    "gz-render-protocol": {},
+    "gz-render-scene": {},
+    "gz-render-worker": {},
+    "gz-renderer": {},
+    "gz-sim-cli": {
+      "changed_lines": 4
+    },
+    "gz-sim-core": {},
+    "gz-sim-proto": {},
+    "gz-sim-scene": {
+      "regions": 26,
+      "lines": 34,
+      "changed_lines": 34
+    },
+    "gz-sim-server": {}
+  },
+  "sha256": {
+    "raw-archive.json": "894980721e7ba2a82e64bb2b0871095f2ef369da84a1c64cb9d5297c48d81402",
+    "renderer-build.stdout": "768c063b47070c4139d587783d0618fc3654dce5e030ffb385a7f4b4ff5a2dfa",
+    "proto-coverage.json": "e6456393027e3a723afa6d2caf70abe926718cbc48afacc2bc06773d74302425",
+    "coverage.lcov": "0d9ad3e45357805ed015c6359ac30702552a3cd7fbbf5337c5c6f679a784f66d",
+    "merged.profdata": "0f0b27b156662ab0fc51418e372572cc2e82b88f0f47378d7ad945c360ae6f0c",
+    "selection.json": "df7dc9c432033373d4fe9c6521edff013f57496c625cd3520432ea76dcacc717",
+    "provenance.json": "2ba0d91fe9f4d857290fc3c5bcb760825615ec40953c0dd26d77b26cbfce950e",
+    "archive-renderer.json": "81d79c915285d4e5a10359de7c8113592c7a77bfe37b7e74f0cbf1c319dbeeaf"
+  }
+}
