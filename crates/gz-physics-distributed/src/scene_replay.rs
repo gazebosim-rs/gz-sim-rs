@@ -29,6 +29,7 @@ impl SceneBackend {
         sim.validate_steps(1).map_err(native)?;
         let clock = sim.committed_update_info().map_err(native)?;
         let scope;
+        let owner;
         {
             let mut backend = sim
                 .world_mut()
@@ -50,7 +51,8 @@ impl SceneBackend {
             pool.validate_island_placement(scene.gravity, &scene.wrenches, record)
                 .map_err(native)?;
             scope = Arc::new(record.clone());
-            scene.scoped_placement = Some(Arc::downgrade(&scope));
+            owner = Arc::downgrade(&scope);
+            scene.scoped_placement = Some(owner.clone());
         }
         let result = sim.step_exact(1);
         let mut backend = sim
@@ -59,6 +61,12 @@ impl SceneBackend {
             .ok_or_else(|| unsupported("the scheduled physics backend was removed"))?;
         let scene = backend
             .downcast_mut::<Self>()
+            .filter(|scene| {
+                scene
+                    .scoped_placement
+                    .as_ref()
+                    .is_some_and(|active| active.ptr_eq(&owner))
+            })
             .ok_or_else(|| unsupported("the scheduled physics backend was replaced"))?;
         scene.scoped_placement = None;
         result.map_err(native)?;
