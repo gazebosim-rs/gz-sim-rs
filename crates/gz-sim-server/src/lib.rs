@@ -1936,6 +1936,25 @@ impl Server {
         self.interest_policy
     }
 
+    /// Whether a loaded IMU publisher presently sees a matching subscription.
+    /// This reads the same local registration state used by subscriber-driven
+    /// acquisition. A matched subscriber still needs to receive a sampled frame.
+    pub fn has_imu_subscriber(&self) -> Result<bool, Error> {
+        if self.is_shutdown || self.world_io.session.is_closed() {
+            return Err(Error::WorldClosed);
+        }
+        for stream in &self.imus {
+            if stream
+                .publisher
+                .matching()
+                .map_err(|error| Error::WorldNetwork(error.to_owned()))?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub fn simulation(&self) -> &Simulation {
         &self.simulation
     }

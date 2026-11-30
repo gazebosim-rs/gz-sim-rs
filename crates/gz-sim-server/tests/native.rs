@@ -283,7 +283,18 @@ fn run_native_world(
             break status;
         }
         assert!(Instant::now() < deadline, "native client timed out");
-        server.update().unwrap();
+        server.prepare_io().unwrap();
+        // All IMUs in this case share one endpoint. The peer requires sequence
+        // zero on the first step, including after the removed sensor is restored.
+        // Wait at time zero for the same registration used by acquisition.
+        if with_imu
+            && server.simulation().elapsed().is_zero()
+            && !server.has_imu_subscriber().unwrap()
+        {
+            thread::sleep(Duration::from_millis(1));
+            continue;
+        }
+        server.tick().unwrap();
         // Host pacing is outside the physics step and does not establish readiness.
         thread::sleep(Duration::from_millis(1));
     };
@@ -304,7 +315,7 @@ fn run_native_world(
         .unwrap();
     assert!(
         status.success(),
-        "status={status} stdout={stdout} stderr={stderr}"
+        "engine={engine:?} imu={with_imu} topic={topic:?} shared={shared_imu} reset={reset} status={status} stdout={stdout} stderr={stderr}"
     );
     assert!(stdout.starts_with("PASS native clock/control"));
     assert!(stdout.contains("poses=4"));

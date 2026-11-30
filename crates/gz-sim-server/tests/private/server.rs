@@ -790,6 +790,10 @@ fn shutdown_releases_imu_leases_and_storage_without_dropping_simulation() {
 
     for _ in 0..2 {
         server.shutdown();
+        assert!(matches!(
+            server.has_imu_subscriber(),
+            Err(Error::WorldClosed)
+        ));
         assert!(server.imus.is_empty());
         assert_eq!(server.imus.capacity(), 0);
         assert!(leases.iter().all(|lease| lease.upgrade().is_none()));

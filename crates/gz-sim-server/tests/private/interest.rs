@@ -64,6 +64,7 @@ fn native_late_and_shared_interest_preserve_unobserved_sequences_and_idle_phase(
     for shared in [false, true] {
         let mut server = native_interest_server();
         let slow = shared.then(|| samples(&server, "/activation/slow", "gz.msgs.IMU"));
+        assert_eq!(server.has_imu_subscriber().unwrap(), shared);
         let initial = if shared { 100 } else { 50 };
         for _ in 0..initial {
             server.update().unwrap();
@@ -97,6 +98,7 @@ fn native_late_and_shared_interest_preserve_unobserved_sequences_and_idle_phase(
             );
         }
         let fast = samples(&server, "/activation/fast", "gz.msgs.IMU");
+        assert!(server.has_imu_subscriber().unwrap());
         server.update().unwrap();
         received_imu(&fast, initial + 1, if shared { 2 } else { 0 });
         let before = server.counters().imus_queued;
@@ -104,6 +106,7 @@ fn native_late_and_shared_interest_preserve_unobserved_sequences_and_idle_phase(
         drop(fast);
         wait_imu_interest(&server, "/activation/slow", false);
         wait_imu_interest(&server, "/activation/fast", false);
+        assert!(!server.has_imu_subscriber().unwrap());
         for _ in 0..10 {
             server.update().unwrap();
         }
