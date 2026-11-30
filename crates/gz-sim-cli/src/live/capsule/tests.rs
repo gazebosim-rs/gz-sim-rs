@@ -155,6 +155,18 @@ fn running_writer_capture_exact_input_noclobber_and_pinned_offline_read()
     assert_eq!(copy.origin(), package.origin());
     assert_eq!(copy.drive().interval_effort(0), -0.01);
 
+    let offline = root.path().join("absent-session/barrier.gzmultisphere");
+    assert!(ConvoyCapsule::capture(&offline, sdf, "default", &drive).is_err());
+    assert!(ConvoyCapsule::capture(&out, sdf, "default", &drive).is_err());
+    for (xml, world) in [("", "default"), (sdf, ""), (sdf, "not-the-authored-world")] {
+        assert!(ConvoyCapsule::capture(&archive, xml, world, &drive).is_err());
+    }
+    let missing_parent = root.path().join("missing-output/retained.gzcap");
+    for dest in [missing_parent, out.join("other.gzcap")] {
+        assert!(package.publish(&dest).is_err());
+        assert_eq!(ConvoyCapsule::open(&out, winner)?.archive(), copy.archive());
+    }
+
     crate::live::convoy_capture::tests::verify_signal_cuts(&mut sim, &session, sdf, drive.clone())?;
 
     // Scene and physics remain inspectable when the originating session is offline.
@@ -176,5 +188,46 @@ fn running_writer_capture_exact_input_noclobber_and_pinned_offline_read()
     fs::write(&out, &bytes)?;
     assert!(ConvoyCapsule::inspect(&out).is_ok());
     assert!(ConvoyCapsule::open(&out, winner).is_err());
+    // Envelope verification alone cannot establish whether the saved world and
+    // controller describe the native cut. Exercise the independent format and recipe checks.
+    let bad = root.path().join("damaged.gzcap");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&copy.bytes[HEADER..copy.archive_start])?;
+    let trial = |manifest: &[u8], archive: &[u8]| -> io::Result<io::Error> {
+        let mut input = MAGIC.to_vec();
+        input.extend_from_slice(&(manifest.len() as u32).to_le_bytes());
+        input.extend_from_slice(&(archive.len() as u32).to_le_bytes());
+        input.extend_from_slice(manifest);
+        input.extend_from_slice(archive);
+        input.extend_from_slice(&Sha256::digest(&input));
+        fs::write(&bad, input)?;
+        Ok(ConvoyCapsule::inspect(&bad)
+            .err()
+            .expect("invalid offline selection"))
+    };
+    assert!(
+        trial(b"invalid", copy.archive())?
+            .to_string()
+            .contains("expected")
+    );
+    assert!(
+        trial(&serde_json::to_vec(&manifest)?, b"incomplete native cut")?
+            .to_string()
+            .contains("archive")
+    );
+    manifest["world"] = "".into();
+    assert!(
+        trial(&serde_json::to_vec(&manifest)?, copy.archive())?
+            .to_string()
+            .contains("world name")
+    );
+    manifest["world"] = "default".into();
+    manifest["sdf"] = sdf.replace("<mass>2</mass>", "<mass>3</mass>").into();
+    assert!(
+        trial(&serde_json::to_vec(&manifest)?, copy.archive())?
+            .to_string()
+            .contains("recipe differs")
+    );
+    assert_eq!(copy.sha256(), winner);
     Ok(())
 }

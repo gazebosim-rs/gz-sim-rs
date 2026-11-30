@@ -45,6 +45,8 @@ pub(super) fn check_package(
     assert!(!inspect(wrong.as_path(), None)?.status.success());
     let invalid_sdf = root.join("bad.sdf");
     fs::write(&invalid_sdf, [255])?;
+    let huge_drive = root.join("huge-drive");
+    fs::File::create(&huge_drive)?.set_len(1024 * 1024 + 1)?;
     let invalid_drive = root.join("drive");
     fs::write(&invalid_drive, b"invalid")?;
     for (xml, drive) in [
@@ -52,6 +54,8 @@ pub(super) fn check_package(
         (wrong.as_path(), None),
         (sdf, Some(wrong.as_path())),
         (sdf, Some(invalid_drive.as_path())),
+        (sdf, Some(huge_drive.as_path())),
+        (sdf, Some(root)),
     ] {
         let output = root.join("incomplete.gzcap");
         let mut cmd = Command::new(exe);
@@ -71,6 +75,42 @@ pub(super) fn check_package(
         assert!(!denied.status.success());
         assert!(denied.stdout.is_empty());
         assert!(!output.exists());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let written = root.join("saved-before-output-failure.gzcap");
+        let command = |mut cmd: Command, action: &str| -> Result<()> {
+            let result = cmd
+                .stdout(fs::File::options().write(true).open("/dev/full")?)
+                .stderr(std::process::Stdio::piped())
+                .spawn()?
+                .wait_with_output()?;
+            assert_eq!(result.status.code(), Some(1), "{result:?}");
+            let error = String::from_utf8(result.stderr)?;
+            assert!(
+                error.contains(action)
+                    && error.contains(source.sha256())
+                    && error.contains("inspect"),
+                "{error}"
+            );
+            Ok(())
+        };
+        let mut create = Command::new(exe);
+        create
+            .arg("capture-latest")
+            .arg("--from")
+            .arg(initial)
+            .args(["--package-sha256", source.sha256(), "--session"])
+            .arg(session)
+            .arg("--output")
+            .arg(&written);
+        command(create, "published")?;
+        let saved = ConvoyCapsule::open(&written, source.sha256())?;
+        assert_eq!(saved.archive(), source.archive());
+        let mut read = Command::new(exe);
+        read.arg("inspect").arg(&written);
+        command(read, "verified")?;
+        assert_eq!(fs::read(&written)?, fs::read(initial)?);
     }
     let options = HingeWorkerOptions::default();
     let listener = TcpListener::bind("127.0.0.1:0")?;

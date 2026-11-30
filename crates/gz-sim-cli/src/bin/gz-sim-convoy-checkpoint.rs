@@ -4,7 +4,12 @@
 use clap::{Parser, Subcommand};
 use gz_sim_cli::live::{ConvoyCapsule, JointTorqueDrive};
 use serde_json::json;
-use std::{error::Error, fs, io::Read, path::PathBuf};
+use std::{
+    error::Error,
+    fs,
+    io::{self, Read, Write},
+    path::PathBuf,
+};
 
 #[derive(Parser)]
 struct Args {
@@ -52,7 +57,7 @@ enum Command {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let capsule = match Args::parse().command {
+    let (capsule, path, action) = match Args::parse().command {
         Command::Create {
             session,
             sdf,
@@ -76,7 +81,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 &drive,
             )?;
             cap.publish(&output)?;
-            cap
+            (cap, output, "published")
         }
         Command::CaptureLatest {
             from,
@@ -108,25 +113,30 @@ fn main() -> Result<(), Box<dyn Error>> {
                 return Err("different archive at the same clock; capture directly from the active supervisor".into());
             }
             next.publish(&output)?;
-            next
+            (next, output, "published")
         }
         Command::Inspect {
             package,
             package_sha256,
-        } => match package_sha256 {
-            Some(digest) => ConvoyCapsule::open(&package, &digest)?,
-            None => ConvoyCapsule::inspect(&package)?,
-        },
+        } => {
+            let capsule = match package_sha256 {
+                Some(digest) => ConvoyCapsule::open(&package, &digest)?,
+                None => ConvoyCapsule::inspect(&package)?,
+            };
+            (capsule, package, "verified")
+        }
     };
     let cut = &capsule.cut().cut;
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&json!({
-            "package_sha256":capsule.sha256(),"archive_sha256":capsule.cut().sha256,"world":capsule.world(),
-            "epoch":cut.epoch,"tick":cut.observation.hinge.tick,"width":cut.width,"owners":cut.owners,
-            "pending_torque_nm":cut.pending_effort,"next_torque_nm":capsule.drive().interval_effort(cut.observation.hinge.tick),
-            "drive":capsule.drive(),"origin":capsule.origin(),"normal_impulse_ns":cut.observation.sphere_reaction.normal_impulse,
-        }))?
-    );
+    let report = json!({
+        "package_sha256":capsule.sha256(),"archive_sha256":capsule.cut().sha256,"world":capsule.world(),
+        "epoch":cut.epoch,"tick":cut.observation.hinge.tick,"width":cut.width,"owners":cut.owners,
+        "pending_torque_nm":cut.pending_effort,"next_torque_nm":capsule.drive().interval_effort(cut.observation.hinge.tick),
+        "drive":capsule.drive(),"origin":capsule.origin(),"normal_impulse_ns":cut.observation.sphere_reaction.normal_impulse,
+    });
+    let mut stdout = io::stdout().lock();
+    let json = serde_json::to_string_pretty(&report)?;
+    writeln!(stdout, "{json}").and_then(|()| stdout.flush()).map_err(|error| {
+        format!("Checkpoint {action} at {} (SHA-256 {}). Could not write its report ({error}). Use inspect to retrieve the committed state.", path.display(), capsule.sha256())
+    })?;
     Ok(())
 }
