@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Replaying historical contact and verifying the renderer blocker
+
+Four archived hinge-and-sphere runs now execute as an ordinary test from a clean checkout. They reproduced all 4,656 historical observations, including a 0.39334918 N·s collision, in a median 0.691 seconds. All 1,801 reference states match the original JSON values byte for byte. The test did not increase worker production coverage. [Fixture and provenance](../crates/gz-physics-distributed/tests/fixtures/two-sphere-hinge-v1/README.md)
+
+The complete physical renderer run on `d7854634` passed all 4,072 ordinary tests. Only the server missed a production threshold, by one region. On `56c09bd2`, the existing real flight-instrument reset case reached 12 of the server regions the earlier full run missed. Full renderer qualification on the integration branch remains required.
+
 ## 2026-11-30 — Resetting an upstream controller and reopening a loaded robot
 
 The shipped rotor had an empty torque queue at startup but a queued zero after a paused reset. The force controller now resets its own history without submitting a new command. Both reset paths restore the original input digest. All 47 motion records for the rotor and the screw-and-universal robot matched their previous trajectories. A separate mounted screw reached its 0.6 rad/s limit under forward and reverse torque and replayed all 400 states exactly after reset.
