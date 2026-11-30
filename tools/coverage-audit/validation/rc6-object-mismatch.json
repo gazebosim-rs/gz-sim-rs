@@ -1,0 +1,75 @@
+{
+  "source_commit": "646327cf9a7a58ae5ae61801dc7d1e524a5252c2",
+  "profile": "Linux x86-64 CPU",
+  "github_run": 46455196927,
+  "github_artifact": 15405206782,
+  "raw_process_profiles": 17289,
+  "full_export_sha256": "227ba721bc8ab0d1b7eb756cc2a7b472abb83b23b771dbab9706952f8222a742",
+  "merged_profdata_sha256": "1861ece4338419db5587576a9047202955ae8a49e7670c6ecf42d35f892990f6",
+  "sparse_counter_records": 48436,
+  "distinct_positive_symbols": 48436,
+  "symbols_with_multiple_positive_hashes": 0,
+  "exported_symbols": 75465,
+  "executed_symbols_absent_from_export": {
+    "cargo_custom_build": 19
+  },
+  "positive_symbols_exported_only_with_zero_regions": 64,
+  "zero_symbols_with_a_fully_covered_equivalent_source_instance": 30,
+  "remaining_zero_symbols_by_crate": {
+    "gz-sim-core": {
+      "symbols": 4,
+      "never_hit_source_coordinates": 12
+    },
+    "gz-physics-rapier": {
+      "symbols": 4,
+      "never_hit_source_coordinates": 23
+    },
+    "gz-assets": {
+      "symbols": 1,
+      "never_hit_source_coordinates": 3
+    },
+    "gz-physics-distributed": {
+      "symbols": 16,
+      "never_hit_source_coordinates": 48
+    },
+    "gz-physics-xpbd": {
+      "symbols": 2,
+      "never_hit_source_coordinates": 6
+    },
+    "gz-sim-scene": {
+      "symbols": 7,
+      "never_hit_source_coordinates": 23
+    }
+  },
+  "example": {
+    "source": "crates/gz-sim-core/src/lib.rs",
+    "line": 197,
+    "function": "Simulation::schedule_revision",
+    "indexed_executions": 141,
+    "registered_region_hits": 0,
+    "registered_region_count": 3
+  },
+  "aggregate_warning_records": 13800,
+  "assessment": "The hosted archive retained counters and JSON exports, but did not retain the original CPU executable mappings. The exact symbol and hash of every rejected mapping cannot be recovered from this archive alone. The 115 coordinates describe the identified all-zero cases, not an adjustment to the registered numerator.",
+  "independent_7e_cpu_archive": {
+    "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+    "matched_executable_build_ids": 571,
+    "runtime_build_ids": 579,
+    "rejected_mapping_records_for_matched_executables": 11711,
+    "distinct_warned_names": 69,
+    "rejected_records_with_hash_zero": 11711,
+    "actual_build_script_processes": 1,
+    "build_script_harness_processes": 7,
+    "extra_build_script_symbols": 19,
+    "matching_registered_layouts": 19,
+    "build_script_regions_before_and_after": [
+      329,
+      340
+    ]
+  },
+  "llvm_22_1_6_sources": [
+    "https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/tools/llvm-cov/CodeCoverage.cpp#L473-L482",
+    "https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/ProfileData/Coverage/CoverageMapping.cpp#L859-L880",
+    "https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/ProfileData/Coverage/CoverageMapping.cpp#L962-L967"
+  ]
+}

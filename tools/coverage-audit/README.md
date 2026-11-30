@@ -83,3 +83,12 @@ Use absolute paths. Every executing object must have exactly its own build ID in
 A region hit is credited only when an identified executable's own profile reports it for the same symbol and ordered source coordinates. Distinct generic instances retain their independent observations and LLVM source-group maximum. The line and region denominators are checked per file, including source-identified test code. The changed-line executable domain must also match the original LCOV. Cargo custom-build targets can appear under both the real build script's symbol and a test harness's symbol for the same source. Each extra build-script symbol requires an identical, registered, same-file layout. The two symbol identities are kept separate until calculating the source-group totals.
 
 On the native worker campaign at `769e7896`, both object orders reproduced all 155 file denominators and increased the measured production hits by 18, to 46,760 of 49,566 regions. The two region gates remained below target. This course covers the worker crate within one CPU configuration. [Native campaign measurements and input hashes](validation/object-evidence-769.json)
+
+The RC6 CPU export warned about 13,800 mismatching function mappings. LLVM
+skips a mapping whose hash mismatches, and retains the first surviving
+mapping for a symbol and source file list. An older build-ID-matched CPU
+archive reproduced 11,711 zero-hash warnings from 69 distinct names. RC6 also
+contained genuine executed functions whose source regions were reported as
+uncovered. Its archived counters and reports identify those discrepancies;
+individual CPU executable maps are required to reconcile a corrected score.
+[RC6 counts, limitations and LLVM implementation](validation/rc6-object-mismatch.json)
