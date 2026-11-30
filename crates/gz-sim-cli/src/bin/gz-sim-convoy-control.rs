@@ -68,14 +68,25 @@ fn send_and_receive(
     ws: &mut WebSocket<TcpStream>,
     request: &Value,
     deadline: Instant,
-) -> Result<Value> {
+) -> Result<(Value, bool)> {
     ws.send(Message::Text(request.to_string().into()))?;
+    let (kind, outcome) = if request["kind"] == "recover_workers" {
+        ("operator_reply", "accepted")
+    } else {
+        ("ack", "ok")
+    };
     loop {
         let message = frame(ws, deadline)?;
         if matches!(message["kind"].as_str(), Some("operator_reply" | "ack"))
-            && message["request_id"] == 1
+            && message["request_id"] == request["request_id"]
         {
-            return Ok(message);
+            if message["kind"] != kind || message["version"] != 1 {
+                return Err("unexpected operator receipt type or version".into());
+            }
+            let accepted = message[outcome]
+                .as_bool()
+                .ok_or("operator receipt missing its outcome")?;
+            return Ok((message, accepted));
         }
     }
 }
@@ -163,13 +174,12 @@ pub(crate) fn main() -> Result<()> {
         Command::Pause => json!({"version":1,"kind":"control","request_id":1,"action":"pause"}),
         Command::Reset => json!({"version":1,"kind":"control","request_id":1,"action":"reset"}),
     };
-    let reply = send_and_receive(&mut ws, &request, until).map_err(|error| {
+    let (reply, accepted) = send_and_receive(&mut ws, &request, until).map_err(|error| {
         format!(
             "Command outcome unknown. Reconnect with gz-sim-control --port {} status before issuing another command. ({error})",
             a.port
         )
     })?;
-    let accepted = reply["accepted"] == true || reply["ok"] == true;
     print_json(&reply).map_err(|error| {
         let outcome = if accepted { "accepted" } else { "refused" };
         format!(

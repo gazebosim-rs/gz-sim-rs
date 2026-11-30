@@ -33,6 +33,8 @@ fn read_kind(socket: &mut WebSocket<TcpStream>, kind: &str) -> Message {
 #[derive(Clone, Copy)]
 enum Cut {
     BeforeDelivery,
+    WrongReceiptKind,
+    MissingOutcome,
     AfterCommit,
 }
 
@@ -57,6 +59,20 @@ fn interrupt(port: u16, executable: &Path, cut: Cut) {
         let request = json(&step);
         assert_eq!(request["epoch"], 0);
         assert_eq!(request["tick"], 0);
+        let invalid = match cut {
+            Cut::WrongReceiptKind => Some(
+                serde_json::json!({"version":1,"kind":"operator_reply","request_id":1,"accepted":true}),
+            ),
+            Cut::MissingOutcome => {
+                Some(serde_json::json!({"version":1,"kind":"ack","request_id":1,"accepted":true}))
+            }
+            _ => None,
+        };
+        if let Some(invalid) = invalid {
+            client
+                .send(Message::Text(invalid.to_string().into()))
+                .unwrap();
+        }
         if matches!(cut, Cut::AfterCommit) {
             server.send(step).unwrap();
             let mut receipt = json(&read_kind(&mut server, "ack"));
@@ -129,8 +145,14 @@ fn installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit() {
         scene["visuals"].clone()
     };
     let initial = poses(0, 0);
-    interrupt(port, &client, Cut::BeforeDelivery);
-    assert_eq!(poses(0, 0), initial);
+    for cut in [
+        Cut::BeforeDelivery,
+        Cut::WrongReceiptKind,
+        Cut::MissingOutcome,
+    ] {
+        interrupt(port, &client, cut);
+        assert_eq!(poses(0, 0), initial);
+    }
     interrupt(port, &client, Cut::AfterCommit);
     let first = poses(0, 1);
     assert_ne!(first, initial);
