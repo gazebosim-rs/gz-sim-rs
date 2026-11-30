@@ -163,19 +163,20 @@ impl TreePool<ContactTreeSpec> {
             let Answer::Applied(snapshot, receipt) = answer else {
                 return Err(invalid("missing native impulse receipt"));
             };
-            if snapshot.state.tick != next
-                || !receipt.kinetic_energy_change.is_finite()
-                || receipt.after_velocities.len() != impulses.len()
-                || !receipt
-                    .after_velocities
-                    .iter()
-                    .flatten()
-                    .all(|x| x.is_finite())
-            {
-                return Err(invalid(
-                    "invalid native impulse energy, velocities or clock",
-                ));
+            if snapshot.state.tick != next || receipt.after_velocities.len() != impulses.len() {
+                return Err(invalid("invalid native impulse velocity count or clock"));
             }
+            let mut work = crate::floating_tree::contact::ContactWork::default();
+            for (site, &incoming) in cert.basis.velocities.iter().enumerate() {
+                receipt.check_site(
+                    &cert.basis,
+                    site,
+                    incoming.into(),
+                    impulses.iter().copied(),
+                    &mut work,
+                )?;
+            }
+            work.check(receipt.kinetic_energy_change)?;
             c.snapshot = *snapshot;
             accepted = Some(receipt);
             boundary("contact-tree-native-prepared");
@@ -184,3 +185,7 @@ impl TreePool<ContactTreeSpec> {
         accepted.ok_or(invalid("native contact interval has no receipt"))
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../../tests/private/contact_tree_receipts.rs"]
+mod receipt_tests;

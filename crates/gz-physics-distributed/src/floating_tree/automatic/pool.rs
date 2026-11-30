@@ -128,7 +128,7 @@ impl AutomaticImpactReceipt {
                 nodal[node] += DVec3::from(impulse);
             }
         }
-        let mut native_energy = 0.;
+        let mut work = crate::floating_tree::contact::ContactWork::default();
         for (k, row) in receipt.loads.iter().enumerate() {
             let i = s.link_index(row.link)?;
             let link = &self.head_links[i];
@@ -140,7 +140,7 @@ impl AutomaticImpactReceipt {
             let velocity = DVec3::from(link.velocity)
                 + DVec3::from(link.angular_velocity)
                     .cross(point - center - q * DVec3::from(shape.inertia_center));
-            let (native_delta, native_work) = receipt.native_response(k, velocity)?;
+            let native_delta = receipt.native_response(k, velocity, &mut work)?;
             let magnitude = |v: DVec3| v.x.hypot(v.y).hypot(v.z);
             let geometry_tolerance = 1e-9 + magnitude(center * 1e-9) + shape.radius * 1e-9;
             let velocity_tolerance =
@@ -170,9 +170,8 @@ impl AutomaticImpactReceipt {
                     "archived event geometry, point mobility or signed response differs",
                 ));
             }
-            native_energy += native_work;
         }
-        receipt.check_native_work(native_energy)
+        work.check(receipt.native.kinetic_energy_change)
     }
 }
 fn boundary(_s: &str) {

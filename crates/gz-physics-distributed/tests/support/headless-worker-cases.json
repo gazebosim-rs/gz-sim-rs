@@ -19,6 +19,7 @@
     "floating_tree::material::crash_tests::altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume",
     "floating_tree::material::crash_tests::native_loss_between_private_step_and_signed_response_retries_both_solvers",
     "floating_tree::material::crash_tests::recovered_material_controller_applies_both_physical_impulses_exactly_once",
+    "floating_tree::pool::contact::receipt_tests::multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_receipts",
     "floating_tree::placement::crash_tests::controller_kills_at_split_and_rejoin_publish_one_physical_interval",
     "floating_tree::placement::fleet::crash_tests::fleet_controller_deaths_retain_both_grasps_and_one_clock",
     "floating_tree::placement::fleet::crash_tests::fleet_rejected_crossing_controller_death_preserves_all_committed_bodies",

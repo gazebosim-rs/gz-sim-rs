@@ -577,48 +577,26 @@ impl MaterialContactReceipt {
         body: &SoftBody,
     ) -> Result<()> {
         self.validate_dimensions((links, links + 5), receivers, restitution, body)?;
-        let mut energy = 0.;
+        let mut work = super::contact::ContactWork::default();
         for (site, &incoming) in self.basis.velocities.iter().enumerate() {
-            let (_, work) = self.native_response(site, DVec3::from(incoming))?;
-            energy += work;
+            self.native_response(site, DVec3::from(incoming), &mut work)?;
         }
-        self.check_native_work(energy)
+        work.check(self.native.kinetic_energy_change)
     }
 
-    // For the instantaneous solve, all sites share the same generalized velocity.
-    // The off-diagonal mobility blocks carry the response to the other impulses.
-    pub(super) fn native_response(&self, site: usize, incoming: DVec3) -> Result<(DVec3, f64)> {
-        let delta = self
-            .loads
-            .iter()
-            .enumerate()
-            .fold(DVec3::ZERO, |sum, (source, row)| {
-                let block = self
-                    .basis
-                    .mobility(site, source)
-                    .expect("validated square basis");
-                sum + DVec3::from(block.map(|axis| DVec3::from(axis).dot(DVec3::from(row.on_link))))
-            });
-        let outgoing = incoming + delta;
-        let magnitude = |v: DVec3| v.x.hypot(v.y).hypot(v.z);
-        let tolerance = 1e-9 + magnitude(incoming * 1e-9) + magnitude(delta * 1e-9);
-        let residual = outgoing - DVec3::from(self.native.after_velocities[site]);
-        if !outgoing.is_finite() || magnitude(residual) > tolerance {
-            return Err(invalid(
-                "archived native velocity differs from its contact impulses",
-            ));
-        }
-        let work = DVec3::from(self.loads[site].on_link).dot(incoming + 0.5 * delta);
-        Ok((delta, work))
-    }
-
-    pub(super) fn check_native_work(&self, energy: f64) -> Result<()> {
-        if !energy.is_finite()
-            || (energy - self.native.kinetic_energy_change).abs() > 1e-9 * (1. + energy.abs())
-        {
-            return Err(invalid("archived native contact work differs"));
-        }
-        Ok(())
+    pub(super) fn native_response(
+        &self,
+        site: usize,
+        incoming: DVec3,
+        work: &mut super::contact::ContactWork,
+    ) -> Result<DVec3> {
+        self.native.check_site(
+            &self.basis,
+            site,
+            incoming,
+            self.loads.iter().map(|load| load.on_link),
+            work,
+        )
     }
 
     pub(super) fn validate_dimensions(

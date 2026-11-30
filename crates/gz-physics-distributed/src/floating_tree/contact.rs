@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Frozen point mobility and signed impulses on one native passive articulated tree.
 use super::*;
+use glam::DVec3;
 pub(super) const MAX_SITES: usize = gz_physics_multifidelity::MAX_ARTICULATED_CONTACT_SITES;
 type V = [f64; 3];
 type K = [[f64; 3]; 3];
@@ -116,4 +117,72 @@ pub struct ContactImpulseReceipt {
     pub after_velocities: Vec<V>,
     /// Native spatial kinetic energy change caused by the point impulses, in joules.
     pub kinetic_energy_change: f64,
+}
+
+#[derive(Default)]
+pub(super) struct ContactWork {
+    expected: f64,
+    roundoff: f64,
+}
+impl ContactWork {
+    pub(super) fn check(&self, reported: f64) -> Result<()> {
+        let tolerance = 1e-9 + self.expected.abs() * 1e-9 + self.roundoff;
+        if !reported.is_finite()
+            || !tolerance.is_finite()
+            || (self.expected - reported).abs() > tolerance
+        {
+            return Err(invalid(
+                "native contact work differs from the point impulses",
+            ));
+        }
+        Ok(())
+    }
+}
+impl ContactImpulseReceipt {
+    /// Check one row of the complete frozen mobility matrix, including the
+    /// cross-link blocks, before using the reported velocity to integrate work.
+    pub(super) fn check_site(
+        &self,
+        basis: &ContactPointBasis,
+        target: usize,
+        incoming: DVec3,
+        impulses: impl ExactSizeIterator<Item = V>,
+        work: &mut ContactWork,
+    ) -> Result<DVec3> {
+        // The native solver evaluates J (v + M⁻¹ Jᵀ p), whereas the certificate
+        // contains Jv and J M⁻¹ Jᵀ. Opposite loads can cancel even when each
+        // contribution is large. Scale the roundoff before summing magnitudes.
+        let count = impulses.len();
+        let roundoff = 8. * f64::EPSILON * (basis.dofs + 3 * count) as f64;
+        let mut delta = DVec3::ZERO;
+        let mut error = DVec3::ZERO;
+        let mut applied = DVec3::ZERO;
+        for (source, impulse) in impulses.enumerate() {
+            let impulse = DVec3::from(impulse);
+            if source == target {
+                applied = impulse;
+            }
+            let block = basis
+                .mobility(target, source)
+                .expect("validated square basis");
+            delta += DVec3::from(block.map(|axis| DVec3::from(axis).dot(impulse)));
+            let scaled = impulse.abs() * roundoff;
+            error += DVec3::from(block.map(|axis| DVec3::from(axis).abs().dot(scaled)));
+        }
+        let predicted = incoming + delta;
+        let after = DVec3::from(self.after_velocities[target]);
+        let tolerance = DVec3::splat(1e-9) + incoming.abs() * 1e-9 + delta.abs() * 1e-9 + error;
+        if !predicted.is_finite()
+            || !after.is_finite()
+            || !tolerance.is_finite()
+            || !(predicted - after).abs().cmple(tolerance).all()
+        {
+            return Err(invalid("native velocity differs from its contact impulses"));
+        }
+        // Work is the signed impulse dotted with the mean point velocity. The
+        // net can be small even when large terms cancel within or across sites.
+        work.expected += applied.dot(incoming * 0.5 + after * 0.5);
+        work.roundoff += (applied.abs() * roundoff).dot(incoming.abs() * 0.5 + after.abs() * 0.5);
+        Ok(delta)
+    }
 }

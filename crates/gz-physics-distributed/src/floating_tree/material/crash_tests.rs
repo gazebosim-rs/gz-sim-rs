@@ -203,7 +203,8 @@ fn altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume(
                 7 => {
                     let impulse = DVec3::from(r.loads[0].on_link);
                     let before = DVec3::from(r.basis.velocities[0]);
-                    let (delta, old_work) = r.native_response(0, before)?;
+                    let delta = DVec3::from(r.native.after_velocities[0]) - before;
+                    let old_work = impulse.dot(before + 0.5 * delta);
                     let tangent = DVec3::new(impulse.y, -impulse.x, 0.) * 2_f64.powi(700);
                     assert!(tangent.abs().max_element() > 1e155);
                     let incoming = before + tangent;
