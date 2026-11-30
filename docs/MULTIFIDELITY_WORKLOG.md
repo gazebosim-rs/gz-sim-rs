@@ -7,6 +7,14 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Saved foot contact and hinge torque through ownership changes
+
+A cached worker could accept a saved scene declaring the wrong body mass. A failed checkpoint save could also occupy its destination and prevent retry. The restored scene now verifies the original bodies before applying commands and preserves a velocity edit made while paused. After a failed worker launch, the loaded foot reproduced the uninterrupted ground impulses through four resumed steps. All 171 ordinary worker-library, 56 coordinator and six scene-barrier tests passed on that change.
+
+A warm ownership change could inject an unrequested 0.25 N·m of hinge torque, changing the next angular velocity by 0.00728 rad/s. The corrected split and merge at ticks 150 and 1,213 matched the native reference, including the next recovered step. The worker also rejected stale motion, altered paused contact and a nonfinite collision prediction. Eight physical campaigns passed and all eight benchmark archives matched. Across four runs of 300 writes per version the median of the measured p95 times was 7.80 ms before and 7.74 ms after.
+
+Independent hosted CPU qualification at `218dee2` passed 4,431 tests. Both the CLI and scene loader exceeded 95% for lines, regions and changed lines. The worker crate reached 91.98% of regions and needs 1,793 more on that revision. The new Ubuntu mirror passed hosted package installation and the tamper test. The following workflow assertion still expected the old mirror priority. Its regression now checks all four sources in their actual order and the HTTPS timeout. All 492 verifier unit tests passed on Ubuntu 24.04. [Full per-crate measurements](measurements/local-manipulation/physics-mvp-218dee2-hosted-cpu.json) · [Hosted run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46414344308)
+
 ## 2026-11-30 — First and last GPU worlds matched under contact
 
 On the RTX 2070, all nine contact fixtures reproduced their complete state across 600 steps after 63 worlds had been closed. The gz-web-rs browser verified 9,801 poses and shapes in 121 frames. Clean installations of the same simulator revision, `4d92c72`, on Ubuntu 24.04 and 26.04 reproduced 610 motor commands and placed the 200 g parcel within 0.089 mm of the continuous fine run. [Play the recorded simulation](measurements/local-manipulation/physics-mvp-world-reopen.md)

@@ -5,6 +5,12 @@
 
 Start with the local Rust/Bevy simulator. A user can already apply torque to an unchanged Gazebo robot, step and reset it, or replay a gripper lifting a parcel. The Linux preview packages the simulator, input journals and browser recordings together. Subsequent iterations each add one supported robot or task to that package. The engine, SDF integration, command-line tools and regression scenes live in gz-sim-rs. The browser application lives in gzweb-rs. [Run the preview](LOCAL_CPU_MVP.md) · [Approved physics design](physics_tdd.md) · [Worklog](MULTIFIDELITY_WORKLOG.md)
 
+## Official local CPU release
+
+RC 4 is available for Linux x86-64. The full hosted CPU run at `218dee2` passed all 4,431 ordinary test results. Scene integration reached 95.15% region coverage and the command-line tools reached 95.17%. The remaining per-crate shortfall is the worker runtime at 54,571 of 59,330 regions (91.98%), 1,793 short of the strict 95% threshold. Across the workspace the run reached 96.28% of lines, 94.83% of regions and 96.52% of changed lines against the port's main branch. [Download RC 4](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.4) · [Per-crate results](measurements/local-manipulation/physics-mvp-218dee2-hosted-cpu.json)
+
+The next release work is to test how existing loaded robot worlds handle interrupted solves, inconsistent worker replies and failed saves. Recheck both full CPU and renderer profiles on the same integration revision, run the native port and physical GPU checks, and verify the packaged robot in clean Ubuntu installs. Merge that qualified revision into main before publishing the stable tag. [Recorded robot task](LOCAL_CPU_MVP.md) · [Integration pull request](https://github.com/gazebosim-rs/gz-sim-rs/pull/1)
+
 ## Starting point and first release
 
 The integrated CPU candidate passed 4,208 ordinary tests. Each local physics backend exceeded 95% line and region coverage. The unchanged rotor stayed within 0.215° of native Gazebo at eight sampled times. The gripper completed ten simulated seconds in 5.746 seconds with tier switching and 6.324 seconds always dynamic, including recording. These figures are baselines for those particular workloads. [Independent Gazebo comparison](measurements/local-manipulation/mvp-independent-robot.md) · [Paired gripper benchmark](measurements/local-manipulation/mvp-local-performance.md)
