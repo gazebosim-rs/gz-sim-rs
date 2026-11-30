@@ -467,3 +467,84 @@ fn a_prescribed_rotor_replays_its_admitted_speed_at_the_saved_interval() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn short_checkpoint_writes_preserve_the_loaded_contact_and_pending_impulse() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    const CHILD: &str = "GZ_CHECKPOINT_LIMIT_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        // Ignore SIGXFSZ in this child only, so the writer receives the kernel's
+        // EFBIG error when part of its checkpoint has reached the filesystem.
+        let output = std::process::Command::new("sh")
+            .args(["-c", "trap '' XFSZ; exec \"$@\"", "checkpoint-writer"])
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "short_checkpoint_writes_preserve_the_loaded_contact_and_pending_impulse",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        return;
+    }
+
+    let seeds = [fixture(), vec![]];
+    let mut robot = group(RUN, &seeds, 512);
+    for _ in 0..125 {
+        robot.advance().unwrap();
+    }
+    assert!(robot.frame().workers[0].snapshot.contacts > 0);
+    robot.queue_impulse(2, [0., 0.02, 0.]).unwrap();
+    let frame = robot.frame().clone();
+    let retained = robot.retained_entries();
+    let dir = tempfile::tempdir().unwrap();
+    let history = dir.path().join("robot.gzrec");
+    let native = dir.path().join("robot.gznative");
+    let original = getrlimit(Resource::Fsize);
+    for limit in [4, 24, 48, 512] {
+        setrlimit(
+            Resource::Fsize,
+            Rlimit {
+                current: Some(limit),
+                ..original
+            },
+        )
+        .unwrap();
+        let history_result = robot.save_recovery(&history);
+        let native_result = robot.save_native_recovery(&native);
+        setrlimit(Resource::Fsize, original).unwrap();
+        for result in [history_result, native_result] {
+            use gz_physics_distributed::coordinator::RecoveryError;
+            let kind = match result.unwrap_err() {
+                RecoveryError::Io(error) => Some(error.kind()),
+                RecoveryError::Codec(error) => error.io_error_kind(),
+                error => panic!("unexpected save failure at {limit} bytes: {error}"),
+            };
+            assert_eq!(kind, Some(std::io::ErrorKind::FileTooLarge));
+        }
+        assert_eq!(
+            fs::read_dir(dir.path()).unwrap().count(),
+            0,
+            "{limit} bytes"
+        );
+        assert_eq!(robot.frame(), &frame);
+        assert_eq!(robot.retained_entries(), retained);
+    }
+    robot.save_recovery(&history).unwrap();
+    robot.save_native_recovery(&native).unwrap();
+    let mut replay = RecoveryPlan::open(history)
+        .unwrap()
+        .resume(|run, slot, seed| WorkerProcess::spawn(worker(), run, slot, seed))
+        .unwrap();
+    let mut restored = NativeRecoveryPlan::open(native)
+        .unwrap()
+        .resume(worker())
+        .unwrap();
+    for _ in 0..8 {
+        let next = robot.advance().unwrap();
+        assert_eq!(replay.advance().unwrap(), next);
+        assert_eq!(restored.advance().unwrap(), next);
+    }
+}
