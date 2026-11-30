@@ -72,10 +72,12 @@ impl WorkerImage {
 
 impl Worker {
     /// Inspect last-native-substep shared-plane points using stable distributed IDs.
+    /// A terminal worker has no publishable native points and returns an empty vector.
     pub fn ground_contact_patches(&self) -> Vec<crate::physics::GroundContactPatch> {
         self.partition.ground_contact_patches()
     }
     /// Read the last native finite manifold points with stable distributed body IDs.
+    /// A terminal worker has no publishable native points and returns an empty vector.
     pub fn finite_contact_patches(&self) -> Vec<crate::physics::FiniteContactPatch> {
         self.partition.finite_contact_patches()
     }

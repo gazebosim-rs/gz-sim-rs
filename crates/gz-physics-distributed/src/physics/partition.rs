@@ -243,6 +243,9 @@ impl Partition {
     }
 
     pub(crate) fn finite_contact_patches(&self) -> Vec<FiniteContactPatch> {
+        if self.fault.is_some() {
+            return Vec::new();
+        }
         let mut result = Vec::new();
         for island in &self.solvers {
             let patches = island.native_backend().rigid_contact_patches();
