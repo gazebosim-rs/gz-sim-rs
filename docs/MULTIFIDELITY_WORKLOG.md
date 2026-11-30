@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Releasing the corrected gripper for qualification
+
+The local release candidate on `07d87636` restored a pair of loaded grippers and stepped through release, and reproduced a driven rotor's reversal and braking after a mid-drive save. The browser verified all 504 frames of the two-gripper course. On the exact candidate, both offline Ubuntu installs passed, two CPUs reproduced 15,454 records, the local port suite passed all 1,085 cases and both GPUs passed 92 cases each. The full CPU and renderer checks are in progress. [Package and hardware receipts](measurements/local-manipulation/physics-mvp-07d8763-local-robots.json) · [Watch the contact and release](https://github.com/gazebosim-rs/gz-sim-rs/blob/07d87636/docs/measurements/local-manipulation/two-loaded-grippers.md) · [Candidate qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46530193455)
+
 ## 2026-11-30 — Full integration and local checkpoint qualification
 
 The hosted CPU run for the public RC 7 source passed 4,580 ordinary tests. The renderer met every coverage target. The distributed worker was 166 production regions and 789 whole-file regions short of 95%. On the separate local release branch, checking the actual compiler inputs found that the CPU test configuration missed the XPBD moving-support checkpoint feature. Enabling it exercised the existing saved-state tests, including a loaded rotating deck and its contact reaction. All 19 selected XPBD tests passed. The local candidate still needs a complete CPU and renderer result on the final source. [Hosted CPU result](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46505642253/job/142155034237) · [Hosted renderer result](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46505642253/job/142155033808) · [Measured coverage](measurements/local-manipulation/physics-mvp-6a08b9c-hosted.json)

@@ -1,0 +1,189 @@
+{
+  "candidate": "07d8763681230757a38ad09ab6d4bd0b9bf91ea8",
+  "linux_archive": {
+    "sha256": "3f6c5da5b8afcc683347588be95a3f7b65b0fc242ae03563d4a8ee123d9e82d7",
+    "bytes": 102175112
+  },
+  "offline_installation": {
+    "source": "07d8763681230757a38ad09ab6d4bd0b9bf91ea8",
+    "archive": "3f6c5da5b8afcc683347588be95a3f7b65b0fc242ae03563d4a8ee123d9e82d7",
+    "24.04": {
+      "files": 2633,
+      "matched_rc7_physical_outputs": 12,
+      "smoke": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "07d8763681230757a38ad09ab6d4bd0b9bf91ea8"
+      }
+    },
+    "26.04": {
+      "files": 2633,
+      "matched_rc7_physical_outputs": 12,
+      "smoke": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "07d8763681230757a38ad09ab6d4bd0b9bf91ea8"
+      }
+    },
+    "second": {
+      "processor": "AMD Ryzen 9 5950X 16-Core Processor",
+      "trace_state_digests": {
+        "obstacle-states.sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912",
+        "position-states.sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+        "edge-states.sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+        "paused-states.sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+        "drive-states.sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9"
+      },
+      "records": 15454
+    },
+    "local": {
+      "processor": "AMD Ryzen 9 9950X3D 16-Core Processor",
+      "trace_state_digests": {
+        "obstacle-states.sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912",
+        "position-states.sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+        "edge-states.sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+        "paused-states.sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+        "drive-states.sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9"
+      },
+      "records": 15454
+    }
+  },
+  "installed_controller": {
+    "source": "07d8763681230757a38ad09ab6d4bd0b9bf91ea8",
+    "test_binary_sha256": "a0126919caea5ea677da7cf69940c49e1807862890a370c4775ea82a6f2d42f5",
+    "runs": {
+      "24.04": {
+        "installed_operator_tests_passed": 4,
+        "rc7_rotor_states_reproduced": 3764,
+        "state_sha256": "128f8a1c948c77f9938f047409df609156ba5adca425889c4d2c487396142829"
+      },
+      "26.04": {
+        "installed_operator_tests_passed": 4,
+        "rc7_rotor_states_reproduced": 3764,
+        "state_sha256": "128f8a1c948c77f9938f047409df609156ba5adca425889c4d2c487396142829"
+      }
+    }
+  },
+  "port": {
+    "source_commit": "07d8763681230757a38ad09ab6d4bd0b9bf91ea8",
+    "local_registered": 1085,
+    "local_passed": 1085,
+    "local_failed": 0,
+    "local_unrun": 0,
+    "upstream_port_ancestor": "dddf1f4284557c420e384d263a4365b2153dfde2"
+  },
+  "port_receipt_sha256": "1b502d0c5d06a55ae9433259a0acc3d8118f2ae48faaec218ab2340a35e29b24",
+  "gpu": {
+    "source": {
+      "commit": "07d8763681230757a38ad09ab6d4bd0b9bf91ea8",
+      "tree": "2aa5e6beadd1a72d25c34f3d94a6310c27352f55",
+      "tracked_changes": "",
+      "cargo_lock_sha256": "ddd4122629c0971a2e6ffc21870fda9d6dc9e64dbba0c30136769c4b5098c1a7",
+      "image": "sha256:f4948d5c311353c0bab95e7b151d3276374bd515fcda4bbeeb1ddf496c4d83ad",
+      "workspace_artifact_count": 67,
+      "cached_workspace_artifact_count": 24,
+      "test_target_directory_exact_files": 20,
+      "local_helper_bins": [
+        "gz-sim-rs",
+        "gz-render-worker",
+        "gz_pair_worker"
+      ],
+      "distributed_crate_or_feature_in_cargo_artifacts": false,
+      "build_scope": "Local renderer feature graph; only the CLI and local render/GPU helper processes are bundled. Test profile opt-level 1, debug assertions and overflow checks enabled, debug info disabled. Separate from LLVM coverage.",
+      "expected_targets": 16,
+      "expected_cases": 92
+    },
+    "matching_named_cases_per_adapter": 92,
+    "physical_adapter_test_executions": 184,
+    "adapters": [
+      {
+        "model": "NVIDIA GeForce RTX 5090",
+        "device_type": "DiscreteGpu",
+        "driver": "595.99.02",
+        "adapter_uuid": "GPU-dbfe2588-19ec-3149-db6b-c2fa6b9da2b8",
+        "backend": "Vulkan",
+        "native_shader_f64": true,
+        "targets": 16,
+        "passed": 92,
+        "failed": 0,
+        "started_utc": "Mon Nov 30 22:48:49 UTC 2026",
+        "finished_utc": "Mon Nov 30 22:50:24 UTC 2026",
+        "elapsed_seconds": 95,
+        "receipt": "5090/gpu-hardware.json"
+      },
+      {
+        "model": "NVIDIA GeForce RTX 2070",
+        "device_type": "DiscreteGpu",
+        "driver": "595.99.02",
+        "adapter_uuid": "GPU-6c907cfd-d31c-551d-cc31-8679b7875622",
+        "backend": "Vulkan",
+        "native_shader_f64": true,
+        "targets": 16,
+        "passed": 92,
+        "failed": 0,
+        "started_utc": "Mon Nov 30 10:48:51 PM UTC 2026",
+        "finished_utc": "Mon Nov 30 10:50:43 PM UTC 2026",
+        "elapsed_seconds": 112,
+        "receipt": "2070/gpu-hardware.json"
+      }
+    ],
+    "identical_binaries_on_both_hosts": true,
+    "binary_sha256s": "objects.sha256",
+    "binary_manifest_sha256": "bcdb485f2d08c6e7fbc8c81da9004192eafcda2a14cd5e8d697c9cd016f68959",
+    "expected_case_names": "expected-cases.json",
+    "expected_case_names_sha256": "791bfbc5ae305c556656f74090dbd935922c5b4a50b518cd54a5ce0e3d878857",
+    "case_reference": "../../../robot-reset/platform/rtx5090.json and rtx2070.json",
+    "same_reference_names_on_both_adapters": true,
+    "commands": [
+      "command.json",
+      "run-native.sh"
+    ],
+    "qualification_scope": "Physical Vulkan f64 tests across the GPU physics, scene, command-line, and server crates. Both drivers ran the stock selected_hardware_physics harness natively with matching test binaries. LLVM coverage is measured separately.",
+    "upstream": {
+      "repository": "https://github.com/gazebosim-rs/gz-sim-rs",
+      "branch_ref_observed": "refs/heads/review/local-engine-mvp-candidate-20261130",
+      "head_when_checked": "07d8763681230757a38ad09ab6d4bd0b9bf91ea8"
+    },
+    "built_with": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "before_and_after_sha256_verified_files_per_host": 20,
+    "compile_profile": "renderer-profile.json",
+    "workspace_build": "Cargo validated 67 artifacts from the frozen crates, with 24 cache hits. The per-product rebuild-and-reuse receipt compares each observed digest with the preceding candidate.",
+    "local_only_runtime": "Each test directory contains exactly the 17 Cargo-bound Rust test executables and the three Cargo-bound executables listed in local_helper_bins. It contains no distributed worker.",
+    "frozen_source_and_product_verification": "frozen-source-product.json"
+  },
+  "installed_gripper_viewer": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11660%2F 145 870",
+  "two_loaded_gripper_viewer": {
+    "body_poses_and_shapes_checked": 4032,
+    "captured_ms": {
+      "final": 501.0,
+      "first_resumed": 301.0,
+      "fully_released": 474.0,
+      "joined_loaded": 300.0,
+      "restored_loaded": 300.0
+    },
+    "coordinate_tolerance": 1e-12,
+    "frames": 504,
+    "independent_visual_poses_checked": 4032,
+    "indicator_positions_checked": 0,
+    "lifecycle_catalogs_checked": 504,
+    "renderer": "WebGPU",
+    "reset_ms": 0.0,
+    "source_trajectories": 1,
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11722%2F"
+  },
+  "qualification": "Installed, port, hardware and replay evidence. Full canonical and hosted coverage qualification on this source remains pending."
+}
