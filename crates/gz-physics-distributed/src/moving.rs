@@ -49,13 +49,11 @@ impl PartialEq for MovingObservation {
     fn eq(&self, other: &Self) -> bool {
         self.hinge == other.hinge
             && self.sphere == other.sphere
-            && self.reactions.iter().zip(&other.reactions).all(|(a, b)| {
-                a.active == b.active
-                    && a.normal.map(f64::to_bits) == b.normal.map(f64::to_bits)
-                    && a.normal_impulse.to_bits() == b.normal_impulse.to_bits()
-                    && a.warmstart_normal_impulse.to_bits() == b.warmstart_normal_impulse.to_bits()
-                    && a.tangent_impulse.map(f64::to_bits) == b.tangent_impulse.map(f64::to_bits)
-            })
+            && self
+                .reactions
+                .iter()
+                .zip(&other.reactions)
+                .all(|(a, b)| a.same_bits(b))
     }
 }
 impl Eq for MovingObservation {}

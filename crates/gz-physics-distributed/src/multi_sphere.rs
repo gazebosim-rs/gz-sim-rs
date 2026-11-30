@@ -109,7 +109,7 @@ pub struct MultiSphereObservation {
 
 // ArticulationObservation uses an optional JSON-only field. The native wire
 // schema stores the seven independent hinge velocities/poses in fixed binary fields.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 // The fixed-width bincode schema encodes a byte sequence and a byte buffer
 // identically. Use bulk copies for native graphs on the pipe and in the cut.
 struct HingePart {
@@ -127,6 +127,34 @@ struct GraphSample {
     reactions: [[MovingReaction; 2]; 2],
     sphere_reaction: MovingReaction,
 }
+impl GraphSample {
+    fn same_hinge_response(&self, other: &Self) -> bool {
+        self.links == other.links
+            && self.q.to_bits() == other.q.to_bits()
+            && self.qdot.to_bits() == other.qdot.to_bits()
+            && self.sphere_reaction.same_bits(&other.sphere_reaction)
+            && same_link_contacts(&self.reactions, &other.reactions)
+    }
+}
+impl PartialEq for GraphSample {
+    fn eq(&self, other: &Self) -> bool {
+        self.mask == other.mask && self.spheres == other.spheres && self.same_hinge_response(other)
+    }
+}
+fn same_link_contacts(a: &[[MovingReaction; 2]; 2], b: &[[MovingReaction; 2]; 2]) -> bool {
+    a.as_flattened()
+        .iter()
+        .zip(b.as_flattened())
+        .all(|(a, b)| a.same_bits(b))
+}
+impl MultiSphereObservation {
+    fn same_bits(&self, other: &Self) -> bool {
+        self.hinge == other.hinge
+            && self.spheres == other.spheres
+            && same_link_contacts(&self.reactions, &other.reactions)
+            && self.sphere_reaction.same_bits(&other.sphere_reaction)
+    }
+}
 #[derive(Clone, Serialize, Deserialize)]
 struct PairPart {
     #[serde(with = "serde_bytes")]
@@ -134,6 +162,14 @@ struct PairPart {
     spheres: [ArticulationLinkState; 2],
     reaction: MovingReaction,
     drained: bool,
+}
+impl PartialEq for PairPart {
+    fn eq(&self, other: &Self) -> bool {
+        self.spheres == other.spheres
+            && self.drained == other.drained
+            && self.reaction.same_bits(&other.reaction)
+            && self.image == other.image
+    }
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Cut {
@@ -161,7 +197,7 @@ impl Cut {
         else {
             return Err(invalid("missing restored hinge"));
         };
-        if worker::encode(&*h)? != worker::encode(&self.hinge)? {
+        if *h != self.hinge {
             return Err(invalid(
                 "restored multi-sphere hinge differs from its receipt",
             ));
@@ -183,7 +219,7 @@ impl Cut {
                 ));
             }
             if let Some(expected) = &self.pair
-                && worker::encode(&*part)? != worker::encode(expected)?
+                && *part != *expected
             {
                 return Err(invalid("restored sphere pair differs from its receipt"));
             }
@@ -246,13 +282,15 @@ impl Cut {
     }
     fn validate(&self, spec: &MultiSphereSpec) -> Result<()> {
         self.validate_layout(spec)?;
-        if self.pending.map(f64::to_bits)
-            != gz_physics_multifidelity::MultiFidelityBackend::moving_checkpoint_effort(
-                &self.hinge.image,
-            )?
-            .map(f64::to_bits)
-        {
-            return Err(invalid("invalid multi-sphere cut"));
+        self.check_native_effort(&self.hinge.image)
+    }
+    fn check_native_effort(&self, image: &[u8]) -> Result<()> {
+        let native =
+            gz_physics_multifidelity::MultiFidelityBackend::moving_checkpoint_effort(image)?;
+        if self.pending.map(f64::to_bits) != native.map(f64::to_bits) {
+            return Err(invalid(
+                "hinge graph differs from the pending multi-sphere effort",
+            ));
         }
         Ok(())
     }

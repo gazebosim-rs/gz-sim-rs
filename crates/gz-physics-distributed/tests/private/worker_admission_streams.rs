@@ -214,6 +214,25 @@ fn a_fenced_speculative_hinge_and_a_clock_exhausted_sphere_restore_the_previous_
     let proposed = hinge(call(&mut owner, 0, Command::Plan { mask: 3, spheres })?);
     call(&mut owner, 0, Command::Fence)?;
     let restore_joined = || Command::Install(Seed::Hinge(Some(proposed.image.clone())));
+    // A routing request may carry independent sphere motion, but the resident
+    // remains authoritative for its own members until the handoff is complete.
+    for member in 0..2 {
+        let mut stale = proposed.sample.spheres;
+        stale[member].velocity[1] += 0.001;
+        call(&mut owner, 0, restore_joined())?;
+        rejected(
+            &mut owner,
+            0,
+            Command::Plan {
+                mask: 3 ^ (1 << member),
+                spheres: stale,
+            },
+            "differs from the resident sphere",
+        );
+        let restored = hinge(call(&mut owner, 0, restore_joined())?);
+        assert_eq!(worker::encode(&restored)?, worker::encode(&proposed)?);
+        call(&mut owner, 0, Command::Fence)?;
+    }
     call(&mut owner, 0, restore_joined())?;
     assert!(matches!(
         call(&mut owner, 0, Command::Plan { mask: 3, spheres })?,

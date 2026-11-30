@@ -105,7 +105,7 @@ impl Hinge {
         joined.edit(|b| b.merge_sphere_island(&pair.image))?;
         let joined = joined.state(spec)?;
         if joined.sample.spheres != pair.spheres
-            || worker::encode(&joined.sample.sphere_reaction)? != worker::encode(&pair.reaction)?
+            || !joined.sample.sphere_reaction.same_bits(&pair.reaction)
         {
             return Err(invalid("sphere pair receipt differs after merge"));
         }
@@ -210,12 +210,7 @@ impl Hinge {
     ) -> Result<bool> {
         let full = self.sample(spec)?;
         let split = reduced.sample(spec)?;
-        if full.links != split.links
-            || full.q.to_bits() != split.q.to_bits()
-            || full.qdot.to_bits() != split.qdot.to_bits()
-            || worker::encode(&(full.reactions, full.sphere_reaction))?
-                != worker::encode(&(split.reactions, split.sphere_reaction))?
-        {
+        if !full.same_hinge_response(&split) {
             return Ok(false);
         }
         for (i, s) in spheres.into_iter().enumerate() {
@@ -246,6 +241,13 @@ impl Hinge {
             return Err(invalid("plan companion identities differ from the recipe"));
         }
         let before = self.mask()?;
+        for (i, supplied) in spheres.iter().enumerate() {
+            if includes(before, i)
+                && public(self.backend(), self.spheres[i], spec.spheres[i].id)? != *supplied
+            {
+                return Err(invalid("routing proposal differs from the resident sphere"));
+            }
+        }
         let image = self.image()?.to_vec();
         if before == mask {
             // Stage the actual resident's next step. Fence/rollback always restores the

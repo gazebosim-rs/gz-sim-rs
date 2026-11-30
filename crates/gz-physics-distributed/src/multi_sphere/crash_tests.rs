@@ -350,6 +350,10 @@ fn controller_kill_during_atomic_effort_and_advance() -> Result<()> {
             p.queue_effort(joint, DRIVE / 2.)?;
         }
         let seed = fs::read(&path)?;
+        #[cfg(unix)]
+        if matches!(tick, 150 | 1213) {
+            pool::stdio_tests::handoff_retains_pending_torque(&exe, &seed, DRIVE / 2.)?;
+        }
         for gate in gates
             .iter()
             .copied()

@@ -22,6 +22,10 @@ enum Fault {
     LooseIdentity,
     PairRole,
     PairIdentity,
+    WrongPreviewRole,
+    InvalidPreview,
+    OverflowPreview,
+    ShiftedPreview,
     TransferFence,
     ResetFence,
     ColdReset,
@@ -60,6 +64,19 @@ impl Fault {
             | (Self::TransferFence | Self::ResetFence, Command::Fence, Reply::Empty) => {
                 Reply::Sphere(sphere)
             }
+            (Self::WrongPreviewRole, Command::PreviewPair, Reply::PairEndpoint(_)) => Reply::Empty,
+            (Self::InvalidPreview, Command::PreviewPair, Reply::PairEndpoint(mut ends)) => {
+                ends[0][1] = f64::NAN;
+                Reply::PairEndpoint(ends)
+            }
+            (Self::OverflowPreview, Command::PreviewPair, Reply::PairEndpoint(mut ends)) => {
+                ends[0][0] = f64::MAX;
+                Reply::PairEndpoint(ends)
+            }
+            (Self::ShiftedPreview, Command::PreviewPair, Reply::PairEndpoint(mut ends)) => {
+                ends[0][0] = ends[0][0].next_up();
+                Reply::PairEndpoint(ends)
+            }
             (Self::MissingHingeImage, Command::Step, Reply::Hinge(mut hinge)) => {
                 hinge.image.clear();
                 Reply::Hinge(hinge)
@@ -95,6 +112,7 @@ impl Fault {
 fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_published() -> Result<()>
 {
     let exe = PathBuf::from(std::env::var_os("GZ_MULTI_TEST_WORKER").expect("qualified worker"));
+    paused_torque_keeps_the_loaded_contact(&exe)?;
     for fault in [
         Fault::LostStep,
         Fault::HingeRole,
@@ -108,6 +126,10 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
         Fault::LooseIdentity,
         Fault::PairRole,
         Fault::PairIdentity,
+        Fault::WrongPreviewRole,
+        Fault::InvalidPreview,
+        Fault::OverflowPreview,
+        Fault::ShiftedPreview,
         Fault::TransferFence,
         Fault::ResetFence,
         Fault::ColdReset,
@@ -117,7 +139,13 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
         let mut spec = approaching_pair();
         let paired = matches!(
             fault,
-            Fault::PairRole | Fault::PairIdentity | Fault::MissingPairImage
+            Fault::PairRole
+                | Fault::PairIdentity
+                | Fault::MissingPairImage
+                | Fault::WrongPreviewRole
+                | Fault::InvalidPreview
+                | Fault::OverflowPreview
+                | Fault::ShiftedPreview
         );
         if !paired {
             spec.spheres[1].position[1] += 2.;
@@ -207,6 +235,200 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
             worker::encode(reference.observation())?,
             "{fault:?}"
         );
+    }
+    Ok(())
+}
+
+fn paused_torque_keeps_the_loaded_contact(exe: &Path) -> Result<()> {
+    let original = include_bytes!("../fixtures/pair-warm-v1-tick-1292.gzmultisphere");
+    let root = tempfile::tempdir()?;
+    let control_dir = root.path().join("direct");
+    std::fs::create_dir(&control_dir)?;
+    let archive = "barrier.gzmultisphere";
+    std::fs::write(control_dir.join(archive), original)?;
+    let mut control = MultiSpherePool::resume(exe, &control_dir)?;
+    let spec = *control.spec();
+    let joint = spec.hinge.joint_id;
+    let prior = control.cut.hinge.clone();
+    assert!(prior.sample.sphere_reaction.normal_impulse > 0.39);
+    assert!(prior.sample.sphere_reaction.warmstart_normal_impulse > 0.12);
+    let originally_pending = control.pending_joint_effort().unwrap();
+    let torque = -originally_pending;
+    control.queue_effort(joint, torque)?;
+    let accepted = std::fs::read(control_dir.join(archive))?;
+    assert_eq!(control.pending_joint_effort(), Some(0.));
+    control.advance()?;
+    let next = std::fs::read(control_dir.join(archive))?;
+    control.queue_effort(joint, 0.)?;
+    let neighboring_graph = control.cut.hinge.image.clone();
+
+    type Mutation = fn(&mut HingePart, &[u8], &[u8]);
+    let cases: &[(&str, Mutation)] = &[
+        ("stale command", |h, old, _| h.image = old.to_vec()),
+        ("different solver tick", |h, _, next| {
+            h.image = next.to_vec()
+        }),
+        ("different native payload", |h, _, _| {
+            use sha2::{Digest, Sha256};
+            *h.image.last_mut().unwrap() ^= 1;
+            let digest = Sha256::digest(&h.image[40..]);
+            h.image[8..40].copy_from_slice(&digest);
+        }),
+        ("truncated command", |h, _, _| h.image.truncate(45)),
+        ("foreign graph profile", |h, _, _| h.image[7] ^= 1),
+        ("incorrect native checksum", |h, _, _| h.image[8] ^= 1),
+        ("changed warm impulse", |h, _, _| {
+            h.sample.sphere_reaction.warmstart_normal_impulse += 0.001
+        }),
+        ("changed friction impulse", |h, _, _| {
+            h.sample.sphere_reaction.tangent_impulse[2] += 0.001
+        }),
+        ("changed inactive contact", |h, _, _| {
+            h.sample.reactions[0][0].normal[0] = -0.0
+        }),
+        ("changed angular speed", |h, _, _| h.sample.qdot += 0.001),
+        ("changed sphere position", |h, _, _| {
+            h.sample.spheres[1].position[2] -= 0.001
+        }),
+        ("changed sphere membership", |h, _, _| h.sample.mask ^= 1),
+    ];
+    for &(fault, mutate) in cases {
+        let dir = root.path().join(fault);
+        std::fs::create_dir(&dir)?;
+        std::fs::write(dir.join(archive), original)?;
+        let mut subject = MultiSpherePool::resume(exe, &dir)?;
+        let slot = subject.owners()[0];
+        subject.slots[slot as usize].take();
+        let active = Arc::new(AtomicBool::new(true));
+        let armed = Arc::clone(&active);
+        let stale = prior.image.clone();
+        let other = neighboring_graph.clone();
+        let (peer, relay) = stdio_relay::launch(
+            exe,
+            WORKER_FLAG,
+            MAGIC,
+            slot,
+            &subject.disk.slot(slot),
+            &spec,
+            move |_, cmd, reply| {
+                if let (Command::Torque(_), Reply::Hinge(h)) = (cmd, &reply)
+                    && armed.swap(false, Ordering::AcqRel)
+                {
+                    let mut h = (*h).clone();
+                    mutate(&mut h, &stale, &other);
+                    return Delivery::Reply(Reply::Hinge(h));
+                }
+                Delivery::Reply(reply)
+            },
+        )?;
+        subject.slots[slot as usize] = Some(peer);
+        subject.rollback()?;
+        assert!(
+            subject.queue_effort(joint, torque).is_err(),
+            "published {fault}"
+        );
+        assert!(!active.load(Ordering::Acquire));
+        assert_eq!(std::fs::read(dir.join(archive))?, original.as_slice());
+        assert_eq!(subject.pending_joint_effort(), Some(originally_pending));
+        subject.queue_effort(joint, torque)?;
+        assert_eq!(std::fs::read(dir.join(archive))?, accepted);
+        drop(subject);
+        relay.join().expect("paused torque relay panicked")?;
+        let mut resumed = MultiSpherePool::resume(exe, &dir)?;
+        resumed.replace_worker(slot)?;
+        resumed.advance()?;
+        assert_eq!(std::fs::read(dir.join(archive))?, next, "{fault}");
+    }
+    Ok(())
+}
+
+/// The atomic controller-crash campaign supplies real cuts on opposite sides of
+/// a warm impact. One cut is about to merge the pair, the other to separate it.
+pub(in crate::multi_sphere) fn handoff_retains_pending_torque(
+    exe: &Path,
+    seed: &[u8],
+    drive: f64,
+) -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let archive = "barrier.gzmultisphere";
+    let open = |name: &str| -> Result<(PathBuf, MultiSpherePool)> {
+        let dir = root.path().join(name);
+        std::fs::create_dir(&dir)?;
+        std::fs::write(dir.join(archive), seed)?;
+        Ok((dir.clone(), MultiSpherePool::resume(exe, &dir)?))
+    };
+    let (control_path, mut control) = open("control")?;
+    let spec = *control.spec();
+    let joint = spec.hinge.joint_id;
+    let tick = control.observation().hinge.tick;
+    let was_pair = control.pair_image().is_some();
+    assert_eq!(control.pending_joint_effort(), Some(drive));
+    control.advance_with_effort(joint, drive)?;
+    assert_ne!(was_pair, control.pair_image().is_some());
+    let next = std::fs::read(control_path.join(archive))?;
+    let direct_speed = control.observation().hinge.qdot;
+    control.advance()?;
+    let following = std::fs::read(control_path.join(archive))?;
+    for fault in ["wrong role", "unrequested torque"] {
+        let (dir, mut subject) = open(fault)?;
+        let slot = subject.owners()[0];
+        subject.slots[slot as usize].take();
+        let fired = Arc::new(AtomicBool::new(false));
+        let used = Arc::clone(&fired);
+        let worker = exe.to_path_buf();
+        let proof_lease = dir.join("matched-hinge.lease");
+        let (relay_peer, relay) = stdio_relay::launch(
+            exe,
+            WORKER_FLAG,
+            MAGIC,
+            slot,
+            &subject.disk.slot(slot),
+            &spec,
+            move |_, cmd, mut reply| {
+                let h = match (&cmd, &mut reply, was_pair) {
+                    (Command::MergePair(_), Reply::Hinge(h), true) => h.as_mut(),
+                    (Command::SplitPair, Reply::SplitPair(parts), false) => &mut parts.0,
+                    _ => return Delivery::Reply(reply),
+                };
+                if used.swap(true, Ordering::AcqRel) {
+                    return Delivery::Reply(reply);
+                }
+                if fault == "wrong role" {
+                    return Delivery::Reply(Reply::Sphere(h.sample.spheres[0]));
+                }
+                // A genuine peer makes a perfectly restorable graph. Only its
+                // pending torque disagrees with the controller's durable command.
+                let mut peer =
+                    Peer::new_profile(&worker, slot, &proof_lease, &spec, WORKER_FLAG, MAGIC)
+                        .unwrap();
+                let _: Reply = peer
+                    .call_typed(tick, Command::Install(Seed::Hinge(Some(h.image.clone()))))
+                    .unwrap();
+                let Reply::Hinge(altered) = peer.call_typed(tick, Command::Torque(0.25)).unwrap()
+                else {
+                    panic!("missing native hinge response");
+                };
+                *h = *altered;
+                Delivery::Reply(reply)
+            },
+        )?;
+        subject.slots[slot as usize] = Some(relay_peer);
+        subject.rollback()?;
+        let result = subject.advance_with_effort(joint, drive);
+        assert!(fired.load(Ordering::Acquire));
+        assert!(
+            result.is_err(),
+            "published {fault} during handoff at {tick}; angular speed error {} rad/s",
+            (subject.observation().hinge.qdot - direct_speed).abs(),
+        );
+        assert_eq!(std::fs::read(dir.join(archive))?, seed);
+        subject.advance_with_effort(joint, drive)?;
+        assert_eq!(std::fs::read(dir.join(archive))?, next);
+        drop(subject);
+        relay.join().expect("ownership handoff relay panicked")?;
+        let mut recovered = MultiSpherePool::resume(exe, &dir)?;
+        recovered.advance()?;
+        assert_eq!(std::fs::read(dir.join(archive))?, following);
     }
     Ok(())
 }

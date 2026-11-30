@@ -38,6 +38,17 @@ pub struct MovingReaction {
     pub tangent_impulse: [f64; 3],
 }
 
+impl MovingReaction {
+    /// Compare the complete stored contact, including signed zeros and warm-start impulses.
+    pub fn same_bits(&self, other: &Self) -> bool {
+        self.active == other.active
+            && self.normal.map(f64::to_bits) == other.normal.map(f64::to_bits)
+            && self.normal_impulse.to_bits() == other.normal_impulse.to_bits()
+            && self.warmstart_normal_impulse.to_bits() == other.warmstart_normal_impulse.to_bits()
+            && self.tangent_impulse.map(f64::to_bits) == other.tangent_impulse.map(f64::to_bits)
+    }
+}
+
 // Early moving sphere images used a zero-density offset collider on each hinge
 // link. Rapier transformed its zero-mass frame into the body frame and added
 // the authored inertia, which can re-diagonalize the same physical tensor.

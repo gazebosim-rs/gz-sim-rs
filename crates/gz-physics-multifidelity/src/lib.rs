@@ -616,6 +616,16 @@ impl MultiFidelityBackend {
         RapierBackend::moving_checkpoint_effort(bytes)
     }
 
+    /// Verify that a paused torque changed only the pair checkpoint's pending effort.
+    #[cfg(feature = "partition-checkpoint")]
+    pub fn check_pair_effort_update(
+        committed: &[u8],
+        receipt: &[u8],
+        expected: f64,
+    ) -> Result<(), PhysicsError> {
+        RapierBackend::check_pair_effort_update(committed, receipt, expected)
+    }
+
     /// Capture the complete native contact and articulated state at a 1 ms barrier.
     #[cfg(feature = "partition-checkpoint")]
     pub fn checkpoint_grounded_revolute(&self) -> Result<Vec<u8>, PhysicsError> {

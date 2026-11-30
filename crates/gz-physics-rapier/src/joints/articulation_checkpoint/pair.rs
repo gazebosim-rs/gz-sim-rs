@@ -55,6 +55,50 @@ impl RapierBackend {
         )
     }
 
+    /// Check the one field a paused torque command may change in an already
+    /// admitted pair checkpoint. The opaque suffix includes the complete
+    /// contact graph, warm impulses and native ownership state.
+    pub fn check_pair_effort_update(
+        committed: &[u8],
+        receipt: &[u8],
+        expected: f64,
+    ) -> Result<(), PhysicsError> {
+        #[derive(PartialEq)]
+        struct SimulatedState<'a> {
+            recipe: [u8; 32],
+            angle: u64,
+            graph: &'a [u8],
+        }
+        fn split(bytes: &[u8]) -> Result<(SimulatedState<'_>, Option<f64>), PhysicsError> {
+            let (header, mut graph) = bytes.split_at_checked(40).ok_or_else(invalid)?;
+            if header[..8] != MAGIC[..] || bytes.len() > GROUNDED_REVOLUTE_LIMIT {
+                return Err(invalid());
+            }
+            let (recipe, angle, effort): ([u8; 32], f64, Option<f64>) = codec()
+                .deserialize_from(&mut graph)
+                .map_err(|_| invalid())?;
+            Ok((
+                SimulatedState {
+                    recipe,
+                    angle: angle.to_bits(),
+                    graph,
+                },
+                effort,
+            ))
+        }
+
+        let (source, _) = split(committed)?;
+        let (reported, effort) = split(receipt)?;
+        if !expected.is_finite()
+            || effort.map(f64::to_bits) != Some(expected.to_bits())
+            || reported != source
+            || receipt[8..40] != Sha256::digest(&receipt[40..])[..]
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
     pub fn restore_pair_revolute(&mut self, bytes: &[u8]) -> Result<(), PhysicsError> {
         self.restore_companion(
             bytes,

@@ -443,7 +443,10 @@ impl MultiSpherePool {
         h: HingePart,
         pair: Option<PairPart>,
     ) -> Result<()> {
-        let old = worker::encode(&c.state(self.spec.hinge.joint_id))?;
+        if h.image != c.hinge.image {
+            c.check_native_effort(&h.image)?;
+        }
+        let old = c.state(self.spec.hinge.joint_id);
         for (i, &slot) in c.owners.iter().enumerate() {
             if !c.owners[..i].contains(&slot) {
                 self.call(slot, c.tick, Command::Fence)?.fenced()?;
@@ -455,7 +458,7 @@ impl MultiSpherePool {
         c.accept_hinge(h)?;
         c.pair = pair;
         c.pair = self.install_worlds(c)?;
-        if worker::encode(&c.state(self.spec.hinge.joint_id))? != old {
+        if !c.state(self.spec.hinge.joint_id).same_bits(&old) {
             return Err(invalid(
                 "multi-sphere regroup changed its public observation",
             ));
@@ -566,7 +569,7 @@ impl MultiSpherePool {
         c: &Cut,
         independent: bool,
         padding: f64,
-        ends: Option<[[f64; 3]; 2]>,
+        velocities: Option<[DVec3; 2]>,
     ) -> u8 {
         let obs = c.state(self.spec.hinge.joint_id);
         let before = c.hinge.sample.mask;
@@ -579,9 +582,8 @@ impl MultiSpherePool {
             };
             let mut spec = self.spec.single(i);
             spec.sphere.radius += padding;
-            if let Some(ends) = ends {
-                let delta = DVec3::from(ends[i]) - DVec3::from(pair.sphere.position);
-                pair.sphere.velocity = (delta / 0.001).to_array();
+            if let Some(velocities) = velocities {
+                pair.sphere.velocity = velocities[i].to_array();
             }
             if self.bounds[i].needs_worker(
                 &spec,
@@ -594,41 +596,45 @@ impl MultiSpherePool {
         }
         mask
     }
-    fn route_pair(&mut self, c: &mut Cut) -> Result<()> {
+    fn route_pair(&mut self, c: &mut Cut) -> Result<Option<[[f64; 3]; 2]>> {
         // First retain the incoming-velocity sweeps, including high-speed crossings.
         // Once the companions interact their free-flight endpoints cease to be valid.
         // Rapier's non-CCD worker checks collisions at the start and end of its pass.
         // The endpoint of the pair's own native solve is authoritative for the second check.
-        let mut join = self.hinge_mask(c, true, 0., None) != 0;
-        if !join {
+        if self.hinge_mask(c, true, 0., None) == 0 {
             let Reply::PairEndpoint(ends) = self.call(c.owners[1], c.tick, Command::PreviewPair)?
             else {
                 return Err(invalid("missing native pair endpoints"));
             };
             #[cfg(test)]
             crate::moving::crash_tests::gate("pair-previewed");
-            join = self.hinge_mask(c, true, 0., Some(ends)) != 0;
+            let velocities =
+                [0, 1].map(|i| (DVec3::from(ends[i]) - DVec3::from(c.spheres[i].position)) / 0.001);
+            if velocities.iter().any(|v| !v.is_finite()) {
+                return Err(invalid("nonfinite native pair preview"));
+            }
+            if self.hinge_mask(c, true, 0., Some(velocities)) == 0 {
+                return Ok(Some(ends));
+            }
         }
-        if join {
-            let pair = c
-                .pair
-                .as_ref()
-                .ok_or(invalid("missing pair image on merge"))?;
-            let Reply::Hinge(h) = self.call(
-                c.owners[0],
-                c.tick,
-                Command::MergePair(Box::new(pair.clone())),
-            )?
-            else {
-                return Err(invalid("missing merged hinge"));
-            };
-            #[cfg(test)]
-            crate::moving::crash_tests::gate("pair-merge-prepared");
-            self.reassign(c, [c.owners[0]; 3], *h, None)?;
-        }
-        Ok(())
+        let pair = c
+            .pair
+            .as_ref()
+            .ok_or(invalid("missing pair image on merge"))?;
+        let Reply::Hinge(h) = self.call(
+            c.owners[0],
+            c.tick,
+            Command::MergePair(Box::new(pair.clone())),
+        )?
+        else {
+            return Err(invalid("missing merged hinge"));
+        };
+        #[cfg(test)]
+        crate::moving::crash_tests::gate("pair-merge-prepared");
+        self.reassign(c, [c.owners[0]; 3], *h, None)?;
+        Ok(None)
     }
-    fn route(&mut self, c: &mut Cut) -> Result<()> {
+    fn route(&mut self, c: &mut Cut) -> Result<Option<[[f64; 3]; 2]>> {
         let close = spheres_may_meet(c, &self.spec);
         if let Some(pair) = &c.pair {
             if close || !pair.drained {
@@ -667,7 +673,7 @@ impl MultiSpherePool {
         // A partially assembled world can receive contact impulses from its
         // resident sphere; the worker compares full and split discrete solves.
         if (before == 0 || before == 3) && before == mask {
-            return Ok(());
+            return Ok(None);
         }
         let h = match self.call(
             c.owners[0],
@@ -677,7 +683,7 @@ impl MultiSpherePool {
                 spheres: c.spheres,
             },
         )? {
-            Reply::Empty => return Ok(()),
+            Reply::Empty => return Ok(None),
             Reply::Hinge(h) => h,
             _ => return Err(invalid("missing multi-sphere routing decision")),
         };
@@ -698,10 +704,10 @@ impl MultiSpherePool {
             }
             self.reassign(c, owners, *h, None)?;
         }
-        Ok(())
+        Ok(None)
     }
     fn advance_cut(&mut self, c: &mut Cut) -> Result<()> {
-        self.route(c)?;
+        let preview = self.route(c)?;
         // Routing and the pair preview must finish before committing any step.
         // The resulting disjoint native worlds can now solve concurrently. Keep
         // receipt validation and archive order stable for every worker layout.
@@ -784,6 +790,12 @@ impl MultiSpherePool {
             let Reply::Pair(pair) = collect(1)? else {
                 return Err(invalid("missing committed sphere pair"));
             };
+            if let Some(ends) = preview
+                && ends.map(|v| v.map(f64::to_bits))
+                    != pair.spheres.map(|s| s.position.map(f64::to_bits))
+            {
+                return Err(invalid("committed pair differs from its staged endpoint"));
+            }
             c.spheres = pair.spheres;
             c.pair = Some(*pair);
             #[cfg(test)]
@@ -894,8 +906,19 @@ impl MultiSpherePool {
         let Reply::Hinge(h) = self.call(c.owners[0], c.tick, Command::Torque(effort))? else {
             return Err(invalid("missing hinge torque"));
         };
-        c.accept_hinge(*h)?;
-        c.pending = Some(c.pending.unwrap_or(0.) + effort);
+        let pending = c.pending.unwrap_or(0.) + effort;
+        gz_physics_multifidelity::MultiFidelityBackend::check_pair_effort_update(
+            &c.hinge.image,
+            &h.image,
+            pending,
+        )?;
+        if h.sample != c.hinge.sample {
+            return Err(invalid(
+                "paused torque changed the multi-sphere observation",
+            ));
+        }
+        c.hinge.image = h.image;
+        c.pending = Some(pending);
         Ok(())
     }
     pub fn queue_effort(&mut self, joint: u64, effort: f64) -> Result<()> {
@@ -1074,4 +1097,4 @@ mod tests {
 
 #[cfg(all(test, unix))]
 #[path = "../../tests/private/multi_sphere_stdio.rs"]
-mod stdio_tests;
+pub(super) mod stdio_tests;
