@@ -288,3 +288,6 @@ mod process;
 
 #[path = "articulation_checkpoint/driven_rotor.rs"]
 mod driven_rotor;
+
+#[path = "articulation_checkpoint/sphere_island.rs"]
+mod sphere_island;
