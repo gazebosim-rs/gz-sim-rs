@@ -333,40 +333,76 @@ pub(in crate::floating_tree::cluster) fn worker_control_at_impact(
         assert_eq!(fs::read(a.path().join(FILE))?, held);
         relay.join().expect("paused torque relay panicked")?;
     } else {
-        // Cut the new graph after accepting one actual page. Recovery must
-        // repeat this physical interval from the complete saved graph.
-        pool.slots[usize::from(slot)].take();
-        let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let seen = Arc::clone(&fired);
-        let (peer, relay) = stdio_relay::launch(
-            worker,
-            pool.version.flag(),
-            pool.version.wire(),
-            slot,
-            &pool.ledger.slot(slot),
-            &pool.spec,
-            move |_, req: &Req, answer: Answer| {
-                if matches!(req.op, Op::Fetch { offset, .. } if offset as usize == crate::paged_native::PAGE)
-                {
-                    assert!(matches!(answer, Answer::Page(_)));
-                    seen.store(true, std::sync::atomic::Ordering::SeqCst);
-                    Delivery::Close
-                } else {
-                    Delivery::Reply(answer)
-                }
-            },
-        )?;
-        pool.slots[usize::from(slot)] = Some(peer);
-        let cut = pool.cut.clone();
-        pool.install(&cut)?;
-        pool.advance()?;
-        control.advance()?;
-        relay.join().expect("cluster page relay panicked")?;
-        assert!(fired.load(std::sync::atomic::Ordering::SeqCst));
-        assert_eq!(
-            fs::read(a.path().join(FILE))?,
-            fs::read(b.path().join(FILE))?
-        );
+        // The child has solved the interval and delivered its first native graph page.
+        // Reopening must give the same answer even if immediate replacement is impossible.
+        let deployment = tempfile::tempdir()?;
+        let executable = deployment.path().join("physics_worker");
+        let parked = deployment.path().join("parked_worker");
+        fs::copy(worker, &executable)?;
+        drop(pool);
+        pool = CoupledGraspFleetPool::resume(&executable, a.path())?;
+        for outage in [false, true] {
+            pool.queue_effort(joint, 0.03125)?;
+            control.queue_effort(joint, 0.03125)?;
+            let before = fs::read(a.path().join(FILE))?;
+            pool.slots[usize::from(slot)].take();
+            let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let seen = Arc::clone(&fired);
+            let deployed = executable.clone();
+            let offline = parked.clone();
+            let (peer, relay) = stdio_relay::launch(
+                &executable,
+                pool.version.flag(),
+                pool.version.wire(),
+                slot,
+                &pool.ledger.slot(slot),
+                &pool.spec,
+                move |_, req: &Req, answer: Answer| {
+                    if matches!(req.op, Op::Fetch { offset, .. } if offset as usize == crate::paged_native::PAGE)
+                    {
+                        assert!(matches!(answer, Answer::Page(_)));
+                        seen.store(true, std::sync::atomic::Ordering::SeqCst);
+                        if outage {
+                            fs::rename(&deployed, &offline)
+                                .expect("withdraw private worker deployment");
+                        }
+                        Delivery::Close
+                    } else {
+                        Delivery::Reply(answer)
+                    }
+                },
+            )?;
+            pool.slots[usize::from(slot)] = Some(peer);
+            let cut = pool.cut.clone();
+            pool.install(&cut)?;
+            let result = pool.advance();
+            if outage {
+                assert!(
+                    matches!(result, Err(ArticulationError::Io(ref e)) if e.kind() == std::io::ErrorKind::NotFound)
+                );
+                assert!(
+                    pool.check_interval(control.epoch(), control.tick())
+                        .is_err()
+                );
+                assert_eq!(fs::read(a.path().join(FILE))?, before);
+                drop(pool);
+                fs::rename(&parked, &executable)?;
+                pool = CoupledGraspFleetPool::resume(&executable, a.path())?;
+                assert_eq!(pool.pending_joint_effort(joint), Some(0.03125));
+                pool.advance()?;
+            } else {
+                result?;
+            }
+            control.advance()?;
+            assert_eq!(pool.pending_joint_effort(joint), None);
+            assert_eq!(pool.cross_reactions(), control.cross_reactions());
+            relay.join().expect("cluster page relay panicked")?;
+            assert!(fired.load(std::sync::atomic::Ordering::SeqCst));
+            assert_eq!(
+                fs::read(a.path().join(FILE))?,
+                fs::read(b.path().join(FILE))?
+            );
+        }
     }
     for _ in 0..4 {
         pool.advance()?;
