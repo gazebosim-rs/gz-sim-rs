@@ -187,15 +187,24 @@ fn serve_graph(slot: u8, lease: &Path, material: bool) -> io::Result<()> {
                     if latest.as_ref().is_none_or(|(digest, _)| *digest != source) {
                         return Ok(Reply::NeedState);
                     }
-                    // Only a successfully captured graph may be offered as the source of a later step.
-                    latest = None;
-                    let b = body
-                        .as_mut()
-                        .ok_or(invalid("missing native curved graph"))?;
+                    // A failed material solve can leave its private rigid carrier ahead.
+                    // Keep the previous committed bytes readable and require a fresh upload
+                    // before attempting another step on that worker.
+                    let Some(b) = body.as_mut() else {
+                        return Ok(Reply::NeedState);
+                    };
                     let start = profile.then(Instant::now);
-                    b.step(Duration::from_nanos(dt_ns))?;
-                    let solved = profile.then(Instant::now);
-                    let out = b.snapshot()?;
+                    let advanced = b.step(Duration::from_nanos(dt_ns)).and_then(|()| {
+                        let solved = profile.then(Instant::now);
+                        Ok((b.snapshot()?, solved))
+                    });
+                    let (out, solved) = match advanced {
+                        Ok(result) => result,
+                        Err(error) => {
+                            body = None;
+                            return Err(error);
+                        }
+                    };
                     let digest = hash(&out);
                     let bytes = out.len() as u32;
                     // Reuse the single-frame envelope already used by native articulation workers.

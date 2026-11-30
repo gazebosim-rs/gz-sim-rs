@@ -399,3 +399,84 @@ fn cross_axis_spin_is_rejected_before_the_corrected_capsule_step() -> Test {
     assert_eq!(body.one_way_state()?, ref_body.one_way_state()?);
     Ok(())
 }
+
+#[test]
+fn a_shard_that_finishes_early_replays_only_after_both_material_clocks_accept_the_interval() -> Test
+{
+    use gz_physics::DynamicBackend;
+    use gz_physics_multifidelity::MultiFidelityBackend;
+    use gz_physics_xpbd::{Boundary, DEFAULT_PATH_TOLERANCE};
+    let worker = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    let (mut native, _) = carrier();
+    let (mut reference, _) = carrier();
+    let mut heavy = cable(23, 4., -9.81);
+    heavy.set_resolution(1, 8)?;
+    let mut light = cable(37, 20., -2.);
+    let mut direct = [heavy.clone(), light.clone()];
+    let point = [0., 0., 0.49];
+    let normal = [0., 0., 1.];
+    let plane = [Boundary::Plane {
+        point,
+        normal,
+        velocity: [0.; 3],
+    }];
+    let recipe = MaterialRecipe::new(
+        vec![Surface::Plane { point, normal }],
+        [
+            ("heavy".to_owned(), heavy.one_way_construction()?),
+            ("light".to_owned(), light.one_way_construction()?),
+        ],
+    )?;
+    let mut partition = MaterialPartitions::new(worker, 2, &native, recipe, 2, 1)?;
+    let dt = Duration::from_millis(1);
+    for tick in 1..=3 {
+        partition.advance(&mut native, &mut [&mut heavy, &mut light], tick, dt)?;
+        reference.step(dt)?;
+        for (b, expected) in [&heavy, &light].into_iter().zip(&mut direct) {
+            expected.step_with_boundary_paths(dt, &plane, &[], DEFAULT_PATH_TOLERANCE)?;
+            assert_eq!(b.one_way_state()?, expected.one_way_state()?);
+            assert!(b.last_boundary_impulses()[0].linear[2] < 0.);
+        }
+        assert_eq!(
+            native.checkpoint_trajectory()?,
+            reference.checkpoint_trajectory()?
+        );
+        if tick == 1 {
+            let before = partition.last_shards().to_vec();
+            let short = Duration::from_nanos(2);
+            assert!(heavy.clone().step(short, &plane).is_ok());
+            assert!(light.clone().step(short, &plane).is_err());
+            let mut unsupported = MultiFidelityBackend::new([0.; 3])?;
+            assert!(
+                partition
+                    .advance(&mut unsupported, &mut [&mut heavy, &mut light], 2, dt)
+                    .is_err()
+            );
+            let error = partition
+                .advance(&mut native, &mut [&mut heavy, &mut light], 2, short)
+                .unwrap_err();
+            assert!(
+                error.to_string().contains("one nanosecond per substep"),
+                "{error}"
+            );
+            for (old, new) in before.iter().zip(partition.last_shards()) {
+                assert_eq!(
+                    (old.pid, old.wall, old.successor_bytes),
+                    (new.pid, new.wall, new.successor_bytes)
+                );
+            }
+            assert_eq!(
+                native.checkpoint_trajectory()?,
+                reference.checkpoint_trajectory()?
+            );
+            assert_eq!(heavy.one_way_state()?, direct[0].one_way_state()?);
+            assert_eq!(light.one_way_state()?, direct[1].one_way_state()?);
+        } else if tick == 2 {
+            // The successful short solve in one child was private. The retry
+            // must upload its last public state before that child may continue.
+            assert!(partition.last_shards().iter().any(|r| r.transferred_source));
+            partition.select_group(1, 1)?;
+        }
+    }
+    Ok(())
+}

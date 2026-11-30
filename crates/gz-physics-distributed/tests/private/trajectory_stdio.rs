@@ -487,3 +487,125 @@ fn paged_material_receipts_cannot_publish_a_partial_cable_or_advance_the_carrier
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires GZ_MULTI_TEST_WORKER pointing to a real native child"]
+fn a_failed_batched_material_step_keeps_every_page_of_the_last_contact_publication() -> Result<()> {
+    use gz_physics_xpbd::{Boundary, DEFAULT_PATH_TOLERANCE};
+    let exe = worker();
+    let dir = tempfile::tempdir()?;
+    let (mut native, _) = carrier::carrier();
+    let mut soft = [
+        carrier::cable(1201, 10., -9.81),
+        carrier::cable(1001, 40., -1.),
+    ];
+    let point = [0., 0., 0.49];
+    let normal = [0., 0., 1.];
+    let surfaces = [Boundary::Plane {
+        point,
+        normal,
+        velocity: [0.; 3],
+    }];
+    let recipe = material::recipe(
+        native.trajectory_construction()?,
+        material::MaterialRecipe::new(
+            vec![material::Surface::Plane { point, normal }],
+            [
+                ("heavy".into(), soft[0].one_way_construction()?),
+                ("light".into(), soft[1].one_way_construction()?),
+            ],
+        )?,
+    )?;
+    let identity = hash(&recipe);
+    let mut peer = Peer::new_profile(
+        &exe,
+        0,
+        &dir.path().join("material"),
+        &identity,
+        MATERIAL_FLAG,
+        MATERIAL_MAGIC,
+    )?;
+    assert!(matches!(
+        peer.call_typed::<_, Reply>(0, Operation::SetMaterialThreadLimit(2))?,
+        Reply::Ok
+    ));
+    send_blob(&mut peer, 0, Blob::Recipe, &recipe, identity)?;
+    let dt = Duration::from_millis(1);
+    let mut image = material::capture(&native, &soft)?;
+    for tick in 1..=2 {
+        let receipt = exchange(
+            &mut peer,
+            tick,
+            1_000_000,
+            &image,
+            hash(&image),
+            ReplyMode {
+                profile: false,
+                packed: false,
+            },
+            None,
+        )?;
+        native.step(dt)?;
+        for body in &mut soft {
+            body.step_with_boundary_paths(dt, &surfaces, &[], DEFAULT_PATH_TOLERANCE)?;
+            assert!(body.last_boundary_impulses()[0].linear[2] < 0.);
+        }
+        image = material::capture(&native, &soft)?;
+        assert_eq!(receipt.bytes, image);
+        if tick == 1 {
+            assert!(image.len() > PAGE);
+            // A damaged upload can arrive during recovery before the operator
+            // retries the same incoming tick. Even hash-valid bad cuts are private.
+            let (rigid, materials) = material::unpack_scene_state(&image)?;
+            let mut wrong_count = materials.clone();
+            wrong_count.pop();
+            let mut wrong_order = materials.clone();
+            wrong_order.swap(0, 1);
+            let mut wrong_surface = materials.clone();
+            wrong_surface[1].reactions[0].boundary = 1;
+            let mut extra_reaction = materials.clone();
+            let extra = extra_reaction[0].reactions[0];
+            extra_reaction[1].reactions.push(extra);
+            let mut wrong_native = rigid.clone();
+            wrong_native.truncate(rigid.len() / 2);
+            let corrupt = [
+                material::pack_scene_state(rigid.clone(), wrong_count)?,
+                material::pack_scene_state(rigid.clone(), wrong_order)?,
+                material::pack_scene_state(rigid.clone(), wrong_surface)?,
+                material::pack_scene_state(rigid, extra_reaction)?,
+                material::pack_scene_state(wrong_native, materials)?,
+                image[..image.len() / 2].to_vec(),
+            ];
+            for cut in corrupt {
+                assert!(send_blob(&mut peer, 1, Blob::State, &cut, hash(&cut)).is_err());
+            }
+            let refusal = peer
+                .call_typed::<_, Reply>(
+                    2,
+                    Operation::Step {
+                        source: hash(&image),
+                        dt_ns: 1,
+                    },
+                )
+                .err()
+                .expect("substep shorter than a nanosecond");
+            assert!(
+                refusal.to_string().contains("one nanosecond per substep"),
+                "{refusal}"
+            );
+            assert_eq!(peer.steps, 1);
+            let mut published = Vec::new();
+            for offset in (0..image.len()).step_by(PAGE) {
+                let Reply::Page(bytes) =
+                    peer.call_typed::<_, Reply>(1, Operation::Read(offset as u32))?
+                else {
+                    panic!("missing committed material page at {offset}");
+                };
+                published.extend(bytes);
+            }
+            assert_eq!(published, image);
+        }
+    }
+    assert_eq!(peer.steps, 2);
+    Ok(())
+}

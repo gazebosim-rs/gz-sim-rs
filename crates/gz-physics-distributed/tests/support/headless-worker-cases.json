@@ -56,6 +56,7 @@
     "multi_sphere::crash_tests::controller_kill_during_pair_formation_warm_transfer_and_merge",
     "multi_sphere::native::contact_tests::optimistic_separation_yields_to_verified_contacts_before_committing_the_step",
     "multi_sphere::pool::stdio_tests::native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_published",
+    "trajectory::stdio_tests::a_failed_batched_material_step_keeps_every_page_of_the_last_contact_publication",
     "trajectory::stdio_tests::a_lost_or_inconsistent_curved_lane_receipt_replays_only_the_last_public_interval",
     "trajectory::stdio_tests::paged_material_receipts_cannot_publish_a_partial_cable_or_advance_the_carrier_twice",
     "trajectory::stdio_tests::rejected_curve_uploads_leave_the_last_complete_recipe_and_state_resumable",
