@@ -1,9 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
+use gz_physics::PhysicsBackend;
+use gz_physics_multifidelity::MultiFidelityBackend;
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    JointControllerConfiguration, JointSample, Name, held_joint_controller_target,
-    load_local_replay_world, reset_loaded_world, set_joint_controller_command,
+    JointControllerConfiguration, JointHandle, JointSample, Name, held_joint_controller_target,
+    load_local_replay_world, queue_joint_effort, reset_loaded_world, set_joint_controller_command,
 };
 
 const WORLD: &str = include_str!("../../../examples/worlds/upstream_joint_position.sdf");
@@ -29,6 +31,18 @@ fn state(sim: &Simulation, id: u64) -> (f64, f64) {
     (s.position, s.velocity)
 }
 
+fn pending_effort(sim: &Simulation, id: u64) -> Option<f64> {
+    let handle = sim
+        .world()
+        .get::<JointHandle>(entity_by_id(sim.world(), id).unwrap())
+        .unwrap();
+    sim.world()
+        .resource::<PhysicsBackend>()
+        .downcast_ref::<MultiFidelityBackend>()
+        .unwrap()
+        .pending_joint_effort(handle.id())
+}
+
 #[test]
 fn stock_pid_reversal_matches_dart_and_reset_repeats_every_encoder_sample() {
     let mut sim = load(WORLD);
@@ -43,12 +57,17 @@ fn stock_pid_reversal_matches_dart_and_reset_repeats_every_encoder_sample() {
     );
     let mut histories = Vec::new();
     for pass in 0..3 {
+        if pass != 0 {
+            queue_joint_effort(&mut sim, id, 0.125).unwrap();
+            assert_eq!(pending_effort(&sim, id), Some(0.125));
+        }
         if pass == 1 {
             reset_loaded_world(&mut sim, |_| ()).unwrap();
         }
         if pass == 2 {
             sim.reset().unwrap();
         }
+        assert_eq!(pending_effort(&sim, id), None, "reset pass {pass}");
         assert_eq!(held_joint_controller_target(&sim, id), Some(0.));
         sim.step_exact(50).unwrap();
         let mut trace = Vec::new();

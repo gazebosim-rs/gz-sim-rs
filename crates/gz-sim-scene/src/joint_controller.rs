@@ -85,7 +85,7 @@ impl Actuation {
     fn clear(self) -> MotorRequest {
         match self {
             Self::Universal(axis) => MotorRequest::Universal(axis, None),
-            Self::ForcePid(_) => MotorRequest::Effort(0., [0.; 2]),
+            Self::ForcePid(_) => MotorRequest::ResetForcePid,
             _ => MotorRequest::Clear,
         }
     }
@@ -93,6 +93,7 @@ impl Actuation {
 
 #[derive(Clone, Copy)]
 enum MotorRequest {
+    ResetForcePid,
     Effort(f64, [f64; 2]),
     Universal(usize, Option<gz_physics::JointVelocityMotor>),
     Clear,
@@ -111,6 +112,7 @@ impl MotorRequest {
                 .downcast_ref::<MultiFidelityBackend>()
                 .ok_or(PhysicsError::InvalidJoint)?
                 .validate_universal_motor(joint, axis, motor),
+            Self::ResetForcePid => backend.validate_joint_effort(joint, 0.),
             Self::Effort(effort, _) => backend.validate_joint_effort(joint, effort),
             Self::Clear => backend.validate_joint_position_servo(joint, None, dt),
             Self::Position(servo) => backend.validate_joint_position_servo(joint, Some(servo), dt),
@@ -128,6 +130,8 @@ impl MotorRequest {
                 .downcast_mut::<MultiFidelityBackend>()
                 .ok_or(PhysicsError::InvalidJoint)?
                 .set_universal_motor(joint, axis, motor),
+            // A force PID has no persistent native motor. Its history resets in the controller.
+            Self::ResetForcePid => Ok(()),
             Self::Effort(effort, _) => backend.add_joint_effort(joint, effort),
             Self::Clear => backend.set_joint_position_servo(joint, None, dt),
             Self::Position(servo) => backend.set_joint_position_servo(joint, Some(servo), dt),
