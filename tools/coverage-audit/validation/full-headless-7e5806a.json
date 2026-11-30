@@ -1,0 +1,1297 @@
+{
+  "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+  "profile": "headless",
+  "owned_files": 640,
+  "functions": 40826,
+  "binaries": 870,
+  "counter_binaries": 579,
+  "verified_object_digests": 870,
+  "scratch_peak_bytes": 117342832,
+  "workspace": {
+    "original": {
+      "production": {
+        "regions": [
+          204934,
+          217748
+        ],
+        "lines": [
+          130445,
+          136664
+        ],
+        "changed_lines": [
+          98267,
+          102817
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          36985,
+          38640
+        ],
+        "lines": [
+          20676,
+          21016
+        ],
+        "changed_lines": [
+          16485,
+          16793
+        ]
+      },
+      "registered": {
+        "regions": [
+          241919,
+          256388
+        ],
+        "lines": [
+          151121,
+          157680
+        ],
+        "changed_lines": [
+          114752,
+          119610
+        ]
+      }
+    },
+    "observed": {
+      "production": {
+        "regions": [
+          205055,
+          217748
+        ],
+        "lines": [
+          130558,
+          136664
+        ],
+        "changed_lines": [
+          98369,
+          102817
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          36985,
+          38640
+        ],
+        "lines": [
+          20676,
+          21016
+        ],
+        "changed_lines": [
+          16485,
+          16793
+        ]
+      },
+      "registered": {
+        "regions": [
+          242040,
+          256388
+        ],
+        "lines": [
+          151234,
+          157680
+        ],
+        "changed_lines": [
+          114854,
+          119610
+        ]
+      }
+    }
+  },
+  "crates": {
+    "gz-assets": {
+      "original": {
+        "production": {
+          "regions": [
+            1784,
+            1858
+          ],
+          "lines": [
+            1029,
+            1062
+          ],
+          "changed_lines": [
+            140,
+            140
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            206,
+            206
+          ],
+          "lines": [
+            83,
+            83
+          ],
+          "changed_lines": [
+            78,
+            78
+          ]
+        },
+        "registered": {
+          "regions": [
+            1990,
+            2064
+          ],
+          "lines": [
+            1112,
+            1145
+          ],
+          "changed_lines": [
+            218,
+            218
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            1784,
+            1858
+          ],
+          "lines": [
+            1029,
+            1062
+          ],
+          "changed_lines": [
+            140,
+            140
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            206,
+            206
+          ],
+          "lines": [
+            83,
+            83
+          ],
+          "changed_lines": [
+            78,
+            78
+          ]
+        },
+        "registered": {
+          "regions": [
+            1990,
+            2064
+          ],
+          "lines": [
+            1112,
+            1145
+          ],
+          "changed_lines": [
+            218,
+            218
+          ]
+        }
+      }
+    },
+    "gz-physics": {
+      "original": {
+        "production": {
+          "regions": [
+            19662,
+            20533
+          ],
+          "lines": [
+            11220,
+            11787
+          ],
+          "changed_lines": [
+            10521,
+            11055
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            8133,
+            8170
+          ],
+          "lines": [
+            5091,
+            5105
+          ],
+          "changed_lines": [
+            4983,
+            4997
+          ]
+        },
+        "registered": {
+          "regions": [
+            27795,
+            28703
+          ],
+          "lines": [
+            16311,
+            16892
+          ],
+          "changed_lines": [
+            15504,
+            16052
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            19662,
+            20533
+          ],
+          "lines": [
+            11220,
+            11787
+          ],
+          "changed_lines": [
+            10521,
+            11055
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            8133,
+            8170
+          ],
+          "lines": [
+            5091,
+            5105
+          ],
+          "changed_lines": [
+            4983,
+            4997
+          ]
+        },
+        "registered": {
+          "regions": [
+            27795,
+            28703
+          ],
+          "lines": [
+            16311,
+            16892
+          ],
+          "changed_lines": [
+            15504,
+            16052
+          ]
+        }
+      }
+    },
+    "gz-physics-distributed": {
+      "original": {
+        "production": {
+          "regions": [
+            44222,
+            48068
+          ],
+          "lines": [
+            28809,
+            30361
+          ],
+          "changed_lines": [
+            27936,
+            29151
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            9689,
+            11178
+          ],
+          "lines": [
+            5541,
+            5829
+          ],
+          "changed_lines": [
+            5461,
+            5743
+          ]
+        },
+        "registered": {
+          "regions": [
+            53911,
+            59246
+          ],
+          "lines": [
+            34350,
+            36190
+          ],
+          "changed_lines": [
+            33397,
+            34894
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            44284,
+            48068
+          ],
+          "lines": [
+            28871,
+            30361
+          ],
+          "changed_lines": [
+            27998,
+            29151
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            9689,
+            11178
+          ],
+          "lines": [
+            5541,
+            5829
+          ],
+          "changed_lines": [
+            5461,
+            5743
+          ]
+        },
+        "registered": {
+          "regions": [
+            53973,
+            59246
+          ],
+          "lines": [
+            34412,
+            36190
+          ],
+          "changed_lines": [
+            33459,
+            34894
+          ]
+        }
+      }
+    },
+    "gz-physics-multifidelity": {
+      "original": {
+        "production": {
+          "regions": [
+            1951,
+            2015
+          ],
+          "lines": [
+            1950,
+            2020
+          ],
+          "changed_lines": [
+            1947,
+            2017
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            141,
+            141
+          ],
+          "lines": [
+            88,
+            88
+          ],
+          "changed_lines": [
+            85,
+            85
+          ]
+        },
+        "registered": {
+          "regions": [
+            2092,
+            2156
+          ],
+          "lines": [
+            2038,
+            2108
+          ],
+          "changed_lines": [
+            2032,
+            2102
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            1954,
+            2015
+          ],
+          "lines": [
+            1953,
+            2020
+          ],
+          "changed_lines": [
+            1950,
+            2017
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            141,
+            141
+          ],
+          "lines": [
+            88,
+            88
+          ],
+          "changed_lines": [
+            85,
+            85
+          ]
+        },
+        "registered": {
+          "regions": [
+            2095,
+            2156
+          ],
+          "lines": [
+            2041,
+            2108
+          ],
+          "changed_lines": [
+            2035,
+            2102
+          ]
+        }
+      }
+    },
+    "gz-physics-rapier": {
+      "original": {
+        "production": {
+          "regions": [
+            44401,
+            46810
+          ],
+          "lines": [
+            27513,
+            28782
+          ],
+          "changed_lines": [
+            25105,
+            26164
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            6576,
+            6606
+          ],
+          "lines": [
+            3318,
+            3326
+          ],
+          "changed_lines": [
+            3219,
+            3224
+          ]
+        },
+        "registered": {
+          "regions": [
+            50977,
+            53416
+          ],
+          "lines": [
+            30831,
+            32108
+          ],
+          "changed_lines": [
+            28324,
+            29388
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            44421,
+            46810
+          ],
+          "lines": [
+            27525,
+            28782
+          ],
+          "changed_lines": [
+            25114,
+            26164
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            6576,
+            6606
+          ],
+          "lines": [
+            3318,
+            3326
+          ],
+          "changed_lines": [
+            3219,
+            3224
+          ]
+        },
+        "registered": {
+          "regions": [
+            50997,
+            53416
+          ],
+          "lines": [
+            30843,
+            32108
+          ],
+          "changed_lines": [
+            28333,
+            29388
+          ]
+        }
+      }
+    },
+    "gz-physics-tpe": {
+      "original": {
+        "production": {
+          "regions": [
+            310,
+            312
+          ],
+          "lines": [
+            220,
+            221
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            310,
+            312
+          ],
+          "lines": [
+            220,
+            221
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            310,
+            312
+          ],
+          "lines": [
+            220,
+            221
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            310,
+            312
+          ],
+          "lines": [
+            220,
+            221
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "gz-physics-xpbd": {
+      "original": {
+        "production": {
+          "regions": [
+            19166,
+            19913
+          ],
+          "lines": [
+            10991,
+            11428
+          ],
+          "changed_lines": [
+            10551,
+            10933
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            1235,
+            1250
+          ],
+          "lines": [
+            708,
+            713
+          ],
+          "changed_lines": [
+            679,
+            682
+          ]
+        },
+        "registered": {
+          "regions": [
+            20401,
+            21163
+          ],
+          "lines": [
+            11699,
+            12141
+          ],
+          "changed_lines": [
+            11230,
+            11615
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            19178,
+            19913
+          ],
+          "lines": [
+            11003,
+            11428
+          ],
+          "changed_lines": [
+            10563,
+            10933
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            1235,
+            1250
+          ],
+          "lines": [
+            708,
+            713
+          ],
+          "changed_lines": [
+            679,
+            682
+          ]
+        },
+        "registered": {
+          "regions": [
+            20413,
+            21163
+          ],
+          "lines": [
+            11711,
+            12141
+          ],
+          "changed_lines": [
+            11242,
+            11615
+          ]
+        }
+      }
+    },
+    "gz-sensors": {
+      "original": {
+        "production": {
+          "regions": [
+            633,
+            639
+          ],
+          "lines": [
+            435,
+            440
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            105,
+            106
+          ],
+          "lines": [
+            114,
+            114
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            738,
+            745
+          ],
+          "lines": [
+            549,
+            554
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            633,
+            639
+          ],
+          "lines": [
+            435,
+            440
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            105,
+            106
+          ],
+          "lines": [
+            114,
+            114
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            738,
+            745
+          ],
+          "lines": [
+            549,
+            554
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "gz-sim-cli": {
+      "original": {
+        "production": {
+          "regions": [
+            9995,
+            10781
+          ],
+          "lines": [
+            6534,
+            6880
+          ],
+          "changed_lines": [
+            3065,
+            3233
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            5127,
+            5175
+          ],
+          "lines": [
+            2301,
+            2305
+          ],
+          "changed_lines": [
+            927,
+            929
+          ]
+        },
+        "registered": {
+          "regions": [
+            15122,
+            15956
+          ],
+          "lines": [
+            8835,
+            9185
+          ],
+          "changed_lines": [
+            3992,
+            4162
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            9995,
+            10781
+          ],
+          "lines": [
+            6534,
+            6880
+          ],
+          "changed_lines": [
+            3069,
+            3233
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            5127,
+            5175
+          ],
+          "lines": [
+            2301,
+            2305
+          ],
+          "changed_lines": [
+            927,
+            929
+          ]
+        },
+        "registered": {
+          "regions": [
+            15122,
+            15956
+          ],
+          "lines": [
+            8835,
+            9185
+          ],
+          "changed_lines": [
+            3996,
+            4162
+          ]
+        }
+      }
+    },
+    "gz-sim-core": {
+      "original": {
+        "production": {
+          "regions": [
+            601,
+            627
+          ],
+          "lines": [
+            414,
+            431
+          ],
+          "changed_lines": [
+            138,
+            143
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            601,
+            627
+          ],
+          "lines": [
+            414,
+            431
+          ],
+          "changed_lines": [
+            138,
+            143
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            616,
+            627
+          ],
+          "lines": [
+            429,
+            431
+          ],
+          "changed_lines": [
+            141,
+            143
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            616,
+            627
+          ],
+          "lines": [
+            429,
+            431
+          ],
+          "changed_lines": [
+            141,
+            143
+          ]
+        }
+      }
+    },
+    "gz-sim-proto": {
+      "original": {
+        "production": {
+          "regions": [
+            329,
+            340
+          ],
+          "lines": [
+            189,
+            190
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            329,
+            340
+          ],
+          "lines": [
+            189,
+            190
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            329,
+            340
+          ],
+          "lines": [
+            189,
+            190
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            329,
+            340
+          ],
+          "lines": [
+            189,
+            190
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "gz-sim-scene": {
+      "original": {
+        "production": {
+          "regions": [
+            44931,
+            48034
+          ],
+          "lines": [
+            29667,
+            31217
+          ],
+          "changed_lines": [
+            18767,
+            19884
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            4276,
+            4291
+          ],
+          "lines": [
+            2445,
+            2455
+          ],
+          "changed_lines": [
+            1053,
+            1055
+          ]
+        },
+        "registered": {
+          "regions": [
+            49207,
+            52325
+          ],
+          "lines": [
+            32112,
+            33672
+          ],
+          "changed_lines": [
+            19820,
+            20939
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            44940,
+            48034
+          ],
+          "lines": [
+            29676,
+            31217
+          ],
+          "changed_lines": [
+            18776,
+            19884
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            4276,
+            4291
+          ],
+          "lines": [
+            2445,
+            2455
+          ],
+          "changed_lines": [
+            1053,
+            1055
+          ]
+        },
+        "registered": {
+          "regions": [
+            49216,
+            52325
+          ],
+          "lines": [
+            32121,
+            33672
+          ],
+          "changed_lines": [
+            19829,
+            20939
+          ]
+        }
+      }
+    },
+    "gz-sim-server": {
+      "original": {
+        "production": {
+          "regions": [
+            16949,
+            17818
+          ],
+          "lines": [
+            11474,
+            11845
+          ],
+          "changed_lines": [
+            97,
+            97
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            1497,
+            1517
+          ],
+          "lines": [
+            987,
+            998
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            18446,
+            19335
+          ],
+          "lines": [
+            12461,
+            12843
+          ],
+          "changed_lines": [
+            97,
+            97
+          ]
+        }
+      },
+      "observed": {
+        "production": {
+          "regions": [
+            16949,
+            17818
+          ],
+          "lines": [
+            11474,
+            11845
+          ],
+          "changed_lines": [
+            97,
+            97
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            1497,
+            1517
+          ],
+          "lines": [
+            987,
+            998
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            18446,
+            19335
+          ],
+          "lines": [
+            12461,
+            12843
+          ],
+          "changed_lines": [
+            97,
+            97
+          ]
+        }
+      }
+    }
+  },
+  "input_counts": {
+    "raw_counters": 14939,
+    "cargo_filenames": 1954,
+    "original_selected_executables": 877,
+    "empty_feature_disabled_selected_executables": 8
+  },
+  "input_sha256": {
+    "raw-archive.json": "ce37b1b23be2712a75c3d2c1695accfd49a2d18afa4e37ddefd9043ddb6f31fc",
+    "headless-build.stdout": "2c2426d23103356b5d9f8dc6395ec5b5a307935ee23ab2fedc09785ac7af29b4",
+    "proto-coverage.json": "52febbb1b8926401b82d47eb4281d267505ea896aacd28f090a6f65f9541a5ec",
+    "coverage.lcov": "d9790b3c3ba99138abf54f350bc08ce86a7cfab6d1ece7eb270a9b8a73dbb7c3",
+    "merged.profdata": "4d62759a6e50ba983f650990b556ab514324846ee7e3f01c50e9658b0f5ecc53",
+    "selection.json": "1b26d67a2ecc8ba2bf623d19509c0648240dddecf1b5819ccf8b4e132e7ea8b7",
+    "provenance.json": "c168b223cbe83aa088ce06f15a3fb332ae0e15656416c7c10010025c5539df01"
+  },
+  "process_resources": {
+    "collector": {
+      "wall_clock": "1:12.55",
+      "max_rss_kib": 346360
+    },
+    "reconciliation": {
+      "wall_clock": "5:37.94",
+      "max_rss_kib": 672936
+    }
+  }
+}
