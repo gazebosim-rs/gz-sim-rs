@@ -164,13 +164,9 @@ struct PairPart {
     drained: bool,
 }
 impl PairPart {
-    /// The isolated pair has no gravity, damping, joint or external load. Its
-    /// single mutual contact must account for both changes in COM velocity.
-    fn check_step_impulse(
-        &self,
-        spec: &MultiSphereSpec,
-        before: &[ArticulationLinkState; 2],
-    ) -> Result<()> {
+    /// An isolated pair exchanges momentum only through its mutual contact,
+    /// unless Rapier caps the bodies' speeds during a solver substep.
+    fn check_step_impulse(&self, spec: &MultiSphereSpec, tick: u64, before: &Self) -> Result<()> {
         let r = self.reaction;
         if !(r.normal_impulse.is_finite()
             && r.normal_impulse >= 0.
@@ -183,7 +179,9 @@ impl PairPart {
         {
             return Err(invalid("invalid isolated sphere contact impulse"));
         }
-        for (i, state) in before.iter().enumerate() {
+        let limit = gz_physics_multifidelity::partition_linear_speed_limit();
+        let mut replay = false;
+        for (i, state) in before.spheres.iter().enumerate() {
             let sign = if i == 0 { 1. } else { -1. };
             let mass = spec.spheres[i].mass;
             let after = self.spheres[i].velocity;
@@ -202,17 +200,25 @@ impl PairPart {
                 }
                 scale = scale.max(value.abs());
             }
+            // A claimed continuation at an impossible speed can appear to conserve
+            // momentum, so replay over-limit arrivals and departures even if it does.
+            replay |= [state.velocity, after]
+                .into_iter()
+                .any(|v| glam::DVec3::from(v).length_squared() > limit * limit);
             // Normalize before adding or subtracting. At a grazing contact,
             // normal and friction contributions can cancel along one axis.
             for axis in 0..3 {
                 let change = after[axis] / scale - state.velocity[axis] / scale;
                 let impulse = r.normal[axis] * (normal / scale) + tangent[axis] / scale;
                 if (change - sign * impulse).abs() > 256. * f64::EPSILON {
-                    return Err(invalid(
-                        "isolated sphere velocities disagree with their contact impulse",
-                    ));
+                    // The speed cap acts within each substep. Its contribution
+                    // cannot be reconstructed from the final contact impulse.
+                    replay = true;
                 }
             }
+        }
+        if replay {
+            native::verify_pair_successor(spec, tick, before, self)?;
         }
         Ok(())
     }

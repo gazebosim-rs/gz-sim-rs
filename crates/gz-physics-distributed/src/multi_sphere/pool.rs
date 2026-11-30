@@ -997,26 +997,26 @@ impl Cut {
         preview: Option<[[f64; 3]; 2]>,
         reply: Reply,
     ) -> Result<()> {
-        match (role, self.pair.is_some(), reply) {
+        match (role, self.pair.as_ref(), reply) {
             (0, _, Reply::Hinge(h)) => {
                 self.accept_hinge(*h)?;
                 #[cfg(test)]
                 crate::moving::crash_tests::gate("after-hinge");
             }
-            (1, true, Reply::Pair(pair)) => {
+            (1, Some(previous), Reply::Pair(pair)) => {
                 if let Some(ends) = preview
                     && ends.map(|v| v.map(f64::to_bits))
                         != pair.spheres.map(|s| s.position.map(f64::to_bits))
                 {
                     return Err(invalid("committed pair differs from its staged endpoint"));
                 }
-                pair.check_step_impulse(spec, &self.spheres)?;
+                pair.check_step_impulse(spec, self.tick, previous)?;
                 self.spheres = pair.spheres;
                 self.pair = Some(*pair);
                 #[cfg(test)]
                 crate::moving::crash_tests::gate("after-pair");
             }
-            (1 | 2, false, Reply::Sphere(s)) => {
+            (1 | 2, None, Reply::Sphere(s)) => {
                 check_detached_motion(&self.spheres[role - 1], &s)?;
                 self.spheres[role - 1] = s;
                 #[cfg(test)]
@@ -1025,7 +1025,7 @@ impl Cut {
                 }
             }
             (0, _, _) => return Err(invalid("missing hinge step")),
-            (1, true, _) => return Err(invalid("missing committed sphere pair")),
+            (1, Some(_), _) => return Err(invalid("missing committed sphere pair")),
             _ => return Err(invalid("missing sphere step")),
         }
         Ok(())

@@ -408,6 +408,22 @@ impl PairIsland {
         Ok(())
     }
 }
+pub(super) fn verify_pair_successor(
+    spec: &MultiSphereSpec,
+    tick: u64,
+    before: &PairPart,
+    after: &PairPart,
+) -> Result<()> {
+    let mut pair = PairIsland::load(spec, tick, Some(&before.image), before.spheres)?;
+    pair.step()?;
+    if pair.state(spec)? != *after {
+        return Err(invalid(
+            "isolated sphere step differs from its native replay",
+        ));
+    }
+    Ok(())
+}
+
 enum World {
     Hinge(Hinge),
     Sphere(Sphere),

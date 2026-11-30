@@ -307,3 +307,65 @@ fn stage_timings_observe_a_step_without_changing_its_checkpoint() -> Result<()> 
     assert!(native_step && archive_sync);
     Ok(())
 }
+
+#[path = "../examples/support/authored_hinge.rs"]
+mod authored_hinge;
+
+#[test]
+fn speed_limited_sphere_contact_matches_the_uninterrupted_sdf_world() -> Result<()> {
+    const PAIR_SOURCE: &str = "distributed_sphere_pair_island.sdf";
+    let xml = include_str!("../../../examples/distributed_sphere_pair_island.sdf")
+        .replace("1.090 0.060 0.5", "5 0 0.5")
+        .replace("1.53975 0.063 0.5", "5.299 0 0.5")
+        .replace("-1.0 0 0</linear_velocity>", "2 800 0</linear_velocity>")
+        .replace("-2.0 0 0</linear_velocity>", "-2 800 0</linear_velocity>");
+    let spec = gz_sim_scene::distributed_hinge::distributed_multi_sphere_spec(
+        &xml,
+        PAIR_SOURCE,
+        "default",
+    )?;
+    assert_eq!(
+        spec.spheres.map(|s| s.velocity),
+        [[2., 800., 0.], [-2., 800., 0.]]
+    );
+    let mut ordinary = authored_hinge::AuthoredHinge::load(&xml, PAIR_SOURCE)?;
+    let directory = tempfile::tempdir()?;
+    let mut pool = MultiSpherePool::create(Path::new(WORKER), directory.path(), 3, spec)?;
+    for tick in 0..=3 {
+        if tick > 0 {
+            ordinary.queue(spec.hinge.joint_id, 0.01)?;
+            ordinary.advance()?;
+        }
+        let (links, hinge) = ordinary.hinge(&spec.hinge, tick)?;
+        let (a, first) = ordinary.body(spec.spheres[0].id, tick)?;
+        let (b, second) = ordinary.body(spec.spheres[1].id, tick)?;
+        let contact = ordinary.native()?.pair_reaction(a, b)?;
+        if tick == 1 {
+            assert!(contact.active && contact.normal_impulse > 0.);
+            let cap = gz_physics_multifidelity::partition_linear_speed_limit();
+            for sphere in [first, second] {
+                assert!((cap - sphere.velocity[1]).abs() < 0.001);
+            }
+        }
+        if tick > 0 {
+            pool.advance_with_effort(spec.hinge.joint_id, 0.01)?;
+        }
+        let received = pool.observation();
+        assert_eq!(received.hinge, hinge);
+        assert_eq!(received.spheres, [first, second]);
+        assert!(received.sphere_reaction.same_bits(&contact));
+        for (sphere, reactions) in [a, b].into_iter().zip(received.reactions) {
+            for (link, received) in links.into_iter().zip(reactions) {
+                assert!(received.same_bits(&ordinary.native()?.pair_reaction(link, sphere)?));
+            }
+        }
+        if tick == 1 {
+            let [hinge, first, second] = pool.owners();
+            assert_ne!(hinge, first);
+            assert_eq!(first, second);
+            drop(pool);
+            pool = MultiSpherePool::resume(Path::new(WORKER), directory.path())?;
+        }
+    }
+    Ok(())
+}

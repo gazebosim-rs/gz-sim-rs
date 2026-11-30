@@ -17,30 +17,100 @@ fn oblique_pair_impulse_matches_both_incoming_momenta() -> Result<()> {
             spec.single(1).initial_sphere(),
         ];
         let mut native = PairIsland::load(&spec, 0, None, origin)?;
-        let mut before = origin;
+        let mut before = native.state(&spec)?;
         let mut max = 0f64;
         let mut load = 0f64;
-        for _ in 0..40 {
+        for tick in 0..40 {
             native.step()?;
             let after = native.state(&spec)?;
-            after.check_step_impulse(&spec, &before)?;
+            after.check_step_impulse(&spec, tick, &before)?;
             let contact = after.reaction;
             for (i, sphere) in spec.spheres.iter().enumerate() {
                 for axis in 0..3 {
                     let expected = (contact.normal[axis] * contact.normal_impulse
                         + contact.tangent_impulse[axis])
                         * if i == 0 { 1. } else { -1. };
-                    let actual =
-                        sphere.mass * (after.spheres[i].velocity[axis] - before[i].velocity[axis]);
+                    let actual = sphere.mass
+                        * (after.spheres[i].velocity[axis] - before.spheres[i].velocity[axis]);
                     max = max.max((expected - actual).abs());
                 }
             }
             load = load.max(contact.normal_impulse);
-            before = after.spheres;
+            before = after;
         }
         assert!(load > 0.);
         assert!(max < 1e-12, "mass ratio {ratio}, impulse residual {max}");
     }
+    Ok(())
+}
+
+#[test]
+fn capped_pair_requires_its_native_contact_and_complete_successor_receipt() -> Result<()> {
+    let mut spec = approaching_pair();
+    spec.spheres[1].position[0] -= 0.002;
+    for sphere in &mut spec.spheres {
+        sphere.velocity[1] = 800.;
+    }
+    let spheres = [0, 1].map(|i| spec.single(i).initial_sphere());
+    let mut pair = PairIsland::load(&spec, 0, None, spheres)?;
+    let before = pair.state(&spec)?;
+    pair.step()?;
+    let after = pair.state(&spec)?;
+    assert!(after.reaction.active && after.reaction.normal_impulse > 0.);
+    after.check_step_impulse(&spec, 0, &before)?;
+
+    // The actual endpoints alone cannot prove the contact or its warm native history.
+    let mut false_reaction = after.clone();
+    false_reaction.reaction = MovingReaction::default();
+    assert!(
+        false_reaction
+            .check_step_impulse(&spec, 0, &before)
+            .is_err()
+    );
+    // An unchanged velocity with zero reaction would pass a simple momentum check.
+    for (sphere, incoming) in false_reaction.spheres.iter_mut().zip(spheres) {
+        sphere.velocity = incoming.velocity;
+    }
+    assert!(
+        false_reaction
+            .check_step_impulse(&spec, 0, &before)
+            .is_err()
+    );
+
+    let mut false_successor = after.clone();
+    false_successor.image.clone_from(&before.image);
+    assert!(
+        false_successor
+            .check_step_impulse(&spec, 0, &before)
+            .is_err()
+    );
+    let mut false_successor = after.clone();
+    false_successor.drained = !after.drained;
+    assert!(
+        false_successor
+            .check_step_impulse(&spec, 0, &before)
+            .is_err()
+    );
+    let mut false_successor = after.clone();
+    false_successor.spheres[0].angular_velocity[2] += 0.1;
+    assert!(
+        false_successor
+            .check_step_impulse(&spec, 0, &before)
+            .is_err()
+    );
+
+    // Moving the second sphere away produces a genuine step at capped speed
+    // with no contact. A previous encounter's reaction cannot be substituted.
+    spec.spheres[1].position[0] += 1.;
+    let apart = [0, 1].map(|i| spec.single(i).initial_sphere());
+    let mut coast = PairIsland::load(&spec, 0, None, apart)?;
+    let previous = coast.state(&spec)?;
+    coast.step()?;
+    let mut successor = coast.state(&spec)?;
+    assert!(!successor.reaction.active);
+    successor.check_step_impulse(&spec, 0, &previous)?;
+    successor.reaction = after.reaction;
+    assert!(successor.check_step_impulse(&spec, 0, &previous).is_err());
     Ok(())
 }
 
