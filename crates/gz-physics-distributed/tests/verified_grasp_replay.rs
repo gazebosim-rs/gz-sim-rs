@@ -308,3 +308,86 @@ fn benchmark_clear_and_replay_on_identical_free_assembly_approach() -> Result<()
     );
     Ok(())
 }
+
+#[test]
+fn alternating_drives_survive_reopened_replay_through_contact_and_release() -> Result<()> {
+    let mut s = recipe(&free())?;
+    let radius = s.assemblies[0].payload.payload.radius + s.assemblies[1].payload.payload.radius;
+    for (i, member) in s.assemblies.iter_mut().enumerate() {
+        let sign = if i == 0 { -1. } else { 1. };
+        let part = &mut member.payload.payload;
+        part.position = [2., sign * (radius + 0.35) * 0.5, 0.58];
+        part.velocity = [0., -sign * 2.5, 0.];
+    }
+    let a = tempfile::tempdir()?;
+    let b = tempfile::tempdir()?;
+    let mut managed =
+        AdaptiveGraspFleetPool::create_with_replay(exe(), a.path(), 2, s.clone(), budget())?;
+    let mut native = CoupledGraspFleetPool::create(exe(), b.path(), 2, s.clone())?;
+    assert!(!managed.is_coupled());
+    let joints = [
+        s.assemblies[0].payload.tree.joints[0].joint_id,
+        s.assemblies[1].payload.tree.joints[0].joint_id,
+    ];
+    let motor = motor(&s, 0, false)[0];
+    managed.set_velocity_motor(motor.0, Some(motor.1))?;
+    native.set_velocity_motor(motor.0, Some(motor.1))?;
+    let mut impact = None;
+    let mut released = false;
+    for t in 0..300 {
+        if t == 3 {
+            let before = fs::read(a.path().join(FILE))?;
+            drop(managed);
+            managed = AdaptiveGraspFleetPool::resume(exe(), a.path())?;
+            assert_eq!(managed.velocity_motor(motor.0), Some(motor.1));
+            assert!(
+                managed
+                    .advance_with_inputs_at(0, t - 1, &[(joints[0], 0.5)], &[])
+                    .is_err()
+            );
+            assert_eq!(before, fs::read(a.path().join(FILE))?);
+        }
+        let drive = if t % 2 == 0 { 0.002 } else { -0.001 };
+        let efforts = [(joints[0], drive), (joints[1], -drive)];
+        let f = if impact.is_some() {
+            forces(&s, -24., 0.)
+        } else {
+            Vec::new()
+        };
+        managed.advance_with_inputs_at(0, t, &efforts, &f)?;
+        native.advance_with_inputs_at(0, t, &efforts, &f)?;
+        exact(&managed, &native, true);
+        let loaded = managed
+            .cross_reactions()
+            .iter()
+            .any(|r| r.reaction.normal_impulse > 0.);
+        if loaded && impact.is_none() {
+            assert!(
+                managed
+                    .joined_at()
+                    .is_some_and(|joined| joined > 3 && joined <= t)
+            );
+            assert!(managed.replay_timing().is_some_and(|v| v.events > 3));
+            impact = Some(t);
+            let owner = managed.owners()[0];
+            managed.replace_worker(owner)?;
+        }
+        if impact.is_some_and(|start| t > start + 4)
+            && managed.cross_reactions().iter().all(|r| !r.reaction.active)
+        {
+            released = true;
+            break;
+        }
+    }
+    eprintln!(
+        "driven replay joined at {:?}, first loaded interval {:?}, released by tick {}",
+        managed.joined_at(),
+        impact,
+        managed.tick()
+    );
+    assert!(
+        released,
+        "a proved merge must retain first contact and physical release"
+    );
+    Ok(())
+}

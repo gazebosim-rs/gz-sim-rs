@@ -312,3 +312,7 @@ impl TreeWorld {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/private/automatic_native_handoff.rs"]
+mod automatic_native_handoff;
