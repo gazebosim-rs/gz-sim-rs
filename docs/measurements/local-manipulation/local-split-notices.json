@@ -1,0 +1,16 @@
+{
+  "bincode": {
+    "package": "registry+https://github.com/rust-lang/crates.io-index#bincode@1.3.3",
+    "texts": {
+      "LICENSE.md": "237710d4c9dd8eb7fead2c9c433be493a878f547d1093812feff43d18abe5896"
+    }
+  },
+  "serde_arrays": {
+    "package": "registry+https://github.com/rust-lang/crates.io-index#serde_arrays@0.2.0",
+    "texts": {
+      "LICENSE-MIT": "62e090ea82fd7f7fecce434b6ae2eb51680cc6288fb0f2620d0fab4b13cea236",
+      "LICENSE-APACHE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "COPYRIGHT": "1fe2be9825c4477c6e246b0310543c0b98b497a4b53f58d15dd8367d88a69109"
+    }
+  }
+}
