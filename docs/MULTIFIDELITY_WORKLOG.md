@@ -7,6 +7,16 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Keeping joint torque on the actuator clock during contact
+
+Applying a point impulse can change a link's velocity before the next actuator tick. In a three-link robot, a second native world produced the same contact work and velocities but carried an extra joint torque into its snapshot. The controller accepted that result. It now preserves each queued effort across a contact-only update and verifies that the advancing solve consumes it. Four inertia and load configurations reject the incorrect result, keep the previous checkpoint, and reproduce a direct solver's subsequent braking impulse after transfer and restart.
+
+The release checks now include 200 landings, 50 lost acknowledgments, ten worker replacements and two disk restores. A separate humanoid course matched 7,000 intervals and 31 contact reactions per interval against continuous physics in each of a normal step and an early landing after a sideways push. Both runs included four owner losses. A standing robot also retained its combined torque and chest force across three failed saves and kept both feet in contact. [Previous installed build and playback](measurements/local-manipulation/physics-mvp-1f7627b-install.json)
+
+## 2026-11-30 — Verifying the candidate after the release-check repair
+
+Both clean Ubuntu installs of `1f7627bf` reproduced the 200 g placement within 0.0881 mm of continuous fine stepping. All four installed controller checks passed. Two physical processors reproduced the same 15,454 motion records, and gz-web-rs played 145 frames and reset to the initial state. Across 24,576 nominal and sixfold-load queries on the identical physics source, validating incoming contact velocities never invoked the slower replay. At nominal load the contact query's p95 went from 7.87 to 8.14 µs, and at sixfold load from 8.45 to 7.70 µs. The strict workspace and per-crate coverage gates still apply. [Installed evidence](measurements/local-manipulation/physics-mvp-1f7627b-install.json) · [Full candidate verification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46484865789)
+
 ## 2026-11-30 — Running the hosted release checks on the installed gripper source
 
 The CPU workflow stopped before simulation while constructing its own temporary test workspace. That fixture now includes the Rust tool it uses to check production coverage and verifies that both profiles receive the tool. A separate platform check previously mistook a wrong package version for a wrong protobuf compiler and relied on the host operating system for its positive case. The test now supplies an explicit Ubuntu identity and exercises both refusals independently. All 492 verifier tests passed locally, including all 26 native-selection controls on Ubuntu 24.04.

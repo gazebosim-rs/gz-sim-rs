@@ -225,6 +225,24 @@ impl TreePool<ContactTreeSpec> {
             if snapshot.state.tick != next || receipt.after_velocities.len() != impulses.len() {
                 return Err(invalid("invalid native impulse velocity count or clock"));
             }
+            if advance {
+                snapshot.check_step_controls(&c.snapshot)?;
+            } else {
+                // An impulse changes velocities immediately. Pending joint effort
+                // is consumed only when the actuator clock advances.
+                let command = |joint: &FloatingTreeJointState| {
+                    (joint.joint_id, joint.pending_effort.map(f64::to_bits))
+                };
+                if snapshot.state.joints.iter().map(command).ne(c
+                    .snapshot
+                    .state
+                    .joints
+                    .iter()
+                    .map(command))
+                {
+                    return Err(invalid("contact impulse changed a pending joint effort"));
+                }
+            }
             let mut work = crate::floating_tree::contact::ContactWork::default();
             for (site, &incoming) in cert.basis.velocities.iter().enumerate() {
                 receipt.check_site(
