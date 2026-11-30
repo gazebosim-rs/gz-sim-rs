@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Clean installs and live control of the corrected simulator
+
+The exact integration package at `5c319fb` passed on Ubuntu 24.04 and 26.04 and placed the 200 g parcel 0.0881 mm from the continuously fine run. All five physical journals reproduced 15,454 records on two CPU models with one and eight Bevy threads, and gz-web-rs verified all 145 frames plus reset. The packaged rotor controller also passed four live checks covering a lost step receipt, a failed terminal write, reconnecting, and an occupied operator seat. This build includes the fixed-deck and foot-mass checks, cable collision correction and recording integrity fixes. Full coverage, port and GPU qualification remain open. [Package and playback measurements](measurements/local-manipulation/physics-mvp-5c319fb-install.json) · [Hosted qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46463613003)
+
 ## 2026-11-30 — A cable strike, paired gripper pads and the recording on disk
 
 A child solver reported a receiving link 12 m from its committed position, making a real cable strike appear to miss. The corrected solver checks receiver geometry and motion against the robot before accepting the sweep. Translating and rotating receivers reproduced the control collision even after a lost acknowledgement. The gripper's two working pads also reproduced the original two-pad cloth result with two additional pads parked. A separate rotor check matched Rapier and multi-fidelity motion under torque. The complete scene test runs added 146 previously uncovered regions on both baseline profiles. The projected scene production scores are 95.05% on CPU and 95.02% with the renderer. Confirmation on the exact release build is pending.

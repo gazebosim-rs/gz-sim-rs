@@ -1,0 +1,126 @@
+{
+  "source_commit": "5c319fb194fd1c760566a81dfe34f11753a913e6",
+  "archive_sha256": "746e6d05f68fc10d932abc8ac2a13975526c92e47e1b8027261bed394448b925",
+  "installs": {
+    "Ubuntu 24.04": {
+      "files_verified": 2629,
+      "robot": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "5c319fb194fd1c760566a81dfe34f11753a913e6"
+      }
+    },
+    "Ubuntu 26.04": {
+      "files_verified": 2629,
+      "robot": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "5c319fb194fd1c760566a81dfe34f11753a913e6"
+      }
+    }
+  },
+  "viewer": {
+    "body_poses_and_shapes_checked": 870,
+    "captured_ms": {
+      "catch": 410.0,
+      "placed": 1080.0,
+      "slip": 370.0
+    },
+    "coordinate_tolerance": 1e-12,
+    "frames": 145,
+    "indicator_positions_checked": 0,
+    "lifecycle_catalogs_checked": 145,
+    "renderer": "WebGPU",
+    "reset_ms": 0.0,
+    "source_trajectories": 1,
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11646%2F"
+  },
+  "cpu_models": [
+    "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "AMD Ryzen 9 5950X 16-Core Processor"
+  ],
+  "physics_records": {
+    "drive": {
+      "rows": 5504,
+      "motion_sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9"
+    },
+    "edge": {
+      "rows": 5489,
+      "motion_sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61"
+    },
+    "obstacle": {
+      "rows": 201,
+      "motion_sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912"
+    },
+    "paused": {
+      "rows": 3006,
+      "motion_sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325"
+    },
+    "position": {
+      "rows": 1254,
+      "motion_sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5"
+    }
+  },
+  "loaded_chain": {
+    "default_iterations": {
+      "joints": [
+        "shoulder",
+        "weld",
+        "slide",
+        "socket",
+        "wrist",
+        "spindle"
+      ],
+      "passed": false,
+      "peak_anchor_or_travel_error_m": [
+        5.731017448784794e-10,
+        0.0009586178064454987,
+        1.5040202506184684e-07,
+        0.0002907910993408852,
+        0.00015693274403890943,
+        0.00044522676345201055
+      ],
+      "steps": 8000
+    },
+    "four_extra_iterations": {
+      "joints": [
+        "shoulder",
+        "weld",
+        "slide",
+        "socket",
+        "wrist",
+        "spindle"
+      ],
+      "passed": true,
+      "peak_anchor_or_travel_error_m": [
+        1.5548084054101389e-09,
+        0.00041353080072906504,
+        1.5045361890134843e-07,
+        0.0001281022093585134,
+        6.01946651714845e-05,
+        0.00018700237846078414
+      ],
+      "steps": 8000
+    }
+  },
+  "installed_operator_regressions": [
+    "local_robot_operator::interrupted_step::installed_rotor_keeps_an_occupied_operator_seat",
+    "local_robot_operator::interrupted_step::installed_rotor_preserves_the_known_command_outcome_when_receipt_output_fills",
+    "local_robot_operator::interrupted_step::installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit",
+    "local_robot_operator::interrupted_step::installed_rotor_retries_a_closed_upgrade_before_sending_one_step"
+  ]
+}
