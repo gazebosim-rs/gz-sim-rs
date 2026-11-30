@@ -79,6 +79,23 @@ enum Action {
     ExplicitPlacement,
 }
 
+fn loaded_bodies(mass_scale: f64) -> [Vec<Body>; 2] {
+    let mut lower = fixture()[1].clone();
+    lower.id = 1;
+    lower.mass *= mass_scale;
+    lower.friction = 0.65;
+    lower.linear = [0.; 3];
+    lower.position = [0., 0., 0.3];
+    let mut upper = lower.clone();
+    upper.id = 2;
+    upper.position[2] = 1.12;
+    upper.mass = 1.25 * mass_scale;
+    let mut free = lower.clone();
+    free.id = 3;
+    free.position = [14., 0., 8.];
+    [vec![lower, upper], vec![free]]
+}
+
 enum Controller {
     Two(Box<Coordinator<WorkerProcess>>),
     Three(Box<WorkerPool>),
@@ -93,21 +110,7 @@ impl Controller {
     }
     fn create(two: bool, exe: &Path, mass_scale: f64) -> Result<Self> {
         let ground = Some(GroundPlane::with_friction(0., 0.6)?);
-        let mut lower = fixture()[1].clone();
-        lower.id = 1;
-        lower.mass *= mass_scale;
-        lower.friction = 0.65;
-        lower.linear = [0.; 3];
-        lower.position = [0., 0., 0.3];
-        let mut upper = lower.clone();
-        upper.id = 2;
-        upper.position[2] = 1.12;
-        upper.mass = 1.25 * mass_scale;
-        let mut free = lower.clone();
-        free.id = 3;
-        free.position = [14., 0., 8.];
-        let left = vec![lower, upper];
-        let right = vec![free];
+        let [left, right] = loaded_bodies(mass_scale);
         let run = 0xAC230;
         let step = SimulationStep::Ms10;
         Ok(if two {
@@ -484,3 +487,92 @@ fn losing_the_worker_deployment_keeps_loaded_edits_and_checkpoints_retryable() -
 
 #[path = "rigid_receipts.rs"]
 pub(super) mod receipts;
+
+#[test]
+#[ignore = "requires the matching native physics worker"]
+fn interrupted_portable_replay_preserves_the_loaded_stack_and_queued_input() -> Result<()> {
+    use crate::coordinator::RecoveryPlan;
+
+    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("portable-stack.gzrec");
+    let seeds = loaded_bodies(1.);
+    let ground = Some(GroundPlane::with_friction(0., 0.6)?);
+    let run = 0xAD234;
+    let peers = [
+        WorkerProcess::spawn_with_ground(&exe, run, 0, &seeds[0], SimulationStep::Ms10, ground)?,
+        WorkerProcess::spawn_with_ground(&exe, run, 1, &seeds[1], SimulationStep::Ms10, ground)?,
+    ];
+    let mut live = Coordinator::new_recorded(run, peers, 512)?;
+    for _ in 0..55 {
+        live.advance_in_field(GRAVITY, &[])?;
+    }
+    assert!(
+        live.frame()
+            .workers
+            .iter()
+            .flat_map(|w| &w.snapshot.impulses)
+            .any(|j| j.normal_impulse > 0.)
+    );
+    let loaded = dir.path().join("before-edits.gzrec");
+    live.save_recovery(&loaded)?;
+    let reopen = |path: &Path| {
+        RecoveryPlan::open(path)?.resume_with_ground(|run, owner, bodies, step, ground| {
+            WorkerProcess::spawn_with_ground(&exe, run, owner, bodies, step, ground)
+        })
+    };
+    let (restored, prefix) = trace(&[], || reopen(&loaded));
+    assert_eq!(restored?.frame(), live.frame());
+
+    let mut live = Controller::Two(Box::new(live));
+    for action in [
+        Action::Twist,
+        Action::Impulse,
+        Action::Insert,
+        Action::ColdTransfer,
+        Action::Transfer,
+        Action::Retire,
+        Action::Step,
+        Action::Compact,
+        Action::Queue,
+    ] {
+        live.apply(action, &file)?;
+    }
+    let Controller::Two(mut live) = live else {
+        unreachable!()
+    };
+    live.save_recovery(&file)?;
+    let sealed = fs::read(&file)?;
+    let accepted = live.frame().clone();
+    let next = live.advance_in_field(GRAVITY, &[])?.clone();
+    let (restored, full) = trace(&[], || reopen(&file));
+    assert_eq!(restored?.frame(), &accepted);
+    let mut refused = 0;
+    // Each lost acknowledgement belongs to the edited suffix, after replay has
+    // already reproduced the warmed contacts on the original two processes.
+    for (slot, count) in full.counts {
+        for index in prefix.counts[&slot] + 1..=count {
+            let (result, _) = trace(&[(slot, index)], || reopen(&file));
+            match result {
+                Ok(mut completed) => {
+                    assert_eq!(completed.frame(), &accepted);
+                    assert_eq!(completed.advance_in_field(GRAVITY, &[])?, &next);
+                }
+                Err(error) => {
+                    assert!(
+                        worker_loss(&error),
+                        "unexpected portable replay error at {slot}/{index}: {error}"
+                    );
+                    refused += 1;
+                }
+            }
+        }
+    }
+    assert!(refused > 0, "no interrupted rebuild was refused");
+    eprintln!("portable replay refused {refused} interrupted reconstructions");
+    assert_eq!(fs::read(&file)?, sealed);
+    let mut rebuilt = reopen(&file)?;
+    assert_eq!(rebuilt.frame(), &accepted);
+    assert_eq!(rebuilt.advance_in_field(GRAVITY, &[])?, &next);
+    Ok(())
+}

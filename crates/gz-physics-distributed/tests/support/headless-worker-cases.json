@@ -79,7 +79,8 @@
     "moving::worker::pipe_intervals::each_lost_native_reply_keeps_one_accepted_physical_interval",
     "transport::rigid_intervals::every_rigid_operator_reply_preserves_two_loaded_bodies_and_the_next_accepted_step",
     "transport::rigid_intervals::losing_the_worker_deployment_keeps_loaded_edits_and_checkpoints_retryable",
-    "transport::rigid_intervals::receipts::genuine_receipts_from_a_different_loaded_mass_cannot_change_the_accepted_robot"
+    "transport::rigid_intervals::receipts::genuine_receipts_from_a_different_loaded_mass_cannot_change_the_accepted_robot",
+    "transport::rigid_intervals::interrupted_portable_replay_preserves_the_loaded_stack_and_queued_input"
   ],
   "gz-sim-cli/tests/atomic_hinge.rs": [
     "operator_atomic_step_accumulates_pending_torque_and_matches_split_archive",
