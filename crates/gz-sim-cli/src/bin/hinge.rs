@@ -57,6 +57,24 @@ fn finite_torque(input: &str) -> Result<f64, String> {
     Ok(torque)
 }
 
+/// Check commands that can be refused from the existing cut before staging any effort.
+fn check_transfer(
+    args: &Args,
+    width: u8,
+    owner: u8,
+    available: bool,
+) -> Result<(), Box<dyn Error>> {
+    if let Some(destination) = args.transfer_to {
+        if destination >= width || destination == owner {
+            return Err("expected a different valid worker slot for the hinge".into());
+        }
+        if !available {
+            return Err("moving handoff requires a joined world".into());
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
     if args.create.is_some()
@@ -89,7 +107,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         return Err("sphere-pair transfer requires a two-sphere session".into());
     }
-    let width = args.workers.unwrap_or(2);
+    let width = args
+        .workers
+        .unwrap_or(if matches!(recipe, Some(HingeRecipe::MultiSphere(_))) {
+            3
+        } else {
+            2
+        });
+    if let Some(recipe) = &recipe {
+        // Each initial hinge owns slot zero. The moving profile starts with its sphere separate.
+        check_transfer(&args, width, 0, !matches!(recipe, HingeRecipe::Moving(_)))?;
+    }
     let report = match recipe {
         Some(HingeRecipe::Tree(spec)) => tree(
             ArticulationPool::create(&exe, &args.session, width, *spec)?,
@@ -100,7 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             &args,
         )?,
         Some(HingeRecipe::MultiSphere(spec)) => multi_sphere(
-            MultiSpherePool::create(&exe, &args.session, args.workers.unwrap_or(3), *spec)?,
+            MultiSpherePool::create(&exe, &args.session, width, *spec)?,
             &args,
         )?,
         None if args.session.join("barrier.gzmultisphere").try_exists()? => {
@@ -140,6 +168,7 @@ fn operate(pool: &mut impl SessionBackend, args: &Args) -> Result<(), Box<dyn Er
 }
 
 fn tree(mut pool: ArticulationPool, args: &Args) -> Result<serde_json::Value, Box<dyn Error>> {
+    check_transfer(args, pool.width(), pool.owner(), true)?;
     operate(&mut pool, args)?;
     Ok(serde_json::json!({
         "workers": pool.width(), "owner": pool.owner(), "generation": pool.generation(),
@@ -148,6 +177,8 @@ fn tree(mut pool: ArticulationPool, args: &Args) -> Result<serde_json::Value, Bo
 }
 
 fn moving(mut pool: MovingPool, args: &Args) -> Result<serde_json::Value, Box<dyn Error>> {
+    let [hinge, sphere] = pool.owners();
+    check_transfer(args, pool.width(), hinge, hinge == sphere)?;
     operate(&mut pool, args)?;
     Ok(serde_json::json!({
         "workers": pool.width(), "owners": pool.owners(), "generation": pool.generation(),
@@ -165,6 +196,7 @@ fn multi_sphere(
             return Err("expected a separate sphere pair and a different valid destination".into());
         }
     }
+    check_transfer(args, pool.width(), pool.owners()[0], true)?;
     operate(&mut pool, args)?;
     Ok(serde_json::json!({
         "workers": pool.width(), "owners": pool.owners(), "generation": pool.generation(),

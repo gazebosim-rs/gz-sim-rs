@@ -115,6 +115,37 @@ fn compare_operator(source: &str, archive: &str) -> Result<(), Box<dyn Error>> {
         assert_eq!(staged["pending_effort_nm"], 0.02);
     }
     let before = fs::read(atomic.join(archive))?;
+    let mut invalid_destinations = vec!["--transfer-to=255", "--transfer-to=0"];
+    if archive == "barrier.gzmoving" {
+        // Slot one exists, but the split sphere and hinge still have separate owners.
+        invalid_destinations.push("--transfer-to=1");
+    }
+    for dest in invalid_destinations {
+        let refused = Command::new(OPERATOR)
+            .arg(&atomic)
+            .arg("--worker")
+            .arg(&worker)
+            .args(["--effort=.05", dest])
+            .output()?;
+        assert!(!refused.status.success());
+        assert!(
+            fs::read(atomic.join(archive))? == before,
+            "{source} staged an effort despite refusing {dest}"
+        );
+        assert_eq!(invoke(&atomic, &[])?["pending_effort_nm"], 0.02);
+        let fresh = root.path().join("invalid-creation");
+        let refused = Command::new(OPERATOR)
+            .arg(&fresh)
+            .arg("--worker")
+            .arg(&worker)
+            .args(["--create", sdf, "--effort=.05", dest])
+            .output()?;
+        assert!(!refused.status.success());
+        assert!(
+            !fresh.join(archive).exists(),
+            "refused creation left a restart package"
+        );
+    }
     let malformed = Command::new(OPERATOR)
         .arg(&atomic)
         .arg("--worker")
