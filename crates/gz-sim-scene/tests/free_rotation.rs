@@ -82,3 +82,61 @@ fn invalid_free_rotation_configuration_is_rejected() {
         assert!(e.to_string().contains("FreeRotation"), "{e}");
     }
 }
+
+#[test]
+fn a_native_rotor_loaded_at_rest_preserves_the_angular_impulse_applied_after_reset() {
+    use gz_physics::PhysicsBackend;
+    use gz_sim_core::EntityId;
+    use gz_sim_scene::{
+        BodyHandle, Name, PhysicsEngine, load_world_with_sdf_step, queue_link_world_wrench,
+    };
+    // A programmable reaction wheel starts at rest and receives a known torque pulse.
+    let a = XML
+        .find("<plugin name=\"gz::sim::systems::InitialVelocity\"")
+        .unwrap();
+    let b = a + XML[a..].find("</plugin>").unwrap() + "</plugin>".len();
+    let xml = format!("{}{}", &XML[..a], &XML[b..]);
+    let mut poses = Vec::new();
+    for engine in [PhysicsEngine::Rapier, PhysicsEngine::MultiFidelity] {
+        let mut sim = load_world_with_sdf_step(
+            &xml,
+            "reaction_wheel.sdf",
+            "default",
+            &sdformat::NoResources,
+            engine,
+        )
+        .unwrap();
+        let node = sim
+            .world()
+            .iter_entities()
+            .find(|e| e.get::<Name>().is_some_and(|n| n.0 == "default::top::body"))
+            .unwrap();
+        let id = node.get::<EntityId>().unwrap().get();
+        let body = node.get::<BodyHandle>().unwrap().id();
+        let pulse = DVec3::new(1.8, -1.2, 0.65);
+        let mut replay = None;
+        for pass in 0..2 {
+            queue_link_world_wrench(&mut sim, id, [0.; 3], pulse.to_array()).unwrap();
+            sim.step_exact(40).unwrap();
+            let state = sim
+                .world()
+                .resource::<PhysicsBackend>()
+                .state(body)
+                .unwrap();
+            let (momentum, energy) = spatial(state);
+            assert!(
+                momentum.distance(0.01 * pulse) < 1e-11 && energy > 0.,
+                "{momentum:?}"
+            );
+            if let Some(seed) = replay {
+                assert_eq!(state, seed);
+            }
+            replay = Some(state);
+            if pass == 0 {
+                reset_loaded_world(&mut sim, |_| ()).unwrap();
+            }
+        }
+        poses.push(replay.unwrap());
+    }
+    assert_eq!(poses[0], poses[1]);
+}
