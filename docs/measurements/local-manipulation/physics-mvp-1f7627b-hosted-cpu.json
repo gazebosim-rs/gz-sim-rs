@@ -1,0 +1,645 @@
+{
+  "source": "1f7627bfa59a535ed5c6d92c667841fc935c2a41",
+  "job": 142081600286,
+  "event": "push",
+  "run": 46484865789,
+  "job_conclusion": "failure",
+  "profile": "headless",
+  "artifact": 15420575611,
+  "production_shortfall": {
+    "gz-physics-distributed": {
+      "regions": 181
+    }
+  },
+  "registered_shortfall": {
+    "gz-physics-distributed": {
+      "regions": 804
+    }
+  },
+  "workspace": {
+    "production": {
+      "regions": [
+        209119,
+        219596
+      ],
+      "lines": [
+        132852,
+        137757
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        38055,
+        39438
+      ],
+      "lines": [
+        21201,
+        21391
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "registered": {
+      "regions": [
+        247174,
+        259034
+      ],
+      "lines": [
+        154053,
+        159148
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    }
+  },
+  "job_url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46484865789/job/142081600286",
+  "ordinary": {
+    "passed": 4575,
+    "failed": 0,
+    "ignored": 218
+  },
+  "raw_process_profiles": 19017,
+  "per_crate": {
+    "gz-assets": {
+      "production": {
+        "regions": [
+          1784,
+          1858
+        ],
+        "lines": [
+          1029,
+          1062
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          206,
+          206
+        ],
+        "lines": [
+          83,
+          83
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          1990,
+          2064
+        ],
+        "lines": [
+          1112,
+          1145
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-physics": {
+      "production": {
+        "regions": [
+          19697,
+          20550
+        ],
+        "lines": [
+          11242,
+          11799
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          8133,
+          8170
+        ],
+        "lines": [
+          5091,
+          5105
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          27830,
+          28720
+        ],
+        "lines": [
+          16333,
+          16904
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-physics-distributed": {
+      "production": {
+        "regions": [
+          46907,
+          49566
+        ],
+        "lines": [
+          30332,
+          31244
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          10433,
+          11638
+        ],
+        "lines": [
+          5921,
+          6058
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          57340,
+          61204
+        ],
+        "lines": [
+          36253,
+          37302
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-physics-multifidelity": {
+      "production": {
+        "regions": [
+          1972,
+          2033
+        ],
+        "lines": [
+          1977,
+          2044
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          141,
+          141
+        ],
+        "lines": [
+          88,
+          88
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          2113,
+          2174
+        ],
+        "lines": [
+          2065,
+          2132
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-physics-rapier": {
+      "production": {
+        "regions": [
+          44596,
+          46914
+        ],
+        "lines": [
+          27650,
+          28858
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          6576,
+          6606
+        ],
+        "lines": [
+          3318,
+          3326
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          51172,
+          53520
+        ],
+        "lines": [
+          30968,
+          32184
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-physics-tpe": {
+      "production": {
+        "regions": [
+          310,
+          312
+        ],
+        "lines": [
+          220,
+          221
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          0,
+          0
+        ],
+        "lines": [
+          0,
+          0
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          310,
+          312
+        ],
+        "lines": [
+          220,
+          221
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-physics-xpbd": {
+      "production": {
+        "regions": [
+          19166,
+          19913
+        ],
+        "lines": [
+          10991,
+          11428
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          1235,
+          1250
+        ],
+        "lines": [
+          708,
+          713
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          20401,
+          21163
+        ],
+        "lines": [
+          11699,
+          12141
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-sensors": {
+      "production": {
+        "regions": [
+          633,
+          639
+        ],
+        "lines": [
+          435,
+          440
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          105,
+          106
+        ],
+        "lines": [
+          114,
+          114
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          738,
+          745
+        ],
+        "lines": [
+          549,
+          554
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-sim-cli": {
+      "production": {
+        "regions": [
+          10412,
+          10927
+        ],
+        "lines": [
+          6749,
+          6959
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          5453,
+          5513
+        ],
+        "lines": [
+          2446,
+          2451
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          15865,
+          16440
+        ],
+        "lines": [
+          9195,
+          9410
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-sim-core": {
+      "production": {
+        "regions": [
+          605,
+          627
+        ],
+        "lines": [
+          417,
+          431
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          0,
+          0
+        ],
+        "lines": [
+          0,
+          0
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          605,
+          627
+        ],
+        "lines": [
+          417,
+          431
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-sim-proto": {
+      "production": {
+        "regions": [
+          329,
+          340
+        ],
+        "lines": [
+          189,
+          190
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          0,
+          0
+        ],
+        "lines": [
+          0,
+          0
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          329,
+          340
+        ],
+        "lines": [
+          189,
+          190
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-sim-scene": {
+      "production": {
+        "regions": [
+          45737,
+          48099
+        ],
+        "lines": [
+          30142,
+          31236
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          4276,
+          4291
+        ],
+        "lines": [
+          2445,
+          2455
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          50013,
+          52390
+        ],
+        "lines": [
+          32587,
+          33691
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    },
+    "gz-sim-server": {
+      "production": {
+        "regions": [
+          16971,
+          17818
+        ],
+        "lines": [
+          11479,
+          11845
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          1497,
+          1517
+        ],
+        "lines": [
+          987,
+          998
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          18468,
+          19335
+        ],
+        "lines": [
+          12466,
+          12843
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "production_report_sha256": "7491e83a4f4043537998c1f8b928535dcb72895db5c16873dd782cc5be80cbfa"
+}

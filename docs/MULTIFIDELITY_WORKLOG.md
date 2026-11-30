@@ -7,6 +7,16 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Synchronizing the native client’s first sensor reading
+
+The full local CPU run on `216a6e11` caught a race at startup. The C++ client had requested a falling robot’s IMU data, but the first physics step could finish before the sensor received its subscription notification. Delaying that notification by 68 ms reproduced the failure with the unchanged client. The Rust fixture now waits at simulation time zero until the IMU publisher itself sees the subscription. All 499 server tests and 198 real client runs passed, including delayed discovery and reset. [Failure and regression measurements](measurements/local-manipulation/physics-mvp-imu-discovery.json)
+
+The previous full hosted CPU run on `1f7627bf` passed 4,575 ordinary tests. The workspace and all crates except the worker runtime cleared the production and whole-file thresholds. The worker needed 181 more production regions and 804 more whole-file regions. Those measurements predate the rotor reset and the native client correction. [Hosted CPU results](measurements/local-manipulation/physics-mvp-1f7627b-hosted-cpu.json)
+
+## 2026-11-30 — Finishing the renderer robot suite within the existing time limit
+
+The renderer passed all 4,077 ordinary tests and all coverage targets on the pull-request tree for `1f7627bf`. Its 10,377 process profiles covered 99,605 of 104,507 production regions. The push run on the same source and two earlier runs ran out of time while tests were still passing. In a matched four-core comparison on `216a6e11`, running the slow material pickup first and giving each case its own LLVM counters cut the robot suite from 631.21 to 407.13 seconds. Both runs passed the same 127 cases with one intentional ignore and covered the same 41,372 function-qualified regions. The Linux renderer now uses the existing headless robot runner. All 493 verifier checks passed. [Full renderer job](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46484880658/job/142081652316) · [Job and timing measurements](measurements/local-manipulation/physics-mvp-renderer-timing.json)
+
 ## 2026-11-30 — Installing and watching the corrected rotor and gripper
 
 The package from `216a6e11` verified 2,629 files in each offline Ubuntu install. After both resets the rotor had an empty torque queue, and the next 1,254 observations matched a fresh rotor. Two CPUs reproduced the same 15,454 motion records. The gripper caught the parcel at 410 ms, placed it at 1,080 ms and finished within 0.0881 mm of continuous fine physics. Browser playback verified all 145 frames and 870 poses and shapes. [Installed package results](measurements/local-manipulation/physics-mvp-216a6e1-install.json) · [Play the installed gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11656%2F)

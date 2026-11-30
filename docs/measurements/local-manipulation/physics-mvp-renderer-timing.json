@@ -1,0 +1,725 @@
+{
+  "hosted_renderer": {
+    "source": "1f7627bfa59a535ed5c6d92c667841fc935c2a41",
+    "pull_request_checkout": "3f2090ffb87103e3fc5b9b8aeb906ca656477d74",
+    "identical_source_tree": "4b81b25010b8ff957f43d8b1c5b7383977f56249",
+    "job": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46484880658/job/142081652316",
+    "artifact_id": 15418696900,
+    "artifact_sha256": {
+      "production-coverage.json": "1bc65bc7ee7b41bae2cdc9246dc95cfe8f4ef15354638fcd8a4f5479f7b3f825",
+      "production-check.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary.json": "ac6cd645e8b47d4cd975d2904da0ba8e2400184941d7b9756c03522f9ed651bf",
+      "proto-facade-audit.json": "d09d9df7e9a7cd77c566316d9fed8407650ed9b0919da3f79415519b09e4462d",
+      "headless-workers.json": "4ef5f6a7c245fb2c73fb92152cc807d35408d2654a64368426fd45137bdebf15",
+      "test-output.log": "8f219466127e0297c47d2f4af7fae2d98d909b9687f5b7a6344ac4aaa5f2d0e1",
+      "raw-inputs.txt": "d63b06be6e83b2e1a6aadcaf8ac6858f2c33b6450b3850f07ef227cbd7b050a6"
+    },
+    "ordinary": {
+      "passed": 4077,
+      "failed": 0,
+      "ignored": 309
+    },
+    "profiles": 10377,
+    "workspace": {
+      "production": {
+        "regions": [
+          99605,
+          104507
+        ],
+        "lines": [
+          65055,
+          67238
+        ],
+        "changed_lines": [
+          33885,
+          34981
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          11226,
+          11321
+        ],
+        "lines": [
+          5878,
+          5904
+        ],
+        "changed_lines": [
+          2123,
+          2128
+        ]
+      },
+      "registered": {
+        "regions": [
+          110831,
+          115828
+        ],
+        "lines": [
+          70933,
+          73142
+        ],
+        "changed_lines": [
+          36008,
+          37109
+        ]
+      }
+    },
+    "crates": {
+      "gz-camera-output": {
+        "production": {
+          "regions": [
+            2315,
+            2398
+          ],
+          "lines": [
+            1674,
+            1698
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            2315,
+            2398
+          ],
+          "lines": [
+            1674,
+            1698
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "gz-physics-gpu": {
+        "production": {
+          "regions": [
+            13814,
+            14453
+          ],
+          "lines": [
+            7975,
+            8283
+          ],
+          "changed_lines": [
+            7630,
+            7856
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            13814,
+            14453
+          ],
+          "lines": [
+            7975,
+            8283
+          ],
+          "changed_lines": [
+            7630,
+            7856
+          ]
+        }
+      },
+      "gz-render-client": {
+        "production": {
+          "regions": [
+            655,
+            670
+          ],
+          "lines": [
+            423,
+            431
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            655,
+            670
+          ],
+          "lines": [
+            423,
+            431
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "gz-render-frame": {
+        "production": {
+          "regions": [
+            295,
+            296
+          ],
+          "lines": [
+            212,
+            213
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            295,
+            296
+          ],
+          "lines": [
+            212,
+            213
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "gz-render-protocol": {
+        "production": {
+          "regions": [
+            274,
+            280
+          ],
+          "lines": [
+            182,
+            185
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            274,
+            280
+          ],
+          "lines": [
+            182,
+            185
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "gz-render-scene": {
+        "production": {
+          "regions": [
+            425,
+            426
+          ],
+          "lines": [
+            346,
+            347
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            425,
+            426
+          ],
+          "lines": [
+            346,
+            347
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "gz-render-worker": {
+        "production": {
+          "regions": [
+            724,
+            733
+          ],
+          "lines": [
+            585,
+            590
+          ],
+          "changed_lines": [
+            23,
+            24
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            724,
+            733
+          ],
+          "lines": [
+            585,
+            590
+          ],
+          "changed_lines": [
+            23,
+            24
+          ]
+        }
+      },
+      "gz-renderer": {
+        "production": {
+          "regions": [
+            1207,
+            1251
+          ],
+          "lines": [
+            973,
+            993
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            1207,
+            1251
+          ],
+          "lines": [
+            973,
+            993
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "gz-sim-cli": {
+        "production": {
+          "regions": [
+            10411,
+            10928
+          ],
+          "lines": [
+            6746,
+            6959
+          ],
+          "changed_lines": [
+            3281,
+            3348
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            5453,
+            5513
+          ],
+          "lines": [
+            2446,
+            2451
+          ],
+          "changed_lines": [
+            1070,
+            1073
+          ]
+        },
+        "registered": {
+          "regions": [
+            15864,
+            16441
+          ],
+          "lines": [
+            9192,
+            9410
+          ],
+          "changed_lines": [
+            4351,
+            4421
+          ]
+        }
+      },
+      "gz-sim-core": {
+        "production": {
+          "regions": [
+            618,
+            627
+          ],
+          "lines": [
+            430,
+            431
+          ],
+          "changed_lines": [
+            142,
+            143
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            618,
+            627
+          ],
+          "lines": [
+            430,
+            431
+          ],
+          "changed_lines": [
+            142,
+            143
+          ]
+        }
+      },
+      "gz-sim-proto": {
+        "production": {
+          "regions": [
+            329,
+            340
+          ],
+          "lines": [
+            189,
+            190
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            0,
+            0
+          ],
+          "lines": [
+            0,
+            0
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            329,
+            340
+          ],
+          "lines": [
+            189,
+            190
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        }
+      },
+      "gz-sim-scene": {
+        "production": {
+          "regions": [
+            51237,
+            53901
+          ],
+          "lines": [
+            33602,
+            34805
+          ],
+          "changed_lines": [
+            22468,
+            23255
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            4276,
+            4291
+          ],
+          "lines": [
+            2445,
+            2455
+          ],
+          "changed_lines": [
+            1053,
+            1055
+          ]
+        },
+        "registered": {
+          "regions": [
+            55513,
+            58192
+          ],
+          "lines": [
+            36047,
+            37260
+          ],
+          "changed_lines": [
+            23521,
+            24310
+          ]
+        }
+      },
+      "gz-sim-server": {
+        "production": {
+          "regions": [
+            17301,
+            18204
+          ],
+          "lines": [
+            11718,
+            12113
+          ],
+          "changed_lines": [
+            341,
+            355
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            1497,
+            1517
+          ],
+          "lines": [
+            987,
+            998
+          ],
+          "changed_lines": [
+            0,
+            0
+          ]
+        },
+        "registered": {
+          "regions": [
+            18798,
+            19721
+          ],
+          "lines": [
+            12705,
+            13111
+          ],
+          "changed_lines": [
+            341,
+            355
+          ]
+        }
+      }
+    },
+    "production_shortfall": {},
+    "registered_shortfall": {}
+  },
+  "other_hosted_runs": [
+    {
+      "source": "769e7896c3ff4a76dea651d7325723b6e7016bc7",
+      "event": "push",
+      "run": 46481379021,
+      "job": 142069308405,
+      "normal_cargo_timeout_seconds": 3600,
+      "completed_tests_before_interrupted_harness": 4029,
+      "reported_failures": 0,
+      "foundations_actual_summary": "test result: ok. 127 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 847.73s"
+    },
+    {
+      "source": "769e7896c3ff4a76dea651d7325723b6e7016bc7",
+      "event": "pull_request",
+      "run": 46481393575,
+      "job": 142069358380,
+      "normal_cargo_timeout_seconds": 3600,
+      "completed_tests_before_interrupted_harness": 3373,
+      "reported_failures": 0,
+      "foundations_actual_summary": "test result: ok. 127 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1721.22s"
+    },
+    {
+      "source": "1f7627bfa59a535ed5c6d92c667841fc935c2a41",
+      "event": "push",
+      "run": 46484865789,
+      "job": 142081600844,
+      "normal_cargo_timeout_seconds": 3600,
+      "completed_tests_before_interrupted_harness": 3373,
+      "reported_failures": 0,
+      "foundations_actual_summary": "test result: ok. 127 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1708.01s"
+    }
+  ],
+  "matched_runner_comparison": {
+    "distinct_cases": 128,
+    "same_cases": true,
+    "source": "216a6e11",
+    "elf_sha256": "134200332a7d6a8ea56b540ca4ebe505b1b0d208f83a492e9fd1a9049213de36",
+    "isolating_runner": "11fc4f7e",
+    "affinity": {
+      "original": "0-3",
+      "isolated": "4-7"
+    },
+    "profile": "renderer-with-continuous-LLVM-counters",
+    "original": {
+      "wall_seconds": 631.21,
+      "user_seconds": 2088.26,
+      "system_seconds": 2.16,
+      "peak_rss_kb": 110488,
+      "exit": 0,
+      "summary_passed_failed_ignored": [
+        127,
+        0,
+        1
+      ],
+      "raw_files": 1,
+      "distinct_function_and_source_range_keys": 326816,
+      "covered": 41372
+    },
+    "isolated": {
+      "wall_seconds": 407.13,
+      "user_seconds": 1434.11,
+      "system_seconds": 0.74,
+      "peak_rss_kb": 93324,
+      "exit": 0,
+      "summary_passed_failed_ignored": [
+        127,
+        0,
+        1
+      ],
+      "raw_files": 129,
+      "distinct_function_and_source_range_keys": 326816,
+      "covered": 41372
+    },
+    "same_source_map": true,
+    "previously_covered_now_missing": 0,
+    "newly_observed": 0,
+    "missed_preview": [],
+    "additional_preview": [],
+    "difference_wall_seconds": 224.08,
+    "speedup": 1.55
+  }
+}

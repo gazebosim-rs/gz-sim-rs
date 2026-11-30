@@ -16,7 +16,7 @@ sha256sum -c "$asset.sha256" && tar -xJf "$asset" && sha256sum --quiet -c SHA256
 ./bin/local_cpu_smoke "$commit" robot-check
 ```
 
-The receipt is in `robot-check/receipt.json`. To watch the gripper that just ran, serve its recording with the installed simulator and press Play in gz-web-rs. [Open the local viewer](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+The receipt is in `robot-check/receipt.json`. To watch that run, leave the replay server below running in the installation directory. Open the viewer and press Play. On a fresh machine, start the gz-web-rs frontend on port 8082 in a second terminal first. [Start the frontend](#start-the-gz-web-rs-frontend) [Open the local viewer](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
 
 ```sh
 ./bin/gz-sim-rs robot-check/catch/adaptive/replay --server --replay --web-viewer 9002
@@ -71,7 +71,9 @@ tar -xJf docs/measurements/local-manipulation/mvp-robot-replays.tar.xz -C target
 target/release/gz-sim-rs target/mvp-replays/switched --server --replay --web-viewer 9002
 ```
 
-Serve a built sibling gzweb-rs checkout on HTTP port 8082, then open the viewer. The simulation and command executables are Rust. The static file server solely delivers the viewer's WebAssembly application to the browser. [Open replay on port 9002](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+### Start the gz-web-rs frontend
+
+From the simulator checkout, the following command builds the sibling gzweb-rs checkout from the source instructions above and serves its WebAssembly application on port 8082. If you installed only the binary package, clone the viewer with the command under **Get the simulator source**, enter its directory, and run `./build.sh && python3 -m http.server 8082 --bind 127.0.0.1`. Leave both servers running during playback. [Open replay on port 9002](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
 
 ```sh
 (cd ../gzweb-rs && ./build.sh && python3 -m http.server 8082 --bind 127.0.0.1)

@@ -1,0 +1,84 @@
+{
+  "baseline_commit": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+  "fix_commit": "73d1c059f3416f036255aafc84d9ddf39bfefcf7",
+  "failed_process": {
+    "gnu_build_id": "ab8640629e149f3dca57e4eddfd8755fc29e1c61",
+    "sha256": "25100a0f8b0447b0fd33c3c2620a10c4fe8dab72ad1c81b9b497405f7e3e124d",
+    "counter_file": "850604-11694938487292362264_0.profraw",
+    "counter_sha256": "a7260fcf4a2513786d46abf19761570999decf1390de9dd4e5b19c50a0154e80",
+    "retained_log_sha256": "2e7982257a7ef57e7081d5e1177c135d1299dd0d81f11583b3f5c76ca3fb62bf",
+    "counters": {
+      "physical_steps": 10,
+      "control_accepted": 13,
+      "imus_queued": 4,
+      "imus_invalid": 0,
+      "imu_publication_failures": 0,
+      "native_light_cases": 5
+    },
+    "case": "default-topic Rapier IMU",
+    "warmup_steps": 2,
+    "matching_sample_count": 1,
+    "cpp_exit": 10
+  },
+  "controlled_diagnostic": {
+    "injected_positive_match_callback_delay_ms": 68,
+    "input_case": "default-topic Rapier IMU",
+    "reported_warmup_steps": 3,
+    "received_first_stamp_ns": 3000000,
+    "received_first_sequence": 0,
+    "unchanged_cpp_exit_before_fix": 10,
+    "diagnostic_capture_sha256": "72dc492a41f877da437da12989f13dd0a9f9ae1589261c6a5f046e94225e74a9"
+  },
+  "source_cpp_sha256": "6495fe43ac7c6fe140f611decac36c17b4dd3133238cb9a8b90c02ac9144e4b3",
+  "normal_cargo_server_tests": {
+    "unit": 494,
+    "integration": 5,
+    "failed": 0
+  },
+  "real_cpp_processes_per_complete_repetition": 22,
+  "independent_repeats": {
+    "standard_load": [
+      {
+        "result": "after-load-1.log",
+        "sha256": "d94b81b89676e21261140ee8d41924038379a196b07e1fb86afa65f320338490"
+      },
+      {
+        "result": "after-load-2.log",
+        "sha256": "ce5033fbaee79dc55c40d1e0877cd24b20fc75a15afbb50cf4c0171af7a7bc91"
+      },
+      {
+        "result": "after-load-3.log",
+        "sha256": "d0e1e91c999d0ff173483f576135887e852e2b7c730d17a1db6cb7c583604622"
+      },
+      {
+        "result": "after-load-4.log",
+        "sha256": "3ead6b5079b571da66129333dee2df73f865115a5f5316c44d67b3a5f2e6ff67"
+      },
+      {
+        "result": "after-load-5.log",
+        "sha256": "2a073ea7e71d71d3e75018da34b2c3df6edb17383283d95a583d486bb6d2c02b"
+      },
+      {
+        "result": "after-load-6.log",
+        "sha256": "afe3a61abe3f85dd65664ebeeb8fdd1ab057fac1134f3f0cf2c0c8575c3e68b7"
+      }
+    ],
+    "delayed_callback": [
+      {
+        "result": "delay-after-1.log",
+        "sha256": "b63ba33e77ce2014c4ef007946dc4687dfd09f4b9de955d9967fc7aae6e14b17"
+      },
+      {
+        "result": "delay-after-2.log",
+        "sha256": "29f401dfb314808abec6ce9ae9becf3cd2eef1e62b8733e0b1e8c8dc8f158a0c"
+      },
+      {
+        "result": "delay-after-3.log",
+        "sha256": "646473e13d8a2bac93e94aba8d547979c16d530eea8a2aa23a3b8547d8623a82"
+      }
+    ]
+  },
+  "clippy": "passed",
+  "cargo_fmt": "passed",
+  "integrated_fix_commit": "c031fa27"
+}
