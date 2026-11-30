@@ -141,13 +141,152 @@ fn landing_and_traction(root: &Path) {
     assert!(braking > 0.0 && drive["axle_path_m"].as_f64().unwrap() > braking);
 }
 
+fn number(value: &Value) -> f64 {
+    value.as_f64().unwrap()
+}
+
+fn sole_event<'a>(report: &'a Value, key: &str, selected: &str) -> &'a Value {
+    let rows = report.as_array().unwrap();
+    let row = rows.iter().find(|row| row[key] == selected).unwrap();
+    let [event] = row["events"].as_array().unwrap().as_slice() else {
+        panic!("expected one {selected} event");
+    };
+    event
+}
+
+fn projected_contacts(root: &Path) -> Value {
+    let edge = read(root, "foot-edge/public.json");
+    let event = sole_event(&edge, "label", "edge");
+    let loaded = event["loaded_quadrant"].as_u64().unwrap();
+    let released = event["released_quadrant"].as_u64().unwrap();
+    assert!(loaded < 4 && released < 4 && loaded != released);
+    assert!(event["at_ns"].as_u64().unwrap() > 0);
+    assert!(number(&event["j_ns"][2]) > 0.0 && number(&event["unloaded_after"][2]) > 0.0);
+    let edge_reaction = number(&event["normal_public_ns"]);
+    assert!(edge_reaction > 0.0);
+
+    let face = read(root, "foot-face/public.json");
+    let event = sole_event(&face, "mode", "normal");
+    assert_eq!(event["mode"], "Face");
+    let face_reaction = number(&event["normal_ns"]);
+    assert!(face_reaction > 0.0);
+    for field in ["lo_loads_ns", "hi_loads_ns"] {
+        let loads = event[field].as_array().unwrap();
+        assert_eq!(loads.len(), 4);
+        assert!(loads.iter().all(|load| number(load) >= 0.0));
+        assert!((loads.iter().map(number).sum::<f64>() - face_reaction).abs() < 1e-9);
+    }
+    for field in ["cop_error", "normal_error_ns", "equivalent_error"] {
+        assert!(number(&event[field]).abs() < 1e-9);
+    }
+    json!({"edge_reaction_ns": edge_reaction, "face_reaction_ns": face_reaction})
+}
+
+fn sliding_and_sticking(root: &Path, stroke: usize) -> Value {
+    let delivered = read(
+        root,
+        &format!("foot-span/case-0062-stroke-{stroke}/delivered_events.json"),
+    );
+    let spans = delivered["spans"].as_array().unwrap();
+    assert!(!spans.is_empty());
+    for span in spans {
+        assert!(span["duration_ns"].as_u64().unwrap() > 0);
+        if stroke == 1 {
+            assert!(
+                number(&span["minimum_slip_m_s"]) > 0.0 && number(&span["friction_work_j"]) < 0.0
+            );
+        } else {
+            assert!(
+                number(&span["minimum_normal_n"]) > 0.0
+                    && number(&span["minimum_cone_margin_n"]) >= 0.0
+            );
+        }
+    }
+    let [transfer] = delivered["transfers"].as_array().unwrap().as_slice() else {
+        panic!("expected one transfer in stroke {stroke}");
+    };
+    let pieces = transfer["pieces"].as_array().unwrap();
+    assert!(pieces.len() >= 2);
+    if stroke != 2 {
+        assert!(
+            pieces
+                .windows(2)
+                .any(|pair| pair[0]["feature"] != pair[1]["feature"])
+        );
+    }
+    assert!(pieces.iter().any(|piece| !piece["impact"].is_null()));
+    // The reported transfer includes forces during each span plus any impulse at its end.
+    let mut normal = 0.0;
+    for piece in pieces {
+        assert!(number(&piece["duration_s"]) > 0.0);
+        normal += number(&piece["normal_ns"]);
+        let impact = &piece["impact"];
+        if !impact.is_null() {
+            normal += (0..3)
+                .map(|i| number(&impact["j_ns"][i]) * number(&impact["normal"][i]))
+                .sum::<f64>();
+        }
+    }
+    assert!(normal > 0.0 && (normal - number(&transfer["normal_ns"])).abs() < 1e-9);
+    json!({"stroke":stroke, "spans":spans.len(), "transfer_pieces":pieces.len(), "transferred_ns":normal})
+}
+
+fn prospective_contact(root: &Path) -> Vec<Value> {
+    let timing = read(root, "foot-timing/native.json");
+    let case = timing["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["id"] == 84)
+        .unwrap();
+    assert_eq!(case["reference"].as_array().unwrap().len(), 5);
+    [false, true]
+        .into_iter()
+        .map(|pad_first| {
+            let trial = |prospective| {
+                case["trials"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|t| {
+                        t["pad_first"] == pad_first
+                            && t["profile"]["calls"] == 8
+                            && t["profile"]["prospective"].as_bool() == Some(prospective)
+                    })
+                    .unwrap()
+            };
+            let fixed = trial(false);
+            let adaptive = trial(true);
+            assert_eq!(fixed["retimed_calls"], 0);
+            assert!(adaptive["retimed_calls"].as_u64().unwrap() > 0);
+            assert!(number(&adaptive["metrics"]["impulse_ns"][2]) > 0.0);
+            let onset = adaptive["onset_end_error_ns"].as_i64().unwrap().abs();
+            let impulse = number(&adaptive["metrics"]["impulse_vector_error_ns"]);
+            assert!(onset < fixed["onset_end_error_ns"].as_i64().unwrap().abs());
+            assert!(impulse < number(&fixed["metrics"]["impulse_vector_error_ns"]));
+            json!({"pad_first":pad_first,"onset_error_ns":onset,"impulse_error_ns":impulse})
+        })
+        .collect()
+}
+
 #[test]
-#[ignore = "requires the six candidate-built local course outputs"]
+#[ignore = "requires the candidate-built local course outputs"]
 fn measured_local_courses() {
     let root = PathBuf::from(std::env::var_os("GZ_LOCAL_SCENE_COURSES").unwrap());
     edge_and_paused_removal(&root);
     supported_feet(&root);
     landing_and_traction(&root);
+    if std::env::var("GZ_LOCAL_SCENE_PROFILE").as_deref() == Ok("headless") {
+        let receipt = json!({
+            "projection": projected_contacts(&root),
+            "strokes": (1..=3).map(|stroke| sliding_and_sticking(&root, stroke)).collect::<Vec<_>>(),
+            "timing": prospective_contact(&root),
+        });
+        fs::File::create_new(root.join("verified-foot-contacts.json"))
+            .unwrap()
+            .write_all(&serde_json::to_vec_pretty(&receipt).unwrap())
+            .unwrap();
+    }
     let mut replays = Vec::new();
     for name in [
         "humanoid/replay",

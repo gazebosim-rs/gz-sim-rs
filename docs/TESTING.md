@@ -21,6 +21,23 @@ complete upstream parity or phase acceptance. Never treat an empty workspace as
 
 The instrumented headless and renderer test profiles use Rust optimization level 1 with debug assertions and overflow checks enabled. A three-case instrumented contact and recovery suite took 399 seconds at level 0 and 46 seconds at level 1 on the local qualification machine. Each profile measures its own compiled objects and records the settings with its evidence.
 
+Both profiles run the support edge, rocking foot, two-support foot, humanoid landing,
+gripper catch and wheel traction examples. Headless also runs six foot-contact cases.
+The Rust checker compares measured face and edge reactions, reconstructs impulses
+during sliding and sticking, and compares fixed and adaptive collision timing at
+eight solver calls per tick in both insertion orders. The profile writes the results
+to `local-scene-courses/verified-foot-contacts.json`. To reproduce the individual
+cases and their motion traces from the repository root, run
+
+```sh
+cargo run --locked -p gz-sim-scene --example local_primary_settling -- target/foot-edge --native-opening-edge
+cargo run --locked -p gz-sim-scene --example local_primary_settling -- target/foot-face --native-face-pressure
+for stroke in 1 2 3; do
+  cargo run --locked -p gz-sim-cli --features landing-audit --example support_reacquisition -- target/foot-span --internal-interval-view 62 --survey-stroke "$stroke"
+done
+cargo run --locked -p gz-sim-cli --features landing-audit --example support_reacquisition -- target/foot-timing --prospective-box-timing
+```
+
 Both coverage profiles use Cargo's `--no-fail-fast` so a failing test target does
 not prevent the remaining targets in that profile from running. The profile still
 fails on any test failure; coverage, assertions, thresholds and required jobs stay

@@ -7,6 +7,11 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Measuring foot contact in headless release checks
+
+Six additional local runs measured 0.870 N·s on the face and 1.217 N·s on the opening edge. Across three landings, the checker reconstructed the transferred impulses from each period of sliding or sticking and each impact. Predicting the collision cut the timing error from 19.775 to 4.000 µs in both body orders at the same eight solver calls per tick.
+
+The original six courses took 95.77 s and the additional six took 7.69 s on the local instrumented CPU build, excluding compilation. All 12 passed. In the earlier source-coordinate comparison these six cases exercised 61 positions that were cold in both the complete 5c CPU run and the targeted 56c worker run, including 36 in Rapier and 25 in the multi-fidelity crate. The next full CPU profile will establish their effect on the release gates. [Reproduce the courses and motion traces](TESTING.md)
 ## 2026-11-30 — Isolating the remaining CPU release blocker
 
 The full hosted CPU profile on `d7854634` passed 4,570 ordinary tests and merged 18,840 raw profiles. The workspace reached 208,858 of 219,397 production regions. Scene loading, Rapier and the command tools all cleared their production gates. The single remaining crate was the worker runtime. Its measured gaps were 239 production regions and 856 whole-file regions. The current candidate is running the complete CPU and renderer profiles. [Source-specific CPU measurements](measurements/local-manipulation/physics-mvp-d785463-hosted-cpu.json) · [Current release roadmap](PHYSICS_RELEASE_ROADMAP.md)

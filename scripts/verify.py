@@ -775,7 +775,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     and not item.get("profile", {}).get("test", False)):
                 audit_objects.append(item["executable"])
     if "gz-sim-cli" in crates and "gz-sim-scene" in crates:
-        courses = local_scene_courses.qualify(ROOT, directory, env, command, artifacts)
+        courses = local_scene_courses.qualify(ROOT, directory, env, command, artifacts, name)
         artifacts.extend(courses)
         objects.extend(item["executable"] for item in courses)
     module_proof = check_gpu_module_dependencies(name, library_builds, Path(env["CARGO_TARGET_DIR"]))
