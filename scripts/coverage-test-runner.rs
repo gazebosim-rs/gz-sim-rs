@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Cargo runner for the headless coverage profile. Each process owns its LLVM counters.
+//! Cargo runner for the Linux coverage profiles. Each process owns its LLVM counters.
 use std::{
     collections::BTreeSet,
     env,
@@ -70,11 +70,15 @@ fn cases(executable: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-fn run_suite(executable: &Path, workers: usize) -> io::Result<ExitCode> {
+fn run_suite(
+    executable: &Path,
+    workers: usize,
+    test_args: &[std::ffi::OsString],
+) -> io::Result<ExitCode> {
     let names = cases(executable)?;
     let workers = workers.min(names.len());
     eprintln!(
-        "Headless local robot coverage: {} exact libtest cases, up to {workers} concurrent processes",
+        "Local robot coverage: {} exact libtest cases, up to {workers} concurrent processes",
         names.len()
     );
     let next = AtomicUsize::new(0);
@@ -88,6 +92,7 @@ fn run_suite(executable: &Path, workers: usize) -> io::Result<ExitCode> {
                     // enclose every worker. Forward child output directly to that capture.
                     match Command::new(executable)
                         .args(["--exact", name, "--test-threads=1"])
+                        .args(test_args)
                         .status()
                     {
                         Ok(status) if status.success() => (),
@@ -114,7 +119,7 @@ fn run() -> io::Result<ExitCode> {
             .ok_or_else(|| io::Error::other("missing Cargo executable"))?,
     );
     let rest: Vec<_> = args.collect();
-    if rest.is_empty()
+    if (rest.is_empty() || rest.as_slice() == [OsStr::new("--nocapture")])
         && let Some(target) = env::var_os("CARGO_TARGET_DIR")
         && foundations(&executable, Path::new(&target))
     {
@@ -125,14 +130,14 @@ fn run() -> io::Result<ExitCode> {
                 .get(),
             Err(_) => thread::available_parallelism()?.get(),
         };
-        return run_suite(&executable, workers.min(4));
+        return run_suite(&executable, workers.min(4), &rest);
     }
     Err(Command::new(executable).args(rest).exec())
 }
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
-        eprintln!("headless test runner: {error}");
+        eprintln!("coverage test runner: {error}");
         ExitCode::FAILURE
     })
 }

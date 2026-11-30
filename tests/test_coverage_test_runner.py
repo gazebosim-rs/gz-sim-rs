@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""Exercise the headless Cargo runner with real libtest executables."""
+"""Exercise the coverage Cargo runner with real libtest executables."""
 import json
 import os
 from pathlib import Path
@@ -44,6 +44,14 @@ class CoverageTestRunner(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(pids), {"first", "second"})
         self.assertEqual(len(set(pids.values())), 2)
+        self.assertIn("1 ignored", result.stdout)
+
+    def test_renderer_preserves_success_diagnostics_and_isolates_the_same_cases(self):
+        result, pids = self.run_fixture("--nocapture")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(pids), {"first", "second"})
+        self.assertEqual(len(set(pids.values())), 2)
+        self.assertIn("first fixture diagnostic", result.stdout)
         self.assertIn("1 ignored", result.stdout)
 
     def test_failed_case_fails_suite_and_other_cases_still_run(self):
@@ -117,11 +125,11 @@ class CoverageTestRunner(unittest.TestCase):
             **os.environ, "CARGO_TARGET_DIR": str(self.target), "RUST_TEST_THREADS": "0",
         }, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("headless test runner", result.stderr)
+        self.assertIn("coverage test runner", result.stderr)
         result = subprocess.run([self.runner], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing Cargo executable", result.stderr)
         result, pids = self.run_fixture(executable=target / "absent-executable")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("headless test runner", result.stderr)
+        self.assertIn("coverage test runner", result.stderr)
         self.assertFalse(pids)

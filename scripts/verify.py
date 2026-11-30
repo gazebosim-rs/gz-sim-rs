@@ -708,7 +708,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
             env["GZ_RENDER_EXECUTABLES_JSON"] = json.dumps(prepared_executables)
     test_command = [*command, "--message-format=json"]
     host = next((line[6:] for line in version.splitlines() if line.startswith("host: ")), "")
-    if name == "headless" and "gz-sim-cli" in crates and "-linux-" in host:
+    if name in ("headless", "renderer") and "gz-sim-cli" in crates and "-linux-" in host:
         # Isolate LLVM counters for the long robot example. Cargo supplies every
         # executable and its arguments; the runner execs other targets unchanged.
         runner = (directory / "coverage-test-runner").resolve()

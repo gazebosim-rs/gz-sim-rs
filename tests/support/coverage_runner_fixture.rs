@@ -12,6 +12,7 @@ fn record(name: &str) {
 #[test]
 fn first() {
     record("first");
+    println!("first fixture diagnostic");
 }
 
 #[test]
