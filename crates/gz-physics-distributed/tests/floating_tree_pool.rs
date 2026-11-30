@@ -219,6 +219,22 @@ fn all_sixty_three_motor_settings_and_independent_torques_survive_one_warm_cut()
         tree: serial(64),
         limits: Vec::new(),
     };
+    spec.validate()?;
+    let mut outside_rest_pose = spec.clone();
+    outside_rest_pose.limits.push(
+        gz_physics_distributed::floating_tree::FloatingTreeJointLimit {
+            joint_id: spec.tree.joints[0].joint_id,
+            lower: 0.1,
+            upper: 0.2,
+        },
+    );
+    let preflight = outside_rest_pose.validate().unwrap_err();
+    let Err(ArticulationError::Native(construction)) =
+        MotorTreePool::create(exe, dir.path(), 2, outside_rest_pose)
+    else {
+        panic!("expected construction to reject a joint stop excluding its rest pose");
+    };
+    assert_eq!(preflight.to_string(), construction.to_string());
     let mut p = MotorTreePool::create(exe, dir.path(), 2, spec.clone())?;
     p.advance()?;
     let mut inputs = Vec::new();

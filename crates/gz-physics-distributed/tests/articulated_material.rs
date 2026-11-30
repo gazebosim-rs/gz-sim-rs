@@ -71,6 +71,7 @@ fn material_and_native_keep_one_clock_across_true_contact_owner_loss_and_reopen(
         let (s, cold) = setup(xml)?;
         let d = tempfile::tempdir()?;
         let mut p = ArticulatedMaterialPool::create(exe, d.path(), 3, s.clone(), cold.clone())?;
+        assert_eq!(p.width(), 3);
         let mut sim = load_world_with_sdf_step(
             xml,
             "impact.sdf",
@@ -189,6 +190,7 @@ fn material_and_native_keep_one_clock_across_true_contact_owner_loss_and_reopen(
             if [17, 98, 99, 100, 188].contains(&t) {
                 drop(p);
                 p = ArticulatedMaterialPool::resume(exe, d.path(), cold.clone())?;
+                assert_eq!(p.width(), 3);
                 assert_eq!(p.particles(), soft.particles());
             }
         }
