@@ -409,3 +409,61 @@ fn rolling_recording_replays_all_compactions_with_a_contact_and_a_pending_impuls
         assert_eq!(resumed.advance().unwrap(), reference.advance().unwrap());
     }
 }
+
+#[test]
+fn a_prescribed_rotor_replays_its_admitted_speed_at_the_saved_interval() {
+    use gz_physics_distributed::{coordinator::Error, physics::SimulationStep};
+
+    let [mut rotor, follower]: [Body; 2] = fixture().try_into().unwrap();
+    rotor.linear = [0.; 3];
+    let dir = tempfile::tempdir().unwrap();
+    for step in [SimulationStep::Ms1, SimulationStep::Ms10] {
+        let spawn = |run, slot, bodies: &[Body], step| {
+            WorkerProcess::spawn_with_step(worker(), run, slot, bodies, step)
+        };
+        let peers = [
+            spawn(RUN, 0, std::slice::from_ref(&rotor), step).unwrap(),
+            spawn(RUN, 1, std::slice::from_ref(&follower), step).unwrap(),
+        ];
+        let mut live = Coordinator::new_recorded(RUN, peers, 32).unwrap();
+        let original = live.frame().clone();
+        let linear = [0.25, -0.1, 0.];
+        // At 10 ms, 100 rad/s travels farther than the native 45-degree
+        // per-step limit. At 1 ms the same motor command is admissible.
+        let spin = if step == SimulationStep::Ms10 {
+            assert!(matches!(
+                live.set_velocity(rotor.id, linear, [0., 0., 100.]),
+                Err(Error::Invalid("invalid prescribed twist"))
+            ));
+            assert_eq!(live.frame(), &original);
+            10.
+        } else {
+            100.
+        };
+        let frame = live.set_velocity(rotor.id, linear, [0., 0., spin]).unwrap();
+        assert_eq!(frame.tick, 0);
+        assert_eq!(frame.body(rotor.id).unwrap().1.position, rotor.position);
+        let path = dir.path().join(format!("{step:?}.gzrec"));
+        live.save_recovery(&path).unwrap();
+        let plan = RecoveryPlan::open(path).unwrap();
+        assert_eq!(plan.step(), step);
+        let mut replay = plan.resume_with_step(spawn).unwrap();
+        for tick in 1..=8 {
+            let frame = live.advance().unwrap();
+            assert_eq!(frame, replay.advance().unwrap());
+            let body = frame.body(rotor.id).unwrap().1;
+            let time = f64::from(tick) * step.duration().as_secs_f64();
+            for (axis, speed) in linear.iter().enumerate() {
+                assert!(
+                    (body.position[axis] - (rotor.position[axis] + speed * time)).abs() < 1e-11
+                );
+            }
+            // Each of Rapier's four native substeps normalizes the quaternion
+            // [0, 0, omega * substep / 2, 1], a turn of 2 * atan(omega * substep / 2).
+            let angle = 2. * body.orientation[2].atan2(body.orientation[3]);
+            let per_tick = 8. * (spin * step.duration().as_secs_f64() / 8.).atan();
+            assert!((angle - f64::from(tick) * per_tick).abs() < 1e-11);
+            assert!((angle - spin * time).abs() < 6e-6 * f64::from(tick));
+        }
+    }
+}

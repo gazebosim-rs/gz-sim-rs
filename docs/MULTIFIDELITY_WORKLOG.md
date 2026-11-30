@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Commanded rotor speed through save and replay
+
+At a 1 ms interval the kinematic rotor accepted 100 rad/s. At 10 ms it refused that speed before motion and accepted 10 rad/s. Both resumed at the saved rate and matched the live pose on each of the next eight steps. Translation matched the commanded velocity within 10⁻¹¹ m and rotation matched the four-substep calculation within 10⁻¹¹ rad. The complete native recovery suite passed all 14 tests. The operator also checks the time and epoch in a successful step receipt, and reports a committed motor command even if terminal output fails.
+
 ## 2026-11-30 — Two complete RC 5 profiles and corrections to robot command receipts
 
 The RC 5 CPU profile passed 4,460 ordinary tests and exercised 206,787 of 218,374 production regions. The separate renderer run passed 3,962 and exercised 99,006 of 104,296. Their strict workspace gaps were 669 and 76 regions. Worker, CLI, scene and Rapier CPU counts, and CLI, scene and server renderer counts, are recorded separately. [Counts, deficits and input checksums](measurements/local-manipulation/physics-mvp-rc5-full-profiles.json) · [Hosted CPU run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46437114039)
