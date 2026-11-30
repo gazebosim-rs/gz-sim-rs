@@ -389,4 +389,209 @@ mod flat_sole {
         assert!(rough.world.state(rough.foot).unwrap().velocity[0] < 0.29);
         Ok(())
     }
+    #[test]
+    fn rigid_flight_guard_falls_back_to_the_ordinary_loaded_multibody_solve() -> Result<()> {
+        use gz_physics_multifidelity::{BoxTimingDecline, ReturnFeatureMode};
+        let mut observed = Sole::new(0., 0.1, 0., [0.12, 0., 0.], true)?;
+        let mut reference = Sole::new(0., 0.1, 0., [0.12, 0., 0.], true)?;
+        for _ in 0..4 {
+            observed.world.step(DT)?;
+            reference.world.step(DT)?;
+        }
+        let pair = [(observed.foot, observed.pad)];
+        let it = observed.world.ordinary_contact_iterations();
+        let before = observed.world.state(observed.foot);
+        let (paused, counts) = observed.world.step_returning_box_features(
+            pair[0],
+            Duration::ZERO,
+            2,
+            it,
+            ReturnFeatureMode::FirstTravel,
+            None,
+        )?;
+        assert_eq!(paused.native_steps, 0);
+        assert_eq!(counts.requery, 0);
+        assert_eq!(observed.world.state(observed.foot), before);
+        let load = observed.world.advance_box_contacts(
+            DT,
+            2,
+            it,
+            BoxContactActions {
+                guard_separated_flight: &pair,
+                integrate_free_rotation: &pair,
+                integrate_ballistic_translation: &pair,
+                integrate_released_rotation: &pair,
+                ..Default::default()
+            },
+            None,
+        )?;
+        let unguarded =
+            reference
+                .world
+                .advance_box_contacts(DT, 2, it, Default::default(), None)?;
+        assert_eq!(load.interval, unguarded.interval);
+        let flight = load.flight.unwrap();
+        assert_eq!(flight.decline, Some(BoxTimingDecline::GeneralizedContact));
+        assert_eq!(flight.guarded, [false; 2]);
+        assert_eq!(flight.ballistic_steps.unwrap(), [false; 2]);
+        assert_eq!(flight.rotation_slices.unwrap(), [0; 2]);
+        assert!(flight.released.unwrap().iter().all(|s| !s.integrated));
+        assert_eq!(
+            observed.world.state(observed.foot),
+            reference.world.state(reference.foot)
+        );
+        assert_eq!(
+            observed.world.state(observed.upper),
+            reference.world.state(reference.upper)
+        );
+
+        // A controller retaining the original pair after a physical pad removal must not advance on its stale request.
+        assert!(observed.world.remove(observed.pad));
+        let saved = observed.world.state(observed.foot);
+        assert!(matches!(
+            observed.world.advance_box_contacts(
+                DT,
+                2,
+                it,
+                BoxContactActions {
+                    guard_separated_flight: &pair,
+                    ..Default::default()
+                },
+                None
+            ),
+            Err(PhysicsError::MissingBody)
+        ));
+        assert_eq!(observed.world.state(observed.foot), saved);
+        observed.world.step(DT)?;
+        assert!(observed.world.state(observed.foot).unwrap().velocity[2] < -0.01);
+        Ok(())
+    }
+
+    #[test]
+    fn an_external_lift_and_a_spinning_deck_each_require_the_full_ground_solve() -> Result<()> {
+        for spinning_deck in [false, true] {
+            let mut probed = Sole::new(0., 0.1, 0., [0.; 3], true)?;
+            let mut ordinary = Sole::new(0., 0.1, 0., [0.; 3], true)?;
+            for s in [&mut probed, &mut ordinary] {
+                if spinning_deck {
+                    let mut state = s.world.state(s.pad).unwrap();
+                    state.angular_velocity = [0., 1., 0.];
+                    s.world.set_body_state(s.pad, state)?;
+                    assert!(!s.world.frictionless_face_now(s.foot, s.pad)?);
+                    assert!(!s.world.frictionless_bearing_now(s.foot, s.pad, true)?);
+                } else {
+                    s.world.add_world_wrench(s.upper, [0., 0., 40.], [0.; 3])?;
+                    assert!(s.world.frictionless_face_now(s.foot, s.pad)?);
+                }
+            }
+            let receipt = probed.advance()?;
+            assert!(receipt.interval.face_bearings.is_empty());
+            ordinary.world.step(DT)?;
+            for (a, b) in [
+                (probed.foot, ordinary.foot),
+                (probed.upper, ordinary.upper),
+                (probed.pad, ordinary.pad),
+            ] {
+                assert_eq!(probed.world.state(a), ordinary.world.state(b));
+            }
+            if spinning_deck {
+                assert!(probed.world.state(probed.foot).unwrap().angular_velocity[1].abs() > 1e-3);
+            } else {
+                let net = (40. - 2. * 9.81) * DT.as_secs_f64();
+                let gained: f64 = [probed.foot, probed.upper]
+                    .map(|id| probed.world.state(id).unwrap().velocity[2])
+                    .iter()
+                    .sum();
+                assert!((gained - net).abs() < 1e-10);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn stationary_arm_prediction_requires_gravity_to_exert_no_hinge_torque() -> Result<()> {
+    for (axis, balanced) in [([0., 0., 1.], true), ([0., 1., 0.], false)] {
+        let mut world = MultiFidelityBackend::new([0., 0., -9.81])?;
+        let link =
+            world.spawn_articulation_link(sphere(0.25, [0.; 3]), Default::default(), None)?;
+        let joint = world.add_reduced_revolute(None, link, [0.; 3], axis)?;
+        let start = world.state(link).unwrap();
+        if balanced {
+            assert_eq!(world.articulated_translation(&[link], DT)?, [0.; 3]);
+        } else {
+            assert!(matches!(
+                world.articulated_translation(&[link], DT),
+                Err(PhysicsError::Unsupported { .. })
+            ));
+        }
+        for _ in 0..10 {
+            world.step(DT)?;
+        }
+        let end = world.state(link).unwrap();
+        if balanced {
+            assert!(
+                end.position
+                    .iter()
+                    .zip(start.position)
+                    .all(|(a, b)| (a - b).abs() < 1e-12)
+            );
+            assert!(world.joint_state(joint).unwrap().velocity.abs() < 1e-10);
+        } else {
+            assert!(end.position[2] < -0.001 && world.joint_state(joint).unwrap().velocity > 0.1);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn rejected_fingertip_crossing_keeps_accepted_time_before_the_material_impulse() -> Result<()> {
+    use std::ops::ControlFlow;
+    let mut world = MultiFidelityBackend::new([0.; 3])?;
+    let velocity = [0.5, 0., 0.];
+    let palm = world.spawn_articulation_link(sphere(0., velocity), Default::default(), None)?;
+    let tip = world.spawn_articulation_link(sphere(0.3, velocity), Default::default(), None)?;
+    world.add_reduced_revolute(Some(palm), tip, [0.15, 0., 0.], [0., 0., 1.])?;
+    let mut material = world.begin_articulated_material_interval(&[tip])?;
+    let boundary = 0.30075 + 0.1;
+    let mut inspect = |sites: &[([f64; 3], f64)]| -> Result<ControlFlow<(), ()>> {
+        let (center, radius) = sites[0];
+        Ok(if center[0] + radius >= boundary {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        })
+    };
+    assert!(material.inspect_step(DT / 2, &mut inspect)?.is_continue());
+    let accepted = material.state(tip).unwrap();
+    assert!((accepted.position[0] - 0.3005).abs() < 1e-12);
+    assert!(material.inspect_step(DT / 2, &mut inspect)?.is_break());
+    assert_eq!(material.state(tip), Some(accepted));
+    {
+        let mut trial = material.branch()?;
+        // A material transaction for just the fingertip cannot deliver this impulse to its palm.
+        let palm_site = ArticulatedContactSite {
+            body: palm,
+            local_point: [0.; 3],
+        };
+        assert!(matches!(
+            trial.prepare(&[palm_site]),
+            Err(PhysicsError::InvalidValue)
+        ));
+        let (crossing, radius) = trial.geometry_after(DT / 4)?[0];
+        assert!((crossing[0] + radius - boundary).abs() < 1e-12);
+        trial.step(DT / 4)?;
+        let tip_site = ArticulatedContactSite {
+            body: tip,
+            local_point: [radius, 0., 0.],
+        };
+        let impulse = trial.prepare(&[tip_site])?.commit(&[[-1., 0., 0.]])?;
+        // Two 1 kg links at 0.5 m/s lose all of their initial linear momentum.
+        assert!(impulse.after_velocities[0][0].abs() < 1e-12);
+        trial.commit();
+    }
+    material.commit();
+    assert!(world.state(palm).unwrap().velocity[0].abs() < 1e-12);
+    assert!((world.state(tip).unwrap().position[0] + 0.1 - boundary).abs() < 1e-12);
+    Ok(())
 }
