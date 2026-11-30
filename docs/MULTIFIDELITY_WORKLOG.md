@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Public release candidate 5
+
+The published Linux archive is built from `7263cec6fe3c1bc3b2692300f48bb2978f6ebfb7`. The downloaded archive matched SHA-256 `75eab9a46523edf6d594788dad53b9f23bf3315c9a560a2470cfa19e27a83d55`. Clean, offline Ubuntu 24.04 and 26.04 installations each verified 2,629 files and reproduced 610 motor records. Both grippers caught and placed the 200 g parcel within 0.089 mm of the fine reference. A WebGPU browser checked all 145 frames and 870 body poses and shapes, then reset to the first frame. [Download and run RC 5](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.5) · [Installation and browser receipt](measurements/local-manipulation/physics-mvp-rc5-install.json) · [Gripper at the catch](https://github.com/gazebosim-rs/gz-sim-rs/releases/download/physics-mvp-v0.1.0-rc.5/catch.jpg)
+
+The preceding `4d92c72` build passed all 92 physical RTX 2070 tests across 16 targets and 1,086 Gazebo port tests across 13 targets. The official release still requires worker coverage above 95%, both full profiles on one revision, the exact hardware and port checks, and integration on main. The last complete CPU report on RC 4 measured 92.28% worker region coverage. [Hardware and port receipts](measurements/local-manipulation/physics-mvp-4d92-hardware-port.json) · [RC 5 hosted qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46437135512)
+
 ## 2026-11-30 — Renderer qualification and gripper recovery
 
 The second machine's complete `495bac0` renderer profile passed 3,953 ordinary tests and merged 9,119 process profiles. All required renderer crates exceeded the strict 95% thresholds. The complete workspace profile reached 96.68% line, 95.33% region and 96.64% changed-line coverage. This run also exercised the corrected native motor reset case. [Exact renderer results](measurements/local-manipulation/physics-mvp-495bac0-renderer.json)

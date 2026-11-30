@@ -1,0 +1,288 @@
+{
+  "source_commit": "4d92c72d02602a54b86e868d690ec038e18f81d7",
+  "driver": {
+    "backend": "Vulkan",
+    "device_type": "DiscreteGpu",
+    "driver": "NVIDIA",
+    "driver_info": "595.99.02",
+    "name": "NVIDIA GeForce RTX 2070",
+    "shader_f64": true,
+    "vendor": 4318
+  },
+  "hardware_tests": 92,
+  "port_tests": 1086,
+  "port_targets": [
+    {
+      "source": "gz-sim-scene/tests/camera_metadata.rs",
+      "passed": 20,
+      "executable_sha256": "d560b620a09d0c00865bac4a4b06eee9b95f39b865b1461075f4dbae37cc49f6",
+      "log_sha256": "9ea015513b99a3d5d6661a520817a45b648675b0addf8cfed0faabd2f4bbf087"
+    },
+    {
+      "source": "gz-render-scene/tests/camera_extraction.rs",
+      "passed": 25,
+      "executable_sha256": "bdecd404222a8c186a05a014da6de34c50cf99f5d96945c7216047c80f7fd4f7",
+      "log_sha256": "965d64d91f4e0ab12e6c6e58ceede5f0b154a943c8cf86d248c4d60e2e463189"
+    },
+    {
+      "source": "gz-render-worker/tests/explicit_intrinsics.rs",
+      "passed": 6,
+      "executable_sha256": "f2e4a1f35eb62ba6da7b490d2d03c36003947a2f276375cf31e6086a068c81be",
+      "log_sha256": "9a3f587d774d18b3bdc242768c203c551ab7b15df719ed814605de0684865203"
+    },
+    {
+      "source": "gz-sim-cli/tests/rgb_camera.rs",
+      "passed": 1,
+      "executable_sha256": "4a5d4e9f14d89275840965543ce65dd8c54108a44bca0d61b4e54fb5f198b8cb",
+      "log_sha256": "343e093da8c53ee821f382c9a70f7f56dd27da5bf13e483e66072284f724c486"
+    },
+    {
+      "source": "gz-sim-server/tests/mvp_imu.rs",
+      "passed": 4,
+      "executable_sha256": "5fa02975f346da5874c11f6bf594f2dee1216466fb512250f7ffdef543bf6d57",
+      "log_sha256": "dc103e8e515d3f4598c2ec087c32f42318ca26263d1b86aca472b1c8bed1bf2e"
+    },
+    {
+      "source": "gz-sim-server/tests/native.rs",
+      "passed": 5,
+      "executable_sha256": "0c34203e48aea18e8ee82d2dfc5fdcfac1a6eaaedee6764b3e0a9a9b12ade8db",
+      "log_sha256": "8314687c6fbe4ea003744213f4782252d67e9bed5d2be318a2c2dc6ab96e5fd0"
+    },
+    {
+      "source": "gz-sim-proto/tests/native_wire.rs",
+      "passed": 4,
+      "executable_sha256": "e0fb2e87800b6a34f4c312b4e43fe6d00d9071f8ed0c7947546236f75912c2d1",
+      "log_sha256": "d00a826d38ab3a6b8945ea3cdad2a84e98e833e23ecddb139d5e29915d1f00d1"
+    },
+    {
+      "source": "gz-sim-core/tests/schedule.rs",
+      "passed": 5,
+      "executable_sha256": "f3fb84907773836cc8a6749f4ce3d99435cfc17e73880486779fd217f61bca0a",
+      "log_sha256": "4b49afdbba731a8205b979cd9ded841d2a730c91a09a78047df738779f0e4044"
+    },
+    {
+      "source": "gz-sim-core/tests/clock_restore.rs",
+      "passed": 2,
+      "executable_sha256": "7123527e599609b6e08262f7771007cd285a2b852c068ef0bcaeab55e3ad3ac9",
+      "log_sha256": "8800445d85c7e91a1259f98891c0b74280daa9e2dc498d1661a3ef60187fdb2d"
+    },
+    {
+      "source": "gz-sim-core/src/lib.rs",
+      "passed": 9,
+      "executable_sha256": "c6fb0d3a9127c59e4095d9e55836dcaef5ec69745f4da9f737dccf41c959e30a",
+      "log_sha256": "ee7fbab719dab5711a850dc08f18aaafc27aa26e215c6d10ab829e94f53d24ae"
+    },
+    {
+      "source": "gz-camera-output/src/lib.rs",
+      "passed": 116,
+      "executable_sha256": "f0bbc09489b9e41aeab8a199b99e5802ba1fb20bb6e6e3b24b9e5b7b523c1ee9",
+      "log_sha256": "1347b0b9c681d899adf7a68561ea7645e28f34a97ea3c66d0f4995d2d57f62c4"
+    },
+    {
+      "source": "gz-sim-server/src/lib.rs",
+      "passed": 495,
+      "executable_sha256": "98c88eadb0460e33bda9451394302fa7d7171f6bf2514751e42f0e585c8074a8",
+      "log_sha256": "ef23de882c191beeea658244040c658dcc31a38d765aef2488b7466f6856240e"
+    },
+    {
+      "source": "gz-sim-scene/src/lib.rs",
+      "passed": 394,
+      "executable_sha256": "2b52c67f66a1b2d7d4166658608437b44a5fd23b697f826bd9d31e41348fda98",
+      "log_sha256": "2d01ff1f16db58d3f7e7fad040e0321e21c832a4a4c4307840fd39b9e83766d9"
+    }
+  ],
+  "hardware_targets": [
+    {
+      "source": "gz-physics-gpu/src/lib.rs",
+      "passed": [
+        "carry_gripper::flight::support::glancing_shelf::matched_glancing_corner_resolves_each_device_substep_and_closes_the_wrench",
+        "carry_gripper::flight::support::glancing_shelf::mirrored_edge_stops_sliding_under_its_actual_corner_loads",
+        "mixed::checkpoint::tests::malformed_replay_data_refuses_topology_commands_clock_and_incompatible_device",
+        "mixed::native::tests::destroying_live_device_after_early_submission_retains_the_last_complete_warm_frame",
+        "mixed::native::tests::early_device_submission_is_drained_and_reseeded_after_a_native_error",
+        "mixed::native::tests::parallel_loaded_siblings_rollback_all_warm_caches_and_pending_inputs_after_device_failure",
+        "mixed::native::tests::parallel_native_errors_use_stable_id_order_and_retry_from_the_complete_barrier",
+        "mixed::native::tests::ready_native_mutations_and_pending_input_rollback_after_a_real_gpu_failure",
+        "mixed::native::tests::registry_preserves_fixed_scene_topology_and_rejects_unresolved_native_commands_atomically",
+        "mixed::native::tests::simultaneous_native_and_gpu_faults_keep_the_bevy_clock_and_return_native_error_first",
+        "mixed::native::tests::supported_native_friction_cache_and_a_pending_liftoff_survive_real_sibling_failure",
+        "mixed::placement::tests::gpu_failure_after_cpu_prediction_keeps_committed_barrier_and_input",
+        "mixed::placement::tests::replacement_initial_set_drives_both_first_advance_and_full_reset",
+        "mixed::placement::tests::stable_subset_repacking_zero_transfer_cpu_and_pending_checkpoint",
+        "mixed::tests::a_finite_registration_can_overflow_on_future_contact_without_publishing_siblings",
+        "mixed::tests::episodes::checkpoint_after_selected_reset_recovers_terminal_dispatch_with_exact_queued_action",
+        "mixed::tests::episodes::sparse_resets_validate_all_ids_and_preserve_unrelated_physics_and_pending_inputs",
+        "mixed::tests::later_family_failure_keeps_all_public_states_and_retry_reseeds_all_groups",
+        "mixed::tests::shared_bevy_fault_retains_previous_epoch_clock_and_all_three_profiles",
+        "planar_arm::tests::arm_commands_preserve_pose_and_clock_and_reset_to_construction",
+        "planar_tool::tests::contact_target_changes_are_transactional_and_reset_restores_initial_frame",
+        "planar_tool::tests::device_tracks_opposite_fast_revolutions_across_public_ticks",
+        "planar_tool::tests::velocity_drives_are_axis_owned_finite_and_clear_at_reset",
+        "tests::invalidated_native_copy_target_does_not_publish_an_unread_dispatch",
+        "tests::physical_device_loss_preserves_the_last_observation_and_clock",
+        "tests::reopening_independent_gpu_worlds_reproduces_the_same_physical_step",
+        "tests::resident_transfers_reset_and_failed_observation_are_atomic",
+        "tests::split_submission_preserves_optional_timestamp_layouts_and_dense_physics_bytes"
+      ],
+      "executable_sha256": "9bb9e1d82b83c69e78a5a1cb6be53d0440e5cb3af015254aeb4f45afa0ffc474"
+    },
+    {
+      "source": "gz-physics-gpu/tests/contact_profile.rs",
+      "passed": [
+        "finite_mass_sweeps_and_grazing_endpoints_match_cpu"
+      ],
+      "executable_sha256": "460da1416f14cbbb1334d1dd0cd70fce4789f91392776ea75d2d50d69c0ee2f5"
+    },
+    {
+      "source": "gz-physics-gpu/tests/oblique_contact.rs",
+      "passed": [
+        "spin_slip_grazing_and_reversed_normal_have_expected_impulses"
+      ],
+      "executable_sha256": "a38eef82137d64316cf61812067b5ec089da092ef0cc2de200912ed5937e9429"
+    },
+    {
+      "source": "gz-physics-gpu/tests/resident_observation.rs",
+      "passed": [
+        "failed_intermediate_is_indexed_and_the_previous_barrier_is_reusable",
+        "variable_blocks_publish_observations_and_reset_at_bevy_boundaries"
+      ],
+      "executable_sha256": "9f0ce6ebe4a6524cfc240c2d424d1d9c7006cbbf3535aa5e191e842fb33497ee"
+    },
+    {
+      "source": "gz-physics-gpu/tests/scheduled_batch.rs",
+      "passed": [
+        "numerical_fault_preserves_epoch_observation_and_blocks_publication",
+        "paired_robot::paired_actions_are_atomic_and_match_two_independent_solvers_after_reset",
+        "paused_steps_partial_workgroups_reset_and_clock_fault"
+      ],
+      "executable_sha256": "14000699f070a12170f4386e376c71e02c60b1a82e7566e66bb16eaf3a8d1f37"
+    },
+    {
+      "source": "gz-physics-gpu/tests/sphere_pair.rs",
+      "passed": [
+        "compact_continuations_reject_old_or_reassigned_ranges_without_advancing_the_worker",
+        "disjoint_device_workers_reassemble_out_of_order_across_epoch_and_width_changes",
+        "elastic_swap_ccd_coasting_and_grazing_are_distinct",
+        "measured_rows_reconstruct_only_the_correct_full_worker_successor",
+        "process_pool_migrates_at_bevy_barriers_and_publishes_only_the_full_interval",
+        "resident_pair_observes_subtick_impacts_and_restores_a_failed_block",
+        "stock_gpu_worker_flushes_the_last_contact_and_exits_on_input_eof",
+        "warm_block_checkpoint_reopens_on_new_device_and_restores_bevy_epoch"
+      ],
+      "executable_sha256": "818c1b104cc3ec9a0d451907b5483b858bfcac73e52dd582746bd51087be7ecc"
+    },
+    {
+      "source": "gz-physics-gpu/tests/supported_pair.rs",
+      "passed": [
+        "actual_three_contacts_supply_the_two_weights_and_pair_momentum"
+      ],
+      "executable_sha256": "795bc66c6bd50736da17e4154833c7044d7d916a8378d568452d16e121feaf59"
+    },
+    {
+      "source": "gz-sim-cli/tests/gpu_sensor_transport.rs",
+      "passed": [
+        "external_sensor_telemetry_stamped_link_inputs_and_epoch_replay",
+        "native_pair_acknowledgements_preserve_external_link_impulse_and_sensor_clocks",
+        "native_supported_load_and_external_liftoff_are_visible_in_real_imu_and_rpc",
+        "remote_placement_preserves_queued_impulses_actual_sensor_packets_and_reset"
+      ],
+      "executable_sha256": "cd7fecdb4b88e0aa5482900f00ef00b7c8907f0c0f0b30e3a1c2cc5ef391e035"
+    },
+    {
+      "source": "gz-sim-scene/tests/gpu_automatic.rs",
+      "passed": [
+        "auto_timing_can_be_replayed_exactly_with_sensor_stamps_and_pending_impulses",
+        "changing_workload_cancels_a_probe_and_manual_partial_ownership_suspends_decisions",
+        "profiling_validates_world_ownership_initial_placement_and_bounded_history"
+      ],
+      "executable_sha256": "f56045df3a5041ca0772171233b127145bd5c1c7c1a35de28c929b7050ec60e7"
+    },
+    {
+      "source": "gz-sim-scene/tests/gpu_resident_sdf.rs",
+      "passed": [
+        "substep_impacts_publish_at_the_sdf_clock_and_survive_reset"
+      ],
+      "executable_sha256": "962edd990eac07c6eb566043a20d346224eece9a5f279e6ce2703b3ee7e85824"
+    },
+    {
+      "source": "gz-sim-scene/tests/gpu_sdf.rs",
+      "passed": [
+        "dead_bound_link_refuses_impulse_synchronously",
+        "missing_support_or_replaced_owner_refuses_before_physics_advance",
+        "world_clock_hierarchy_controls_and_reset_are_coherent"
+      ],
+      "executable_sha256": "5ae7661cea5eb4da7898fb6b39950ba10b33ab8d455464ed5f3af59be2a57908"
+    },
+    {
+      "source": "gz-sim-scene/tests/gpu_sdf_tool.rs",
+      "passed": [
+        "carry_gripper::a_carried_cuboid_settles_on_the_finite_named_shelf_before_opening",
+        "carry_gripper::a_premature_box_release_preserves_the_last_loaded_state",
+        "carry_gripper::carrying_solver_resolves_the_rotated_authored_mass_frame",
+        "carry_gripper::eccentric_sdf_publishes_geometric_origin_and_measured_pad_loads_across_reset",
+        "carry_gripper::explicitly_selecting_one_shelf_corner_preserves_the_isolated_impact_and_rejects_an_edge",
+        "carry_gripper::finite_shelf_rejects_a_side_strike_and_never_treats_the_unoccupied_top_as_an_infinite_plane",
+        "carry_gripper::normal_carrier_places_on_the_named_shelf_and_repeats_after_reset",
+        "carry_gripper::ordinary_box_carry_reports_both_face_impulses_and_resets",
+        "carry_gripper::out_of_plane_impulses_cannot_enter_the_planar_support_profile",
+        "carry_gripper::reduced_shelf_contacts_require_full_transverse_width_and_a_single_material_law",
+        "carry_gripper::release_configuration_checks_spatial_inertia_against_the_physical_box",
+        "carry_gripper::released_box_publishes_all_six_axes_and_stops_before_recontact",
+        "carry_gripper::rotating_box_strikes_a_single_corner_of_the_finite_shelf",
+        "carry_gripper::separated_box_recontacts_and_its_weight_stays_on_the_finite_shelf",
+        "carry_gripper::spatial_edge_uses_two_unilateral_witnesses_and_preserves_the_public_clock",
+        "carry_gripper::spatial_friction_arrests_real_yaw_and_publishes_the_full_signed_wrench",
+        "carry_gripper::spatial_shelf_rejects_unqualified_material_and_stops_before_a_side_or_floor",
+        "carry_gripper::wrong_destination_and_frictionless_pickup_keep_jaws_closed",
+        "disjoint_arms_retain_logical_ids_and_refuse_a_replaced_population",
+        "free_object::loaded_free_sphere_reacts_publishes_and_repeats_after_reset",
+        "free_object::opposing_tool_and_table_hold_the_disturbed_sphere_until_the_tool_retracts",
+        "free_object::ordinary_motor_commands_reach_the_free_body_and_validate_axis_mode",
+        "loaded_single_sided_shoulder_and_locked_elbow_survive_reset_without_floor_impulses",
+        "ordinary_sdf_load_target_changes_lifecycle_and_fixed_floor_are_consistent",
+        "parallel_gripper::distinct_grippers_publish_all_joints_and_target_only_the_named_environment",
+        "parallel_gripper::loaded_gripper_lifts_without_ground_releases_and_repeats",
+        "parallel_gripper::streamed_actions_reproduce_the_authored_load_and_release_at_every_tick",
+        "reversed_declaration_and_default_surface_preserve_physics_and_stale_bindings_are_rejected",
+        "standard_commands_reach_contact_then_lift_and_reset_to_the_same_motion",
+        "velocity_motor_saturates_resets_and_rejects_a_replaced_public_configuration"
+      ],
+      "executable_sha256": "dca773022ab30ee093a1c1ceea1d45398f2c9ae5f878de7c433522bdf7156b80"
+    },
+    {
+      "source": "gz-sim-scene/tests/gpu_sensors.rs",
+      "passed": [
+        "sensor_samples_match_their_reference_frames_and_repeat_after_reset"
+      ],
+      "executable_sha256": "076ad9b0e67116e78357e5a34764e34c2ca9190565431994d646c17aef7ac60d"
+    },
+    {
+      "source": "gz-sim-scene/tests/native_gpu.rs",
+      "passed": [
+        "normal_sdf_roundtrip_enforces_both_solver_histories_and_reproduces_through_reset",
+        "one_loaded_plane_refuses_atomic_move_with_separate_uncoupled_flying_pair",
+        "ordinary_sdf_worker_budget_reproduces_serial_support_clocks_and_reset",
+        "queued_input_and_mixed_id_failures_are_transactional_at_the_scene_boundary"
+      ],
+      "executable_sha256": "b98da789d15fa145f22e480564582aa8b7f0107520b719ef23b7ca9d30ffebae"
+    },
+    {
+      "source": "gz-sim-server/src/lib.rs",
+      "passed": [
+        "gpu_control::tests::placement_ack_reports_cohort_and_reseed_counts"
+      ],
+      "executable_sha256": "98c88eadb0460e33bda9451394302fa7d7171f6bf2514751e42f0e585c8074a8"
+    },
+    {
+      "source": "gz-sim-server/tests/gpu_commanded_tool.rs",
+      "passed": [
+        "server_preserves_both_tool_joint_bindings_and_their_held_commands"
+      ],
+      "executable_sha256": "ae0bc765a53e038211a436e76725ea83e16d371535c8b6835e12943dbd59d6f9"
+    }
+  ],
+  "raw_receipt_sha256": {
+    "hardware": "32031137aa6d001db3f44015c9ac2321d70a9d5586cee3692ddceed988004f0c",
+    "port": "6606786f8aebdd2a4867ed29d90b1768c67704f38494de42f035c283aa94a29f"
+  }
+}

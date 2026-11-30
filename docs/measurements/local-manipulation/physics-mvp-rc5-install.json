@@ -1,0 +1,59 @@
+{
+  "source_commit": "7263cec6fe3c1bc3b2692300f48bb2978f6ebfb7",
+  "platform": "linux-x86_64",
+  "artifact": "gz-sim-physics-mvp-linux-x86_64.tar.xz",
+  "sha256": "75eab9a46523edf6d594788dad53b9f23bf3315c9a560a2470cfa19e27a83d55",
+  "bytes": 103841276,
+  "ubuntu": {
+    "24.04": {
+      "files_verified": 2629,
+      "network": "none",
+      "root_filesystem": "read-only",
+      "user": "unprivileged",
+      "robot": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "7263cec6fe3c1bc3b2692300f48bb2978f6ebfb7"
+      }
+    },
+    "26.04": {
+      "files_verified": 2629,
+      "network": "none",
+      "root_filesystem": "read-only",
+      "user": "unprivileged",
+      "robot": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "7263cec6fe3c1bc3b2692300f48bb2978f6ebfb7"
+      }
+    }
+  },
+  "gz_web_rs": {
+    "frames": 145,
+    "renderer": "WebGPU",
+    "body_poses_and_shapes_checked": 870,
+    "reset_ms": 0.0,
+    "captured_ms": {
+      "catch": 410.0,
+      "placed": 1080.0,
+      "slip": 370.0
+    },
+    "coordinate_tolerance": 1e-12
+  },
+  "release_url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.5",
+  "public_download_sha256": "75eab9a46523edf6d594788dad53b9f23bf3315c9a560a2470cfa19e27a83d55"
+}

@@ -4,11 +4,11 @@ The Linux CPU package runs rigid-body robots in a local Bevy world. The source i
 
 ## Run a downloadable physics release
 
-The commands below install public release candidate 4. For another version, use the tag and full source commit printed together on its release page. These commands download the Linux x86-64 CPU tools into an empty directory, verify the archive before extraction and exercise a robot using just the installed binaries. GNU tar, xz and SHA-256 utilities are required. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
+The commands below install public release candidate 5. For another version, use the tag and full source commit printed together on its release page. These commands download the Linux x86-64 CPU tools into an empty directory, verify the archive before extraction and exercise a robot using just the installed binaries. GNU tar, xz and SHA-256 utilities are required. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
 
 ```sh
-tag=physics-mvp-v0.1.0-rc.4
-commit=a29bd9684cf992a616fe0f777bb5e7bc49dde2f3
+tag=physics-mvp-v0.1.0-rc.5
+commit=7263cec6fe3c1bc3b2692300f48bb2978f6ebfb7
 asset=gz-sim-physics-mvp-linux-x86_64.tar.xz
 mkdir physics-install && cd physics-install
 gh release download "$tag" --repo gazebosim-rs/gz-sim-rs -p "$asset" -p "$asset.sha256"
@@ -22,16 +22,16 @@ The receipt is in `robot-check/receipt.json`. To watch the gripper that just ran
 ./bin/gz-sim-rs robot-check/catch/adaptive/replay --server --replay --web-viewer 9002
 ```
 
-The installed gripper lost its hold, caught the 200 g parcel at about 0.41 s and placed it on the receiver at about 1.08 s. Browser playback checked the poses and shapes of all six bodies across 145 frames and returned to time zero on reset. [Both clean installs and browser playback](measurements/local-manipulation/physics-mvp-rc4-install.json)
+The installed gripper lost its hold, caught the 200 g parcel at about 0.41 s and placed it on the receiver at about 1.08 s. Browser playback checked the poses and shapes of all six bodies across 145 frames and returned to time zero on reset. [Both clean installs and browser playback](measurements/local-manipulation/physics-mvp-rc5-install.json)
 
-![The installed gripper catching the parcel in gz-web-rs at 410 ms](measurements/local-manipulation/physics-mvp-rc4-catch.jpg)
+![The installed gripper catching the parcel in gz-web-rs at 410 ms](https://github.com/gazebosim-rs/gz-sim-rs/releases/download/physics-mvp-v0.1.0-rc.5/catch.jpg)
 
 ## Get the simulator source
 
 From the directory where you keep Gazebo projects, clone the release tag to reproduce the downloaded package. The optional browser viewer builds from its own repository alongside the simulator. The recordings and physics tests live in the simulator checkout.
 
 ```sh
-git clone --branch physics-mvp-v0.1.0-rc.4 https://github.com/gazebosim-rs/gz-sim-rs.git
+git clone --branch physics-mvp-v0.1.0-rc.5 https://github.com/gazebosim-rs/gz-sim-rs.git
 git clone --branch review/physics-worker-recovery-ui https://github.com/gazebosim-rs/gzweb-rs.git
 cd gz-sim-rs
 ```
