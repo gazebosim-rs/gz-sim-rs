@@ -11,23 +11,37 @@ enum Tape {
     Replay(Box<(Request, Reply)>),
     Delivered,
 }
-thread_local! {static TAPE:RefCell<Option<Tape>>=const{RefCell::new(None)};}
+thread_local! {
+    static TAPE: RefCell<Option<Tape>> = const { RefCell::new(None) };
+}
+
 pub(in crate::transport) fn observe(request: &Request, response: Response) -> Response {
-    TAPE.with_borrow_mut(|mode| match (mode, response) {
-        (Some(Tape::Record(rows)), Response::Answer(Ok(reply))) => {
-            rows.push((request.clone(),reply.clone()));
-            Response::Answer(Ok(reply))
+    let Response::Answer(Ok(actual)) = response else {
+        return response;
+    };
+    TAPE.with_borrow_mut(|mode| {
+        match mode {
+            Some(Tape::Record(rows)) => rows.push((request.clone(), actual.clone())),
+            Some(Tape::Replay(candidate)) => {
+                let (prior, reply) = candidate.as_ref();
+                let matches = reply.run_id == request.run_id
+                    && reply.worker_id == request.worker_id
+                    && reply.sequence == request.sequence
+                    && std::mem::discriminant(&prior.command)
+                        == std::mem::discriminant(&request.command);
+                if matches {
+                    assert_ne!(reply, &actual);
+                    let replacement = reply.clone();
+                    *mode = Some(Tape::Delivered);
+                    return Response::Answer(Ok(replacement));
+                }
+            }
+            _ => {}
         }
-        (t, Response::Answer(Ok(correct))) if matches!(t.as_ref(),Some(Tape::Replay(stale))
-            if stale.1.run_id==request.run_id && stale.1.worker_id==request.worker_id && stale.1.sequence==request.sequence &&
-               std::mem::discriminant(&stale.0.command)==std::mem::discriminant(&request.command)) => {
-            let Some(Tape::Replay(candidate))=t.replace(Tape::Delivered) else {unreachable!()};
-            assert_ne!(candidate.1,correct);
-            Response::Answer(Ok(candidate.1))
-        }
-        (_, response) => response,
+        Response::Answer(Ok(actual))
     })
 }
+
 fn recording(p: &mut Controller, action: Action, path: &Path) -> Result<Vec<(Request, Reply)>> {
     TAPE.with_borrow_mut(|t| *t = Some(Tape::Record(vec![])));
     let result = p.apply(action, path);
