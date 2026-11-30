@@ -115,7 +115,7 @@ impl<P: Peer> Coordinator<P> {
             w,
             Command::ImpulseNow {
                 tick: self.frame.tick,
-                impulse,
+                impulse: impulse.clone(),
             },
         )?)?;
         let changed = obs
@@ -124,20 +124,15 @@ impl<P: Peer> Coordinator<P> {
             .iter()
             .find(|b| b.id == id)
             .ok_or(Error::Invalid("missing impulse body"))?;
-        if changed
-            .linear
-            .into_iter()
-            .chain(changed.angular)
-            .any(|v| !v.is_finite())
-        {
-            return Err(Error::Invalid("nonfinite impulse result"));
-        }
         let target = expected
             .snapshot
             .bodies
             .iter_mut()
             .find(|b| b.id == id)
             .unwrap();
+        if !impulse.admits_twist(target, changed.linear, changed.angular) {
+            return Err(Error::Invalid("invalid velocity after spatial impulse"));
+        }
         target.linear = changed.linear;
         target.angular = changed.angular;
         validate_queued_for(target, &self.queued)

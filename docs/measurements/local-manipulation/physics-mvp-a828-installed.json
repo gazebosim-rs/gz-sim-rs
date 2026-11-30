@@ -1,0 +1,32 @@
+{
+  "source_commit": "a828efde1d71c1aec03db398cb72eeeb08537db0",
+  "archive_sha256": "b2c62a58f08cddf744bb4911a11d9e8e06de75181967fecc5303007aa588dcec",
+  "verified_files": 2629,
+  "installed_robot": {
+    "adaptive_and_fine_replays_match": true,
+    "final_position_error_m": 8.806714298400091e-05,
+    "gripper_outcome": "Placed",
+    "motor_records_verified": 610,
+    "native_motor": {
+      "max_angle_error_rad": 0.003751261478484036,
+      "max_speed_error_rad_s": 2.4000928149497947e-06,
+      "samples": 8
+    }
+  },
+  "browser": {
+    "body_poses_and_shapes_checked": 870,
+    "captured_ms": {
+      "catch": 410.0,
+      "placed": 1080.0,
+      "slip": 370.0
+    },
+    "coordinate_tolerance": 1e-12,
+    "frames": 145,
+    "indicator_positions_checked": 0,
+    "lifecycle_catalogs_checked": 145,
+    "renderer": "WebGPU",
+    "reset_ms": 0.0,
+    "source_trajectories": 1
+  },
+  "coverage_status": "Targeted package and WebGPU checks. Official workspace qualification remains open."
+}

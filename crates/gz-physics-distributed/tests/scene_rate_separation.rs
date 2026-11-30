@@ -170,3 +170,73 @@ fn resumes_preexisting_pair_and_pool_archives_before_switching_policy() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn a_validated_historical_contact_cannot_resume_with_a_foreign_last_operation() -> Result<()> {
+    use gz_physics_distributed::coordinator::RecoveryError;
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+    use std::fs;
+
+    let dir = tempfile::tempdir()?;
+    let journal = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/early-native-barriers/tick-150.gzrec");
+    let native = journal.with_extension("gznative");
+    let mut reference = NativeRecoveryPlan::open(&native)?.resume(worker())?;
+    let open = |path: &Path| -> Result<_> {
+        let plan = RecoveryPlan::open(path)?;
+        assert_eq!(plan.ground(), reference.frame().ground());
+        Ok(plan)
+    };
+    let resume = |plan: RecoveryPlan| {
+        plan.resume_with_ground(|run, slot, bodies, step, ground| {
+            WorkerProcess::spawn_with_ground(worker(), run, slot, bodies, step, ground)
+        })
+    };
+    let data = fs::read(&journal)?;
+    let records = std::str::from_utf8(&data[40..])?.trim_end_matches('\n');
+    let (prefix, queued) = records.rsplit_once('\n').unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(queued)?["queue"]["id"],
+        1
+    );
+    let foreign_field =
+        json!({"gravity":ZERO,"wrenches":[{"id":90,"force":[1.,0.,0.],"torque":ZERO}]});
+    let clean_field = json!({"gravity":ZERO,"wrenches":[]});
+    let foreign = [
+        json!({"group":{"member":90}}),
+        json!({"solver":{"member":90}}),
+        json!({"split":{"member":90}}),
+        json!({"transfer":{"id":90,"promote":true}}),
+        json!({"refined":foreign_field}),
+        json!({"scene_with_separation":[foreign_field,true]}),
+        json!({"islands":[foreign_field,[1]]}),
+        json!({"islands":[clean_field,[1,1]]}),
+        json!({"islands":[clean_field,[90]]}),
+    ];
+    for (i, record) in foreign.iter().enumerate() {
+        let path = dir.path().join(format!("crossed-{i}"));
+        let payload = format!("{prefix}\n{record}\n");
+        let mut bytes = data[..8].to_vec();
+        bytes.extend_from_slice(&Sha256::digest(payload.as_bytes()));
+        bytes.extend_from_slice(payload.as_bytes());
+        fs::write(&path, bytes)?;
+        let invalid = open(&path)?;
+        assert!(
+            matches!(
+                resume(invalid),
+                Err(RecoveryError::Coordinator(_) | RecoveryError::Format(_))
+            ),
+            "operation {record} must be rejected before comparing the final journal proof"
+        );
+    }
+    let mut intact = resume(open(&journal)?)?;
+    assert_eq!(intact.frame(), reference.frame());
+    for _ in 0..5 {
+        assert_eq!(
+            intact.advance_adaptive_with_separation(ZERO, &[])?,
+            reference.advance_adaptive_with_separation(ZERO, &[])?
+        );
+    }
+    Ok(())
+}

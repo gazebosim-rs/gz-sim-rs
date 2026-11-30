@@ -15,13 +15,21 @@ fn foot(
     floor_z: f64,
     mass: f64,
 ) -> Result<(SceneBackend, BodyId), Box<dyn Error>> {
-    let mut scene = SceneBackend::new(
+    let scene = SceneBackend::new(
         Path::new(env!("CARGO_BIN_EXE_physics_worker")),
         [0., 0., -9.81],
         dt,
     )?
     .with_worker_count(width)?
     .with_native_solver_profile(profile)?;
+    load_foot(scene, floor_z, mass)
+}
+
+fn load_foot(
+    mut scene: SceneBackend,
+    floor_z: f64,
+    mass: f64,
+) -> Result<(SceneBackend, BodyId), Box<dyn Error>> {
     scene.spawn_ground_surface(
         PlaneSpec {
             position: [0., 0., floor_z],
@@ -178,5 +186,174 @@ fn a_rejected_clone_preserves_the_next_handle_across_a_population_restore()
         assert_eq!(scene.pool_frame(), restored.pool_frame());
     }
     assert_eq!(restored.next_body_handle(), 12);
+    Ok(())
+}
+
+#[test]
+fn a_lost_impulse_reply_preserves_translation_rotation_and_the_next_ground_solve()
+-> Result<(), Box<dyn Error>> {
+    for width in [2, 3] {
+        for packed in [false, true] {
+            let (mut control, body) = foot(width, DT, STANDARD, 0., 1.)?;
+            let (mut subject, _) = foot(width, DT, STANDARD, 0., 1.)?;
+            for sim in [&mut control, &mut subject] {
+                sim.set_packed_observations(packed);
+                sim.initialize()?;
+                for _ in 0..40 {
+                    sim.step(DT)?;
+                }
+            }
+            for (linear, angular) in [([0.; 3], [0., 0.003, 0.]), ([0.1, 0., 0.], [0.; 3])] {
+                let owner = match subject.pool_frame() {
+                    Some(pool) => pool.body(body.raw()).unwrap().0,
+                    None => subject.frame().unwrap().body(body.raw()).unwrap().0,
+                };
+                subject.drop_next_acknowledgement(owner)?;
+                let before = control.state(body).unwrap();
+                control.apply_impulse(body, linear, angular)?;
+                subject.apply_impulse(body, linear, angular)?;
+                let after = control.state(body).unwrap();
+                assert_eq!(subject.state(body), Some(after));
+                if linear == [0.; 3] {
+                    assert_eq!(
+                        before.velocity.map(f64::to_bits),
+                        after.velocity.map(f64::to_bits)
+                    );
+                    assert_ne!(before.angular_velocity, after.angular_velocity);
+                } else {
+                    assert_eq!(
+                        before.angular_velocity.map(f64::to_bits),
+                        after.angular_velocity.map(f64::to_bits)
+                    );
+                    assert_ne!(before.velocity, after.velocity);
+                }
+                for _ in 0..4 {
+                    control.step(DT)?;
+                    subject.step(DT)?;
+                    assert_eq!(control.frame(), subject.frame());
+                    assert_eq!(control.pool_frame(), subject.pool_frame());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn staged_edits_and_retirement_apply_only_the_surviving_bodys_inputs() -> Result<(), Box<dyn Error>>
+{
+    for width in [2, 3] {
+        let (mut subject, body) = foot(width, DT, STANDARD, 0., 1.)?;
+        let (mut control, _) = foot(width, DT, STANDARD, 0., 1.)?;
+        let cube = BodySpec {
+            shape: Shape::Box {
+                half_extents: [0.1; 3],
+            },
+            mass: Some(1.),
+            position: [1., 0., 0.5],
+            velocity: [0.; 3],
+        };
+        let extra = |s: &mut SceneBackend, spec, tier| {
+            s.spawn_box_link(spec, RotationSpec::default(), None, tier, 0.3)
+        };
+        let mut sphere = cube;
+        sphere.shape = Shape::Sphere { radius: 0.1 };
+        assert!(extra(&mut subject, sphere, Tier::Dynamic).is_err());
+        let mut massless = cube;
+        massless.mass = None;
+        assert!(extra(&mut subject, massless, Tier::Prescribed).is_err());
+        let start = subject.state(body).unwrap();
+        let box_id = extra(&mut subject, cube, Tier::Dynamic)?;
+        let mut pose = start;
+        pose.position[0] = 1.;
+        pose.position[2] = 0.5;
+        assert!(subject.set_body_state(body, pose).is_err());
+        assert_eq!(subject.state(body), Some(start));
+        subject.queue_linear_impulse(box_id, [0.13, 0., 0.])?;
+        assert!(subject.remove(box_id));
+        assert!(!subject.remove(box_id));
+        assert!(subject.queue_linear_impulse(box_id, [0.1; 3]).is_err());
+        assert!(subject.apply_impulse(box_id, [0.; 3], [0.; 3]).is_err());
+        let floor = BodyId::from_raw(u64::MAX);
+        assert!(
+            subject
+                .validate_world_wrench(floor, [0.1; 3], [0.; 3])
+                .is_err()
+        );
+        assert!(subject.apply_impulse(floor, [0.; 3], [0.1; 3]).is_err());
+        for engine in [&mut control, &mut subject] {
+            engine.set_body_state(body, pose)?;
+            engine.set_world_velocity(body, [0.1, 0., -0.05], [0., 0.2, 0.])?;
+            engine.queue_linear_impulse(body, [0.02, 0., 0.])?;
+            engine.initialize()?;
+            engine.set_packed_observations(false);
+        }
+        for _ in 0..10 {
+            control.step(DT)?;
+            subject.step(DT)?;
+            assert_eq!(control.state(body), subject.state(body));
+            assert!(subject.state(box_id).is_none());
+        }
+        assert!(subject.state(body).unwrap().position[0] > pose.position[0]);
+        subject.reset()?;
+        assert_eq!(subject.state(body), Some(start));
+        assert!(subject.state(box_id).is_none());
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn failure_to_start_a_replacement_scene_preserves_the_live_workers_and_the_pending_load()
+-> Result<(), Box<dyn Error>> {
+    let worker = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    let dir = tempfile::tempdir()?;
+    let link = dir.path().join("physics_worker");
+    std::os::unix::fs::symlink(worker, &link)?;
+    for (width, canonical) in [(2, false), (3, false), (4, true)] {
+        let make = |exe: &Path| -> Result<_, Box<dyn Error>> {
+            let scene = SceneBackend::new(exe, [0., 0., -9.81], DT)?.with_worker_count(width)?;
+            let scene = if canonical {
+                scene
+                    .with_native_solver_profile(NativeSolverProfile::Extended64)?
+                    .with_canonical_reference()?
+            } else {
+                scene
+            };
+            load_foot(scene, 0., 1.)
+        };
+        let (mut live, body) = make(&link)?;
+        let (mut control, _) = make(worker)?;
+        let seed = live.state(body);
+        for world in [&mut live, &mut control] {
+            world.initialize()?;
+            for _ in 0..40 {
+                world.step(DT)?;
+            }
+            world.add_world_wrench(body, [0.4, 0., 0.], [0., 0.01, 0.])?;
+        }
+        let pids = live.local_worker_pids().unwrap();
+        std::fs::remove_file(&link)?;
+        assert!(live.reset().is_err());
+        assert_eq!(live.local_worker_pids().as_ref(), Some(&pids));
+        assert_eq!(live.state(body), control.state(body));
+        assert_eq!(live.held_scene_wrenches(), control.held_scene_wrenches());
+        for _ in 0..4 {
+            live.step(DT)?;
+            control.step(DT)?;
+            assert_eq!(live.frame(), control.frame());
+            assert_eq!(live.pool_frame(), control.pool_frame());
+        }
+        std::os::unix::fs::symlink(worker, &link)?;
+        live.reset()?;
+        assert_eq!(live.state(body), seed);
+        assert!(live.held_scene_wrenches().is_empty());
+        assert!(
+            live.local_worker_pids()
+                .unwrap()
+                .iter()
+                .all(|pid| !pids.contains(pid))
+        );
+    }
     Ok(())
 }

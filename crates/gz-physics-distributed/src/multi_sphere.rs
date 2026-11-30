@@ -222,14 +222,16 @@ impl Cut {
                 .map_or(self.hinge.sample.sphere_reaction, |p| p.reaction),
         }
     }
-    fn validate(&self, spec: &MultiSphereSpec) -> Result<()> {
+    fn validate_layout(&self, spec: &MultiSphereSpec) -> Result<()> {
         if !(3..=8).contains(&self.width)
             || self.owners.iter().any(|s| *s >= self.width)
             || self.epoch > self.generation
+            || self.hinge.image.is_empty()
             || self.hinge.sample.mask != owner_mask(self.owners)
             || pair_owned(self.owners) != self.pair.is_some()
             || self.pair.as_ref().is_some_and(|p| p.image.is_empty() || p.spheres != self.spheres)
             || self.spheres.each_ref().map(|s| s.id) != spec.spheres.map(|s| s.id)
+            || self.hinge.sample.spheres.each_ref().map(|s| s.id) != spec.spheres.map(|s| s.id)
             || self.hinge.sample.links.each_ref().map(|s| s.id) != spec.hinge.links.map(|s| s.id)
             // Included spheres have two copies in the public cut: the native
             // observation and the coordinator's per-role table. A detached
@@ -237,10 +239,18 @@ impl Cut {
             || self.spheres.iter().enumerate().any(|(i, s)| {
                 includes(self.hinge.sample.mask, i) && *s != self.hinge.sample.spheres[i]
             })
-            || self.pending.map(f64::to_bits)
-                != gz_physics_multifidelity::MultiFidelityBackend::moving_checkpoint_effort(
-                    &self.hinge.image,
-                )?.map(f64::to_bits)
+        {
+            return Err(invalid("invalid multi-sphere cut"));
+        }
+        Ok(())
+    }
+    fn validate(&self, spec: &MultiSphereSpec) -> Result<()> {
+        self.validate_layout(spec)?;
+        if self.pending.map(f64::to_bits)
+            != gz_physics_multifidelity::MultiFidelityBackend::moving_checkpoint_effort(
+                &self.hinge.image,
+            )?
+            .map(f64::to_bits)
         {
             return Err(invalid("invalid multi-sphere cut"));
         }
@@ -316,6 +326,15 @@ enum Reply {
     PairEndpoint([[f64; 3]; 2]),
 }
 
+impl Reply {
+    fn fenced(self) -> Result<()> {
+        match self {
+            Self::Empty => Ok(()),
+            _ => Err(invalid("unexpected multi-sphere fence response")),
+        }
+    }
+}
+
 #[cfg(test)]
 mod codec_tests {
     use super::{Seed, worker};
@@ -340,3 +359,7 @@ mod codec_tests {
         assert!(worker::encode(&Seed::Hinge(Some(vec![0; worker::LIMIT]))).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/support/multi_sphere_approach.rs"]
+mod test_scene;

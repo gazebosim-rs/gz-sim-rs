@@ -684,3 +684,7 @@ pub fn read_scene_cut(
     let state = bytes.split_off(4 + n);
     Ok((bytes[4..].to_vec(), state))
 }
+
+#[cfg(all(test, unix))]
+#[path = "../tests/private/trajectory_stdio.rs"]
+mod stdio_tests;

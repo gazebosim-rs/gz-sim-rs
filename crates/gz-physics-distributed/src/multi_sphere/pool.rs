@@ -336,7 +336,7 @@ impl MultiSpherePool {
             let Reply::Hinge(hinge) = h.call_typed(0, Command::Install(Seed::Hinge(None)))? else {
                 return Err(invalid("missing initial hinge"));
             };
-            let _: Reply = h.call_typed(0, Command::Fence)?;
+            h.call_typed::<_, Reply>(0, Command::Fence)?.fenced()?;
             Cut {
                 width,
                 tick: 0,
@@ -446,7 +446,7 @@ impl MultiSpherePool {
         let old = worker::encode(&c.state(self.spec.hinge.joint_id))?;
         for (i, &slot) in c.owners.iter().enumerate() {
             if !c.owners[..i].contains(&slot) {
-                self.call(slot, c.tick, Command::Fence)?;
+                self.call(slot, c.tick, Command::Fence)?.fenced()?;
             }
         }
         #[cfg(test)]
@@ -488,11 +488,13 @@ impl MultiSpherePool {
     fn restore_committed(&mut self) -> Result<()> {
         for i in 0..self.width() {
             if self.slots[i as usize].is_some() {
-                match self.call(i, self.cut.tick, Command::Fence) {
-                    Ok(Reply::Empty) => (),
+                match self
+                    .call(i, self.cut.tick, Command::Fence)
+                    .and_then(Reply::fenced)
+                {
+                    Ok(()) => (),
                     Err(e) if transport_loss(&e) => (),
                     Err(e) => return Err(e),
-                    Ok(_) => return Err(invalid("unexpected multi-sphere fence response")),
                 }
             }
             if self.slots[i as usize].is_none() {
@@ -535,7 +537,8 @@ impl MultiSpherePool {
         }
         for retry in [true, false] {
             let mut next = self.cut.clone();
-            if let Err(e) = op(self, &mut next) {
+            let applied = op(self, &mut next).and_then(|()| next.validate_layout(&self.spec));
+            if let Err(e) = applied {
                 if let Err(recovery) = self.rollback() {
                     return Err(recovery_failure(e, recovery));
                 }
@@ -976,13 +979,13 @@ impl MultiSpherePool {
         self.transact(|p, c| {
             for (i, &slot) in c.owners.iter().enumerate() {
                 if !c.owners[..i].contains(&slot) {
-                    p.call(slot, c.tick, Command::Fence)?;
+                    p.call(slot, c.tick, Command::Fence)?.fenced()?;
                 }
             }
             let Reply::Hinge(h) = p.call(0, 0, Command::Install(Seed::Hinge(None)))? else {
                 return Err(invalid("missing reset hinge"));
             };
-            p.call(0, 0, Command::Fence)?;
+            p.call(0, 0, Command::Fence)?.fenced()?;
             c.tick = 0;
             c.owners = initial_owners(h.sample.mask);
             c.hinge = *h;
@@ -1068,3 +1071,7 @@ mod tests {
         )));
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/private/multi_sphere_stdio.rs"]
+mod stdio_tests;

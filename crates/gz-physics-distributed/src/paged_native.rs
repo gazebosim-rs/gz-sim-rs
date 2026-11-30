@@ -254,13 +254,11 @@ impl<W: PagedWorld> State<W> {
             Op::Finish => {
                 let u = self
                     .upload
-                    .take()
-                    .ok_or(invalid("no pending native graph upload"))?;
-                if u.generation != generation
-                    || u.tick != tick
-                    || u.data.len() != u.len
-                    || u.digest[..] != Sha256::digest(&u.data)[..]
-                {
+                    .take_if(|u| u.generation == generation && u.tick == tick)
+                    .ok_or(invalid(
+                        "no pending native graph upload for this generation and tick",
+                    ))?;
+                if u.data.len() != u.len || u.digest[..] != Sha256::digest(&u.data)[..] {
                     return Err(invalid("native graph upload checksum or length differs"));
                 }
                 self.stage(spec, version, tick, generation, u.data)
@@ -352,23 +350,25 @@ impl<W: PagedWorld> State<W> {
                         ));
                     }
                     Op::Queue(id, e) => {
+                        r.world.queue(id, e)?;
                         self.feedback = None;
-                        r.world.queue(id, e)?
                     }
                     Op::Motor(id, m) => {
+                        r.world.motor(id, m)?;
                         self.feedback = None;
-                        r.world.motor(id, m)?
                     }
                     Op::Step { efforts, forces } => {
-                        self.feedback = None;
-                        r.world.advance(&efforts, &forces)?;
-                        r.tick = r
+                        let next = r
                             .tick
                             .checked_add(1)
                             .ok_or(invalid("native graph clock exhausted"))?;
-                        *steps = steps
+                        let total = steps
                             .checked_add(1)
                             .ok_or(invalid("native graph worker step count exhausted"))?;
+                        r.world.advance(&efforts, &forces)?;
+                        r.tick = next;
+                        *steps = total;
+                        self.feedback = None;
                     }
                     _ => return Err(invalid("invalid native graph capability operation")),
                 }

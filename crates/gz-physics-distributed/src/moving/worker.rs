@@ -591,3 +591,11 @@ mod tests;
 #[cfg(test)]
 #[path = "../../tests/private/worker_lease_streams.rs"]
 mod lease_streams;
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/private/native_stdio_relay.rs"]
+pub(crate) mod stdio_relay;
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/private/moving_stdio.rs"]
+mod stdio_tests;

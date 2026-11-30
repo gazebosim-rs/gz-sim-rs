@@ -213,3 +213,6 @@ fn audit<S: AutomaticConstruction>(
     }
     Ok(())
 }
+
+#[path = "../../../tests/private/material_publication.rs"]
+mod publication;

@@ -13,7 +13,7 @@ fn an_interrupted_handoff_cannot_replace_the_loaded_source_or_replay_a_step()
     let ledger = GroundedRobotPool::ledger(dir.path(), false)?;
     let (spec, cut) = GroundedRobotPool::read(&ledger)?;
     let tick = cut.snapshot.state.tick;
-    let generation = cut.generation;
+    let generation = cut.generation + 1;
     let source = codec(SNAP_LIMIT).serialize(&cut.snapshot)?;
     assert!(source.len() > 2 * PAGE);
     let source_hash: [u8; 32] = Sha256::digest(&source).into();
@@ -49,7 +49,14 @@ fn an_interrupted_handoff_cannot_replace_the_loaded_source_or_replay_a_step()
     let staged = paged_native::stage(
         source.clone(),
         SNAP_LIMIT,
-        |op| call(tick, generation, op),
+        |op| {
+            if matches!(&op, Op::Append { offset, .. } if *offset as usize == PAGE) {
+                // A late Finish for an older owner or tick cannot discard this upload.
+                assert!(call(tick, generation - 1, Op::Finish).is_err());
+                assert!(call(tick - 1, generation, Op::Finish).is_err());
+            }
+            call(tick, generation, op)
+        },
         || (),
     )?;
     assert_eq!(staged, source_hash);
@@ -107,5 +114,126 @@ fn an_interrupted_handoff_cannot_replace_the_loaded_source_or_replay_a_step()
         || (),
     )?;
     assert_eq!(future, reference.capture_bytes(tick + 2)?);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a loaded humanoid and the actual posture-capable worker"]
+fn rejected_inputs_retain_the_last_completed_posture_readback_until_an_input_is_accepted()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let worker = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join(FILE);
+    std::fs::copy(std::env::var("GZ_ROBOT_LOADED_CUT")?, &file)?;
+    let mut p = GroundedRobotPool::resume(&worker, dir.path())?;
+    let mut program = super::super::crash_tests::batch_program()?;
+    program.intervals.truncate(2);
+    let record = p
+        .advance_posture_batch_at(p.epoch(), p.tick(), &program)?
+        .clone();
+    let published = std::fs::read(&file)?;
+    let receipt = codec(posture::PROGRAM_LIMIT).serialize(&record.receipt)?;
+    let hash = record.receipt.input_digest;
+    let joint = p.spec().joints[0].joint_id;
+    let body = p.spec().links[0].id;
+    let owner = p.owner();
+    let generation = p.generation();
+    let tick = p.tick();
+    for op in [
+        Op::Queue(u64::MAX, 1.),
+        Op::Queue(joint, f64::NAN),
+        Op::Motor(joint, None),
+        Op::Step {
+            efforts: vec![(joint, 0.1), (joint, 0.1)],
+            forces: vec![],
+        },
+        Op::Step {
+            efforts: vec![],
+            forces: vec![(u64::MAX, [1., 0., 0.])],
+        },
+        Op::Step {
+            efforts: vec![],
+            forces: vec![(body, [0., f64::NAN, 0.])],
+        },
+        Op::PostureBatch {
+            count: 1,
+            program: program.encode()?,
+        },
+        Op::ReadPosture([0; 32]),
+        Op::Fence([0; 32]),
+    ] {
+        assert!(p.call(owner, tick, generation, op).is_err());
+        let Answer::Posture(rows) = p.call(owner, tick, generation, Op::ReadPosture(hash))? else {
+            return Err("the worker lost the completed batch proof".into());
+        };
+        assert_eq!(rows, receipt);
+    }
+    assert_eq!(std::fs::read(&file)?, published);
+
+    let control = tempfile::tempdir()?;
+    let reference_file = control.path().join(FILE);
+    std::fs::write(&reference_file, published)?;
+    let mut uninterrupted = GroundedRobotPool::resume(&worker, control.path())?;
+    assert_eq!(uninterrupted.last_posture_batch(), Some(&record));
+    p.queue_effort(joint, 0.125)?;
+    uninterrupted.queue_effort(joint, 0.125)?;
+    assert!(
+        p.call(owner, tick, generation, Op::ReadPosture(hash))
+            .is_err()
+    );
+    drop(p);
+    let mut recovered = GroundedRobotPool::resume(&worker, dir.path())?;
+    assert_eq!(recovered.last_posture_batch(), Some(&record));
+    for _ in 0..8 {
+        recovered.advance()?;
+        uninterrupted.advance()?;
+        assert_eq!(std::fs::read(&file)?, std::fs::read(&reference_file)?);
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "uses a real warm humanoid checkpoint to test the worker step-count boundary"]
+fn a_full_worker_step_counter_rejects_the_solve_before_moving_the_loaded_robot()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    std::fs::copy(std::env::var("GZ_ROBOT_LOADED_CUT")?, dir.path().join(FILE))?;
+    let ledger = GroundedRobotPool::ledger(dir.path(), false)?;
+    let (spec, cut) = GroundedRobotPool::read(&ledger)?;
+    let generation = cut.generation;
+    let joint = spec.joints[0].joint_id;
+    for (tick, initial_steps, expected_error) in [
+        (
+            cut.snapshot.state.tick,
+            u64::MAX,
+            "native graph worker step count exhausted",
+        ),
+        (u64::MAX, 0, "native graph clock exhausted"),
+    ] {
+        let mut snapshot = cut.snapshot.clone();
+        snapshot.state.tick = tick;
+        let source = codec(SNAP_LIMIT).serialize(&snapshot)?;
+        let mut reference = native::RobotWorld::new(&spec, tick, Some(&snapshot))?;
+        let mut state = paged_native::State::<native::RobotWorld>::with_capabilities(true, true);
+        let mut steps = initial_steps;
+        let mut call = |tick, op| state.handle(&spec, (), tick, Req { generation, op }, &mut steps);
+        let digest =
+            paged_native::stage_encoded(source, SNAP_LIMIT, true, |op| call(tick, op), |_| {})?;
+        paged_native::acknowledge(call(tick, Op::Activate(digest))?)?;
+        let step = Op::Step {
+            efforts: vec![(joint, 0.125)],
+            forces: vec![],
+        };
+        assert!(
+            matches!(call(tick, step), Err(ArticulationError::Invalid(reason)) if reason == expected_error)
+        );
+        reference.queue(joint, -0.0625)?;
+        let after = call(tick, Op::Queue(joint, -0.0625))?;
+        let actual =
+            paged_native::receive_encoded(after, SNAP_LIMIT, true, |op| call(tick, op), |_| {})?;
+        assert_eq!(actual, reference.capture_bytes(tick)?);
+        paged_native::acknowledge(call(tick, Op::Fence(Sha256::digest(&actual).into()))?)?;
+        assert_eq!(steps, initial_steps);
+    }
     Ok(())
 }

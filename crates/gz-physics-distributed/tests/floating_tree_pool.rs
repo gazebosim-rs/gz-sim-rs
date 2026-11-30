@@ -530,11 +530,12 @@ fn eight_links_exchange_two_way_impulses_with_a_mobile_payload_in_either_authore
 
 #[test]
 fn frozen_v2_payload_archive_retains_default_locked_stop_behavior() -> Result<()> {
+    use sha2::{Digest, Sha256};
     let exe = Path::new(EXE);
     let archive = include_bytes!("fixtures/payload-v2-control.gzpayloadtree");
     let a = tempfile::tempdir()?;
     fs::write(a.path().join("barrier.gzpayloadtree"), archive)?;
-    let mut p = PayloadTreePool::resume(exe, a.path())?;
+    let p = PayloadTreePool::resume(exe, a.path())?;
     assert!(!p.spec().exact_revolute_locks);
     assert!(p.spec().payload_can_sleep);
     assert_eq!(
@@ -542,6 +543,14 @@ fn frozen_v2_payload_archive_retains_default_locked_stop_behavior() -> Result<()
         gz_physics_distributed::floating_tree::FloatingTreeWorkerProfile::PayloadV2
     );
     assert_eq!(p.observation().tick, 15);
+    // The original human-readable recipe can omit the sleeping flag.
+    let width = p.width();
+    let mut recipe = serde_json::to_value(p.spec())?;
+    recipe.as_object_mut().unwrap().remove("payload_can_sleep");
+    let recipe = serde_json::from_value(recipe)?;
+    assert_eq!(p.spec(), &recipe);
+    drop(p);
+    let mut p = PayloadTreePool::open_scene(exe, a.path(), Some(width), recipe)?;
     let original = std::env::var_os("GZ_PAYLOAD_V2_WORKER");
     let b = tempfile::tempdir()?;
     fs::write(b.path().join("barrier.gzpayloadtree"), archive)?;
@@ -550,20 +559,29 @@ fn frozen_v2_payload_archive_retains_default_locked_stop_behavior() -> Result<()
     } else {
         None
     };
+    let mut history = Sha256::new();
     for tick in 15..70 {
         let id = p.spec().tree.joints[tick % 7].joint_id;
         p.advance_with_effort(id, 0.036)?;
+        assert!(p.payload_reactions().iter().any(|contact| {
+            contact.normal_impulse > 0. && contact.warmstart_normal_impulse > 0.
+        }));
+        let accepted = fs::read(a.path().join("barrier.gzpayloadtree"))?;
+        history.update(&accepted);
         if let Some(q) = &mut legacy {
             q.advance_with_effort(id, 0.036)?;
             assert_eq!(p.image(), q.image());
             assert_eq!(p.payload_state(), q.payload_state());
             assert_eq!(p.payload_reactions(), q.payload_reactions());
-            assert_eq!(
-                fs::read(a.path().join("barrier.gzpayloadtree"))?,
-                fs::read(b.path().join("barrier.gzpayloadtree"))?
-            );
+            assert_eq!(accepted, fs::read(b.path().join("barrier.gzpayloadtree"))?);
         }
     }
+    // SHA-256 over all 55 complete checkpoints from the original
+    // payload-v2 worker, including every warm contact and accepted joint input.
+    assert_eq!(
+        format!("{:x}", history.finalize()),
+        "66bcd60e64acd3e67cab0e567ebe37f4719502bbdf950723b89d13be53e6bf4d"
+    );
     assert_eq!(
         &fs::read(a.path().join("barrier.gzpayloadtree"))?[..8],
         b"GZFPCU02"

@@ -150,6 +150,29 @@ fn every_member_lane_preserves_the_loaded_gripper_after_rejected_requests() -> T
                 "requires the v2",
             );
         }
+        // A bad row at the end must not add the first member's valid
+        // torque to the next accepted solve.
+        rejects(
+            &mut peer,
+            start,
+            Job::Batch(vec![
+                (
+                    0,
+                    Request {
+                        generation: 4,
+                        op: Op::Queue(joint, 1.),
+                    },
+                ),
+                (
+                    1,
+                    Request {
+                        generation: 4,
+                        op: Op::Detach,
+                    },
+                ),
+            ]),
+            "requires a coupled assembly",
+        );
         assert_eq!(peer.steps, 0);
 
         let force = [0.015, -0.008, -0.12];
@@ -207,6 +230,66 @@ fn every_member_lane_preserves_the_loaded_gripper_after_rejected_requests() -> T
             "stale active grasp role",
         );
         assert_eq!(peer.steps, 1);
+        // A later runtime refusal can follow an actual native change in a
+        // different member. Only reopening at the accepted cut may continue.
+        drop(peer);
+        let lease = temp.path().join(lane.flag());
+        let reopen = || Peer::new_profile(&exe, 0, &lease, &spec, lane.flag(), lane.wire());
+        let mut peer = reopen()?;
+        let accepted = Piece::Coupled(Box::new(expected.clone()));
+        let install = |p: &mut Peer| -> Result<()> {
+            assert!(
+                matches!(apply(p, end, Op::Stage(Seed::Install(accepted.clone())))?, Reply::State(v) if v == accepted)
+            );
+            assert!(matches!(
+                apply(p, end, Op::Activate(accepted.digest()))?,
+                Reply::Ack
+            ));
+            Ok(())
+        };
+        install(&mut peer)?;
+        rejects(
+            &mut peer,
+            end,
+            Job::Batch(vec![
+                (
+                    0,
+                    Request {
+                        generation: 4,
+                        op: Op::Queue(joint, 0.35),
+                    },
+                ),
+                (
+                    1,
+                    Request {
+                        generation: 4,
+                        op: Op::Queue(spec.assemblies[1].payload.tree.joints[0].joint_id, 0.03),
+                    },
+                ),
+            ]),
+            "stale active grasp role",
+        );
+        rejects(
+            &mut peer,
+            end,
+            request(0, 4, Op::ClearMember),
+            "reopen the incomplete",
+        );
+        drop(peer);
+        let mut peer = reopen()?;
+        install(&mut peer)?;
+        reference.advance()?;
+        let next = reference.capture()?;
+        let advanced = apply(
+            &mut peer,
+            end,
+            Op::Step {
+                efforts: vec![],
+                force: [0.; 3],
+                bounds: true,
+            },
+        )?;
+        assert!(matches!(advanced,Reply::Advanced(3,Piece::Coupled(s),_) if *s==next));
     }
     Ok(())
 }

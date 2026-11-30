@@ -138,20 +138,7 @@ impl AutomaticImpactReceipt {
             let velocity = DVec3::from(link.velocity)
                 + DVec3::from(link.angular_velocity)
                     .cross(point - center - q * DVec3::from(shape.inertia_center));
-            let native_delta =
-                receipt
-                    .loads
-                    .iter()
-                    .enumerate()
-                    .fold(DVec3::ZERO, |dv, (source, other)| {
-                        let block = receipt
-                            .basis
-                            .mobility(k, source)
-                            .expect("validated square basis");
-                        let inc =
-                            block.map(|axis| DVec3::from(axis).dot(DVec3::from(other.on_link)));
-                        dv + DVec3::from(inc)
-                    });
+            let (native_delta, native_work) = receipt.native_response(k, velocity)?;
             let geometry_tolerance = 1e-9 * (1. + center.length() + shape.radius);
             let velocity_tolerance = 1e-9 * (1. + velocity.length() + native_delta.length());
             let mut material_position = DVec3::ZERO;
@@ -167,9 +154,6 @@ impl AutomaticImpactReceipt {
                 || (point - center - normal * shape.radius).length() > geometry_tolerance
                 || (material_position - point - normal * separation).length() > geometry_tolerance
                 || velocity.distance(DVec3::from(receipt.basis.velocities[k])) > velocity_tolerance
-                || (velocity + native_delta)
-                    .distance(DVec3::from(receipt.native.after_velocities[k]))
-                    > velocity_tolerance
                 || ((material_velocity - velocity).dot(normal) - row.initial_normal_velocity).abs()
                     > velocity_tolerance
                 || ((material_velocity + material_delta - velocity - native_delta).dot(normal)
@@ -181,14 +165,9 @@ impl AutomaticImpactReceipt {
                     "archived event geometry, point mobility or signed response differs",
                 ));
             }
-            native_energy += DVec3::from(row.on_link).dot(velocity + 0.5 * native_delta);
+            native_energy += native_work;
         }
-        if (native_energy - receipt.native.kinetic_energy_change).abs()
-            > 1e-9 * (1. + native_energy.abs())
-        {
-            return Err(invalid("archived native contact work differs"));
-        }
-        Ok(())
+        receipt.check_native_work(native_energy)
     }
 }
 fn boundary(_s: &str) {
@@ -406,9 +385,13 @@ impl<S: AutomaticConstruction> AutomaticPool<S> {
             boundary,
         )
     }
-    fn recover(&mut self) -> Result<()> {
+    fn discard_trial(&mut self) -> Result<()> {
         self.workers.take();
         self.soft = MaterialWorld::at(&self.cold, Some(&self.cut.material))?;
+        Ok(())
+    }
+    fn recover(&mut self) -> Result<()> {
+        self.discard_trial()?;
         let mut w = Owners::new(&self.exe, &self.ledger, &self.spec, self.cut.width)?;
         w.install(&self.cut)?;
         self.workers = Some(w);
@@ -443,7 +426,7 @@ impl<S: AutomaticConstruction> AutomaticPool<S> {
             }
             boundary("automatic-complete-proposal");
             if let Err(e) = self.publish(&next) {
-                self.workers.take();
+                self.discard_trial()?;
                 return Err(ArticulationError::Publication(e));
             }
             boundary("after-sync");

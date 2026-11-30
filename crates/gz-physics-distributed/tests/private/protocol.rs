@@ -971,3 +971,81 @@ fn pooled_worker_rechecks_native_edit_eligibility_without_consuming_a_sequence()
         committed
     );
 }
+
+#[test]
+fn failed_native_seed_and_fixed_promotion_leave_a_valid_two_worker_handoff_replayable() {
+    for layout in [
+        NativeSeedLayout::Canonical64,
+        NativeSeedLayout::Canonical64PerPoint,
+    ] {
+        let n = layout.profile().max_bodies();
+        let full: Vec<_> = (0..n as u64).map(|id| body(id, Tier::Dynamic)).collect();
+        let mut too_large = full.clone();
+        too_large.push(body(n as u64, Tier::Dynamic));
+        assert!(matches!(
+            Worker::with_seed_layout(RUN, 2, snapshot(too_large), 3, layout),
+            Err(ProtocolError::Physics(_))
+        ));
+        let mut exact = Worker::with_seed_layout(RUN, 2, snapshot(full), 3, layout).unwrap();
+        let state = observed(send(&mut exact, 1, Command::Step { tick: 0 }).unwrap());
+        assert_eq!(state.snapshot.bodies.len(), n);
+        assert_eq!(state.components.len(), 1);
+        assert_eq!(state.snapshot.tick, 1);
+    }
+    let mut fixed = body(1, Tier::Fixed);
+    fixed.mass = 0.;
+    fixed.linear = [0.; 3];
+    let mut source = worker(0, vec![fixed.clone()]);
+    let mut target = worker(1, vec![body(2, Tier::Dynamic)]);
+    let mut control = worker(1, vec![fixed.clone(), body(2, Tier::Dynamic)]);
+    let t = ticket(1);
+    assert_eq!(
+        send(&mut source, 1, Command::Export { ticket: t }),
+        Err(ProtocolError::Ticket)
+    );
+    assert_eq!(
+        send(
+            &mut target,
+            1,
+            Command::Prepare {
+                handoff: Handoff {
+                    ticket: t,
+                    body: fixed.clone()
+                }
+            }
+        ),
+        Err(ProtocolError::Ticket)
+    );
+    let t = Ticket {
+        promote: false,
+        ..t
+    };
+    let Outcome::Exported(handoff) = send(&mut source, 1, Command::Export { ticket: t }).unwrap()
+    else {
+        panic!()
+    };
+    let original = target.observation();
+    let Outcome::Prepared(prepared) = send(&mut target, 1, Command::Prepare { handoff }).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(target.observation(), original);
+    let Outcome::Released(released) = send(&mut source, 2, Command::Release { prepared }).unwrap()
+    else {
+        panic!()
+    };
+    let current = observed(send(&mut target, 2, Command::Activate { released }).unwrap());
+    assert_eq!(current.generations[&fixed.id], 1);
+    for tick in 0..5 {
+        let step = Command::Step { tick };
+        let result = observed(send(&mut target, tick + 3, step.clone()).unwrap());
+        assert_eq!(
+            observed(send(&mut target, tick + 3, step.clone()).unwrap()),
+            result
+        );
+        assert_eq!(
+            result.snapshot,
+            observed(send(&mut control, tick + 1, step).unwrap()).snapshot
+        );
+    }
+}

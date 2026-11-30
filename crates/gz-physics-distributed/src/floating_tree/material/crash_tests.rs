@@ -188,7 +188,7 @@ fn altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume(
                 .is_err()
         );
         assert!(!wrong.path().join(FILE).exists());
-        for variant in 0..6 {
+        for variant in 0..8 {
             let (s, hash, mut saved): (ArticulatedMaterialSpec, [u8; 32], Saved) =
                 codec().deserialize(&source[40..])?;
             let r = saved.last.as_mut().unwrap();
@@ -198,17 +198,34 @@ fn altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume(
                 2 => r.loads[0].point[1] += 0.2,
                 3 => r.kinetic_energy_change += 0.1,
                 4 => r.loads[0].normal = [0.; 3],
+                5 => r.native.after_velocities[0][0] += 0.125,
+                6 => r.native.kinetic_energy_change += 0.25,
                 _ => saved.last = None,
             }
             let blob = codec().serialize(&(s, hash, saved))?;
             let encoded = [MAGIC.as_slice(), Sha256::digest(&blob).as_slice(), &blob].concat();
             fs::write(&file, &encoded)?;
-            assert!(ArticulatedMaterialPool::resume(exe, dir.path(), cold.clone()).is_err());
+            let error = ArticulatedMaterialPool::resume(exe, dir.path(), cold.clone())
+                .err()
+                .expect("invalid contact receipt reopened");
+            if variant == 5 {
+                assert!(error.to_string().contains("native velocity"));
+            } else if variant == 6 {
+                assert!(error.to_string().contains("native contact work"));
+            }
             assert_eq!(fs::read(&file)?, encoded);
         }
         fs::write(&file, &source)?;
-        let p = ArticulatedMaterialPool::resume(exe, dir.path(), cold)?;
+        let control_dir = tempfile::tempdir()?;
+        fs::write(control_dir.path().join(FILE), &source)?;
+        let mut control = ArticulatedMaterialPool::resume(exe, control_dir.path(), cold.clone())?;
+        let mut p = ArticulatedMaterialPool::resume(exe, dir.path(), cold)?;
         assert_eq!(p.last_impact().unwrap().tick, 100);
+        p.advance()?;
+        control.advance()?;
+        assert_eq!(p.particles(), control.particles());
+        assert_eq!(p.last_impact(), control.last_impact());
+        assert_eq!(fs::read(&file)?, fs::read(control_dir.path().join(FILE))?);
     }
     Ok(())
 }

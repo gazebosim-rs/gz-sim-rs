@@ -167,6 +167,16 @@ pub struct SpatialImpulse {
     pub linear: [f64; 3],
     pub angular: [f64; 3],
 }
+impl SpatialImpulse {
+    /// The native solver skips each zero impulse vector and preserves the corresponding twist bits.
+    pub(crate) fn admits_twist(&self, prior: &Body, linear: [f64; 3], angular: [f64; 3]) -> bool {
+        linear.into_iter().chain(angular).all(f64::is_finite)
+            && (self.linear != [0.; 3]
+                || linear.map(f64::to_bits) == prior.linear.map(f64::to_bits))
+            && (self.angular != [0.; 3]
+                || angular.map(f64::to_bits) == prior.angular.map(f64::to_bits))
+    }
+}
 impl PartialEq for SpatialImpulse {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id

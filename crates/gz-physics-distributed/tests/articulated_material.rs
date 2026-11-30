@@ -267,3 +267,59 @@ fn invalid_impact_schedule_and_changed_cold_material_preserve_the_last_published
     assert_eq!(recovered.tick(), 2);
     Ok(())
 }
+
+#[test]
+fn an_unpublished_scheduled_impact_restores_both_bodies_and_the_previous_receipt() -> Result<()> {
+    use gz_physics_distributed::articulation::ArticulationError;
+    let worker = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    for xml in [CABLE, CLOTH] {
+        let (spec, cold) = setup(xml)?;
+        let event = spec.barriers[0].tick;
+        let dir = tempfile::tempdir()?;
+        let control_dir = tempfile::tempdir()?;
+        let file = dir.path().join(FILE);
+        let control_file = control_dir.path().join(FILE);
+        let mut actual =
+            ArticulatedMaterialPool::create(worker, dir.path(), 2, spec, cold.clone())?;
+        for _ in 1..event {
+            actual.advance()?;
+        }
+        fs::copy(&file, &control_file)?;
+        let mut control =
+            ArticulatedMaterialPool::resume(worker, control_dir.path(), cold.clone())?;
+        for tick in [event - 1, event] {
+            let before = fs::read(&file)?;
+            let backup = dir.path().join("last-accepted");
+            fs::rename(&file, &backup)?;
+            fs::create_dir(&file)?;
+            let error = if tick == event {
+                actual.reset()
+            } else {
+                actual.advance()
+            };
+            assert!(matches!(error, Err(ArticulationError::Publication(_))));
+            assert_eq!(actual.tick(), tick);
+            assert_eq!(actual.epoch(), control.epoch());
+            assert_eq!(actual.particles(), control.particles());
+            assert_eq!(actual.observation(), control.observation());
+            assert_eq!(actual.last_impact(), control.last_impact());
+            assert!(actual.worker_pid(0).is_none());
+            assert!(actual.check_interval(0, tick).is_err());
+            assert!(actual.drop_next_acknowledgement(0).is_err());
+            assert!(actual.advance().is_err());
+            drop(actual);
+            fs::remove_dir(&file)?;
+            fs::rename(backup, &file)?;
+            assert_eq!(fs::read(&file)?, before);
+            actual = ArticulatedMaterialPool::resume(worker, dir.path(), cold.clone())?;
+            actual.advance()?;
+            control.advance()?;
+            assert_eq!(actual.last_impact().unwrap().tick, event);
+            assert_eq!(actual.last_impact(), control.last_impact());
+            assert_eq!(actual.material_image(), control.material_image());
+            assert_eq!(actual.native_image(), control.native_image());
+            assert_eq!(fs::read(&file)?, fs::read(&control_file)?);
+        }
+    }
+    Ok(())
+}

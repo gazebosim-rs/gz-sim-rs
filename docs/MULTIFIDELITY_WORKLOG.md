@@ -19,6 +19,10 @@ The focused release measurements added 67 CLI regions in each build. The reconst
 
 The package built from `a828efd` passed a clean Ubuntu installation. Its 200 g gripper placed the parcel within 0.0881 mm of the always-fine run and replayed all 610 motor commands. Hosted verification stopped before compilation when Ubuntu returned HTTP 404 for six superseded dependencies. APT independently retrieved all six from a commit-pinned fallback using the original signed Ubuntu index. Both earlier package mirrors, package versions, and the damaged-package rejection test stay in use. [Hosted setup failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46413078684) · [Verified package inputs](https://github.com/gazebosim-rs/gz-sim-rs/tree/87aeb49fba2408cdca9d26f1a55e9e2633a4fcfc)
 
+The installed gripper recording passed all 870 pose and shape comparisons across 145 frames in gz-web-rs. In separate worker tests, an impulse reply claiming an uncommanded rotation or translation was rejected before publication. The valid retry, including a lost acknowledgement in both two- and three-worker scenes, produced the uninterrupted ground solution. The retained November contact journal rejected all nine foreign final actions before accepting its intact input. [Installed package and visual receipt](measurements/local-manipulation/physics-mvp-a828-installed.json)
+
+Repeated native worker failures also uncovered three physical consistency errors. A rejected command could erase the last confirmed humanoid posture, a failed material write could expose particles from the discarded step, and the first member of a gripper fleet could accept a torque before a later member refused the same batch. Regression tests check the full recovered robot, individual particle positions, and gripper motion against uninterrupted controls.
+
 The official release still requires a fresh CPU and renderer run of the complete candidate and publication from the qualified revision. The downloadable package remains RC 3.
 
 ## 2026-11-29 — Downloadable candidate 3

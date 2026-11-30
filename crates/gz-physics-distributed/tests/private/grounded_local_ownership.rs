@@ -130,3 +130,187 @@ fn rejected_local_archives_and_failed_publications_preserve_one_loaded_owner() -
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires a warm humanoid and real worker-to-local authority transitions"]
+fn reopening_discards_stale_and_future_staging_files_across_owner_changes() -> Test {
+    let worker = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let source = std::fs::read(std::env::var("GZ_ROBOT_LOADED_CUT")?)?;
+    let seed = tempfile::tempdir()?;
+    let seed_file = seed.path().join(FILE);
+    fs::write(&seed_file, &source)?;
+    let mut managed = GroundedRobotPool::resume(&worker, seed.path())?;
+    let joint = managed.spec().joints[0].joint_id;
+    managed.queue_effort(joint, -0.0625)?;
+    let prior = fs::read(&seed_file)?;
+    managed.advance()?;
+    let next = fs::read(&seed_file)?;
+    let local = managed.release_to_local_at(
+        managed.epoch(),
+        managed.tick(),
+        [0x39; 32],
+        RobotLocalInputs::default(),
+    )?;
+    let returned = fs::read(&seed_file)?;
+    drop(local);
+    drop(managed);
+    assert_ne!(prior, next);
+    assert_ne!(next, returned);
+
+    for (published, abandoned, is_local) in [
+        (&prior, &next, false),
+        (&next, &prior, false),
+        (&next, &returned, false),
+        (&returned, &next, true),
+        (&returned, &prior, true),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let twins = tempfile::tempdir()?;
+        let file = dir.path().join(FILE);
+        fs::write(&file, published)?;
+        fs::write(
+            twins.path().join(FILE),
+            if is_local { &next } else { published },
+        )?;
+        // An earlier successful opener established the staging name in the ledger.
+        if is_local {
+            drop(ReturnedGroundedRobot::resume(dir.path())?);
+        } else {
+            drop(GroundedRobotPool::resume(&worker, dir.path())?);
+        }
+        let staging = dir.path().join("barrier.pending.gzhinge");
+        fs::write(&staging, abandoned)?;
+        let mut control = GroundedRobotPool::resume(&worker, twins.path())?;
+        let mut recovered = if is_local {
+            let mut local = ReturnedGroundedRobot::resume(dir.path())?;
+            assert_eq!(fs::read(&file)?, *published);
+            assert_eq!(
+                (local.epoch(), local.tick()),
+                (control.epoch(), control.tick())
+            );
+            let native = local.native_image().to_vec();
+            local.rejoin_workers_at(&worker, local.epoch(), local.tick(), &native)?
+        } else {
+            let recovered = GroundedRobotPool::resume(&worker, dir.path())?;
+            assert_eq!(fs::read(&file)?, *published);
+            recovered
+        };
+        assert!(!staging.try_exists()?);
+        for _ in 0..8 {
+            assert_eq!(
+                (recovered.epoch(), recovered.tick()),
+                (control.epoch(), control.tick())
+            );
+            assert_eq!(recovered.native_image(), control.native_image());
+            assert_eq!(recovered.ground_patches(), control.ground_patches());
+            recovered.advance()?;
+            control.advance()?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "exercises real owner loss and discarded unacknowledged native inputs at release"]
+fn returning_a_robot_reconciles_the_published_load_after_an_unacknowledged_solve_or_owner_loss()
+-> Test {
+    #[derive(Clone, Copy)]
+    enum Interruption {
+        PrivateSolve,
+        OwnerKilled,
+        CannotRestartWorker,
+    }
+
+    let stock = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let source = fs::read(std::env::var("GZ_ROBOT_LOADED_CUT")?)?;
+    for fault in [
+        Interruption::PrivateSolve,
+        Interruption::OwnerKilled,
+        Interruption::CannotRestartWorker,
+    ] {
+        let session = tempfile::tempdir()?;
+        let twin = tempfile::tempdir()?;
+        let file = session.path().join(FILE);
+        fs::write(&file, &source)?;
+        fs::write(twin.path().join(FILE), &source)?;
+        let executable = if matches!(fault, Interruption::CannotRestartWorker) {
+            let private = session.path().join("physics_worker");
+            fs::copy(&stock, &private)?;
+            private
+        } else {
+            stock.clone()
+        };
+        let mut p = GroundedRobotPool::resume(&executable, session.path())?;
+        let mut control = GroundedRobotPool::resume(&stock, twin.path())?;
+        let joint = p.spec().joints[0].joint_id;
+        p.queue_effort(joint, 0.125)?;
+        control.queue_effort(joint, 0.125)?;
+        let accepted = fs::read(&file)?;
+        let epoch = p.epoch();
+        let tick = p.tick();
+        if matches!(fault, Interruption::PrivateSolve) {
+            // A worker finished the interval, but its controller did not publish that result.
+            p.call(
+                p.owner(),
+                tick,
+                p.generation(),
+                Op::Step {
+                    efforts: vec![(joint, -0.375)],
+                    forces: vec![],
+                },
+            )?;
+        } else {
+            if matches!(fault, Interruption::CannotRestartWorker) {
+                fs::remove_file(&executable)?;
+            }
+            let pid = p.worker_pid(p.owner()).unwrap();
+            assert!(
+                std::process::Command::new("kill")
+                    .args(["-KILL", &pid.to_string()])
+                    .status()?
+                    .success()
+            );
+        }
+
+        let release = |p: &mut GroundedRobotPool| {
+            p.release_to_local_at(epoch, tick, [0x6a; 32], RobotLocalInputs::default())
+        };
+        let mut local = match fault {
+            Interruption::OwnerKilled => release(&mut p)?,
+            Interruption::PrivateSolve => {
+                assert!(release(&mut p).is_err());
+                p.check_interval(epoch, tick)?;
+                assert_eq!(fs::read(&file)?, accepted);
+                release(&mut p)?
+            }
+            Interruption::CannotRestartWorker => {
+                assert!(release(&mut p).is_err());
+                assert!(p.check_interval(epoch, tick).is_err());
+                assert_eq!(fs::read(&file)?, accepted);
+                drop(p);
+                let mut restored = GroundedRobotPool::resume(&stock, session.path())?;
+                release(&mut restored)?
+            }
+        };
+        assert_eq!(local.native_image(), control.native_image().unwrap());
+        let retained = local.native_image().to_vec();
+        let mut recovered = local.rejoin_workers_at(&stock, epoch, tick, &retained)?;
+        assert_eq!(
+            recovered
+                .observation()
+                .joints
+                .iter()
+                .find(|row| row.joint_id == joint)
+                .unwrap()
+                .pending_effort,
+            Some(0.125)
+        );
+        for _ in 0..8 {
+            recovered.advance()?;
+            control.advance()?;
+            assert_eq!(recovered.native_image(), control.native_image());
+            assert_eq!(recovered.ground_reactions(), control.ground_reactions());
+        }
+    }
+    Ok(())
+}

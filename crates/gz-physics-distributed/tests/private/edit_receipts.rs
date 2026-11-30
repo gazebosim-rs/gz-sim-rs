@@ -101,3 +101,34 @@ fn an_inconsistent_spatial_receipt_cannot_publish_or_survive_disk_recovery() {
         }
     }
 }
+
+#[test]
+fn a_spatial_impulse_receipt_must_preserve_the_uncommanded_motion() {
+    for (linear, angular, alter_rotation) in [
+        ([0.12, 0., 0.], [0.; 3], true),
+        ([0.; 3], [0., 0.02, 0.], false),
+    ] {
+        let (workers, links) = peers(separated());
+        let mut c = Coordinator::new(RUN, workers, 64).unwrap();
+        let (workers, _) = peers(separated());
+        let mut reference = Coordinator::new(RUN, workers, 64).unwrap();
+        let previous = c.frame().clone();
+        let wrong: fn(&mut Outcome) = if alter_rotation {
+            |reply| state(reply).snapshot.bodies[0].angular[2] += 0.25
+        } else {
+            |reply| state(reply).snapshot.bodies[0].linear[2] += 0.25
+        };
+        links[0].next_fault.set(Some((2, Fault::Corrupt(wrong))));
+        assert!(matches!(
+            c.impulse_now(1, linear, angular),
+            Err(Error::Invalid(_))
+        ));
+        assert_eq!(c.frame(), &previous);
+        c.abort_pending().unwrap();
+        assert_eq!(
+            c.impulse_now(1, linear, angular).unwrap(),
+            reference.impulse_now(1, linear, angular).unwrap()
+        );
+        assert_eq!(c.advance().unwrap(), reference.advance().unwrap());
+    }
+}

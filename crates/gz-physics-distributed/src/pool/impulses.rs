@@ -109,21 +109,15 @@ impl WorkerPool {
                 return Err(error.into());
             }
         };
-        if preview.id != id
-            || !preview
-                .linear
-                .into_iter()
-                .chain(preview.angular)
-                .all(f64::is_finite)
-        {
-            return Err(Error::Invalid("invalid resident impulse preview"));
-        }
         let body = stage.frame.workers[w]
             .snapshot
             .bodies
             .iter_mut()
             .find(|b| b.id == id)
             .unwrap();
+        if preview.id != id || !impulse.admits_twist(body, preview.linear, preview.angular) {
+            return Err(Error::Invalid("invalid resident impulse preview"));
+        }
         body.linear = preview.linear;
         body.angular = preview.angular;
         crate::physics::validate_queued_for(body, &self.queued)

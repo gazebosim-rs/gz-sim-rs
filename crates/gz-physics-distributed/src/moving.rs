@@ -348,8 +348,8 @@ impl MovingPool {
     fn rollback(&mut self) -> Result<()> {
         self.healthy = false;
         for i in 0..self.width() {
-            if self.slots[i as usize].is_some() {
-                let _ = self.cmd(i, self.cut.tick, Op::Fence);
+            if self.slots[i as usize].is_some() && self.fence(i, self.cut.tick).is_err() {
+                self.slots[i as usize].take();
             }
         }
         for i in 0..self.width() {

@@ -973,3 +973,136 @@ fn shared_queue_preserves_first_error_in_canonical_world_order() {
         assert_eq!(partition.snapshot(), before);
     }
 }
+
+#[test]
+fn inclined_stack_resumes_all_three_contact_reactions_after_native_transfer() {
+    let normal = [0., -0.6, 0.8];
+    let point = [3., 2., 0.5];
+    let angle = 0.6_f64.asin() * 0.5;
+    let plane = GroundPlane::oriented(point, normal, 0.6).unwrap();
+    let gravity = normal.map(|v| -9.81 * v);
+    let stack: Vec<_> = [91, 5, 44]
+        .into_iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let mut b = body(id, 0., 0., 0.);
+            b.friction = 0.5;
+            b.orientation = [angle.sin(), 0., 0., angle.cos()];
+            b.position =
+                std::array::from_fn(|axis| point[axis] + normal[axis] * (0.36 + 0.63 * i as f64));
+            b
+        })
+        .collect();
+    let seed = Snapshot {
+        step: SimulationStep::Ms5,
+        ground: Some(plane),
+        bodies: stack,
+        ..Default::default()
+    };
+    for layout in [
+        NativeSeedLayout::Canonical64,
+        NativeSeedLayout::Canonical64PerPoint,
+    ] {
+        let mut live = Partition::restore_with_layout(&seed, layout).unwrap();
+        for _ in 0..140 {
+            live.step_in_field(gravity, &[]).unwrap();
+        }
+        let patches = live.finite_contact_patches();
+        assert_eq!(
+            patches.iter().map(|p| (p.a, p.b)).collect::<Vec<_>>(),
+            [(5, 44), (5, 91)]
+        );
+        for (patch, normal_sign) in patches.iter().zip([-1., 1.]) {
+            let projected: f64 = patch
+                .normal_on_a
+                .iter()
+                .zip(normal)
+                .map(|(a, b)| a * b)
+                .sum();
+            assert!(projected * normal_sign > 0.99);
+            assert!(patch.points.iter().map(|p| p.normal_impulse).sum::<f64>() > 0.01);
+        }
+        let ground = live.ground_contact_patches();
+        assert_eq!(ground.len(), 1);
+        assert_eq!(ground[0].body, 91);
+        assert!(
+            ground[0]
+                .points
+                .iter()
+                .map(|p| p.normal_impulse)
+                .sum::<f64>()
+                > 0.1
+        );
+        assert!(matches!(
+            live.cold_union(&[0]),
+            Err(WorldError::ContactHistory)
+        ));
+        for missing in [&[][..], &[5, 44], &[5, 91, 44], &[5, 44, 44]] {
+            assert!(live.checkpoint_component(missing).is_err());
+        }
+        live.queue_impulse(44, [0.01, 0., 0.]).unwrap();
+        let image = live.checkpoint_component(&[5, 44, 91]).unwrap();
+        let bytes = serde_json::to_vec(&image).unwrap();
+        let decoded = serde_json::from_slice(&bytes).unwrap();
+        let incoming = Island::restore_solver_with_profile(&decoded, layout.profile()).unwrap();
+        let mut moved = Partition::restore_with_layout(
+            &Snapshot {
+                tick: live.committed.tick,
+                ground: seed.ground,
+                step: seed.step,
+                ..Default::default()
+            },
+            layout,
+        )
+        .unwrap();
+        moved.check_insert_component(&incoming).unwrap();
+        moved.insert_validated(incoming);
+        for _ in 0..12 {
+            moved.step_in_field(gravity, &[]).unwrap();
+            live.step_in_field(gravity, &[]).unwrap();
+            assert_eq!(moved.snapshot(), live.snapshot());
+            assert_eq!(
+                moved.finite_contact_patches(),
+                live.finite_contact_patches()
+            );
+            assert_eq!(
+                moved.ground_contact_patches(),
+                live.ground_contact_patches()
+            );
+        }
+    }
+}
+
+#[test]
+fn refused_barrier_edits_preserve_queued_impulses_and_the_next_native_state() {
+    let mut fixed = body(7, 20., 0., 0.);
+    fixed.tier = Tier::Fixed;
+    fixed.mass = 0.;
+    let mut prescribed = body(3, 10., 0., 0.2);
+    prescribed.tier = Tier::Prescribed;
+    let initial = seed(vec![body(12, 0., 0., 0.), fixed, prescribed]);
+    let mut w = Partition::restore(&initial).unwrap();
+    let mut oracle = Partition::restore(&initial).unwrap();
+    for p in [&mut w, &mut oracle] {
+        p.queue_impulse(12, [0.01, 0.03, -0.08]).unwrap();
+    }
+    let snapshot = w.snapshot();
+    let queue = w.pending.clone();
+    let j = [0.05, 0., 0.];
+    for id in [3, 7, 99] {
+        assert!(w.preview_impulse(id, j, j).is_err());
+        assert!(w.impulse_now(id, j, j).is_err());
+    }
+    assert!(w.set_velocity(7, j, j).is_err());
+    assert!(w.set_velocity(3, [f64::INFINITY, 0., 0.], j).is_err());
+    assert!(w.admit_free_edit(999).is_err());
+    assert!(w.retire(999).is_err());
+    let mut replacement = initial.bodies[0].clone();
+    replacement.id = 999;
+    assert!(w.replace_state(&replacement).is_err());
+    assert_eq!(w.snapshot(), snapshot);
+    assert_eq!(w.pending, queue);
+    w.step().unwrap();
+    oracle.step().unwrap();
+    assert_eq!(w.snapshot(), oracle.snapshot());
+}

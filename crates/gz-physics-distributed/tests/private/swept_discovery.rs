@@ -464,3 +464,95 @@ fn smooth_plane_scope_keeps_speed_clamp_and_high_force_fallbacks() {
         }]
     ));
 }
+
+#[test]
+fn barrier_discovery_rejects_partial_ownership_on_either_side_of_a_clear_gap() {
+    let make_snapshot = |id: u64| Snapshot {
+        bodies: vec![Body {
+            id,
+            position: [100. * id as f64, 0., 0.],
+            linear: [0.; 3],
+            ..fixture()[0].promoted()
+        }],
+        ..Default::default()
+    };
+    let member = |ids: &[u64]| ComponentInfo {
+        ids: ids.to_vec(),
+        contact_history: false,
+    };
+    let left = make_snapshot(1);
+    let right = make_snapshot(2);
+    let first = [member(&[1])];
+    let second = [member(&[2])];
+    assert!(!partitions_may_interact(
+        &left,
+        &first,
+        &right,
+        &second,
+        &[]
+    ));
+    for bad in [
+        vec![],
+        vec![member(&[])],
+        vec![member(&[1, 1])],
+        vec![member(&[1]), member(&[1])],
+        vec![member(&[99])],
+        vec![member(&[1, 99])],
+    ] {
+        assert!(matches!(
+            potential_contact_groups(&left, &bad, &[]),
+            Err(WorldError::CrossIsland)
+        ));
+        assert!(partitions_may_interact(&left, &bad, &right, &second, &[]));
+        assert!(partitions_may_interact(&right, &second, &left, &bad, &[]));
+    }
+    for mismatch in [
+        Snapshot {
+            ground: Some(GroundPlane::new(0.).unwrap()),
+            ..right.clone()
+        },
+        Snapshot {
+            step: SimulationStep::Ms2,
+            ..right
+        },
+    ] {
+        assert!(partitions_may_interact(
+            &left,
+            &first,
+            &mismatch,
+            &second,
+            &[]
+        ));
+    }
+}
+
+#[test]
+fn terrain_wire_rejects_truncated_records_and_preserves_the_next_field() {
+    let terrain = [
+        GroundPlane::new(-0.).unwrap(),
+        GroundPlane::with_friction(0.25, 0.7).unwrap(),
+        GroundPlane::oriented([1., -2., 3.], [0., -0.6, 0.8], 0.7).unwrap(),
+    ];
+    for g in terrain {
+        let plane = bincode::serialize(&g).unwrap();
+        for prefix in 0..plane.len() {
+            assert!(bincode::deserialize::<GroundPlane>(&plane[..prefix]).is_err());
+        }
+        let sentinel = 0x91_ba_d0_00_87_u64;
+        let record = bincode::serialize(&(g, sentinel)).unwrap();
+        assert_eq!(
+            bincode::deserialize::<(GroundPlane, u64)>(&record).unwrap(),
+            (g, sentinel)
+        );
+    }
+    for (point, normal, mu) in [
+        ([f64::INFINITY, 0., 0.], [0., 0., 1.], 0.3),
+        ([0.; 3], [0., 0., 0.999], 0.3),
+        ([0.; 3], [0., 0., 1.], f64::NAN),
+    ] {
+        let invalid =
+            bincode::serialize(&(f64::from_bits(0x7ff8_0000_0000_0001), point, normal, mu))
+                .unwrap();
+        assert!(bincode::deserialize::<GroundPlane>(&invalid).is_err());
+    }
+}

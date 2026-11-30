@@ -35,7 +35,9 @@ fn serve_members(slot: u8, lease: &Path, lane: MemberLane) -> io::Result<()> {
             .collect();
         let mut pages: BTreeMap<u8, Reply> = BTreeMap::new();
         let mut page_tick = None;
+        let mut batch_fenced = false;
         Ok(move |tick, job: Job, steps: &mut u64| match job {
+            _ if batch_fenced => Err(invalid("reopen the incomplete grasp fleet worker batch")),
             Job::Fetch(group) if page_tick == Some(tick) => {
                 let reply = pages
                     .remove(&group)
@@ -51,8 +53,11 @@ fn serve_members(slot: u8, lease: &Path, lane: MemberLane) -> io::Result<()> {
                 {
                     return Err(invalid("incorrect or uncollected grasp fleet batch"));
                 }
-                let mut answers = Vec::with_capacity(requests.len());
-                for (id, req) in requests {
+                // Admit every address and operation before changing any member.
+                for (id, req) in &requests {
+                    if usize::from(*id) >= roles.len() {
+                        return Err(invalid("unknown grasp fleet assembly"));
+                    }
                     if matches!(&req.op, Op::WarmMember) && lane == MemberLane::Standard {
                         return Err(invalid(
                             "warm export requires the v2 native grasp fleet worker",
@@ -80,18 +85,25 @@ fn serve_members(slot: u8, lease: &Path, lane: MemberLane) -> io::Result<()> {
                             "grasp fleet request requires a coupled assembly and conservative bounds",
                         ));
                     }
-                    let i = id as usize;
-                    let r = roles
-                        .get_mut(i)
-                        .ok_or(invalid("unknown grasp fleet assembly"))?
-                        .handle(
-                            &spec.assemblies[i],
-                            tick,
-                            req,
-                            steps,
-                            lane == MemberLane::RetainedPrior,
-                        )?;
-                    answers.push((id, r));
+                }
+                let mut answers = Vec::with_capacity(requests.len());
+                for (id, req) in requests {
+                    let i = usize::from(id);
+                    match roles[i].handle(
+                        &spec.assemblies[i],
+                        tick,
+                        req,
+                        steps,
+                        lane == MemberLane::RetainedPrior,
+                    ) {
+                        Ok(reply) => answers.push((id, reply)),
+                        Err(error) => {
+                            // A native solve may already have run on another member.
+                            // The coordinator reinstalls all members from its saved cut.
+                            batch_fenced = !answers.is_empty();
+                            return Err(error);
+                        }
+                    }
                 }
                 if answers.len() > 1
                     && bincode::serialized_size(&answers).map_err(io::Error::other)?
