@@ -1,0 +1,207 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use super::*;
+
+fn independent(row: usize) -> Result<(MultiFidelityBackend, Gripper)> {
+    let mut engine = MultiFidelityBackend::new([0.; 3])?;
+    let hand = Gripper::install(&mut engine, row)?;
+    Ok((engine, hand))
+}
+
+#[test]
+fn one_loaded_one_released_continue_after_wrong_member_is_rejected_in_either_lane() -> Result<()> {
+    for loose in [0usize, 1] {
+        let held = 1 - loose;
+        let mut members = [independent(0)?, independent(1)?];
+        for (world, hand) in &mut members {
+            hand.drive(world, -6.)?;
+            for _ in 0..300 {
+                world.step(DT)?;
+            }
+        }
+        for (i, (world, hand)) in members.iter_mut().enumerate() {
+            if i == loose {
+                hand.drive(world, 6.)?;
+            }
+            for _ in 0..200 {
+                world.step(DT)?;
+            }
+        }
+        let mut packets: [Vec<u8>; 2] = Default::default();
+        for (i, (world, hand)) in members.iter().enumerate() {
+            let warm = world.checkpoint_warm_grasp_member(hand.palm, hand.payload)?;
+            let clear = world.checkpoint_clear_grasp_member(hand.palm, hand.payload)?;
+            assert_eq!(warm.is_some(), i == held);
+            assert_eq!(clear.is_some(), i == loose);
+            packets[i] = warm.or(clear).unwrap();
+            for &finger in &hand.fingers {
+                let contact = world.payload_tree_reaction(finger, hand.payload)?;
+                assert_eq!(contact.normal_impulse > 0., i == held);
+            }
+            // An attached workpiece cannot be stripped from a motorized tree.
+            let detached = world.detached_grasp_tree_image(hand.payload);
+            if i == loose {
+                let mut bare = MultiFidelityBackend::new([0.; 3])?;
+                let (palm, fingers, jaws) = articulated_links(&mut bare, i)?;
+                bare.restore_motor_revolute_tree(&detached?)?;
+                for (a, b) in [palm, fingers[0], fingers[1]].into_iter().zip([
+                    hand.palm,
+                    hand.fingers[0],
+                    hand.fingers[1],
+                ]) {
+                    assert_eq!(bare.state(a).unwrap(), world.state(b).unwrap());
+                }
+                for (a, b) in jaws.into_iter().zip(hand.jaws) {
+                    assert_eq!(bare.joint_state(a), world.joint_state(b));
+                    assert_eq!(
+                        bare.motor_revolute_velocity(a)?,
+                        world.motor_revolute_velocity(b)?
+                    );
+                }
+            } else {
+                assert!(detached.is_err());
+            }
+        }
+        let (mut recovered, hands) = fleet()?;
+        let (mut reference, other) = fleet()?;
+        let groups = hands.map(|h| (h.palm, h.payload));
+        let valid = [packets[0].as_slice(), packets[1].as_slice()];
+        assert!(
+            recovered
+                .prepare_warm_grasp_fleet(&groups, [valid[1], valid[0]])
+                .is_err()
+        );
+        // A repeated member has a valid first slot. Reject the second slot without
+        // committing the first member's cached contact or motor state.
+        assert!(
+            recovered
+                .prepare_warm_grasp_fleet(&groups, [valid[0], valid[0]])
+                .is_err()
+        );
+        // The valid single-robot save has the wrong construction for a two-robot world.
+        let single = members[held].0.checkpoint_grasp_revolute_tree()?;
+        assert!(recovered.restore_grasp_fleet(&groups, &single).is_err());
+        for i in 0..2 {
+            hands[i].assert_same(&recovered, other[i], &reference)?;
+        }
+        reference.prepare_warm_grasp_fleet(&other.map(|h| (h.palm, h.payload)), valid)?;
+        let whole = reference.checkpoint_grasp_fleet(&other.map(|h| (h.palm, h.payload)))?;
+        let wrong_payloads = [
+            (hands[0].palm, hands[1].payload),
+            (hands[1].palm, hands[0].payload),
+        ];
+        assert!(
+            recovered
+                .restore_grasp_fleet(&wrong_payloads, &whole)
+                .is_err()
+        );
+        recovered.prepare_warm_grasp_fleet(&groups, valid)?;
+        for i in 0..2 {
+            hands[i].assert_same(&recovered, members[i].1, &members[i].0)?;
+        }
+        for world in [&mut recovered, &mut reference] {
+            world.add_joint_effort(hands[held].jaws[0], 0.21)?;
+        }
+        let mut payload_peak = 0.0_f64;
+        let mut shear_peak = 0.0_f64;
+        let mut observed_shear = false;
+        // Move the free payload above the fingers, then deliver an offset impact
+        // to the held payload. Each change of velocity comes from a finite impulse.
+        for tick in 0..700 {
+            if matches!(tick, 0 | 150 | 350) {
+                let flying = reference.state(other[loose].payload).unwrap();
+                let target = reference.state(other[held].payload).unwrap().position;
+                let (goal, seconds) = match tick {
+                    0 => (
+                        [
+                            flying.position[0],
+                            flying.position[1],
+                            flying.position[2] + 0.60,
+                        ],
+                        0.15,
+                    ),
+                    150 => ([target[0] + 0.04, target[1], target[2] + 0.60], 0.20),
+                    _ => (target, 0.10),
+                };
+                let impulse = std::array::from_fn(|k| {
+                    0.72 * ((goal[k] - flying.position[k]) / seconds - flying.velocity[k])
+                });
+                for world in [&mut recovered, &mut reference] {
+                    world.apply_impulse(hands[loose].payload, impulse, [0.; 3])?;
+                }
+            }
+            reference.step(DT)?;
+            recovered.step(DT)?;
+            for i in 0..2 {
+                hands[i].assert_same(&recovered, other[i], &reference)?;
+            }
+            for id in [
+                hands[held].payload,
+                hands[held].fingers[0],
+                hands[held].fingers[1],
+            ] {
+                let impulse = recovered.sphere_pair_reaction(hands[loose].payload, id)?;
+                assert!(
+                    impulse.same_bits(&reference.sphere_pair_reaction(hands[loose].payload, id)?)
+                );
+                let legacy = recovered.sphere_pair_reaction_legacy(hands[loose].payload, id)?;
+                assert!(
+                    legacy.same_bits(
+                        &reference.sphere_pair_reaction_legacy(hands[loose].payload, id)?
+                    )
+                );
+                if id == hands[held].payload {
+                    observed_shear |= impulse.tangent_impulse != legacy.tangent_impulse;
+                    payload_peak = payload_peak.max(impulse.normal_impulse);
+                    shear_peak = shear_peak.max(
+                        impulse
+                            .tangent_impulse
+                            .into_iter()
+                            .map(|v| v * v)
+                            .sum::<f64>()
+                            .sqrt(),
+                    );
+                }
+            }
+        }
+        println!(
+            "released member {loose}, payload contact peaks {payload_peak} normal, {shear_peak} tangential N s"
+        );
+        assert!(payload_peak > 0. && shear_peak > 0. && observed_shear);
+    }
+    Ok(())
+}
+
+#[test]
+fn loaded_single_gripper_restores_the_motor_and_bounds_of_its_moving_workpiece() -> Result<()> {
+    let (mut direct, hand) = independent(0)?;
+    hand.drive(&mut direct, -6.)?;
+    for _ in 0..300 {
+        direct.step(DT)?;
+    }
+    direct.add_joint_effort(hand.jaws[1], 0.35)?;
+    let saved = direct.checkpoint_grasp_revolute_tree()?;
+    let member = direct
+        .checkpoint_warm_grasp_member(hand.palm, hand.payload)?
+        .unwrap();
+    let (mut resumed, copy) = independent(0)?;
+    assert!(resumed.restore_grasp_revolute_tree(&member).is_err());
+    resumed.restore_grasp_revolute_tree(&saved)?;
+    copy.assert_same(&resumed, hand, &direct)?;
+    for _ in 0..25 {
+        resumed.step(DT)?;
+        direct.step(DT)?;
+        copy.assert_same(&resumed, hand, &direct)?;
+        let bounds = resumed.grasp_collision_bounds(copy.payload, DT)?;
+        assert_eq!(bounds, direct.grasp_collision_bounds(hand.payload, DT)?);
+        let state = resumed.state(copy.payload).unwrap();
+        let padding =
+            MultiFidelityBackend::minimum_grasp_sweep_padding([0.; 3], state.angular_velocity);
+        assert!(padding > 0.);
+        let p = state.position;
+        for (i, x) in p.into_iter().enumerate() {
+            assert!(bounds.0[i] <= x - 0.16 - padding && bounds.1[i] >= x + 0.16 + padding);
+        }
+    }
+    Ok(())
+}
