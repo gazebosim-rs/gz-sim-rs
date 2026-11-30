@@ -167,3 +167,27 @@ fn predicted_free_velocity_matches_the_native_solve_with_opposing_forces()
     }
     Ok(())
 }
+
+#[test]
+fn published_partition_speed_limit_matches_native_impulse_clamping() -> Result<(), PhysicsError> {
+    let limit = gz_physics_multifidelity::partition_linear_speed_limit();
+    assert!(limit.is_finite() && limit > 0.);
+    for factor in [0.99, 1.01] {
+        let mut world = MultiFidelityBackend::new([0.; 3])?;
+        world.set_partition_step(FINE)?;
+        world.set_partition_ground(0.)?;
+        let id = world.spawn_partition_box(box_at(0., 4.), Default::default(), false, 0.)?;
+        let speed: f64 = limit * factor;
+        world.apply_impulse(id, [0.6 * speed, 0.8 * speed, 0.], [0.; 3])?;
+        world.step(FINE)?;
+        let actual = world.state(id).unwrap().velocity;
+        let expected = speed.min(limit);
+        for (observed, direction) in actual.into_iter().zip([0.6, 0.8, 0.]) {
+            assert!(
+                (observed - expected * direction).abs() < 1e-10,
+                "{actual:?} vs {expected}"
+            );
+        }
+    }
+    Ok(())
+}

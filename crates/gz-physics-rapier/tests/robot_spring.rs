@@ -663,3 +663,30 @@ fn moving_wrist_private_references_retire_without_stealing_parent_momentum() {
     step(&mut b, 2);
     assert!(b.universal_joint_state(id).is_none());
 }
+
+#[test]
+fn reported_passive_effort_tracks_the_sliders_measured_momentum_change() {
+    let mut world = RapierBackend::new([0.; 3]).unwrap();
+    let body = sphere(&mut world, [0.; 3]);
+    let joint = world
+        .add_robot_joint_with_spring(None, body, [0.; 3], SLIDE, SPRING)
+        .unwrap();
+    let dt = Duration::from_micros(100);
+    let mut peak = [0.0_f64; 2];
+    for _ in 0..4_000 {
+        let before = world.joint_state(joint).unwrap();
+        let predicted = SPRING.effort(before);
+        world.step(dt).unwrap();
+        let after = world.joint_state(joint).unwrap();
+        let measured = (after.velocity - before.velocity) / dt.as_secs_f64();
+        // Unit mass, no applied drive or gravity. The solver samples the spring
+        // during this short interval while the public reading is at its start.
+        assert!(
+            (measured - predicted).abs() < 0.02,
+            "{measured} N vs {predicted} N"
+        );
+        peak[0] = peak[0].min(measured);
+        peak[1] = peak[1].max(measured);
+    }
+    assert!(peak[0] < -1. && peak[1] > 9.);
+}

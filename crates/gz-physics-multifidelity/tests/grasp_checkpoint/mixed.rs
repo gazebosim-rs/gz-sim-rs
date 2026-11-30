@@ -205,3 +205,63 @@ fn loaded_single_gripper_restores_the_motor_and_bounds_of_its_moving_workpiece()
     }
     Ok(())
 }
+
+#[test]
+fn independently_saved_hands_cannot_hide_a_new_contact_between_their_payloads() -> Result<()> {
+    let (mut held, grip) = independent(0)?;
+    let (mut loose, open) = independent(1)?;
+    grip.drive(&mut held, -6.)?;
+    open.drive(&mut loose, 6.)?;
+    for _ in 0..300 {
+        held.step(DT)?;
+        loose.step(DT)?;
+    }
+    let supported = held
+        .checkpoint_warm_grasp_member(grip.palm, grip.payload)?
+        .unwrap();
+    let target = held.state(grip.payload).unwrap().position;
+    let initial = loose.state(open.payload).unwrap().position;
+    // Move the loose sphere clear of its own fingers before approaching the held
+    // sphere from above. The two source worlds cannot observe each other's impact.
+    let fly_to = |world: &mut MultiFidelityBackend, goal: [f64; 3], ticks: usize| -> Result<()> {
+        let state = world.state(open.payload).unwrap();
+        let seconds = DT.as_secs_f64() * ticks as f64;
+        let impulse = std::array::from_fn(|i| {
+            0.72 * ((goal[i] - state.position[i]) / seconds - state.velocity[i])
+        });
+        world.apply_impulse(open.payload, impulse, [0.; 3])?;
+        for _ in 0..ticks {
+            world.step(DT)?;
+        }
+        Ok(())
+    };
+    fly_to(&mut loose, [initial[0], initial[1], target[2] + 0.65], 150)?;
+    fly_to(&mut loose, [target[0], target[1], target[2] + 0.65], 200)?;
+    let before_contact = loose
+        .checkpoint_clear_grasp_member(open.palm, open.payload)?
+        .unwrap();
+    fly_to(&mut loose, [target[0], target[1], target[2] + 0.28], 70)?;
+    let separation = loose.state(open.payload).unwrap().position[2] - target[2];
+    assert!(separation > 0. && separation < 0.32);
+    let overlapping = loose
+        .checkpoint_clear_grasp_member(open.palm, open.payload)?
+        .unwrap();
+    let (mut destination, hands) = fleet()?;
+    let groups = hands.map(|h| (h.palm, h.payload));
+    let initial_pose = destination.state(hands[0].payload);
+    let rejected = destination
+        .prepare_warm_grasp_fleet(&groups, [&supported, &overlapping])
+        .unwrap_err();
+    assert!(
+        rejected
+            .to_string()
+            .contains("unrepresented destination contact"),
+        "{rejected}"
+    );
+    assert_eq!(destination.state(hands[0].payload), initial_pose);
+    destination.prepare_warm_grasp_fleet(&groups, [&supported, &before_contact])?;
+    destination.step(DT)?;
+    held.step(DT)?;
+    hands[0].assert_same(&destination, grip, &held)?;
+    Ok(())
+}
