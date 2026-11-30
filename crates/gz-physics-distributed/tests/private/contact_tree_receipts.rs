@@ -171,7 +171,23 @@ fn receiver_geometry_matches_the_committed_link_after_transfer()
     let basis = native.point_basis(&sites)?;
     let other = native.point_basis(&[sites[1], sites[0]])?;
     assert_ne!(basis.world_points, other.world_points);
-    let mut wrong_order = Some(other);
+    let snapshot = native.capture()?;
+    let mut struck = TreeWorld::restore(&spec, &snapshot)?;
+    let generation = pool.generation();
+    let tick = snapshot.state.tick;
+    let seal = basis.seal(snapshot.digest, generation, tick, &sites);
+    struck.commit_point_impulses(
+        &sites,
+        &[[0.07, -0.02, 0.], [0.; 3]],
+        seal,
+        snapshot.digest,
+        generation,
+        tick,
+    )?;
+    let moving = struck.point_basis(&sites)?;
+    assert_eq!(basis.world_points, moving.world_points);
+    assert_ne!(basis.velocities, moving.velocities);
+    let mut other_samples = [other, moving].into_iter();
     pool.transfer(1)?;
     let archive = dir.path().join("barrier.gzcontacttree");
     let prior = std::fs::read(&archive)?;
@@ -203,7 +219,7 @@ fn receiver_geometry_matches_the_committed_link_after_transfer()
                 }
             }
             if matches!(req.action, Action::SamplePoints(_))
-                && let Some(other) = wrong_order.take()
+                && let Some(other) = other_samples.next()
             {
                 return Delivery::Reply(Answer::Basis(other));
             }
@@ -227,12 +243,17 @@ fn receiver_geometry_matches_the_committed_link_after_transfer()
     }
     assert_eq!(pool.geometry(&links)?, expected);
     let tick = pool.observation().tick;
-    assert!(
-        pool.sample_contact_points_at(pool.epoch(), tick, &sites)
-            .is_err(),
-        "certified mobility for the other physical contact sites"
-    );
-    assert_eq!(std::fs::read(&archive)?, prior);
+    for mismatch in [
+        "the other physical contact sites",
+        "a different incoming velocity",
+    ] {
+        assert!(
+            pool.sample_contact_points_at(pool.epoch(), tick, &sites)
+                .is_err(),
+            "certified mobility for {mismatch}"
+        );
+        assert_eq!(std::fs::read(&archive)?, prior);
+    }
     assert_eq!(
         pool.sample_contact_points_at(pool.epoch(), tick, &sites)?
             .basis(),

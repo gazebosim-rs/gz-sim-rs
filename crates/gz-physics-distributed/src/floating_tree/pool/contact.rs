@@ -115,11 +115,16 @@ impl TreePool<ContactTreeSpec> {
         // A square, finite mobility matrix can still describe a different pad or
         // an earlier pose. Tie its ordered sample points to the committed links
         // before sealing the result for contact planning.
-        for (site, reported) in sites.iter().zip(&basis.world_points) {
-            let link = &self.observation().links[self.spec.tree.link_index(site.link)?];
+        let mut check_native_velocity = false;
+        for ((site, reported), sampled_velocity) in
+            sites.iter().zip(&basis.world_points).zip(&basis.velocities)
+        {
+            let index = self.spec.tree.link_index(site.link)?;
+            let link = &self.observation().links[index];
             let origin = glam::DVec3::from(link.position);
             let offset = glam::DVec3::from(site.local_point);
-            let point = origin + glam::DQuat::from_array(link.orientation) * offset;
+            let rotation = glam::DQuat::from_array(link.orientation);
+            let point = origin + rotation * offset;
             let scale = origin
                 .abs()
                 .max(glam::DVec3::splat(offset.abs().max_element().max(1.)));
@@ -133,8 +138,31 @@ impl TreePool<ContactTreeSpec> {
                     "native contact sample differs from the requested point",
                 ));
             }
+            let com = glam::DVec3::from(self.spec.tree.links[index].inertia_center);
+            let linear = glam::DVec3::from(link.velocity);
+            let angular = glam::DVec3::from(link.angular_velocity).cross(rotation * (offset - com));
+            let velocity = linear + angular;
+            let tolerance = (linear.abs() + angular.abs() + glam::DVec3::ONE) * 1e-9;
+            check_native_velocity |= !velocity.is_finite()
+                || !tolerance.is_finite()
+                || !(velocity - glam::DVec3::from(*sampled_velocity))
+                    .abs()
+                    .cmple(tolerance)
+                    .all();
         }
         let seal = basis.seal(source, generation, tick, sites);
+        if check_native_velocity {
+            // The native solver obtains point speeds from its reduced coordinates.
+            // Resolve any disagreement with rigid-body kinematics from the accepted
+            // solver state, including the off-center inertia and coupled joints.
+            let mut native = TreeWorld::restore(&self.spec, &self.cut.snapshot)?;
+            let expected = native.point_basis(sites)?;
+            if expected.seal(source, generation, tick, sites) != seal {
+                return Err(invalid(
+                    "native contact velocity differs from the committed link",
+                ));
+            }
+        }
         Ok(ContactPointCertificate {
             epoch,
             tick,
