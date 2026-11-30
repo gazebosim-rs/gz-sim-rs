@@ -147,3 +147,7 @@ impl Drop for PendingBarrier {
         }
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/private/ledger_identity.rs"]
+mod identity_tests;
