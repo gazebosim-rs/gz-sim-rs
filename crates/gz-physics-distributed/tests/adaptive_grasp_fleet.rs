@@ -333,3 +333,7 @@ fn already_close_construction_starts_coupled_and_resets_to_the_same_solver() -> 
     compare(&p, &q)?;
     Ok(())
 }
+
+#[cfg(unix)]
+#[path = "private/gripper_owner_outage.rs"]
+mod owner_outage;
