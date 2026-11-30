@@ -1,0 +1,137 @@
+{
+  "scope": "Supplemental worker-only diagnosis of an incomplete CPU run.",
+  "source": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+  "base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "raw_profiles": {
+    "original": 8060,
+    "additional": 11040
+  },
+  "original_failure": [
+    "4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.79s"
+  ],
+  "distinct_cargo_objects": 887,
+  "worker_owned_files": 155,
+  "local_source_test_summary": "ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 1525.77s",
+  "auditor_check_exit": 1,
+  "counts": {
+    "production": {
+      "covered": 46840,
+      "total": 49490,
+      "cold": 2650,
+      "percent": 94.6453829056375,
+      "gap_strict_95": 176,
+      "lines": [
+        30318,
+        31237
+      ],
+      "changed_lines": [
+        29377,
+        29999
+      ]
+    },
+    "source_identified_test_only": {
+      "covered": 10433,
+      "total": 11638,
+      "cold": 1205,
+      "percent": 89.64598728303832,
+      "gap_strict_95": 624,
+      "lines": [
+        5921,
+        6058
+      ],
+      "changed_lines": [
+        5838,
+        5969
+      ]
+    },
+    "registered": {
+      "covered": 57273,
+      "total": 61128,
+      "cold": 3855,
+      "percent": 93.6935610522183,
+      "gap_strict_95": 799,
+      "lines": [
+        36239,
+        37295
+      ],
+      "changed_lines": [
+        35215,
+        35968
+      ]
+    }
+  },
+  "top_originally_never_hit_production_geometry": [
+    [
+      "crates/gz-physics-distributed/src/multi_sphere/native.rs",
+      109
+    ],
+    [
+      "crates/gz-physics-distributed/src/transport.rs",
+      71
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/automatic/pool.rs",
+      64
+    ],
+    [
+      "crates/gz-physics-distributed/src/moving/worker.rs",
+      57
+    ],
+    [
+      "crates/gz-physics-distributed/src/multi_sphere/pool.rs",
+      54
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/material.rs",
+      51
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/placement/pool.rs",
+      49
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/adaptive.rs",
+      46
+    ],
+    [
+      "crates/gz-physics-distributed/src/grounded_robot/native.rs",
+      46
+    ],
+    [
+      "crates/gz-physics-distributed/src/articulation.rs",
+      45
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/cluster/native.rs",
+      41
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/native.rs",
+      40
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/pool.rs",
+      40
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/placement/worker.rs",
+      39
+    ],
+    [
+      "crates/gz-physics-distributed/src/floating_tree/cluster/pool.rs",
+      38
+    ]
+  ],
+  "ordinary": {
+    "passed": 4579,
+    "failed": 1
+  },
+  "ordinary_failure": "The C++ IMU check returned exit 10 before sensor discovery completed. The fix is included on 6a08b9c6.",
+  "supplemental": {
+    "entrypoints_passed": 5,
+    "registered_cases": 117,
+    "suites": 15,
+    "genuine_archived_inputs": 13
+  },
+  "export_note": "LLVM reported unmatched function data in the workspace export. These are the canonical exporter totals. No counters from other revisions were combined."
+}
