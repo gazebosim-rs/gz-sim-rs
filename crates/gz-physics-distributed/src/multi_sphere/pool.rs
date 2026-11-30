@@ -742,77 +742,39 @@ impl MultiSpherePool {
         }
         // A failed send or receive can leave a previous healthy peer's request
         // in flight. Drain every submitted ticket before rollback fences peers.
-        let mut replies: [Option<Reply>; 3] = [None, None, None];
         for (i, ticket) in tickets.into_iter().enumerate() {
             let Some(ticket) = ticket else { continue };
             let slot = c.owners[i];
             #[cfg(feature = "sphere-pair-trace")]
             let _timing = timing::Scope::begin("rpc", "step", c.tick, Some(slot));
             let peer = &mut self.slots[slot as usize];
-            match peer
+            let result = peer
                 .as_mut()
                 .expect("submitted worker is retained until receipt")
                 .collect(ticket)
-            {
-                Ok(reply) => replies[i] = Some(reply),
-                Err(e) => {
-                    peer.take();
-                    // A protocol failure from a second peer must not be hidden
-                    // by an earlier connection loss and authorize a replay.
-                    if failure.is_none() || !transport_loss(&e) {
-                        failure = Some(rpc_error(
-                            e,
-                            self.transport,
-                            slot,
-                            c.epoch,
-                            c.tick,
-                            "collect step",
-                        ));
-                    }
+                .and_then(|reply| c.accept_step_part(&self.spec, i, preview, reply));
+            if let Err(e) = result {
+                peer.take();
+                // A physical refusal on one participant takes precedence over
+                // an ambiguous transport failure on another. Drain every ticket.
+                if failure.is_none() || !transport_loss(&e) {
+                    failure = Some(rpc_error(
+                        e,
+                        self.transport,
+                        slot,
+                        c.epoch,
+                        c.tick,
+                        "collect step",
+                    ));
                 }
             }
         }
         if let Some(e) = failure {
+            // Unanswered roles still hold their prior committed observations in
+            // this private cut. Check all received memberships before selecting
+            // a retry; none of this partially collected state will be published.
+            c.validate_layout(&self.spec)?;
             return Err(e);
-        }
-        let mut collect = |i: usize| {
-            replies[i]
-                .take()
-                .ok_or(invalid("missing native step receipt"))
-        };
-        let Reply::Hinge(h) = collect(0)? else {
-            return Err(invalid("missing hinge step"));
-        };
-        c.accept_hinge(*h)?;
-        #[cfg(test)]
-        crate::moving::crash_tests::gate("after-hinge");
-        if c.pair.is_some() {
-            let Reply::Pair(pair) = collect(1)? else {
-                return Err(invalid("missing committed sphere pair"));
-            };
-            if let Some(ends) = preview
-                && ends.map(|v| v.map(f64::to_bits))
-                    != pair.spheres.map(|s| s.position.map(f64::to_bits))
-            {
-                return Err(invalid("committed pair differs from its staged endpoint"));
-            }
-            c.spheres = pair.spheres;
-            c.pair = Some(*pair);
-            #[cfg(test)]
-            crate::moving::crash_tests::gate("after-pair");
-        } else {
-            for i in 0..2 {
-                if !includes(c.hinge.sample.mask, i) {
-                    let Reply::Sphere(s) = collect(i + 1)? else {
-                        return Err(invalid("missing sphere step"));
-                    };
-                    c.spheres[i] = s;
-                    #[cfg(test)]
-                    if i == 0 {
-                        crate::moving::crash_tests::gate("after-sphere-A");
-                    }
-                }
-            }
         }
         c.pending = None;
         c.tick = c
@@ -1027,6 +989,48 @@ impl MultiSpherePool {
         })
     }
 }
+impl Cut {
+    fn accept_step_part(
+        &mut self,
+        spec: &MultiSphereSpec,
+        role: usize,
+        preview: Option<[[f64; 3]; 2]>,
+        reply: Reply,
+    ) -> Result<()> {
+        match (role, self.pair.is_some(), reply) {
+            (0, _, Reply::Hinge(h)) => {
+                self.accept_hinge(*h)?;
+                #[cfg(test)]
+                crate::moving::crash_tests::gate("after-hinge");
+            }
+            (1, true, Reply::Pair(pair)) => {
+                if let Some(ends) = preview
+                    && ends.map(|v| v.map(f64::to_bits))
+                        != pair.spheres.map(|s| s.position.map(f64::to_bits))
+                {
+                    return Err(invalid("committed pair differs from its staged endpoint"));
+                }
+                pair.check_step_impulse(spec, &self.spheres)?;
+                self.spheres = pair.spheres;
+                self.pair = Some(*pair);
+                #[cfg(test)]
+                crate::moving::crash_tests::gate("after-pair");
+            }
+            (1 | 2, false, Reply::Sphere(s)) => {
+                self.spheres[role - 1] = s;
+                #[cfg(test)]
+                if role == 1 {
+                    crate::moving::crash_tests::gate("after-sphere-A");
+                }
+            }
+            (0, _, _) => return Err(invalid("missing hinge step")),
+            (1, true, _) => return Err(invalid("missing committed sphere pair")),
+            _ => return Err(invalid("missing sphere step")),
+        }
+        Ok(())
+    }
+}
+
 fn spheres_may_meet(c: &Cut, spec: &MultiSphereSpec) -> bool {
     let dr = DVec3::from(c.spheres[0].position) - DVec3::from(c.spheres[1].position);
     let dv = (DVec3::from(c.spheres[0].velocity) - DVec3::from(c.spheres[1].velocity)) * 0.001;

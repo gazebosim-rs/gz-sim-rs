@@ -556,3 +556,7 @@ mod contact_tests;
 #[cfg(test)]
 #[path = "../../tests/private/worker_admission_streams.rs"]
 mod worker_admission_streams;
+
+#[cfg(test)]
+#[path = "../../tests/private/sphere_pair_lifecycle.rs"]
+mod lifecycle_tests;

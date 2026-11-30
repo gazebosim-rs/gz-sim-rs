@@ -181,6 +181,7 @@ fn staged_pair_impact_recovers_after_role_clock_and_checkpoint_rejections() -> R
 #[ignore = "requires GZ_MULTI_TEST_WORKER pointing to the native physics worker"]
 fn a_fenced_speculative_hinge_and_a_clock_exhausted_sphere_restore_the_previous_barrier()
 -> Result<()> {
+    super::lifecycle_tests::historical_loaded_hinge_survives_transfer_and_owner_restart()?;
     let spec = approaching_pair();
     let dir = tempfile::tempdir()?;
     let mut owner = worker(&spec, &dir.path().join("hinge.lease"), 0)?;

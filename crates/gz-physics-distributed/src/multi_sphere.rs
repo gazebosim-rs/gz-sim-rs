@@ -163,6 +163,60 @@ struct PairPart {
     reaction: MovingReaction,
     drained: bool,
 }
+impl PairPart {
+    /// The isolated pair has no gravity, damping, joint or external load. Its
+    /// single mutual contact must account for both changes in COM velocity.
+    fn check_step_impulse(
+        &self,
+        spec: &MultiSphereSpec,
+        before: &[ArticulationLinkState; 2],
+    ) -> Result<()> {
+        let r = self.reaction;
+        if !(r.normal_impulse.is_finite()
+            && r.normal_impulse >= 0.
+            && r.warmstart_normal_impulse.is_finite()
+            && r.warmstart_normal_impulse >= 0.
+            && r.normal
+                .into_iter()
+                .chain(r.tangent_impulse)
+                .all(f64::is_finite))
+        {
+            return Err(invalid("invalid isolated sphere contact impulse"));
+        }
+        for (i, state) in before.iter().enumerate() {
+            let sign = if i == 0 { 1. } else { -1. };
+            let mass = spec.spheres[i].mass;
+            let after = self.spheres[i].velocity;
+            let normal = r.normal_impulse / mass;
+            let tangent = r.tangent_impulse.map(|j| j / mass);
+            let terms = state
+                .velocity
+                .into_iter()
+                .chain(after)
+                .chain(tangent)
+                .chain([normal]);
+            let mut scale = f64::MIN_POSITIVE;
+            for value in terms {
+                if !value.is_finite() {
+                    return Err(invalid("nonfinite isolated sphere velocity change"));
+                }
+                scale = scale.max(value.abs());
+            }
+            // Normalize before adding or subtracting. At a grazing contact,
+            // normal and friction contributions can cancel along one axis.
+            for axis in 0..3 {
+                let change = after[axis] / scale - state.velocity[axis] / scale;
+                let impulse = r.normal[axis] * (normal / scale) + tangent[axis] / scale;
+                if (change - sign * impulse).abs() > 256. * f64::EPSILON {
+                    return Err(invalid(
+                        "isolated sphere velocities disagree with their contact impulse",
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
 impl PartialEq for PairPart {
     fn eq(&self, other: &Self) -> bool {
         self.spheres == other.spheres

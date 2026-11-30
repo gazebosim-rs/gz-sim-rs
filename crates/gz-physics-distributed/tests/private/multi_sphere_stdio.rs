@@ -22,6 +22,8 @@ enum Fault {
     LooseIdentity,
     PairRole,
     PairIdentity,
+    PairKick,
+    PairImpulse,
     WrongPreviewRole,
     InvalidPreview,
     OverflowPreview,
@@ -97,6 +99,14 @@ impl Fault {
                 s.id = u64::MAX;
                 Reply::Sphere(s)
             }
+            (Self::PairKick, Command::Step, Reply::Pair(mut pair)) => {
+                pair.spheres[1].velocity[2] += 0.25;
+                Reply::Pair(pair)
+            }
+            (Self::PairImpulse, Command::Step, Reply::Pair(mut pair)) => {
+                pair.reaction.normal_impulse += 0.25;
+                Reply::Pair(pair)
+            }
             (Self::PairIdentity, Command::Step, Reply::Pair(mut pair)) => {
                 pair.spheres.swap(0, 1);
                 Reply::Pair(pair)
@@ -113,6 +123,7 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
 {
     let exe = PathBuf::from(std::env::var_os("GZ_MULTI_TEST_WORKER").expect("qualified worker"));
     paused_torque_keeps_the_loaded_contact(&exe)?;
+    a_lost_hinge_reply_must_not_hide_a_bad_pair_contact(&exe)?;
     for fault in [
         Fault::LostStep,
         Fault::HingeRole,
@@ -126,6 +137,8 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
         Fault::LooseIdentity,
         Fault::PairRole,
         Fault::PairIdentity,
+        Fault::PairKick,
+        Fault::PairImpulse,
         Fault::WrongPreviewRole,
         Fault::InvalidPreview,
         Fault::OverflowPreview,
@@ -141,6 +154,8 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
             fault,
             Fault::PairRole
                 | Fault::PairIdentity
+                | Fault::PairKick
+                | Fault::PairImpulse
                 | Fault::MissingPairImage
                 | Fault::WrongPreviewRole
                 | Fault::InvalidPreview
@@ -429,6 +444,66 @@ pub(in crate::multi_sphere) fn handoff_retains_pending_torque(
         let mut recovered = MultiSpherePool::resume(exe, &dir)?;
         recovered.advance()?;
         assert_eq!(std::fs::read(dir.join(archive))?, following);
+    }
+    Ok(())
+}
+
+fn a_lost_hinge_reply_must_not_hide_a_bad_pair_contact(exe: &Path) -> Result<()> {
+    let spec = approaching_pair();
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("faulted");
+    let mut pool = MultiSpherePool::create(exe, &dir, 4, spec)?;
+    let mut control = MultiSpherePool::create(exe, &root.path().join("control"), 4, spec)?;
+    pool.advance()?;
+    control.advance()?;
+    assert!(pool.pair_image().is_some());
+    let before = std::fs::read(dir.join("barrier.gzmultisphere"))?;
+    let mut relays = Vec::new();
+    let armed = Arc::new(AtomicBool::new(false));
+    for (index, slot) in pool.owners()[..2].to_vec().into_iter().enumerate() {
+        let fault = if index == 0 {
+            Fault::LostStep
+        } else {
+            Fault::PairKick
+        };
+        let armed = Arc::clone(&armed);
+        let mut fired = false;
+        let sphere = pool.observation().spheres[0];
+        pool.slots[slot as usize].take();
+        let (peer, relay) = stdio_relay::launch(
+            exe,
+            WORKER_FLAG,
+            MAGIC,
+            slot,
+            &pool.disk.slot(slot),
+            &spec,
+            move |_, cmd, reply| {
+                if armed.load(Ordering::Acquire) && !fired {
+                    let (next, changed) = fault.change(cmd, reply, sphere);
+                    fired = changed;
+                    return next;
+                }
+                Delivery::Reply(reply)
+            },
+        )?;
+        relays.push(relay);
+        pool.slots[slot as usize] = Some(peer);
+    }
+    pool.rollback()?;
+    armed.store(true, Ordering::Release);
+    let failure = pool
+        .advance()
+        .expect_err("connection loss hid an impossible contact velocity");
+    assert!(failure.to_string().contains("contact impulse"), "{failure}");
+    assert_eq!(std::fs::read(dir.join("barrier.gzmultisphere"))?, before);
+    assert!(pool.observation().same_bits(control.observation()));
+    pool.advance()?;
+    control.advance()?;
+    assert!(pool.observation().same_bits(control.observation()));
+    assert_eq!(pool.pair_image(), control.pair_image());
+    drop(pool);
+    for relay in relays {
+        relay.join().expect("native relay panicked")?;
     }
     Ok(())
 }
