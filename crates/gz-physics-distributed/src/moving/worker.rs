@@ -189,17 +189,17 @@ where
     let mut handle = setup(serde_json::from_slice(&seed.spec_json)?).map_err(io::Error::other)?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
-    #[cfg(target_os = "linux")]
-    if forward.is_some() {
+    #[cfg(unix)]
+    {
         use rustix::fs::OFlags;
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags((OFlags::NONBLOCK | OFlags::NOCTTY).bits() as i32);
     }
     let lease = options.open(lease)?;
-    if forward.is_some() && !lease.metadata()?.is_file() {
+    if !lease.metadata()?.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "forwarded worker lease must be a regular file",
+            "worker lease must be a regular file",
         ));
     }
     let deadline = Instant::now() + TIMEOUT / 2;

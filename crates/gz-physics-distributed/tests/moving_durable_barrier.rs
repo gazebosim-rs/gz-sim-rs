@@ -254,3 +254,53 @@ fn fifo_readers_return_without_a_writer_and_release_the_controller_lease() -> Te
     );
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn a_nonregular_worker_lease_cannot_claim_a_loaded_hinge() -> Test {
+    use gz_physics_distributed::moving::WorkerTransport;
+    use rustix::fs::{CWD, Mode, mkfifoat};
+    use std::os::unix::fs::symlink;
+
+    let worker = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    let spec = spec();
+    let joint = spec.hinge.joint_id;
+    for transport in [WorkerTransport::Pipe, WorkerTransport::LoopbackZenoh] {
+        let a = tempfile::tempdir()?;
+        let b = tempfile::tempdir()?;
+        let make = |dir: &Path| MovingPool::create_with_transport(worker, dir, 2, spec, transport);
+        let mut reference = make(a.path())?;
+        let mut pool = make(b.path())?;
+        for p in [&mut pool, &mut reference] {
+            p.advance_with_effort(joint, 0.75)?;
+            p.queue_effort(joint, -0.5)?;
+        }
+        let received = *pool.observation();
+        let archive = b.path().join(ARCHIVE);
+        let accepted = fs::read(&archive)?;
+        drop(pool);
+        // The first slot may already have started when the second lease fails.
+        let second = b.path().join("worker-1.lock");
+        let original = b.path().join("retained-lease");
+        fs::rename(&second, &original)?;
+        mkfifoat(CWD, &second, Mode::RUSR | Mode::WUSR)?;
+        let resume = || MovingPool::resume_with_transport(worker, b.path(), transport);
+        assert!(
+            resume().is_err(),
+            "{transport:?} accepted a named pipe as the second worker's lease"
+        );
+        assert_eq!(fs::read(&archive)?, accepted);
+        fs::remove_file(&second)?;
+        symlink(&original, &second)?;
+        let mut restored = resume()?;
+        assert_eq!(restored.observation(), &received);
+        assert_eq!(restored.pending_joint_effort(), Some(-0.5));
+        for _ in 0..4 {
+            reference.advance()?;
+            restored.advance()?;
+            assert_eq!(restored.observation(), reference.observation());
+            assert_eq!(fs::read(&archive)?, fs::read(a.path().join(ARCHIVE))?);
+        }
+    }
+    Ok(())
+}
