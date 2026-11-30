@@ -12,7 +12,7 @@ use bincode::Options;
 use gz_physics::JointVelocityMotor;
 use gz_physics_multifidelity::MovingReaction;
 use std::{
-    io::{self, Read},
+    io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -228,16 +228,12 @@ impl AdaptiveGraspFleetPool {
         Ok(Arc::new(l))
     }
     fn read(l: &Ledger) -> Result<(GraspFleetSpec, Saved, Option<Replay>, bool)> {
-        let mut b = Vec::new();
-        crate::archive::open_archive(&l.archive_path(FILE), false)?
-            .take((REPLAY_LIMIT + 41) as u64)
-            .read_to_end(&mut b)?;
-        if !(40..=REPLAY_LIMIT + 40).contains(&b.len()) || Sha256::digest(&b[40..])[..] != b[8..40]
-        {
-            return Err(invalid(
-                "incorrect adaptive grasp fleet archive size or digest",
-            ));
-        }
+        let b = crate::archive::Envelope::new(
+            REPLAY_LIMIT + 40,
+            &[],
+            "incorrect adaptive grasp fleet archive size or digest",
+        )
+        .read_file(&l.archive_path(FILE), false)?;
         if (b[..8] == MAGIC || b[..8] == WARM_MAGIC) && b.len() <= LIMIT + 40 {
             let (s, c) = codec(LIMIT)
                 .deserialize(&b[40..])

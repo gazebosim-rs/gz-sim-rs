@@ -13,7 +13,7 @@ use bincode::Options;
 use gz_physics::JointVelocityMotor;
 use std::sync::Arc;
 use std::{
-    io::{self, Read},
+    io,
     path::{Path, PathBuf},
 };
 fn disk_codec() -> impl Options {
@@ -183,16 +183,12 @@ impl GraspFleetPool {
         Ok(l)
     }
     fn read(l: &Ledger) -> Result<(GraspFleetSpec, FleetCut)> {
-        let mut b = Vec::new();
-        crate::archive::open_archive(&l.archive_path(FILE), false)?
-            .take((FLEET_LIMIT + 41) as u64)
-            .read_to_end(&mut b)?;
-        if !(40..=FLEET_LIMIT + 40).contains(&b.len())
-            || b[..8] != ARCHIVE
-            || b[8..40] != Sha256::digest(&b[40..])[..]
-        {
-            return Err(invalid("invalid grasp fleet archive format or checksum"));
-        }
+        let b = crate::archive::Envelope::new(
+            FLEET_LIMIT + 40,
+            &[ARCHIVE],
+            "invalid grasp fleet archive format or checksum",
+        )
+        .read_file(&l.archive_path(FILE), false)?;
         Ok(disk_codec()
             .deserialize(&b[40..])
             .map_err(io::Error::other)?)

@@ -4,10 +4,7 @@ use super::*;
 use crate::articulation::ledger::Ledger;
 use crate::moving::worker::Peer;
 use crate::paged_native::{self, Answer, Op, Req};
-use std::{
-    io::{self, Read},
-    path::PathBuf,
-};
+use std::{io, path::PathBuf};
 
 #[path = "import.rs"]
 mod import;
@@ -71,18 +68,12 @@ impl GroundedRobotPool {
         Ok(l)
     }
     fn read(l: &Ledger) -> Result<(GroundedRobotSpec, Cut)> {
-        let mut bytes = Vec::new();
-        crate::archive::open_archive(&l.archive_path(FILE), false)?
-            .take((FILE_LIMIT + 41) as u64)
-            .read_to_end(&mut bytes)?;
-        if !(40..=FILE_LIMIT + 40).contains(&bytes.len())
-            || (bytes[..8] != ARCHIVE && bytes[..8] != CONTROL_ARCHIVE)
-            || Sha256::digest(&bytes[40..])[..] != bytes[8..40]
-        {
-            return Err(invalid(
-                "invalid grounded robot archive header, size or checksum",
-            ));
-        }
+        let bytes = crate::archive::Envelope::new(
+            FILE_LIMIT + 40,
+            &[ARCHIVE, CONTROL_ARCHIVE],
+            "invalid grounded robot archive header, size or checksum",
+        )
+        .read_file(&l.archive_path(FILE), false)?;
         if bytes[..8] == ARCHIVE {
             return Ok(codec(FILE_LIMIT)
                 .deserialize(&bytes[40..])

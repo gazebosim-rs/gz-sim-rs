@@ -12,7 +12,7 @@ use crate::{
 };
 use bincode::Options;
 use std::{
-    io::{self, Read},
+    io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -57,18 +57,12 @@ fn session<S: TreeConstruction>(dir: &Path, create: bool) -> Result<Ledger> {
     Ok(ledger)
 }
 fn read<S: TreeConstruction>(ledger: &Ledger) -> Result<(S, Cut)> {
-    let mut bytes = Vec::new();
-    crate::archive::open_archive(&ledger.archive_path(S::FILE), false)?
-        .take((LIMIT + 41) as u64)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() < 40
-        || bytes.len() > LIMIT + 40
-        || bytes[8..40] != Sha256::digest(&bytes[40..])[..]
-    {
-        return Err(invalid(
-            "invalid floating tree barrier format, size or checksum",
-        ));
-    }
+    let bytes = crate::archive::Envelope::new(
+        LIMIT + 40,
+        &[],
+        "invalid floating tree barrier format, size or checksum",
+    )
+    .read_file(&ledger.archive_path(S::FILE), false)?;
     let (spec, cut): (S, Cut) = codec()
         .deserialize(&bytes[40..])
         .map_err(io::Error::other)?;

@@ -11,7 +11,7 @@ use crate::{
 use bincode::Options;
 use gz_physics::JointVelocityMotor;
 use std::{
-    io::{self, Read},
+    io,
     path::{Path, PathBuf},
 };
 
@@ -35,18 +35,12 @@ impl SplitGraspPool {
         Ok(ledger)
     }
     fn read(l: &Ledger) -> Result<(GraspTreeSpec, Cut)> {
-        let mut buf = Vec::new();
-        crate::archive::open_archive(&l.archive_path(FILE), false)?
-            .take((LIMIT + 41) as u64)
-            .read_to_end(&mut buf)?;
-        if !(40..=LIMIT + 40).contains(&buf.len())
-            || buf[..8] != ARCHIVE
-            || buf[8..40] != Sha256::digest(&buf[40..])[..]
-        {
-            return Err(invalid(
-                "invalid selective grasp barrier format or checksum",
-            ));
-        }
+        let buf = crate::archive::Envelope::new(
+            LIMIT + 40,
+            &[ARCHIVE],
+            "invalid selective grasp barrier format or checksum",
+        )
+        .read_file(&l.archive_path(FILE), false)?;
         Ok(codec().deserialize(&buf[40..]).map_err(io::Error::other)?)
     }
     pub fn create(

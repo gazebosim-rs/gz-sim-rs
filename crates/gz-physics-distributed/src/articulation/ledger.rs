@@ -300,18 +300,12 @@ impl Ledger {
     }
 
     pub(super) fn read(&self) -> Result<Cut> {
-        let mut data = Vec::new();
-        crate::archive::open_archive(&self.path(), false)?
-            .take((GROUND_FILE_LIMIT + 1) as u64)
-            .read_to_end(&mut data)?;
-        if data.len() > GROUND_FILE_LIMIT
-            || data.len() < 40
-            || data[8..40] != Sha256::digest(&data[40..])[..]
-        {
-            return Err(ArticulationError::Invalid(
-                "invalid durable hinge checksum or format",
-            ));
-        }
+        let data = crate::archive::Envelope::new(
+            GROUND_FILE_LIMIT,
+            &[],
+            "invalid durable hinge checksum or format",
+        )
+        .read_file(&self.path(), false)?;
         let mut cut: Cut = match &data[..8] {
             magic if magic == MAGIC && data.len() <= MAX_FILE => {
                 serde_json::from_slice(&data[40..]).map_err(io::Error::from)?

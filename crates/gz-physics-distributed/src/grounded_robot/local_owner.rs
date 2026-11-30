@@ -160,25 +160,41 @@ impl ReturnedGroundedRobot {
 
     pub fn resume(directory: &Path) -> Result<Self> {
         let ledger = GroundedRobotPool::ledger(directory, false)?;
-        let mut bytes = Vec::new();
-        crate::archive::open_archive(&ledger.archive_path(FILE), false)?
-            .take((FILE_LIMIT + 41) as u64)
-            .read_to_end(&mut bytes)?;
-        if !(40..=FILE_LIMIT + 40).contains(&bytes.len())
-            || bytes[..8] != LOCAL_ARCHIVE
-            || Sha256::digest(&bytes[40..])[..] != bytes[8..40]
-        {
-            return Err(invalid("invalid local-owner robot archive"));
-        }
-        let cut: LocalCut = codec(FILE_LIMIT)
-            .deserialize(&bytes[40..])
-            .map_err(io::Error::other)?;
+        let cut: LocalCut = {
+            let bytes = crate::archive::Envelope::new(
+                FILE_LIMIT + 40,
+                &[LOCAL_ARCHIVE],
+                "invalid local-owner robot archive",
+            )
+            .read_file(&ledger.archive_path(FILE), false)?;
+            codec(FILE_LIMIT)
+                .deserialize(&bytes[40..])
+                .map_err(io::Error::other)?
+        };
         cut.check()?;
         let mut reconstructed = native::RobotWorld::new(&cut.spec, cut.snapshot.state.tick, None)?;
         reconstructed
             .install_native_image(cut.snapshot.image.as_deref().expect("checked warm image"))?;
-        let bytes = |s: &Snapshot| codec(SNAP_LIMIT).serialize(s).map_err(io::Error::other);
-        if bytes(&reconstructed.capture()?)? != bytes(&cut.snapshot)? {
+        // Preserve the full snapshot size check and bit-exact observations.
+        // The opaque native image is already bytes and can be compared in place.
+        let observations = |snapshot: &Snapshot| -> io::Result<_> {
+            codec(SNAP_LIMIT)
+                .serialized_size(snapshot)
+                .map_err(io::Error::other)?;
+            let Snapshot {
+                state,
+                reactions,
+                patches,
+                image: _,
+            } = snapshot;
+            codec(SNAP_LIMIT)
+                .serialize(&(state, reactions, patches))
+                .map_err(io::Error::other)
+        };
+        let observed = reconstructed.capture()?;
+        if observations(&observed)? != observations(&cut.snapshot)?
+            || observed.image != cut.snapshot.image
+        {
             return Err(invalid(
                 "returned robot observations differ from native graph",
             ));

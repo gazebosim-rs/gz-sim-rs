@@ -10,7 +10,7 @@ use crate::{articulation::ledger::Ledger, moving::worker::Peer};
 use gz_physics::JointVelocityMotor;
 use std::sync::Arc;
 use std::{
-    io::{self, Read},
+    io,
     path::{Path, PathBuf},
 };
 #[derive(Clone, Serialize, Deserialize)]
@@ -118,15 +118,12 @@ impl CoupledGraspFleetPool {
         Ok(l)
     }
     fn read(l: &Ledger) -> Result<(GraspFleetSpec, Cut, Version)> {
-        let mut b = Vec::new();
-        crate::archive::open_archive(&l.archive_path(FILE), false)?
-            .take((FILE_LIMIT + 41) as u64)
-            .read_to_end(&mut b)?;
-        if !(40..=FILE_LIMIT + 40).contains(&b.len()) || Sha256::digest(&b[40..])[..] != b[8..40] {
-            return Err(invalid(
-                "invalid coupled grasp fleet archive size, type or checksum",
-            ));
-        }
+        let b = crate::archive::Envelope::new(
+            FILE_LIMIT + 40,
+            &[],
+            "invalid coupled grasp fleet archive size, type or checksum",
+        )
+        .read_file(&l.archive_path(FILE), false)?;
         let version = [Version::Legacy, Version::ObservedShear]
             .into_iter()
             .find(|v| b[..8] == v.archive())

@@ -101,6 +101,16 @@ fn missing_workers_and_inconsistent_imports_preserve_loaded_local_ownership() ->
         ));
         assert_eq!(fs::read(&file)?, invalid);
     }
+    // Reopening an oversized regular file must preserve the released
+    // authority, including the staged effort, once the authentic cut is back.
+    fs::File::create(&file)?.set_len(8 * 1024 * 1024)?;
+    assert!(matches!(
+        ReturnedGroundedRobot::resume(session.path()),
+        Err(ArticulationError::Invalid(
+            "invalid local-owner robot archive"
+        ))
+    ));
+    assert_eq!(fs::metadata(&file)?.len(), 8 * 1024 * 1024);
     fs::write(&file, &previous)?;
     let mut local = ReturnedGroundedRobot::resume(session.path())?;
     assert_eq!(local.inputs(), &inputs);

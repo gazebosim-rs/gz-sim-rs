@@ -9,7 +9,7 @@ use glam::{DQuat, DVec3};
 use gz_physics_xpbd::{Particle, SoftBody, articulated_impact::ImpactSphere};
 use gz_sim_core::{Phase, Simulation, StepFault, UpdateInfo};
 use std::{
-    io::{self, Read},
+    io,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -161,18 +161,12 @@ impl ArticulatedMaterialPool {
         Ok(Arc::new(l))
     }
     fn read(l: &Ledger) -> Result<(ArticulatedMaterialSpec, [u8; 32], Saved)> {
-        let mut v = Vec::new();
-        crate::archive::open_archive(&l.archive_path(FILE), false)?
-            .take((LIMIT + 41) as u64)
-            .read_to_end(&mut v)?;
-        if !(40..=LIMIT + 40).contains(&v.len())
-            || v[..8] != MAGIC
-            || v[8..40] != Sha256::digest(&v[40..])[..]
-        {
-            return Err(invalid(
-                "incorrect articulated material archive size, version or digest",
-            ));
-        }
+        let v = crate::archive::Envelope::new(
+            LIMIT + 40,
+            &[MAGIC],
+            "incorrect articulated material archive size, version or digest",
+        )
+        .read_file(&l.archive_path(FILE), false)?;
         Ok(codec().deserialize(&v[40..]).map_err(io::Error::other)?)
     }
     fn store(&self, c: &Saved) -> io::Result<()> {

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
-use crate::archive::open_archive;
+use crate::archive::Envelope;
 use crate::articulation::ledger::Ledger;
 use bincode::Options;
 use sha2::{Digest, Sha256};
@@ -12,6 +12,12 @@ use std::{
 pub(super) struct Disk(Ledger);
 const V2_MAGIC: &[u8; 8] = b"GZ2SCU02";
 const FILE_MAGIC: &[u8; 8] = b"GZ2SCU01";
+const VERSIONS: [[u8; 8]; 2] = [*FILE_MAGIC, *V2_MAGIC];
+const FORMAT: Envelope<'static> = Envelope::new(
+    worker::LIMIT + 40,
+    &VERSIONS,
+    "invalid multi-sphere archive checksum, version or length",
+);
 impl Disk {
     pub fn lock(dir: &Path, create: bool) -> Result<Self> {
         Self::from_ledger(Ledger::lock(dir, create)?)
@@ -81,12 +87,12 @@ impl Disk {
         timed!(dir_sync_ns, directory.sync_all())
     }
     pub fn read(&self) -> Result<(MultiSphereSpec, Cut)> {
-        let bytes = read_envelope(open_archive(&self.0.multi_path(), false)?)?;
+        let bytes = FORMAT.read_file(&self.0.multi_path(), false)?;
         decode_cut(&bytes)
     }
 
     pub fn read_identified(&self) -> Result<(MultiSphereSpec, Cut, String)> {
-        identified_cut(open_archive(&self.0.multi_path(), true)?)
+        identified_cut(&FORMAT.read_file(&self.0.multi_path(), true)?)
     }
 }
 
@@ -121,26 +127,8 @@ pub(super) fn matches_publication(
 /// Inspect a published checkpoint directly without acquiring a lease, touching
 /// the session directory, or invoking a physics worker.
 pub fn inspect_published_path(path: &Path) -> Result<InspectedCut> {
-    inspect_published_cut(open_archive(path, false)?)
-}
-
-/// Read through one open handle. Atomic replacement of the pathname while
-/// this runs cannot mix a new receipt with an older native payload.
-fn read_envelope(input: impl Read) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    input
-        .take((worker::LIMIT + 41) as u64)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() < 40
-        || bytes.len() > worker::LIMIT + 40
-        || (&bytes[..8] != FILE_MAGIC && &bytes[..8] != V2_MAGIC)
-        || bytes[8..40] != Sha256::digest(&bytes[40..])[..]
-    {
-        return Err(invalid(
-            "invalid multi-sphere archive checksum, version or length",
-        ));
-    }
-    Ok(bytes)
+    let (spec, cut, sha256) = identified_cut(&FORMAT.read_file(path, false)?)?;
+    Ok(inspected(spec, cut, sha256))
 }
 
 fn decode_cut(bytes: &[u8]) -> Result<(MultiSphereSpec, Cut)> {
@@ -161,10 +149,9 @@ fn decode_cut(bytes: &[u8]) -> Result<(MultiSphereSpec, Cut)> {
     Ok((spec, c))
 }
 
-fn identified_cut(input: impl Read) -> Result<(MultiSphereSpec, Cut, String)> {
-    let bytes = read_envelope(input)?;
-    let (spec, cut) = decode_cut(&bytes)?;
-    let sha256 = format!("{:x}", Sha256::digest(&bytes));
+fn identified_cut(bytes: &[u8]) -> Result<(MultiSphereSpec, Cut, String)> {
+    let (spec, cut) = decode_cut(bytes)?;
+    let sha256 = format!("{:x}", Sha256::digest(bytes));
     Ok((spec, cut, sha256))
 }
 
@@ -180,14 +167,14 @@ pub struct InspectedCut {
 
 /// Validate and identify the same bounded archive read for inspection.
 pub fn inspect_published_cut(input: impl Read) -> Result<InspectedCut> {
-    let (spec, cut, sha256) = identified_cut(input)?;
+    let (spec, cut, sha256) = identified_cut(&FORMAT.read_stream(input)?)?;
     Ok(inspected(spec, cut, sha256))
 }
 
 /// Verify all resident images and their samples using the same native loader
 /// and receipt checks as a worker reinstall, without spawning any workers.
 pub fn inspect_restart_cut(input: impl Read) -> Result<InspectedCut> {
-    let (spec, cut, sha256) = identified_cut(input)?;
+    let (spec, cut, sha256) = identified_cut(&FORMAT.read_stream(input)?)?;
     native::verify_restart(&spec, &cut)?;
     Ok(inspected(spec, cut, sha256))
 }
@@ -208,7 +195,7 @@ pub(super) fn inspected(spec: MultiSphereSpec, cut: Cut, sha256: String) -> Insp
 /// Reading the committed metadata verifies the same envelope and receipt as pool
 /// recovery. Installing opaque native solver state remains part of recovery.
 pub fn read_published_cut(input: impl Read) -> Result<PublishedCut> {
-    let (spec, cut) = decode_cut(&read_envelope(input)?)?;
+    let (spec, cut) = decode_cut(&FORMAT.read_stream(input)?)?;
     Ok(published(spec, cut))
 }
 

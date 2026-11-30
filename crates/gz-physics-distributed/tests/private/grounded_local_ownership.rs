@@ -51,6 +51,16 @@ fn rejected_local_archives_and_failed_publications_preserve_one_loaded_owner() -
         ("body pose", |s| {
             s.snapshot.state.links[0].position[1] += 0.001
         }),
+        ("unloaded reaction signed zero", |s| {
+            let impulse = s
+                .snapshot
+                .reactions
+                .iter_mut()
+                .flat_map(|reaction| &mut reaction.tangent_impulse)
+                .find(|impulse| **impulse == 0.)
+                .expect("standing fixture has unloaded links");
+            *impulse = -*impulse;
+        }),
         ("support reaction", |s| {
             s.snapshot.reactions[0].normal_impulse += 0.25
         }),

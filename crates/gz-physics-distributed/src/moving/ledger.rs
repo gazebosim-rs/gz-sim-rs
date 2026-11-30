@@ -3,7 +3,6 @@
 use super::*;
 use crate::articulation::ledger::Ledger;
 use bincode::Options;
-use std::io::Read;
 
 #[derive(Clone)]
 pub(super) struct Cut {
@@ -72,17 +71,12 @@ impl Disk {
             })
     }
     pub fn read(&self) -> Result<Cut> {
-        let mut buf = Vec::new();
-        crate::archive::open_archive(&self.0.moving_path(), false)?
-            .take((worker::LIMIT + 41) as u64)
-            .read_to_end(&mut buf)?;
-        if buf.len() < 40
-            || buf.len() > worker::LIMIT + 40
-            || &buf[..8] != MAGIC
-            || buf[8..40] != Sha256::digest(&buf[40..])[..]
-        {
-            return Err(invalid("invalid moving barrier checksum, length or format"));
-        }
+        let buf = crate::archive::Envelope::new(
+            worker::LIMIT + 40,
+            &[*MAGIC],
+            "invalid moving barrier checksum, length or format",
+        )
+        .read_file(&self.0.moving_path(), false)?;
         let r: Record = worker::codec()
             .deserialize(&buf[40..])
             .map_err(io::Error::other)?;

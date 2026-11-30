@@ -7,7 +7,7 @@ use crate::paged_native::{self, Answer, Op, Req};
 use glam::{DQuat, DVec3};
 use gz_physics_xpbd::{Particle, articulated_impact::ImpactSphere};
 use soft::MaterialWorld;
-use std::{io::Read, path::PathBuf};
+use std::path::PathBuf;
 #[derive(Clone, Serialize, Deserialize)]
 struct Cut {
     width: u8,
@@ -335,18 +335,12 @@ impl<S: AutomaticConstruction> AutomaticPool<S> {
     }
     pub fn resume(exe: &Path, dir: &Path, cold: SoftBody) -> Result<Self> {
         let l = Self::ledger(dir, false)?;
-        let mut b = Vec::new();
-        crate::archive::open_archive(&l.archive_path(S::FILE), false)?
-            .take((FILE_LIMIT + 41) as u64)
-            .read_to_end(&mut b)?;
-        if !(40..=FILE_LIMIT + 40).contains(&b.len())
-            || b[..8] != S::MAGIC
-            || b[8..40] != Sha256::digest(&b[40..])[..]
-        {
-            return Err(invalid(
-                "invalid automatic material archive size, version or digest",
-            ));
-        }
+        let b = crate::archive::Envelope::new(
+            FILE_LIMIT + 40,
+            &[S::MAGIC],
+            "invalid automatic material archive size, version or digest",
+        )
+        .read_file(&l.archive_path(S::FILE), false)?;
         let (s, hash, c): (_, [u8; 32], Cut) = decode(&b[40..], FILE_LIMIT)?;
         Self::open(exe, l, s, cold, hash, c)
     }
