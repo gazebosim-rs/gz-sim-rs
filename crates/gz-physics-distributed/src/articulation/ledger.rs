@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Local session lock and a single atomically replaced, checksummed barrier.
+#[path = "ledger_publication.rs"]
+mod publication;
 use super::*;
 use bincode::Options;
 use serde::{Deserialize, Serialize};
@@ -197,15 +199,6 @@ impl Ledger {
         })
     }
 
-    pub(crate) fn reclaim_staging(&self) -> io::Result<()> {
-        // The exclusive controller owns this reserved name. A guarded reopener
-        // leaves it available for inspection until its archive checks succeed.
-        match fs::remove_file(self.directory.join("barrier.pending.gzhinge")) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        }
-    }
     pub(crate) fn archive_path(&self, file: &str) -> PathBuf {
         self.directory.join(file)
     }
@@ -282,17 +275,15 @@ impl Ledger {
         data: &[u8],
         boundary: impl Fn(&str),
     ) -> io::Result<()> {
-        let mut temp = tempfile::Builder::new()
-            .prefix("barrier.pending.gzhinge")
-            .rand_bytes(0)
-            .tempfile_in(&self.directory)?;
+        let mut temp = self.pending_barrier()?;
         // A directory-open failure must leave the previously accepted robot
         // barrier available for a retry.
-        let directory = File::open(&self.directory)?;
-        temp.write_all(magic)?;
-        temp.write_all(&Sha256::digest(data))?;
-        temp.write_all(data)?;
-        temp.as_file().sync_all()?;
+        let directory = temp.directory_for_sync()?;
+        let file = temp.file();
+        file.write_all(magic)?;
+        file.write_all(&Sha256::digest(data))?;
+        file.write_all(data)?;
+        file.sync_all()?;
         boundary("before-rename");
         temp.persist(destination)?;
         boundary("after-rename");
@@ -510,3 +501,7 @@ mod controller_lease_tests {
         assert!(Ledger::lock(d.path(), false).is_ok());
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/private/relocated_hinge.rs"]
+mod relocated;

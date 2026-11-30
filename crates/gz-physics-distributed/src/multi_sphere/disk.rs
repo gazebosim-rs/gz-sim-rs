@@ -5,10 +5,7 @@ use crate::archive::Envelope;
 use crate::articulation::ledger::Ledger;
 use bincode::Options;
 use sha2::{Digest, Sha256};
-use std::{
-    fs::File,
-    io::{Read, Write},
-};
+use std::io::{Read, Write};
 pub(super) struct Disk(Ledger);
 const V2_MAGIC: &[u8; 8] = b"GZ2SCU02";
 const FILE_MAGIC: &[u8; 8] = b"GZ2SCU01";
@@ -69,21 +66,18 @@ impl Disk {
         );
         let (magic, bytes) = encode_payload(spec, c)?;
         let path = self.0.multi_path();
-        let dir = path.parent().unwrap();
-        let mut t = tempfile::Builder::new()
-            .prefix("barrier.pending.gzhinge")
-            .rand_bytes(0)
-            .tempfile_in(dir)?;
-        t.write_all(magic)?;
-        t.write_all(&timed!(archive_encode_ns, Sha256::digest(&bytes)))?;
-        t.write_all(&bytes)?;
-        timed!(file_sync_ns, t.as_file().sync_all())?;
+        let mut t = self.0.pending_barrier()?;
+        let file = t.file();
+        file.write_all(magic)?;
+        file.write_all(&timed!(archive_encode_ns, Sha256::digest(&bytes)))?;
+        file.write_all(&bytes)?;
+        timed!(file_sync_ns, file.sync_all())?;
         #[cfg(test)]
         crate::moving::crash_tests::gate("before-rename");
         t.persist(&path)?;
         #[cfg(test)]
         crate::moving::crash_tests::gate("after-rename");
-        let directory = File::open(dir)?;
+        let directory = t.directory_for_sync()?;
         timed!(dir_sync_ns, directory.sync_all())
     }
     pub fn read(&self) -> Result<(MultiSphereSpec, Cut)> {

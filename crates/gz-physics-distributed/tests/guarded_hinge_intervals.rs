@@ -288,3 +288,59 @@ fn isolated_v1_archive_without_an_epoch_resumes_the_exact_loaded_step() -> Resul
 #[cfg(target_os = "linux")]
 #[path = "support/short_robot_writes.rs"]
 mod short_robot_writes;
+
+#[cfg(unix)]
+#[test]
+fn renamed_session_reopens_with_the_same_loaded_contact_and_consumes_torque_once() -> Result<()> {
+    use gz_physics_distributed::articulation::NativeArticulation;
+    let worker = Path::new(EXE);
+    let spec = distributed_hinge_spec(
+        include_str!("../../../examples/distributed_grounded_hinge.sdf"),
+        "grounded.sdf",
+        "default",
+    )?;
+    let root = tempfile::tempdir()?;
+    let active = root.path().join("active");
+    let moved = root.path().join("retained");
+    let mut pool = ArticulationPool::create(worker, &active, 2, spec)?;
+    let mut direct = NativeArticulation::new(&spec)?;
+    for _ in 0..640 {
+        pool.advance()?;
+        direct.advance()?;
+        if pool
+            .observation()
+            .ground_reactions
+            .unwrap()
+            .iter()
+            .any(|r| r.active && r.warmstart_normal_impulse > 0.)
+        {
+            break;
+        }
+    }
+    assert!(
+        pool.observation()
+            .ground_reactions
+            .unwrap()
+            .iter()
+            .any(|r| r.active && r.warmstart_normal_impulse > 0.)
+    );
+    pool.queue_effort(spec.joint_id, -0.375)?;
+    direct.effort(spec.joint_id, -0.375)?;
+    let archived = fs::read(active.join("barrier.gzhinge"))?;
+    fs::rename(&active, &moved)?;
+    assert!(
+        matches!(pool.advance(), Err(ArticulationError::Publication(e)) if e.kind() == io::ErrorKind::NotFound)
+    );
+    assert!(!active.try_exists()?);
+    assert_eq!(fs::read(moved.join("barrier.gzhinge"))?, archived);
+    drop(pool);
+    let mut reopened = ArticulationPool::resume(worker, &moved)?;
+    assert_eq!(reopened.image(), direct.capture()?);
+    assert_eq!(reopened.pending_joint_effort(), Some(-0.375));
+    reopened.advance()?;
+    direct.advance()?;
+    assert_eq!(reopened.image(), direct.capture()?);
+    assert_eq!(reopened.observation(), &direct.observe());
+    assert_eq!(reopened.pending_joint_effort(), None);
+    Ok(())
+}
