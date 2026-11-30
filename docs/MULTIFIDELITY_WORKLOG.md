@@ -7,6 +7,14 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Release qualification after candidate 3
+
+Closing the only reply reader while leaving the command pipe open reproduced an idle renderer hang in the published candidate. The fixed worker exited within the ten-second test bound on llvmpipe and an RTX 5090. The software run passed all 29 direct-worker cases and all 17 worker unit tests. The native odometry tests now wait for the three subscriptions at the server that publishes them. Sixteen independent runs of each rotation and translation test passed, covering both 2D and 3D output. A staggered-subscription test observed each of the three routes separately.
+
+A loaded foot rejected a checkpoint from the wrong tick, time step, worker count, contact solver, terrain height or body mass. After reopening the matching file, its point-by-point ground reaction and its body state agreed exactly with the continuously simulated foot for eight steps under force and torque. Failed clone staging preserved the next body ID. A separate two-worker test rejected incorrect receipts for a velocity, impulse, pose, insertion and removal. Every accepted retry could be reopened and advanced four steps against the uninterrupted control. Four original November 18–19 checkpoints now exercise the earlier refinement formats in ordinary tests.
+
+The official release still requires a fresh CPU and renderer run of the complete candidate and publication from the qualified revision. The downloadable package remains RC 3.
+
 ## 2026-11-29 — Downloadable candidate 3
 
 A full RC 2 renderer run exposed a failed reconnect before the motor command reached the server. RC 3 handles that interruption before it sends the command. On Ubuntu 24.04 the installed RC 3 controller passed all six control and recording checks, including the occupied-seat case. Its clean install verified 2,629 files, reproduced 610 motor records and placed the 200 g parcel within 0.089 mm of the fine reference. The installed example reproduced the seven mirrored drops, four earlier clocks and the independent first-contact calculation. The archive downloaded back from GitHub matched SHA-256 `30afad97eef1d304d34621df6fffa2d6f4ddd03ccf19ee34dccda3471eb3d4cd`. [Download RC 3](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.3) · [Installation and replay guide](LOCAL_CPU_MVP.md) · [Verification receipt](measurements/local-manipulation/physics-mvp-rc3-install.json)

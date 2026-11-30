@@ -148,25 +148,18 @@ Failure to admit that guard is a startup error; the existing input-thread failur
 still takes precedence. An absent worker owns no guard. The guard does no
 per-frame polling.
 
-On a reply write or flush error, the worker arms an absolute eight-second deadline
-before logging, then calls `process::exit(1)`. This skips Rust renderer destruction
-on the unusable reply path. The independent guard sends self-`SIGKILL` if logging
-or native exit handlers prevent termination; a failed arming handoff signals
-immediately. The deadline starts when the reply error is detected, not when the
-peer disconnects. The retained worker-exit tests still require termination within
-ten seconds. Scheduling and signal delivery remain operating-system assumptions,
-not a hard real-time guarantee.
+The guard sleeps in the kernel until the last reader closes the reply pipe or
+the worker signals it. If the reader leaves while the command pipe stays open,
+the worker has eight seconds to shut down before the guard sends self-`SIGKILL`.
+A reply write or flush error also arms an absolute eight-second deadline before
+logging and calling `process::exit(1)`. The earlier deadline applies if both
+events occur. A failed arming handoff signals immediately. The worker-exit tests
+allow ten seconds for operating-system scheduling and signal delivery.
 
-Normal input EOF and `Shutdown` retain graceful renderer destruction; the unarmed
-guard is canceled and joined on that path. Their driver/kernel stall limitations
-remain unchanged. `process::exit` permits normal exit handlers, including LLVM
-profile flushing, but the `SIGKILL` fallback may lose that child's raw profile.
-Coverage must use actual retained profiles without inventing missing execution.
-Controlled Rust-destructor, native-exit-handler and saturated-stderr regressions
-exercise the failure contract. They do not establish the cause of the original
-hosted ten-second timeout. This candidate still requires independent review,
-the ordinary strict staged hook and exact hosted qualification; it gives no
-broader activation, GPU, performance or phase-completion claim.
+Normal input EOF and `Shutdown` cancel the parked guard and join it during
+graceful destruction. The forced exit can lose the child's LLVM profile. Tests
+exercise idle reader loss, Rust and native exit stalls, and saturated stderr.
+The cause of the original hosted ten-second timeout remains unconfirmed.
 
 Local tests have exercised a red box, color update, removal, reset-epoch and
 explicit cancellation, invalid snapshots, missing readiness resources and

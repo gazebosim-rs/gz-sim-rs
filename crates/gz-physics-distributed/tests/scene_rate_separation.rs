@@ -130,15 +130,14 @@ fn pair_replays_both_uniform_rates_from_native_and_action_archives() -> Result<(
 }
 
 #[test]
-#[ignore = "requires the archived native and action fixtures"]
 fn resumes_preexisting_pair_and_pool_archives_before_switching_policy() -> Result<()> {
-    let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifacts");
-    let pair = artifacts.join("multifidelity-native-recovery/files");
-    let mut native = NativeRecoveryPlan::open(pair.join("tick-150.gznative"))?.resume(worker())?;
-    let mut recorded =
-        RecoveryPlan::open(pair.join("tick-150.gzrec"))?.resume_with_ground(|r, w, b, s, g| {
-            WorkerProcess::spawn_with_ground(worker(), r, w, b, s, g)
-        })?;
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/early-native-barriers");
+    let mut native =
+        NativeRecoveryPlan::open(fixtures.join("tick-150.gznative"))?.resume(worker())?;
+    let mut recorded = RecoveryPlan::open(fixtures.join("tick-150.gzrec"))?.resume_with_ground(
+        |r, w, b, s, g| WorkerProcess::spawn_with_ground(worker(), r, w, b, s, g),
+    )?;
     assert_eq!(native.frame(), recorded.frame());
     assert_eq!(native.last_substeps(), recorded.last_substeps());
     assert_eq!(
@@ -150,11 +149,8 @@ fn resumes_preexisting_pair_and_pool_archives_before_switching_policy() -> Resul
         recorded.advance_adaptive_with_separation(ZERO, &[])?
     );
     assert!(native.last_island_refined_bodies().is_none());
-    for source in [
-        "multifidelity-distributed-refinement/encounter/native-barrier.gzpool",
-        "multifidelity-island-refinement/encounter/native-barrier.gzpool",
-    ] {
-        let path = artifacts.join(source);
+    for source in ["scene-refinement.gzpool", "island-refinement.gzpool"] {
+        let path = fixtures.join(source);
         let mut original = PoolNativeRecovery::open(&path)?.resume(worker())?;
         let mut split = PoolNativeRecovery::open(path)?.resume(worker())?;
         assert_eq!(original.frame(), split.frame());

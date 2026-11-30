@@ -648,9 +648,42 @@ fn reset_loaded(server: &mut Server, mode: GroundTruthOdometryDimensions) {
     );
     assert_eq!(motion(server), ([0.0; 3], [0.0; 3]));
 }
-fn start_peer(network: &Network, options: &ServerOptions, body: u64) -> Peer {
+#[test]
+fn publishing_session_observes_each_odometry_route_independently() {
+    let network = Network::new();
+    let options = network.options();
+    let server = network
+        .server(load(GroundTruthOdometryDimensions::Three), options.clone())
+        .unwrap();
+    let topics = [
+        "/m39/odometry",
+        "/m39/odometry_covariance",
+        "/m39/transform",
+    ];
+    let routes = odometry_routes::OutputRoutes::new(&server.zenoh_session(), &options, topics);
+    let subscribe = |i: usize| {
+        network
+            .observer
+            .declare_subscriber(options.topic_key(topics[i]).unwrap())
+            .wait()
+            .unwrap()
+    };
+    let transform = subscribe(2);
+    routes.wait_for([false, false, true]).unwrap();
+    let pose = subscribe(0);
+    routes.wait_for([true, false, true]).unwrap();
+    let covariance = subscribe(1);
+    routes.wait(true).unwrap();
+    drop(pose);
+    routes.wait_for([false, true, true]).unwrap();
+    drop((covariance, transform));
+    routes.wait(false).unwrap();
+}
+
+fn start_peer(network: &Network, server: &Server, body: u64) -> Peer {
+    let options = server.options();
     let output_routes = odometry_routes::OutputRoutes::new(
-        &network.observer,
+        &server.zenoh_session(),
         options,
         [
             "/m39/odometry",
@@ -717,7 +750,7 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     let model = id(&sim, "default::rig");
     let mut server = network.server(sim, options.clone()).unwrap();
     assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
-    let mut peer = start_peer(&network, &options, body);
+    let mut peer = start_peer(&network, &server, body);
     assert_eq!(peer.line(&mut server), "READY translation-offsets");
     peer.wait_for_output_routes(true);
     drain(&mut peer, &mut server, None);

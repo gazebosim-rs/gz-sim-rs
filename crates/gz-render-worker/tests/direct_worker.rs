@@ -464,6 +464,28 @@ fn the_last_reply_pipe_reader_controls_when_the_worker_observes_disconnect() {
 }
 
 #[test]
+fn idle_worker_exits_after_its_only_reply_reader_leaves() {
+    let mut child = worker_command()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut replies = child.stdout.take().unwrap();
+    let mut worker = Worker {
+        child,
+        replies: None,
+        reader: None,
+    };
+    assert!(matches!(
+        read_reply(&mut replies).unwrap(),
+        Some(Reply::Ready { .. })
+    ));
+    drop(replies);
+    // Keep the command pipe open. An idle renderer has no next reply to flush.
+    assert!(!worker.wait_exit().success());
+}
+
+#[test]
 fn disconnected_output_after_frame_terminates_worker_on_next_frame() {
     let mut worker = Worker::start();
     assert!(matches!(

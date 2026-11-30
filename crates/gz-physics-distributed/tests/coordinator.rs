@@ -730,3 +730,6 @@ fn insert_and_pose_edit_reuse_the_exact_delivered_request_after_ack_loss() {
     assert_eq!(c.frame().body(3).unwrap().1.position, state.position);
     c.advance_routed().unwrap();
 }
+
+#[path = "private/edit_receipts.rs"]
+mod edit_receipts;

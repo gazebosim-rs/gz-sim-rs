@@ -4,7 +4,7 @@ use super::*;
 use gz_physics_distributed::coordinator::{RecoveryError, RecoveryPlan};
 use std::{fs, path::Path};
 
-fn fresh(run: u64, id: u8, bodies: &[Body]) -> io::Result<LocalPeer> {
+pub(super) fn fresh(run: u64, id: u8, bodies: &[Body]) -> io::Result<LocalPeer> {
     let seed = Snapshot {
         bodies: bodies.to_vec(),
         ..Snapshot::default()
@@ -17,7 +17,7 @@ fn fresh(run: u64, id: u8, bodies: &[Body]) -> io::Result<LocalPeer> {
     })
 }
 
-fn resume(file: &Path) -> Coordinator<LocalPeer> {
+pub(super) fn resume(file: &Path) -> Coordinator<LocalPeer> {
     let plan = RecoveryPlan::open(file).unwrap();
     assert_eq!(plan.run_id(), RUN);
     plan.resume(fresh).unwrap()

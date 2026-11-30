@@ -7,9 +7,9 @@ use zenoh::{Session, Wait, pubsub::Publisher};
 pub struct OutputRoutes([Publisher<'static>; 3]);
 
 impl OutputRoutes {
-    pub fn new(observer: &Session, options: &ServerOptions, topics: [&str; 3]) -> Self {
+    pub fn new(server_session: &Session, options: &ServerOptions, topics: [&str; 3]) -> Self {
         let routes = Self(topics.map(|topic| {
-            observer
+            server_session
                 .declare_publisher(options.topic_key(topic).unwrap())
                 .wait()
                 .unwrap()
@@ -24,17 +24,21 @@ impl OutputRoutes {
             .map(|publisher| publisher.matching_status().wait().unwrap().matching())
     }
 
-    // The native peer's schema discovery can finish before its data subscriptions reach the relay.
+    // The native peer's schema discovery can finish before its data subscriptions reach the actual publishing session.
     pub fn wait(&self, connected: bool) -> Result<(), String> {
+        self.wait_for([connected; 3])
+    }
+
+    pub fn wait_for(&self, expected: [bool; 3]) -> Result<(), String> {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let routes = self.matched();
-            if routes == [connected; 3] {
+            if routes == expected {
                 return Ok(());
             }
             if Instant::now() >= deadline {
                 return Err(format!(
-                    "odometry, covariance and transform routes {routes:?}, expected {connected}"
+                    "odometry, covariance and transform routes {routes:?}, expected {expected:?}"
                 ));
             }
             std::thread::sleep(Duration::from_millis(1));

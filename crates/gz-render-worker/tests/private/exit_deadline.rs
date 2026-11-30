@@ -61,12 +61,7 @@ fn idle_guard_cancels_and_joins_without_signaling_target() {
 fn elapsed_absolute_deadline_signals_owned_live_child_and_joins() {
     let mut target = LiveChild::new();
     let guard = ExitDeadline::new(target.pid()).unwrap();
-    guard
-        .trigger
-        .as_ref()
-        .unwrap()
-        .send(Instant::now() - Duration::from_secs(1))
-        .unwrap();
+    guard.arm_at(Instant::now() - Duration::from_secs(1));
     target.reap_killed();
     drop(guard);
 }

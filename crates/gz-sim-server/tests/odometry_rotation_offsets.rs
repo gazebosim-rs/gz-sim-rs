@@ -688,9 +688,10 @@ fn reset_loaded(server: &mut Server, mode: GroundTruthOdometryDimensions) {
     );
     assert_eq!(motion(server), ([0.0; 3], [0.0; 3]));
 }
-fn start_peer(network: &Network, options: &ServerOptions, body: u64) -> Peer {
+fn start_peer(network: &Network, server: &Server, body: u64) -> Peer {
+    let options = server.options();
     let output_routes = odometry_routes::OutputRoutes::new(
-        &network.observer,
+        &server.zenoh_session(),
         options,
         [
             "/m46/odometry",
@@ -757,7 +758,7 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     let model = id(&sim, "default::rig");
     let mut server = network.server(sim, options.clone()).unwrap();
     assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
-    let mut peer = start_peer(&network, &options, body);
+    let mut peer = start_peer(&network, &server, body);
     assert_eq!(peer.line(&mut server), "READY rotation-offsets");
     peer.wait_for_output_routes(true);
     drain(&mut peer, &mut server, None);

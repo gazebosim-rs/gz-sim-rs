@@ -1,0 +1,103 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+enum Edit {
+    Velocity,
+    Impulse,
+    Pose,
+    Birth,
+    Retirement,
+}
+
+fn separated() -> [Vec<Body>; 2] {
+    let [a, mut b]: [Body; 2] = fixture().try_into().unwrap();
+    let mut a = a.promoted();
+    a.position = [-3., 0., 0.];
+    b.position = [3., 0., 0.];
+    [vec![a], vec![b]]
+}
+
+fn apply(c: &mut Coordinator<LocalPeer>, edit: Edit) -> Result<(), Error> {
+    let mut body = c.frame().body(1).unwrap().1.clone();
+    match edit {
+        Edit::Velocity => c.set_velocity(body.id, [0.1, -0.2, 0.], [0., 0.1, 0.])?,
+        Edit::Impulse => c.impulse_now(body.id, [0.12, 0., -0.02], [0., 0.02, 0.])?,
+        Edit::Pose => {
+            body.position[1] += 1.;
+            c.replace_state(
+                body.id,
+                gz_physics::BodyState {
+                    position: body.position,
+                    orientation: body.orientation,
+                    velocity: body.linear,
+                    angular_velocity: body.angular,
+                },
+            )?
+        }
+        Edit::Birth => {
+            body.id = 3;
+            body.position[1] += 5.;
+            c.insert_body(body)?
+        }
+        Edit::Retirement => c.retire(body.id)?,
+    };
+    Ok(())
+}
+
+#[test]
+fn an_inconsistent_spatial_receipt_cannot_publish_or_survive_disk_recovery() {
+    use super::recovery_file::{fresh, resume};
+    use gz_physics_distributed::coordinator::RecoveryPlan;
+    for edit in [
+        Edit::Velocity,
+        Edit::Impulse,
+        Edit::Pose,
+        Edit::Birth,
+        Edit::Retirement,
+    ] {
+        let (workers, links) = peers(separated());
+        let mut c = Coordinator::new_recorded(RUN, workers, 64).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("committed");
+        let interrupted = dir.path().join("partial");
+        let accepted = dir.path().join("accepted");
+        c.advance().unwrap();
+        c.save_recovery(&original).unwrap();
+        let mut reference = resume(&original);
+        for link in &links {
+            let next = link.requests.borrow().last().unwrap().sequence + 1;
+            link.next_fault.set(Some((
+                next,
+                Fault::Corrupt(|out| state(out).snapshot.tick += 1),
+            )));
+        }
+        assert!(
+            matches!(apply(&mut c, edit), Err(Error::Invalid(_))),
+            "{edit:?}"
+        );
+        assert_eq!(c.frame(), reference.frame());
+        c.save_recovery(&interrupted).unwrap();
+        assert_eq!(
+            std::fs::read(&interrupted).unwrap(),
+            std::fs::read(&original).unwrap()
+        );
+        for link in &links {
+            link.next_fault.set(None);
+        }
+        c.abort_pending().unwrap();
+        apply(&mut c, edit).unwrap();
+        apply(&mut reference, edit).unwrap();
+        c.save_recovery(&accepted).unwrap();
+        let mut recovered = RecoveryPlan::open(&accepted)
+            .unwrap()
+            .resume(fresh)
+            .unwrap();
+        for _ in 0..4 {
+            let expected = reference.advance().unwrap();
+            assert_eq!(c.advance().unwrap(), expected);
+            assert_eq!(recovered.advance().unwrap(), expected);
+        }
+    }
+}

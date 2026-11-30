@@ -581,3 +581,6 @@ fn immutable_shared_plane_rejects_normal_removal_while_free_pair_members_can_ret
     );
     Ok(())
 }
+
+#[path = "private/scene_barrier_admission.rs"]
+mod scene_barrier_admission;
