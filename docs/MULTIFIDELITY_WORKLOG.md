@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Installing the corrected gripper on both platforms
+
+Build `769e789` passed clean offline installs on Ubuntu 24.04 and 26.04. Both processors reproduced 15,454 motion records with one and eight Bevy threads. The 200 g parcel came to rest 0.0881 mm from the continuously fine result, and the packaged rotor recovered correctly when its command response was lost. gz-web-rs verified all 145 gripper frames, 870 body poses and shapes, and the reset. The loaded six-joint chain passed with four extra solver iterations. Its default iteration count still exceeds the weld tolerance. [Installed measurements](measurements/local-manipulation/physics-mvp-769e789-install.json) · [Integration checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46481393575)
+
 ## 2026-11-30 — Preserving actuator commands and verifying the release checks
 
 At a warmed contact between two grippers at tick 544, a worker could replace the commanded motor speed and force limit with another valid set while returning a genuine native graph. The controller now checks that persistent settings survive the step and that the solver consumes each one-shot torque. The same wrong command was reproduced on a holding gripper at tick 675, on split grippers, and before two independent grippers were promoted to a shared solve. Each layout now preserves its last commanded settings. Five registered failure and recovery suites passed. A 16-link assembly recovered the same contact after losing its second graph page. A separate two-gripper trial checked six ways the second assembly could lose or return the wrong saved state. All six reproduced the subsequent contact after retry. The loaded humanoid also reproduced its next step after an incomplete or incorrectly acknowledged graph transfer. All 13 registered grounded-robot groups passed.
