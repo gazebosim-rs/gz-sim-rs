@@ -66,6 +66,7 @@
     "multi_sphere::native::worker_admission_streams::staged_pair_impact_recovers_after_role_clock_and_checkpoint_rejections",
     "transport::tests::contact_handoff::retries_of_a_damaged_activation_reply_preserve_the_next_ground_reaction",
     "transport::hinge::tests::admission_streams::both_hinge_lanes_reject_out_of_order_work_and_preserve_the_ground_reaction",
+    "transport::hinge::tests::admission_streams::failed_hinge_launches_and_stale_clients_leave_the_loaded_owner_recoverable",
     "floating_tree::placement::fleet::worker::grasp_fleet_role_receipts::every_member_lane_preserves_the_loaded_gripper_after_rejected_requests",
     "floating_tree::placement::fleet::worker::grasp_fleet_role_receipts::legacy_contact_archive_keeps_its_live_normal_impulse_after_transfer_and_reopen",
     "floating_tree::adaptive::crash_tests::killed_speculative_grasp_owner_recovers_retained_prior_without_double_applying_load",
