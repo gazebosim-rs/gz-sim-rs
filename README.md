@@ -1,3 +1,7 @@
+## Run the local physics simulator
+
+Download the Linux release candidate, apply torque to an upstream Gazebo motor, or replay the gripper placing a parcel in gz-web-rs. [Run a robot](docs/LOCAL_CPU_MVP.md) · [Local release qualification](docs/PHYSICS_RELEASE_ROADMAP.md)
+
 ## Current development: M76 CameraInfo projection offsets
 
 [M76](docs/M76_DELIVERY.md) adds finite signed explicit SDF projection tx/ty only to

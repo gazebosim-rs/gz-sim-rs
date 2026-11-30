@@ -1,0 +1,95 @@
+{
+  "revision": "6fa8bd25759d4d6e889e558386f317e12aa03006",
+  "operating_system": "Ubuntu 24.04, isolated read-only, network disabled, unprivileged",
+  "package": {
+    "filename": "gz-sim-local-cpu-preview.tar.xz",
+    "bytes": 82445600,
+    "sha256": "8e6b3bdbaf9982ff63a771151d6c0dce3a76c355da162233b29a546219501079"
+  },
+  "existing_recordings_reproduced": [
+    "cloth pickup and placement",
+    "cloth missed grasp",
+    "humanoid 120 N push",
+    "humanoid 60 N push",
+    "warehouse full observation"
+  ],
+  "wheel_audit": [
+    {
+      "check": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      },
+      "trial": "baseline"
+    },
+    {
+      "check": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      },
+      "trial": "limited"
+    }
+  ],
+  "warehouse": {
+    "modes": [
+      "scalar",
+      "bulk"
+    ],
+    "decks": 100000,
+    "public_ticks": 160,
+    "lifecycle": {
+      "first_sha256": "c8944d53753ef3c77549c7e48d1881cda0972baa7f7bdad257486cf87db63f26",
+      "last_sha256": "8ff9663a8b9dd19b7f83cf4c53a86d469ffc5898938bfea2660e9a055eeb4ff5",
+      "removed_while_paused": true,
+      "reset_first_sha256": "c8944d53753ef3c77549c7e48d1881cda0972baa7f7bdad257486cf87db63f26"
+    }
+  },
+  "source_changes_qualified_against": "b8eb56e",
+  "coverage_columns": [
+    "executable_lines_hit",
+    "mapped_executable_lines",
+    "regions_hit",
+    "mapped_regions"
+  ],
+  "focused_coverage": {
+    "gripper_slip": [
+      323,
+      334,
+      643,
+      676
+    ],
+    "warehouse": [
+      115,
+      115,
+      194,
+      195
+    ],
+    "mixed_gpu": [
+      456,
+      464,
+      940,
+      980
+    ],
+    "wheel_traction": [
+      293,
+      296,
+      598,
+      620
+    ]
+  },
+  "benchmarks_and_receipts": {
+    "traction-course.tar.xz": "8c827720c3c7e7a5670852ca827b721e71a6c4cd30366ac1234704df45d27d92",
+    "gripper-slip-course.tar.xz": "4a983f12a6636b72c96ea39607491c20c5ba939a1a6c2a354234dcb156c04e56",
+    "gpu-mixed-course-view.tar.xz": "34f265945be04d849a9f54371202a2e01402b0a43d3c6e2bbf29a292f435820b",
+    "warehouse-bulk.tar.xz": "68a03e9990d8874f4dc6e567ec95614313ad0cea3cd14ee7495a2c8ea5f6a67f"
+  },
+  "regressions": {
+    "cpu_library_tests_passed": 545,
+    "local_backend_tests_passed_including_overlapping_library_tests": 50,
+    "gpu_library_tests_passed_in_one_hardware_enabled_run": 56,
+    "humanoid_tests_passed": 25,
+    "wheel_course_tests_passed": 6,
+    "warehouse_course_tests_passed": 9
+  }
+}

@@ -1,0 +1,980 @@
+{
+  "course": "local 30-axis humanoid, 0.095 m stride command, 4 placements, 1 ms public clock, no external push",
+  "checks": "All hashes for height 5 mm reproduced on one and eight threads. The hashes refer to whole files exactly as emitted by humanoid_terrain.",
+  "runs": [
+    {
+      "result": {
+        "height_mm": 0,
+        "push_n": 0.0,
+        "push_at": 3380,
+        "push_ticks": 80,
+        "steps": 4,
+        "continuous": false,
+        "reference_substeps": 1,
+        "dynamic_solves": 30000,
+        "first_sill_load_tick": [
+          null,
+          null
+        ],
+        "first_fall": null,
+        "placements": [
+          {
+            "unloaded_ticks": 2300,
+            "stance_drift_m": 0.0007576990351986205,
+            "landing_tick": 4741
+          },
+          {
+            "unloaded_ticks": 2308,
+            "stance_drift_m": 0.0007781985160928048,
+            "landing_tick": 11750
+          },
+          {
+            "unloaded_ticks": 2295,
+            "stance_drift_m": 0.0007910099934570317,
+            "landing_tick": 18737
+          },
+          {
+            "unloaded_ticks": 2298,
+            "stance_drift_m": 0.0008771783369032806,
+            "landing_tick": 25739
+          }
+        ],
+        "crossed": true,
+        "recovered": true,
+        "terminal_double_support_ticks": 2477,
+        "peak_tilt_rad": 0.04451233885853168,
+        "max_joint_limit_excursion_rad": 0.0,
+        "loaded_slip_path_m": [
+          0.4227212988748523,
+          0.05927415870675321
+        ],
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "last": {
+          "tick": 30000,
+          "com_m": [
+            0.35950776148172203,
+            -0.026566706467486892,
+            0.864302069528695
+          ],
+          "velocity_m_s": [
+            9.227804682181186e-05,
+            -0.00016119394923852853,
+            -6.261665457282276e-08
+          ],
+          "pelvis_height_m": 0.8840220086560487,
+          "tilt_rad": 0.004385105995622219,
+          "foot_centers_m": [
+            [
+              0.44311876264494265,
+              0.045574065149378944,
+              0.04868697287761508
+            ],
+            [
+              0.309037955419514,
+              -0.10124335012311067,
+              0.04858023499833636
+            ]
+          ],
+          "rear_sole_x_m": [
+            0.31524867429652714,
+            0.18141894164690575
+          ],
+          "floor_impulse_ns": [
+            0.35147829353443416,
+            0.38427204088185923
+          ],
+          "sill_impulse_ns": [
+            0.0,
+            0.0
+          ],
+          "slip_speed_m_s": [
+            4.565778451289619e-08,
+            4.561373362795621e-09
+          ],
+          "max_joint_limit_excursion_rad": 0.0,
+          "other_support_impulse_ns": 0.0
+        }
+      },
+      "swing_landing_reactions": [
+        {
+          "swing": "right",
+          "tick": 4741,
+          "floor_impulse_ns": 0.35378660086994557,
+          "sill_impulse_ns": 0.0
+        },
+        {
+          "swing": "left",
+          "tick": 11750,
+          "floor_impulse_ns": 0.22316498622297282,
+          "sill_impulse_ns": 0.0
+        },
+        {
+          "swing": "right",
+          "tick": 18737,
+          "floor_impulse_ns": 0.06879147142487627,
+          "sill_impulse_ns": 0.0
+        },
+        {
+          "swing": "left",
+          "tick": 25739,
+          "floor_impulse_ns": 0.48409658556428964,
+          "sill_impulse_ns": 0.0
+        }
+      ],
+      "sha256": {
+        "world.sdf": "30d2e7e7ebfa754324054dc48ccb04c1186bc50b314b72f7e6762137695350db",
+        "result.json": "4fd4feb736d2affc4e938279812f7b75afeb2c8e5486e82781a34d0d7690a01e",
+        "trace.jsonl": "3fb251efa2e6ebed9920e42cea6064fd062e9b6f3dd65afaf48614fb54a91c2c",
+        "replay/manifest.json": "dceb0cd372e3107aa320d7d51158b2793873faf023dac0ad088952de1ee45ea5",
+        "replay/frames.jsonl": "39c8acc788912884defe541e2f3cc5daaafe9aef8a57c4e0617e53ff1599a2af"
+      }
+    },
+    {
+      "result": {
+        "height_mm": 2,
+        "push_n": 0.0,
+        "push_at": 3380,
+        "push_ticks": 80,
+        "steps": 4,
+        "continuous": false,
+        "reference_substeps": 1,
+        "dynamic_solves": 30000,
+        "first_sill_load_tick": [
+          11741,
+          4734
+        ],
+        "first_fall": null,
+        "placements": [
+          {
+            "unloaded_ticks": 2293,
+            "stance_drift_m": 0.0007576990351986205,
+            "landing_tick": 4734
+          },
+          {
+            "unloaded_ticks": 2299,
+            "stance_drift_m": 0.0004365361420036621,
+            "landing_tick": 11741
+          },
+          {
+            "unloaded_ticks": 2169,
+            "stance_drift_m": 0.00020420361350633812,
+            "landing_tick": 18699
+          },
+          {
+            "unloaded_ticks": 2239,
+            "stance_drift_m": 0.0007320670036722967,
+            "landing_tick": 25759
+          }
+        ],
+        "crossed": true,
+        "recovered": true,
+        "terminal_double_support_ticks": 2473,
+        "peak_tilt_rad": 0.05443006659659972,
+        "max_joint_limit_excursion_rad": 0.0,
+        "loaded_slip_path_m": [
+          0.7978335431237715,
+          0.16027634464711946
+        ],
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "last": {
+          "tick": 30000,
+          "com_m": [
+            0.3571554217526533,
+            -0.026243367114131933,
+            0.8665040969768463
+          ],
+          "velocity_m_s": [
+            0.00010302117812584411,
+            -0.00015880108964855025,
+            1.6765335658306963e-07
+          ],
+          "pelvis_height_m": 0.8862697386534211,
+          "tilt_rad": 0.003800602374301284,
+          "foot_centers_m": [
+            [
+              0.43937833612963206,
+              0.05040060551181605,
+              0.0506774858812143
+            ],
+            [
+              0.30774221239613925,
+              -0.10477281029632178,
+              0.05059108119917989
+            ]
+          ],
+          "rear_sole_x_m": [
+            0.31129202585353954,
+            0.17924306724625266
+          ],
+          "floor_impulse_ns": [
+            0.0,
+            0.0
+          ],
+          "sill_impulse_ns": [
+            0.3523770609575301,
+            0.3833709707108961
+          ],
+          "slip_speed_m_s": [
+            4.0698914593593316e-08,
+            4.078930597008945e-09
+          ],
+          "max_joint_limit_excursion_rad": 0.0,
+          "other_support_impulse_ns": 0.0
+        }
+      },
+      "swing_landing_reactions": [
+        {
+          "swing": "right",
+          "tick": 4734,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.35914098727743166
+        },
+        {
+          "swing": "left",
+          "tick": 11741,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.4052820563146623
+        },
+        {
+          "swing": "right",
+          "tick": 18699,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.033332977372349935
+        },
+        {
+          "swing": "left",
+          "tick": 25759,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.37400184546616916
+        }
+      ],
+      "sha256": {
+        "world.sdf": "878a25cef826234c69e5729d27173acfdb331cbf576497d6c117da5b2ca043fd",
+        "result.json": "add8382bdc4f61dc6cc0753084edbbc2d6d79a7c36898b11bbb56c183a8a84b7",
+        "trace.jsonl": "36a85657fe1bd082c389c5cd3f32701ad864b5512509eea6b489585fb181e7c1",
+        "replay/manifest.json": "1ca66ac45c42d5ddaef33858612e6fc6549bdac83c3996f5d62b1d12782f1f70",
+        "replay/frames.jsonl": "ad3d9fc4803444ac371beeef7adf438052c9318fcc3b537b0f9afc0dd4f14fb9"
+      }
+    },
+    {
+      "result": {
+        "height_mm": 5,
+        "push_n": 0.0,
+        "push_at": 3380,
+        "push_ticks": 80,
+        "steps": 4,
+        "continuous": false,
+        "reference_substeps": 1,
+        "dynamic_solves": 30000,
+        "first_sill_load_tick": [
+          11756,
+          4711
+        ],
+        "first_fall": null,
+        "placements": [
+          {
+            "unloaded_ticks": 2270,
+            "stance_drift_m": 0.0007576990351986205,
+            "landing_tick": 4711
+          },
+          {
+            "unloaded_ticks": 2314,
+            "stance_drift_m": 0.0005411084260317793,
+            "landing_tick": 11756
+          },
+          {
+            "unloaded_ticks": 2076,
+            "stance_drift_m": 0.0005176599182258912,
+            "landing_tick": 18679
+          },
+          {
+            "unloaded_ticks": 2188,
+            "stance_drift_m": 0.001444719855501384,
+            "landing_tick": 25745
+          }
+        ],
+        "crossed": true,
+        "recovered": true,
+        "terminal_double_support_ticks": 2708,
+        "peak_tilt_rad": 0.06560521849314625,
+        "max_joint_limit_excursion_rad": 0.0,
+        "loaded_slip_path_m": [
+          0.754680305435406,
+          0.38104271140384904
+        ],
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "last": {
+          "tick": 30000,
+          "com_m": [
+            0.3618648956237113,
+            -0.062335165761234164,
+            0.8677389464190001
+          ],
+          "velocity_m_s": [
+            -1.910344782154191e-05,
+            9.75343936914349e-05,
+            -6.983195979176349e-07
+          ],
+          "pelvis_height_m": 0.8871195225524365,
+          "tilt_rad": 0.005503979615256149,
+          "foot_centers_m": [
+            [
+              0.44871830990139944,
+              -0.024633706469548877,
+              0.053730244837958366
+            ],
+            [
+              0.3083601554901814,
+              -0.10418320420748634,
+              0.053536993785854185
+            ]
+          ],
+          "rear_sole_x_m": [
+            0.319284299992316,
+            0.17986425318797217
+          ],
+          "floor_impulse_ns": [
+            0.0,
+            0.0
+          ],
+          "sill_impulse_ns": [
+            0.3372003114036463,
+            0.39846995177725797
+          ],
+          "slip_speed_m_s": [
+            2.2843448812202174e-08,
+            5.364607672740499e-09
+          ],
+          "max_joint_limit_excursion_rad": 0.0,
+          "other_support_impulse_ns": 0.0
+        }
+      },
+      "swing_landing_reactions": [
+        {
+          "swing": "right",
+          "tick": 4711,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.10336475610865159
+        },
+        {
+          "swing": "left",
+          "tick": 11756,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.09699817496634175
+        },
+        {
+          "swing": "right",
+          "tick": 18679,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.027858356875315484
+        },
+        {
+          "swing": "left",
+          "tick": 25745,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.022056727460176645
+        }
+      ],
+      "sha256": {
+        "world.sdf": "3ff1f6844462c70ac3660159b362ea08ff52cd462146329833b4d1a2a3057408",
+        "result.json": "289303443bfa6eb9e5b21e146f3adcb8be8d98d45f7cfc4e176414926f9fecf4",
+        "trace.jsonl": "7d4d07a3848fbe1cbb7c2e69bf5ae083d721d6b05340584b0613ad69ac68b9f7",
+        "replay/manifest.json": "231b56836d32323dadb0a1149a778efb251a40fbce336738248342ec64ba86c9",
+        "replay/frames.jsonl": "4ff1b51bb40d6e4189fe1773d497559b80d5f3575a72301758a5f80c77e2e403"
+      }
+    },
+    {
+      "result": {
+        "height_mm": 10,
+        "push_n": 0.0,
+        "push_at": 3380,
+        "push_ticks": 80,
+        "steps": 4,
+        "continuous": false,
+        "reference_substeps": 1,
+        "dynamic_solves": 30000,
+        "first_sill_load_tick": [
+          11737,
+          4645
+        ],
+        "first_fall": null,
+        "placements": [
+          {
+            "unloaded_ticks": 2204,
+            "stance_drift_m": 0.0007576990351986205,
+            "landing_tick": 4645
+          },
+          {
+            "unloaded_ticks": 2295,
+            "stance_drift_m": 0.0007860023591805682,
+            "landing_tick": 11737
+          },
+          {
+            "unloaded_ticks": 2202,
+            "stance_drift_m": 0.0005696469412429303,
+            "landing_tick": 18731
+          },
+          {
+            "unloaded_ticks": 2272,
+            "stance_drift_m": 0.0011153533870238515,
+            "landing_tick": 25741
+          }
+        ],
+        "crossed": true,
+        "recovered": true,
+        "terminal_double_support_ticks": 2564,
+        "peak_tilt_rad": 0.07776908487722979,
+        "max_joint_limit_excursion_rad": 0.0,
+        "loaded_slip_path_m": [
+          0.2812729743570035,
+          0.12721940563285805
+        ],
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "last": {
+          "tick": 30000,
+          "com_m": [
+            0.3407353531386797,
+            -0.0008874031910615208,
+            0.8747982531832078
+          ],
+          "velocity_m_s": [
+            8.604818357177956e-05,
+            -7.560254031602296e-05,
+            3.7341913539766074e-07
+          ],
+          "pelvis_height_m": 0.8946207457776443,
+          "tilt_rad": 0.004477900991636195,
+          "foot_centers_m": [
+            [
+              0.4050299405961755,
+              0.09995283372444233,
+              0.058661270635036414
+            ],
+            [
+              0.30859336813011173,
+              -0.10342230789221458,
+              0.05862490331480891
+            ]
+          ],
+          "rear_sole_x_m": [
+            0.2771297072079556,
+            0.1807265187153195
+          ],
+          "floor_impulse_ns": [
+            0.0,
+            0.0
+          ],
+          "sill_impulse_ns": [
+            0.36098349006966596,
+            0.37469035444699245
+          ],
+          "slip_speed_m_s": [
+            1.2122689252481406e-08,
+            1.3347859308942659e-08
+          ],
+          "max_joint_limit_excursion_rad": 0.0,
+          "other_support_impulse_ns": 0.0
+        }
+      },
+      "swing_landing_reactions": [
+        {
+          "swing": "right",
+          "tick": 4645,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.07197560250933487
+        },
+        {
+          "swing": "left",
+          "tick": 11737,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.2139033917005243
+        },
+        {
+          "swing": "right",
+          "tick": 18731,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.5398725235157744
+        },
+        {
+          "swing": "left",
+          "tick": 25741,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.29985344649765194
+        }
+      ],
+      "sha256": {
+        "world.sdf": "856adee9166f979c0f4b18500f0b85009d09c07af574c8e907e69789ca41e208",
+        "result.json": "432a30858d76b9f18cd7b9fcdaf05051ba8a301282ea4a288f05ee68189c322a",
+        "trace.jsonl": "ea82b41b9b1ecd982b6cb546a8367c48438016fda2b97821941ec1a741904a34",
+        "replay/manifest.json": "a6466be76acc62d9f19643c17dfa337af3b4ec370da40fb48fc1ade7a3330daf",
+        "replay/frames.jsonl": "cbd73b5760a94da2c37c0c9bb80b68ebd72cd167fd0a306dab99db9fafe466d3"
+      }
+    },
+    {
+      "result": {
+        "height_mm": 15,
+        "push_n": 0.0,
+        "push_at": 3380,
+        "push_ticks": 80,
+        "steps": 4,
+        "continuous": false,
+        "reference_substeps": 1,
+        "dynamic_solves": 30000,
+        "first_sill_load_tick": [
+          11734,
+          4588
+        ],
+        "first_fall": 14869,
+        "placements": [
+          {
+            "unloaded_ticks": 2147,
+            "stance_drift_m": 0.0007576990351986205,
+            "landing_tick": 4588
+          },
+          {
+            "unloaded_ticks": 2292,
+            "stance_drift_m": 0.0010104824387680168,
+            "landing_tick": 11734
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          },
+          {
+            "unloaded_ticks": 1,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          }
+        ],
+        "crossed": false,
+        "recovered": false,
+        "terminal_double_support_ticks": 0,
+        "peak_tilt_rad": 1.8805421121094534,
+        "max_joint_limit_excursion_rad": 5.302458965239509e-07,
+        "loaded_slip_path_m": [
+          7.47519607164027,
+          7.156010967945173
+        ],
+        "peak_foot_vertical_impulse_ns": [
+          8.894936245436833,
+          13.941963179870875
+        ],
+        "last": {
+          "tick": 30000,
+          "com_m": [
+            -0.9728689693148036,
+            0.104555865569614,
+            0.12537081393421678
+          ],
+          "velocity_m_s": [
+            -0.001194959023758245,
+            0.0077859275990236655,
+            0.0002044114384779715
+          ],
+          "pelvis_height_m": 0.12145097007458748,
+          "tilt_rad": 1.571035814547229,
+          "foot_centers_m": [
+            [
+              -0.22758907336660142,
+              0.42851912807162895,
+              0.13209975018265877
+            ],
+            [
+              -0.1926983768369944,
+              0.32514317532613923,
+              0.1275975317536602
+            ]
+          ],
+          "rear_sole_x_m": [
+            -0.2029737487098924,
+            -0.162013554978558
+          ],
+          "floor_impulse_ns": [
+            0.05455775196152732,
+            0.0
+          ],
+          "sill_impulse_ns": [
+            0.0,
+            0.0
+          ],
+          "slip_speed_m_s": [
+            1.0150995460423082,
+            0.0
+          ],
+          "max_joint_limit_excursion_rad": 0.0,
+          "other_support_impulse_ns": 0.5080397209697671
+        }
+      },
+      "swing_landing_reactions": [
+        {
+          "swing": "right",
+          "tick": 4588,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.031289590994397855
+        },
+        {
+          "swing": "left",
+          "tick": 11734,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.7951071302286288
+        }
+      ],
+      "sha256": {
+        "world.sdf": "0c98edd979bc84d211248c9022bfd81446d2a1cc7b9e3ea5e1f762e92644dfbd",
+        "result.json": "8544b2e69d939b9b44aaa3ba5357a529e778ed4921614ff8a25bbf3788581f96",
+        "trace.jsonl": "af13abd2f93044a04822bf9a180551e33408c6d7c9eedcd1fdb740b9085a7e8a",
+        "replay/manifest.json": "f3047d3b3c036deb79464848da450fe23c2385fa02e99e0150e595103eb9f16e",
+        "replay/frames.jsonl": "44a700e637609bd421ef6288c64564ddbc4fefbd3c2d6b4307e1890387b7da1a"
+      }
+    },
+    {
+      "result": {
+        "height_mm": 20,
+        "push_n": 0.0,
+        "push_at": 3380,
+        "push_ticks": 80,
+        "steps": 4,
+        "continuous": false,
+        "reference_substeps": 1,
+        "dynamic_solves": 30000,
+        "first_sill_load_tick": [
+          7186,
+          4536
+        ],
+        "first_fall": 6164,
+        "placements": [
+          {
+            "unloaded_ticks": 2095,
+            "stance_drift_m": 0.0007576990351986205,
+            "landing_tick": 4536
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          }
+        ],
+        "crossed": true,
+        "recovered": false,
+        "terminal_double_support_ticks": 0,
+        "peak_tilt_rad": 1.7127674054025843,
+        "max_joint_limit_excursion_rad": 0.00034040923224143427,
+        "loaded_slip_path_m": [
+          0.6938810576289164,
+          0.5794063268980664
+        ],
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          13.509116627211606
+        ],
+        "last": {
+          "tick": 30000,
+          "com_m": [
+            0.22589385814140417,
+            0.900472431734769,
+            0.182896123911766
+          ],
+          "velocity_m_s": [
+            7.123988389052936e-05,
+            -3.503213460274279e-05,
+            0.0001295302339893998
+          ],
+          "pelvis_height_m": 0.16078891659762867,
+          "tilt_rad": 1.2662284773477162,
+          "foot_centers_m": [
+            [
+              0.37145431548468305,
+              0.11347211762277398,
+              0.08021720842033178
+            ],
+            [
+              0.39650594612704415,
+              0.1132053550594735,
+              0.09032301825550232
+            ]
+          ],
+          "rear_sole_x_m": [
+            0.2532671641275287,
+            0.27536571718923564
+          ],
+          "floor_impulse_ns": [
+            0.0,
+            0.0
+          ],
+          "sill_impulse_ns": [
+            0.18312180033569433,
+            0.0320019872766793
+          ],
+          "slip_speed_m_s": [
+            9.79789450531359e-05,
+            0.0009838162146799526
+          ],
+          "max_joint_limit_excursion_rad": 0.0,
+          "other_support_impulse_ns": 0.5205478889997932
+        }
+      },
+      "swing_landing_reactions": [
+        {
+          "swing": "right",
+          "tick": 4536,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.1952746035215733
+        }
+      ],
+      "sha256": {
+        "world.sdf": "fd78df45797ca6039fc59a61695aee072334a04b2ec0aad8aa770a039069786d",
+        "result.json": "ead813a010b4afc3a96eeb0e1d9dfd8f11bdc1279efa3039472afbc5456c75f9",
+        "trace.jsonl": "77cb86a1ee930272fe0dd3b72ceb63650f1294816c3b0012f40c7c069d2491d7",
+        "replay/manifest.json": "68488b4b08a7c4359368f4f612ad1a11a9f77cacbb0a798d94d5b190cbefcc12",
+        "replay/frames.jsonl": "7f4f71a9627b8d4bf8a15919cf41311dadcfbbb7a089818347c7470dad2d8b7d"
+      }
+    },
+    {
+      "result": {
+        "height_mm": 30,
+        "push_n": 0.0,
+        "push_at": 3380,
+        "push_ticks": 80,
+        "steps": 4,
+        "continuous": false,
+        "reference_substeps": 1,
+        "dynamic_solves": 30000,
+        "first_sill_load_tick": [
+          6240,
+          4433
+        ],
+        "first_fall": 5770,
+        "placements": [
+          {
+            "unloaded_ticks": 1992,
+            "stance_drift_m": 0.0007576990351986205,
+            "landing_tick": 4433
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          }
+        ],
+        "crossed": true,
+        "recovered": false,
+        "terminal_double_support_ticks": 0,
+        "peak_tilt_rad": 1.697387366449925,
+        "max_joint_limit_excursion_rad": 0.0037352082448295354,
+        "loaded_slip_path_m": [
+          1.0674532207792051,
+          0.5242670176199009
+        ],
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          7.366060109825079
+        ],
+        "last": {
+          "tick": 30000,
+          "com_m": [
+            0.18143805767928833,
+            0.9209615920104177,
+            0.18827399801018602
+          ],
+          "velocity_m_s": [
+            -2.1238416268587087e-05,
+            -8.637142894826734e-06,
+            1.7011987747863496e-05
+          ],
+          "pelvis_height_m": 0.16843006209199035,
+          "tilt_rad": 1.2814561931361,
+          "foot_centers_m": [
+            [
+              0.38833161849186676,
+              0.14191165352182533,
+              0.10038766273849851
+            ],
+            [
+              0.29133218529598737,
+              0.12770200991105263,
+              0.09049651635597683
+            ]
+          ],
+          "rear_sole_x_m": [
+            0.2675379668504698,
+            0.17360960936768832
+          ],
+          "floor_impulse_ns": [
+            0.0,
+            0.0
+          ],
+          "sill_impulse_ns": [
+            0.04559258823537643,
+            0.19318397862917408
+          ],
+          "slip_speed_m_s": [
+            1.4819344109293558e-05,
+            5.317094020162569e-06
+          ],
+          "max_joint_limit_excursion_rad": 0.0,
+          "other_support_impulse_ns": 0.49702794729761873
+        }
+      },
+      "swing_landing_reactions": [
+        {
+          "swing": "right",
+          "tick": 4433,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.17855317445802685
+        }
+      ],
+      "sha256": {
+        "world.sdf": "6d2b7f1dc680d35c50e9f8d6d6bbbe23e05328c2ff0c1c5307ae58b033b6c840",
+        "result.json": "9b8a38c60535d13bcccc22009a2f975369b13b5b0b7438c53424281e18900222",
+        "trace.jsonl": "c5c0b843a01bf1bc66b9a1c754a36214d15c3cf287697eb494d0831f844ee886",
+        "replay/manifest.json": "9f3918daf5839f3ded3c9ae88fb5df69b6ab88eabc723f1994377c75ef6c5368",
+        "replay/frames.jsonl": "279cfc94ae2d9d0d58d21f4106e113158c247e7628fd265e284b5d11e7afb6d0"
+      }
+    },
+    {
+      "result": {
+        "height_mm": 40,
+        "push_n": 0.0,
+        "push_at": 3380,
+        "push_ticks": 80,
+        "steps": 4,
+        "continuous": false,
+        "reference_substeps": 1,
+        "dynamic_solves": 30000,
+        "first_sill_load_tick": [
+          6384,
+          4320
+        ],
+        "first_fall": 5645,
+        "placements": [
+          {
+            "unloaded_ticks": 1879,
+            "stance_drift_m": 0.0007576990351986205,
+            "landing_tick": 4320
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          },
+          {
+            "unloaded_ticks": 0,
+            "stance_drift_m": 0.0,
+            "landing_tick": null
+          }
+        ],
+        "crossed": true,
+        "recovered": false,
+        "terminal_double_support_ticks": 0,
+        "peak_tilt_rad": 1.6892749176814126,
+        "max_joint_limit_excursion_rad": 0.00019348048372103133,
+        "loaded_slip_path_m": [
+          0.8782198708290809,
+          0.5421230855855784
+        ],
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          14.783458126703074
+        ],
+        "last": {
+          "tick": 30000,
+          "com_m": [
+            0.17647661579297902,
+            0.9212937968751723,
+            0.18943626443766715
+          ],
+          "velocity_m_s": [
+            2.1600420669839516e-06,
+            -4.904548859652136e-06,
+            3.6521080756589233e-06
+          ],
+          "pelvis_height_m": 0.1677018992052544,
+          "tilt_rad": 1.2776201698139533,
+          "foot_centers_m": [
+            [
+              0.38772925381848405,
+              0.14420059785430062,
+              0.1081946480388982
+            ],
+            [
+              0.3119998392612701,
+              0.13071274506326985,
+              0.09987454415881789
+            ]
+          ],
+          "rear_sole_x_m": [
+            0.26887555668127094,
+            0.19570864807557373
+          ],
+          "floor_impulse_ns": [
+            0.0,
+            0.0
+          ],
+          "sill_impulse_ns": [
+            0.05428103955217015,
+            0.18535931865688796
+          ],
+          "slip_speed_m_s": [
+            1.0217361578904253e-05,
+            3.990910498975743e-06
+          ],
+          "max_joint_limit_excursion_rad": 0.0,
+          "other_support_impulse_ns": 0.4963073295231706
+        }
+      },
+      "swing_landing_reactions": [
+        {
+          "swing": "right",
+          "tick": 4320,
+          "floor_impulse_ns": 0.0,
+          "sill_impulse_ns": 0.14319159742617377
+        }
+      ],
+      "sha256": {
+        "world.sdf": "f35560a398b8b674f4863d0572ac88d1f7110dc4f7981e045a213367aa0af9d4",
+        "result.json": "3de631eca272afce536eeccb28cfd295ec6bdc8eb975d1e2c866b20815d66205",
+        "trace.jsonl": "96a402283a498bb9fa73f1b27d4eb06c9139d6ab9016047e13d809455c728f31",
+        "replay/manifest.json": "40738fea5288e6af40bdea7881b3217bac8bbb72a7f7db8d702fcb19ab6eea27",
+        "replay/frames.jsonl": "5d60ab6ffe1fb43daece11a2a717faf2fb7a4ef4c0d2df8b550ac8f170f82681"
+      }
+    }
+  ]
+}

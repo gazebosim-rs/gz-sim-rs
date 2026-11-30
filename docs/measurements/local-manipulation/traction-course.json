@@ -1,0 +1,2032 @@
+{
+  "runs": [
+    {
+      "name": "dry-forward-baseline",
+      "result": {
+        "axle_path_m": 1.4997885023498099,
+        "brake_forward_m_s": 0.4999130916463047,
+        "braking_path_m": 0.12531211358688946,
+        "final_axle_displacement_m": [
+          1.4996606747617534,
+          -0.00013902311354985208
+        ],
+        "final_yaw_rad": -0.00021267127812746314,
+        "first_exit_load_ms": [
+          1929,
+          1929
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          3.193695261459975e-06,
+          8.424951889478035e-05
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.00039015100305206683,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 491,
+        "surface": "dry",
+        "wheel_normal_impulse_ns": [
+          146.82548059289326,
+          146.81861371993935
+        ]
+      },
+      "trace_sha256": "896682fe39762a9892fede1522a107e3145b9fe408def7fd8724f367e23e75a4",
+      "replay_sha256": "f2b3ad0b746cfd474988394d63046a2a98eb000ed8ba2c3c5195bca5a2fe5266",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-forward-limited",
+      "result": {
+        "axle_path_m": 1.4997885023498099,
+        "brake_forward_m_s": 0.4999130916463047,
+        "braking_path_m": 0.12531211358688946,
+        "final_axle_displacement_m": [
+          1.4996606747617534,
+          -0.00013902311354985208
+        ],
+        "final_yaw_rad": -0.00021267127812746314,
+        "first_exit_load_ms": [
+          1929,
+          1929
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          3.193695261459975e-06,
+          8.424951889478035e-05
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.00039015100305206683,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 491,
+        "surface": "dry",
+        "wheel_normal_impulse_ns": [
+          146.82548059289326,
+          146.81861371993935
+        ]
+      },
+      "trace_sha256": "896682fe39762a9892fede1522a107e3145b9fe408def7fd8724f367e23e75a4",
+      "replay_sha256": "f2b3ad0b746cfd474988394d63046a2a98eb000ed8ba2c3c5195bca5a2fe5266",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-half-baseline",
+      "result": {
+        "axle_path_m": 1.4998040723453914,
+        "brake_forward_m_s": 0.4999233709094489,
+        "braking_path_m": 0.12514947383387737,
+        "final_axle_displacement_m": [
+          1.4997418046254272,
+          -6.968409269997311e-05
+        ],
+        "final_yaw_rad": -0.00010688263386282767,
+        "first_exit_load_ms": [
+          1928,
+          1929
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          2.097000224644507e-06,
+          4.302166096558694e-05
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.00017211019656235762,
+        "physics_step_ms": 0.5,
+        "stop_after_brake_ms": 491,
+        "surface": "dry",
+        "wheel_normal_impulse_ns": [
+          146.82381802069986,
+          146.82032162014738
+        ]
+      },
+      "trace_sha256": "5afb60a183a021b07c5dc4aa98d08af59e5a5b8a7fb315b90f62e0dedfe35f48",
+      "replay_sha256": "c2cc6925e07f611f370d996d8f68ae2611cdd639e3f62dc4e9685df6e75413df",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-half-limited",
+      "result": {
+        "axle_path_m": 1.4998040723453914,
+        "brake_forward_m_s": 0.4999233709094489,
+        "braking_path_m": 0.12514947383387737,
+        "final_axle_displacement_m": [
+          1.4997418046254272,
+          -6.968409269997311e-05
+        ],
+        "final_yaw_rad": -0.00010688263386282767,
+        "first_exit_load_ms": [
+          1928,
+          1929
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          2.097000224644507e-06,
+          4.302166096558694e-05
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.00017211019656235762,
+        "physics_step_ms": 0.5,
+        "stop_after_brake_ms": 491,
+        "surface": "dry",
+        "wheel_normal_impulse_ns": [
+          146.82381802069986,
+          146.82032162014738
+        ]
+      },
+      "trace_sha256": "5afb60a183a021b07c5dc4aa98d08af59e5a5b8a7fb315b90f62e0dedfe35f48",
+      "replay_sha256": "c2cc6925e07f611f370d996d8f68ae2611cdd639e3f62dc4e9685df6e75413df",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-reverse-baseline",
+      "result": {
+        "axle_path_m": 1.4999491740144484,
+        "brake_forward_m_s": -0.49995370125875693,
+        "braking_path_m": 0.1253403710174112,
+        "final_axle_displacement_m": [
+          -1.499947729263095,
+          8.19790145209498e-05
+        ],
+        "final_yaw_rad": -0.00020985353198502306,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          2.008097989764598e-06,
+          8.464578596687938e-05
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.0006682247752458539,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 491,
+        "surface": "dry",
+        "wheel_normal_impulse_ns": [
+          146.8305327321459,
+          146.81522428026562
+        ]
+      },
+      "trace_sha256": "3ba35507aa4a19dc33a948f8d529d547508578cc514c8c8f6cde0d23015e7ceb",
+      "replay_sha256": "29796353da6a99db0a20c1b47078025b3d17d9aa6cca0262e0cfe76cf0bd8d97",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-reverse-limited",
+      "result": {
+        "axle_path_m": 1.4999491740144484,
+        "brake_forward_m_s": -0.49995370125875693,
+        "braking_path_m": 0.1253403710174112,
+        "final_axle_displacement_m": [
+          -1.499947729263095,
+          8.19790145209498e-05
+        ],
+        "final_yaw_rad": -0.00020985353198502306,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          2.008097989764598e-06,
+          8.464578596687938e-05
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.0006682247752458539,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 491,
+        "surface": "dry",
+        "wheel_normal_impulse_ns": [
+          146.8305327321459,
+          146.81522428026562
+        ]
+      },
+      "trace_sha256": "3ba35507aa4a19dc33a948f8d529d547508578cc514c8c8f6cde0d23015e7ceb",
+      "replay_sha256": "29796353da6a99db0a20c1b47078025b3d17d9aa6cca0262e0cfe76cf0bd8d97",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-to-ice-forward-baseline",
+      "result": {
+        "axle_path_m": 2.6847026302319006,
+        "brake_forward_m_s": 0.4999129213715436,
+        "braking_path_m": 1.3102408116602968,
+        "final_axle_displacement_m": [
+          2.684688084419191,
+          0.0014689623954278197
+        ],
+        "final_yaw_rad": -0.009915373963918443,
+        "first_exit_load_ms": [
+          1929,
+          1929
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.1911126789049145,
+          1.17904297167211
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.1852981097276356,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.51700746722895,
+          146.51529450249112
+        ]
+      },
+      "trace_sha256": "6c80ed850658ad79af34bf1fec3a4ba0e9b4e2e48065e560000e3dc401bd5cab",
+      "replay_sha256": "601f69ddf6990bb1172464d7517a70a1c60cabb803b4fba2a14eaec5f3a929bb",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-to-ice-forward-limited",
+      "result": {
+        "axle_path_m": 2.6847026302319006,
+        "brake_forward_m_s": 0.4999129213715436,
+        "braking_path_m": 1.3102408116602968,
+        "final_axle_displacement_m": [
+          2.684688084419191,
+          0.0014689623954278197
+        ],
+        "final_yaw_rad": -0.009915373963918443,
+        "first_exit_load_ms": [
+          1929,
+          1929
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.1911126789049145,
+          1.17904297167211
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.1852981097276356,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.51700746722895,
+          146.51529450249112
+        ]
+      },
+      "trace_sha256": "6c80ed850658ad79af34bf1fec3a4ba0e9b4e2e48065e560000e3dc401bd5cab",
+      "replay_sha256": "601f69ddf6990bb1172464d7517a70a1c60cabb803b4fba2a14eaec5f3a929bb",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-to-ice-half-baseline",
+      "result": {
+        "axle_path_m": 2.6849474890468734,
+        "brake_forward_m_s": 0.4999233269075632,
+        "braking_path_m": 1.3103049503695794,
+        "final_axle_displacement_m": [
+          2.684942990076684,
+          0.0013494231732635864
+        ],
+        "final_yaw_rad": -0.007980886137053155,
+        "first_exit_load_ms": [
+          1928,
+          1929
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.1901564038665617,
+          1.1803424404747107
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.1852482822283403,
+        "physics_step_ms": 0.5,
+        "stop_after_brake_ms": null,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.51615448162457,
+          146.51621899202362
+        ]
+      },
+      "trace_sha256": "4fb8f82212987dda79c0559b5c352c6cbf9905a76319a09f9121f457b0372876",
+      "replay_sha256": "ec6abc9fea05f7fac3d4c9cbe7693ae05a3dea7827737ef8036db5ed454f1d56",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-to-ice-half-limited",
+      "result": {
+        "axle_path_m": 2.6849474890468734,
+        "brake_forward_m_s": 0.4999233269075632,
+        "braking_path_m": 1.3103049503695794,
+        "final_axle_displacement_m": [
+          2.684942990076684,
+          0.0013494231732635864
+        ],
+        "final_yaw_rad": -0.007980886137053155,
+        "first_exit_load_ms": [
+          1928,
+          1929
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.1901564038665617,
+          1.1803424404747107
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.1852482822283403,
+        "physics_step_ms": 0.5,
+        "stop_after_brake_ms": null,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.51615448162457,
+          146.51621899202362
+        ]
+      },
+      "trace_sha256": "4fb8f82212987dda79c0559b5c352c6cbf9905a76319a09f9121f457b0372876",
+      "replay_sha256": "ec6abc9fea05f7fac3d4c9cbe7693ae05a3dea7827737ef8036db5ed454f1d56",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-to-ice-reverse-baseline",
+      "result": {
+        "axle_path_m": 1.4999491740144484,
+        "brake_forward_m_s": -0.49995370125875693,
+        "braking_path_m": 0.1253403710174112,
+        "final_axle_displacement_m": [
+          -1.499947729263095,
+          8.19790145209498e-05
+        ],
+        "final_yaw_rad": -0.00020985353198502306,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          2.008097989764598e-06,
+          8.464578596687938e-05
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.0006682247752458539,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 491,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.8305327321459,
+          146.81522428026562
+        ]
+      },
+      "trace_sha256": "3ba35507aa4a19dc33a948f8d529d547508578cc514c8c8f6cde0d23015e7ceb",
+      "replay_sha256": "f14a7de1c587f4a5422d8d4a75ccb11dd4f73161d9cf93c4e7ec33a2c9bec60f",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-to-ice-reverse-limited",
+      "result": {
+        "axle_path_m": 1.4999491740144484,
+        "brake_forward_m_s": -0.49995370125875693,
+        "braking_path_m": 0.1253403710174112,
+        "final_axle_displacement_m": [
+          -1.499947729263095,
+          8.19790145209498e-05
+        ],
+        "final_yaw_rad": -0.00020985353198502306,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          2.008097989764598e-06,
+          8.464578596687938e-05
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.0006682247752458539,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 491,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.8305327321459,
+          146.81522428026562
+        ]
+      },
+      "trace_sha256": "3ba35507aa4a19dc33a948f8d529d547508578cc514c8c8f6cde0d23015e7ceb",
+      "replay_sha256": "f14a7de1c587f4a5422d8d4a75ccb11dd4f73161d9cf93c4e7ec33a2c9bec60f",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-to-ice-turn-baseline",
+      "result": {
+        "axle_path_m": 1.3403450094319294,
+        "brake_forward_m_s": 0.10087068064669993,
+        "braking_path_m": 0.5689516508899088,
+        "final_axle_displacement_m": [
+          0.9687325715494584,
+          0.5696138515278983
+        ],
+        "final_yaw_rad": 1.6352416236795735,
+        "first_exit_load_ms": [
+          null,
+          1916
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.041087070613846234,
+          1.850859195191009
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.35332921782744364,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.06389649200491,
+          146.7579427290789
+        ]
+      },
+      "trace_sha256": "f07c8f28c822bb7ce2369308eb7b6c29b03dfb5ce380e13224fc9985de02f75e",
+      "replay_sha256": "618916167864124d17b388ea34b6dfd1d07fe89251450df90ffb79a45b1c0e84",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-to-ice-turn-limited",
+      "result": {
+        "axle_path_m": 1.4623009843860237,
+        "brake_forward_m_s": 0.16013435710017626,
+        "braking_path_m": 0.6155151525757903,
+        "final_axle_displacement_m": [
+          1.0686859613168285,
+          0.6276588345325658
+        ],
+        "final_yaw_rad": 1.645497150896986,
+        "first_exit_load_ms": [
+          null,
+          1916
+        ],
+        "governor": true,
+        "limited_ticks": 1514,
+        "loaded_slip_path_m": [
+          0.040573078070996776,
+          1.3408003436156137
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.5184839208870498,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.05753885625595,
+          146.75861647579262
+        ]
+      },
+      "trace_sha256": "db737a3d011a5fa3ff4460eb860c911c95b6ca7bc0913fc8f0417bcd2d488791",
+      "replay_sha256": "0558f6133cc43eb80778100ec863b4f895f1cfa5cbb03c4305c513e174c84dbd",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-turn-baseline",
+      "result": {
+        "axle_path_m": 1.233184329942546,
+        "brake_forward_m_s": 0.34996723442763805,
+        "braking_path_m": 0.10535921034773243,
+        "final_axle_displacement_m": [
+          1.052050651548363,
+          0.38710239640096045
+        ],
+        "final_yaw_rad": 1.4614160927115303,
+        "first_exit_load_ms": [
+          null,
+          1916
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.09864154843927177,
+          0.15590840514980656
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.0652118353328463,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 662,
+        "surface": "dry",
+        "wheel_normal_impulse_ns": [
+          145.07954744145553,
+          147.56443211759142
+        ]
+      },
+      "trace_sha256": "8a40e206e1684b1f6d6cd15809d913b57eb0159107eafff5a416aecc9dcba1f8",
+      "replay_sha256": "f98ec0d2caeb081a49a905a24d8f325993dac0ecce93c87f4be1e64862c56634",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "dry-turn-limited",
+      "result": {
+        "axle_path_m": 1.2331932762598083,
+        "brake_forward_m_s": 0.3499672528388733,
+        "braking_path_m": 0.1053592309819779,
+        "final_axle_displacement_m": [
+          1.0520642364574297,
+          0.3870942210708076
+        ],
+        "final_yaw_rad": 1.4614082876255547,
+        "first_exit_load_ms": [
+          null,
+          1916
+        ],
+        "governor": true,
+        "limited_ticks": 29,
+        "loaded_slip_path_m": [
+          0.09862826060904027,
+          0.15575258360446947
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.06524589007907025,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 662,
+        "surface": "dry",
+        "wheel_normal_impulse_ns": [
+          145.07957039879622,
+          147.56440761874558
+        ]
+      },
+      "trace_sha256": "5793f4a08a5262e8b8c25f95532257bb9c841e240407888c0b3d203881147b6e",
+      "replay_sha256": "b117aec4003c09d4ebcb72a97ad9a7a0f3802587fe0f7a3e6c2cbfe694f9aba3",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-forward-baseline",
+      "result": {
+        "axle_path_m": 0.458309235206257,
+        "brake_forward_m_s": 0.12486301911567768,
+        "braking_path_m": 0.27135776507201365,
+        "final_axle_displacement_m": [
+          0.4582809785610309,
+          0.00011864381400605861
+        ],
+        "final_yaw_rad": -0.028624502259701517,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.4734431529812348,
+          1.464567190896156
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.2551550178358517,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "ice",
+        "wheel_normal_impulse_ns": [
+          146.80498399674659,
+          146.79214593851384
+        ]
+      },
+      "trace_sha256": "9a6850c1cc573bdbbebda9be8a816bcb39f3ba38a8eb938e3016b3dbcb9edaf3",
+      "replay_sha256": "65278d135c980aa35193fa3acc5617baa605c1e0368f3db203be8b1387cdb2ad",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-forward-limited",
+      "result": {
+        "axle_path_m": 0.38710389335811857,
+        "brake_forward_m_s": 0.12502134259129097,
+        "braking_path_m": 0.19964271730628344,
+        "final_axle_displacement_m": [
+          0.3870787500154762,
+          -0.001369561401118713
+        ],
+        "final_yaw_rad": -0.03023277826668624,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 1410,
+        "loaded_slip_path_m": [
+          0.3653264942233376,
+          0.3515938248291309
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.17343357609486826,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 2851,
+        "surface": "ice",
+        "wheel_normal_impulse_ns": [
+          146.82344442686502,
+          146.8145215002127
+        ]
+      },
+      "trace_sha256": "e70b8528dd78eaa44c0f5eb7b37215974fe35ed0a88188a78deae7286717a7fb",
+      "replay_sha256": "bc0dc274541797feafc7ab13aa0539a7f52fcbdf2a7f1b9c4f6c2615016cbd7b",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-half-baseline",
+      "result": {
+        "axle_path_m": 0.45852084702041723,
+        "brake_forward_m_s": 0.12491049980292816,
+        "braking_path_m": 0.27146631807056726,
+        "final_axle_displacement_m": [
+          0.45850749476477626,
+          0.00024291391680564267
+        ],
+        "final_yaw_rad": -0.024878986671907063,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.4737181278430291,
+          1.4644767193980528
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.2552355123986996,
+        "physics_step_ms": 0.5,
+        "stop_after_brake_ms": null,
+        "surface": "ice",
+        "wheel_normal_impulse_ns": [
+          146.80394137106654,
+          146.79316820969925
+        ]
+      },
+      "trace_sha256": "1be800aaddc3a55064de45ac25387e24f11fd03a08dc08d6869d9cb4047fddc5",
+      "replay_sha256": "b6f1f58bb6a02a36881af32d2ba224259257326c43bceebfdee701feaa9cd650",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-half-limited",
+      "result": {
+        "axle_path_m": 0.3877870624336643,
+        "brake_forward_m_s": 0.12506780172142487,
+        "braking_path_m": 0.20022167675239608,
+        "final_axle_displacement_m": [
+          0.38777664394227984,
+          -0.0009048438077325915
+        ],
+        "final_yaw_rad": -0.026099338913588743,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 1409,
+        "loaded_slip_path_m": [
+          0.3670277358564112,
+          0.35328815427406396
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.17489643671157679,
+        "physics_step_ms": 0.5,
+        "stop_after_brake_ms": 2856,
+        "surface": "ice",
+        "wheel_normal_impulse_ns": [
+          146.82281882022522,
+          146.8156729330858
+        ]
+      },
+      "trace_sha256": "c9ca62c0dcc79b17bc4d255955c120fc30d499322de1f9251f705f486b20125c",
+      "replay_sha256": "59e24ddc4ed5a29eea182105485d8b1827062478e29fab1c7bbceb281083eb7a",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-reverse-baseline",
+      "result": {
+        "axle_path_m": 0.46346188606837596,
+        "brake_forward_m_s": -0.12587880718645267,
+        "braking_path_m": 0.27435319737160324,
+        "final_axle_displacement_m": [
+          -0.4634290784160803,
+          0.0051524936930498755
+        ],
+        "final_yaw_rad": -0.024252964613121014,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.4669516488425887,
+          1.4715371843115792
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 1.2533418479345362,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "ice",
+        "wheel_normal_impulse_ns": [
+          146.84188860031895,
+          146.85360244063483
+        ]
+      },
+      "trace_sha256": "e3d8f0bcbc29c0344356fa2630e27d63c5d49de5f13d9377b4dcfbdee6cfc2bd",
+      "replay_sha256": "f9b5274d2bcf0912ebc585857278d0d2ee11dabc04c69accadf7e124938e0f47",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-reverse-limited",
+      "result": {
+        "axle_path_m": 0.3916495929552839,
+        "brake_forward_m_s": -0.12571793834111372,
+        "braking_path_m": 0.2030544556110289,
+        "final_axle_displacement_m": [
+          -0.3916309194364816,
+          0.003390096055428282
+        ],
+        "final_yaw_rad": -0.0252255284939626,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 1409,
+        "loaded_slip_path_m": [
+          0.3574633052863274,
+          0.36613867457737254
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.17425200078924263,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 2884,
+        "surface": "ice",
+        "wheel_normal_impulse_ns": [
+          146.82343509453938,
+          146.83031483788338
+        ]
+      },
+      "trace_sha256": "75784d93b254dd975a534bf7332e6c6887daba8c1c460bf5d5a48abf9f584dbb",
+      "replay_sha256": "578270ae6587b052060fb97949114756f2524bc7bf38ff3e9d9e96a37ad23387",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-to-dry-forward-baseline",
+      "result": {
+        "axle_path_m": 0.7033112518032039,
+        "brake_forward_m_s": 0.49991264637002847,
+        "braking_path_m": 0.12530296310090341,
+        "final_axle_displacement_m": [
+          0.7031198036102684,
+          -0.006227241976978326
+        ],
+        "final_yaw_rad": -0.00945381176553279,
+        "first_exit_load_ms": [
+          2431,
+          2466
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.7905456197904727,
+          0.8021521903250005
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.7964965653661074,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 491,
+        "surface": "ice-to-dry",
+        "wheel_normal_impulse_ns": [
+          146.82321829154074,
+          146.79779345398902
+        ]
+      },
+      "trace_sha256": "9182e10efbad864e142ffb2202770496d77cd0511292192b4d018f4b71f029b7",
+      "replay_sha256": "2a8950cc331927cb566f7234bbd0d9f0bacfa8fc6adc6b15ecdaf9352b7231f4",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-to-dry-forward-limited",
+      "result": {
+        "axle_path_m": 0.6695504180616195,
+        "brake_forward_m_s": 0.49991830670658827,
+        "braking_path_m": 0.12530139044641325,
+        "final_axle_displacement_m": [
+          0.6694185752492954,
+          -0.002378378339213394
+        ],
+        "final_yaw_rad": -0.0045208644497061684,
+        "first_exit_load_ms": [
+          2427,
+          2461
+        ],
+        "governor": true,
+        "limited_ticks": 897,
+        "loaded_slip_path_m": [
+          0.11128829802256276,
+          0.11670148353845067
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.11390286352558775,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 491,
+        "surface": "ice-to-dry",
+        "wheel_normal_impulse_ns": [
+          146.87068298837508,
+          146.7504815052398
+        ]
+      },
+      "trace_sha256": "12a6035bb35e49e602454e688673442118bf4e547632b9cbfa85ab5613e4972c",
+      "replay_sha256": "87f59a2a6efc1fcca0c9ad6605b4becd93aae234e0f4016223376d6214d6d5fc",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-to-dry-reverse-baseline",
+      "result": {
+        "axle_path_m": 0.46346188606813554,
+        "brake_forward_m_s": -0.12587880718636213,
+        "braking_path_m": 0.2743531973715111,
+        "final_axle_displacement_m": [
+          -0.4634290784158499,
+          0.005152493692044069
+        ],
+        "final_yaw_rad": -0.024252964611263302,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.4669516488413445,
+          1.4715371843129867
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 1.2533418479347014,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "ice-to-dry",
+        "wheel_normal_impulse_ns": [
+          146.8418886003193,
+          146.85360244063367
+        ]
+      },
+      "trace_sha256": "30a125d7bd6fc774ccea5306ea2321727a8e8ae843e9eca048b54a17bdb33e31",
+      "replay_sha256": "60cdd54cb43bab9464fed6d0e02793ee9035864d5602d303753da8ee273e4b1d",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-to-dry-reverse-limited",
+      "result": {
+        "axle_path_m": 0.39164959295500507,
+        "brake_forward_m_s": -0.12571793834078276,
+        "braking_path_m": 0.20305445561089314,
+        "final_axle_displacement_m": [
+          -0.39163091943620865,
+          0.0033900960547535997
+        ],
+        "final_yaw_rad": -0.02522552849198192,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 1409,
+        "loaded_slip_path_m": [
+          0.3574633052849558,
+          0.3661386745788055
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.17425200078938374,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 2884,
+        "surface": "ice-to-dry",
+        "wheel_normal_impulse_ns": [
+          146.82343509453855,
+          146.83031483788227
+        ]
+      },
+      "trace_sha256": "3900701c375ef4b55fd31cc04dde4c4f00e8ee8689ca8d4e57e63778b2f42d6c",
+      "replay_sha256": "ef9da997f133c815fde6a1764733e27bd81870f1a65d9e837313f4a96d695ec5",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-to-dry-turn-baseline",
+      "result": {
+        "axle_path_m": 0.954188694613129,
+        "brake_forward_m_s": 0.34649850043114555,
+        "braking_path_m": 0.5484930558773711,
+        "final_axle_displacement_m": [
+          0.2351027241028888,
+          -0.3314183120645362
+        ],
+        "final_yaw_rad": 1.6073459515575095,
+        "first_exit_load_ms": [
+          2566,
+          2514
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.7714475770917124,
+          1.1439747428914844
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 1.0314451880746232,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "ice-to-dry",
+        "wheel_normal_impulse_ns": [
+          146.67491947434215,
+          146.75010180043765
+        ]
+      },
+      "trace_sha256": "3c4f70b8a571d2a08d154cd9d492859ab517b4411d154b0114cf1de8df88e514",
+      "replay_sha256": "7dbcc3ec5a36c44a2e3df810b96f9117d491b957f541c76642ec9f96a0a0555e",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-to-dry-turn-limited",
+      "result": {
+        "axle_path_m": 0.9440925738140309,
+        "brake_forward_m_s": 0.3478675977622483,
+        "braking_path_m": 0.5522107172651229,
+        "final_axle_displacement_m": [
+          0.21395201331075264,
+          -0.3416589320458365
+        ],
+        "final_yaw_rad": 1.5878661463264752,
+        "first_exit_load_ms": [
+          2674,
+          2544
+        ],
+        "governor": true,
+        "limited_ticks": 1670,
+        "loaded_slip_path_m": [
+          1.303909976118116,
+          0.2593143372400786
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.595695072771634,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "ice-to-dry",
+        "wheel_normal_impulse_ns": [
+          146.698375929051,
+          146.7260484306486
+        ]
+      },
+      "trace_sha256": "92dca7e3b6b6ef0ae9c80c1aa20932dfcaae65571fe67e18c8eac4d0898fbc46",
+      "replay_sha256": "a76988c37f89009057a43d66c62f5e8b72b2e8d7be112694d868f54023ca876d",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-turn-baseline",
+      "result": {
+        "axle_path_m": 0.23073542675451744,
+        "brake_forward_m_s": 0.05974864788642065,
+        "braking_path_m": 0.09034913422757426,
+        "final_axle_displacement_m": [
+          0.21913105167087243,
+          0.057698309141452186
+        ],
+        "final_yaw_rad": 0.13097842332322565,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.8510816587605698,
+          2.0034371068876946
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.9014282330510569,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 2578,
+        "surface": "ice",
+        "wheel_normal_impulse_ns": [
+          146.8126910221178,
+          146.82181126641376
+        ]
+      },
+      "trace_sha256": "f5e53c65675b162af5f3e680031633f5ea693ec96af95c81117c1ef7dc39aa8e",
+      "replay_sha256": "895b1fd8b034695851b45ed2976524b6493188fd8d52b014a32f82c1c0b5dbce",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "ice-turn-limited",
+      "result": {
+        "axle_path_m": 0.18592312568718716,
+        "brake_forward_m_s": 0.051781857716243086,
+        "braking_path_m": 0.059604676746720445,
+        "final_axle_displacement_m": [
+          0.17989911034788786,
+          0.03795742002073804
+        ],
+        "final_yaw_rad": 0.12218002618760736,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 2345,
+        "loaded_slip_path_m": [
+          0.21714031365711356,
+          0.4499465486235914
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.13944647486477768,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 2145,
+        "surface": "ice",
+        "wheel_normal_impulse_ns": [
+          146.8127237653009,
+          146.82811326841423
+        ]
+      },
+      "trace_sha256": "4572da03316dedcb992a40aa40529bd5b8117e41cbed811296412ed301910622",
+      "replay_sha256": "eac259b46c4c16a4079acaf4b24f3bab386d5110a37f34ee6d973a6c1da9da0e",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "left-ice-forward-baseline",
+      "result": {
+        "axle_path_m": 1.1638423065688772,
+        "brake_forward_m_s": 0.3317211785793334,
+        "braking_path_m": 0.16984643252219167,
+        "final_axle_displacement_m": [
+          0.9278433439689178,
+          0.2406479797910429
+        ],
+        "final_yaw_rad": 0.8537099900373754,
+        "first_exit_load_ms": [
+          3536,
+          1939
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.0674822592173783,
+          4.463451924694431e-07
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.6203693463042823,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          146.15923747387652,
+          147.37571208775492
+        ]
+      },
+      "trace_sha256": "ca2ed12c4aec49ca33548f6546170c15ada3903445999e7d946462276c1011fd",
+      "replay_sha256": "5cc46ba53cdf8d0fb43fee45b44cbc2c323a58852cea7c63d07cc677f008944a",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "left-ice-forward-limited",
+      "result": {
+        "axle_path_m": 0.5492950404686346,
+        "brake_forward_m_s": 0.20949633627514497,
+        "braking_path_m": 0.048041545671043386,
+        "final_axle_displacement_m": [
+          0.5452511363335613,
+          0.058496427451707245
+        ],
+        "final_yaw_rad": 0.15878445174997127,
+        "first_exit_load_ms": [
+          null,
+          3399
+        ],
+        "governor": true,
+        "limited_ticks": 2866,
+        "loaded_slip_path_m": [
+          0.2791187326592553,
+          1.4865158022243158e-07
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.1346092097204703,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 1211,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          146.72566244503432,
+          146.9060393471503
+        ]
+      },
+      "trace_sha256": "dfd51596989af1d0756ad3ff6dbc2ed81db623175e1831f9504c5f639138d1cd",
+      "replay_sha256": "d2953c7129480c87b6742c907e8e4a4c9b9992e393d571adc3ddaf52487689c2",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "left-ice-half-baseline",
+      "result": {
+        "axle_path_m": 1.164272041356445,
+        "brake_forward_m_s": 0.33176611211596085,
+        "braking_path_m": 0.1700491129677863,
+        "final_axle_displacement_m": [
+          0.9278017887704315,
+          0.24048469810235593
+        ],
+        "final_yaw_rad": 0.8541428100111423,
+        "first_exit_load_ms": [
+          3534,
+          1939
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.0678714563854061,
+          6.276516880553362e-07
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.6205120474510001,
+        "physics_step_ms": 0.5,
+        "stop_after_brake_ms": null,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          146.1599820366834,
+          147.37454036209436
+        ]
+      },
+      "trace_sha256": "a78a665ff790de299d06006f44aef577ceb6d4492a6cd8864435984bca1daeb1",
+      "replay_sha256": "e7c6a6bd0ef3dca23f2d474d0dd14d07193e4314223ce17f0d5695f4107dcfa2",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "left-ice-half-limited",
+      "result": {
+        "axle_path_m": 0.5499102155230404,
+        "brake_forward_m_s": 0.20961067966778998,
+        "braking_path_m": 0.048047815592323635,
+        "final_axle_displacement_m": [
+          0.5458782642033342,
+          0.05867186907332628
+        ],
+        "final_yaw_rad": 0.15899350050779384,
+        "first_exit_load_ms": [
+          null,
+          3396
+        ],
+        "governor": true,
+        "limited_ticks": 2867,
+        "loaded_slip_path_m": [
+          0.2793689291842235,
+          2.975528992109729e-07
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.13483327148485524,
+        "physics_step_ms": 0.5,
+        "stop_after_brake_ms": 1213,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          146.72551976002111,
+          146.90617084563962
+        ]
+      },
+      "trace_sha256": "27de9212ec79aed759527ee61010a78ca0ed62747ad96d7122eca692683b02cf",
+      "replay_sha256": "54cd81954146229313eb9f739de323366b84b9bdb8ff6d04429f434a774370e3",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "left-ice-reverse-baseline",
+      "result": {
+        "axle_path_m": 1.4027635112496664,
+        "brake_forward_m_s": -0.4475571099297229,
+        "braking_path_m": 0.28841670831746946,
+        "final_axle_displacement_m": [
+          -1.3424832722904747,
+          0.3707052409942982
+        ],
+        "final_yaw_rad": -0.15569705831263653,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.8630411535618948,
+          7.973360225714544e-17
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.44850518073359663,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          146.50968813818133,
+          147.16703713363964
+        ]
+      },
+      "trace_sha256": "27261960ebb62d4f8934475a5eaffae47e252632ac7b0d405da78fab7a15afcf",
+      "replay_sha256": "06d2d81d7796ccd2c75c6215322ffa0e41afb38ab2fe3db8c6d365df1956e01a",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "left-ice-reverse-limited",
+      "result": {
+        "axle_path_m": 0.7631875191769143,
+        "brake_forward_m_s": -0.3057911250126274,
+        "braking_path_m": 0.1465369205051002,
+        "final_axle_displacement_m": [
+          -0.7571170431441658,
+          0.08709808278997938
+        ],
+        "final_yaw_rad": -0.04808251427387195,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 2879,
+        "loaded_slip_path_m": [
+          0.4142263558921825,
+          4.805349327886862e-17
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.1440313268695073,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 2620,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          146.75239425478458,
+          146.91654162257987
+        ]
+      },
+      "trace_sha256": "3cc3e9ba3f31e8483e104fd45a1cb875806d67baaf221cef6053f36b65d1b9c2",
+      "replay_sha256": "80b5901e39b99c22994c13b317880782f37b18316f2e2b08ae808fb7ae76ace5",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "left-ice-turn-baseline",
+      "result": {
+        "axle_path_m": 2.082587823838797,
+        "brake_forward_m_s": 0.41842184014263795,
+        "braking_path_m": 0.7867971665037413,
+        "final_axle_displacement_m": [
+          1.7894688469413051,
+          0.48998051060400544
+        ],
+        "final_yaw_rad": 2.685843206409701,
+        "first_exit_load_ms": [
+          2985,
+          1922
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          2.154429121355903,
+          0.8854141372054598
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.8098403580456318,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          145.25013820479293,
+          146.61238690624558
+        ]
+      },
+      "trace_sha256": "35ce4914d41784643e1c604a155cba7b4db0c63fc3cf331f77d78e43120922d0",
+      "replay_sha256": "e09f8ac75525657d0fea20edf585e4730743fb263d6cd01175f26b0cba79df02",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "left-ice-turn-limited",
+      "result": {
+        "axle_path_m": 1.5506310658007614,
+        "brake_forward_m_s": 0.48784650687736053,
+        "braking_path_m": 0.4281404769319432,
+        "final_axle_displacement_m": [
+          1.3196181125757926,
+          0.2652603364581942
+        ],
+        "final_yaw_rad": 2.0608086944500843,
+        "first_exit_load_ms": [
+          3351,
+          2312
+        ],
+        "governor": true,
+        "limited_ticks": 1118,
+        "loaded_slip_path_m": [
+          1.6713544016266206,
+          0.6498274969842159
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.6284511697442232,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          145.9205199851302,
+          146.95050479058895
+        ]
+      },
+      "trace_sha256": "1f39f4c5e8b23d5c66dc53ac7bec119e5ccebffb4ec5dc9d897675beb4e14880",
+      "replay_sha256": "7b75315d3d2c29967773ce4dd6bdba45d05cc717cd9ef68efe6821b2fed8437d",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "reset-left",
+      "result": {
+        "axle_path_m": 0.5492950404686346,
+        "brake_forward_m_s": 0.20949633627514497,
+        "braking_path_m": 0.048041545671043386,
+        "final_axle_displacement_m": [
+          0.5452511363335613,
+          0.058496427451707245
+        ],
+        "final_yaw_rad": 0.15878445174997127,
+        "first_exit_load_ms": [
+          null,
+          3399
+        ],
+        "governor": true,
+        "limited_ticks": 2866,
+        "loaded_slip_path_m": [
+          0.2791187326592553,
+          1.4865158022243158e-07
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.1346092097204703,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 1211,
+        "surface": "left-ice",
+        "wheel_normal_impulse_ns": [
+          146.72566244503432,
+          146.9060393471503
+        ]
+      },
+      "trace_sha256": "dfd51596989af1d0756ad3ff6dbc2ed81db623175e1831f9504c5f639138d1cd",
+      "replay_sha256": "d2953c7129480c87b6742c907e8e4a4c9b9992e393d571adc3ddaf52487689c2",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "reset-transition",
+      "result": {
+        "axle_path_m": 2.6847026302319006,
+        "brake_forward_m_s": 0.4999129213715436,
+        "braking_path_m": 1.3102408116602968,
+        "final_axle_displacement_m": [
+          2.684688084419191,
+          0.0014689623954278197
+        ],
+        "final_yaw_rad": -0.009915373963918443,
+        "first_exit_load_ms": [
+          1929,
+          1929
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          1.1911126789049145,
+          1.17904297167211
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.1852981097276356,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "dry-to-ice",
+        "wheel_normal_impulse_ns": [
+          146.51700746722895,
+          146.51529450249112
+        ]
+      },
+      "trace_sha256": "6c80ed850658ad79af34bf1fec3a4ba0e9b4e2e48065e560000e3dc401bd5cab",
+      "replay_sha256": "601f69ddf6990bb1172464d7517a70a1c60cabb803b4fba2a14eaec5f3a929bb",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "right-ice-forward-baseline",
+      "result": {
+        "axle_path_m": 1.1638390668749947,
+        "brake_forward_m_s": 0.331633845308031,
+        "braking_path_m": 0.16999932082585825,
+        "final_axle_displacement_m": [
+          0.9274590181468672,
+          -0.24072453869608257
+        ],
+        "final_yaw_rad": -0.8547126168574192,
+        "first_exit_load_ms": [
+          1939,
+          3540
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          8.003557834815627e-07,
+          1.0682061156761649
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.6203855536924756,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "right-ice",
+        "wheel_normal_impulse_ns": [
+          147.37602566503645,
+          146.15887692459293
+        ]
+      },
+      "trace_sha256": "6f588857602647f261b00688961a12b7fb162a650eb23cf9341e637af4e08775",
+      "replay_sha256": "37c2be1489398447f25c3edaf59fcf6b55b8667bdfb6bd61b8952b1e1c3a30a1",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "right-ice-forward-limited",
+      "result": {
+        "axle_path_m": 0.548857698981092,
+        "brake_forward_m_s": 0.20936195964567472,
+        "braking_path_m": 0.04794707322689642,
+        "final_axle_displacement_m": [
+          0.544803205955185,
+          -0.05862602496495051
+        ],
+        "final_yaw_rad": -0.15929617957994022,
+        "first_exit_load_ms": [
+          3400,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 2867,
+        "loaded_slip_path_m": [
+          7.95964556580509e-08,
+          0.2790252020491638
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 0.134512011803917,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 1208,
+        "surface": "right-ice",
+        "wheel_normal_impulse_ns": [
+          146.9061619352237,
+          146.72553320935754
+        ]
+      },
+      "trace_sha256": "2dec837a8c295c652dab93e37e98fe38a64043c60b3a5b31dc2513c36a86e309",
+      "replay_sha256": "9eaac44ff53629964fce0ea6c090e55ac2ba8b9d95abf19d4c80e04070930cd6",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "right-ice-reverse-baseline",
+      "result": {
+        "axle_path_m": 1.4033783458673201,
+        "brake_forward_m_s": -0.4476292784079293,
+        "braking_path_m": 0.2887351348097571,
+        "final_axle_displacement_m": [
+          -1.3432769548882546,
+          -0.37026056221783527
+        ],
+        "final_yaw_rad": 0.15429870306932922,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          7.77778986279741e-17,
+          0.8630857772087512
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.44845461832700473,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": null,
+        "surface": "right-ice",
+        "wheel_normal_impulse_ns": [
+          147.16705432420562,
+          146.51029611176156
+        ]
+      },
+      "trace_sha256": "346209da001aaf10b7acced94d0ae31b5d430da4fe0e83de289816c3089a835e",
+      "replay_sha256": "ba4039c2949c0caf46d41ce2c270bb55527da58d4bbb52dc19fa1a3e2642abb5",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "right-ice-reverse-limited",
+      "result": {
+        "axle_path_m": 0.7646814962721998,
+        "brake_forward_m_s": -0.3061211948947168,
+        "braking_path_m": 0.1469230851464261,
+        "final_axle_displacement_m": [
+          -0.7586035077480983,
+          -0.08728143765602481
+        ],
+        "final_yaw_rad": 0.047409889125016126,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 2879,
+        "loaded_slip_path_m": [
+          4.7552628367424603e-17,
+          0.4150465239722992
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 0.14441581244399923,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 2626,
+        "surface": "right-ice",
+        "wheel_normal_impulse_ns": [
+          146.91720214463575,
+          146.75229527860438
+        ]
+      },
+      "trace_sha256": "72e3127e15280e3d9e6ff3fcfdb7809d3d89b2bf4d363dcffc35a8d383420bda",
+      "replay_sha256": "d4b0580b2cc9f119c36c1296f42176cd012fcffa12e58f4933810389e134b686",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "right-ice-turn-baseline",
+      "result": {
+        "axle_path_m": 0.6147060094587328,
+        "brake_forward_m_s": -0.11322910318682274,
+        "braking_path_m": 0.029638716798441725,
+        "final_axle_displacement_m": [
+          0.2102687808633621,
+          -0.003771801466537661
+        ],
+        "final_yaw_rad": -0.1248844672824156,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.01030778996054917,
+          1.950275363729855
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.8656323586053168,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 386,
+        "surface": "right-ice",
+        "wheel_normal_impulse_ns": [
+          147.00848743772195,
+          146.59625470725874
+        ]
+      },
+      "trace_sha256": "1f9bc380925e694f9b561509b45a62f4f8b0f72a329d33e58b68193104792478",
+      "replay_sha256": "5edb008f8067fc5841d0640ada05c0329265bf093bfb19cea57a9eaf8b3ce201",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "right-ice-turn-limited",
+      "result": {
+        "axle_path_m": 0.21172663936303293,
+        "brake_forward_m_s": 0.009416452153273497,
+        "braking_path_m": 0.02977812336055756,
+        "final_axle_displacement_m": [
+          0.21033372985815113,
+          -0.005977376097487552
+        ],
+        "final_yaw_rad": 0.033945834777459175,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 2867,
+        "loaded_slip_path_m": [
+          0.002301699141563175,
+          0.30254649447565535
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 0.12111426621285687,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 1456,
+        "surface": "right-ice",
+        "wheel_normal_impulse_ns": [
+          146.84966551611342,
+          146.78793609403556
+        ]
+      },
+      "trace_sha256": "d92993fe0cf04392b3c17e56e485f28d780d673a4931dbd6c81d4a5e310e8dcc",
+      "replay_sha256": "f71aa11a52264dd20ce8eb344fce55398b2dc2cf15d348da35464dbd0cfcdaa3",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "stand-forward-baseline",
+      "result": {
+        "axle_path_m": 0.005349516052197812,
+        "brake_forward_m_s": 9.906851167154864e-05,
+        "braking_path_m": 0.00021648246832101133,
+        "final_axle_displacement_m": [
+          -0.00034434241156677814,
+          -0.0007337713456675998
+        ],
+        "final_yaw_rad": -0.0006876740054968279,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.0,
+          0.0
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.4968779320785397,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 0,
+        "surface": "stand",
+        "wheel_normal_impulse_ns": [
+          0.0,
+          0.0
+        ]
+      },
+      "trace_sha256": "e47d8b743698f81c5e2f34f863375524097cc7ff6b7b6af7a48de722d853eccc",
+      "replay_sha256": "bf0d348e8f5be2e03b71ee8adb079611ff551d76b0efae598a561741b1d3a33e",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "stand-forward-limited",
+      "result": {
+        "axle_path_m": 0.005349516052197812,
+        "brake_forward_m_s": 9.906851167154864e-05,
+        "braking_path_m": 0.00021648246832101133,
+        "final_axle_displacement_m": [
+          -0.00034434241156677814,
+          -0.0007337713456675998
+        ],
+        "final_yaw_rad": -0.0006876740054968279,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.0,
+          0.0
+        ],
+        "motion": "forward",
+        "peak_encoder_position_error_m": 1.4968779320785397,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 0,
+        "surface": "stand",
+        "wheel_normal_impulse_ns": [
+          0.0,
+          0.0
+        ]
+      },
+      "trace_sha256": "e47d8b743698f81c5e2f34f863375524097cc7ff6b7b6af7a48de722d853eccc",
+      "replay_sha256": "bf0d348e8f5be2e03b71ee8adb079611ff551d76b0efae598a561741b1d3a33e",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "stand-reverse-baseline",
+      "result": {
+        "axle_path_m": 0.005373300901341813,
+        "brake_forward_m_s": 9.906973590964718e-05,
+        "braking_path_m": 0.00021538615011138383,
+        "final_axle_displacement_m": [
+          -0.00034479739579995616,
+          -0.0007341666785032896
+        ],
+        "final_yaw_rad": -0.0006877928014139213,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.0,
+          0.0
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 1.5054757935443033,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 0,
+        "surface": "stand",
+        "wheel_normal_impulse_ns": [
+          0.0,
+          0.0
+        ]
+      },
+      "trace_sha256": "a80752d08a63c94835ac4d415394cb228e132aefea056653c8400acfeee7a6cd",
+      "replay_sha256": "697d406daf0a744c4191cdaa4cc987c48cc82d91a79fa47ad1fce6c72ea7aaf0",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "stand-reverse-limited",
+      "result": {
+        "axle_path_m": 0.005373300901341813,
+        "brake_forward_m_s": 9.906973590964718e-05,
+        "braking_path_m": 0.00021538615011138383,
+        "final_axle_displacement_m": [
+          -0.00034479739579995616,
+          -0.0007341666785032896
+        ],
+        "final_yaw_rad": -0.0006877928014139213,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.0,
+          0.0
+        ],
+        "motion": "reverse",
+        "peak_encoder_position_error_m": 1.5054757935443033,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 0,
+        "surface": "stand",
+        "wheel_normal_impulse_ns": [
+          0.0,
+          0.0
+        ]
+      },
+      "trace_sha256": "a80752d08a63c94835ac4d415394cb228e132aefea056653c8400acfeee7a6cd",
+      "replay_sha256": "697d406daf0a744c4191cdaa4cc987c48cc82d91a79fa47ad1fce6c72ea7aaf0",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "stand-turn-baseline",
+      "result": {
+        "axle_path_m": 0.005349522627253164,
+        "brake_forward_m_s": 9.907159133335236e-05,
+        "braking_path_m": 0.00021686282411826965,
+        "final_axle_displacement_m": [
+          -0.00034433893514895786,
+          -0.0007337406087360998
+        ],
+        "final_yaw_rad": -0.0006877194801745327,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": false,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.0,
+          0.0
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 1.054108915864866,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 0,
+        "surface": "stand",
+        "wheel_normal_impulse_ns": [
+          0.0,
+          0.0
+        ]
+      },
+      "trace_sha256": "97dce466fcd77eea484b9122f3c4573f7c1553652664c1a8a41031cd9f7a2874",
+      "replay_sha256": "be1a751f93187c7e653d29cf7fb66939ed97edba597853bbf3247b6d769608b0",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    },
+    {
+      "name": "stand-turn-limited",
+      "result": {
+        "axle_path_m": 0.005349522627253164,
+        "brake_forward_m_s": 9.907159133335236e-05,
+        "braking_path_m": 0.00021686282411826965,
+        "final_axle_displacement_m": [
+          -0.00034433893514895786,
+          -0.0007337406087360998
+        ],
+        "final_yaw_rad": -0.0006877194801745327,
+        "first_exit_load_ms": [
+          null,
+          null
+        ],
+        "governor": true,
+        "limited_ticks": 0,
+        "loaded_slip_path_m": [
+          0.0,
+          0.0
+        ],
+        "motion": "turn",
+        "peak_encoder_position_error_m": 1.054108915864866,
+        "physics_step_ms": 1.0,
+        "stop_after_brake_ms": 0,
+        "surface": "stand",
+        "wheel_normal_impulse_ns": [
+          0.0,
+          0.0
+        ]
+      },
+      "trace_sha256": "97dce466fcd77eea484b9122f3c4573f7c1553652664c1a8a41031cd9f7a2874",
+      "replay_sha256": "be1a751f93187c7e653d29cf7fb66939ed97edba597853bbf3247b6d769608b0",
+      "audit": {
+        "frames": 131,
+        "max_recorded_axle_error_m": 0.0,
+        "public_observations": 6501
+      }
+    }
+  ]
+}

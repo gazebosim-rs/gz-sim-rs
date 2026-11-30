@@ -1,0 +1,3581 @@
+{
+  "source_candidate": "6fa8bd2",
+  "device": "NVIDIA GeForce RTX 5090, f64 Vulkan",
+  "driver": "595.99.02",
+  "public_step_s": 0.001,
+  "gpu_substeps": 4,
+  "native_oracle": "independent rapier3d-f64 prismatic multibody",
+  "qualification_limits": {
+    "onset_ms": 3,
+    "peak_relative_travel_m": 0.002,
+    "relative_cumulative_upward_pad_impulse": 0.05
+  },
+  "qualified": [
+    {
+      "case": "above-threshold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 1.9,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          2.032649981305641,
+          2.032649981010726
+        ],
+        "peak_downward_relative_travel_m": 3.165570583441024e-11,
+        "relative_travel_while_gripped_m": 3.165570583441024e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11475340969819717,
+        "upward_pad_ns": 1.3737604615746661
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          2.0321384427515787,
+          2.032138442751605
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 2.478051097654088e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11471068717725819,
+        "upward_pad_ns": 1.3737657014456743
+      },
+      "max_ball_path_difference_m": 8.773079110065551e-05,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 408351,
+          "p95_ns": 1393704,
+          "p99_ns": 2601647
+        },
+        {
+          "p50_ns": 296081,
+          "p95_ns": 748562,
+          "p99_ns": 1985295
+        }
+      ]
+    },
+    {
+      "case": "below-threshold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 1.4,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1133,
+        "onset_ms": 1003,
+        "onset_pad_normal_n": [
+          1.39999998671893,
+          1.3999999868876882
+        ],
+        "onset_pad_up_n": 1.679999984163971,
+        "pad_normal_ns": [
+          1.373868884788626,
+          1.3738688843876166
+        ],
+        "peak_downward_relative_travel_m": 0.12201723558973956,
+        "relative_travel_while_gripped_m": 0.014908265658818906,
+        "suspended_at_start": true,
+        "table_return_ms": 1253,
+        "table_up_ns": 0.576066958697137,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.7976934712883631
+      },
+      "cpu": {
+        "contact_loss_ms": 1133,
+        "onset_ms": 1003,
+        "onset_pad_normal_n": [
+          1.3996537694318887,
+          1.3996397717806355
+        ],
+        "onset_pad_up_n": 1.679576124727517,
+        "pad_normal_ns": [
+          1.3730805824281522,
+          1.3730882184417406
+        ],
+        "peak_downward_relative_travel_m": 0.12204176843569636,
+        "relative_travel_while_gripped_m": 0.014944007308703489,
+        "suspended_at_start": true,
+        "table_return_ms": 1252,
+        "table_up_ns": 0.5766267735130473,
+        "terminal_clearance_m": -6.706694230041582e-05,
+        "upward_pad_ns": 0.7971388960736575
+      },
+      "max_ball_path_difference_m": 0.00041805022821308905,
+      "max_tick_upward_pad_difference_ns": 9.060437469512087e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 431041,
+          "p95_ns": 1738655,
+          "p99_ns": 2914969
+        },
+        {
+          "p50_ns": 303971,
+          "p95_ns": 519722,
+          "p99_ns": 1527054
+        }
+      ]
+    },
+    {
+      "case": "catch",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          3.925197796331342,
+          3.925197796335912
+        ],
+        "peak_downward_relative_travel_m": 0.00011680656171805803,
+        "relative_travel_while_gripped_m": 0.00011680656171805803,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.1146366895398439,
+        "upward_pad_ns": 1.3737602817331165
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3160483874289663,
+          1.316048387415991
+        ],
+        "onset_pad_up_n": 1.5792580649069692,
+        "pad_normal_ns": [
+          3.9241854180034124,
+          3.924185418003454
+        ],
+        "peak_downward_relative_travel_m": 0.00011705784163607014,
+        "relative_travel_while_gripped_m": 0.00011705789308272263,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11459371603948751,
+        "upward_pad_ns": 1.3737655224017455
+      },
+      "max_ball_path_difference_m": 8.773079110065551e-05,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 347951,
+          "p95_ns": 633102,
+          "p99_ns": 1882935
+        },
+        {
+          "p50_ns": 264971,
+          "p95_ns": 336371,
+          "p99_ns": 470062
+        }
+      ]
+    },
+    {
+      "case": "fast-release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 803,
+        "onset_ms": 750,
+        "onset_pad_normal_n": [
+          0.5500000069621135,
+          0.5499999990615551
+        ],
+        "onset_pad_up_n": 0.6600000036142012,
+        "pad_normal_ns": [
+          0.20390468214725282,
+          0.2039046817809799
+        ],
+        "peak_downward_relative_travel_m": 0.12203364946285994,
+        "relative_travel_while_gripped_m": 0.012331486097755806,
+        "suspended_at_start": true,
+        "table_return_ms": 915,
+        "table_up_ns": 1.2480209374864917,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.1257394924990107
+      },
+      "cpu": {
+        "contact_loss_ms": 803,
+        "onset_ms": 750,
+        "onset_pad_normal_n": [
+          0.5501857523603788,
+          0.5501853945487457
+        ],
+        "onset_pad_up_n": 0.6602226881454569,
+        "pad_normal_ns": [
+          0.20384190838582048,
+          0.20384191354543388
+        ],
+        "peak_downward_relative_travel_m": 0.12203810746530089,
+        "relative_travel_while_gripped_m": 0.012333294873225986,
+        "suspended_at_start": true,
+        "table_return_ms": 915,
+        "table_up_ns": 1.2480635055329743,
+        "terminal_clearance_m": -5.665357324234968e-05,
+        "upward_pad_ns": 0.12570216405373658
+      },
+      "max_ball_path_difference_m": 8.773079110065551e-05,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 340261,
+          "p95_ns": 513221,
+          "p99_ns": 1369624
+        },
+        {
+          "p50_ns": 187841,
+          "p95_ns": 346001,
+          "p99_ns": 376431
+        }
+      ]
+    },
+    {
+      "case": "frictionless",
+      "mass_kg": 0.2,
+      "mu": 0.0,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.475218477480435e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 0.00033191565711339165,
+      "max_tick_upward_pad_difference_ns": 4.858820506802443e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 344241,
+          "p95_ns": 425672,
+          "p99_ns": 798912
+        },
+        {
+          "p50_ns": 189781,
+          "p95_ns": 282581,
+          "p99_ns": 324271
+        }
+      ]
+    },
+    {
+      "case": "heavy",
+      "mass_kg": 0.35,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 969,
+        "onset_ms": 904,
+        "onset_pad_normal_n": [
+          2.4859999999291147,
+          2.4859999999446836
+        ],
+        "onset_pad_up_n": 2.9831999999242784,
+        "pad_normal_ns": [
+          1.0371557947683177,
+          1.03715579448614
+        ],
+        "peak_downward_relative_travel_m": 0.11658530810642956,
+        "relative_travel_while_gripped_m": 0.008444915863062744,
+        "suspended_at_start": true,
+        "table_return_ms": 1086,
+        "table_up_ns": 1.5724494651892544,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.8323124972786407
+      },
+      "cpu": {
+        "contact_loss_ms": 969,
+        "onset_ms": 904,
+        "onset_pad_normal_n": [
+          2.4855079070094783,
+          2.4855079090760723
+        ],
+        "onset_pad_up_n": 2.9826094896513338,
+        "pad_normal_ns": [
+          1.0368249236208953,
+          1.036809131079945
+        ],
+        "peak_downward_relative_travel_m": 0.1166052422644529,
+        "relative_travel_while_gripped_m": 0.008450114476993884,
+        "suspended_at_start": true,
+        "table_return_ms": 1086,
+        "table_up_ns": 1.572623567443762,
+        "terminal_clearance_m": -5.04699956592157e-05,
+        "upward_pad_ns": 0.8321557393080774
+      },
+      "max_ball_path_difference_m": 0.00010052491110876844,
+      "max_tick_upward_pad_difference_ns": 0.00013634679448027744,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 421672,
+          "p95_ns": 1628875,
+          "p99_ns": 2771388
+        },
+        {
+          "p50_ns": 277421,
+          "p95_ns": 588791,
+          "p99_ns": 1558245
+        }
+      ]
+    },
+    {
+      "case": "high-friction",
+      "mass_kg": 0.2,
+      "mu": 0.9,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1053,
+        "onset_ms": 987,
+        "onset_pad_normal_n": [
+          0.8121666610195699,
+          0.812166659734543
+        ],
+        "onset_pad_up_n": 1.4618999886787019,
+        "pad_normal_ns": [
+          1.0977438866804219,
+          1.097743886288304
+        ],
+        "peak_downward_relative_travel_m": 0.12203323370028393,
+        "relative_travel_while_gripped_m": 0.012224490519693793,
+        "suspended_at_start": true,
+        "table_return_ms": 1169,
+        "table_up_ns": 0.7474112012588662,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.6263492287266317
+      },
+      "cpu": {
+        "contact_loss_ms": 1053,
+        "onset_ms": 987,
+        "onset_pad_normal_n": [
+          0.8120117590490877,
+          0.8120117590674825
+        ],
+        "onset_pad_up_n": 1.4616211663048901,
+        "pad_normal_ns": [
+          1.097441525701893,
+          1.0974415245089393
+        ],
+        "peak_downward_relative_travel_m": 0.122085090839097,
+        "relative_travel_while_gripped_m": 0.01222956417966653,
+        "suspended_at_start": true,
+        "table_return_ms": 1169,
+        "table_up_ns": 0.7474954275157859,
+        "terminal_clearance_m": -9.262648130638207e-05,
+        "upward_pad_ns": 0.6262702420709197
+      },
+      "max_ball_path_difference_m": 0.00010726407542287215,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 366001,
+          "p95_ns": 514851,
+          "p99_ns": 1118443
+        },
+        {
+          "p50_ns": 270121,
+          "p95_ns": 326731,
+          "p99_ns": 443922
+        }
+      ]
+    },
+    {
+      "case": "hold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 6.6,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          4.619999956448731,
+          4.619999956453305
+        ],
+        "peak_downward_relative_travel_m": 3.165570583441024e-11,
+        "relative_travel_while_gripped_m": 3.165570583441024e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11475340969819717,
+        "upward_pad_ns": 1.3737604615746661
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          4.618808376285046,
+          4.618808376285077
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 2.4780427709814035e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11471068717725827,
+        "upward_pad_ns": 1.3737657014456746
+      },
+      "max_ball_path_difference_m": 8.773079110065551e-05,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 291541,
+          "p95_ns": 352421,
+          "p99_ns": 860282
+        },
+        {
+          "p50_ns": 160590,
+          "p95_ns": 219640,
+          "p99_ns": 265871
+        }
+      ]
+    },
+    {
+      "case": "light",
+      "mass_kg": 0.08,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1125,
+        "onset_ms": 1008,
+        "onset_pad_normal_n": [
+          0.5499929616989869,
+          0.549993123862913
+        ],
+        "onset_pad_up_n": 0.65999165133714,
+        "pad_normal_ns": [
+          1.1360582338645568,
+          1.136057923556755
+        ],
+        "peak_downward_relative_travel_m": 0.12203771874978567,
+        "relative_travel_while_gripped_m": 0.01302567393016002,
+        "suspended_at_start": true,
+        "table_return_ms": 1251,
+        "table_up_ns": 0.23442539545223992,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.31501533108910756
+      },
+      "cpu": {
+        "contact_loss_ms": 1125,
+        "onset_ms": 1008,
+        "onset_pad_normal_n": [
+          0.5497794459956102,
+          0.5497715690400004
+        ],
+        "onset_pad_up_n": 0.659730609021356,
+        "pad_normal_ns": [
+          1.13540246639472,
+          1.1353974934584412
+        ],
+        "peak_downward_relative_travel_m": 0.12205935068382642,
+        "relative_travel_while_gripped_m": 0.013064743859300815,
+        "suspended_at_start": true,
+        "table_return_ms": 1251,
+        "table_up_ns": 0.23474162167041562,
+        "terminal_clearance_m": -8.143714304329613e-05,
+        "upward_pad_ns": 0.3147000894784308
+      },
+      "max_ball_path_difference_m": 0.000605166887665073,
+      "max_tick_upward_pad_difference_ns": 0.00012990759318447437,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 324521,
+          "p95_ns": 444532,
+          "p99_ns": 1109473
+        },
+        {
+          "p50_ns": 184601,
+          "p95_ns": 320031,
+          "p99_ns": 354121
+        }
+      ]
+    },
+    {
+      "case": "low-friction",
+      "mass_kg": 0.2,
+      "mu": 0.3,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.313602773365054e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 0.00038106202097050945,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 316291,
+          "p95_ns": 368642,
+          "p99_ns": 568892
+        },
+        {
+          "p50_ns": 159511,
+          "p95_ns": 218931,
+          "p99_ns": 243071
+        }
+      ]
+    },
+    {
+      "case": "open",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.474807508208974e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 6.474807508208974e-05,
+      "max_tick_upward_pad_difference_ns": 8.673617379884035e-19,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 368461,
+          "p95_ns": 470741,
+          "p99_ns": 1102334
+        },
+        {
+          "p50_ns": 178470,
+          "p95_ns": 283911,
+          "p99_ns": 354161
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3160483874289663,
+          1.316048387415991
+        ],
+        "onset_pad_up_n": 1.5792580649069692,
+        "pad_normal_ns": [
+          1.084027329869731,
+          1.0840273272712746
+        ],
+        "peak_downward_relative_travel_m": 0.12205957378326596,
+        "relative_travel_while_gripped_m": 0.012019146936242647,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8027020626900314,
+        "terminal_clearance_m": -6.86568159838051e-05,
+        "upward_pad_ns": 0.5710636068966755
+      },
+      "max_ball_path_difference_m": 9.308351577528558e-05,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 307531,
+          "p95_ns": 392651,
+          "p99_ns": 1301803
+        },
+        {
+          "p50_ns": 161790,
+          "p95_ns": 280311,
+          "p99_ns": 332941
+        }
+      ]
+    }
+  ],
+  "compliant_cpu_comparison": [
+    {
+      "case": "above-threshold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 1.9,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          2.032649981305641,
+          2.032649981010726
+        ],
+        "peak_downward_relative_travel_m": 3.165570583441024e-11,
+        "relative_travel_while_gripped_m": 3.165570583441024e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11475340969819717,
+        "upward_pad_ns": 1.3737604615746661
+      },
+      "cpu": {
+        "contact_loss_ms": 1075,
+        "onset_ms": 985,
+        "onset_pad_normal_n": [
+          1.372042388872189,
+          1.3721505814130561
+        ],
+        "onset_pad_up_n": 1.6465157821711507,
+        "pad_normal_ns": [
+          1.1305555560854768,
+          1.1305823838068372
+        ],
+        "peak_downward_relative_travel_m": 0.12206401158775376,
+        "relative_travel_while_gripped_m": 0.013646430898058184,
+        "suspended_at_start": true,
+        "table_return_ms": 1192,
+        "table_up_ns": 0.6981042255354084,
+        "terminal_clearance_m": -7.318273207758408e-05,
+        "upward_pad_ns": 0.6756614440500197
+      },
+      "max_ball_path_difference_m": 0.11482885464830261,
+      "max_tick_upward_pad_difference_ns": 0.0019620143946290115,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 307580,
+          "p95_ns": 396141,
+          "p99_ns": 987413
+        },
+        {
+          "p50_ns": 181481,
+          "p95_ns": 259391,
+          "p99_ns": 304831
+        }
+      ]
+    },
+    {
+      "case": "below-threshold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 1.4,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": 1133,
+        "onset_ms": 1003,
+        "onset_pad_normal_n": [
+          1.39999998671893,
+          1.3999999868876882
+        ],
+        "onset_pad_up_n": 1.679999984163971,
+        "pad_normal_ns": [
+          1.373868884788626,
+          1.3738688843876166
+        ],
+        "peak_downward_relative_travel_m": 0.12201723558973956,
+        "relative_travel_while_gripped_m": 0.014908265658818906,
+        "suspended_at_start": true,
+        "table_return_ms": 1253,
+        "table_up_ns": 0.576066958697137,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.7976934712883631
+      },
+      "cpu": {
+        "contact_loss_ms": 1030,
+        "onset_ms": 959,
+        "onset_pad_normal_n": [
+          1.3561273959394595,
+          1.3562477103409178
+        ],
+        "onset_pad_up_n": 1.6274250637682284,
+        "pad_normal_ns": [
+          0.9946887610948005,
+          0.9947302826190179
+        ],
+        "peak_downward_relative_travel_m": 0.12203019303776916,
+        "relative_travel_while_gripped_m": 0.012327139402591114,
+        "suspended_at_start": true,
+        "table_return_ms": 1144,
+        "table_up_ns": 0.7969921783885004,
+        "terminal_clearance_m": -4.2445857120595315e-05,
+        "upward_pad_ns": 0.576773491196929
+      },
+      "max_ball_path_difference_m": 0.09710301004062066,
+      "max_tick_upward_pad_difference_ns": 0.0016799999841643036,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 352621,
+          "p95_ns": 501862,
+          "p99_ns": 924912
+        },
+        {
+          "p50_ns": 276121,
+          "p95_ns": 359921,
+          "p99_ns": 533561
+        }
+      ]
+    },
+    {
+      "case": "catch",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          3.925197796331342,
+          3.925197796335912
+        ],
+        "peak_downward_relative_travel_m": 0.00011680656171805803,
+        "relative_travel_while_gripped_m": 0.00011680656171805803,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.1146366895398439,
+        "upward_pad_ns": 1.3737602817331165
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 925,
+        "onset_pad_normal_n": [
+          1.3194322931722098,
+          1.3195731068408705
+        ],
+        "onset_pad_up_n": 1.5834032400078468,
+        "pad_normal_ns": [
+          3.3419801105779356,
+          3.341989822948175
+        ],
+        "peak_downward_relative_travel_m": 0.0042026198797642245,
+        "relative_travel_while_gripped_m": 0.004202620105401789,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11051093814411594,
+        "upward_pad_ns": 1.3737592798565754
+      },
+      "max_ball_path_difference_m": 0.0043132527538335425,
+      "max_tick_upward_pad_difference_ns": 0.005055061630944956,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 504471,
+          "p95_ns": 2172606,
+          "p99_ns": 4433242
+        },
+        {
+          "p50_ns": 308221,
+          "p95_ns": 1040373,
+          "p99_ns": 2078736
+        }
+      ]
+    },
+    {
+      "case": "fast-release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": 803,
+        "onset_ms": 750,
+        "onset_pad_normal_n": [
+          0.5500000069621135,
+          0.5499999990615551
+        ],
+        "onset_pad_up_n": 0.6600000036142012,
+        "pad_normal_ns": [
+          0.20390468214725282,
+          0.2039046817809799
+        ],
+        "peak_downward_relative_travel_m": 0.12203364946285994,
+        "relative_travel_while_gripped_m": 0.012331486097755806,
+        "suspended_at_start": true,
+        "table_return_ms": 915,
+        "table_up_ns": 1.2480209374864917,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.1257394924990107
+      },
+      "cpu": {
+        "contact_loss_ms": 749,
+        "onset_ms": 744,
+        "onset_pad_normal_n": [
+          0.5980972048753539,
+          0.5990567809486191
+        ],
+        "onset_pad_up_n": 0.7182923914943653,
+        "pad_normal_ns": [
+          0.14180407020756278,
+          0.14184699777179524
+        ],
+        "peak_downward_relative_travel_m": 0.12206028777920241,
+        "relative_travel_while_gripped_m": 0.00035253294289810944,
+        "suspended_at_start": true,
+        "table_return_ms": 895,
+        "table_up_ns": 1.2917081576583915,
+        "terminal_clearance_m": -6.783847642123988e-05,
+        "upward_pad_ns": 0.08205751192704266
+      },
+      "max_ball_path_difference_m": 0.027492260976693897,
+      "max_tick_upward_pad_difference_ns": 0.0008145458863647065,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 311071,
+          "p95_ns": 390501,
+          "p99_ns": 498551
+        },
+        {
+          "p50_ns": 160921,
+          "p95_ns": 235431,
+          "p99_ns": 315271
+        }
+      ]
+    },
+    {
+      "case": "frictionless",
+      "mass_kg": 0.2,
+      "mu": 0.0,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.475126497748618e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 0.00027467895202095056,
+      "max_tick_upward_pad_difference_ns": 7.201678568679107e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 312101,
+          "p95_ns": 373051,
+          "p99_ns": 867823
+        },
+        {
+          "p50_ns": 158180,
+          "p95_ns": 232751,
+          "p99_ns": 271901
+        }
+      ]
+    },
+    {
+      "case": "heavy",
+      "mass_kg": 0.35,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": 969,
+        "onset_ms": 904,
+        "onset_pad_normal_n": [
+          2.4859999999291147,
+          2.4859999999446836
+        ],
+        "onset_pad_up_n": 2.9831999999242784,
+        "pad_normal_ns": [
+          1.0371557947683177,
+          1.03715579448614
+        ],
+        "peak_downward_relative_travel_m": 0.11658530810642956,
+        "relative_travel_while_gripped_m": 0.008444915863062744,
+        "suspended_at_start": true,
+        "table_return_ms": 1086,
+        "table_up_ns": 1.5724494651892544,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.8323124972786407
+      },
+      "cpu": {
+        "contact_loss_ms": 931,
+        "onset_ms": 871,
+        "onset_pad_normal_n": [
+          2.488550082978647,
+          2.488695263371054
+        ],
+        "onset_pad_up_n": 2.9863472078098194,
+        "pad_normal_ns": [
+          0.8260791026994367,
+          0.8261015987303296
+        ],
+        "peak_downward_relative_travel_m": 0.11464780920108729,
+        "relative_travel_while_gripped_m": 0.007125904309521494,
+        "suspended_at_start": true,
+        "table_return_ms": 1049,
+        "table_up_ns": 1.696088450141865,
+        "terminal_clearance_m": -4.65136302485146e-05,
+        "upward_pad_ns": 0.7086987743176539
+      },
+      "max_ball_path_difference_m": 0.04518394655367208,
+      "max_tick_upward_pad_difference_ns": 0.0028493703694185872,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 303691,
+          "p95_ns": 358571,
+          "p99_ns": 462751
+        },
+        {
+          "p50_ns": 156880,
+          "p95_ns": 234571,
+          "p99_ns": 291341
+        }
+      ]
+    },
+    {
+      "case": "high-friction",
+      "mass_kg": 0.2,
+      "mu": 0.9,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": 1053,
+        "onset_ms": 987,
+        "onset_pad_normal_n": [
+          0.8121666610195699,
+          0.812166659734543
+        ],
+        "onset_pad_up_n": 1.4618999886787019,
+        "pad_normal_ns": [
+          1.0977438866804219,
+          1.097743886288304
+        ],
+        "peak_downward_relative_travel_m": 0.12203323370028393,
+        "relative_travel_while_gripped_m": 0.012224490519693793,
+        "suspended_at_start": true,
+        "table_return_ms": 1169,
+        "table_up_ns": 0.7474112012588662,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.6263492287266317
+      },
+      "cpu": {
+        "contact_loss_ms": 991,
+        "onset_ms": 950,
+        "onset_pad_normal_n": [
+          0.8195365687998086,
+          0.8196744837262123
+        ],
+        "onset_pad_up_n": 1.4752899472734076,
+        "pad_normal_ns": [
+          0.851666311880967,
+          0.8517102101819399
+        ],
+        "peak_downward_relative_travel_m": 0.12205684442491824,
+        "relative_travel_while_gripped_m": 0.0056591599388338965,
+        "suspended_at_start": true,
+        "table_return_ms": 1116,
+        "table_up_ns": 0.8567847063065562,
+        "terminal_clearance_m": -6.508826442431712e-05,
+        "upward_pad_ns": 0.5169809632788738
+      },
+      "max_ball_path_difference_m": 0.06362148137085481,
+      "max_tick_upward_pad_difference_ns": 0.0013186666111105433,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 301540,
+          "p95_ns": 350051,
+          "p99_ns": 465931
+        },
+        {
+          "p50_ns": 155160,
+          "p95_ns": 205351,
+          "p99_ns": 236130
+        }
+      ]
+    },
+    {
+      "case": "hold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 6.6,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          4.619999956448731,
+          4.619999956453305
+        ],
+        "peak_downward_relative_travel_m": 3.165570583441024e-11,
+        "relative_travel_while_gripped_m": 3.165570583441024e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11475340969819717,
+        "upward_pad_ns": 1.3737604615746661
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          3.979806134258831,
+          3.9798186359438548
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 2.4613505678061642e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11471068701225542,
+        "upward_pad_ns": 1.3737657014444213
+      },
+      "max_ball_path_difference_m": 0.00014096140309646744,
+      "max_tick_upward_pad_difference_ns": 7.347586467374523e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 285041,
+          "p95_ns": 329831,
+          "p99_ns": 401441
+        },
+        {
+          "p50_ns": 152530,
+          "p95_ns": 194901,
+          "p99_ns": 221530
+        }
+      ]
+    },
+    {
+      "case": "light",
+      "mass_kg": 0.08,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": 1125,
+        "onset_ms": 1008,
+        "onset_pad_normal_n": [
+          0.5499929616989869,
+          0.549993123862913
+        ],
+        "onset_pad_up_n": 0.65999165133714,
+        "pad_normal_ns": [
+          1.1360582338645568,
+          1.136057923556755
+        ],
+        "peak_downward_relative_travel_m": 0.12203771874978567,
+        "relative_travel_while_gripped_m": 0.01302567393016002,
+        "suspended_at_start": true,
+        "table_return_ms": 1251,
+        "table_up_ns": 0.23442539545223992,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.31501533108910756
+      },
+      "cpu": {
+        "contact_loss_ms": 978,
+        "onset_ms": 957,
+        "onset_pad_normal_n": [
+          0.40624709826973354,
+          0.4063912467577651
+        ],
+        "onset_pad_up_n": 0.4875830070164915,
+        "pad_normal_ns": [
+          0.7752511729089769,
+          0.7752944954656266
+        ],
+        "peak_downward_relative_travel_m": 0.12206927729216299,
+        "relative_travel_while_gripped_m": 0.001950571370658405,
+        "suspended_at_start": true,
+        "table_return_ms": 1117,
+        "table_up_ns": 0.3449116338115573,
+        "terminal_clearance_m": -8.223042340186129e-05,
+        "upward_pad_ns": 0.20453007733764567
+      },
+      "max_ball_path_difference_m": 0.10804211302988422,
+      "max_tick_upward_pad_difference_ns": 0.0007847843727033382,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 307581,
+          "p95_ns": 402171,
+          "p99_ns": 1205624
+        },
+        {
+          "p50_ns": 162950,
+          "p95_ns": 275051,
+          "p99_ns": 426301
+        }
+      ]
+    },
+    {
+      "case": "low-friction",
+      "mass_kg": 0.2,
+      "mu": 0.3,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.584804214885415e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 0.010496108947059874,
+      "max_tick_upward_pad_difference_ns": 0.0013088962790565712,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 311601,
+          "p95_ns": 369971,
+          "p99_ns": 738522
+        },
+        {
+          "p50_ns": 155021,
+          "p95_ns": 211201,
+          "p99_ns": 245521
+        }
+      ]
+    },
+    {
+      "case": "open",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.474807508208974e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 6.474807508208974e-05,
+      "max_tick_upward_pad_difference_ns": 8.673617379884035e-19,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 324671,
+          "p95_ns": 423691,
+          "p99_ns": 516171
+        },
+        {
+          "p50_ns": 152160,
+          "p95_ns": 188071,
+          "p99_ns": 225661
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 990,
+        "onset_ms": 925,
+        "onset_pad_normal_n": [
+          1.3194322931722098,
+          1.3195731068408705
+        ],
+        "onset_pad_up_n": 1.5834032400078468,
+        "pad_normal_ns": [
+          0.8516392888751212,
+          0.8516830064034194
+        ],
+        "peak_downward_relative_travel_m": 0.12204102366503097,
+        "relative_travel_while_gripped_m": 0.011972166288374192,
+        "suspended_at_start": true,
+        "table_return_ms": 1101,
+        "table_up_ns": 0.8835783453867455,
+        "terminal_clearance_m": -5.310663679348321e-05,
+        "upward_pad_ns": 0.4901873241986845
+      },
+      "max_ball_path_difference_m": 0.051318515643932076,
+      "max_tick_upward_pad_difference_ns": 0.0009000922876969191,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 295131,
+          "p95_ns": 355711,
+          "p99_ns": 577992
+        },
+        {
+          "p50_ns": 154000,
+          "p95_ns": 217510,
+          "p99_ns": 295181
+        }
+      ]
+    }
+  ],
+  "legacy_gpu_comparison": [
+    {
+      "case": "above-threshold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 1.9,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 762,
+        "onset_pad_normal_n": [
+          5.628666615159431,
+          5.628666614182422
+        ],
+        "onset_pad_up_n": 1.9646789362497938,
+        "pad_normal_ns": [
+          2.032649981305641,
+          2.032649981010726
+        ],
+        "peak_downward_relative_travel_m": 0.0011355690716722544,
+        "relative_travel_while_gripped_m": 0.0011355690716722544,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11284099392803915,
+        "upward_pad_ns": 1.373761570362191
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          2.0321384427515787,
+          2.032138442751605
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 2.478051097654088e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11471068717725819,
+        "upward_pad_ns": 1.3737657014456743
+      },
+      "max_ball_path_difference_m": 0.00186969324921904,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 587431,
+          "p95_ns": 1664075,
+          "p99_ns": 3136929
+        },
+        {
+          "p50_ns": 334161,
+          "p95_ns": 1330274,
+          "p99_ns": 2021026
+        }
+      ]
+    },
+    {
+      "case": "below-threshold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 1.4,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1126,
+        "onset_ms": 762,
+        "onset_pad_normal_n": [
+          5.525333282962813,
+          5.525333281886253
+        ],
+        "onset_pad_up_n": 1.9646789362497938,
+        "pad_normal_ns": [
+          1.3634369294786108,
+          1.3634369290818145
+        ],
+        "peak_downward_relative_travel_m": 0.12121224473224584,
+        "relative_travel_while_gripped_m": 0.01423647678798498,
+        "suspended_at_start": true,
+        "table_return_ms": 1246,
+        "table_up_ns": 0.5887918922251667,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.785048759799449
+      },
+      "cpu": {
+        "contact_loss_ms": 1133,
+        "onset_ms": 1003,
+        "onset_pad_normal_n": [
+          1.3996537694318887,
+          1.3996397717806355
+        ],
+        "onset_pad_up_n": 1.679576124727517,
+        "pad_normal_ns": [
+          1.3730805824281522,
+          1.3730882184417406
+        ],
+        "peak_downward_relative_travel_m": 0.12204176843569636,
+        "relative_travel_while_gripped_m": 0.014944007308703489,
+        "suspended_at_start": true,
+        "table_return_ms": 1252,
+        "table_up_ns": 0.5766267735130473,
+        "terminal_clearance_m": -6.706694230041582e-05,
+        "upward_pad_ns": 0.7971388960736575
+      },
+      "max_ball_path_difference_m": 0.008881860113176644,
+      "max_tick_upward_pad_difference_ns": 0.0008862515305085928,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 381371,
+          "p95_ns": 785642,
+          "p99_ns": 1497574
+        },
+        {
+          "p50_ns": 283461,
+          "p95_ns": 452072,
+          "p99_ns": 855243
+        }
+      ]
+    },
+    {
+      "case": "catch",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 762,
+        "onset_pad_normal_n": [
+          5.349666618228552,
+          5.349666616982755
+        ],
+        "onset_pad_up_n": 1.9646789362497938,
+        "pad_normal_ns": [
+          3.925197796331342,
+          3.925197796335912
+        ],
+        "peak_downward_relative_travel_m": 0.0012523828678525917,
+        "relative_travel_while_gripped_m": 0.0012523828678525917,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11272426594496959,
+        "upward_pad_ns": 1.3737613925214407
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3160483874289663,
+          1.316048387415991
+        ],
+        "onset_pad_up_n": 1.5792580649069692,
+        "pad_normal_ns": [
+          3.9241854180034124,
+          3.924185418003454
+        ],
+        "peak_downward_relative_travel_m": 0.00011705784163607014,
+        "relative_travel_while_gripped_m": 0.00011705789308272263,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11459371603948751,
+        "upward_pad_ns": 1.3737655224017455
+      },
+      "max_ball_path_difference_m": 0.0018694500945179162,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 289600,
+          "p95_ns": 364921,
+          "p99_ns": 846092
+        },
+        {
+          "p50_ns": 156530,
+          "p95_ns": 227511,
+          "p99_ns": 280061
+        }
+      ]
+    },
+    {
+      "case": "fast-release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 800,
+        "onset_ms": 747,
+        "onset_pad_normal_n": [
+          0.9130000036748709,
+          0.9129999955053759
+        ],
+        "onset_pad_up_n": 1.0955999995081482,
+        "pad_normal_ns": [
+          0.20263129892998727,
+          0.20263129855456652
+        ],
+        "peak_downward_relative_travel_m": 0.1212232309661199,
+        "relative_travel_while_gripped_m": 0.01122993561251967,
+        "suspended_at_start": true,
+        "table_return_ms": 914,
+        "table_up_ns": 1.2496295968689608,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.12421105515565685
+      },
+      "cpu": {
+        "contact_loss_ms": 803,
+        "onset_ms": 750,
+        "onset_pad_normal_n": [
+          0.5501857523603788,
+          0.5501853945487457
+        ],
+        "onset_pad_up_n": 0.6602226881454569,
+        "pad_normal_ns": [
+          0.20384190838582048,
+          0.20384191354543388
+        ],
+        "peak_downward_relative_travel_m": 0.12203810746530089,
+        "relative_travel_while_gripped_m": 0.012333294873225986,
+        "suspended_at_start": true,
+        "table_return_ms": 915,
+        "table_up_ns": 1.2480635055329743,
+        "terminal_clearance_m": -5.665357324234968e-05,
+        "upward_pad_ns": 0.12570216405373658
+      },
+      "max_ball_path_difference_m": 0.0017228058615583902,
+      "max_tick_upward_pad_difference_ns": 0.0006598297683141495,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 349281,
+          "p95_ns": 460952,
+          "p99_ns": 942402
+        },
+        {
+          "p50_ns": 263290,
+          "p95_ns": 343401,
+          "p99_ns": 405701
+        }
+      ]
+    },
+    {
+      "case": "frictionless",
+      "mass_kg": 0.2,
+      "mu": 0.0,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.475218477480435e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 0.00033191565711339165,
+      "max_tick_upward_pad_difference_ns": 4.858820506802443e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 318761,
+          "p95_ns": 383411,
+          "p99_ns": 866713
+        },
+        {
+          "p50_ns": 154510,
+          "p95_ns": 220420,
+          "p99_ns": 277001
+        }
+      ]
+    },
+    {
+      "case": "heavy",
+      "mass_kg": 0.35,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 965,
+        "onset_ms": 752,
+        "onset_pad_normal_n": [
+          5.551333331115549,
+          5.55133333525969
+        ],
+        "onset_pad_up_n": 3.4487616697145307,
+        "pad_normal_ns": [
+          1.0311441489676267,
+          1.0311441486854447
+        ],
+        "peak_downward_relative_travel_m": 0.11563544947388216,
+        "relative_travel_while_gripped_m": 0.007844657838093017,
+        "suspended_at_start": true,
+        "table_return_ms": 1083,
+        "table_up_ns": 1.580132046797392,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.8248771082885437
+      },
+      "cpu": {
+        "contact_loss_ms": 969,
+        "onset_ms": 904,
+        "onset_pad_normal_n": [
+          2.4855079070094783,
+          2.4855079090760723
+        ],
+        "onset_pad_up_n": 2.9826094896513338,
+        "pad_normal_ns": [
+          1.0368249236208953,
+          1.036809131079945
+        ],
+        "peak_downward_relative_travel_m": 0.1166052422644529,
+        "relative_travel_while_gripped_m": 0.008450114476993884,
+        "suspended_at_start": true,
+        "table_return_ms": 1086,
+        "table_up_ns": 1.572623567443762,
+        "terminal_clearance_m": -5.04699956592157e-05,
+        "upward_pad_ns": 0.8321557393080774
+      },
+      "max_ball_path_difference_m": 0.0039198191578256915,
+      "max_tick_upward_pad_difference_ns": 0.0009367596828792296,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 327021,
+          "p95_ns": 805392,
+          "p99_ns": 1459144
+        },
+        {
+          "p50_ns": 199050,
+          "p95_ns": 579912,
+          "p99_ns": 1018033
+        }
+      ]
+    },
+    {
+      "case": "high-friction",
+      "mass_kg": 0.2,
+      "mu": 0.9,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1049,
+        "onset_ms": 762,
+        "onset_pad_normal_n": [
+          5.349666618228552,
+          5.349666616982755
+        ],
+        "onset_pad_up_n": 1.9646789362497938,
+        "pad_normal_ns": [
+          1.0955824109408732,
+          1.09558241055811
+        ],
+        "peak_downward_relative_travel_m": 0.12122288345633106,
+        "relative_travel_while_gripped_m": 0.011384503766849047,
+        "suspended_at_start": true,
+        "table_return_ms": 1166,
+        "table_up_ns": 0.7513808230028516,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.6224598290217619
+      },
+      "cpu": {
+        "contact_loss_ms": 1053,
+        "onset_ms": 987,
+        "onset_pad_normal_n": [
+          0.8120117590490877,
+          0.8120117590674825
+        ],
+        "onset_pad_up_n": 1.4616211663048901,
+        "pad_normal_ns": [
+          1.097441525701893,
+          1.0974415245089393
+        ],
+        "peak_downward_relative_travel_m": 0.122085090839097,
+        "relative_travel_while_gripped_m": 0.01222956417966653,
+        "suspended_at_start": true,
+        "table_return_ms": 1169,
+        "table_up_ns": 0.7474954275157859,
+        "terminal_clearance_m": -9.262648130638207e-05,
+        "upward_pad_ns": 0.6262702420709197
+      },
+      "max_ball_path_difference_m": 0.003492100160270378,
+      "max_tick_upward_pad_difference_ns": 0.0009897446521500185,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 345871,
+          "p95_ns": 415301,
+          "p99_ns": 594642
+        },
+        {
+          "p50_ns": 228470,
+          "p95_ns": 269321,
+          "p99_ns": 308861
+        }
+      ]
+    },
+    {
+      "case": "hold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 6.6,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 762,
+        "onset_pad_normal_n": [
+          6.599999937807674,
+          6.59999993776643
+        ],
+        "onset_pad_up_n": 1.9646789362497938,
+        "pad_normal_ns": [
+          4.619999956448731,
+          4.619999956453305
+        ],
+        "peak_downward_relative_travel_m": 0.0011355690716722544,
+        "relative_travel_while_gripped_m": 0.0011355690716722544,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11284099392803915,
+        "upward_pad_ns": 1.373761570362191
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          4.618808376285046,
+          4.618808376285077
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 2.4780427709814035e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11471068717725827,
+        "upward_pad_ns": 1.3737657014456746
+      },
+      "max_ball_path_difference_m": 0.0018696932492191234,
+      "max_tick_upward_pad_difference_ns": 7.341482279722476e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 302591,
+          "p95_ns": 412461,
+          "p99_ns": 892352
+        },
+        {
+          "p50_ns": 174520,
+          "p95_ns": 262101,
+          "p99_ns": 302151
+        }
+      ]
+    },
+    {
+      "case": "light",
+      "mass_kg": 0.08,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1119,
+        "onset_ms": 773,
+        "onset_pad_normal_n": [
+          5.127770770011126,
+          5.127769834003431
+        ],
+        "onset_pad_up_n": 0.7852043322947946,
+        "pad_normal_ns": [
+          1.1326324521153792,
+          1.1326321420140184
+        ],
+        "peak_downward_relative_travel_m": 0.1213471960443471,
+        "relative_travel_while_gripped_m": 0.012410798558354363,
+        "suspended_at_start": true,
+        "table_return_ms": 1245,
+        "table_up_ns": 0.2385591072168224,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.3108943217434656
+      },
+      "cpu": {
+        "contact_loss_ms": 1125,
+        "onset_ms": 1008,
+        "onset_pad_normal_n": [
+          0.5497794459956102,
+          0.5497715690400004
+        ],
+        "onset_pad_up_n": 0.659730609021356,
+        "pad_normal_ns": [
+          1.13540246639472,
+          1.1353974934584412
+        ],
+        "peak_downward_relative_travel_m": 0.12205935068382642,
+        "relative_travel_while_gripped_m": 0.013064743859300815,
+        "suspended_at_start": true,
+        "table_return_ms": 1251,
+        "table_up_ns": 0.23474162167041562,
+        "terminal_clearance_m": -8.143714304329613e-05,
+        "upward_pad_ns": 0.3147000894784308
+      },
+      "max_ball_path_difference_m": 0.007166467593318253,
+      "max_tick_upward_pad_difference_ns": 0.0006243597687815949,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 364601,
+          "p95_ns": 646262,
+          "p99_ns": 1297554
+        },
+        {
+          "p50_ns": 275941,
+          "p95_ns": 346461,
+          "p99_ns": 549521
+        }
+      ]
+    },
+    {
+      "case": "low-friction",
+      "mass_kg": 0.2,
+      "mu": 0.3,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.313602773365054e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 0.0011371105346021327,
+      "max_tick_upward_pad_difference_ns": 0.00021122238928602622,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 320091,
+          "p95_ns": 372021,
+          "p99_ns": 504661
+        },
+        {
+          "p50_ns": 153660,
+          "p95_ns": 219320,
+          "p99_ns": 257301
+        }
+      ]
+    },
+    {
+      "case": "open",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.0
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          0.0,
+          0.0
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 0.0,
+        "suspended_at_start": false,
+        "table_return_ms": null,
+        "table_up_ns": 1.3734000000000106,
+        "terminal_clearance_m": -6.474807508208974e-05,
+        "upward_pad_ns": 6.071532165918825e-16
+      },
+      "max_ball_path_difference_m": 6.474807508208974e-05,
+      "max_tick_upward_pad_difference_ns": 8.673617379884035e-19,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 340001,
+          "p95_ns": 455282,
+          "p99_ns": 1000763
+        },
+        {
+          "p50_ns": 158431,
+          "p95_ns": 244881,
+          "p99_ns": 298831
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1025,
+        "onset_ms": 762,
+        "onset_pad_normal_n": [
+          5.349666618228552,
+          5.349666616982755
+        ],
+        "onset_pad_up_n": 1.9646789362497938,
+        "pad_normal_ns": [
+          1.0824633912461246,
+          1.0824633908421704
+        ],
+        "peak_downward_relative_travel_m": 0.12122321388034454,
+        "relative_travel_while_gripped_m": 0.011339302005964447,
+        "suspended_at_start": true,
+        "table_return_ms": 1140,
+        "table_up_ns": 0.8049552161950754,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5688854358295387
+      },
+      "cpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3160483874289663,
+          1.316048387415991
+        ],
+        "onset_pad_up_n": 1.5792580649069692,
+        "pad_normal_ns": [
+          1.084027329869731,
+          1.0840273272712746
+        ],
+        "peak_downward_relative_travel_m": 0.12205957378326596,
+        "relative_travel_while_gripped_m": 0.012019146936242647,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8027020626900314,
+        "terminal_clearance_m": -6.86568159838051e-05,
+        "upward_pad_ns": 0.5710636068966755
+      },
+      "max_ball_path_difference_m": 0.0024838649052251185,
+      "max_tick_upward_pad_difference_ns": 0.0006598298012837321,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 308431,
+          "p95_ns": 382141,
+          "p99_ns": 520641
+        },
+        {
+          "p50_ns": 159451,
+          "p95_ns": 229451,
+          "p99_ns": 273370
+        }
+      ]
+    }
+  ],
+  "cpu_substep_and_stiffness_checks": [
+    {
+      "case": "above-threshold",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 1.9,
+      "cpu_substeps": 32,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          2.032649981305641,
+          2.032649981010726
+        ],
+        "peak_downward_relative_travel_m": 3.165570583441024e-11,
+        "relative_travel_while_gripped_m": 3.165570583441024e-11,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11475340969819717,
+        "upward_pad_ns": 1.3737604615746661
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": null,
+        "onset_pad_normal_n": null,
+        "onset_pad_up_n": null,
+        "pad_normal_ns": [
+          2.0321368646474833,
+          2.0321368646475184
+        ],
+        "peak_downward_relative_travel_m": 0.0,
+        "relative_travel_while_gripped_m": 6.226297255551572e-12,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.11472026438591357,
+        "upward_pad_ns": 1.3737668125026985
+      },
+      "max_ball_path_difference_m": 8.77317844620264e-05,
+      "max_tick_upward_pad_difference_ns": 7.335860223868196e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 358481,
+          "p95_ns": 644871,
+          "p99_ns": 1156473
+        },
+        {
+          "p50_ns": 503342,
+          "p95_ns": 654192,
+          "p99_ns": 1072463
+        }
+      ]
+    },
+    {
+      "case": "catch",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 32,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          3.925197796331342,
+          3.925197796335912
+        ],
+        "peak_downward_relative_travel_m": 0.00011680656171805803,
+        "relative_travel_while_gripped_m": 0.00011680656171805803,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.1146366895398439,
+        "upward_pad_ns": 1.3737602817331165
+      },
+      "cpu": {
+        "contact_loss_ms": null,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.316041616147061,
+          1.3160416161029882
+        ],
+        "onset_pad_up_n": 1.5792499393500183,
+        "pad_normal_ns": [
+          3.924185418003389,
+          3.9241854180034372
+        ],
+        "peak_downward_relative_travel_m": 0.0001170370608112592,
+        "relative_travel_while_gripped_m": 0.00011703707370372407,
+        "suspended_at_start": true,
+        "table_return_ms": null,
+        "table_up_ns": 0.0,
+        "terminal_clearance_m": 0.114603314219554,
+        "upward_pad_ns": 1.3737666333189849
+      },
+      "max_ball_path_difference_m": 8.77317844620264e-05,
+      "max_tick_upward_pad_difference_ns": 7.335860223868196e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 343481,
+          "p95_ns": 582672,
+          "p99_ns": 950463
+        },
+        {
+          "p50_ns": 471061,
+          "p95_ns": 628471,
+          "p99_ns": 807302
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 32,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.316041616147061,
+          1.3160416161029882
+        ],
+        "onset_pad_up_n": 1.5792499393500183,
+        "pad_normal_ns": [
+          1.0840305161369306,
+          1.0840305501997298
+        ],
+        "peak_downward_relative_travel_m": 0.12204607499266085,
+        "relative_travel_while_gripped_m": 0.012017053088929863,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026961019040031,
+        "terminal_clearance_m": -4.6926865805204526e-05,
+        "upward_pad_ns": 0.5710706784912087
+      },
+      "max_ball_path_difference_m": 8.77317844620264e-05,
+      "max_tick_upward_pad_difference_ns": 7.335860223868196e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 357651,
+          "p95_ns": 642052,
+          "p99_ns": 1010132
+        },
+        {
+          "p50_ns": 408521,
+          "p95_ns": 593402,
+          "p99_ns": 687292
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 64,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3160277902976603,
+          1.3160277901439164
+        ],
+        "onset_pad_up_n": 1.5792333482649739,
+        "pad_normal_ns": [
+          1.0840297418822207,
+          1.0840297332541646
+        ],
+        "peak_downward_relative_travel_m": 0.12203547559099481,
+        "relative_travel_while_gripped_m": 0.0120162086587359,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026929081331378,
+        "terminal_clearance_m": -3.0109249971141394e-05,
+        "upward_pad_ns": 0.5710744284624201
+      },
+      "max_ball_path_difference_m": 8.691910700792098e-05,
+      "max_tick_upward_pad_difference_ns": 7.336560528403478e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 418991,
+          "p95_ns": 827303,
+          "p99_ns": 1562064
+        },
+        {
+          "p50_ns": 978693,
+          "p95_ns": 1271213,
+          "p99_ns": 1817995
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 8,
+      "cpu_contact_hz": 1200,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3160514633039038,
+          1.3160514632999216
+        ],
+        "onset_pad_up_n": 1.5792617559622963,
+        "pad_normal_ns": [
+          1.084041308511853,
+          1.084041277202785
+        ],
+        "peak_downward_relative_travel_m": 0.12206287149220504,
+        "relative_travel_while_gripped_m": 0.012023537342922136,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026864359337574,
+        "terminal_clearance_m": -8.141786106114282e-05,
+        "upward_pad_ns": 0.5710770183825327
+      },
+      "max_ball_path_difference_m": 0.00010845100596125506,
+      "max_tick_upward_pad_difference_ns": 7.246532088778141e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 342041,
+          "p95_ns": 573752,
+          "p99_ns": 1209183
+        },
+        {
+          "p50_ns": 119580,
+          "p95_ns": 191960,
+          "p99_ns": 262991
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 2400,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.316265065926902,
+          1.316265065927016
+        ],
+        "onset_pad_up_n": 1.579518079112351,
+        "pad_normal_ns": [
+          1.0842314652727827,
+          1.0842314963746071
+        ],
+        "peak_downward_relative_travel_m": 0.12204888334935035,
+        "relative_travel_while_gripped_m": 0.012015237771015902,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026806268415765,
+        "terminal_clearance_m": -5.922878980190241e-05,
+        "upward_pad_ns": 0.5710850427451615
+      },
+      "max_ball_path_difference_m": 8.773078707870338e-05,
+      "max_tick_upward_pad_difference_ns": 7.3479856187838e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 344171,
+          "p95_ns": 532231,
+          "p99_ns": 1073073
+        },
+        {
+          "p50_ns": 242630,
+          "p95_ns": 319971,
+          "p99_ns": 396101
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 32,
+      "cpu_contact_hz": 30,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 1005,
+        "onset_ms": 939,
+        "onset_pad_normal_n": [
+          1.3269201605459953,
+          1.326995914879292
+        ],
+        "onset_pad_up_n": 1.5923496452551564,
+        "pad_normal_ns": [
+          0.9380785112687117,
+          0.9381022331760929
+        ],
+        "peak_downward_relative_travel_m": 0.12204573090954238,
+        "relative_travel_while_gripped_m": 0.01228659012053232,
+        "suspended_at_start": true,
+        "table_return_ms": 1116,
+        "table_up_ns": 0.8556018755543645,
+        "terminal_clearance_m": -4.665625900652018e-05,
+        "upward_pad_ns": 0.5181649048408032
+      },
+      "max_ball_path_difference_m": 0.03517826111254842,
+      "max_tick_upward_pad_difference_ns": 0.0006599999937790315,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 338931,
+          "p95_ns": 503002,
+          "p99_ns": 843062
+        },
+        {
+          "p50_ns": 427012,
+          "p95_ns": 532051,
+          "p99_ns": 584251
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 300,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3094777443893475,
+          1.3094777441153436
+        ],
+        "onset_pad_up_n": 1.5713732931028008,
+        "pad_normal_ns": [
+          1.0792482660101874,
+          1.0792489158233736
+        ],
+        "peak_downward_relative_travel_m": 0.122087554317998,
+        "relative_travel_while_gripped_m": 0.01214641580596329,
+        "suspended_at_start": true,
+        "table_return_ms": 1141,
+        "table_up_ns": 0.8033806879650605,
+        "terminal_clearance_m": -9.301276155940577e-05,
+        "upward_pad_ns": 0.5703849816206863
+      },
+      "max_ball_path_difference_m": 0.0005908570226812749,
+      "max_tick_upward_pad_difference_ns": 0.0002496802524999186,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 358251,
+          "p95_ns": 598602,
+          "p99_ns": 1139953
+        },
+        {
+          "p50_ns": 254761,
+          "p95_ns": 339741,
+          "p99_ns": 405811
+        }
+      ]
+    },
+    {
+      "case": "release",
+      "mass_kg": 0.2,
+      "mu": 0.6,
+      "final_nominal_jaw_n": 0.55,
+      "cpu_substeps": 16,
+      "cpu_contact_hz": 600,
+      "gpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3163333229338747,
+          1.316333321648812
+        ],
+        "onset_pad_up_n": 1.5795999867496122,
+        "pad_normal_ns": [
+          1.084324990380676,
+          1.084324989996809
+        ],
+        "peak_downward_relative_travel_m": 0.12203357717733171,
+        "relative_travel_while_gripped_m": 0.01201377558077188,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8026419799525111,
+        "terminal_clearance_m": 0.0,
+        "upward_pad_ns": 0.5711184500329876
+      },
+      "cpu": {
+        "contact_loss_ms": 1028,
+        "onset_ms": 962,
+        "onset_pad_normal_n": [
+          1.3150561919376023,
+          1.315056191183741
+        ],
+        "onset_pad_up_n": 1.5780674298728004,
+        "pad_normal_ns": [
+          1.083173573806302,
+          1.0831736363134725
+        ],
+        "peak_downward_relative_travel_m": 0.12204459035237675,
+        "relative_travel_while_gripped_m": 0.012037268619325053,
+        "suspended_at_start": true,
+        "table_return_ms": 1142,
+        "table_up_ns": 0.8027960437968956,
+        "terminal_clearance_m": -5.5422167494489916e-05,
+        "upward_pad_ns": 0.570969625792669
+      },
+      "max_ball_path_difference_m": 0.00016302659327479556,
+      "max_tick_upward_pad_difference_ns": 7.275758346562612e-05,
+      "timing_gpu_cpu": [
+        {
+          "p50_ns": 352101,
+          "p95_ns": 544821,
+          "p99_ns": 1188263
+        },
+        {
+          "p50_ns": 252821,
+          "p95_ns": 330161,
+          "p99_ns": 414681
+        }
+      ]
+    }
+  ],
+  "checked_quantities": [
+    {
+      "case": "hold",
+      "compared_frames": 282,
+      "onset_error_ms": null,
+      "relative_travel_error_m": 3.165570583441024e-11,
+      "relative_upward_pad_impulse_error": 3.814239213359397e-06
+    },
+    {
+      "case": "release",
+      "compared_frames": 282,
+      "onset_error_ms": 0,
+      "relative_travel_error_m": 2.5996605934247574e-05,
+      "relative_upward_pad_impulse_error": 9.603682610792308e-05
+    },
+    {
+      "case": "open",
+      "compared_frames": 282,
+      "onset_error_ms": null,
+      "relative_travel_error_m": 0.0,
+      "relative_upward_pad_impulse_error": null
+    },
+    {
+      "case": "frictionless",
+      "compared_frames": 282,
+      "onset_error_ms": null,
+      "relative_travel_error_m": 0.0,
+      "relative_upward_pad_impulse_error": null
+    },
+    {
+      "case": "low-friction",
+      "compared_frames": 282,
+      "onset_error_ms": null,
+      "relative_travel_error_m": 0.0,
+      "relative_upward_pad_impulse_error": null
+    },
+    {
+      "case": "high-friction",
+      "compared_frames": 282,
+      "onset_error_ms": 0,
+      "relative_travel_error_m": 5.1857138813060644e-05,
+      "relative_upward_pad_impulse_error": 0.0001261223197365136
+    },
+    {
+      "case": "light",
+      "compared_frames": 282,
+      "onset_error_ms": 0,
+      "relative_travel_error_m": 2.1631934040755585e-05,
+      "relative_upward_pad_impulse_error": 0.0010017207532391228
+    },
+    {
+      "case": "heavy",
+      "compared_frames": 282,
+      "onset_error_ms": 0,
+      "relative_travel_error_m": 1.993415802334364e-05,
+      "relative_upward_pad_impulse_error": 0.00018837576088051702
+    },
+    {
+      "case": "above-threshold",
+      "compared_frames": 282,
+      "onset_error_ms": null,
+      "relative_travel_error_m": 3.165570583441024e-11,
+      "relative_upward_pad_impulse_error": 3.8142392131977653e-06
+    },
+    {
+      "case": "below-threshold",
+      "compared_frames": 282,
+      "onset_error_ms": 0,
+      "relative_travel_error_m": 2.4532845956798388e-05,
+      "relative_upward_pad_impulse_error": 0.0006957071313884854
+    },
+    {
+      "case": "fast-release",
+      "compared_frames": 282,
+      "onset_error_ms": 0,
+      "relative_travel_error_m": 4.4580024409490715e-06,
+      "relative_upward_pad_impulse_error": 0.0002969594481934987
+    },
+    {
+      "case": "catch",
+      "compared_frames": 282,
+      "onset_error_ms": 0,
+      "relative_travel_error_m": 2.512799180121039e-07,
+      "relative_upward_pad_impulse_error": 3.814820319479447e-06
+    }
+  ],
+  "trace_sha256": {
+    "above-threshold": {
+      "trace.jsonl": "d6af857427290a0f41cd04d21d9e49572ec8bc88f4668a326838e8778c366219",
+      "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+      "replay/frames.jsonl": "5cf7fe3eed5c269fcf70891cc7b185465cd3af9ec427d1454c824ee94710adcf",
+      "cpu-replay/frames.jsonl": "95697b1757881e6bf567d955d7b21595ee4e4772e92d65a34aa9fda08587f3f8"
+    },
+    "below-threshold": {
+      "trace.jsonl": "fc288cfa67b941a308bc3d7debae3a1ca39a221765f4f4341aa07dba2249030b",
+      "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+      "replay/frames.jsonl": "7b79d173d8337f1da3c537934db3ee0227302505e9aab44c868e4e841480e376",
+      "cpu-replay/frames.jsonl": "409398fe2b2fc7bbacecb2ccffcd7d10609742e6dc48a40da41274389614848b"
+    },
+    "catch": {
+      "trace.jsonl": "7a732c455e363ec7b339d0c06835a6f98f55859b1e5fe0cb06a8b1f24f384ae2",
+      "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+      "replay/frames.jsonl": "46b0559b0294e3a05095b758616834bdfcbbc44ea39a268a1a3f7b27849bd2c6",
+      "cpu-replay/frames.jsonl": "4fa49df6f54f7b201913ba463f6a2d80b4bb590294e43a51e76dbbf68fd9f1c6"
+    },
+    "fast-release": {
+      "trace.jsonl": "c78a9f594cd93fb908a4527d93bf53efeaeaf1faf0a19e6296a007e12dd7f27f",
+      "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+      "replay/frames.jsonl": "573d1e4a98c4f2b736068514be877dd8de9bdb90aeb17f167e67e32b8a634bc3",
+      "cpu-replay/frames.jsonl": "9dc272d5a766a09bb7297fbaa5b2484cf46184a2af54ee64f80f0b1f218480f0"
+    },
+    "frictionless": {
+      "trace.jsonl": "b0f4307b7a6f4f6387c0b6fd899425ebd886483d884bc7fb97d19a3df17abb3c",
+      "world.sdf": "09aa68e80e8c4221360d338a2cda4e4130bbdf48d0a27df50d36a9d43d09bc04",
+      "replay/frames.jsonl": "7605b40d301f858305cb3e972c621735f2563b8a8a506f440cd04e5ba41a6eec",
+      "cpu-replay/frames.jsonl": "3d77c4dbf2bae668a67bebd5370425b150e9d078e677e4ee2bafc81ed581c4ef"
+    },
+    "heavy": {
+      "trace.jsonl": "933b7a95e1a370a0c3638568454549353253bb6e9a0fb9dd1b3a13dd4cbaf478",
+      "world.sdf": "ff70c0535dbe19240472212639fb249f41dbefc6d8d1cf7a2e54d1d54c50cf98",
+      "replay/frames.jsonl": "111b9274b42e7786ef6e7be7c0401b05e11d0e4775b3e3e1e7a942dfdf61c58e",
+      "cpu-replay/frames.jsonl": "c1d99f577234d9ec8e0689171993f9b47c94204fd1e1f743cfda360e1823f640"
+    },
+    "high-friction": {
+      "trace.jsonl": "b2a36f344c1e839c2650fa5beb4e8fef61a2aa108b96e1cf8c81ed98ab686ad9",
+      "world.sdf": "78fc897a768d36a7e008dba6cc74ed69a1c61bc4c386711559e1272d23649561",
+      "replay/frames.jsonl": "e131bfc9c167d63b869d273768001a436bde18c757bcc3aaf63e0846a587f214",
+      "cpu-replay/frames.jsonl": "54cd20daab2bf9ba2f29d7c625d450a4e2cc53d4ece255ae067847ecbbb07f0c"
+    },
+    "hold": {
+      "trace.jsonl": "a60c4e49d97a66598e50fecd9f87f601c8778478b244fec6a0aa96377c49abe9",
+      "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+      "replay/frames.jsonl": "9bfc93a72183570507957db6aca23e0808e8e01da053653e4bfab780d1a6aea3",
+      "cpu-replay/frames.jsonl": "7619e8d54335bc9671ca88c5d4a4be83b7e6f33c08d2ddd5902422f9a7e10c02"
+    },
+    "light": {
+      "trace.jsonl": "c73f4b018297b44633b3f5e7901ca94d5085756846aa2c8bf1d18739b39cdf02",
+      "world.sdf": "dcf76a7774f2734628c1901fdcc6e828b04f66423b125a875bea805024514b06",
+      "replay/frames.jsonl": "31f615be4eb1423ecd790ec6ec922c233a828dca51a7ecdeb2d884b1381b2b55",
+      "cpu-replay/frames.jsonl": "2e56679e8bf8e9561be580c84cae1c85820a6e3a6bbae1c751014f789b6b8992"
+    },
+    "low-friction": {
+      "trace.jsonl": "fbcd735c073d1a895e227ce263b3ae34fece5da020515ed67a855c1ef958bf23",
+      "world.sdf": "cc3ca053e1ea4b53aae5ec396580e1979734a7b786ad647631f103853f636b59",
+      "replay/frames.jsonl": "9adf346994bdc6f8e09cfa29c38224bc10d9f168d834917fcd7b177ed0c97868",
+      "cpu-replay/frames.jsonl": "05c489da62c250c2f7cd1c5538925d90b488a06ca945a34952c4b4521cf489ae"
+    },
+    "open": {
+      "trace.jsonl": "72b4fa2b297dd3e14ab496f6b420dd30245ca267b9d9223df516a239d23ed024",
+      "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+      "replay/frames.jsonl": "8b3732c50c3b848eed4ef54f16e3ddc3c442a18521aaf5d9469abc82bfdaa268",
+      "cpu-replay/frames.jsonl": "98f6bbd7c559bf4ba85800763403614ceee04a56eec26607d42bf05f05b61e7a"
+    },
+    "release": {
+      "trace.jsonl": "e74d7989a7147abe7551bdb0fe202e8f69220d03d9b0bbe0402e8ef06b926b7c",
+      "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+      "replay/frames.jsonl": "e6d1e8cdb585e42170b4a5ef488e5e33883e478d6fc7811f95cfce924cfdde99",
+      "cpu-replay/frames.jsonl": "44cd7920569783e012e6e9c9b08538c6e1597e79dec4bb9aca1f166c7f08cf52"
+    }
+  },
+  "archive_sha256": "4a983f12a6636b72c96ea39607491c20c5ba939a1a6c2a354234dcb156c04e56",
+  "timing": {
+    "cpu_model": "AMD Ryzen 9 9950X3D",
+    "affinity_linux_cpu": 4,
+    "release_command_fixture": "200 g, mu=0.6, 300 ms ramp, 1200 Hz CPU dynamic-contact response",
+    "trials": [
+      {
+        "name": "1-centered",
+        "timing_gpu_cpu": [
+          {
+            "p50_ns": 362901,
+            "p95_ns": 863423,
+            "p99_ns": 1712475
+          },
+          {
+            "p50_ns": 261940,
+            "p95_ns": 549712,
+            "p99_ns": 1124673
+          }
+        ]
+      },
+      {
+        "name": "1-legacy",
+        "timing_gpu_cpu": [
+          {
+            "p50_ns": 322460,
+            "p95_ns": 408851,
+            "p99_ns": 928893
+          },
+          {
+            "p50_ns": 226111,
+            "p95_ns": 314651,
+            "p99_ns": 339661
+          }
+        ]
+      },
+      {
+        "name": "2-centered",
+        "timing_gpu_cpu": [
+          {
+            "p50_ns": 378861,
+            "p95_ns": 1811215,
+            "p99_ns": 3121009
+          },
+          {
+            "p50_ns": 258611,
+            "p95_ns": 684932,
+            "p99_ns": 1539174
+          }
+        ]
+      },
+      {
+        "name": "2-legacy",
+        "timing_gpu_cpu": [
+          {
+            "p50_ns": 438201,
+            "p95_ns": 2704757,
+            "p99_ns": 6664138
+          },
+          {
+            "p50_ns": 264241,
+            "p95_ns": 738883,
+            "p99_ns": 2225876
+          }
+        ]
+      },
+      {
+        "name": "3-centered",
+        "timing_gpu_cpu": [
+          {
+            "p50_ns": 570192,
+            "p95_ns": 4741223,
+            "p99_ns": 8086053
+          },
+          {
+            "p50_ns": 271221,
+            "p95_ns": 1517184,
+            "p99_ns": 5269065
+          }
+        ]
+      },
+      {
+        "name": "3-legacy",
+        "timing_gpu_cpu": [
+          {
+            "p50_ns": 671782,
+            "p95_ns": 2200997,
+            "p99_ns": 3488530
+          },
+          {
+            "p50_ns": 267001,
+            "p95_ns": 1260774,
+            "p99_ns": 2214646
+          }
+        ]
+      },
+      {
+        "name": "4-centered",
+        "timing_gpu_cpu": [
+          {
+            "p50_ns": 410461,
+            "p95_ns": 2698957,
+            "p99_ns": 4401632
+          },
+          {
+            "p50_ns": 268041,
+            "p95_ns": 1152104,
+            "p99_ns": 2892728
+          }
+        ]
+      },
+      {
+        "name": "4-legacy",
+        "timing_gpu_cpu": [
+          {
+            "p50_ns": 568592,
+            "p95_ns": 3655751,
+            "p99_ns": 5946427
+          },
+          {
+            "p50_ns": 275591,
+            "p95_ns": 985723,
+            "p99_ns": 2386627
+          }
+        ]
+      }
+    ]
+  },
+  "browser": {
+    "11588": {
+      "frames": 141,
+      "renderer": "WebGPU",
+      "body_poses_and_shapes_checked": 1128,
+      "lifecycle_catalogs_checked": 141,
+      "reset_ms": 0.0
+    },
+    "11609": {
+      "frames": 141,
+      "renderer": "WebGPU",
+      "body_poses_and_shapes_checked": 1128,
+      "lifecycle_catalogs_checked": 141,
+      "reset_ms": 0.0
+    },
+    "11610": {
+      "frames": 141,
+      "renderer": "WebGPU",
+      "body_poses_and_shapes_checked": 1128,
+      "lifecycle_catalogs_checked": 141,
+      "reset_ms": 0.0
+    },
+    "11611": {
+      "frames": 141,
+      "renderer": "WebGPU",
+      "body_poses_and_shapes_checked": 1128,
+      "lifecycle_catalogs_checked": 141,
+      "reset_ms": 0.0
+    }
+  },
+  "legacy_population": {
+    "environment_count": 2048,
+    "digest_by_epoch": [
+      "e136bd4a008b17967a05722b1bc72da9f41373e0f0a4180b403531effe0b33e1",
+      "e136bd4a008b17967a05722b1bc72da9f41373e0f0a4180b403531effe0b33e1"
+    ],
+    "sampled_pose_stream_sha256": "98dd29ceff3ecf3916e155cfd2cc04837257077382244dad0ec216d445bf67b7",
+    "existing_sampled_pose_stream_sha256": "98dd29ceff3ecf3916e155cfd2cc04837257077382244dad0ec216d445bf67b7",
+    "browser_receipts": {
+      "11612": {
+        "body_poses_and_shapes_checked": 928,
+        "frame_times_ms": [
+          0.0,
+          31.0,
+          64.0,
+          97.0,
+          130.0,
+          163.0,
+          196.0,
+          229.0,
+          262.0,
+          295.0,
+          328.0,
+          361.0,
+          393.0,
+          426.0,
+          459.0,
+          492.0,
+          523.0,
+          556.0,
+          589.0,
+          622.0,
+          655.0,
+          688.0,
+          721.0,
+          754.0,
+          787.0,
+          820.0,
+          853.0,
+          885.0,
+          918.0,
+          949.0,
+          982.0,
+          1000.0
+        ],
+        "frames": 32,
+        "lifecycle_catalogs_checked": 32,
+        "renderer": "WebGPU",
+        "reset_ms": 0.0
+      },
+      "11613": {
+        "body_poses_and_shapes_checked": 928,
+        "frame_times_ms": [
+          0.0,
+          34.0,
+          67.0,
+          100.0,
+          133.0,
+          166.0,
+          199.0,
+          230.0,
+          262.0,
+          295.0,
+          328.0,
+          361.0,
+          394.0,
+          427.0,
+          460.0,
+          493.0,
+          525.0,
+          558.0,
+          591.0,
+          624.0,
+          657.0,
+          690.0,
+          723.0,
+          755.0,
+          788.0,
+          821.0,
+          854.0,
+          887.0,
+          920.0,
+          953.0,
+          986.0,
+          1000.0
+        ],
+        "frames": 32,
+        "lifecycle_catalogs_checked": 32,
+        "renderer": "WebGPU",
+        "reset_ms": 0.0
+      }
+    }
+  },
+  "changed_code_against_b8eb56e": {
+    "per_file": {
+      "crates/gz-sim-cli/examples/gripper_slip_course/metrics.rs": {
+        "executable_lines": [
+          64,
+          64
+        ],
+        "mapped_regions": [
+          87,
+          87
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": []
+      },
+      "crates/gz-sim-cli/examples/gripper_slip_course/fixture.rs": {
+        "executable_lines": [
+          21,
+          21
+        ],
+        "mapped_regions": [
+          40,
+          40
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": []
+      },
+      "crates/gz-sim-cli/examples/gripper_slip_course/reference.rs": {
+        "executable_lines": [
+          17,
+          18
+        ],
+        "mapped_regions": [
+          46,
+          50
+        ],
+        "uncovered_lines": [
+          20
+        ],
+        "uncovered_regions": [
+          [
+            9,
+            65,
+            9,
+            66
+          ],
+          [
+            10,
+            80,
+            10,
+            81
+          ],
+          [
+            20,
+            29,
+            20,
+            65
+          ],
+          [
+            26,
+            42,
+            26,
+            43
+          ]
+        ]
+      },
+      "crates/gz-sim-cli/examples/gripper_slip_course.rs": {
+        "executable_lines": [
+          152,
+          154
+        ],
+        "mapped_regions": [
+          298,
+          322
+        ],
+        "uncovered_lines": [
+          156,
+          204
+        ],
+        "uncovered_regions": [
+          [
+            181,
+            32,
+            181,
+            33
+          ],
+          [
+            203,
+            44,
+            203,
+            45
+          ],
+          [
+            204,
+            6,
+            204,
+            7
+          ],
+          [
+            205,
+            33,
+            205,
+            34
+          ],
+          [
+            206,
+            45,
+            206,
+            46
+          ],
+          [
+            49,
+            24,
+            49,
+            25
+          ],
+          [
+            57,
+            46,
+            57,
+            47
+          ],
+          [
+            58,
+            78,
+            58,
+            79
+          ],
+          [
+            77,
+            35,
+            77,
+            36
+          ],
+          [
+            111,
+            70,
+            111,
+            71
+          ],
+          [
+            112,
+            48,
+            112,
+            49
+          ],
+          [
+            114,
+            77,
+            114,
+            78
+          ],
+          [
+            121,
+            52,
+            121,
+            53
+          ],
+          [
+            122,
+            26,
+            122,
+            27
+          ],
+          [
+            123,
+            36,
+            123,
+            37
+          ],
+          [
+            156,
+            10,
+            156,
+            11
+          ],
+          [
+            157,
+            24,
+            157,
+            25
+          ],
+          [
+            160,
+            92,
+            160,
+            93
+          ],
+          [
+            161,
+            46,
+            161,
+            47
+          ],
+          [
+            165,
+            18,
+            165,
+            19
+          ],
+          [
+            166,
+            80,
+            166,
+            81
+          ],
+          [
+            167,
+            88,
+            167,
+            89
+          ],
+          [
+            176,
+            74,
+            176,
+            75
+          ],
+          [
+            176,
+            76,
+            176,
+            77
+          ]
+        ]
+      },
+      "crates/gz-physics-gpu/src/parallel_gripper.rs": {
+        "executable_lines": [
+          54,
+          57
+        ],
+        "mapped_regions": [
+          144,
+          149
+        ],
+        "uncovered_lines": [
+          255,
+          256,
+          257
+        ],
+        "uncovered_regions": [
+          [
+            255,
+            1,
+            255,
+            82
+          ],
+          [
+            256,
+            5,
+            256,
+            12
+          ],
+          [
+            256,
+            13,
+            256,
+            14
+          ],
+          [
+            256,
+            16,
+            256,
+            25
+          ],
+          [
+            257,
+            1,
+            257,
+            2
+          ]
+        ]
+      },
+      "crates/gz-physics-gpu/examples/support/parallel_gripper/native.rs": {
+        "executable_lines": [
+          5,
+          9
+        ],
+        "mapped_regions": [
+          10,
+          10
+        ],
+        "uncovered_lines": [
+          23,
+          24,
+          25,
+          26
+        ],
+        "uncovered_regions": []
+      },
+      "crates/gz-sim-scene/src/gpu_scene/parallel_gripper.rs": {
+        "executable_lines": [
+          5,
+          5
+        ],
+        "mapped_regions": [
+          8,
+          8
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": []
+      },
+      "crates/gz-sim-scene/src/gpu_scene/parallel_gripper/carry.rs": {
+        "executable_lines": [
+          0,
+          1
+        ],
+        "mapped_regions": [
+          0,
+          0
+        ],
+        "uncovered_lines": [
+          499
+        ],
+        "uncovered_regions": []
+      },
+      "crates/gz-sim-scene/src/gpu_scene/parallel_gripper/configuration.rs": {
+        "executable_lines": [
+          5,
+          5
+        ],
+        "mapped_regions": [
+          10,
+          10
+        ],
+        "uncovered_lines": [],
+        "uncovered_regions": []
+      }
+    },
+    "lines": [
+      323,
+      334
+    ],
+    "regions": [
+      643,
+      676
+    ]
+  },
+  "regression_tests": [
+    "test parallel_gripper::tests::finite_pad_faces_corners_and_interior_have_correct_outward_normals ... ok",
+    "test parallel_gripper::tests::opposed_faces_require_continuous_contact_at_the_native_boundary ... ok",
+    "test parallel_gripper::tests::centered_step_respects_floor_and_lift_stop_under_bilateral_load ... ok",
+    "",
+    "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 53 filtered out; finished in 0.00s"
+  ],
+  "independent_audit_coverage": [
+    "Filename                                                                                                               Regions    Missed Regions     Cover   Functions  Missed Functions  Executed       Lines      Missed Lines     Cover    Branches   Missed Branches     Cover",
+    "----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------",
+    "/home/nkoenig/work/gazebo/rust/gz-sim-rs-local-cpu-mvp/tools/physics-audit/numerics/src/bin/gripper_slip_course.rs         331                 4    98.79%          15                 0   100.00%         163                 0   100.00%           0                 0         -",
+    "----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------",
+    "TOTAL                                                                                                                      331                 4    98.79%          15                 0   100.00%         163                 0   100.00%           0                 0         -"
+  ],
+  "rejected_corrupt_or_incompatible_inputs": [
+    [
+      "malformed-trace",
+      "Error: Error(\"expected value\", line: 1, column: 1)"
+    ],
+    [
+      "truncated-trace",
+      "Error: \"incomplete clock or action\""
+    ],
+    [
+      "broken-clock",
+      "Error: \"incomplete clock or action\""
+    ],
+    [
+      "asymmetric-action",
+      "Error: \"incomplete clock or action\""
+    ],
+    [
+      "wrong-start",
+      "Error: \"wrong starting support\""
+    ],
+    [
+      "wrong-end",
+      "Error: \"wrong terminal hold/drop\""
+    ],
+    [
+      "wrong-onset_ms",
+      "Error: \"wrong slip onset\""
+    ],
+    [
+      "wrong-peak_downward_relative_travel_m",
+      "Error: \"wrong relative travel\""
+    ],
+    [
+      "wrong-upward_pad_ns",
+      "Error: \"wrong impulse\""
+    ],
+    [
+      "missing-upward_pad_ns",
+      "Error: \"missing reaction\""
+    ],
+    [
+      "missing-peak_downward_relative_travel_m",
+      "Error: \"missing travel\""
+    ],
+    [
+      "malformed-result",
+      "Error: Error(\"expected value\", line: 1, column: 1)"
+    ],
+    [
+      "malformed-frame",
+      "Error: Error(\"expected value\", line: 1, column: 1)"
+    ],
+    [
+      "missing-frame-payload",
+      "Error: \"missing scene\""
+    ],
+    [
+      "no-frames",
+      "Error: \"incomplete replay\""
+    ],
+    [
+      "scene-seconds-15",
+      "Error: \"missing seconds\""
+    ],
+    [
+      "scene-nanoseconds-16",
+      "Error: \"missing nanoseconds\""
+    ],
+    [
+      "scene-seconds-17",
+      "Error: \"wrong frame clock\""
+    ],
+    [
+      "scene-visuals-18",
+      "Error: \"missing visuals\""
+    ],
+    [
+      "scene-visuals-19",
+      "Error: \"wrong scene topology\""
+    ],
+    [
+      "scene-visuals-20",
+      "Error: \"missing measured link\""
+    ],
+    [
+      "scene-visuals-21",
+      "Error: \"missing position\""
+    ],
+    [
+      "scene-visuals-22",
+      "Error: \"replay pose differs from trace\""
+    ]
+  ],
+  "repeat_checks": "All 12 trace streams and all 24 replay directories reproduced byte for byte in a second process."
+}

@@ -1,0 +1,5010 @@
+{
+  "foot_order": [
+    "left",
+    "right"
+  ],
+  "gravity_m_s2": 9.81,
+  "joint_count": 30,
+  "mass_kg": 75,
+  "ordinary_native_step_us": 1000,
+  "public_step_us": 1000,
+  "public_steps": 30000,
+  "push_direction": "world Y at chest center of mass",
+  "push_duration_ms": 80,
+  "push_start_ms": 3380,
+  "rows": [
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": false,
+        "first_fall_ms": 5364,
+        "landings": [
+          {
+            "landing_tick": 3432,
+            "stance_drift_m": 0.0007400894630379438,
+            "unloaded_ticks": 991
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          }
+        ],
+        "loaded_slip_path_m": [
+          11.38398198196098,
+          12.739503206020784
+        ],
+        "max_joint_limit_excursion_rad": 0.0029092986581732982,
+        "peak_foot_vertical_impulse_ns": [
+          21.98358183114339,
+          9.589214750795453
+        ],
+        "peak_tilt_rad": 1.7779286317219225,
+        "recovered": false,
+        "terminal_double_support_ms": 0
+      },
+      "push_n": -500,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 7018,
+              "first_right_landing_10ms_impulse_ns": 17.20716975362407,
+              "first_right_landing_tick_and_impulse_ns": [
+                3432,
+                0.3539518832504738
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": 5364,
+            "continuous_recovered": false,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.02268291199409547,
+            "force_end_com_velocity_change_from_zero_m_s": 0.6300265718390116,
+            "height_mm": 0,
+            "impulse_ns": -40.0,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 7018,
+              "first_right_landing_10ms_impulse_ns": 17.20716975362407,
+              "first_right_landing_tick_and_impulse_ns": [
+                3432,
+                0.3539518832504738
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": 5364,
+            "ordinary_recovered": false,
+            "post_push_loaded_slip_paths_m": [
+              [
+                11.383933306876722,
+                12.739414074361468
+              ],
+              [
+                11.383933306876722,
+                12.739414074361468
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -500.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              734.6574711111216,
+              734.6574711111216
+            ]
+          },
+          "result": {
+            "crossed": false,
+            "first_fall_ms": 5364,
+            "landings": [
+              {
+                "landing_tick": 3432,
+                "stance_drift_m": 0.0007400894630379438,
+                "unloaded_ticks": 991
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              }
+            ],
+            "loaded_slip_path_m": [
+              11.38398198196098,
+              12.739503206020784
+            ],
+            "max_joint_limit_excursion_rad": 0.0029092986581732982,
+            "peak_foot_vertical_impulse_ns": [
+              21.98358183114339,
+              9.589214750795453
+            ],
+            "peak_tilt_rad": 1.7779286317219225,
+            "recovered": false,
+            "terminal_double_support_ms": 0
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 12017,
+              "first_right_landing_10ms_impulse_ns": 19.426113411178775,
+              "first_right_landing_tick_and_impulse_ns": [
+                3433,
+                1.3599389839746734
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": 5409,
+            "continuous_recovered": false,
+            "first_500ms_max_com_distance_m": 0.0043209248545570105,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.02268291199409547,
+            "force_end_com_velocity_change_from_zero_m_s": 0.6300265718390116,
+            "height_mm": 0,
+            "impulse_ns": -40.0,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.9651574976578615,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 7018,
+              "first_right_landing_10ms_impulse_ns": 17.20716975362407,
+              "first_right_landing_tick_and_impulse_ns": [
+                3432,
+                0.3539518832504738
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": 5364,
+            "ordinary_recovered": false,
+            "post_push_loaded_slip_paths_m": [
+              [
+                11.383933306876722,
+                12.739414074361468
+              ],
+              [
+                10.63414475586127,
+                10.28447267241403
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0029092986581732982,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              21.98358183114339,
+              17.403339253052643
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.2955250944222686,
+              0.24371207879603266
+            ],
+            "push_n": -500.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              734.6574711111216,
+              735.5311197451437
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": 5409,
+            "landings": [
+              {
+                "landing_tick": 3433,
+                "stance_drift_m": 0.0007275757810123976,
+                "unloaded_ticks": 992
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              }
+            ],
+            "loaded_slip_path_m": [
+              10.6341817342028,
+              10.284543309426805
+            ],
+            "max_joint_limit_excursion_rad": 0.00017435396278203674,
+            "peak_foot_vertical_impulse_ns": [
+              6.9685766613765585,
+              17.40655462185918
+            ],
+            "peak_tilt_rad": 1.6306417897621446,
+            "recovered": false,
+            "terminal_double_support_ms": 0
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 3437,
+            "stance_drift_m": 0.0007476668769227023,
+            "unloaded_ticks": 996
+          },
+          {
+            "landing_tick": 11744,
+            "stance_drift_m": 0.0011412311066176857,
+            "unloaded_ticks": 2278
+          },
+          {
+            "landing_tick": 18711,
+            "stance_drift_m": 0.000664052242299874,
+            "unloaded_ticks": 2191
+          },
+          {
+            "landing_tick": 25746,
+            "stance_drift_m": 0.0011882155502919234,
+            "unloaded_ticks": 2239
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.6632244218442059,
+          0.010410015917830336
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.06537407114129032,
+        "recovered": true,
+        "terminal_double_support_ms": 2513
+      },
+      "push_n": -350,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3550,
+              "first_right_landing_10ms_impulse_ns": 14.371850587908,
+              "first_right_landing_tick_and_impulse_ns": [
+                3437,
+                0.8636635302689095
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.015940593891889697,
+            "force_end_com_velocity_change_from_zero_m_s": 0.476460012307443,
+            "height_mm": 0,
+            "impulse_ns": -28.0,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3550,
+              "first_right_landing_10ms_impulse_ns": 14.371850587908,
+              "first_right_landing_tick_and_impulse_ns": [
+                3437,
+                0.8636635302689095
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.6631757467599463,
+                0.010320884258513106
+              ],
+              [
+                0.6631757467599463,
+                0.010320884258513106
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -350.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7502490794858,
+              735.7502490794858
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3437,
+                "stance_drift_m": 0.0007476668769227023,
+                "unloaded_ticks": 996
+              },
+              {
+                "landing_tick": 11744,
+                "stance_drift_m": 0.0011412311066176857,
+                "unloaded_ticks": 2278
+              },
+              {
+                "landing_tick": 18711,
+                "stance_drift_m": 0.000664052242299874,
+                "unloaded_ticks": 2191
+              },
+              {
+                "landing_tick": 25746,
+                "stance_drift_m": 0.0011882155502919234,
+                "unloaded_ticks": 2239
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.6632244218442059,
+              0.010410015917830336
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.06537407114129032,
+            "recovered": true,
+            "terminal_double_support_ms": 2513
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4066,
+              "first_right_landing_10ms_impulse_ns": 15.693872171964296,
+              "first_right_landing_tick_and_impulse_ns": [
+                3438,
+                1.1660902192288665
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0013904924893082175,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.015940593891889697,
+            "force_end_com_velocity_change_from_zero_m_s": 0.476460012307443,
+            "height_mm": 0,
+            "impulse_ns": -28.0,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.026571977762054187,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3550,
+              "first_right_landing_10ms_impulse_ns": 14.371850587908,
+              "first_right_landing_tick_and_impulse_ns": [
+                3437,
+                0.8636635302689095
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.6631757467599463,
+                0.010320884258513106
+              ],
+              [
+                0.2124126409176071,
+                0.004658009355748276
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.4492595812250473,
+              1.375648077472467
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0759827957869949,
+              0.03741314693163838
+            ],
+            "push_n": -350.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7502490794858,
+              735.7503127329177
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3438,
+                "stance_drift_m": 0.000735019931109572,
+                "unloaded_ticks": 997
+              },
+              {
+                "landing_tick": 11745,
+                "stance_drift_m": 0.0011036188299688731,
+                "unloaded_ticks": 2287
+              },
+              {
+                "landing_tick": 18692,
+                "stance_drift_m": 0.00033426760039436505,
+                "unloaded_ticks": 2153
+              },
+              {
+                "landing_tick": 25758,
+                "stance_drift_m": 0.0015066030833455332,
+                "unloaded_ticks": 2239
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.2124496192591377,
+              0.00472864636852512
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.06550602912122344,
+            "recovered": true,
+            "terminal_double_support_ms": 2504
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 3443,
+            "stance_drift_m": 0.0007553674126396759,
+            "unloaded_ticks": 1002
+          },
+          {
+            "landing_tick": 11748,
+            "stance_drift_m": 0.0009177149658954778,
+            "unloaded_ticks": 2299
+          },
+          {
+            "landing_tick": 18720,
+            "stance_drift_m": 0.0007531442895000406,
+            "unloaded_ticks": 2220
+          },
+          {
+            "landing_tick": 25745,
+            "stance_drift_m": 0.0011153512474196227,
+            "unloaded_ticks": 2248
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.22200375490606836,
+          0.0070985248700308305
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.0541431891020825,
+        "recovered": true,
+        "terminal_double_support_ms": 2564
+      },
+      "push_n": -260,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3461,
+              "first_right_landing_10ms_impulse_ns": 12.833643084574067,
+              "first_right_landing_tick_and_impulse_ns": [
+                3443,
+                0.874761126781879
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.01212544224586693,
+            "force_end_com_velocity_change_from_zero_m_s": 0.3757259108461779,
+            "height_mm": 0,
+            "impulse_ns": -20.8,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3461,
+              "first_right_landing_10ms_impulse_ns": 12.833643084574067,
+              "first_right_landing_tick_and_impulse_ns": [
+                3443,
+                0.874761126781879
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.2219550798218087,
+                0.007009393210713619
+              ],
+              [
+                0.2219550798218087,
+                0.007009393210713619
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -260.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7504054331808,
+              735.7504054331808
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3443,
+                "stance_drift_m": 0.0007553674126396759,
+                "unloaded_ticks": 1002
+              },
+              {
+                "landing_tick": 11748,
+                "stance_drift_m": 0.0009177149658954778,
+                "unloaded_ticks": 2299
+              },
+              {
+                "landing_tick": 18720,
+                "stance_drift_m": 0.0007531442895000406,
+                "unloaded_ticks": 2220
+              },
+              {
+                "landing_tick": 25745,
+                "stance_drift_m": 0.0011153512474196227,
+                "unloaded_ticks": 2248
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.22200375490606836,
+              0.0070985248700308305
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.0541431891020825,
+            "recovered": true,
+            "terminal_double_support_ms": 2564
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3461,
+              "first_right_landing_10ms_impulse_ns": 12.871245228586897,
+              "first_right_landing_tick_and_impulse_ns": [
+                3443,
+                1.1628427710661842
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0007000271844165009,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.01212544224586693,
+            "force_end_com_velocity_change_from_zero_m_s": 0.3757259108461779,
+            "height_mm": 0,
+            "impulse_ns": -20.8,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.0531604918905039,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3461,
+              "first_right_landing_10ms_impulse_ns": 12.833643084574067,
+              "first_right_landing_tick_and_impulse_ns": [
+                3443,
+                0.874761126781879
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.2219550798218087,
+                0.007009393210713619
+              ],
+              [
+                0.1192536975832001,
+                0.0119416668806293
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.4555676418775867,
+              1.1026886577197423
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.05941927298596772,
+              0.03393084509829313
+            ],
+            "push_n": -260.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7504054331808,
+              735.7500309897822
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3443,
+                "stance_drift_m": 0.0007426680800154474,
+                "unloaded_ticks": 1002
+              },
+              {
+                "landing_tick": 11749,
+                "stance_drift_m": 0.0009278402060748121,
+                "unloaded_ticks": 2294
+              },
+              {
+                "landing_tick": 18742,
+                "stance_drift_m": 0.0008351113021714165,
+                "unloaded_ticks": 2300
+              },
+              {
+                "landing_tick": 25765,
+                "stance_drift_m": 0.0006819225380332776,
+                "unloaded_ticks": 2324
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.11929067592473067,
+              0.012012303893406146
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.04740872806093613,
+            "recovered": true,
+            "terminal_double_support_ms": 2527
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 3465,
+            "stance_drift_m": 0.000789182508345218,
+            "unloaded_ticks": 1024
+          },
+          {
+            "landing_tick": 11735,
+            "stance_drift_m": 0.0009907005924576907,
+            "unloaded_ticks": 2245
+          },
+          {
+            "landing_tick": 18745,
+            "stance_drift_m": 0.0009909410276203907,
+            "unloaded_ticks": 2287
+          },
+          {
+            "landing_tick": 25728,
+            "stance_drift_m": 0.0009291334178725503,
+            "unloaded_ticks": 2230
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.08787879597805458,
+          0.41325115823006864
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.052057988713580625,
+        "recovered": true,
+        "terminal_double_support_ms": 2541
+      },
+      "push_n": -120,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3659,
+              "first_right_landing_10ms_impulse_ns": 8.660532505025062,
+              "first_right_landing_tick_and_impulse_ns": [
+                3465,
+                0.21725250563726894
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.006680128022116417,
+            "force_end_com_velocity_change_from_zero_m_s": 0.1812019494557589,
+            "height_mm": 0,
+            "impulse_ns": -9.6,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3659,
+              "first_right_landing_10ms_impulse_ns": 8.660532505025062,
+              "first_right_landing_tick_and_impulse_ns": [
+                3465,
+                0.21725250563726894
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.08783012089379494,
+                0.4131620265707514
+              ],
+              [
+                0.08783012089379494,
+                0.4131620265707514
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7503996801338,
+              735.7503996801338
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3465,
+                "stance_drift_m": 0.000789182508345218,
+                "unloaded_ticks": 1024
+              },
+              {
+                "landing_tick": 11735,
+                "stance_drift_m": 0.0009907005924576907,
+                "unloaded_ticks": 2245
+              },
+              {
+                "landing_tick": 18745,
+                "stance_drift_m": 0.0009909410276203907,
+                "unloaded_ticks": 2287
+              },
+              {
+                "landing_tick": 25728,
+                "stance_drift_m": 0.0009291334178725503,
+                "unloaded_ticks": 2230
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.08787879597805458,
+              0.41325115823006864
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.052057988713580625,
+            "recovered": true,
+            "terminal_double_support_ms": 2541
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3625,
+              "first_right_landing_10ms_impulse_ns": 9.125302472991972,
+              "first_right_landing_tick_and_impulse_ns": [
+                3466,
+                0.549951160494527
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.002561636932190901,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.006680128022116417,
+            "force_end_com_velocity_change_from_zero_m_s": 0.1812019494557589,
+            "height_mm": 0,
+            "impulse_ns": -9.6,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.11576087282520466,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3659,
+              "first_right_landing_10ms_impulse_ns": 8.660532505025062,
+              "first_right_landing_tick_and_impulse_ns": [
+                3465,
+                0.21725250563726894
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.08783012089379494,
+                0.4131620265707514
+              ],
+              [
+                0.14548250366522936,
+                0.012618050740441564
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              2.171643697926188,
+              1.2600464750517553
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.08614583803818121,
+              0.06178134048196668
+            ],
+            "push_n": -120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7503996801338,
+              735.7501671890667
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3466,
+                "stance_drift_m": 0.0007715050182916814,
+                "unloaded_ticks": 1025
+              },
+              {
+                "landing_tick": 11737,
+                "stance_drift_m": 0.0009639928110573291,
+                "unloaded_ticks": 2252
+              },
+              {
+                "landing_tick": 18672,
+                "stance_drift_m": 0.0004072057206067196,
+                "unloaded_ticks": 2228
+              },
+              {
+                "landing_tick": 25761,
+                "stance_drift_m": 0.0012728789491618167,
+                "unloaded_ticks": 2193
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.14551948200675996,
+              0.012688687753218408
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.05532115144302063,
+            "recovered": true,
+            "terminal_double_support_ms": 2500
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 3597,
+            "stance_drift_m": 0.0009842532488468475,
+            "unloaded_ticks": 1156
+          },
+          {
+            "landing_tick": 11730,
+            "stance_drift_m": 0.001041968972962991,
+            "unloaded_ticks": 2224
+          },
+          {
+            "landing_tick": 18731,
+            "stance_drift_m": 0.00044692738199428826,
+            "unloaded_ticks": 2289
+          },
+          {
+            "landing_tick": 25751,
+            "stance_drift_m": 0.0007822975926888903,
+            "unloaded_ticks": 2002
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.4461794745173506,
+          0.18829947667568703
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.05727886994782441,
+        "recovered": true,
+        "terminal_double_support_ms": 2469
+      },
+      "push_n": -60,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3813,
+              "first_right_landing_10ms_impulse_ns": 1.9290801389675503,
+              "first_right_landing_tick_and_impulse_ns": [
+                3597,
+                0.01373579552756895
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.002641314773034032,
+            "force_end_com_velocity_change_from_zero_m_s": 0.08231440357421202,
+            "height_mm": 0,
+            "impulse_ns": -4.8,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3813,
+              "first_right_landing_10ms_impulse_ns": 1.9290801389675503,
+              "first_right_landing_tick_and_impulse_ns": [
+                3597,
+                0.01373579552756895
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.446130799433091,
+                0.18821034501636982
+              ],
+              [
+                0.446130799433091,
+                0.18821034501636982
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7503914258422,
+              735.7503914258422
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3597,
+                "stance_drift_m": 0.0009842532488468475,
+                "unloaded_ticks": 1156
+              },
+              {
+                "landing_tick": 11730,
+                "stance_drift_m": 0.001041968972962991,
+                "unloaded_ticks": 2224
+              },
+              {
+                "landing_tick": 18731,
+                "stance_drift_m": 0.00044692738199428826,
+                "unloaded_ticks": 2289
+              },
+              {
+                "landing_tick": 25751,
+                "stance_drift_m": 0.0007822975926888903,
+                "unloaded_ticks": 2002
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.4461794745173506,
+              0.18829947667568703
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.05727886994782441,
+            "recovered": true,
+            "terminal_double_support_ms": 2469
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3825,
+              "first_right_landing_10ms_impulse_ns": 0.7521362117841242,
+              "first_right_landing_tick_and_impulse_ns": [
+                3608,
+                0.10349616341308318
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0036037526455042677,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.002641314773034032,
+            "force_end_com_velocity_change_from_zero_m_s": 0.08231440357421202,
+            "height_mm": 0,
+            "impulse_ns": -4.8,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.19021098427979405,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3813,
+              "first_right_landing_10ms_impulse_ns": 1.9290801389675503,
+              "first_right_landing_tick_and_impulse_ns": [
+                3597,
+                0.01373579552756895
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.446130799433091,
+                0.18821034501636982
+              ],
+              [
+                0.11505393404809486,
+                0.017199977457354153
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              2.1020600958978175,
+              1.8088984874621272
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.09031415869178927,
+              0.06728441198643446
+            ],
+            "push_n": -60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7503914258422,
+              735.7498131922972
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3608,
+                "stance_drift_m": 0.0009762421595797778,
+                "unloaded_ticks": 1167
+              },
+              {
+                "landing_tick": 11731,
+                "stance_drift_m": 0.0010473708335819905,
+                "unloaded_ticks": 2231
+              },
+              {
+                "landing_tick": 18748,
+                "stance_drift_m": 0.0008891378041426844,
+                "unloaded_ticks": 2275
+              },
+              {
+                "landing_tick": 25740,
+                "stance_drift_m": 0.000715016216206054,
+                "unloaded_ticks": 2286
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.11509091238962546,
+              0.017270614470130993
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.052272423848983576,
+            "recovered": true,
+            "terminal_double_support_ms": 2536
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 4731,
+            "stance_drift_m": 0.0010810590592996178,
+            "unloaded_ticks": 2290
+          },
+          {
+            "landing_tick": 11731,
+            "stance_drift_m": 0.0009256184528752742,
+            "unloaded_ticks": 2277
+          },
+          {
+            "landing_tick": 18743,
+            "stance_drift_m": 0.0008699097606393975,
+            "unloaded_ticks": 2290
+          },
+          {
+            "landing_tick": 25738,
+            "stance_drift_m": 0.0008266681816623312,
+            "unloaded_ticks": 2296
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.37726522625688536,
+          0.14620627541339873
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.0452915726212239,
+        "recovered": true,
+        "terminal_double_support_ms": 2509
+      },
+      "push_n": -30,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4735,
+              "first_right_landing_10ms_impulse_ns": 3.073902332762709,
+              "first_right_landing_tick_and_impulse_ns": [
+                4731,
+                0.1604924781539116
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0012068531156724292,
+            "force_end_com_velocity_change_from_zero_m_s": 0.02921046461658201,
+            "height_mm": 0,
+            "impulse_ns": -2.4,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4735,
+              "first_right_landing_10ms_impulse_ns": 3.073902332762709,
+              "first_right_landing_tick_and_impulse_ns": [
+                4731,
+                0.1604924781539116
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.37721655117262576,
+                0.14611714375408152
+              ],
+              [
+                0.37721655117262576,
+                0.14611714375408152
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -30.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7503099245872,
+              735.7503099245872
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4731,
+                "stance_drift_m": 0.0010810590592996178,
+                "unloaded_ticks": 2290
+              },
+              {
+                "landing_tick": 11731,
+                "stance_drift_m": 0.0009256184528752742,
+                "unloaded_ticks": 2277
+              },
+              {
+                "landing_tick": 18743,
+                "stance_drift_m": 0.0008699097606393975,
+                "unloaded_ticks": 2290
+              },
+              {
+                "landing_tick": 25738,
+                "stance_drift_m": 0.0008266681816623312,
+                "unloaded_ticks": 2296
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.37726522625688536,
+              0.14620627541339873
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.0452915726212239,
+            "recovered": true,
+            "terminal_double_support_ms": 2509
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 5925,
+              "first_right_landing_10ms_impulse_ns": 2.6219605197935536,
+              "first_right_landing_tick_and_impulse_ns": [
+                4744,
+                0.1823602268987206
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0009087246158501502,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0012068531156724292,
+            "force_end_com_velocity_change_from_zero_m_s": 0.02921046461658201,
+            "height_mm": 0,
+            "impulse_ns": -2.4,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.08954433319320437,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4735,
+              "first_right_landing_10ms_impulse_ns": 3.073902332762709,
+              "first_right_landing_tick_and_impulse_ns": [
+                4731,
+                0.1604924781539116
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.37721655117262576,
+                0.14611714375408152
+              ],
+              [
+                0.1831438399355084,
+                0.06239734285639739
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.498047761566307,
+              1.4843040415009348
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.07798299619988956,
+              0.06098627327678884
+            ],
+            "push_n": -30.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7503099245872,
+              735.7501709054098
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4744,
+                "stance_drift_m": 0.0010636134128974568,
+                "unloaded_ticks": 2303
+              },
+              {
+                "landing_tick": 11734,
+                "stance_drift_m": 0.0007905928311520817,
+                "unloaded_ticks": 2293
+              },
+              {
+                "landing_tick": 18688,
+                "stance_drift_m": 0.0005427396565276986,
+                "unloaded_ticks": 2137
+              },
+              {
+                "landing_tick": 25751,
+                "stance_drift_m": 0.001287945213973965,
+                "unloaded_ticks": 2226
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.183180818277039,
+              0.062467979869174226
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.055192418478221233,
+            "recovered": true,
+            "terminal_double_support_ms": 2474
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 4741,
+            "stance_drift_m": 0.0007576990351986205,
+            "unloaded_ticks": 2300
+          },
+          {
+            "landing_tick": 11750,
+            "stance_drift_m": 0.0007781985160928048,
+            "unloaded_ticks": 2308
+          },
+          {
+            "landing_tick": 18737,
+            "stance_drift_m": 0.0007910099934570317,
+            "unloaded_ticks": 2295
+          },
+          {
+            "landing_tick": 25739,
+            "stance_drift_m": 0.0008771783369032806,
+            "unloaded_ticks": 2298
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.4227212988748523,
+          0.05927415870675321
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.04451233885853168,
+        "recovered": true,
+        "terminal_double_support_ms": 2477
+      },
+      "push_n": 0,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4882,
+              "first_right_landing_10ms_impulse_ns": 0.411466404997865,
+              "first_right_landing_tick_and_impulse_ns": [
+                4741,
+                0.35378660086994557
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": null,
+            "force_end_com_change_from_zero_m": 0.0,
+            "force_end_com_velocity_change_from_zero_m_s": 0.0,
+            "height_mm": 0,
+            "impulse_ns": 0.0,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4882,
+              "first_right_landing_10ms_impulse_ns": 0.411466404997865,
+              "first_right_landing_tick_and_impulse_ns": [
+                4741,
+                0.35378660086994557
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.42267262379059267,
+                0.059185027047436
+              ],
+              [
+                0.42267262379059267,
+                0.059185027047436
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": 0.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7503720406115,
+              735.7503720406115
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4741,
+                "stance_drift_m": 0.0007576990351986205,
+                "unloaded_ticks": 2300
+              },
+              {
+                "landing_tick": 11750,
+                "stance_drift_m": 0.0007781985160928048,
+                "unloaded_ticks": 2308
+              },
+              {
+                "landing_tick": 18737,
+                "stance_drift_m": 0.0007910099934570317,
+                "unloaded_ticks": 2295
+              },
+              {
+                "landing_tick": 25739,
+                "stance_drift_m": 0.0008771783369032806,
+                "unloaded_ticks": 2298
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.4227212988748523,
+              0.05927415870675321
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.04451233885853168,
+            "recovered": true,
+            "terminal_double_support_ms": 2477
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 5984,
+              "first_right_landing_10ms_impulse_ns": 0.30722141886005955,
+              "first_right_landing_tick_and_impulse_ns": [
+                4740,
+                0.30722141886005955
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0003432429047156603,
+            "first_changed_ms": null,
+            "force_end_com_change_from_zero_m": 0.0,
+            "force_end_com_velocity_change_from_zero_m_s": 0.0,
+            "height_mm": 0,
+            "impulse_ns": 0.0,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.057819591992872135,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4882,
+              "first_right_landing_10ms_impulse_ns": 0.411466404997865,
+              "first_right_landing_tick_and_impulse_ns": [
+                4741,
+                0.35378660086994557
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.42267262379059267,
+                0.059185027047436
+              ],
+              [
+                0.005159925482779073,
+                0.13599389469376869
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.9516566609020338,
+              1.3043033206927097
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0481218177011236,
+              0.06227872853859019
+            ],
+            "push_n": 0.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7503720406115,
+              735.7504834072826
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4740,
+                "stance_drift_m": 0.0007532350996559619,
+                "unloaded_ticks": 2299
+              },
+              {
+                "landing_tick": 11739,
+                "stance_drift_m": 0.000779863478176201,
+                "unloaded_ticks": 2298
+              },
+              {
+                "landing_tick": 18744,
+                "stance_drift_m": 0.0009004385806011234,
+                "unloaded_ticks": 2303
+              },
+              {
+                "landing_tick": 25704,
+                "stance_drift_m": 0.0009245246100439829,
+                "unloaded_ticks": 2189
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.005196903824309679,
+              0.13606453170654553
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.054720841849574486,
+            "recovered": true,
+            "terminal_double_support_ms": 2458
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 4742,
+            "stance_drift_m": 0.0007248978094661142,
+            "unloaded_ticks": 2301
+          },
+          {
+            "landing_tick": 11738,
+            "stance_drift_m": 0.000853564482009285,
+            "unloaded_ticks": 2297
+          },
+          {
+            "landing_tick": 18739,
+            "stance_drift_m": 0.0008640648256707469,
+            "unloaded_ticks": 2298
+          },
+          {
+            "landing_tick": 25738,
+            "stance_drift_m": 0.0008638786637925124,
+            "unloaded_ticks": 2297
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.42369866858310906,
+          0.013160117558119577
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.0444827801931025,
+        "recovered": true,
+        "terminal_double_support_ms": 2477
+      },
+      "push_n": 60,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4763,
+              "first_right_landing_10ms_impulse_ns": 0.2923124080223951,
+              "first_right_landing_tick_and_impulse_ns": [
+                4742,
+                0.2923124080223951
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0023974318481322114,
+            "force_end_com_velocity_change_from_zero_m_s": 0.05673600550479174,
+            "height_mm": 0,
+            "impulse_ns": 4.8,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4763,
+              "first_right_landing_10ms_impulse_ns": 0.2923124080223951,
+              "first_right_landing_tick_and_impulse_ns": [
+                4742,
+                0.2923124080223951
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.4236499934988494,
+                0.013070985898802366
+              ],
+              [
+                0.4236499934988494,
+                0.013070985898802366
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": 60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7504021748966,
+              735.7504021748966
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4742,
+                "stance_drift_m": 0.0007248978094661142,
+                "unloaded_ticks": 2301
+              },
+              {
+                "landing_tick": 11738,
+                "stance_drift_m": 0.000853564482009285,
+                "unloaded_ticks": 2297
+              },
+              {
+                "landing_tick": 18739,
+                "stance_drift_m": 0.0008640648256707469,
+                "unloaded_ticks": 2298
+              },
+              {
+                "landing_tick": 25738,
+                "stance_drift_m": 0.0008638786637925124,
+                "unloaded_ticks": 2297
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.42369866858310906,
+              0.013160117558119577
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.0444827801931025,
+            "recovered": true,
+            "terminal_double_support_ms": 2477
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4772,
+              "first_right_landing_10ms_impulse_ns": 0.8091794367544766,
+              "first_right_landing_tick_and_impulse_ns": [
+                4740,
+                0.11200217675464472
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0003431444857647922,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0023974318481322114,
+            "force_end_com_velocity_change_from_zero_m_s": 0.05673600550479174,
+            "height_mm": 0,
+            "impulse_ns": 4.8,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.0811483217484239,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4763,
+              "first_right_landing_10ms_impulse_ns": 0.2923124080223951,
+              "first_right_landing_tick_and_impulse_ns": [
+                4742,
+                0.2923124080223951
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.4236499934988494,
+                0.013070985898802366
+              ],
+              [
+                0.0056880668649402595,
+                0.069871068543449
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.2149264404896736,
+              1.4062923725892527
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.047508235000983,
+              0.04565975878194945
+            ],
+            "push_n": 60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7504021748966,
+              735.7504031246622
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4740,
+                "stance_drift_m": 0.0007114707993119434,
+                "unloaded_ticks": 2299
+              },
+              {
+                "landing_tick": 11740,
+                "stance_drift_m": 0.000847072761019442,
+                "unloaded_ticks": 2299
+              },
+              {
+                "landing_tick": 18741,
+                "stance_drift_m": 0.0008548242671794729,
+                "unloaded_ticks": 2300
+              },
+              {
+                "landing_tick": 25689,
+                "stance_drift_m": 0.0005763812208544162,
+                "unloaded_ticks": 2148
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.005725045206470874,
+              0.06994170555622585
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.055513115663095254,
+            "recovered": true,
+            "terminal_double_support_ms": 2427
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 0,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 4743,
+            "stance_drift_m": 0.0007247051184356821,
+            "unloaded_ticks": 2302
+          },
+          {
+            "landing_tick": 11737,
+            "stance_drift_m": 0.0008701903780115799,
+            "unloaded_ticks": 2296
+          },
+          {
+            "landing_tick": 18694,
+            "stance_drift_m": 0.0011294684765135131,
+            "unloaded_ticks": 2159
+          },
+          {
+            "landing_tick": 25749,
+            "stance_drift_m": 0.0013034767610830035,
+            "unloaded_ticks": 2227
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.3634638092578405,
+          0.011824184391976576
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.056690046040362915,
+        "recovered": true,
+        "terminal_double_support_ms": 2564
+      },
+      "push_n": 120,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4767,
+              "first_right_landing_10ms_impulse_ns": 0.6799325911789786,
+              "first_right_landing_tick_and_impulse_ns": [
+                4743,
+                0.6799325911789786
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.004793138838215278,
+            "force_end_com_velocity_change_from_zero_m_s": 0.11339174963881717,
+            "height_mm": 0,
+            "impulse_ns": 9.6,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4767,
+              "first_right_landing_10ms_impulse_ns": 0.6799325911789786,
+              "first_right_landing_tick_and_impulse_ns": [
+                4743,
+                0.6799325911789786
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.36341513417358084,
+                0.011735052732659366
+              ],
+              [
+                0.36341513417358084,
+                0.011735052732659366
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": 120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7504030812368,
+              735.7504030812368
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4743,
+                "stance_drift_m": 0.0007247051184356821,
+                "unloaded_ticks": 2302
+              },
+              {
+                "landing_tick": 11737,
+                "stance_drift_m": 0.0008701903780115799,
+                "unloaded_ticks": 2296
+              },
+              {
+                "landing_tick": 18694,
+                "stance_drift_m": 0.0011294684765135131,
+                "unloaded_ticks": 2159
+              },
+              {
+                "landing_tick": 25749,
+                "stance_drift_m": 0.0013034767610830035,
+                "unloaded_ticks": 2227
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.3634638092578405,
+              0.011824184391976576
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.056690046040362915,
+            "recovered": true,
+            "terminal_double_support_ms": 2564
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4767,
+              "first_right_landing_10ms_impulse_ns": 0.4980957713210337,
+              "first_right_landing_tick_and_impulse_ns": [
+                4741,
+                0.4421885033759587
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.00041639350302209857,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.004793138838215278,
+            "force_end_com_velocity_change_from_zero_m_s": 0.11339174963881717,
+            "height_mm": 0,
+            "impulse_ns": 9.6,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.04236161466261466,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4767,
+              "first_right_landing_10ms_impulse_ns": 0.6799325911789786,
+              "first_right_landing_tick_and_impulse_ns": [
+                4743,
+                0.6799325911789786
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.36341513417358084,
+                0.011735052732659366
+              ],
+              [
+                0.15656877982419445,
+                0.010214888075324707
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.5424723235553304,
+              1.5054927237112499
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.07180176542132442,
+              0.03179713854237871
+            ],
+            "push_n": 120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7504030812368,
+              735.7502257173082
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4741,
+                "stance_drift_m": 0.0007113800563499261,
+                "unloaded_ticks": 2300
+              },
+              {
+                "landing_tick": 11738,
+                "stance_drift_m": 0.0008584606727235642,
+                "unloaded_ticks": 2297
+              },
+              {
+                "landing_tick": 18691,
+                "stance_drift_m": 0.0005504027010322445,
+                "unloaded_ticks": 2152
+              },
+              {
+                "landing_tick": 25753,
+                "stance_drift_m": 0.0015211139540983623,
+                "unloaded_ticks": 2236
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.15660575816572506,
+              0.010285525088101552
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.05584172158945683,
+            "recovered": true,
+            "terminal_double_support_ms": 2518
+          }
+        }
+      ],
+      "terrain": "level"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": false,
+        "first_fall_ms": 4776,
+        "landings": [
+          {
+            "landing_tick": 3429,
+            "stance_drift_m": 0.0007400894630379438,
+            "unloaded_ticks": 988
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          }
+        ],
+        "loaded_slip_path_m": [
+          9.237667625099819,
+          10.716716591704763
+        ],
+        "max_joint_limit_excursion_rad": 1.3303752988691464e-6,
+        "peak_foot_vertical_impulse_ns": [
+          11.762461529898935,
+          10.731376709591496
+        ],
+        "peak_tilt_rad": 1.6910007487529823,
+        "recovered": false,
+        "terminal_double_support_ms": 0
+      },
+      "push_n": -500,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 6299,
+              "first_right_landing_10ms_impulse_ns": 20.718824978327866,
+              "first_right_landing_tick_and_impulse_ns": [
+                3429,
+                0.821708063709442
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": 4776,
+            "continuous_recovered": false,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.02245253862606584,
+            "force_end_com_velocity_change_from_zero_m_s": 0.6157416271144958,
+            "height_mm": 5,
+            "impulse_ns": -40.0,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 6299,
+              "first_right_landing_10ms_impulse_ns": 20.718824978327866,
+              "first_right_landing_tick_and_impulse_ns": [
+                3429,
+                0.821708063709442
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": 4776,
+            "ordinary_recovered": false,
+            "post_push_loaded_slip_paths_m": [
+              [
+                9.237618950015559,
+                10.716627460045444
+              ],
+              [
+                9.237618950015559,
+                10.716627460045444
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -500.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.3869156868593,
+              735.3869156868593
+            ]
+          },
+          "result": {
+            "crossed": false,
+            "first_fall_ms": 4776,
+            "landings": [
+              {
+                "landing_tick": 3429,
+                "stance_drift_m": 0.0007400894630379438,
+                "unloaded_ticks": 988
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              }
+            ],
+            "loaded_slip_path_m": [
+              9.237667625099819,
+              10.716716591704763
+            ],
+            "max_joint_limit_excursion_rad": 1.3303752988691464e-6,
+            "peak_foot_vertical_impulse_ns": [
+              11.762461529898935,
+              10.731376709591496
+            ],
+            "peak_tilt_rad": 1.6910007487529823,
+            "recovered": false,
+            "terminal_double_support_ms": 0
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 7031,
+              "first_right_landing_10ms_impulse_ns": 20.805854596107103,
+              "first_right_landing_tick_and_impulse_ns": [
+                3429,
+                0.8234244744805252
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": 4780,
+            "continuous_recovered": false,
+            "first_500ms_max_com_distance_m": 0.0007965046720296063,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.02245253862606584,
+            "force_end_com_velocity_change_from_zero_m_s": 0.6157416271144958,
+            "height_mm": 5,
+            "impulse_ns": -40.0,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.11063479875997842,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 6299,
+              "first_right_landing_10ms_impulse_ns": 20.718824978327866,
+              "first_right_landing_tick_and_impulse_ns": [
+                3429,
+                0.821708063709442
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": 4776,
+            "ordinary_recovered": false,
+            "post_push_loaded_slip_paths_m": [
+              [
+                9.237618950015559,
+                10.716627460045444
+              ],
+              [
+                9.546399611167116,
+                12.04897825066751
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.001911640686028504,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              18.106595605642603,
+              10.622398640848244
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.4114345988282881,
+              0.3338714423093836
+            ],
+            "push_n": -500.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.3869156868593,
+              735.6868650480423
+            ]
+          },
+          "result": {
+            "crossed": false,
+            "first_fall_ms": 4780,
+            "landings": [
+              {
+                "landing_tick": 3429,
+                "stance_drift_m": 0.0007275757810123976,
+                "unloaded_ticks": 988
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 1
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              }
+            ],
+            "loaded_slip_path_m": [
+              9.546436589508646,
+              12.049048887680286
+            ],
+            "max_joint_limit_excursion_rad": 0.001911640686028504,
+            "peak_foot_vertical_impulse_ns": [
+              18.106595605642603,
+              9.99997299949787
+            ],
+            "peak_tilt_rad": 1.6738924845464382,
+            "recovered": false,
+            "terminal_double_support_ms": 0
+          }
+        },
+        {
+          "native_step_us": 250,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 6514,
+              "first_right_landing_10ms_impulse_ns": 21.684461303482035,
+              "first_right_landing_tick_and_impulse_ns": [
+                3429,
+                0.8464707757312504
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": 4776,
+            "continuous_recovered": false,
+            "first_500ms_max_com_distance_m": 0.006156240045463992,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.02245253862606584,
+            "force_end_com_velocity_change_from_zero_m_s": 0.6157416271144958,
+            "height_mm": 5,
+            "impulse_ns": -40.0,
+            "incoming_com_distance_m": 0.0015362648485729036,
+            "incoming_com_velocity_distance_m_s": 0.00008084787241537943,
+            "max_com_distance_m": 0.34691357329854766,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 6299,
+              "first_right_landing_10ms_impulse_ns": 20.718824978327866,
+              "first_right_landing_tick_and_impulse_ns": [
+                3429,
+                0.821708063709442
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": 4776,
+            "ordinary_recovered": false,
+            "post_push_loaded_slip_paths_m": [
+              [
+                9.237618950015559,
+                10.716627460045444
+              ],
+              [
+                5.470281667418482,
+                12.199514719013921
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0009796476526532927,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              14.951211846792582,
+              20.393989360625625
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.45112233330229323,
+              0.44815910930678365
+            ],
+            "push_n": -500.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 4,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.3869156868593,
+              744.9048175799824
+            ]
+          },
+          "result": {
+            "crossed": false,
+            "first_fall_ms": 4776,
+            "landings": [
+              {
+                "landing_tick": 3429,
+                "stance_drift_m": 0.0007115988298471591,
+                "unloaded_ticks": 988
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 1
+              }
+            ],
+            "loaded_slip_path_m": [
+              5.470297266409356,
+              12.19953492706083
+            ],
+            "max_joint_limit_excursion_rad": 0.0009796476526532927,
+            "peak_foot_vertical_impulse_ns": [
+              15.100512140924222,
+              20.393989360625625
+            ],
+            "peak_tilt_rad": 1.871881664279396,
+            "recovered": false,
+            "terminal_double_support_ms": 0
+          }
+        }
+      ],
+      "terrain": "uneven"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 3436,
+            "stance_drift_m": 0.0007476668769227023,
+            "unloaded_ticks": 995
+          },
+          {
+            "landing_tick": 11764,
+            "stance_drift_m": 0.0006141800104826575,
+            "unloaded_ticks": 2322
+          },
+          {
+            "landing_tick": 18700,
+            "stance_drift_m": 0.0006327591961723904,
+            "unloaded_ticks": 2126
+          },
+          {
+            "landing_tick": 25745,
+            "stance_drift_m": 0.0013720019030275536,
+            "unloaded_ticks": 2225
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.700244234376802,
+          0.017879651488240493
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          5.656025863255868
+        ],
+        "peak_tilt_rad": 0.06272068735653336,
+        "recovered": true,
+        "terminal_double_support_ms": 2501
+      },
+      "push_n": -350,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3970,
+              "first_right_landing_10ms_impulse_ns": 19.992124689484022,
+              "first_right_landing_tick_and_impulse_ns": [
+                3436,
+                0.7754860056041699
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.015542320870802574,
+            "force_end_com_velocity_change_from_zero_m_s": 0.4781679518750048,
+            "height_mm": 5,
+            "impulse_ns": -28.0,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3970,
+              "first_right_landing_10ms_impulse_ns": 19.992124689484022,
+              "first_right_landing_tick_and_impulse_ns": [
+                3436,
+                0.7754860056041699
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.7001955592925424,
+                0.017790519828923285
+              ],
+              [
+                0.7001955592925424,
+                0.017790519828923285
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -350.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7126151150597,
+              735.7126151150597
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3436,
+                "stance_drift_m": 0.0007476668769227023,
+                "unloaded_ticks": 995
+              },
+              {
+                "landing_tick": 11764,
+                "stance_drift_m": 0.0006141800104826575,
+                "unloaded_ticks": 2322
+              },
+              {
+                "landing_tick": 18700,
+                "stance_drift_m": 0.0006327591961723904,
+                "unloaded_ticks": 2126
+              },
+              {
+                "landing_tick": 25745,
+                "stance_drift_m": 0.0013720019030275536,
+                "unloaded_ticks": 2225
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.700244234376802,
+              0.017879651488240493
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              5.656025863255868
+            ],
+            "peak_tilt_rad": 0.06272068735653336,
+            "recovered": true,
+            "terminal_double_support_ms": 2501
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3942,
+              "first_right_landing_10ms_impulse_ns": 20.114836540451886,
+              "first_right_landing_tick_and_impulse_ns": [
+                3436,
+                0.7720691664290475
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0008135190118606186,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.015542320870802574,
+            "force_end_com_velocity_change_from_zero_m_s": 0.4781679518750048,
+            "height_mm": 5,
+            "impulse_ns": -28.0,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.0105743884090022,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3970,
+              "first_right_landing_10ms_impulse_ns": 19.992124689484022,
+              "first_right_landing_tick_and_impulse_ns": [
+                3436,
+                0.7754860056041699
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.7001955592925424,
+                0.017790519828923285
+              ],
+              [
+                0.1383292131892212,
+                0.01358697249249083
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.497094497525516,
+              0.8407119477667453
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.07682167206843896,
+              0.029143868748198444
+            ],
+            "push_n": -350.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7126151150597,
+              735.7526183290652
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3436,
+                "stance_drift_m": 0.000735019931109572,
+                "unloaded_ticks": 995
+              },
+              {
+                "landing_tick": 11766,
+                "stance_drift_m": 0.0006096687091950164,
+                "unloaded_ticks": 2324
+              },
+              {
+                "landing_tick": 18694,
+                "stance_drift_m": 0.0006713670427260534,
+                "unloaded_ticks": 2103
+              },
+              {
+                "landing_tick": 25756,
+                "stance_drift_m": 0.0013264336280181433,
+                "unloaded_ticks": 2234
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.1383661915307517,
+              0.013657609505267683
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.210251272915533
+            ],
+            "peak_tilt_rad": 0.06644599885851739,
+            "recovered": true,
+            "terminal_double_support_ms": 2502
+          }
+        }
+      ],
+      "terrain": "uneven"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 3442,
+            "stance_drift_m": 0.0007553674126396759,
+            "unloaded_ticks": 1001
+          },
+          {
+            "landing_tick": 11750,
+            "stance_drift_m": 0.00048586061726962426,
+            "unloaded_ticks": 2308
+          },
+          {
+            "landing_tick": 18670,
+            "stance_drift_m": 0.0005720275912987158,
+            "unloaded_ticks": 2228
+          },
+          {
+            "landing_tick": 25748,
+            "stance_drift_m": 0.0012932561306088245,
+            "unloaded_ticks": 2131
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.4390383787796183,
+          0.014439935445526254
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          6.267428880104299
+        ],
+        "peak_tilt_rad": 0.07201993122609637,
+        "recovered": true,
+        "terminal_double_support_ms": 2520
+      },
+      "push_n": -260,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3527,
+              "first_right_landing_10ms_impulse_ns": 18.345603878741073,
+              "first_right_landing_tick_and_impulse_ns": [
+                3442,
+                0.7067293299382476
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.011616635457807356,
+            "force_end_com_velocity_change_from_zero_m_s": 0.3941116118267045,
+            "height_mm": 5,
+            "impulse_ns": -20.8,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3527,
+              "first_right_landing_10ms_impulse_ns": 18.345603878741073,
+              "first_right_landing_tick_and_impulse_ns": [
+                3442,
+                0.7067293299382476
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.43898970369535867,
+                0.01435080378620904
+              ],
+              [
+                0.43898970369535867,
+                0.01435080378620904
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -260.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7572177958864,
+              735.7572177958864
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3442,
+                "stance_drift_m": 0.0007553674126396759,
+                "unloaded_ticks": 1001
+              },
+              {
+                "landing_tick": 11750,
+                "stance_drift_m": 0.00048586061726962426,
+                "unloaded_ticks": 2308
+              },
+              {
+                "landing_tick": 18670,
+                "stance_drift_m": 0.0005720275912987158,
+                "unloaded_ticks": 2228
+              },
+              {
+                "landing_tick": 25748,
+                "stance_drift_m": 0.0012932561306088245,
+                "unloaded_ticks": 2131
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.4390383787796183,
+              0.014439935445526254
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              6.267428880104299
+            ],
+            "peak_tilt_rad": 0.07201993122609637,
+            "recovered": true,
+            "terminal_double_support_ms": 2520
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3527,
+              "first_right_landing_10ms_impulse_ns": 18.361490956459235,
+              "first_right_landing_tick_and_impulse_ns": [
+                3442,
+                0.5825071972186681
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": 12193,
+            "continuous_recovered": false,
+            "first_500ms_max_com_distance_m": 0.0019075940395559187,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.011616635457807356,
+            "force_end_com_velocity_change_from_zero_m_s": 0.3941116118267045,
+            "height_mm": 5,
+            "impulse_ns": -20.8,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 1.1340618995750245,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3527,
+              "first_right_landing_10ms_impulse_ns": 18.345603878741073,
+              "first_right_landing_tick_and_impulse_ns": [
+                3442,
+                0.7067293299382476
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.43898970369535867,
+                0.01435080378620904
+              ],
+              [
+                3.8135286104734663,
+                7.528259487157563
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0001540923417582274,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              12.975074600552384,
+              4.727143945900244
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.31359881700682385,
+              0.31676586583070204
+            ],
+            "push_n": -260.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7572177958864,
+              738.1292704393971
+            ]
+          },
+          "result": {
+            "crossed": false,
+            "first_fall_ms": 12193,
+            "landings": [
+              {
+                "landing_tick": 3442,
+                "stance_drift_m": 0.0007426680800154474,
+                "unloaded_ticks": 1001
+              },
+              {
+                "landing_tick": 9859,
+                "stance_drift_m": 0.00036925869198580196,
+                "unloaded_ticks": 605
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              }
+            ],
+            "loaded_slip_path_m": [
+              3.813565588814997,
+              7.528330124170341
+            ],
+            "max_joint_limit_excursion_rad": 0.0001540923417582274,
+            "peak_foot_vertical_impulse_ns": [
+              13.48350231110734,
+              5.647509880305465
+            ],
+            "peak_tilt_rad": 1.7436834084884132,
+            "recovered": false,
+            "terminal_double_support_ms": 0
+          }
+        }
+      ],
+      "terrain": "uneven"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 3465,
+            "stance_drift_m": 0.000789182508345218,
+            "unloaded_ticks": 1024
+          },
+          {
+            "landing_tick": 11744,
+            "stance_drift_m": 0.0005509872442480915,
+            "unloaded_ticks": 2302
+          },
+          {
+            "landing_tick": 18767,
+            "stance_drift_m": 0.0008413870641276291,
+            "unloaded_ticks": 2326
+          },
+          {
+            "landing_tick": 25732,
+            "stance_drift_m": 0.0005061076916927971,
+            "unloaded_ticks": 2021
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.21596649377089752,
+          0.3470001509477535
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          5.514374518727491
+        ],
+        "peak_tilt_rad": 0.0921858772848486,
+        "recovered": true,
+        "terminal_double_support_ms": 2547
+      },
+      "push_n": -120,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3615,
+              "first_right_landing_10ms_impulse_ns": 15.078361823283613,
+              "first_right_landing_tick_and_impulse_ns": [
+                3465,
+                0.507975685741707
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.006680128022116417,
+            "force_end_com_velocity_change_from_zero_m_s": 0.1812019494557589,
+            "height_mm": 5,
+            "impulse_ns": -9.6,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3615,
+              "first_right_landing_10ms_impulse_ns": 15.078361823283613,
+              "first_right_landing_tick_and_impulse_ns": [
+                3465,
+                0.507975685741707
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.2159178186866379,
+                0.3469110192884363
+              ],
+              [
+                0.2159178186866379,
+                0.3469110192884363
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7556558853844,
+              735.7556558853844
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3465,
+                "stance_drift_m": 0.000789182508345218,
+                "unloaded_ticks": 1024
+              },
+              {
+                "landing_tick": 11744,
+                "stance_drift_m": 0.0005509872442480915,
+                "unloaded_ticks": 2302
+              },
+              {
+                "landing_tick": 18767,
+                "stance_drift_m": 0.0008413870641276291,
+                "unloaded_ticks": 2326
+              },
+              {
+                "landing_tick": 25732,
+                "stance_drift_m": 0.0005061076916927971,
+                "unloaded_ticks": 2021
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.21596649377089752,
+              0.3470001509477535
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              5.514374518727491
+            ],
+            "peak_tilt_rad": 0.0921858772848486,
+            "recovered": true,
+            "terminal_double_support_ms": 2547
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3647,
+              "first_right_landing_10ms_impulse_ns": 15.687732411136832,
+              "first_right_landing_tick_and_impulse_ns": [
+                3466,
+                3.7191109451969897
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.002822177485990651,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.006680128022116417,
+            "force_end_com_velocity_change_from_zero_m_s": 0.1812019494557589,
+            "height_mm": 5,
+            "impulse_ns": -9.6,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.05890779377692435,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3615,
+              "first_right_landing_10ms_impulse_ns": 15.078361823283613,
+              "first_right_landing_tick_and_impulse_ns": [
+                3465,
+                0.507975685741707
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.2159178186866379,
+                0.3469110192884363
+              ],
+              [
+                0.17030114003383917,
+                0.04220979968064286
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.9090530234438687,
+              1.9138314849294504
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.12846522996905735,
+              0.11812314831374378
+            ],
+            "push_n": -120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7556558853844,
+              735.7680782185274
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3466,
+                "stance_drift_m": 0.0007715050182916814,
+                "unloaded_ticks": 1025
+              },
+              {
+                "landing_tick": 11743,
+                "stance_drift_m": 0.0005608402433100382,
+                "unloaded_ticks": 2301
+              },
+              {
+                "landing_tick": 18728,
+                "stance_drift_m": 0.0009539938782230444,
+                "unloaded_ticks": 2286
+              },
+              {
+                "landing_tick": 25746,
+                "stance_drift_m": 0.0006504867828576139,
+                "unloaded_ticks": 2009
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.17033811837536977,
+              0.04228043669341971
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.08070521083495645,
+            "recovered": true,
+            "terminal_double_support_ms": 2492
+          }
+        },
+        {
+          "native_step_us": 250,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3640,
+              "first_right_landing_10ms_impulse_ns": 15.762361931270785,
+              "first_right_landing_tick_and_impulse_ns": [
+                3465,
+                3.452857552432727
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.004532750244653869,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.006680128022116417,
+            "force_end_com_velocity_change_from_zero_m_s": 0.1812019494557589,
+            "height_mm": 5,
+            "impulse_ns": -9.6,
+            "incoming_com_distance_m": 0.0015362648485729036,
+            "incoming_com_velocity_distance_m_s": 0.00008084787241537943,
+            "max_com_distance_m": 0.04278559311040045,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3615,
+              "first_right_landing_10ms_impulse_ns": 15.078361823283613,
+              "first_right_landing_tick_and_impulse_ns": [
+                3465,
+                0.507975685741707
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.2159178186866379,
+                0.3469110192884363
+              ],
+              [
+                0.09394925402994603,
+                0.017769698544088927
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.9090530234438687,
+              2.94488186669102
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.11738990243696204,
+              0.10962230620351218
+            ],
+            "push_n": -120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 4,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7556558853844,
+              735.6330608792557
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3465,
+                "stance_drift_m": 0.0007553227772132841,
+                "unloaded_ticks": 1024
+              },
+              {
+                "landing_tick": 11741,
+                "stance_drift_m": 0.000557119185722898,
+                "unloaded_ticks": 2300
+              },
+              {
+                "landing_tick": 18714,
+                "stance_drift_m": 0.0010097040841170995,
+                "unloaded_ticks": 2272
+              },
+              {
+                "landing_tick": 25739,
+                "stance_drift_m": 0.0008495682371226532,
+                "unloaded_ticks": 2010
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.09396485302081953,
+              0.01778990659099767
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              6.100635327799178,
+              5.993677529090858
+            ],
+            "peak_tilt_rad": 0.08049068125590265,
+            "recovered": true,
+            "terminal_double_support_ms": 2506
+          }
+        }
+      ],
+      "terrain": "uneven"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": false,
+        "first_fall_ms": 7686,
+        "landings": [
+          {
+            "landing_tick": 3572,
+            "stance_drift_m": 0.0009842532488468475,
+            "unloaded_ticks": 1131
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          },
+          {
+            "landing_tick": null,
+            "stance_drift_m": 0.0,
+            "unloaded_ticks": 0
+          }
+        ],
+        "loaded_slip_path_m": [
+          8.448273873634738,
+          14.754298761554658
+        ],
+        "max_joint_limit_excursion_rad": 0.0022385262855055266,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          7.859644270649345
+        ],
+        "peak_tilt_rad": 1.7040831987429088,
+        "recovered": false,
+        "terminal_double_support_ms": 0
+      },
+      "push_n": -60,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3682,
+              "first_right_landing_10ms_impulse_ns": 1.188851042640294,
+              "first_right_landing_tick_and_impulse_ns": [
+                3572,
+                0.09763203445272102
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": 7686,
+            "continuous_recovered": false,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.002641314773034032,
+            "force_end_com_velocity_change_from_zero_m_s": 0.08231440357421202,
+            "height_mm": 5,
+            "impulse_ns": -4.8,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3682,
+              "first_right_landing_10ms_impulse_ns": 1.188851042640294,
+              "first_right_landing_tick_and_impulse_ns": [
+                3572,
+                0.09763203445272102
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": 7686,
+            "ordinary_recovered": false,
+            "post_push_loaded_slip_paths_m": [
+              [
+                8.448225198550478,
+                14.75420962989534
+              ],
+              [
+                8.448225198550478,
+                14.75420962989534
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              736.3364123473145,
+              736.3364123473145
+            ]
+          },
+          "result": {
+            "crossed": false,
+            "first_fall_ms": 7686,
+            "landings": [
+              {
+                "landing_tick": 3572,
+                "stance_drift_m": 0.0009842532488468475,
+                "unloaded_ticks": 1131
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              },
+              {
+                "landing_tick": null,
+                "stance_drift_m": 0.0,
+                "unloaded_ticks": 0
+              }
+            ],
+            "loaded_slip_path_m": [
+              8.448273873634738,
+              14.754298761554658
+            ],
+            "max_joint_limit_excursion_rad": 0.0022385262855055266,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              7.859644270649345
+            ],
+            "peak_tilt_rad": 1.7040831987429088,
+            "recovered": false,
+            "terminal_double_support_ms": 0
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3691,
+              "first_right_landing_10ms_impulse_ns": 0.7792552983784395,
+              "first_right_landing_tick_and_impulse_ns": [
+                3583,
+                0.10916406073377939
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.005289980241584033,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.002641314773034032,
+            "force_end_com_velocity_change_from_zero_m_s": 0.08231440357421202,
+            "height_mm": 5,
+            "impulse_ns": -4.8,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 1.5225011171229121,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3682,
+              "first_right_landing_10ms_impulse_ns": 1.188851042640294,
+              "first_right_landing_tick_and_impulse_ns": [
+                3572,
+                0.09763203445272102
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": 7686,
+            "ordinary_recovered": false,
+            "post_push_loaded_slip_paths_m": [
+              [
+                8.448225198550478,
+                14.75420962989534
+              ],
+              [
+                0.12025870597659434,
+                0.03367877489338512
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0022385262855055266,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              3.396111733867883,
+              7.4001571983017955
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.264745608587375,
+              0.34473000232492634
+            ],
+            "push_n": -60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              736.3364123473145,
+              735.7474693452037
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3583,
+                "stance_drift_m": 0.0009734506602795485,
+                "unloaded_ticks": 1142
+              },
+              {
+                "landing_tick": 11737,
+                "stance_drift_m": 0.0005318127832572514,
+                "unloaded_ticks": 2296
+              },
+              {
+                "landing_tick": 18700,
+                "stance_drift_m": 0.0009040034210036752,
+                "unloaded_ticks": 2258
+              },
+              {
+                "landing_tick": 25741,
+                "stance_drift_m": 0.0008811259010391186,
+                "unloaded_ticks": 2030
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.12029568431812496,
+              0.033749411906161965
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.07915425854067616,
+            "recovered": true,
+            "terminal_double_support_ms": 2455
+          }
+        },
+        {
+          "native_step_us": 250,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 3743,
+              "first_right_landing_10ms_impulse_ns": 1.0799849460374293,
+              "first_right_landing_tick_and_impulse_ns": [
+                3582,
+                0.13117303255027718
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.006573962687015098,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.002641314773034032,
+            "force_end_com_velocity_change_from_zero_m_s": 0.08231440357421202,
+            "height_mm": 5,
+            "impulse_ns": -4.8,
+            "incoming_com_distance_m": 0.0015362648485729036,
+            "incoming_com_velocity_distance_m_s": 0.00008084787241537943,
+            "max_com_distance_m": 1.5423847587344215,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 3682,
+              "first_right_landing_10ms_impulse_ns": 1.188851042640294,
+              "first_right_landing_tick_and_impulse_ns": [
+                3572,
+                0.09763203445272102
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": 7686,
+            "ordinary_recovered": false,
+            "post_push_loaded_slip_paths_m": [
+              [
+                8.448225198550478,
+                14.75420962989534
+              ],
+              [
+                0.14180117911805926,
+                0.06134179451306089
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0022385262855055266,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              3.4036639459921405,
+              7.3986326462757885
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.29588951007664827,
+              0.35160054479693403
+            ],
+            "push_n": -60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 4,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              736.3364123473145,
+              735.7506019405763
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 3582,
+                "stance_drift_m": 0.000958677359372421,
+                "unloaded_ticks": 1141
+              },
+              {
+                "landing_tick": 11739,
+                "stance_drift_m": 0.0005255888071526779,
+                "unloaded_ticks": 2298
+              },
+              {
+                "landing_tick": 18751,
+                "stance_drift_m": 0.0010188667414957615,
+                "unloaded_ticks": 2310
+              },
+              {
+                "landing_tick": 25734,
+                "stance_drift_m": 0.0004338257162489822,
+                "unloaded_ticks": 2020
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.14181677810893276,
+              0.06136200255996964
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              6.100635327799178,
+              5.993677529090858
+            ],
+            "peak_tilt_rad": 0.0828863355435714,
+            "recovered": true,
+            "terminal_double_support_ms": 2520
+          }
+        }
+      ],
+      "terrain": "uneven"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 4655,
+            "stance_drift_m": 0.0010810590592996178,
+            "unloaded_ticks": 2214
+          },
+          {
+            "landing_tick": 11763,
+            "stance_drift_m": 0.0005066013714950189,
+            "unloaded_ticks": 2321
+          },
+          {
+            "landing_tick": 18670,
+            "stance_drift_m": 0.0004077070794175054,
+            "unloaded_ticks": 2228
+          },
+          {
+            "landing_tick": 25745,
+            "stance_drift_m": 0.00136725561952773,
+            "unloaded_ticks": 2156
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.45003856299583156,
+          0.11089610775777904
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.06731101421032455,
+        "recovered": true,
+        "terminal_double_support_ms": 2503
+      },
+      "push_n": -30,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4655,
+              "first_right_landing_10ms_impulse_ns": 0.4916402835035613,
+              "first_right_landing_tick_and_impulse_ns": [
+                4655,
+                0.12086461954471145
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0012068531156724292,
+            "force_end_com_velocity_change_from_zero_m_s": 0.02921046461658201,
+            "height_mm": 5,
+            "impulse_ns": -2.4,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4655,
+              "first_right_landing_10ms_impulse_ns": 0.4916402835035613,
+              "first_right_landing_tick_and_impulse_ns": [
+                4655,
+                0.12086461954471145
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.44998988791157196,
+                0.11080697609846182
+              ],
+              [
+                0.44998988791157196,
+                0.11080697609846182
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": -30.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.743408109141,
+              735.743408109141
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4655,
+                "stance_drift_m": 0.0010810590592996178,
+                "unloaded_ticks": 2214
+              },
+              {
+                "landing_tick": 11763,
+                "stance_drift_m": 0.0005066013714950189,
+                "unloaded_ticks": 2321
+              },
+              {
+                "landing_tick": 18670,
+                "stance_drift_m": 0.0004077070794175054,
+                "unloaded_ticks": 2228
+              },
+              {
+                "landing_tick": 25745,
+                "stance_drift_m": 0.00136725561952773,
+                "unloaded_ticks": 2156
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.45003856299583156,
+              0.11089610775777904
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.06731101421032455,
+            "recovered": true,
+            "terminal_double_support_ms": 2503
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4687,
+              "first_right_landing_10ms_impulse_ns": 0.482675724786193,
+              "first_right_landing_tick_and_impulse_ns": [
+                4687,
+                0.14429999195998214
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0009087246158501502,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0012068531156724292,
+            "force_end_com_velocity_change_from_zero_m_s": 0.02921046461658201,
+            "height_mm": 5,
+            "impulse_ns": -2.4,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.03327738466759002,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4655,
+              "first_right_landing_10ms_impulse_ns": 0.4916402835035613,
+              "first_right_landing_tick_and_impulse_ns": [
+                4655,
+                0.12086461954471145
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.44998988791157196,
+                0.11080697609846182
+              ],
+              [
+                0.09784582639248773,
+                0.020739166705751183
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.4579140224432006,
+              0.9743044352380408
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.06654835315027878,
+              0.039259819075672366
+            ],
+            "push_n": -30.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.743408109141,
+              735.7569121033744
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4687,
+                "stance_drift_m": 0.0010636134128974568,
+                "unloaded_ticks": 2246
+              },
+              {
+                "landing_tick": 11765,
+                "stance_drift_m": 0.0005100684200274119,
+                "unloaded_ticks": 2323
+              },
+              {
+                "landing_tick": 18688,
+                "stance_drift_m": 0.00036081065208167954,
+                "unloaded_ticks": 2234
+              },
+              {
+                "landing_tick": 25749,
+                "stance_drift_m": 0.0013166409695445135,
+                "unloaded_ticks": 2226
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.09788280473401835,
+              0.02080980371852803
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.06562694010694424,
+            "recovered": true,
+            "terminal_double_support_ms": 2514
+          }
+        },
+        {
+          "native_step_us": 250,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4691,
+              "first_right_landing_10ms_impulse_ns": 0.47861439363061387,
+              "first_right_landing_tick_and_impulse_ns": [
+                4689,
+                0.14659122832589452
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0026088953275969955,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0012068531156724292,
+            "force_end_com_velocity_change_from_zero_m_s": 0.02921046461658201,
+            "height_mm": 5,
+            "impulse_ns": -2.4,
+            "incoming_com_distance_m": 0.0015362648485729036,
+            "incoming_com_velocity_distance_m_s": 0.00008084787241537943,
+            "max_com_distance_m": 0.029480804104093667,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4655,
+              "first_right_landing_10ms_impulse_ns": 0.4916402835035613,
+              "first_right_landing_tick_and_impulse_ns": [
+                4655,
+                0.12086461954471145
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.44998988791157196,
+                0.11080697609846182
+              ],
+              [
+                0.10857479687508752,
+                0.048220647141896465
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.4052877427514534,
+              1.1316812264903306
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0723067118127045,
+              0.049035495574079636
+            ],
+            "push_n": -30.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 4,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.743408109141,
+              735.6877538759039
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4689,
+                "stance_drift_m": 0.0010512287050656113,
+                "unloaded_ticks": 2248
+              },
+              {
+                "landing_tick": 11748,
+                "stance_drift_m": 0.0005391536268224021,
+                "unloaded_ticks": 2307
+              },
+              {
+                "landing_tick": 18681,
+                "stance_drift_m": 0.0005854638938960441,
+                "unloaded_ticks": 2071
+              },
+              {
+                "landing_tick": 25747,
+                "stance_drift_m": 0.0012724397916457708,
+                "unloaded_ticks": 2207
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.10859039586596102,
+              0.0482408551888052
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              6.100635327799178,
+              5.993677529090858
+            ],
+            "peak_tilt_rad": 0.06493532706487769,
+            "recovered": true,
+            "terminal_double_support_ms": 2466
+          }
+        }
+      ],
+      "terrain": "uneven"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 4711,
+            "stance_drift_m": 0.0007576990351986205,
+            "unloaded_ticks": 2270
+          },
+          {
+            "landing_tick": 11756,
+            "stance_drift_m": 0.0005411084260317793,
+            "unloaded_ticks": 2314
+          },
+          {
+            "landing_tick": 18679,
+            "stance_drift_m": 0.0005176599182258912,
+            "unloaded_ticks": 2076
+          },
+          {
+            "landing_tick": 25745,
+            "stance_drift_m": 0.001444719855501384,
+            "unloaded_ticks": 2188
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.754680305435406,
+          0.38104271140384904
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.06560521849314625,
+        "recovered": true,
+        "terminal_double_support_ms": 2708
+      },
+      "push_n": 0,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4711,
+              "first_right_landing_10ms_impulse_ns": 0.7026500418533039,
+              "first_right_landing_tick_and_impulse_ns": [
+                4711,
+                0.10336475610865159
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": null,
+            "force_end_com_change_from_zero_m": 0.0,
+            "force_end_com_velocity_change_from_zero_m_s": 0.0,
+            "height_mm": 5,
+            "impulse_ns": 0.0,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4711,
+              "first_right_landing_10ms_impulse_ns": 0.7026500418533039,
+              "first_right_landing_tick_and_impulse_ns": [
+                4711,
+                0.10336475610865159
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.7546316303511463,
+                0.3809535797445318
+              ],
+              [
+                0.7546316303511463,
+                0.3809535797445318
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": 0.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.670820121037,
+              735.670820121037
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4711,
+                "stance_drift_m": 0.0007576990351986205,
+                "unloaded_ticks": 2270
+              },
+              {
+                "landing_tick": 11756,
+                "stance_drift_m": 0.0005411084260317793,
+                "unloaded_ticks": 2314
+              },
+              {
+                "landing_tick": 18679,
+                "stance_drift_m": 0.0005176599182258912,
+                "unloaded_ticks": 2076
+              },
+              {
+                "landing_tick": 25745,
+                "stance_drift_m": 0.001444719855501384,
+                "unloaded_ticks": 2188
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.754680305435406,
+              0.38104271140384904
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.06560521849314625,
+            "recovered": true,
+            "terminal_double_support_ms": 2708
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4711,
+              "first_right_landing_10ms_impulse_ns": 0.7294411805715482,
+              "first_right_landing_tick_and_impulse_ns": [
+                4711,
+                0.12574387660071784
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0003432429047156603,
+            "first_changed_ms": null,
+            "force_end_com_change_from_zero_m": 0.0,
+            "force_end_com_velocity_change_from_zero_m_s": 0.0,
+            "height_mm": 5,
+            "impulse_ns": 0.0,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.0688565311898293,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4711,
+              "first_right_landing_10ms_impulse_ns": 0.7026500418533039,
+              "first_right_landing_tick_and_impulse_ns": [
+                4711,
+                0.10336475610865159
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.7546316303511463,
+                0.3809535797445318
+              ],
+              [
+                0.048594035409708004,
+                0.07447812988420686
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.4976231292062772,
+              1.0357066304535494
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.07187312152065949,
+              0.04964727789479354
+            ],
+            "push_n": 0.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.670820121037,
+              735.6942172069055
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4711,
+                "stance_drift_m": 0.0007532350996559619,
+                "unloaded_ticks": 2270
+              },
+              {
+                "landing_tick": 11751,
+                "stance_drift_m": 0.00054273837964474,
+                "unloaded_ticks": 2309
+              },
+              {
+                "landing_tick": 18685,
+                "stance_drift_m": 0.0005349912760638412,
+                "unloaded_ticks": 2088
+              },
+              {
+                "landing_tick": 25754,
+                "stance_drift_m": 0.0013416782416634761,
+                "unloaded_ticks": 2216
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.04863101375123862,
+              0.0745487668969837
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.0660261756427306,
+            "recovered": true,
+            "terminal_double_support_ms": 2560
+          }
+        },
+        {
+          "native_step_us": 250,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4707,
+              "first_right_landing_10ms_impulse_ns": 0.805236492768618,
+              "first_right_landing_tick_and_impulse_ns": [
+                4707,
+                0.14148359164474117
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0015364415109936883,
+            "first_changed_ms": null,
+            "force_end_com_change_from_zero_m": 0.0,
+            "force_end_com_velocity_change_from_zero_m_s": 0.0,
+            "height_mm": 5,
+            "impulse_ns": 0.0,
+            "incoming_com_distance_m": 0.0015362648485729036,
+            "incoming_com_velocity_distance_m_s": 0.00008084787241537943,
+            "max_com_distance_m": 0.06839335241854475,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4711,
+              "first_right_landing_10ms_impulse_ns": 0.7026500418533039,
+              "first_right_landing_tick_and_impulse_ns": [
+                4711,
+                0.10336475610865159
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.7546316303511463,
+                0.3809535797445318
+              ],
+              [
+                0.040257634138223135,
+                0.05284666460274849
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.5024474663247345,
+              0.9643383127951081
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.06977367976789015,
+              0.052994860400973356
+            ],
+            "push_n": 0.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 4,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.670820121037,
+              735.6863816338603
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4707,
+                "stance_drift_m": 0.0007598084243020083,
+                "unloaded_ticks": 2266
+              },
+              {
+                "landing_tick": 11746,
+                "stance_drift_m": 0.0005454882040333863,
+                "unloaded_ticks": 2305
+              },
+              {
+                "landing_tick": 18684,
+                "stance_drift_m": 0.0005931667162056295,
+                "unloaded_ticks": 2075
+              },
+              {
+                "landing_tick": 25747,
+                "stance_drift_m": 0.001277342488172766,
+                "unloaded_ticks": 2216
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.040273233129096635,
+              0.052866872649657226
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              6.100635327799178,
+              5.993677529090858
+            ],
+            "peak_tilt_rad": 0.0680850537375764,
+            "recovered": true,
+            "terminal_double_support_ms": 2558
+          }
+        }
+      ],
+      "terrain": "uneven"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 4714,
+            "stance_drift_m": 0.0007248978094661142,
+            "unloaded_ticks": 2273
+          },
+          {
+            "landing_tick": 11756,
+            "stance_drift_m": 0.0005323654943841248,
+            "unloaded_ticks": 2314
+          },
+          {
+            "landing_tick": 18687,
+            "stance_drift_m": 0.0004593198421058819,
+            "unloaded_ticks": 2097
+          },
+          {
+            "landing_tick": 25745,
+            "stance_drift_m": 0.0014121052122157078,
+            "unloaded_ticks": 2210
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.23776902447439627,
+          0.32277680482796955
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.06340517749725273,
+        "recovered": true,
+        "terminal_double_support_ms": 2564
+      },
+      "push_n": 60,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4714,
+              "first_right_landing_10ms_impulse_ns": 1.3681762686218721,
+              "first_right_landing_tick_and_impulse_ns": [
+                4714,
+                0.10535412657734397
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0023974318481322114,
+            "force_end_com_velocity_change_from_zero_m_s": 0.05673600550479174,
+            "height_mm": 5,
+            "impulse_ns": 4.8,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4714,
+              "first_right_landing_10ms_impulse_ns": 1.3681762686218721,
+              "first_right_landing_tick_and_impulse_ns": [
+                4714,
+                0.10535412657734397
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.23772034939013661,
+                0.3226876731686523
+              ],
+              [
+                0.23772034939013661,
+                0.3226876731686523
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": 60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.6876512466563,
+              735.6876512466563
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4714,
+                "stance_drift_m": 0.0007248978094661142,
+                "unloaded_ticks": 2273
+              },
+              {
+                "landing_tick": 11756,
+                "stance_drift_m": 0.0005323654943841248,
+                "unloaded_ticks": 2314
+              },
+              {
+                "landing_tick": 18687,
+                "stance_drift_m": 0.0004593198421058819,
+                "unloaded_ticks": 2097
+              },
+              {
+                "landing_tick": 25745,
+                "stance_drift_m": 0.0014121052122157078,
+                "unloaded_ticks": 2210
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.23776902447439627,
+              0.32277680482796955
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.06340517749725273,
+            "recovered": true,
+            "terminal_double_support_ms": 2564
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4714,
+              "first_right_landing_10ms_impulse_ns": 1.3407659828078848,
+              "first_right_landing_tick_and_impulse_ns": [
+                4714,
+                0.07385309292048947
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0003431444857647922,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.0023974318481322114,
+            "force_end_com_velocity_change_from_zero_m_s": 0.05673600550479174,
+            "height_mm": 5,
+            "impulse_ns": 4.8,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.0050396562375558005,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4714,
+              "first_right_landing_10ms_impulse_ns": 1.3681762686218721,
+              "first_right_landing_tick_and_impulse_ns": [
+                4714,
+                0.10535412657734397
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.23772034939013661,
+                0.3226876731686523
+              ],
+              [
+                0.040803260138485134,
+                0.0759793040220563
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.9532852378461993,
+              0.9962800989533507
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.04760305976263977,
+              0.048705455240658765
+            ],
+            "push_n": 60.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.6876512466563,
+              735.6814850664938
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4714,
+                "stance_drift_m": 0.0007114707993119434,
+                "unloaded_ticks": 2273
+              },
+              {
+                "landing_tick": 11753,
+                "stance_drift_m": 0.0005314701437432225,
+                "unloaded_ticks": 2311
+              },
+              {
+                "landing_tick": 18688,
+                "stance_drift_m": 0.0005121349999955554,
+                "unloaded_ticks": 2092
+              },
+              {
+                "landing_tick": 25750,
+                "stance_drift_m": 0.001327409838939029,
+                "unloaded_ticks": 2225
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.04084023848001574,
+              0.07604994103483315
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.06804223566710713,
+            "recovered": true,
+            "terminal_double_support_ms": 2561
+          }
+        }
+      ],
+      "terrain": "uneven"
+    },
+    {
+      "height_mm": 5,
+      "ordinary": {
+        "crossed": true,
+        "first_fall_ms": null,
+        "landings": [
+          {
+            "landing_tick": 4717,
+            "stance_drift_m": 0.0007247051184356821,
+            "unloaded_ticks": 2276
+          },
+          {
+            "landing_tick": 11755,
+            "stance_drift_m": 0.0005332760238391425,
+            "unloaded_ticks": 2313
+          },
+          {
+            "landing_tick": 18694,
+            "stance_drift_m": 0.0005086699728801448,
+            "unloaded_ticks": 2092
+          },
+          {
+            "landing_tick": 25743,
+            "stance_drift_m": 0.0013513405636848012,
+            "unloaded_ticks": 2231
+          }
+        ],
+        "loaded_slip_path_m": [
+          0.5473110626187152,
+          0.25126361442978
+        ],
+        "max_joint_limit_excursion_rad": 0.0,
+        "peak_foot_vertical_impulse_ns": [
+          3.9842558006544952,
+          4.059600834807544
+        ],
+        "peak_tilt_rad": 0.0655131021602364,
+        "recovered": true,
+        "terminal_double_support_ms": 2495
+      },
+      "push_n": 120,
+      "references": [
+        {
+          "native_step_us": 1000,
+          "paired": {
+            "bit_identical_continuous_required": true,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4717,
+              "first_right_landing_10ms_impulse_ns": 1.5917975541911917,
+              "first_right_landing_tick_and_impulse_ns": [
+                4717,
+                0.11703614803795856
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.0,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.004793138838215278,
+            "force_end_com_velocity_change_from_zero_m_s": 0.11339174963881717,
+            "height_mm": 5,
+            "impulse_ns": 9.6,
+            "incoming_com_distance_m": 0.0,
+            "incoming_com_velocity_distance_m_s": 0.0,
+            "max_com_distance_m": 0.0,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4717,
+              "first_right_landing_10ms_impulse_ns": 1.5917975541911917,
+              "first_right_landing_tick_and_impulse_ns": [
+                4717,
+                0.11703614803795856
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.5472623875344556,
+                0.2511744827704628
+              ],
+              [
+                0.5472623875344556,
+                0.2511744827704628
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.0,
+              0.0
+            ],
+            "push_n": 120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 1,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7049923937861,
+              735.7049923937861
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4717,
+                "stance_drift_m": 0.0007247051184356821,
+                "unloaded_ticks": 2276
+              },
+              {
+                "landing_tick": 11755,
+                "stance_drift_m": 0.0005332760238391425,
+                "unloaded_ticks": 2313
+              },
+              {
+                "landing_tick": 18694,
+                "stance_drift_m": 0.0005086699728801448,
+                "unloaded_ticks": 2092
+              },
+              {
+                "landing_tick": 25743,
+                "stance_drift_m": 0.0013513405636848012,
+                "unloaded_ticks": 2231
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.5473110626187152,
+              0.25126361442978
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              3.9842558006544952,
+              4.059600834807544
+            ],
+            "peak_tilt_rad": 0.0655131021602364,
+            "recovered": true,
+            "terminal_double_support_ms": 2495
+          }
+        },
+        {
+          "native_step_us": 500,
+          "paired": {
+            "bit_identical_continuous_required": false,
+            "continuous": {
+              "first_50ms_bilateral_start_tick_after_force": 4718,
+              "first_right_landing_10ms_impulse_ns": 1.7058612797259212,
+              "first_right_landing_tick_and_impulse_ns": [
+                4718,
+                0.1315745502873353
+              ],
+              "right_unloaded_at_push": true
+            },
+            "continuous_first_fall": null,
+            "continuous_recovered": true,
+            "first_500ms_max_com_distance_m": 0.00041639350302209857,
+            "first_changed_ms": 3381,
+            "force_end_com_change_from_zero_m": 0.004793138838215278,
+            "force_end_com_velocity_change_from_zero_m_s": 0.11339174963881717,
+            "height_mm": 5,
+            "impulse_ns": 9.6,
+            "incoming_com_distance_m": 0.00034317463205190714,
+            "incoming_com_velocity_distance_m_s": 0.00003485138084921444,
+            "max_com_distance_m": 0.014101614786088472,
+            "ordinary": {
+              "first_50ms_bilateral_start_tick_after_force": 4717,
+              "first_right_landing_10ms_impulse_ns": 1.5917975541911917,
+              "first_right_landing_tick_and_impulse_ns": [
+                4717,
+                0.11703614803795856
+              ],
+              "right_unloaded_at_push": true
+            },
+            "ordinary_first_fall": null,
+            "ordinary_recovered": true,
+            "post_push_loaded_slip_paths_m": [
+              [
+                0.5472623875344556,
+                0.2511744827704628
+              ],
+              [
+                0.1265557291986814,
+                0.10268849181199707
+              ]
+            ],
+            "post_push_max_abs_joint_excursion_difference_rad": 0.0,
+            "post_push_max_abs_vertical_impulse_error_ns": [
+              1.8633827250699637,
+              1.0816044306023644
+            ],
+            "post_push_rms_vertical_impulse_error_ns": [
+              0.06627525165439063,
+              0.0468990401643421
+            ],
+            "push_n": 120.0,
+            "push_start_ms": 3380,
+            "reference_substeps": 2,
+            "steps": 30000,
+            "terminal_mean_upward_all_link_force_n": [
+              735.7049923937861,
+              735.7022105626379
+            ]
+          },
+          "result": {
+            "crossed": true,
+            "first_fall_ms": null,
+            "landings": [
+              {
+                "landing_tick": 4718,
+                "stance_drift_m": 0.0007113800563499261,
+                "unloaded_ticks": 2277
+              },
+              {
+                "landing_tick": 11746,
+                "stance_drift_m": 0.0005488855998998274,
+                "unloaded_ticks": 2304
+              },
+              {
+                "landing_tick": 18684,
+                "stance_drift_m": 0.0005804266780470442,
+                "unloaded_ticks": 2076
+              },
+              {
+                "landing_tick": 25750,
+                "stance_drift_m": 0.001339073452077487,
+                "unloaded_ticks": 2213
+              }
+            ],
+            "loaded_slip_path_m": [
+              0.12659270754021204,
+              0.10275912882477392
+            ],
+            "max_joint_limit_excursion_rad": 0.0,
+            "peak_foot_vertical_impulse_ns": [
+              4.889175599883306,
+              5.023326996381469
+            ],
+            "peak_tilt_rad": 0.07038157811993874,
+            "recovered": true,
+            "terminal_double_support_ms": 2508
+          }
+        }
+      ],
+      "terrain": "uneven"
+    }
+  ],
+  "schema": "gz-sim.humanoid-push-envelope.v1"
+}

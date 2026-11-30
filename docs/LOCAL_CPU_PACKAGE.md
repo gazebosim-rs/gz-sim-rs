@@ -1,0 +1,220 @@
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Run local CPU robot physics on Linux x86-64
+
+Extract the archive in an empty directory. The simulation runs locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO.
+
+```sh
+sha256sum --quiet -c SHA256SUMS
+./bin/gz-sim-rs share/gz-sim/upstream_joint_force.sdf --physics-engine multifidelity --iterations 250
+./bin/gz-sim-local-replay share/gz-sim/upstream_joint_force.sdf share/gz-sim/upstream_joint_force.json --threads 1 --trace motor.jsonl
+./bin/gz-sim-local-replay share/gz-sim/upstream_joint_force.sdf share/gz-sim/upstream_joint_force.json --threads 8 --verify motor.jsonl
+```
+
+To check the complete installed robot, copy the full source commit from the release or build record and replace `COMMIT` below. Use a new output directory. The check compares the motor across one and eight Bevy threads, runs the moving gripper, and compares both recordings with the packaged references. It writes the measured placement error and source commit to `receipt.json`.
+
+```sh
+./bin/local_cpu_smoke COMMIT "$PWD/robot-check"
+```
+
+`physics-dependencies.json` maps Cargo packages compiled for each set of tools to the shipped license texts. The archive also includes the port’s source-backed notices and the copyright record for the Rust standard library used in this build.
+
+To operate the rotor, start the server and leave it running. In a second terminal, check its current state and step once.
+
+```sh
+./bin/gz-sim-rs share/gz-sim/upstream_joint_force.sdf --physics-engine multifidelity --server --web-viewer 9003
+```
+
+```sh
+./bin/gz-sim-control --port 9003 status
+./bin/gz-sim-control --port 9003 step 0 0
+```
+
+If the connection drops before a reply, reconnect with `status`. A status at epoch 0 and 0 ms is the last observed state. An earlier request may still be in flight. If you want one step from that state, retry exactly `step 0 0`. The server refuses that same request once the clock advances. If it refuses, check status again. In this paused, single-operator, 1 ms world, epoch 0 at 1 ms confirms the interval happened. With other operators, the clock tells you the current state and cannot identify who advanced it. A reset changes the epoch. Inspect the robot before choosing a new command.
+
+To watch the 200 g gripper lift, serve the packaged recording and open it in a running gz-web-rs frontend. Press Play and use Reset to rewind. [Open the recording on port 9002](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+
+```sh
+./bin/gz-sim-rs share/gz-sim/gripper-replay --server --replay --web-viewer 9002
+```
+
+To run the stock double pendulum, use the qualified 120 Hz fixed-body contact setting. To watch it in gz-web-rs, run the second command and open the same port-9002 viewer link above. Stop any other replay server on that port first.
+
+```sh
+./bin/gz-sim-rs share/gz-sim/upstream_double_pendulum.sdf --physics-engine multifidelity --stiff-static-contacts --iterations 6000
+./bin/gz-sim-rs share/gz-sim/pendulum-view --server --replay --web-viewer 9002
+```
+
+The pendulum is Gazebo’s Apache-2.0 `test/worlds/double_pendulum.sdf` at the same revision as the rotor. The bundled recording uses viewer lighting. [Angle, period and energy measurements](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/double-pendulum.md)
+
+The rotor is Gazebo’s Apache-2.0 `test/worlds/apply_joint_force.sdf` from commit `9e3b78f5de297def8fe47fd189500fb5cd6538ef`. The packaged gripper recording comes from the measured switched run on the simulator review branch. [Source, viewer setup and qualification](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/LOCAL_CPU_MVP.md)
+
+Run the stock differential-drive robot through a straight line, a left turn and a stop. Compare the recorded trajectory with an eight-thread replay using the same friction setting.
+
+```sh
+./bin/gz-sim-local-replay share/gz-sim/upstream_diff_drive.sdf share/gz-sim/upstream_diff_drive.json --sdf-default-friction --threads 1 --trace drive.jsonl
+./bin/gz-sim-local-replay share/gz-sim/upstream_diff_drive.sdf share/gz-sim/upstream_diff_drive.json --sdf-default-friction --threads 8 --verify drive.jsonl
+./bin/gz-sim-rs share/gz-sim/drive-view --server --replay --web-viewer 11559
+```
+
+The browser needs support for named worlds. The viewer instructions include the tested source revision, its small compatibility patch and framing controls for the vehicle. [Open the drive replay and reproduce the viewer](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/drive-view.md)
+
+## Contact and collision course
+
+Running each journal writes the measured link poses and contact impulses to a fresh file. The first run takes a foot past a finite edge, the second removes the right pad while paused, and the third sends three fast links past thin obstacles.
+
+```sh
+data=share/gz-sim
+./bin/gz-sim-local-replay "$data/multifidelity_rocking_foot.sdf" "$data/course_foot_edge.json" --trace edge.jsonl
+./bin/gz-sim-local-replay "$data/multifidelity_two_support_foot.sdf" "$data/course_paused_support.json" --trace paused.jsonl
+./bin/gz-sim-local-replay "$data/local_fast_obstacle.sdf" "$data/local_fast_obstacle.json" --trace fast.jsonl
+./bin/gz-sim-rs "$data/contact-course-view/paused" --server --replay --web-viewer 11561
+```
+
+Select `edge`, `paused` or `fast` under `share/gz-sim/contact-course-view` to serve that recording. [Watch the course in gz-web-rs](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/contact-course-view.md)
+
+## Controlled arm, gripper and joint checks
+
+Run the Gazebo position-controller world through three angle targets. Run the gripper with a 1 kg parcel and repeat with a slippery 200 g parcel. Use fresh recording directories. Each gripper run writes a JSON outcome and records the motion for gz-web-rs.
+
+```sh
+data=share/gz-sim
+./bin/gz-sim-local-replay "$data/upstream_joint_position.sdf" "$data/upstream_joint_position.json" --trace position.jsonl
+./bin/serial_transfer clear-obstacle placed --parcel-kg 1 --grip-friction 0.85 > placed.json
+./bin/serial_transfer clear-obstacle rejected --parcel-kg 0.2 --grip-friction 0 > rejected.json
+./bin/loaded_joint_chain > joint-checks.json
+./bin/gz-sim-rs "$data/controlled-arm-view/placed" --server --replay --web-viewer 11563
+```
+
+The joint check reports anchor drift and motion with a half-kilogram tool on a chain containing all six joint types. Each gripper recording can also be served directly by passing its output directory to the replay server. [Open the placement in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11563%2F)
+
+## Automatic tier switching after placement
+
+These two commands run the same 1 kg pick-and-place task. After delivery the empty pickup tray is removed and the arm returns to the cleared station. Once the unloaded arm settles, the adaptive run can park it until the next command. Each recording directory and output file should be fresh.
+
+```sh
+./bin/serial_transfer clear-obstacle dynamic --fidelity dynamic --parcel-kg 1 --grip-friction 0.85 \
+  --threads 1 --handoff-trace dynamic.jsonl --timings dynamic-cost.json > dynamic-outcome.json
+./bin/serial_transfer clear-obstacle adaptive --fidelity adaptive --parcel-kg 1 --grip-friction 0.85 \
+  --threads 1 --handoff-reference dynamic.jsonl --timings adaptive-cost.json > adaptive-outcome.json
+./bin/gz-sim-rs share/gz-sim/adaptive-arm-view/adaptive --server --replay --web-viewer 11566
+```
+
+To test loss of support, repeat both commands with `--remove-receiver-during-standby` and separate output paths for the recordings, logs and reference trace. This removes the shelf supporting the delivered parcel while the simulation clock is paused. To repeat the handoff stress test, run `./bin/serial_switch_soak soak.json --threads 1`. [Watch the adaptive run in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11566%2F)
+
+## Walk the humanoid over a 5 mm rise
+
+The platform is fixed and each foot lands through contact. Try two pushes with the same start time and duration. The controller stays on its 1 ms clock if you halve the contact step. Use fresh output directories for each command.
+
+```sh
+./bin/humanoid_terrain recovered --push-n=-120
+./bin/humanoid_terrain adverse --push-n=-60
+./bin/humanoid_terrain fine --push-n=-60 --continuous --reference-substeps 2
+./bin/humanoid_terrain transfer --push-n=-60 --continuous --auto-transfer --reference-substeps 4
+./bin/gz-sim-rs recovered/replay --server --replay --web-viewer 11572
+```
+
+The unpushed course SDF is in `share/gz-sim/local_humanoid_terrain.sdf`. Each new trial also saves its exact world, result, trace and browser recording. [Open the recovery in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&url=ws%3A%2F%2F127.0.0.1%3A11572%2F)
+
+## Weigh a cable and place it on a moving shelf
+
+Run four transfers into a fresh directory and serve the two-substep recording. The open-jaw trial is in `cable-trials/open/replay`. For an independent check of sag, stretch and weight on a stationary deck, run the reference executable.
+
+```sh
+./bin/serial_cable --moving-support cable-trials
+./bin/cable_support_reference > cable-equilibrium.json
+./bin/gz-sim-rs cable-trials/soft2/replay --server --replay --web-viewer 11576
+```
+
+The package also contains the two scenes in `share/gz-sim/` and ready-to-play recordings under `share/gz-sim/moving-cable-view/`. [Watch the transfer in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11576%2F)
+
+## Transfer cloth, run a warehouse and inspect humanoid landings
+
+These commands use the installed CPU executables. The cloth command writes the nominal transfer. Add `--case open-jaws` with a fresh directory for the missed pickup. The warehouse runs its sensors while the decks move and checks a paused removal and restoration. The humanoid selects the extra contact steps from each foot’s measured clearance during the run. Give each new recording a fresh output directory.
+
+```sh
+./bin/local_robot_foundations cloth-course cloth-trials
+./bin/kinematic_gates --decks 100000 --ticks 120 --reader sparse --swept --check-lifecycle
+./bin/humanoid_terrain walk --push-n=-120 --continuous --auto-landing --reference-substeps 4 --timings
+./bin/gz-sim-rs walk/replay --server --replay --web-viewer 11582
+```
+
+On Linux, the warehouse can start its Bevy workers on distinct physical cores sharing an L3 cache. This opt-in run respects the CPU mask inherited from your shell or container and prints its selection. Compare it with the ordinary command on your own machine.
+
+```sh
+./bin/kinematic_gates --prefer-shared-cache --swept --decks 100000 --ticks 240 --reader full --check-lifecycle
+```
+
+The package includes these gz-web-rs recordings. Pass one of these directories to the replay server and use the matching port.
+
+| Recording | Directory under `share/gz-sim/` | Port |
+| --- | --- | --- |
+| Cloth transfer or missed grasp | `cloth-course/nominal/replay` or `cloth-course/open-jaws/replay` | 11578 or 11579 |
+| Three sample decks from the warehouse | `warehouse-fleet/replay` | 11580 |
+| Four sampled GPU grippers | `gpu-control/four` | 11581 |
+| Humanoid after a 60 N push, ordinary fall and automatic recovery | `humanoid-recovery/ordinary` or `humanoid-recovery/recovery` | 11585 or 11586 |
+| Humanoid after a 120 N or 60 N push | `humanoid-landing/push-120` or `humanoid-landing/push-60` | 11582 or 11583 |
+
+All recordings play on the CPU preview. Generating the GPU population uses the optional `gpu-batch` feature and a supported adapter. [Run and view the twenty checkpoints](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/local-physics-checkpoints.md)
+
+## Drive on mixed surfaces and read the warehouse in bulk
+
+Start with a fresh output directory. The traction course includes the world, timestep trace, final outcome and replay. The bulk reader visits all published warehouse poses and velocities.
+
+```sh
+./bin/traction_course wheels --surface left-ice --governor --verify-reset --threads 8
+./bin/kinematic_gates --decks 100000 --ticks 160 --reader bulk --swept --check-lifecycle --replay warehouse
+./bin/gz-sim-rs --server --replay --web-viewer 11591 wheels/replay
+```
+
+| New recording under `share/gz-sim/` | Viewer port |
+|---|---:|
+| `gripper-slip-course/release/replay` | 11588 |
+| `warehouse-fleet/replay` | 11589 |
+| `gpu-mixed-course/replay` | 11590 |
+| `traction-course/left-ice-forward-limited/replay` | 11591 |
+| `traction-course/left-ice-forward-baseline/replay` | 11592 |
+
+The CPU package can play every recording. Regenerating GPU trials uses the separate optional GPU tools. [Numbered phases, commands, results and viewer links](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/local-fifty.md)
+
+## Catch a falling parcel and stop on ice
+
+Run the moving catch and the surveyed braking course from the extracted preview. The shipped forward braking profiles were measured from three independent stops on each surface. Use a fresh directory for each output.
+
+```sh
+bin/moving_grip_catch delayed moving-catch
+profiles=share/gz-sim/braking-course
+bin/traction_course surveyed-stop --surface dry-to-ice --verify-reset stop-at --marker-x 1.55 --survey-edge --dry "$profiles/dry-forward/profile.json" --ice "$profiles/ice-forward/profile.json"
+bin/gz-sim-rs --server --replay --web-viewer 9002 surveyed-stop/replay
+```
+
+Use `moving-catch/adaptive/replay` or `moving-catch/fine/replay` to watch the moving jaws. For the warehouse, the following command verifies the complete state after a paused removal/reset, publishes the moving decks in a single pass for eligible rigid hierarchies, and saves an inspectable recording.
+
+```sh
+bin/kinematic_gates --swept --fused-publication --decks 1000 --ticks 160 --reader bulk --check-lifecycle --replay warehouse
+```
+
+## Diagnose a missed catch
+
+The package includes the measured world and pre-impact state, so the independent geometric calculation takes only a moment. To repeat the original robot trajectory with selective landing steps, or produce fresh matched contact evidence, use a fresh output directory for each run.
+
+```sh
+p=share/gz-sim/missed-impact
+bin/parcel_first_touch "$p/world.sdf" "$p/incoming.json"
+bin/moving_grip_catch miss selective --refine-landing
+bin/moving_grip_catch miss matched --impact-study
+bin/gz-sim-rs --server --replay --web-viewer 9002 selective/adaptive/landing-replay
+```
+
+Use `--threads 8` to repeat a course with eight Bevy workers. Use `--receiver-shift-um 25` or `--receiver-shift-um -25` to change the position of the narrow stand along X by 25 µm. A run which exceeds its requested trajectory tolerance returns an error after writing the numerical result and recordings.
+
+## Watch the mirrored landing
+
+Both recordings start from the same gripper run at 525 ms. The second reflects the parcel across the center of the stand. Each server serves one recording. Press Play in both viewers to compare the first stand contact with the departure and tray landing. The packaged `parcel-mirror-impact.json` inside the recording directory includes the native measurements across three time steps. [Original](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F) · [Mirror](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9003%2F)
+
+```sh
+./bin/gz-sim-rs share/gz-sim/parcel-mirror-impact/s400-p1/measured/replay --server --replay --web-viewer 9002
+# In another terminal
+./bin/gz-sim-rs share/gz-sim/parcel-mirror-impact/s400-p1/mirror/replay --server --replay --web-viewer 9003
+```

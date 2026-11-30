@@ -1,0 +1,44 @@
+{
+  "source_revision": "6fa8bd25759d4d6e889e558386f317e12aa03006",
+  "archive": "gz-sim-gpu-courses.tar.xz",
+  "size_bytes": 12122844,
+  "sha256": "170282468a0328f1644787e072c68db1113501e914a9b2defc1142534444f03b",
+  "build_toolchain": [
+    "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "binary: rustc",
+    "commit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452",
+    "commit-date: 2026-07-14",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.97.1",
+    "LLVM version: 22.1.6"
+  ],
+  "os": "Linux x86-64, Ubuntu 24.04",
+  "gpu": "NVIDIA GeForce RTX 5090, 595.99.02",
+  "checksummed_files": 114,
+  "build_image": "sha256:f4948d5c311353c0bab95e7b151d3276374bd515fcda4bbeeb1ddf496c4d83ad",
+  "runtime_image": "sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8",
+  "runtime": "unprivileged user; read-only root; no network; host NVIDIA driver, Vulkan and X11 loader libraries mounted read-only",
+  "archive_modes": {
+    "replay": {
+      "frames": 141,
+      "frame_stream_sha256": "e6d1e8cdb585e42170b4a5ef488e5e33883e478d6fc7811f95cfce924cfdde99",
+      "manifest_sha256": "872f86adc60c014aaa601d430c7af8d4192cc5780d2b6c24ec4c4c8eba43315c"
+    },
+    "cpu-replay": {
+      "frames": 141,
+      "frame_stream_sha256": "44cd7920569783e012e6e9c9b08538c6e1597e79dec4bb9aca1f166c7f08cf52",
+      "manifest_sha256": "50dfb3c3a7ecdd0c17aee1a26b633071947c1c362f14cb058ca516165f6b9584"
+    }
+  },
+  "slip_release": {
+    "world.sdf": "f27ccdb8a30e16bbd0457dc52865b429cca7b00ca74780cc005dfb69e3275e67",
+    "trace.jsonl": "e74d7989a7147abe7551bdb0fe202e8f69220d03d9b0bbe0402e8ef06b926b7c"
+  },
+  "mixed_four_pairs": {
+    "replay/manifest.json": "e67b238cd965108630df2e35c1ccac31ebbe66e762aa6f158ca18c0fc4502fa2",
+    "replay/frames.jsonl": "42b2e7de8a5474e74c91eee22872a06ea54d4b8c3aef677f2eb6acbe62a8ad13",
+    "samples.json": "7fe70fd3af2e97b2063aadde54afdfaf5157a16aa559803797c5f4979c083daa",
+    "frames": 41,
+    "two_epochs_and_separate_worlds_sha256": "25a202905828c03d9827ed2979664d76e0f2bd957649b01c57757a899b813c08"
+  }
+}
