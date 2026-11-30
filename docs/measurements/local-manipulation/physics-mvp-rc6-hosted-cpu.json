@@ -1,0 +1,83 @@
+{
+  "source_commit": "646327cf9a7a58ae5ae61801dc7d1e524a5252c2",
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "headless": {
+    "verified_files": 641,
+    "workspace": {
+      "production": {
+        "regions": [
+          207570,
+          218650
+        ],
+        "lines": [
+          131979,
+          137199
+        ],
+        "changed_lines": [
+          99721,
+          103352
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          37628,
+          38976
+        ],
+        "lines": [
+          21008,
+          21194
+        ],
+        "changed_lines": [
+          16814,
+          16968
+        ]
+      },
+      "registered": {
+        "regions": [
+          245198,
+          257626
+        ],
+        "lines": [
+          152987,
+          158393
+        ],
+        "changed_lines": [
+          116535,
+          120320
+        ]
+      }
+    },
+    "ordinary_tests": {
+      "passed": 4535,
+      "failed": 0
+    },
+    "raw_profiles": 17289,
+    "production_shortfall": {
+      "workspace": {
+        "regions": 148
+      },
+      "gz-physics-distributed": {
+        "regions": 467
+      },
+      "gz-sim-cli": {
+        "regions": 157
+      },
+      "gz-sim-scene": {
+        "regions": 123
+      }
+    },
+    "registered_shortfall": {
+      "gz-physics-distributed": {
+        "regions": 1074
+      }
+    },
+    "sha256": {
+      "proto-coverage.json": "227ba721bc8ab0d1b7eb756cc2a7b472abb83b23b771dbab9706952f8222a742",
+      "coverage.json": "144011c997193bcde995c8a29e67e9f1114ea353bf377c9560bb5169a042c502",
+      "coverage.lcov": "ffc8aa744353f81c241e068e4def695410b1129938b753bd8c984219e01ad8e7",
+      "summary.json": "335e706d40df245e891f5172f9ca5c4dafbeff9e4fac4c236e16fdf75bba0cd6"
+    },
+    "github_run": 46455196927,
+    "github_artifact": 15405206782
+  }
+}
