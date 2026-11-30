@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Actual lease ownership during solver shutdown
+
+A hosted CPU test on RC 5 lost the worker's entry while scanning the global Linux lock table. The supervision fixture now finds the spawned solver through its supervisor and verifies that its own descriptor holds the exclusive lease on the expected inode. All six shutdown and restart cases passed in 30 consecutive parallel runs, including socket half-close, pipe EOF, solver death and supervisor death. Both the test and the runtime retain their bounded wait. [Original hosted failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46439030203)
+
 ## 2026-11-30 — Release candidate 6 is available
 
 The published Linux package at `646327c` includes support removal, committed contact reports and the web operator fixes. An independent download matched the packaged SHA-256 `ceb9b9f85b1917019933c0ff873b17414c9e35ffa9f9c7a1d2ef3680d22c338a`. Ubuntu 24.04 and 26.04 each verified 2,629 files and placed the 200 g parcel 0.0881 mm from the fine trajectory. Two processors reproduced 15,454 motion records with one and eight Bevy threads. The browser replay matched all 145 frames and reset to time zero. [Download and run RC 6](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.6) · [Installation, motion and viewer measurements](measurements/local-manipulation/physics-mvp-rc6-install.json)

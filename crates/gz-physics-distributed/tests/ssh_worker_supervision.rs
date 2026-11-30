@@ -115,35 +115,44 @@ impl Workers {
             Ok(true)
         })?;
 
-        // The PID is the kernel's recorded owner of this exact inode,
-        // independent of executable name or any private worker command line.
-        let stat = fs::metadata(&workers.lease)?;
-        let key = format!(
-            "{:02x}:{:02x}:{}",
-            rustix::fs::major(stat.dev()),
-            rustix::fs::minor(stat.dev()),
-            stat.ino()
-        );
-        let owner = fs::read_to_string("/proc/locks")?
-            .lines()
-            .find_map(|line| {
-                let fields: Vec<_> = line.split_ascii_whitespace().collect();
-                if let [_, "FLOCK", "ADVISORY", "WRITE", pid, inode, ..] = fields.as_slice()
-                    && *inode == key
-                {
-                    return pid.parse::<i32>().ok().and_then(Pid::from_raw);
+        // The process-wide lock table can change while unrelated tests open or
+        // release leases. Check the actual child's descriptor for this inode.
+        let lease = fs::metadata(&workers.lease)?;
+        let supervisor = workers.supervisor.id();
+        let children = format!("/proc/{supervisor}/task/{supervisor}/children");
+        until("the solver holding its own lease", || {
+            if let Some(status) = workers.supervisor.try_wait()? {
+                return Err(format!("supervisor exited before acquiring lease: {status}").into());
+            }
+            for child in fs::read_to_string(&children)?.split_ascii_whitespace() {
+                let pid = Pid::from_raw(child.parse()?).ok_or("invalid solver PID")?;
+                let fd = pidfd_open(pid, PidfdFlags::empty())?;
+                for entry in fs::read_dir(format!("/proc/{child}/fd"))? {
+                    let entry = entry?;
+                    let state = match fs::metadata(entry.path()) {
+                        Ok(state) => state,
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                        Err(error) => return Err(error.into()),
+                    };
+                    if state.dev() != lease.dev() || state.ino() != lease.ino() {
+                        continue;
+                    }
+                    let info = Path::new("/proc")
+                        .join(child)
+                        .join("fdinfo")
+                        .join(entry.file_name());
+                    if fs::read_to_string(info)?.lines().any(|line| {
+                        let mut fields = line.split_ascii_whitespace();
+                        fields.next() == Some("lock:")
+                            && fields.skip(1).take(3).eq(["FLOCK", "ADVISORY", "WRITE"])
+                    }) {
+                        workers.solver = Some((pid, fd));
+                        return Ok(true);
+                    }
                 }
-                None
-            })
-            .ok_or("missing native solver lock owner")?;
-        let pid = owner.as_raw_nonzero().get();
-        let status = fs::read_to_string(format!("/proc/{pid}/status"))?;
-        assert!(
-            status
-                .lines()
-                .any(|s| s == format!("PPid:\t{}", workers.supervisor.id()))
-        );
-        workers.solver = Some((owner, pidfd_open(owner, PidfdFlags::empty())?));
+            }
+            Ok(false)
+        })?;
         Ok(workers)
     }
 
