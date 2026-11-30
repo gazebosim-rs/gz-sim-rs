@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<!-- Measured incoming state from secondary landing case 163. The foot transfers load three times on the translating pad. -->
+<sdf version="1.12">
+  <world name="default">
+    <gravity>0 0 -9.81</gravity>
+    <physics name="fixed" type="ignored"><max_step_size>0.0005</max_step_size><real_time_factor>0.01</real_time_factor></physics>
+    <plugin name="gz::sim::systems::PrimaryContactRefinement" filename="gz-sim-primary-contact-refinement-system">
+      <native_steps>8</native_steps><solver_iterations>4</solver_iterations>
+      <pgs_iterations>1</pgs_iterations><relaxation_iterations>8</relaxation_iterations>
+      <pair><foot>default::rocker::foot</foot><support>default::lift::pad</support><project_finite_point>true</project_finite_point><follow_sliding_vertex>true</follow_sliding_vertex><follow_sticking_point>true</follow_sticking_point><resolve_point_transfers>true</resolve_point_transfers><follow_sliding_skew_edge>true</follow_sliding_skew_edge><follow_skew_slip_launch>true</follow_skew_slip_launch><certify_face_vertex>true</certify_face_vertex><resolve_fractional_points>true</resolve_fractional_points><retime_finite_transfer>true</retime_finite_transfer></pair>
+    </plugin>
+    <model name="rocker">
+      <pose>9.17998852229684015e-4 7.01177748565045438e-4 3.42180381839180883e-2 3.42204761558030989e-8 1.38844094901205538e-8 3.13016555061216596e-3</pose>
+      <plugin name="gz::sim::systems::InitialVelocity" filename="gz-sim-initial-velocity-system">
+        <linear_velocity>7.58142392658761279e-9 -1.84869271591750554e-8 -7.11224975366961054e-1</linear_velocity><angular_velocity>1.42215000748550286e-7 5.83234562956302732e-8 8.24956481615649635e-12</angular_velocity>
+      </plugin>
+      <plugin name="gz::sim::systems::SwitchableArticulation" filename="gz-sim-switchable-articulation-system">
+        <exact_revolute_locks>true</exact_revolute_locks>
+      </plugin>
+      <link name="foot">
+        <inertial><mass>1</mass><inertia><ixx>0.0201</ixx><iyy>0.0201</iyy><izz>0.025</izz></inertia></inertial>
+        <collision name="sole"><geometry><box><size>0.36 0.20 0.12</size></box></geometry><surface><friction><ode><mu>0.5</mu><mu2>0.5</mu2></ode></friction></surface></collision>
+        <visual name="sole"><geometry><box><size>0.36 0.20 0.12</size></box></geometry><material><diffuse>0.92 0.46 0.12 1</diffuse></material></visual>
+      </link>
+      <link name="upper">
+        <pose>0 0 0.14 0 0 0</pose>
+        <inertial><mass>1</mass><inertia><ixx>0.0201</ixx><iyy>0.0201</iyy><izz>0.025</izz></inertia></inertial>
+        <collision name="c"><geometry><box><size>0.10 0.12 0.12</size></box></geometry><surface><friction><ode><mu>0.5</mu><mu2>0.5</mu2></ode></friction></surface></collision>
+        <visual name="v"><geometry><box><size>0.10 0.12 0.12</size></box></geometry><material><diffuse>0.90 0.73 0.21 1</diffuse></material></visual>
+      </link>
+      <joint name="hinge" type="revolute">
+        <parent>foot</parent><child>upper</child>
+        <axis><xyz>1 0 0</xyz><limit><lower>0</lower><upper>0</upper></limit></axis>
+      </joint>
+    </model>
+    <model name="lift">
+      <pose>2.00000000000000011e-1 0.00000000000000000e0 -8.58209999989010264e-2 0.00000000000000000e0 -0.00000000000000000e0 0.00000000000000000e0</pose>
+      <plugin name="gz::sim::systems::PrescribedMotion" filename="gz-sim-prescribed-motion-system">
+        <linear_velocity>0.00000000000000000e0 0.00000000000000000e0 3.42000000000000026e-1</linear_velocity><angular_velocity>0 0 0</angular_velocity>
+      </plugin>
+      <link name="pad">
+        <collision name="platform"><geometry><box><size>0.66 0.36 0.12</size></box></geometry><surface><friction><ode><mu>0.5</mu><mu2>0.5</mu2></ode></friction></surface></collision>
+        <visual name="platform"><geometry><box><size>0.66 0.36 0.12</size></box></geometry><material><diffuse>0.15 0.48 0.73 1</diffuse></material></visual>
+      </link>
+    </model>
+  </world>
+</sdf>

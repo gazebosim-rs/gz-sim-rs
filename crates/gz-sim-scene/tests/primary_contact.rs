@@ -1256,3 +1256,119 @@ fn released_rocker_reacquires_support_and_reports_the_impulse_on_the_foot() {
         assert_eq!(strikes, 2);
     }
 }
+
+#[test]
+fn retimed_rocker_balances_momentum_at_three_successive_point_transfers() {
+    use glam::DVec3;
+    use gz_sim_scene::primary_contact::set_refined_observer;
+    use std::{
+        sync::{Arc, Mutex},
+        time::Duration,
+    };
+
+    const WORLD: &str = include_str!("fixtures/retimed_rocker.sdf");
+    let mut sim = load(WORLD);
+    // The reference resolves the same three transfers inside a single native interval.
+    let mut reference = load(&WORLD.replace(
+        "</pair>",
+        concat!(
+            "<subdivide_point_bounds>true</subdivide_point_bounds>",
+            "<target_point_bounds>true</target_point_bounds></pair>"
+        ),
+    ));
+    let links = ["rocker::foot", "rocker::upper"];
+    let bodies = links.map(|name| {
+        sim.world()
+            .get::<BodyHandle>(entity_by_id(sim.world(), id(&sim, name)).unwrap())
+            .unwrap()
+            .id()
+    });
+    // Both links have unit mass and a centered inertia. The joint forces cancel in the sum.
+    let momentum = |sim: &Simulation| {
+        links
+            .iter()
+            .map(|name| DVec3::from(state(sim, id(sim, name)).velocity))
+            .sum::<DVec3>()
+    };
+    let initial = momentum(&sim);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let rows = Arc::clone(&observed);
+    set_refined_observer(&mut sim, move |_, step| {
+        let p = bodies
+            .into_iter()
+            .map(|body| DVec3::from(step.state(body).unwrap().velocity))
+            .sum::<DVec3>();
+        let impulse = match (step.fractional_point_path, step.point_span) {
+            (Some(path), None) => path.impulse_on_foot,
+            (None, Some(span)) => span.reaction().2,
+            _ => panic!("expected one applied material reaction in each native interval"),
+        };
+        rows.lock()
+            .unwrap()
+            .push((step.elapsed, step.duration, p, DVec3::from(impulse)));
+    })
+    .unwrap();
+    sim.step_exact(1).unwrap();
+    reference.step_exact(1).unwrap();
+    let r = last_refinement(&sim).unwrap();
+    let control = last_refinement(&reference).unwrap();
+
+    let path = &r.interval.fractional_point_paths[0];
+    let uninterrupted = &control.interval.fractional_point_paths[0];
+    assert_eq!(path.events, uninterrupted.events);
+    assert!(uninterrupted.continued_boundaries.is_empty());
+    assert_eq!(path.events.len(), 1);
+    assert!((path.events[0].time_s * 1e9 - 37053.362).abs() < 0.002);
+    assert_eq!(path.native_boundary, Duration::from_nanos(37054));
+    assert_eq!(path.next_native_boundary, Some(Duration::from_nanos(6)));
+    assert_eq!(
+        path.continued_boundaries,
+        [37060, 37071, 37124].map(Duration::from_nanos)
+    );
+    let impacts = |r: &Refinement| {
+        r.interval
+            .point_transfers
+            .iter()
+            .flat_map(|span| {
+                span.intervals.iter().filter_map(move |piece| {
+                    piece.impact.map(|hit| {
+                        (
+                            span.start.as_secs_f64() + hit.local_bracket[0],
+                            DVec3::from(hit.impulse_on_foot),
+                        )
+                    })
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let actual = impacts(r);
+    let expected = impacts(control);
+    assert_eq!(actual.len(), 3);
+    assert_eq!(expected.len(), 3);
+    for ((t, impulse), (t_ref, j_ref)) in actual.into_iter().zip(expected) {
+        assert!((t - t_ref).abs() < 1e-11 && impulse.distance(j_ref) < 1e-8);
+    }
+
+    let gravity_force = -2. * 9.81 * DVec3::Z;
+    let rows = observed.lock().unwrap();
+    assert_eq!(rows.len(), 8);
+    let mut t0 = Duration::ZERO;
+    let mut p0 = initial;
+    for &(t, dt, p, impulse) in rows.iter() {
+        assert_eq!(t0 + dt, t);
+        assert!((p - p0 - gravity_force * dt.as_secs_f64()).distance(impulse) < 1e-11);
+        t0 = t;
+        p0 = p;
+    }
+    assert_eq!(t0, Duration::from_micros(500));
+    let pair = r.requested_pairs[0];
+    let total = DVec3::from(pair.normal_impulse_on_foot)
+        + DVec3::from(pair.tangent_impulse_on_foot.unwrap());
+    assert!((momentum(&sim) - initial - gravity_force * t0.as_secs_f64()).distance(total) < 1e-11);
+    for name in links {
+        let a = state(&sim, id(&sim, name));
+        let b = state(&reference, id(&reference, name));
+        assert!(DVec3::from(a.position).distance(b.position.into()) < 1e-10);
+        assert!(DVec3::from(a.velocity).distance(b.velocity.into()) < 1e-8);
+    }
+}
