@@ -1513,6 +1513,8 @@ impl WorkerProcess {
     }
 
     fn checked_answer(request: &Request, answer: Response) -> Result<Reply, TransportError> {
+        #[cfg(all(test, target_os = "linux"))]
+        let answer = rigid_intervals::receipts::observe(request, answer);
         match answer {
             Response::Answer(Ok(reply))
                 if (reply.run_id, reply.worker_id, reply.sequence)

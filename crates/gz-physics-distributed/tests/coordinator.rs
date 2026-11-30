@@ -489,6 +489,10 @@ fn step_requires_state_at_target_tick_with_matching_owned_ids_and_generations() 
         },
         "step changed ownership or immutable scene state",
     );
+    refuse(
+        |reply| state(reply).snapshot.bodies[0].mass *= 1.5,
+        "step changed ownership or immutable scene state",
+    );
     let (one, _) = peers([initial()[0].clone(), vec![]]);
     assert!(matches!(
         Coordinator::new(RUN, one, 8),

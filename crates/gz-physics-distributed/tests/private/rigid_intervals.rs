@@ -91,17 +91,18 @@ impl Controller {
             Self::Three(Box::new(PoolNativeRecovery::open(path)?.resume(exe)?))
         })
     }
-    fn create(two: bool, exe: &Path) -> Result<Self> {
+    fn create(two: bool, exe: &Path, mass_scale: f64) -> Result<Self> {
         let ground = Some(GroundPlane::with_friction(0., 0.6)?);
         let mut lower = fixture()[1].clone();
         lower.id = 1;
+        lower.mass *= mass_scale;
         lower.friction = 0.65;
         lower.linear = [0.; 3];
         lower.position = [0., 0., 0.3];
         let mut upper = lower.clone();
         upper.id = 2;
         upper.position[2] = 1.12;
-        upper.mass = 1.25;
+        upper.mass = 1.25 * mass_scale;
         let mut free = lower.clone();
         free.id = 3;
         free.position = [14., 0., 8.];
@@ -280,7 +281,10 @@ const ACTIONS: &[Action] = &[
     Action::ExplicitPlacement,
 ];
 fn loaded_seed(two: bool, exe: &Path, seed: &Path) -> Result<()> {
-    let mut live = Controller::create(two, exe)?;
+    loaded_seed_with_mass(two, exe, seed, 1.0)
+}
+fn loaded_seed_with_mass(two: bool, exe: &Path, seed: &Path, mass_scale: f64) -> Result<()> {
+    let mut live = Controller::create(two, exe, mass_scale)?;
     for _ in 0..55 {
         live.apply(Action::Step, seed)?;
     }
@@ -477,3 +481,6 @@ fn losing_the_worker_deployment_keeps_loaded_edits_and_checkpoints_retryable() -
     }
     Ok(())
 }
+
+#[path = "rigid_receipts.rs"]
+pub(super) mod receipts;
