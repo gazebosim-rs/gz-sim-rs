@@ -22,9 +22,9 @@ The receipt is in `robot-check/receipt.json`. To watch that run, leave the repla
 ./bin/gz-sim-rs robot-check/catch/adaptive/replay --server --replay --web-viewer 9002
 ```
 
-The installed gripper lost its hold, caught the 200 g parcel at about 0.41 s and placed it on the receiver at about 1.08 s. Browser playback checked the poses and shapes of all six bodies across 145 frames and returned to time zero on reset. [Both clean installs and browser playback](measurements/local-manipulation/physics-mvp-rc6-install.json)
+The installed gripper lost its hold, caught the 200 g parcel at about 0.41 s and placed it on the receiver at about 1.08 s. Browser playback checked the poses and shapes of all six bodies across 145 frames and returned to time zero on reset. [Both clean installs and browser playback](https://github.com/gazebosim-rs/gz-sim-rs/releases/download/physics-mvp-v0.1.0-rc.7/installed-qualification.json)
 
-![The installed gripper catching the parcel in gz-web-rs at 410 ms](https://github.com/gazebosim-rs/gz-sim-rs/releases/download/physics-mvp-v0.1.0-rc.6/catch.jpg)
+![The installed gripper catching the parcel in gz-web-rs at 410 ms](https://github.com/gazebosim-rs/gz-sim-rs/releases/download/physics-mvp-v0.1.0-rc.7/catch.jpg)
 
 To exercise all six joint types in the same robot, download the joint journal and run the installed solver for 8,000 steps. The instructions include the input, the measured constraint errors and a portable viewer recording. [Run the loaded six-joint robot](measurements/local-manipulation/physics-mvp-rc5-robot-checks.md)
 
@@ -33,7 +33,7 @@ To exercise all six joint types in the same robot, download the joint journal an
 From the directory where you keep Gazebo projects, clone the release tag to reproduce the downloaded package. The optional browser viewer builds from its own repository alongside the simulator. The recordings and physics tests live in the simulator checkout.
 
 ```sh
-git clone --branch physics-mvp-v0.1.0-rc.6 https://github.com/gazebosim-rs/gz-sim-rs.git
+git clone --branch physics-mvp-v0.1.0-rc.7 https://github.com/gazebosim-rs/gz-sim-rs.git
 git clone --branch review/physics-worker-recovery-ui https://github.com/gazebosim-rs/gzweb-rs.git
 cd gz-sim-rs
 ```
