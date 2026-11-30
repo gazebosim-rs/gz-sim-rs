@@ -107,6 +107,7 @@ fn controller_kills_at_split_and_rejoin_publish_one_physical_interval() -> TestR
         4,
         "no physical release, separate motion or contact approach"
     );
+    archive_checks::split_clearance_at_recapture(exe, &seeds["rejoin"].1, &mut p)?;
     drop(p);
     archive_checks::placement_history(exe, &initial, &seeds["loaded"].1)?;
     for (op, edges) in [

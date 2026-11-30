@@ -114,6 +114,21 @@ impl SplitGraspPool {
     fn open(exe: &Path, ledger: Ledger, spec: GraspTreeSpec, cut: Cut) -> Result<Self> {
         spec.validate()?;
         cut.validate(&spec)?;
+        // Separation and the release dwell are certified from native bounds at
+        // each committed step. Recheck their endpoint before exposing either role.
+        if !cut.mode.joined() || cut.streak != 0 {
+            let world = match &cut.mode {
+                Mode::Coupled(snapshot) => TreeWorld::restore(&spec, snapshot)?,
+                Mode::Split { tree, part } => TreeWorld::combine_grasp(&spec, tree, part)?,
+            };
+            let (tree, part) = world.collision_bounds()?;
+            let bounds = worker::Bounds { tree, part };
+            if !bounds.clear(&bounds, spec.payload.tree.links.len()) {
+                return Err(invalid(
+                    "saved grasp separation disagrees with native body bounds",
+                ));
+            }
+        }
         let mut p = Self {
             exe: exe.canonicalize()?,
             ledger,

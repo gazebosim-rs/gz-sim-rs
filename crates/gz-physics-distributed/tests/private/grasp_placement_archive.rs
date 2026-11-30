@@ -93,3 +93,67 @@ pub(super) fn placement_history(exe: &Path, initial: &[u8], loaded: &[u8]) -> Te
     }
     Ok(())
 }
+
+pub(super) fn split_clearance_at_recapture(
+    exe: &Path,
+    archive: &[u8],
+    original: &mut SplitGraspPool,
+) -> TestResult {
+    let trial = tempfile::tempdir()?;
+    let file = trial.path().join(FILE);
+    let (spec, accepted): (GraspTreeSpec, Cut) = codec().deserialize(&archive[40..])?;
+    assert_eq!(accepted.tick() + 1, original.tick());
+    for index in 0..spec.payload.tree.links.len() {
+        let mut cut = accepted.clone();
+        let Mode::Split { tree, part } = &mut cut.mode else {
+            panic!("expected separately hosted gripper and payload");
+        };
+        // All body values and both independent native images remain individually
+        // valid. Only their claimed separation contradicts this real link pose.
+        part.position = tree.state.links[index].position;
+        let payload = encode(&(&spec, cut))?;
+        let altered = [
+            ARCHIVE.as_slice(),
+            Sha256::digest(&payload).as_slice(),
+            &payload,
+        ]
+        .concat();
+        fs::write(&file, &altered)?;
+        assert!(
+            SplitGraspPool::open_scene(
+                exe,
+                trial.path(),
+                Some(accepted.width),
+                spec.clone(),
+                accepted.policy
+            )
+            .is_err(),
+            "admitted payload inside gripper link {index}"
+        );
+        assert_eq!(fs::read(&file)?, altered);
+    }
+
+    fs::write(&file, archive)?;
+    let mut restored = SplitGraspPool::resume(exe, trial.path())?;
+    restored.advance_with_payload_force(&[], force(accepted.tick()))?;
+    let mut loaded = false;
+    for _ in restored.tick()..2600 {
+        assert_eq!(restored.observation(), original.observation());
+        assert_eq!(restored.payload_state(), original.payload_state());
+        assert_eq!(restored.payload_reactions(), original.payload_reactions());
+        if restored
+            .payload_reactions()
+            .iter()
+            .any(|r| r.normal_impulse > 0.)
+        {
+            loaded = true;
+            break;
+        }
+        let applied = force(restored.tick());
+        for sim in [&mut restored, &mut *original] {
+            sim.advance_with_payload_force(&[], applied)?;
+        }
+    }
+    assert!(loaded, "no resumed gripper contact after recapture");
+    Ok(())
+}
