@@ -110,7 +110,7 @@ fn immutable_stream_ownership_order_and_original_clocks() {
     ])
     .unwrap();
     assert_eq!(
-        archive.stamps,
+        archive.stamps.as_ref(),
         vec![
             Stamp {
                 epoch: 0,

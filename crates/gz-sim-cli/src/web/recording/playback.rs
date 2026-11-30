@@ -10,6 +10,7 @@ use serde::Serialize;
 use std::{io, path::Path, sync::Arc, time::Instant};
 
 pub(super) struct Presentation {
+    world_id: u64,
     pub scene: Arc<String>,
     pub catalog: Arc<String>,
     pub status: Arc<String>,
@@ -52,7 +53,7 @@ struct Status<'a> {
 impl Player {
     pub fn open(path: &Path, now: Instant) -> io::Result<Self> {
         let archive = Archive::open(path)?;
-        let clock = Clock::from_origin(archive.stamps.clone(), archive.origin, now)?;
+        let clock = Clock::from_origin(Arc::clone(&archive.stamps), archive.origin, now)?;
         let assets = PlaybackAssets::new(archive.assets.clone())?;
         let prefix = assets.as_ref().map(PlaybackAssets::prefix);
         // Validate the largest possible transport counters and rewritten asset
@@ -142,6 +143,7 @@ impl Player {
         let status = serde_json::to_string(&status).map_err(io::Error::other)?;
         self.sequence = sequence;
         Ok(Presentation {
+            world_id: frame.scene.world_id(),
             scene: Arc::new(scene),
             catalog: Arc::new(catalog),
             status: Arc::new(status),
@@ -156,9 +158,6 @@ impl Player {
         control: &web::Control,
         now: Instant,
     ) -> io::Result<(Presentation, String)> {
-        self.sequence
-            .checked_add(1)
-            .ok_or_else(|| io::Error::other("playback transport sequence exhausted"))?;
         let before = self.clock.clone();
         let ok = match control.action {
             web::Action::Pause => {
@@ -175,7 +174,7 @@ impl Player {
                 return Err(error);
             }
         };
-        let frame = self.archive.frame(self.clock.frame())?;
+        let stamp = self.archive.stamps[self.clock.frame()];
         // Reset opens a new presentation epoch. Its acknowledgement is the zero-time
         // control fence required by primitive-v1. The first credited frame carries the
         // original physical checkpoint timestamp in both the scene and replay status.
@@ -186,12 +185,8 @@ impl Player {
             request_id: control.request_id,
             ok,
             epoch: self.clock.epoch(),
-            seconds: if reset_fence { 0 } else { frame.scene.seconds },
-            nanoseconds: if reset_fence {
-                0
-            } else {
-                frame.scene.nanoseconds
-            },
+            seconds: if reset_fence { 0 } else { stamp.seconds },
+            nanoseconds: if reset_fence { 0 } else { stamp.nanoseconds },
             paused: !self.clock.playing(),
             error: (!ok).then_some("playback control refused by the current cursor state"),
         };
@@ -203,11 +198,11 @@ impl Player {
 
     pub fn refuse_lifecycle(&mut self, request: &Request) -> io::Result<(Presentation, String)> {
         let presentation = self.present()?;
-        let frame = self.archive.frame(self.clock.frame())?;
+        let stamp = self.archive.stamps[self.clock.frame()];
         let (action, _) = request.recorded_request();
         let ack = serde_json::json!({"version":1,"kind":"lifecycle_ack","request_id":request.request_id,
-            "action":action,"world_id":frame.scene.world_id(),"epoch":self.clock.epoch(),"scene_sequence":self.sequence,
-            "seconds":frame.scene.seconds,"nanoseconds":frame.scene.nanoseconds,"paused":!self.clock.playing(),
+            "action":action,"world_id":presentation.world_id,"epoch":self.clock.epoch(),"scene_sequence":self.sequence,
+            "seconds":stamp.seconds,"nanoseconds":stamp.nanoseconds,"paused":!self.clock.playing(),
             "ok":false,"error":"recorded playback is read-only","model_id":null,"state":null});
         Ok((presentation, ack.to_string()))
     }

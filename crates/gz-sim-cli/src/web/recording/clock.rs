@@ -3,6 +3,7 @@
 //! Playback-only clock. No simulation or physics work is performed here.
 use std::{
     io,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -41,7 +42,7 @@ pub(super) struct Credit {
 
 #[derive(Clone)]
 pub(super) struct Clock {
-    stamps: Vec<Stamp>,
+    stamps: Arc<[Stamp]>,
     frame: usize,
     generation: u64,
     epoch: u64,
@@ -58,9 +59,9 @@ fn invalid(message: &'static str) -> io::Error {
 impl Clock {
     #[cfg(test)]
     fn new(stamps: Vec<Stamp>, now: Instant) -> io::Result<Self> {
-        Self::from_origin(stamps, Origin::default(), now)
+        Self::from_origin(stamps.into(), Origin::default(), now)
     }
-    pub fn from_origin(stamps: Vec<Stamp>, origin: Origin, now: Instant) -> io::Result<Self> {
+    pub fn from_origin(stamps: Arc<[Stamp]>, origin: Origin, now: Instant) -> io::Result<Self> {
         if stamps.is_empty() || stamps.len() > 4096 {
             return Err(invalid("playback needs 1–4096 frames"));
         }

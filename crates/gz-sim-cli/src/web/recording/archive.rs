@@ -265,7 +265,7 @@ pub(super) struct Frame {
 pub(super) struct Archive {
     stream: Arc<[u8]>,
     index: Vec<Range<usize>>,
-    pub stamps: Vec<Stamp>,
+    pub stamps: Arc<[Stamp]>,
     pub origin: super::clock::Origin,
     pub asset_prefix: String,
     pub assets: BTreeMap<String, Bytes>,
@@ -512,7 +512,8 @@ impl Archive {
         {
             return Err(invalid("recording footer missing or trailing records"));
         }
-        Clock::from_origin(stamps.clone(), origin, Instant::now())?;
+        let stamps: Arc<[Stamp]> = stamps.into();
+        Clock::from_origin(Arc::clone(&stamps), origin, Instant::now())?;
         Ok(Self {
             stream,
             index,
