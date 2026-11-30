@@ -71,9 +71,10 @@ impl Recorder {
             .name("gz-scene-record".into())
             .spawn(move || {
                 let (mut stream, assets) = prepare(&path, &files)?;
+                drop(files);
                 stream.write_all(&header)?;
                 let _ = ready.send(());
-                run(&path, &mut stream, receiver, prefix, files, assets)
+                run(&path, &mut stream, receiver, prefix, assets)
             })?;
         let mut recorder = Self {
             sender: Some(sender),
@@ -250,7 +251,6 @@ fn run(
     stream: &mut File,
     receiver: mpsc::Receiver<Message>,
     prefix: String,
-    files: BTreeMap<String, Bytes>,
     assets: Vec<Asset>,
 ) -> io::Result<()> {
     let mut frames = 0;
@@ -279,6 +279,7 @@ fn run(
     let stream_bytes = bytes.len() as u64;
     let stream_sha256 = archive::digest(&bytes);
     // Refuse inconsistent native capture before marking any archive complete.
+    let files = archive::read_assets(&path.canonicalize()?, &assets)?;
     let archive = Archive::admit(bytes.into(), frames, prefix.clone(), files)?;
     let manifest = Manifest {
         version: archive.origin.version(),

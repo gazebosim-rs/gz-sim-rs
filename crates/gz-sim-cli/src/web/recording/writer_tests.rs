@@ -132,16 +132,8 @@ fn playback_session_preserves_the_worker_io_error_after_its_receiver_has_closed(
         .raw_os_error()
         .unwrap();
     let (sender, receiver) = mpsc::sync_channel(8);
-    let worker = thread::spawn(move || {
-        run(
-            &path,
-            &mut stream,
-            receiver,
-            String::new(),
-            BTreeMap::new(),
-            Vec::new(),
-        )
-    });
+    let worker =
+        thread::spawn(move || run(&path, &mut stream, receiver, String::new(), Vec::new()));
     let mut recorder = Recorder {
         sender: Some(sender),
         worker: Some(worker),
@@ -244,4 +236,68 @@ fn playback_session_export_refuses_mismatched_owners_templates_and_oversized_cat
     let valid = temp.path().join("valid");
     super::super::export_archive(&valid, BTreeMap::new(), [(scene, catalog)]).unwrap();
     assert_eq!(Archive::open(&valid).unwrap().stamps.len(), 1);
+}
+
+#[test]
+fn finalizing_a_real_rotor_capture_checks_the_visual_resources_in_the_published_directory() {
+    let xml = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/worlds/upstream_joint_force.sdf"
+    ));
+    let sdf = sdformat::load_str(xml, "rotor.sdf", &sdformat::NoResources).unwrap();
+    let mut sim = gz_sim_scene::load_local_replay_world_with_runtime(
+        xml,
+        "rotor.sdf",
+        "default",
+        [17; 32],
+        Default::default(),
+    )
+    .unwrap();
+    let visuals = crate::ArchiveVisuals::new(&sim).unwrap();
+    let frames = [0, 1].map(|tick| {
+        if tick != 0 {
+            sim.step_exact(1).unwrap();
+        }
+        visuals.frame(&sim, &sdf, "default", tick + 1).unwrap()
+    });
+    let files = visuals.files();
+    let route = files.keys().next().expect("rotor surface resource");
+    let dir = tempfile::tempdir().unwrap();
+    for scenario in ["removed", "overwritten", "intact"] {
+        let path = dir.path().join(scenario);
+        let mut writer = Recorder::from_files(
+            &path,
+            super::super::EXPORT_ASSET_PREFIX.to_owned(),
+            files.clone(),
+            Default::default(),
+        )
+        .unwrap();
+        for (scene, catalog) in &frames {
+            writer
+                .submit_offline(scene.clone(), catalog.clone())
+                .unwrap();
+        }
+        let asset = path.join(&route[1..]);
+        match scenario {
+            "removed" => fs::remove_file(asset).unwrap(),
+            "overwritten" => {
+                let mut data = fs::read(&asset).unwrap();
+                data[0] ^= 1;
+                fs::write(asset, data).unwrap();
+            }
+            _ => {}
+        }
+        if scenario == "intact" {
+            writer.finish().unwrap();
+            let archive = Archive::open(&path).unwrap();
+            assert_eq!(archive.stamps[1].nanoseconds, 1_000_000);
+            assert_eq!(archive.assets, files);
+        } else {
+            let error = writer
+                .finish()
+                .expect_err("a completed archive must contain its recorded surfaces");
+            assert!(error.to_string().contains(&route[1..]), "{error}");
+            assert!(!path.join("manifest.json").exists());
+        }
+    }
 }

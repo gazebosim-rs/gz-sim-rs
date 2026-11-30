@@ -334,6 +334,27 @@ fn verified_file(root: &Path, name: &str, size: u64, sha256: [u8; 32]) -> io::Re
     Ok(bytes)
 }
 
+pub(super) fn read_assets(
+    root: &Path,
+    declarations: &[Asset],
+) -> io::Result<BTreeMap<String, Bytes>> {
+    let mut assets = BTreeMap::new();
+    let mut total = 0usize;
+    for asset in declarations {
+        if !asset_route(&asset.route)
+            || asset.bytes > ASSET_FILE_BYTES
+            || assets.contains_key(&asset.route)
+            || asset.bytes > ASSET_TOTAL_BYTES.saturating_sub(total)
+        {
+            return Err(invalid("recorded assets exceed admitted paths or bounds"));
+        }
+        let bytes = verified_file(root, &asset.route[1..], asset.bytes as u64, asset.sha256)?;
+        total += bytes.len();
+        assets.insert(asset.route.clone(), Bytes::from(bytes));
+    }
+    Ok(assets)
+}
+
 impl Archive {
     pub fn open(path: &Path) -> io::Result<Self> {
         let root = path.canonicalize()?;
@@ -368,20 +389,7 @@ impl Archive {
         {
             return Err(invalid("invalid recorded local asset prefix"));
         }
-        let mut assets = BTreeMap::new();
-        let mut total = 0usize;
-        for asset in &manifest.assets {
-            if !asset_route(&asset.route)
-                || asset.bytes > ASSET_FILE_BYTES
-                || assets.contains_key(&asset.route)
-                || asset.bytes > ASSET_TOTAL_BYTES.saturating_sub(total)
-            {
-                return Err(invalid("recorded assets exceed admitted paths or bounds"));
-            }
-            let bytes = verified_file(&root, &asset.route[1..], asset.bytes as u64, asset.sha256)?;
-            total += bytes.len();
-            assets.insert(asset.route.clone(), Bytes::from(bytes));
-        }
+        let assets = read_assets(&root, &manifest.assets)?;
         let stream = verified_file(
             &root,
             "frames.jsonl",
