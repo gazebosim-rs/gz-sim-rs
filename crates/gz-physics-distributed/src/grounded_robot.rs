@@ -39,7 +39,7 @@ pub struct GroundedRobotSpec {
 }
 
 use crate::articulation::{ArticulationError, GroundReaction, NativeError};
-use crate::floating_tree::{FloatingTreeObservation, directed_root};
+use crate::floating_tree::{FloatingTreeObservation, ResolvedTree, directed_topology};
 use bincode::Options;
 use gz_physics_multifidelity::{GROUNDED_ROBOT_IMAGE_LIMIT, GroundPatchPoint};
 use sha2::{Digest, Sha256};
@@ -77,9 +77,9 @@ fn codec(limit: usize) -> impl Options {
         .reject_trailing_bytes()
 }
 impl GroundedRobotSpec {
-    fn root(&self) -> std::result::Result<usize, NativeError> {
+    fn topology(&self) -> std::result::Result<ResolvedTree, NativeError> {
         let links = self.links.iter().map(|l| l.id).collect::<Vec<_>>();
-        let root = directed_root(self.model_id, &links, &self.joints, 32)?;
+        let topology = directed_topology(self.model_id, &links, &self.joints, 32)?;
         let g = self.ground;
         if g.link_id == self.model_id
             || (links[0]..=*links.last().unwrap()).contains(&g.link_id)
@@ -107,7 +107,7 @@ impl GroundedRobotSpec {
         {
             return Err(NativeError::Invalid("invalid grounded robot construction"));
         }
-        Ok(root)
+        Ok(topology)
     }
     pub fn validate(&self) -> std::result::Result<(), NativeError> {
         native::RobotWorld::new(self, 0, None).map(|_| ())

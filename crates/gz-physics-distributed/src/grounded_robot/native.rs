@@ -26,7 +26,7 @@ impl RobotWorld {
         tick: u64,
         snapshot: Option<&Snapshot>,
     ) -> std::result::Result<Self, NativeError> {
-        let root = spec.root()?;
+        let topology = spec.topology()?;
         let mut be = MultiFidelityBackend::new([0., 0., spec.ground.gravity_z])?;
         let mut ground = if spec.ground.link_id < spec.links[0].id {
             Some(be.spawn_static_plane(spec.ground.plane())?)
@@ -57,16 +57,10 @@ impl RobotWorld {
             be.set_self_collision_group(body, Some(spec.model_id))?;
             links.push((l.id, body));
         }
-        let root = links[root].1;
+        let root = links[topology.root].1;
         let mut joints = Vec::with_capacity(spec.joints.len());
-        for j in &spec.joints {
-            let body = |key| {
-                links
-                    .binary_search_by_key(&key, |&(p, _)| p)
-                    .map(|i| links[i].1)
-                    .map_err(|_| NativeError::Invalid("missing robot link"))
-            };
-            let (p, c) = (Some(body(j.parent_id)?), body(j.child_id)?);
+        for (j, [parent, child]) in spec.joints.iter().zip(topology.joints) {
+            let (p, c) = (Some(links[parent].1), links[child].1);
             let id = match spec
                 .limits
                 .binary_search_by_key(&j.joint_id, |l| l.joint_id)

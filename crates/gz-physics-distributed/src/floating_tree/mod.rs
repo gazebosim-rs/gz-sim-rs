@@ -182,21 +182,12 @@ impl FloatingTreeSpec {
 }
 
 /// Link indices in solver insertion order, checked against the same directed graph as the root.
-struct ResolvedTree {
-    root: usize,
-    joints: Vec<[usize; 2]>,
+pub(crate) struct ResolvedTree {
+    pub(crate) root: usize,
+    pub(crate) joints: Vec<[usize; 2]>,
 }
 
-pub(crate) fn directed_root(
-    model_id: u64,
-    links: &[u64],
-    joints: &[FloatingTreeJointSpec],
-    limit: usize,
-) -> std::result::Result<usize, NativeError> {
-    Ok(directed_topology(model_id, links, joints, limit)?.root)
-}
-
-fn directed_topology(
+pub(crate) fn directed_topology(
     model_id: u64,
     links: &[u64],
     joints: &[FloatingTreeJointSpec],

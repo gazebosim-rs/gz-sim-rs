@@ -37,7 +37,7 @@ struct LocalCut {
 
 impl LocalCut {
     fn check(&self) -> Result<()> {
-        self.spec.root()?;
+        self.spec.topology()?;
         self.snapshot.check(&self.spec)?;
         if !(2..=8).contains(&self.width)
             || self.epoch >= self.generation

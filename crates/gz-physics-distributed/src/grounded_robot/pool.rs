@@ -181,7 +181,7 @@ impl GroundedRobotPool {
         cut: Cut,
         encoding: RobotGraphEncoding,
     ) -> Result<Self> {
-        spec.root()?;
+        spec.topology()?;
         if !(2..=8).contains(&cut.width) || cut.owner >= cut.width || cut.epoch > cut.generation {
             return Err(invalid("invalid grounded robot authority"));
         }
