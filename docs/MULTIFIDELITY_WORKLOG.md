@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — First and last GPU worlds matched under contact
+
+On the RTX 2070, all nine contact fixtures reproduced their complete state across 600 steps after 63 worlds had been closed. The gz-web-rs browser verified 9,801 poses and shapes in 121 frames. Clean installations of the same simulator revision, `4d92c72`, on Ubuntu 24.04 and 26.04 reproduced 610 motor commands and placed the 200 g parcel within 0.089 mm of the continuous fine run. [Play the recorded simulation](measurements/local-manipulation/physics-mvp-world-reopen.md)
+
+The preceding hosted CPU attempt for `495bac0` exhausted its Ubuntu mirror retries before compiling Rust. The hosted configuration now tries the Azure Ubuntu mirror first with a bounded HTTPS timeout. APT retrieved the exact 211,972-byte dependency from that mirror using Ubuntu's signed package index. The Ubuntu 24.04 tamper check still rejected a replacement of the correct size. A frozen local sample passed all 459 ordinary worker integration tests across 122 targets, 170 library tests and 62 registered native cases. The full CPU and renderer coverage requirements remain open. [Hosted run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46421369402)
+
 ## 2026-11-30 — Reopening independently created GPU worlds and saved robot runs
 
 The second machine's RTX 2070 lost the Vulkan driver after repeated world creation. The driver reported exhaustion of static thread-local storage. The previous build passed 8 of 27 GPU library tests in a single process. The first failing test passed on its own. Keeping the Vulkan instance alive across worlds preserves independent physics devices, queues and state. The regression creates 64 worlds in one process and compares each first step with the same reference. All 28 GPU library tests now pass on the RTX 2070, RTX 5090 and Mesa llvmpipe.

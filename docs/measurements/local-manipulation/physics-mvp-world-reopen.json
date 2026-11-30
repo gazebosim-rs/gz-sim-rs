@@ -1,0 +1,42 @@
+{
+  "tested_simulator_commit": "4d92c72d02602a54b86e868d690ec038e18f81d7",
+  "gpu_reopened_worlds": {
+    "frames": 121,
+    "gpu": "NVIDIA GeForce RTX 2070",
+    "lane_states_compared_first_and_last": 5400,
+    "lanes": 9,
+    "loaded_lane_steps": 3054,
+    "matched_full_steps": 600,
+    "worlds": 64
+  },
+  "independent_clean_package_installs": {
+    "operating_systems": [
+      "Ubuntu 24.04",
+      "Ubuntu 26.04"
+    ],
+    "archive_sha256": "1f9dfb261d10cd2886f35497b355feb6d4ecd57a80c1c94f63fe6f5755c94bd7",
+    "robot": {
+      "adaptive_and_fine_replays_match": true,
+      "final_position_error_m": 8.806714298400091e-05,
+      "gripper_outcome": "Placed",
+      "motor_records_verified": 610,
+      "native_motor": {
+        "max_angle_error_rad": 0.003751261478484036,
+        "max_speed_error_rad_s": 2.4000928149497947e-06,
+        "samples": 8
+      },
+      "source_commit": "4d92c72d02602a54b86e868d690ec038e18f81d7"
+    }
+  },
+  "browser": {
+    "renderer": "WebGPU",
+    "frames": 121,
+    "lifecycle_catalogs_checked": 121,
+    "body_poses_and_shapes_checked": 9801,
+    "coordinate_tolerance": 1e-12,
+    "reset_ms": 0.0
+  },
+  "replay_archive_sha256": "93dc1bcb8267866a942bf56dbb4c70761094f0e5f206322ea3cfd34e9a615de3",
+  "frames_jsonl_sha256": "e2d351970718e8f40c9be6845bbe43b871bc4e42dd93b52248b1388f509aad4b",
+  "capture_at_215_ms_sha256": "5a14f7974a52c3db3790fb82ce6a429e35b67860c1dbbd162b246bb3782663b5"
+}

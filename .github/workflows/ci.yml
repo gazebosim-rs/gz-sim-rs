@@ -32,10 +32,11 @@ jobs:
           # APT reads indexes exclusively from the signed archive. Only .deb payloads may use HTTPS mirrors.
           snapshot=$(python3 -c 'import json; print(json.load(open("planning/zenoh-native-lock.json"))["platform"]["ubuntu_snapshot"])')
           printf 'file:%s/repo/\ttype:index\n' "$apt" > "$apt/mirrors"
-          printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\n' >> "$apt/mirrors"
-          printf 'https://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2 type:deb\n' "$snapshot" >> "$apt/mirrors"
+          printf 'https://azure.archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\n' >> "$apt/mirrors"
+          printf 'https://archive.ubuntu.com/ubuntu/\tpriority:2 type:deb\n' >> "$apt/mirrors"
+          printf 'https://snapshot.ubuntu.com/ubuntu/%s/\tpriority:3 type:deb\n' "$snapshot" >> "$apt/mirrors"
           # Retained transitive packages removed from the Ubuntu mirrors still use the signed indexes above.
-          printf 'https://raw.githubusercontent.com/gazebosim-rs/gz-sim-rs/87aeb49fba2408cdca9d26f1a55e9e2633a4fcfc/\tpriority:3 type:deb\n' >> "$apt/mirrors"
+          printf 'https://raw.githubusercontent.com/gazebosim-rs/gz-sim-rs/87aeb49fba2408cdca9d26f1a55e9e2633a4fcfc/\tpriority:4 type:deb\n' >> "$apt/mirrors"
           cat > "$apt/sources.list.d/ubuntu.sources" <<EOF
           Types: deb
           URIs: mirror+file:$apt/mirrors
@@ -48,7 +49,7 @@ jobs:
           Check-Valid-Until: no
           EOF
           printf 'Package: *\nPin: release o=Ubuntu\nPin-Priority: 1001\n' > "$apt/snapshot.pref"
-          options=(-o Acquire::Retries=3 -o Acquire::Languages=none -o Acquire::CompressionTypes::Order=xz
+          options=(-o Acquire::Retries=3 -o Acquire::https::Timeout=15 -o Acquire::Languages=none -o Acquire::CompressionTypes::Order=xz
                    -o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$apt/sources.list.d"
                    -o "Dir::Etc::preferences=$apt/snapshot.pref" -o "Dir::Etc::preferencesparts=$apt/preferences.d"
                    -o "Dir::State::lists=$apt/lists" -o "Dir::Cache::archives=$apt/archives")

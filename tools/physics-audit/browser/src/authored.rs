@@ -157,7 +157,7 @@ pub(super) fn verify(scene: &Value, catalog: &Value, status: &Value, raw: &Value
             .ok_or("missing visual id")?;
         if v["name"] != source["name"]
             || !same_shape(&v["shape"], &source["shape"])
-            || v["color"] != source["color"]
+            || vector::<4>(&v["color"])? != vector::<4>(&source["color"])?
             || !same(&v["translation"], vector::<3>(&source["translation"])?)?
             || !same(&v["rotation"], vector::<4>(&source["rotation"])?)?
         {
@@ -205,6 +205,23 @@ fn same_shape(live: &Value, source: &Value) -> bool {
 #[cfg(test)]
 mod mesh_tests {
     use super::*;
+
+    #[test]
+    fn replay_checks_each_color_channel_by_its_numeric_value() {
+        let scene = json!({
+            "world":"default", "world_id":1, "epoch":0, "sequence":1, "seconds":0, "nanoseconds":0,
+            "visuals":[{"id":3, "name":"fixture", "shape":{"kind":"sphere","radius":0.08},
+                        "color":[1,0,0,1], "translation":[0,0,0], "rotation":[0,0,0,1]}]
+        });
+        let catalog = json!({"epoch":0,"scene_sequence":1,"models":[],"templates":[]});
+        let status = json!({"frame":1,"scene_sequence":1});
+        let raw = json!([{"ns":0,"scene":scene,"catalog":catalog}]);
+        let mut live = scene;
+        live["visuals"][0]["color"] = json!([1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(verify(&live, &catalog, &status, &raw).unwrap(), 0);
+        live["visuals"][0]["color"][2] = json!(f64::EPSILON);
+        assert!(verify(&live, &catalog, &status, &raw).is_err());
+    }
 
     #[test]
     fn a_recording_can_rebind_only_the_port_of_a_matching_loopback_asset() {
