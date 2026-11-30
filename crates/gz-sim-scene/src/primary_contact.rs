@@ -223,7 +223,8 @@ pub struct BoxSweepInterval {
     pub pairs: Vec<(BodyId, BodyId, gz_physics_multifidelity::RigidBoxSweep)>,
 }
 pub fn last_box_sweep(sim: &Simulation) -> Option<&BoxSweepInterval> {
-    sim.world().get_resource::<Policy>()?.last_sweeps.as_ref()
+    let r = sim.world().get_resource::<Policy>()?.last_sweeps.as_ref()?;
+    (!sim.is_faulted() && r.epoch == sim.epoch() && r.sim_time <= sim.elapsed()).then_some(r)
 }
 /// Committed two-sided native interval for a registered upper-corner request.
 #[derive(Clone, Debug, PartialEq)]
@@ -234,7 +235,8 @@ pub struct OpposingCornerInterval {
     pub interval: gz_physics_multifidelity::ContactIntervalReceipt,
 }
 pub fn last_opposing_corner(sim: &Simulation) -> Option<&OpposingCornerInterval> {
-    sim.world().get_resource::<Policy>()?.last_upper.as_ref()
+    let r = sim.world().get_resource::<Policy>()?.last_upper.as_ref()?;
+    (!sim.is_faulted() && r.epoch == sim.epoch() && r.sim_time <= sim.elapsed()).then_some(r)
 }
 /// Force distribution is indeterminate. Carry a previously admissible selection
 /// only across a continuous material boundary, including a stationary tier hold.

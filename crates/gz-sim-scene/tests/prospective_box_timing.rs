@@ -1051,3 +1051,35 @@ fn unbounded_fourth_body_restores_both_contact_pairs_and_preserves_its_public_fo
     assert!(named.iter().any(|t| t.2 > 0.));
     assert!(named.iter().any(|t| t.3 > 0.));
 }
+
+#[test]
+fn a_rejected_crossing_step_does_not_publish_its_collision_prediction() {
+    use gz_sim_scene::primary_contact::last_box_sweep;
+    const WORLD: &str =
+        include_str!("../../../examples/multifidelity_local_separated_crossings.sdf");
+    let mut reference = load(WORLD);
+    reference.step_exact(4).unwrap();
+    let crossing = last_box_sweep(&reference).unwrap();
+    assert_eq!(crossing.sim_time, Duration::from_millis(2));
+    assert!(matches!(
+        crossing.pairs[0].2,
+        gz_physics_multifidelity::RigidBoxSweep::Possible { .. }
+    ));
+
+    let mut stopped = load(WORLD);
+    stopped.step_exact(3).unwrap();
+    let committed = stopped.elapsed();
+    stopped.add_systems(
+        gz_sim_core::Phase::PostStep,
+        |fault: bevy_ecs::prelude::Res<gz_sim_core::StepFault>| {
+            fault.report(std::io::Error::other("crossing recorder rejected step"));
+        },
+    );
+    assert!(stopped.step_exact(1).is_err());
+    assert_eq!(stopped.elapsed(), committed);
+    assert!(last_box_sweep(&stopped).is_none());
+    let mut reopened = load(WORLD);
+    reopened.step_exact(4).unwrap();
+    assert_eq!(last_box_sweep(&reopened).unwrap().pairs, crossing.pairs);
+    assert_eq!(last_box_timing(&reopened), last_box_timing(&reference));
+}

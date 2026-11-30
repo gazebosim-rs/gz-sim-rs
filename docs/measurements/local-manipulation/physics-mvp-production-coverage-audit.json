@@ -5905,12 +5905,2358 @@
         }
       },
       "detailed_receipt_sha256": "bb43957fda48f41a5ac860c242d09ee4d008515ca9ddd5705727134ab0ce44f2"
+    },
+    {
+      "profile": "renderer",
+      "source_commit": "4d92c72d02602a54b86e868d690ec038e18f81d7",
+      "base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+      "official_run_or_source": "4d92c72d02602a54b86e868d690ec038e18f81d7",
+      "checked_owned_files": 274,
+      "workspace": {
+        "registered": {
+          "regions": [
+            109895,
+            115279
+          ],
+          "lines": [
+            70479,
+            72898
+          ],
+          "changed_lines": [
+            35588,
+            36824
+          ]
+        },
+        "production": {
+          "regions": [
+            98995,
+            104296
+          ],
+          "lines": [
+            64746,
+            67140
+          ],
+          "changed_lines": [
+            33608,
+            34840
+          ]
+        },
+        "source_identified_test_only": {
+          "regions": [
+            10900,
+            10983
+          ],
+          "lines": [
+            5733,
+            5758
+          ],
+          "changed_lines": [
+            1980,
+            1984
+          ]
+        },
+        "additional_production_hits_for_95_percent": {
+          "regions": 87,
+          "lines": 0,
+          "changed_lines": 0
+        }
+      },
+      "crates": {
+        "gz-camera-output": {
+          "registered": {
+            "regions": [
+              2315,
+              2398
+            ],
+            "lines": [
+              1674,
+              1698
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "production": {
+            "regions": [
+              2315,
+              2398
+            ],
+            "lines": [
+              1674,
+              1698
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0
+          }
+        },
+        "gz-physics-gpu": {
+          "registered": {
+            "regions": [
+              13814,
+              14453
+            ],
+            "lines": [
+              7975,
+              8283
+            ],
+            "changed_lines": [
+              7630,
+              7856
+            ]
+          },
+          "production": {
+            "regions": [
+              13814,
+              14453
+            ],
+            "lines": [
+              7975,
+              8283
+            ],
+            "changed_lines": [
+              7630,
+              7856
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0,
+            "changed_lines": 0
+          }
+        },
+        "gz-render-client": {
+          "registered": {
+            "regions": [
+              655,
+              670
+            ],
+            "lines": [
+              423,
+              431
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "production": {
+            "regions": [
+              655,
+              670
+            ],
+            "lines": [
+              423,
+              431
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0
+          }
+        },
+        "gz-render-frame": {
+          "registered": {
+            "regions": [
+              292,
+              296
+            ],
+            "lines": [
+              209,
+              213
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "production": {
+            "regions": [
+              292,
+              296
+            ],
+            "lines": [
+              209,
+              213
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0
+          }
+        },
+        "gz-render-protocol": {
+          "registered": {
+            "regions": [
+              274,
+              280
+            ],
+            "lines": [
+              182,
+              185
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "production": {
+            "regions": [
+              274,
+              280
+            ],
+            "lines": [
+              182,
+              185
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0
+          }
+        },
+        "gz-render-scene": {
+          "registered": {
+            "regions": [
+              425,
+              426
+            ],
+            "lines": [
+              346,
+              347
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "production": {
+            "regions": [
+              425,
+              426
+            ],
+            "lines": [
+              346,
+              347
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0
+          }
+        },
+        "gz-render-worker": {
+          "registered": {
+            "regions": [
+              724,
+              733
+            ],
+            "lines": [
+              585,
+              590
+            ],
+            "changed_lines": [
+              23,
+              24
+            ]
+          },
+          "production": {
+            "regions": [
+              724,
+              733
+            ],
+            "lines": [
+              585,
+              590
+            ],
+            "changed_lines": [
+              23,
+              24
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0,
+            "changed_lines": 0
+          }
+        },
+        "gz-renderer": {
+          "registered": {
+            "regions": [
+              1207,
+              1251
+            ],
+            "lines": [
+              973,
+              993
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "production": {
+            "regions": [
+              1207,
+              1251
+            ],
+            "lines": [
+              973,
+              993
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0
+          }
+        },
+        "gz-sim-cli": {
+          "registered": {
+            "regions": [
+              15187,
+              15957
+            ],
+            "lines": [
+              8854,
+              9185
+            ],
+            "changed_lines": [
+              4013,
+              4162
+            ]
+          },
+          "production": {
+            "regions": [
+              10060,
+              10782
+            ],
+            "lines": [
+              6553,
+              6880
+            ],
+            "changed_lines": [
+              3086,
+              3233
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              5127,
+              5175
+            ],
+            "lines": [
+              2301,
+              2305
+            ],
+            "changed_lines": [
+              927,
+              929
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 183,
+            "lines": 0,
+            "changed_lines": 0
+          }
+        },
+        "gz-sim-core": {
+          "registered": {
+            "regions": [
+              617,
+              627
+            ],
+            "lines": [
+              430,
+              431
+            ],
+            "changed_lines": [
+              142,
+              143
+            ]
+          },
+          "production": {
+            "regions": [
+              617,
+              627
+            ],
+            "lines": [
+              430,
+              431
+            ],
+            "changed_lines": [
+              142,
+              143
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0,
+            "changed_lines": 0
+          }
+        },
+        "gz-sim-proto": {
+          "registered": {
+            "regions": [
+              329,
+              340
+            ],
+            "lines": [
+              189,
+              190
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "production": {
+            "regions": [
+              329,
+              340
+            ],
+            "lines": [
+              189,
+              190
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              0,
+              0
+            ],
+            "lines": [
+              0,
+              0
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 0,
+            "lines": 0
+          }
+        },
+        "gz-sim-scene": {
+          "registered": {
+            "regions": [
+              55287,
+              58127
+            ],
+            "lines": [
+              35951,
+              37241
+            ],
+            "changed_lines": [
+              23439,
+              24284
+            ]
+          },
+          "production": {
+            "regions": [
+              51011,
+              53836
+            ],
+            "lines": [
+              33506,
+              34786
+            ],
+            "changed_lines": [
+              22386,
+              23229
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              4276,
+              4291
+            ],
+            "lines": [
+              2445,
+              2455
+            ],
+            "changed_lines": [
+              1053,
+              1055
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 134,
+            "lines": 0,
+            "changed_lines": 0
+          }
+        },
+        "gz-sim-server": {
+          "registered": {
+            "regions": [
+              18769,
+              19721
+            ],
+            "lines": [
+              12688,
+              13111
+            ],
+            "changed_lines": [
+              341,
+              355
+            ]
+          },
+          "production": {
+            "regions": [
+              17272,
+              18204
+            ],
+            "lines": [
+              11701,
+              12113
+            ],
+            "changed_lines": [
+              341,
+              355
+            ]
+          },
+          "source_identified_test_only": {
+            "regions": [
+              1497,
+              1517
+            ],
+            "lines": [
+              987,
+              998
+            ],
+            "changed_lines": [
+              0,
+              0
+            ]
+          },
+          "additional_production_hits_for_95_percent": {
+            "regions": 22,
+            "lines": 0,
+            "changed_lines": 0
+          }
+        }
+      },
+      "validation": {
+        "all_original_file_region_and_line_counts_reproduced": true,
+        "all_registered_crate_and_workspace_metrics_matched_original": true,
+        "mixed_test_production_function_groups": 0,
+        "ambiguously_resolved_test_files": [],
+        "external_test_modules_under_owned_roots": [
+          "gz-sim-cli/src/live/capsule/tests.rs",
+          "gz-sim-cli/src/web/parked/tests.rs",
+          "gz-sim-cli/src/web/recording/archive_admission_tests.rs",
+          "gz-sim-cli/src/web/recording/archive_tests.rs",
+          "gz-sim-cli/src/web/recording/capture_tests.rs",
+          "gz-sim-cli/src/web/recording/clock_tests.rs",
+          "gz-sim-cli/src/web/recording/endpoint_tests.rs",
+          "gz-sim-cli/src/web/recording/lines_tests.rs",
+          "gz-sim-cli/src/web/recording/playback_tests.rs",
+          "gz-sim-cli/src/web/recording/writer_tests.rs",
+          "gz-sim-scene/src/deformable/config/cloth_laws_tests.rs",
+          "gz-sim-scene/src/deformable/exchange/tests.rs",
+          "gz-sim-scene/src/deformable/forcing_tests.rs"
+        ],
+        "external_test_modules_also_reachable_in_normal_module_graph": [],
+        "nonliteral_include_sites_in_possibly_production_modules": [
+          [
+            "crates/gz-sim-proto/src/lib.rs",
+            6,
+            "concat!(env!(\"OUT_DIR\""
+          ]
+        ],
+        "test_module_included_by_literal_in_normal_module_graph": [],
+        "normal_reachability": {
+          "cargo_target_roots": 22,
+          "files_reached": 263,
+          "unresolved_module_paths": [],
+          "cfg_attr_module_uses": []
+        }
+      },
+      "input_sha256": {
+        "unfiltered_llvm_export": "15de7afa9a2c3d75c4c5c92b8c3107f452389c9eb5bff752992724ba6620ac11",
+        "official_owned_export": "2ad2f7e38bba5c6b4c9e93cbbfe3008e1a6d1c7eecddf973ebb5ac0961f05fbc",
+        "official_lcov": "b50087da2ba889d5ae6f2e8fb85332a0b6e123e84dca73005dc5c638961bb4ca",
+        "canonical_summary": "9e89c9ffdb243c9fef11d5bfdc1a327f38b2a285f890fd26015fe6cae901522d",
+        "rust_source_scope_scanner": "b708c373e8400b3b0ec4ecc78d1b519e0b1531f27189515121dab02c91cfa380"
+      },
+      "ranked_unseen_production_regions": {
+        "gz-sim-cli": {
+          "total_never_hit": 631,
+          "files": [
+            [
+              "gz-sim-cli/src/live/convoy.rs",
+              53
+            ],
+            [
+              "gz-sim-cli/src/web/lifecycle.rs",
+              47
+            ],
+            [
+              "gz-sim-cli/src/bin/tree.rs",
+              42
+            ],
+            [
+              "gz-sim-cli/src/live/capsule.rs",
+              36
+            ],
+            [
+              "gz-sim-cli/src/web/socket.rs",
+              35
+            ],
+            [
+              "gz-sim-cli/src/web.rs",
+              33
+            ],
+            [
+              "gz-sim-cli/src/bin/gz-sim-local-replay.rs",
+              31
+            ],
+            [
+              "gz-sim-cli/src/web/recording/writer.rs",
+              29
+            ],
+            [
+              "gz-sim-cli/src/live.rs",
+              28
+            ],
+            [
+              "gz-sim-cli/src/main.rs",
+              28
+            ],
+            [
+              "gz-sim-cli/src/live/convoy_capture.rs",
+              27
+            ],
+            [
+              "gz-sim-cli/src/web/assets.rs",
+              25
+            ],
+            [
+              "gz-sim-cli/src/bin/gz-sim-convoy-control.rs",
+              25
+            ],
+            [
+              "gz-sim-cli/src/bin/gz-sim-convoy-checkpoint.rs",
+              25
+            ],
+            [
+              "gz-sim-cli/src/web/recording/playback.rs",
+              24
+            ],
+            [
+              "gz-sim-cli/src/web/parked.rs",
+              20
+            ],
+            [
+              "gz-sim-cli/src/web/recording/endpoint.rs",
+              19
+            ],
+            [
+              "gz-sim-cli/src/bin/hinge.rs",
+              18
+            ]
+          ],
+          "functions": [
+            {
+              "file": "crates/gz-sim-cli/src/web/socket.rs",
+              "line": 325,
+              "source": "fn poll(&mut self, latest: &Latest, commands: &mpsc::SyncSender<Queued>) -> bool {",
+              "never_hit": 26,
+              "example_missed_source": [
+                [
+                  330,
+                  "false"
+                ],
+                [
+                  362,
+                  "false"
+                ],
+                [
+                  380,
+                  "false"
+                ],
+                [
+                  401,
+                  "false"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/live/convoy.rs",
+              "line": 165,
+              "source": "fn supervise(",
+              "never_hit": 26,
+              "example_missed_source": [
+                [
+                  205,
+                  "Err(error)"
+                ],
+                [
+                  287,
+                  "error"
+                ],
+                [
+                  288,
+                  "eprintln!"
+                ],
+                [
+                  290,
+                  "same_archive"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/bin/gz-sim-convoy-checkpoint.rs",
+              "line": 54,
+              "source": "fn main() -> Result<(), Box<dyn Error>> {",
+              "never_hit": 25,
+              "example_missed_source": [
+                [
+                  69,
+                  "file"
+                ],
+                [
+                  69,
+                  "JointTorqueDrive::read"
+                ],
+                [
+                  69,
+                  "fs::File::open"
+                ],
+                [
+                  69,
+                  "file"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/bin/tree.rs",
+              "line": 144,
+              "source": "fn main() -> Result<(), Box<dyn Error>> {",
+              "never_hit": 24,
+              "example_missed_source": [
+                [
+                  177,
+                  "Err(\"grasp placement requires a free payload\".into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/bin/gz-sim-local-replay.rs",
+              "line": 335,
+              "source": "fn run(args: Args) -> Result<()> {",
+              "never_hit": 18,
+              "example_missed_source": []
+            },
+            {
+              "file": "crates/gz-sim-cli/src/live/convoy_capture.rs",
+              "line": 93,
+              "source": "fn save(&self, sim: &Simulation) -> io::Result<PathBuf> {",
+              "never_hit": 16,
+              "example_missed_source": [
+                [
+                  104,
+                  "e"
+                ],
+                [
+                  104,
+                  "e.kind()"
+                ],
+                [
+                  104,
+                  "s"
+                ],
+                [
+                  105,
+                  "ConvoyCapsule::open"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/web/recording/writer.rs",
+              "line": 248,
+              "source": "fn run(",
+              "never_hit": 13,
+              "example_missed_source": [
+                [
+                  277,
+                  "Err(invalid(\"recording stream exceeds bound at finalization\"))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/live/convoy.rs",
+              "line": 94,
+              "source": "pub fn run_selected_convoy(",
+              "never_hit": 13,
+              "example_missed_source": [
+                [
+                  105,
+                  "Err(\"gz-web-rs primitive operator recovery requires the default world\".into())"
+                ],
+                [
+                  109,
+                  "Err(\"worker count conflicts with the selected checkpoint\".into())"
+                ],
+                [
+                  114,
+                  "Err(\"invalid worker reopen budget\".into())"
+                ],
+                [
+                  138,
+                  "error"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/web/lifecycle.rs",
+              "line": 643,
+              "source": "fn perform(",
+              "never_hit": 13,
+              "example_missed_source": []
+            },
+            {
+              "file": "crates/gz-sim-cli/src/bin/hinge.rs",
+              "line": 65,
+              "source": "fn main() -> Result<(), Box<dyn Error>> {",
+              "never_hit": 13,
+              "example_missed_source": [
+                [
+                  95,
+                  "Err(\"sphere-pair transfer requires a two-sphere session\".into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/web/recording/endpoint.rs",
+              "line": 48,
+              "source": "fn poll(&mut self, player: &mut Player, now: Instant) -> io::Result<bool> {",
+              "never_hit": 12,
+              "example_missed_source": [
+                [
+                  54,
+                  "now"
+                ],
+                [
+                  54,
+                  "now.saturating_duration_since(self.published) >= Duration::from_secs(1)"
+                ],
+                [
+                  62,
+                  "Ok(false)"
+                ],
+                [
+                  70,
+                  "Ok(false)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/main.rs",
+              "line": 251,
+              "source": "let loaded = (|| -> Result<_, Box<dyn Error>> {",
+              "never_hit": 12,
+              "example_missed_source": [
+                [
+                  328,
+                  "std::env::current_exe"
+                ],
+                [
+                  328,
+                  "with_file_name"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/web/scan.rs",
+              "line": 43,
+              "source": "pub(super) fn encode(sim: &Simulation) -> io::Result<String> {",
+              "never_hit": 11,
+              "example_missed_source": [
+                [
+                  50,
+                  "Err(invalid())"
+                ],
+                [
+                  65,
+                  "Err(invalid())"
+                ],
+                [
+                  121,
+                  "Err(invalid())"
+                ],
+                [
+                  131,
+                  "Err(invalid())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/web.rs",
+              "line": 469,
+              "source": "pub(super) fn publish(",
+              "never_hit": 11,
+              "example_missed_source": []
+            },
+            {
+              "file": "crates/gz-sim-cli/src/bin/gz-sim-convoy-control.rs",
+              "line": 83,
+              "source": "fn connect_operator(port: u16) -> Result<WebSocket<TcpStream>> {",
+              "never_hit": 11,
+              "example_missed_source": [
+                [
+                  107,
+                  "error"
+                ],
+                [
+                  107,
+                  "matches!"
+                ],
+                [
+                  108,
+                  "error.kind()"
+                ],
+                [
+                  114,
+                  "false"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/main.rs",
+              "line": 162,
+              "source": "fn run(args: Args) -> Result<(), Box<dyn Error>> {",
+              "never_hit": 10,
+              "example_missed_source": [
+                [
+                  168,
+                  "width"
+                ],
+                [
+                  169,
+                  "PhysicsEngine::DistributedIslands(width.unwrap_or(2))"
+                ],
+                [
+                  171,
+                  "width"
+                ],
+                [
+                  172,
+                  "PhysicsEngine::DistributedAdaptive(width.unwrap_or(2))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/live/capsule.rs",
+              "line": 114,
+              "source": "pub fn capture(",
+              "never_hit": 9,
+              "example_missed_source": [
+                [
+                  121,
+                  "(multiple lines)"
+                ],
+                [
+                  132,
+                  "(multiple lines)"
+                ],
+                [
+                  145,
+                  "Err(invalid(\"restart manifest exceeds size limit\"))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/web/lifecycle.rs",
+              "line": 386,
+              "source": "pub(super) fn new(",
+              "never_hit": 9,
+              "example_missed_source": [
+                [
+                  406,
+                  "Err(invalid())"
+                ],
+                [
+                  408,
+                  "}"
+                ],
+                [
+                  429,
+                  "Err(invalid())"
+                ],
+                [
+                  433,
+                  "Err(invalid())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/bin/tree.rs",
+              "line": 418,
+              "source": "fn operate_fleet(mut pool: ManagedGraspFleet, command: Command) -> Result<(), Box<dyn Error>> {",
+              "never_hit": 9,
+              "example_missed_source": [
+                [
+                  455,
+                  "unreachable!"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/web/recording/capture.rs",
+              "line": 38,
+              "source": "pub fn record(",
+              "never_hit": 8,
+              "example_missed_source": [
+                [
+                  45,
+                  "(multiple lines)"
+                ],
+                [
+                  51,
+                  "(multiple lines)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/web.rs",
+              "line": 247,
+              "source": "fn with_recording_options(",
+              "never_hit": 8,
+              "example_missed_source": [
+                [
+                  256,
+                  "(multiple lines)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/live/convoy.rs",
+              "line": 59,
+              "source": "pub fn run_recoverable_convoy(",
+              "never_hit": 7,
+              "example_missed_source": [
+                [
+                  66,
+                  "Err(\"gz-web-rs primitive operator recovery requires the default world\".into())"
+                ],
+                [
+                  68,
+                  "matches!"
+                ],
+                [
+                  72,
+                  "Err(\"--operator-recovery requires a two-sphere convoy\".into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/bin/tree.rs",
+              "line": 288,
+              "source": "fn execute<P: TreeSceneSession>(pool: &mut P, command: Command) -> Result<(), Box<dyn Error>> {",
+              "never_hit": 7,
+              "example_missed_source": [
+                [
+                  339,
+                  "unreachable!"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-cli/src/live/capsule.rs",
+              "line": 174,
+              "source": "dir.sync_all().map_err(|e| {",
+              "never_hit": 6,
+              "example_missed_source": [
+                [
+                  174,
+                  "{"
+                ],
+                [
+                  175,
+                  "io::Error::new"
+                ],
+                [
+                  176,
+                  "e"
+                ],
+                [
+                  176,
+                  "kind"
+                ]
+              ]
+            }
+          ]
+        },
+        "gz-sim-scene": {
+          "total_never_hit": 2645,
+          "files": [
+            [
+              "gz-sim-scene/src/lib.rs",
+              116
+            ],
+            [
+              "gz-sim-scene/src/primary_contact.rs",
+              115
+            ],
+            [
+              "gz-sim-scene/src/distributed_hinge/backend/tree.rs",
+              70
+            ],
+            [
+              "gz-sim-scene/src/deformable/config.rs",
+              60
+            ],
+            [
+              "gz-sim-scene/src/deformable/managed_impact.rs",
+              59
+            ],
+            [
+              "gz-sim-scene/src/joint_controller.rs",
+              59
+            ],
+            [
+              "gz-sim-scene/src/diff_drive.rs",
+              56
+            ],
+            [
+              "gz-sim-scene/src/gpu_scene/parallel_gripper/configuration.rs",
+              55
+            ],
+            [
+              "gz-sim-scene/src/deformable.rs",
+              55
+            ],
+            [
+              "gz-sim-scene/src/distributed_hinge/backend.rs",
+              54
+            ],
+            [
+              "gz-sim-scene/src/gpu_scene/parallel_gripper/carry.rs",
+              53
+            ],
+            [
+              "gz-sim-scene/src/distributed_hinge/backend/grounded_robot/ordinary_return.rs",
+              52
+            ],
+            [
+              "gz-sim-scene/src/joint_posture/footsteps.rs",
+              51
+            ],
+            [
+              "gz-sim-scene/src/deformable/articulated_impact/construction.rs",
+              49
+            ],
+            [
+              "gz-sim-scene/src/distributed_hinge/floating_tree.rs",
+              48
+            ],
+            [
+              "gz-sim-scene/src/trajectory_workers/checkpoint.rs",
+              47
+            ],
+            [
+              "gz-sim-scene/src/damped_sole.rs",
+              43
+            ],
+            [
+              "gz-sim-scene/src/world_spawn.rs",
+              43
+            ]
+          ],
+          "functions": [
+            {
+              "file": "crates/gz-sim-scene/src/primary_contact.rs",
+              "line": 717,
+              "source": "fn advance(",
+              "never_hit": 63,
+              "example_missed_source": [
+                [
+                  730,
+                  "fault"
+                ],
+                [
+                  730,
+                  "(multiple lines)"
+                ],
+                [
+                  733,
+                  "return"
+                ],
+                [
+                  736,
+                  "e"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/lib.rs",
+              "line": 1496,
+              "source": "fn build_model(",
+              "never_hit": 57,
+              "example_missed_source": [
+                [
+                  1759,
+                  "matches!"
+                ],
+                [
+                  1769,
+                  "matches!"
+                ],
+                [
+                  1807,
+                  "(multiple lines)"
+                ],
+                [
+                  2064,
+                  "}"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/lib.rs",
+              "line": 770,
+              "source": "fn load_world_with_automatic_owner(",
+              "never_hit": 46,
+              "example_missed_source": [
+                [
+                  815,
+                  "3..=8"
+                ],
+                [
+                  816,
+                  "3..=8"
+                ],
+                [
+                  969,
+                  "plan"
+                ],
+                [
+                  969,
+                  "uses_processes"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/gpu_scene/parallel_gripper/carry.rs",
+              "line": 76,
+              "source": "pub(super) fn load(",
+              "never_hit": 35,
+              "example_missed_source": [
+                [
+                  197,
+                  "Err(reason(\"one finite receiving box required\"))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/deformable/config.rs",
+              "line": 470,
+              "source": "fn parse(",
+              "never_hit": 28,
+              "example_missed_source": [
+                [
+                  794,
+                  "Err(\"prescribed curved boundaries currently require a one-way soft world\".into())"
+                ],
+                [
+                  815,
+                  "surfaces.iter()"
+                ],
+                [
+                  815,
+                  "any"
+                ],
+                [
+                  826,
+                  "Err(\"two-way material capsule contact requires one connected soft body\".into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/gpu_scene/parallel_gripper/configuration.rs",
+              "line": 175,
+              "source": "pub(super) fn load(",
+              "never_hit": 27,
+              "example_missed_source": [
+                [
+                  331,
+                  "Err(reason(\"each fingertip needs one finite box\"))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/deformable.rs",
+              "line": 723,
+              "source": "fn solve_materials(",
+              "never_hit": 27,
+              "example_missed_source": [
+                [
+                  764,
+                  "Err(CouplingError::Nonfinite)"
+                ],
+                [
+                  772,
+                  "matches!"
+                ],
+                [
+                  796,
+                  "Err(CouplingError::TiltedCapsule)"
+                ],
+                [
+                  839,
+                  "(multiple lines)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/gpu_scene/resident.rs",
+              "line": 32,
+              "source": "pub(super) fn install(",
+              "never_hit": 26,
+              "example_missed_source": [
+                [
+                  61,
+                  "width"
+                ],
+                [
+                  62,
+                  "path"
+                ],
+                [
+                  62,
+                  "worker"
+                ],
+                [
+                  63,
+                  "exe"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/trajectory_workers/checkpoint.rs",
+              "line": 383,
+              "source": "fn open_checked(",
+              "never_hit": 26,
+              "example_missed_source": [
+                [
+                  408,
+                  "(multiple lines)"
+                ],
+                [
+                  414,
+                  "Err(Error::Domain(\"durable material row count differs\"))"
+                ],
+                [
+                  437,
+                  "Err(Error::Domain(\"restored public identities differ\"))"
+                ],
+                [
+                  462,
+                  "Err(Error::Domain(\"recovered SDF has no matching material\"))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/deformable/articulated_impact/support.rs",
+              "line": 158,
+              "source": "pub(super) fn step(",
+              "never_hit": 24,
+              "example_missed_source": [
+                [
+                  292,
+                  "e"
+                ],
+                [
+                  292,
+                  "Err(e.into())"
+                ],
+                [
+                  370,
+                  "Ok(Outcome::Refine)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/distributed_hinge/backend/grounded_robot/ordinary_return.rs",
+              "line": 61,
+              "source": "fn apply_to_ordinary(",
+              "never_hit": 24,
+              "example_missed_source": [
+                [
+                  73,
+                  "Err(PhysicsError::InvalidValue)"
+                ],
+                [
+                  77,
+                  "id"
+                ],
+                [
+                  77,
+                  "effort"
+                ],
+                [
+                  78,
+                  "row"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/deformable/articulated_impact/rotor_construction.rs",
+              "line": 20,
+              "source": "pub fn distributed_rotor_material_contact_spec(",
+              "never_hit": 23,
+              "example_missed_source": [
+                [
+                  31,
+                  "Err(invalid(\"managed rotor material requires a cable or cloth\"))"
+                ],
+                [
+                  36,
+                  "Err(invalid(\"expected one isolated rotor world\"))"
+                ],
+                [
+                  39,
+                  "Err(invalid(\"expected one rotor model\"))"
+                ],
+                [
+                  45,
+                  "Err(invalid(\"expected one rotor joint\"))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/lifecycle.rs",
+              "line": 158,
+              "source": "fn remove_model_checked(",
+              "never_hit": 23,
+              "example_missed_source": [
+                [
+                  189,
+                  "fleet"
+                ],
+                [
+                  192,
+                  "(multiple lines)"
+                ],
+                [
+                  197,
+                  "any"
+                ],
+                [
+                  204,
+                  "contains_link"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/gpu_scene/planar_tool_config.rs",
+              "line": 104,
+              "source": "fn load_arm(",
+              "never_hit": 23,
+              "example_missed_source": []
+            },
+            {
+              "file": "crates/gz-sim-scene/src/distributed_hinge/grounded_robot.rs",
+              "line": 16,
+              "source": "pub(super) fn grounded_robot_and_sim(",
+              "never_hit": 20,
+              "example_missed_source": [
+                [
+                  28,
+                  "Err(error(\"expected one grounded robot world\"))"
+                ],
+                [
+                  31,
+                  "Err(error(\"expected an articulated robot and a fixed ground\"))"
+                ],
+                [
+                  33,
+                  "(a, b)"
+                ],
+                [
+                  71,
+                  "Err(error(\"expected one physical box per robot link\"))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/distributed_hinge.rs",
+              "line": 123,
+              "source": "fn spec_and_sim(",
+              "never_hit": 18,
+              "example_missed_source": [
+                [
+                  135,
+                  "Err(invalid(\"expected one world\"))"
+                ],
+                [
+                  158,
+                  "Err(invalid(\"expected one revolute joint\"))"
+                ],
+                [
+                  259,
+                  "unreachable!"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/damped_sole/config.rs",
+              "line": 36,
+              "source": "pub(crate) fn parse(",
+              "never_hit": 18,
+              "example_missed_source": [
+                [
+                  56,
+                  "(multiple lines)"
+                ],
+                [
+                  182,
+                  "policy"
+                ],
+                [
+                  182,
+                  "1"
+                ],
+                [
+                  182,
+                  "Some(policy.heat_j)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/joints.rs",
+              "line": 431,
+              "source": "pub(super) fn build(",
+              "never_hit": 18,
+              "example_missed_source": []
+            },
+            {
+              "file": "crates/gz-sim-scene/src/deformable/articulated_impact/automatic.rs",
+              "line": 31,
+              "source": "fn tick(world: &mut World, info: UpdateInfo) -> Result<(), MaterialImpactError> {",
+              "never_hit": 17,
+              "example_missed_source": [
+                [
+                  33,
+                  "Err(InputError::InvalidPhysics.into())"
+                ],
+                [
+                  103,
+                  "}"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/gpu_scene/parallel_gripper/configuration.rs",
+              "line": 53,
+              "source": "pub(in crate::gpu_scene) fn load(",
+              "never_hit": 17,
+              "example_missed_source": [
+                [
+                  72,
+                  "root"
+                ],
+                [
+                  72,
+                  "has_attribute"
+                ],
+                [
+                  73,
+                  "(multiple lines)"
+                ],
+                [
+                  76,
+                  "}"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/gpu_scene/planar_tool.rs",
+              "line": 277,
+              "source": "fn prepare<B: Population + Resource<Mutability = Mutable>>(",
+              "never_hit": 17,
+              "example_missed_source": [
+                [
+                  340,
+                  "e"
+                ],
+                [
+                  341,
+                  "fault"
+                ],
+                [
+                  341,
+                  "fault.report(e)"
+                ],
+                [
+                  342,
+                  "return"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/deformable/managed_impact.rs",
+              "line": 406,
+              "source": "fn tick(world: &mut World, p: &mut AutomaticPool<impl AutomaticConstruction>) -> Check {",
+              "never_hit": 16,
+              "example_missed_source": [
+                [
+                  409,
+                  "Ok(())"
+                ],
+                [
+                  412,
+                  "Err(\"managed material physics owner replaced\".into())"
+                ],
+                [
+                  420,
+                  "Err(\"local XPBD observer diverged before the managed interval\".into())"
+                ],
+                [
+                  433,
+                  "(multiple lines)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/deformable/articulated_impact/construction.rs",
+              "line": 73,
+              "source": "fn construction(",
+              "never_hit": 16,
+              "example_missed_source": [
+                [
+                  98,
+                  "s"
+                ],
+                [
+                  98,
+                  "(s, vec![])"
+                ],
+                [
+                  100,
+                  "Err(invalid(\"material coupling requires one isolated free tree\"))"
+                ],
+                [
+                  103,
+                  "(multiple lines)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-scene/src/joint_posture/footsteps.rs",
+              "line": 83,
+              "source": "pub fn bind(",
+              "never_hit": 16,
+              "example_missed_source": [
+                [
+                  234,
+                  "(multiple lines)"
+                ]
+              ]
+            }
+          ]
+        },
+        "gz-sim-server": {
+          "total_never_hit": 866,
+          "files": [
+            [
+              "gz-sim-server/src/world_io.rs",
+              193
+            ],
+            [
+              "gz-sim-server/src/lib.rs",
+              149
+            ],
+            [
+              "gz-sim-server/src/joint_controllers.rs",
+              63
+            ],
+            [
+              "gz-sim-server/src/reset.rs",
+              54
+            ],
+            [
+              "gz-sim-server/src/diff_drive.rs",
+              52
+            ],
+            [
+              "gz-sim-server/src/logical_camera.rs",
+              42
+            ],
+            [
+              "gz-sim-server/src/pose_publisher.rs",
+              38
+            ],
+            [
+              "gz-sim-server/src/rates.rs",
+              33
+            ],
+            [
+              "gz-sim-server/src/joint_state.rs",
+              29
+            ],
+            [
+              "gz-sim-server/src/odometry_publisher.rs",
+              26
+            ],
+            [
+              "gz-sim-server/src/lidar.rs",
+              24
+            ],
+            [
+              "gz-sim-server/src/diff_drive_io.rs",
+              14
+            ],
+            [
+              "gz-sim-server/src/logical_camera_io.rs",
+              14
+            ],
+            [
+              "gz-sim-server/src/odometry_publisher_io.rs",
+              12
+            ],
+            [
+              "gz-sim-server/src/magnetometer.rs",
+              12
+            ],
+            [
+              "gz-sim-server/src/lidar_io.rs",
+              12
+            ],
+            [
+              "gz-sim-server/src/air_speed.rs",
+              12
+            ],
+            [
+              "gz-sim-server/src/air_pressure.rs",
+              12
+            ]
+          ],
+          "functions": [
+            {
+              "file": "crates/gz-sim-server/src/world_io.rs",
+              "line": 585,
+              "source": ".spawn(move || {",
+              "never_hit": 40,
+              "example_missed_source": [
+                [
+                  829,
+                  "error"
+                ],
+                [
+                  829,
+                  "(multiple lines)"
+                ],
+                [
+                  830,
+                  "receipt"
+                ],
+                [
+                  830,
+                  "try_send"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/lib.rs",
+              "line": 1486,
+              "source": "fn build(",
+              "never_hit": 39,
+              "example_missed_source": [
+                [
+                  1722,
+                  "error"
+                ],
+                [
+                  1722,
+                  "Err(error.into())"
+                ],
+                [
+                  1733,
+                  "error"
+                ],
+                [
+                  1733,
+                  "Err(error.into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/reset.rs",
+              "line": 21,
+              "source": "pub(super) fn reset_scene(&mut self) -> Result<UpdateInfo, Error> {",
+              "never_hit": 29,
+              "example_missed_source": []
+            },
+            {
+              "file": "crates/gz-sim-server/src/lib.rs",
+              "line": 676,
+              "source": "fn typed_reserved_keys(",
+              "never_hit": 25,
+              "example_missed_source": [
+                [
+                  706,
+                  "error"
+                ],
+                [
+                  706,
+                  "Err(error.into())"
+                ],
+                [
+                  726,
+                  "error"
+                ],
+                [
+                  726,
+                  "Err(error.into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/reset.rs",
+              "line": 200,
+              "source": "let reset = reset_loaded_world(&mut self.simulation, |sim| {",
+              "never_hit": 23,
+              "example_missed_source": []
+            },
+            {
+              "file": "crates/gz-sim-server/src/logical_camera.rs",
+              "line": 175,
+              "source": "pub(super) fn prepare_reset(",
+              "never_hit": 20,
+              "example_missed_source": [
+                [
+                  183,
+                  "Err(Error::LogicalCameraIdentity)"
+                ],
+                [
+                  198,
+                  "Err(Error::LogicalCameraIdentity)"
+                ],
+                [
+                  221,
+                  "Err(Error::ResetLogicalCameras)"
+                ],
+                [
+                  234,
+                  "(multiple lines)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/joint_controllers.rs",
+              "line": 497,
+              "source": "pub(super) fn legacy_occupied(",
+              "never_hit": 18,
+              "example_missed_source": [
+                [
+                  551,
+                  "error"
+                ],
+                [
+                  551,
+                  "Err(error.into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/world_io.rs",
+              "line": 445,
+              "source": ".spawn(move || {",
+              "never_hit": 17,
+              "example_missed_source": [
+                [
+                  460,
+                  "error"
+                ],
+                [
+                  463,
+                  "worker_rejected"
+                ],
+                [
+                  463,
+                  "worker_rejected.fetch_add(1, Ordering::Relaxed)"
+                ],
+                [
+                  464,
+                  "matches!"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/world_io.rs",
+              "line": 336,
+              "source": "pub(super) fn new_with_config(",
+              "never_hit": 17,
+              "example_missed_source": [
+                [
+                  1325,
+                  "error"
+                ],
+                [
+                  1326,
+                  "stop"
+                ],
+                [
+                  1326,
+                  "stop.store(true, Ordering::Release)"
+                ],
+                [
+                  1327,
+                  "control_incoming"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/lib.rs",
+              "line": 288,
+              "source": "fn sensor_reserved_keys_with_peer_inputs(",
+              "never_hit": 16,
+              "example_missed_source": [
+                [
+                  372,
+                  "error"
+                ],
+                [
+                  372,
+                  "Err(error.into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/pose_publisher.rs",
+              "line": 254,
+              "source": "pub(super) fn prepare_reset(",
+              "never_hit": 15,
+              "example_missed_source": [
+                [
+                  272,
+                  "Err(Error::PosePublisherIdentity)"
+                ],
+                [
+                  297,
+                  "Err(Error::PosePublisherIdentity)"
+                ],
+                [
+                  304,
+                  "Err(Error::PosePublisherIdentity)"
+                ],
+                [
+                  312,
+                  "Err(Error::ResetPosePublishers)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/logical_camera_io.rs",
+              "line": 113,
+              "source": "pub(super) fn get_or_create(",
+              "never_hit": 13,
+              "example_missed_source": [
+                [
+                  133,
+                  "}"
+                ],
+                [
+                  135,
+                  "self.entries"
+                ],
+                [
+                  135,
+                  "remove"
+                ],
+                [
+                  135,
+                  "&id"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/odometry_publisher_io.rs",
+              "line": 87,
+              "source": "pub(super) fn get_or_create(",
+              "never_hit": 12,
+              "example_missed_source": [
+                [
+                  106,
+                  "}"
+                ],
+                [
+                  107,
+                  "self.entries"
+                ],
+                [
+                  107,
+                  "remove"
+                ],
+                [
+                  107,
+                  "&id"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/lidar_io.rs",
+              "line": 94,
+              "source": "pub(super) fn get_or_create(",
+              "never_hit": 12,
+              "example_missed_source": [
+                [
+                  110,
+                  "}"
+                ],
+                [
+                  112,
+                  "self.entries"
+                ],
+                [
+                  112,
+                  "remove"
+                ],
+                [
+                  112,
+                  "&id"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/diff_drive.rs",
+              "line": 528,
+              "source": "fn build(",
+              "never_hit": 12,
+              "example_missed_source": []
+            },
+            {
+              "file": "crates/gz-sim-server/src/joint_controllers.rs",
+              "line": 173,
+              "source": "fn candidates_for(",
+              "never_hit": 11,
+              "example_missed_source": [
+                [
+                  281,
+                  "Err(Error::JointControllerIdentity)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/lib.rs",
+              "line": 1111,
+              "source": "fn validate_air_speed_and_pose_topics(",
+              "never_hit": 10,
+              "example_missed_source": [
+                [
+                  1128,
+                  "error"
+                ],
+                [
+                  1128,
+                  "Err(error.into())"
+                ],
+                [
+                  1165,
+                  "error"
+                ],
+                [
+                  1165,
+                  "Err(error.into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/lib.rs",
+              "line": 2189,
+              "source": "pub fn tick(&mut self) -> Result<UpdateInfo, Error> {",
+              "never_hit": 10,
+              "example_missed_source": [
+                [
+                  2332,
+                  "(multiple lines)"
+                ],
+                [
+                  2368,
+                  "Err(Error::WorldNetwork(\"world control receiver closed\".into()))"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/lib.rs",
+              "line": 1047,
+              "source": "fn diff_drive_legacy_keys(",
+              "never_hit": 9,
+              "example_missed_source": [
+                [
+                  1069,
+                  "{}"
+                ],
+                [
+                  1070,
+                  "error"
+                ],
+                [
+                  1070,
+                  "Err(error.into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/lib.rs",
+              "line": 500,
+              "source": "fn validate_lidar_peer_topics(",
+              "never_hit": 9,
+              "example_missed_source": [
+                [
+                  521,
+                  "continue"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/diff_drive_io.rs",
+              "line": 156,
+              "source": "pub(super) fn new(",
+              "never_hit": 9,
+              "example_missed_source": [
+                [
+                  170,
+                  "Err(\"invalid drive setup or closed world session\".into())"
+                ],
+                [
+                  237,
+                  "Err(\"world session closed during drive setup\".into())"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/joint_state.rs",
+              "line": 346,
+              "source": "pub(super) fn prepare_reset(",
+              "never_hit": 8,
+              "example_missed_source": [
+                [
+                  382,
+                  "server.simulation.world()"
+                ],
+                [
+                  382,
+                  "server.simulation.world().get_entity(stream.entity)"
+                ],
+                [
+                  382,
+                  "is_err"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/joint_state.rs",
+              "line": 243,
+              "source": "fn candidate_owners(",
+              "never_hit": 8,
+              "example_missed_source": [
+                [
+                  282,
+                  "Err(Error::JointStateIdentity)"
+                ],
+                [
+                  301,
+                  "Err(Error::JointStateIdentity)"
+                ],
+                [
+                  307,
+                  "Err(Error::JointStateIdentity)"
+                ],
+                [
+                  330,
+                  "Err(Error::JointStateIdentity)"
+                ]
+              ]
+            },
+            {
+              "file": "crates/gz-sim-server/src/logical_camera.rs",
+              "line": 248,
+              "source": "pub(super) fn streams(",
+              "never_hit": 8,
+              "example_missed_source": [
+                [
+                  268,
+                  "Err(Error::ResetLogicalCameras)"
+                ],
+                [
+                  305,
+                  "Error::ResetLogicalCameras"
+                ],
+                [
+                  323,
+                  "Err(Error::ResetLogicalCameras)"
+                ]
+              ]
+            }
+          ]
+        }
+      }
     }
   ],
   "method": [
     "Use only files in the original per-profile owned LLVM export. Require a single file and CodeRegion mappings for each counted Rust function; unsupported mappings fail the audit.",
     "Parse exact-revision Rust with syn. Exclude functions and implementations or modules with explicit #[test] or #[cfg(test)] attributes, including test-only external modules. Expressions and other conditional attributes are retained. Items from tests outside production source roots were never part of the official denominator.",
-    "Check all external test-only files for alternate reachability from normal Cargo library, binary and build-script targets. Both revisions have zero ambiguous paths and zero unresolved module declarations, and the only dynamic include points at generated Protobuf output. No per-function coverage group crosses the test and production boundary.",
+    "Check all external test-only files for alternate reachability from normal Cargo library, binary and build-script targets. The audited revisions have zero ambiguous paths and zero unresolved module declarations, and the only dynamic include points at generated Protobuf output. No per-function coverage group crosses the test and production boundary.",
     "Reconstruct LLVM counts for every source file, then for every crate and the workspace. Aggregate generic instantiations by the best-covered individual instance independently per metric. Count changed lines from the archived LCOV DA entries against the original Git comparison base, removing lines in definitively test-only ranges.",
     "Gaps used for the numerical and operator rankings are code coordinates never hit by any instantiation. This differs from the official per-function region metric; hit counts in those rankings cannot be added to produce an official result.",
     "Independent classification is intentionally conservative. It does not infer test-only ownership from names, unsupported cfg expressions, closures or macro expansions. Finite debug/platform configurations, traits and macro implementations remain included if recorded."

@@ -1,0 +1,233 @@
+{
+  "source_commit": "4d92c72d02602a54b86e868d690ec038e18f81d7",
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "profile": "renderer",
+  "ordinary_tests": {
+    "passed": 3955,
+    "failed": 0
+  },
+  "workspace": {
+    "lines": [
+      70479,
+      72898
+    ],
+    "regions": [
+      109895,
+      115279
+    ],
+    "changed_lines": [
+      35588,
+      36824
+    ]
+  },
+  "crates": {
+    "gz-camera-output": {
+      "lines": [
+        1674,
+        1698
+      ],
+      "regions": [
+        2315,
+        2398
+      ],
+      "changed_lines": [
+        0,
+        0
+      ],
+      "unmapped": []
+    },
+    "gz-physics-gpu": {
+      "lines": [
+        7975,
+        8283
+      ],
+      "regions": [
+        13814,
+        14453
+      ],
+      "changed_lines": [
+        7630,
+        7856
+      ],
+      "unmapped": []
+    },
+    "gz-render-client": {
+      "lines": [
+        423,
+        431
+      ],
+      "regions": [
+        655,
+        670
+      ],
+      "changed_lines": [
+        0,
+        0
+      ],
+      "unmapped": []
+    },
+    "gz-render-frame": {
+      "lines": [
+        209,
+        213
+      ],
+      "regions": [
+        292,
+        296
+      ],
+      "changed_lines": [
+        0,
+        0
+      ],
+      "unmapped": []
+    },
+    "gz-render-protocol": {
+      "lines": [
+        182,
+        185
+      ],
+      "regions": [
+        274,
+        280
+      ],
+      "changed_lines": [
+        0,
+        0
+      ],
+      "unmapped": []
+    },
+    "gz-render-scene": {
+      "lines": [
+        346,
+        347
+      ],
+      "regions": [
+        425,
+        426
+      ],
+      "changed_lines": [
+        0,
+        0
+      ],
+      "unmapped": []
+    },
+    "gz-render-worker": {
+      "lines": [
+        585,
+        590
+      ],
+      "regions": [
+        724,
+        733
+      ],
+      "changed_lines": [
+        23,
+        24
+      ],
+      "unmapped": []
+    },
+    "gz-renderer": {
+      "lines": [
+        973,
+        993
+      ],
+      "regions": [
+        1207,
+        1251
+      ],
+      "changed_lines": [
+        0,
+        0
+      ],
+      "unmapped": [
+        "crates/gz-renderer/src/lib.rs"
+      ]
+    },
+    "gz-sim-cli": {
+      "lines": [
+        8854,
+        9185
+      ],
+      "regions": [
+        15187,
+        15957
+      ],
+      "changed_lines": [
+        4013,
+        4162
+      ],
+      "unmapped": []
+    },
+    "gz-sim-core": {
+      "lines": [
+        430,
+        431
+      ],
+      "regions": [
+        617,
+        627
+      ],
+      "changed_lines": [
+        142,
+        143
+      ],
+      "unmapped": []
+    },
+    "gz-sim-proto": {
+      "lines": [
+        189,
+        190
+      ],
+      "regions": [
+        329,
+        340
+      ],
+      "changed_lines": [
+        0,
+        0
+      ],
+      "unmapped": [
+        "crates/gz-sim-proto/src/lib.rs"
+      ]
+    },
+    "gz-sim-scene": {
+      "lines": [
+        35951,
+        37241
+      ],
+      "regions": [
+        55287,
+        58127
+      ],
+      "changed_lines": [
+        23439,
+        24284
+      ],
+      "unmapped": []
+    },
+    "gz-sim-server": {
+      "lines": [
+        12688,
+        13111
+      ],
+      "regions": [
+        18769,
+        19721
+      ],
+      "changed_lines": [
+        341,
+        355
+      ],
+      "unmapped": []
+    }
+  },
+  "raw_profiles": 9119,
+  "sha256": {
+    "coverage.json": "2ad2f7e38bba5c6b4c9e93cbbfe3008e1a6d1c7eecddf973ebb5ac0961f05fbc",
+    "coverage.lcov": "b50087da2ba889d5ae6f2e8fb85332a0b6e123e84dca73005dc5c638961bb4ca",
+    "tests.stdout": "d96aeed95e9334331903c5374ae9e1003bbae6cdcf2c003741db6fa7184a3fb0",
+    "facade-audit.json": "804c5ed6e53aac6f92e8cb53ceec3dd96f8b314b0e0721c84c5a11fab18ebe41",
+    "proto-facade-audit.json": "1216259ec2bd83776a9deae1cd3c1cd99f6be3ff0bf2e828085a2c82f85dbe0f",
+    "raw-inputs.txt": "0a622cca5f466ea5c8f84f8547efbbff2937f92c06e3185798a2d27b9ebb4c48"
+  }
+}

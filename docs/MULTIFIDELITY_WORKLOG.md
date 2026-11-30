@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — A failed step cannot report a future impact
+
+Two scene queries exposed results after a Bevy PostStep consumer rejected the step. One reported a 44 ns foot strike while the public clock was at zero. The other predicted a box crossing at 2 ms while the public clock was at 1.5 ms. Both regressions failed against the preceding library. The queries now follow the same clock, epoch and fault checks as the primary contact receipt. Reopening each SDF reproduced the complete two-sided impact or the box timing interval from its uninterrupted control. All 24 tests in the two affected suites and strict Clippy passed. Run `cargo test --locked -p gz-sim-scene --test opposing_normals --test prospective_box_timing` to reproduce both cases.
+
+The complete renderer run at `4d92c72` passed all 3,955 ordinary tests. Counting only production code on the same revision as the headless run gave 98,995 of 104,296 renderer regions, 87 short for the workspace. Command tools needed 183, scenes 134 and the server 22 more covered regions on that profile. [Renderer receipt](measurements/local-manipulation/physics-mvp-4d92-renderer.json) · [Production-only detail](measurements/local-manipulation/physics-mvp-production-coverage-audit.json)
+
 ## 2026-11-30 — Loaded contacts and production coverage
 
 A failed native solve could expose new contact forces while the clock and body poses still showed the preceding tick. The simulator now suppresses those uncommitted contacts. A loaded sphere and cylinder on different surfaces joined at tick 22, separated at tick 58 and rejoined at tick 70. Both friction models matched the direct solver and the restored world through 80 ticks. Six new tests and 41 neighboring tests passed. A separate cable touched 2.37125 ms into a 10 ms step. Its remaining 7.62875 ms and three subsequent states matched the coupled solver through handoff.

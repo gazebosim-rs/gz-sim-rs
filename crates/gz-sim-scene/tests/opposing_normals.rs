@@ -215,3 +215,27 @@ fn independently_moving_supports_accumulate_inside_one_nanosecond_after_a_cold_a
         assert!(next.interval.pairs.iter().all(|p| p.normal_impulse < 1e-11));
     }
 }
+
+#[test]
+fn a_rejected_impact_step_does_not_publish_its_two_sided_ground_reaction() {
+    let mut reference = load(SDF);
+    reference.step_exact(1).unwrap();
+    let reaction = last_opposing_corner(&reference).unwrap();
+    assert_eq!(reaction.interval.opposing_normal_series.len(), 1);
+    assert_eq!(reaction.sim_time, Duration::from_nanos(44));
+
+    let mut stopped = load(SDF);
+    stopped.add_systems(
+        gz_sim_core::Phase::PostStep,
+        |fault: bevy_ecs::prelude::Res<gz_sim_core::StepFault>| {
+            fault.report(std::io::Error::other("contact recorder rejected step"));
+        },
+    );
+    assert!(stopped.step_exact(1).is_err());
+    assert_eq!(stopped.elapsed(), Duration::ZERO);
+    assert!(last_opposing_corner(&stopped).is_none());
+    let mut reopened = load(SDF);
+    reopened.step_exact(1).unwrap();
+    assert_eq!(last_opposing_corner(&reopened), Some(reaction));
+    assert_eq!(foot(&reopened), foot(&reference));
+}
