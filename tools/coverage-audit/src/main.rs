@@ -239,7 +239,7 @@ fn changed(repo: &Path, base: &str, head: &str, file: &Path) -> Result<Vec<std::
 fn audit(args: &[String]) -> Result<Report> {
     let [repo, profile, full, owned, lcov, summary] = args else {
         bail!(
-            "usage: gz-production-coverage-audit SOURCE PROFILE FULL_JSON OWNED_JSON OWNED_LCOV SUMMARY_JSON"
+            "usage: gz-production-coverage-audit [--check] SOURCE PROFILE FULL_JSON OWNED_JSON OWNED_LCOV SUMMARY_JSON"
         )
     };
     let repo = Path::new(repo).canonicalize()?;
@@ -479,9 +479,38 @@ fn audit(args: &[String]) -> Result<Report> {
         never_hit_production_regions_by_file: ranking,
     })
 }
+/// The release policy permits a crate with no executable lines in the diff.
+fn failed_metrics(scope: &str, m: &Metrics) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (metric, [covered, count]) in [
+        ("lines", m.lines),
+        ("regions", m.regions),
+        ("changed lines", m.changed_lines),
+    ] {
+        if count == 0 && metric == "changed lines" {
+            continue;
+        }
+        if u128::from(covered) * 100 <= u128::from(count) * 95 {
+            failures.push(format!(
+                "{scope} {metric} {covered}/{count} must exceed 95%"
+            ));
+        }
+    }
+    failures
+}
+
 fn main() -> Result<()> {
-    let report = audit(&env::args().skip(1).collect::<Vec<_>>())?;
+    let mut args = env::args().skip(1).peekable();
+    let check = args.next_if(|arg| arg == "--check").is_some();
+    let report = audit(&args.collect::<Vec<_>>())?;
     println!("{}", serde_json::to_string_pretty(&report)?);
+    if check {
+        let mut failures = failed_metrics("workspace", &report.workspace.production);
+        for (name, split) in &report.crates {
+            failures.extend(failed_metrics(name, &split.production));
+        }
+        ensure!(failures.is_empty(), "{}", failures.join("\n"));
+    }
     Ok(())
 }
 

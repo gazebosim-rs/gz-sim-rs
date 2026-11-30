@@ -14,6 +14,8 @@ cargo run --release --locked --manifest-path tools/coverage-audit/Cargo.toml -- 
   > headless-production.json
 ```
 
+For release qualification, pass `--check` immediately before `"$SOURCE_CHECKOUT"`. The tool writes the complete JSON report first, then returns a failing exit code listing every workspace or crate metric that falls at or below 95%. A profile with no executable changed lines skips just that metric. Run this check alongside the registered verifier for each release profile.
+
 Use `renderer` for the renderer profile. In the archived profiles these inputs were `proto-coverage.json`, `coverage.json`, `coverage.lcov` and `summary.json`, respectively. Use `sha256sum "$FULL_EXPORT" "$OWNED_EXPORT" "$OWNED_LCOV" "$SUMMARY"` to check the input identities against the archived receipt. The tool accepts both the multi-profile hosted summary and the single-profile renderer summary. An exit status of zero means the counts reconciled. For a strict coverage target above 95%, a metric requires at least `total * 95 / 100 + 1` hits using integer division when the total is positive.
 
 ```bash

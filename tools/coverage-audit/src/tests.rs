@@ -123,3 +123,27 @@ fn complete_audit_reconciles_files_and_profile_and_refuses_a_mismatched_archive(
             .contains("registered workspace metrics differ")
     );
 }
+
+#[test]
+fn release_check_uses_strict_integer_thresholds_and_accepts_an_empty_diff() {
+    let mut metrics = Metrics {
+        regions: [95, 100],
+        lines: [96, 100],
+        changed_lines: [0, 0],
+    };
+    assert_eq!(
+        failed_metrics("scene", &metrics),
+        ["scene regions 95/100 must exceed 95%"]
+    );
+    metrics.regions = [u64::MAX, u64::MAX];
+    assert!(failed_metrics("scene", &metrics).is_empty());
+    metrics.lines = [0, 0];
+    metrics.changed_lines = [19, 20];
+    assert_eq!(
+        failed_metrics("scene", &metrics),
+        [
+            "scene lines 0/0 must exceed 95%",
+            "scene changed lines 19/20 must exceed 95%"
+        ]
+    );
+}
