@@ -16,7 +16,8 @@
       "runner": "cpu",
       "features": [
         "gz-sim-cli/rgb-camera",
-        "gz-sim-cli/landing-audit"
+        "gz-sim-cli/landing-audit",
+        "gz-physics-xpbd/one-way-checkpoint"
       ]
     },
     "renderer": {

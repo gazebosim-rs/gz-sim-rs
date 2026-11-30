@@ -340,7 +340,7 @@ def check_gpu_module_dependencies(profile, artifacts, target_dir):
 
 
 RGB_FEATURE = "gz-sim-cli/rgb-camera"
-HEADLESS_FEATURES = [RGB_FEATURE, "gz-sim-cli/landing-audit"]
+HEADLESS_FEATURES = [RGB_FEATURE, "gz-sim-cli/landing-audit", "gz-physics-xpbd/one-way-checkpoint"]
 RENDER_FEATURES = ["gz-renderer/gpu", RGB_FEATURE, "gz-sim-cli/gpu-batch"]
 
 
