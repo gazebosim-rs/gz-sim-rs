@@ -1233,7 +1233,10 @@ impl WorkerProcess {
         }
         self.traffic.replies += 1;
         self.traffic.reply_bytes += sample.payload().len() as u64;
-        if query.exit_after_reply {
+        let exit = query.exit_after_reply;
+        #[cfg(all(test, target_os = "linux"))]
+        let exit = exit || rigid_intervals::lose_reply(self.ready.worker_id);
+        if exit {
             // The genuine process responded. Kill it before delivering the
             // result to the caller, exercising an ambiguous completed command.
             self.kill()?;
@@ -1674,3 +1677,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/private/native_profile_streams.rs"]
 mod native_profile_streams;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../tests/private/rigid_intervals.rs"]
+mod rigid_intervals;

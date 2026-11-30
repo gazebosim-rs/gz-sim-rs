@@ -292,9 +292,10 @@ fn qualify_worker_suites(scene_operators_only: bool) -> Result<()> {
                 }
             }
         }
-        let (interruptions, ordinary): (Vec<_>, Vec<_>) = cases
-            .iter()
-            .partition(|case| case.starts_with("moving::worker::pipe_intervals::"));
+        let (interruptions, ordinary): (Vec<_>, Vec<_>) = cases.iter().partition(|case| {
+            case.starts_with("moving::worker::pipe_intervals::")
+                || case.starts_with("transport::rigid_intervals::")
+        });
         let mut elapsed = 0;
         if !ordinary.is_empty() {
             elapsed += run_cases(&suite, &worker, &directory, &label, &ordinary, &input_env)?;
