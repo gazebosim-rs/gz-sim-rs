@@ -698,3 +698,41 @@ fn reopened_contact_time_uses_the_original_cable_and_owner() -> Result<()> {
     assert_eq!(recovered.tick(), tick + 1);
     Ok(())
 }
+
+#[path = "support/tree_archive_lifecycle.rs"]
+mod tree_archive_lifecycle;
+
+#[test]
+fn detected_impact_reopens_its_published_robot_and_material_together() -> Result<()> {
+    let (spec, cold) = recipe(FAST)?;
+    tree_archive_lifecycle::check(
+        "barrier.gzautmaterial",
+        |exe, dir| AutomaticMaterialPool::create(exe, dir, 2, spec.clone(), cold.clone()),
+        |exe, dir| AutomaticMaterialPool::resume(exe, dir, cold.clone()),
+        |p| {
+            while p.last_impact().is_none() {
+                assert!(p.tick() < 250);
+                p.advance()?;
+            }
+            assert!(
+                p.last_impact()
+                    .unwrap()
+                    .contact
+                    .loads
+                    .iter()
+                    .any(|load| load.on_link.iter().any(|x| *x != 0.))
+            );
+            p.transfer(1)?;
+            assert!(p.advance_at(p.epoch(), p.tick() - 1).is_err());
+            Ok(())
+        },
+        |p| p.advance_at(p.epoch(), p.tick()),
+        |a, b| {
+            assert_eq!(a.owner(), b.owner());
+            assert_eq!(a.generation(), b.generation());
+            assert_eq!(a.last_impact(), b.last_impact());
+            assert_eq!(a.observation(), b.observation());
+            assert_eq!(a.material_image(), b.material_image());
+        },
+    )
+}

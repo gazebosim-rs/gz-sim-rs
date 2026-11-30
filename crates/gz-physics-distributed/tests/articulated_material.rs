@@ -323,3 +323,44 @@ fn an_unpublished_scheduled_impact_restores_both_bodies_and_the_previous_receipt
     }
     Ok(())
 }
+
+#[path = "support/tree_archive_lifecycle.rs"]
+mod tree_archive_lifecycle;
+
+#[test]
+fn scheduled_impact_reopens_its_published_robot_and_material_together() -> Result<()> {
+    let (spec, cold) = setup(CABLE)?;
+    let impact = spec.barriers[0].tick;
+    let joint = spec.tree.tree.joints[0].joint_id;
+    tree_archive_lifecycle::check(
+        FILE,
+        |exe, dir| ArticulatedMaterialPool::create(exe, dir, 2, spec.clone(), cold.clone()),
+        |exe, dir| ArticulatedMaterialPool::resume(exe, dir, cold.clone()),
+        |p| {
+            while p.tick() < impact {
+                p.advance()?;
+            }
+            assert!(
+                p.last_impact()
+                    .unwrap()
+                    .loads
+                    .iter()
+                    .any(|load| load.on_link.iter().any(|x| *x != 0.))
+            );
+            p.transfer(1)?;
+            assert!(
+                p.advance_with_efforts_at(p.epoch(), impact - 1, &[(joint, 1.)])
+                    .is_err()
+            );
+            Ok(())
+        },
+        |p| p.advance_with_efforts_at(p.epoch(), p.tick(), &[(joint, 0.003)]),
+        |a, b| {
+            assert_eq!(a.owner(), b.owner());
+            assert_eq!(a.generation(), b.generation());
+            assert_eq!(a.last_impact(), b.last_impact());
+            assert_eq!(a.observation(), b.observation());
+            assert_eq!(a.material_image(), b.material_image());
+        },
+    )
+}

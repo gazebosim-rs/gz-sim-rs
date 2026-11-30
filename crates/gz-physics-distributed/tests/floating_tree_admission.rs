@@ -656,3 +656,142 @@ fn split_payload_migration_without_a_durable_commit_preserves_both_owners_and_th
     assert_eq!(p.stats(), reference.stats());
     Ok(())
 }
+
+#[path = "support/tree_archive_lifecycle.rs"]
+mod tree_archive_lifecycle;
+
+#[test]
+fn single_and_selectively_placed_grippers_recover_their_last_motor_load() -> Result<()> {
+    let spec = fleet()?.assemblies.remove(0);
+    let joint = spec.payload.tree.joints[0].joint_id;
+    use gz_physics_distributed::floating_tree::FloatingTreePool;
+    tree_archive_lifecycle::check(
+        "barrier.gzfloatingtree",
+        |exe, dir| FloatingTreePool::create(exe, dir, 2, spec.payload.tree.clone()),
+        FloatingTreePool::resume,
+        |p| {
+            p.advance_with_effort(joint, 0.04)?;
+            p.transfer(1)?;
+            p.queue_effort(joint, 0.0625)?;
+            assert!(p.advance_with_effort_at(p.epoch(), 0, joint, 2.).is_err());
+            Ok(())
+        },
+        |p| p.advance_with_effort(joint, -0.003),
+        |a, b| {
+            assert_eq!(a.owner(), b.owner());
+            assert_eq!(a.pending_joint_effort(joint), b.pending_joint_effort(joint));
+            assert_eq!(a.observation(), b.observation());
+            assert_eq!(a.image(), b.image());
+        },
+    )?;
+    tree_archive_lifecycle::check(
+        "barrier.gzgrasptree",
+        |exe, dir| GraspTreePool::create(exe, dir, 2, spec.clone()),
+        GraspTreePool::resume,
+        |p| {
+            p.set_velocity_motor(joint, motor())?;
+            p.advance()?;
+            p.transfer(1)?;
+            p.queue_effort(joint, 0.0625)?;
+            assert!(p.advance_with_effort_at(p.epoch(), 0, joint, 2.).is_err());
+            Ok(())
+        },
+        |p| p.advance_with_effort(joint, -0.003),
+        |a, b| {
+            assert_eq!(a.owner(), b.owner());
+            assert_eq!(a.generation(), b.generation());
+            assert_eq!(a.pending_joint_effort(joint), b.pending_joint_effort(joint));
+            assert_eq!(a.observation(), b.observation());
+            assert_eq!(a.observed_payload(), b.observed_payload());
+        },
+    )?;
+    tree_archive_lifecycle::check(
+        "barrier.gzsplitgrasp",
+        |exe, dir| SplitGraspPool::create(exe, dir, 2, spec.clone(), GraspPlacement::KeepTogether),
+        SplitGraspPool::resume,
+        |p| {
+            p.advance_with_effort(joint, 0.04)?;
+            p.transfer(1)?;
+            p.queue_effort(joint, 0.0625)?;
+            assert!(p.advance_with_effort_at(p.epoch(), 0, joint, 2.).is_err());
+            Ok(())
+        },
+        |p| p.advance_with_effort(joint, -0.003),
+        |a, b| {
+            assert_eq!(a.owners(), b.owners());
+            assert_eq!(a.generation(), b.generation());
+            assert_eq!(a.pending_joint_effort(joint), b.pending_joint_effort(joint));
+            assert_eq!(a.observation(), b.observation());
+            assert_eq!(a.payload_reactions(), b.payload_reactions());
+        },
+    )
+}
+
+#[test]
+fn separate_and_coupled_fleets_publish_only_complete_loaded_intervals() -> Result<()> {
+    let mut spec = fleet()?;
+    let joint = spec.assemblies[0].payload.tree.joints[0].joint_id;
+    let model = spec.assemblies[0].payload.tree.model_id;
+    let part = spec.assemblies[1].payload.payload.id;
+    tree_archive_lifecycle::check(
+        "barrier.gzgraspfleet",
+        |exe, dir| {
+            GraspFleetPool::create(exe, dir, 2, spec.clone(), GraspFleetPlacement::RoundRobin)
+        },
+        GraspFleetPool::resume,
+        |p| {
+            p.advance_with_inputs(&[(joint, 0.05)], &[])?;
+            p.queue_effort(joint, -0.025)?;
+            assert!(p.advance_with_inputs_at(p.epoch(), 0, &[], &[]).is_err());
+            Ok(())
+        },
+        |p| p.advance_with_inputs(&[], &[(part, [0., 0., 0.06])]),
+        |a, b| {
+            assert_eq!(a.owners(), b.owners());
+            assert_eq!(a.pending_joint_effort(joint), b.pending_joint_effort(joint));
+            assert_eq!(a.observation(model), b.observation(model));
+            assert_eq!(a.payload_state(model), b.payload_state(model));
+        },
+    )?;
+    let first = spec.assemblies[0].payload.payload;
+    let second = &mut spec.assemblies[1].payload.payload;
+    second.position = first.position;
+    second.position[2] += first.radius + second.radius - 0.0005;
+    second.velocity[2] = -0.2;
+    // Both topologies keep the original native manifold through a refused save.
+    macro_rules! coupled {
+        ($pool:ty, $file:literal) => {
+            tree_archive_lifecycle::check(
+                $file,
+                |exe, dir| <$pool>::create(exe, dir, 2, spec.clone()),
+                <$pool>::resume,
+                |p| {
+                    p.advance()?;
+                    assert!(
+                        p.cross_reactions()
+                            .iter()
+                            .any(|hit| hit.reaction.normal_impulse > 0.)
+                    );
+                    p.queue_effort(joint, 0.0625)?;
+                    assert!(p.advance_with_inputs_at(p.epoch(), 0, &[], &[]).is_err());
+                    Ok(())
+                },
+                |p| p.advance_with_inputs(&[], &[(part, [0.001, 0., 0.])]),
+                |a, b| {
+                    assert_eq!(a.owners(), b.owners());
+                    assert_eq!(a.generation(), b.generation());
+                    assert_eq!(a.pending_joint_effort(joint), b.pending_joint_effort(joint));
+                    assert_eq!(a.cross_reactions(), b.cross_reactions());
+                    for robot in &spec.assemblies {
+                        let id = robot.payload.tree.model_id;
+                        assert_eq!(a.observation(id), b.observation(id));
+                        assert_eq!(a.payload_state(id), b.payload_state(id));
+                    }
+                },
+            )?;
+        };
+    }
+    coupled!(CoupledGraspFleetPool, "barrier.gzgraspcluster");
+    coupled!(AdaptiveGraspFleetPool, "barrier.gzadaptivegraspfleet");
+    Ok(())
+}
