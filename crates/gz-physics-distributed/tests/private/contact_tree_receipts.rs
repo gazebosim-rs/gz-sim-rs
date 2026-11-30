@@ -8,21 +8,25 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-#[test]
-#[ignore = "requires GZ_FLOATING_TREE_TEST_WORKER pointing to the native worker"]
-fn multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_receipts()
--> std::result::Result<(), Box<dyn std::error::Error>> {
-    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+fn cloth_contact_tree() -> std::result::Result<ContactTreeSpec, Box<dyn std::error::Error>> {
     let external =
         gz_sim_scene::deformable::articulated_impact::distributed_material_contact_tree_spec(
             include_str!("../../../../examples/articulated_material_cloth_impact.sdf"),
             "contact.sdf",
             "default",
         )?;
-    let template = ContactTreeSpec {
+    Ok(ContactTreeSpec {
         tree: serde_json::from_value(serde_json::to_value(external.tree)?)?,
         limits: serde_json::from_value(serde_json::to_value(external.limits)?)?,
-    };
+    })
+}
+
+#[test]
+#[ignore = "requires GZ_FLOATING_TREE_TEST_WORKER pointing to the native worker"]
+fn multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_receipts()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let template = cloth_contact_tree()?;
     for (inertias, scale, advance) in [
         ([1e-4; 3], 1e-4, true),
         ([1.; 3], 1., false),
@@ -140,5 +144,80 @@ fn multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_rec
         direct.advance()?;
         assert_eq!(encode(&p.cut.snapshot)?, encode(&direct.capture()?)?);
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires GZ_FLOATING_TREE_TEST_WORKER pointing to the native worker"]
+fn receiver_geometry_matches_the_committed_link_after_transfer()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let spec = cloth_contact_tree()?;
+    let dir = tempfile::tempdir()?;
+    let mut pool = ContactTreePool::create(&exe, dir.path(), 2, spec.clone())?;
+    let mut native = TreeWorld::new(&spec)?;
+    let links = [spec.tree.links[2].id, spec.tree.links[1].id];
+    let old = native.contact_spheres(&links)?;
+    let bending_joint = spec.tree.joints[0].joint_id;
+    pool.advance_with_effort(bending_joint, 0.17)?;
+    native.effort(bending_joint, 0.17)?;
+    native.advance()?;
+    let expected = native.contact_spheres(&links)?;
+    assert_ne!(old, expected);
+    pool.transfer(1)?;
+    let archive = dir.path().join("barrier.gzcontacttree");
+    let prior = std::fs::read(&archive)?;
+    let owner = pool.owner();
+    pool.slots[owner as usize].take();
+    let mut replies = 0;
+    let (peer, relay) = stdio_relay::launch(
+        &exe,
+        pool.profile.flag(),
+        pool.profile.magic(),
+        owner,
+        &pool.ledger.slot(owner),
+        &spec,
+        move |_, req: &Request, mut answer| {
+            if matches!(req.action, Action::SphereGeometry(_))
+                && let Answer::Geometry(ref mut rows) = answer
+            {
+                replies += 1;
+                match replies - 1 {
+                    0 => rows[0].1 *= 1.1,
+                    1 => rows[0].0[1] += 0.002,
+                    2 => rows.swap(0, 1),
+                    3 => rows.clone_from(&old),
+                    4 => {
+                        rows.pop();
+                    }
+                    5 => return Delivery::Reply(Answer::Acknowledged),
+                    _ => {}
+                }
+            }
+            Delivery::Reply(answer)
+        },
+    )?;
+    pool.slots[owner as usize] = Some(peer);
+    let cut = pool.cut.clone();
+    pool.stage(owner, &cut, cut.generation)?;
+    pool.activate(owner, &cut, cut.generation)?;
+    for change in [
+        "radius",
+        "center",
+        "order",
+        "stale center",
+        "missing link",
+        "wrong reply",
+    ] {
+        assert!(pool.geometry(&links).is_err(), "accepted {change}");
+        assert_eq!(std::fs::read(&archive)?, prior);
+    }
+    assert_eq!(pool.geometry(&links)?, expected);
+    pool.slots[owner as usize].take();
+    relay.join().expect("geometry relay panicked")?;
+    pool.recover()?;
+    pool.advance()?;
+    native.advance()?;
+    assert_eq!(encode(&pool.cut.snapshot)?, encode(&native.capture()?)?);
     Ok(())
 }

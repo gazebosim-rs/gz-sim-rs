@@ -48,11 +48,20 @@ impl TreePool<ContactTreeSpec> {
         let Answer::Geometry(s) = v else {
             return Err(invalid("missing native contact sphere bounds"));
         };
-        if s.len() != ids.len()
-            || s.iter()
-                .any(|(c, r)| !c.iter().all(|x| x.is_finite()) || !r.is_finite() || *r <= 0.)
-        {
-            return Err(invalid("invalid native contact sphere bounds"));
+        if s.len() != ids.len() {
+            return Err(invalid("missing native contact sphere bounds"));
+        }
+        // ContactTreeSpec uses centered sphere colliders. Their world centers are
+        // the accepted link origins, including when the inertial centers differ.
+        for (&id, &(center, radius)) in ids.iter().zip(&s) {
+            let i = self.spec.tree.link_index(id)?;
+            if center != self.observation().links[i].position
+                || radius != self.spec.tree.links[i].radius
+            {
+                return Err(invalid(
+                    "native contact sphere differs from the accepted link",
+                ));
+            }
         }
         Ok(s)
     }
