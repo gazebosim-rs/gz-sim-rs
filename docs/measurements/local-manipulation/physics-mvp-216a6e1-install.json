@@ -1,0 +1,236 @@
+{
+  "source_commit": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+  "archive": "gz-sim-physics-mvp-linux-x86_64.tar.xz",
+  "archive_bytes": 103849884,
+  "archive_sha256": "9629d7923c74c95d0c5efb2bc832fa918deff9dc8fef8024065774a9c7212e89",
+  "rebuilt_local_libraries": 12,
+  "rebuilt_packaged_executables": 15,
+  "installed_operator_tests": {
+    "24.04": [
+      "local_robot_operator::interrupted_step::installed_rotor_keeps_an_occupied_operator_seat",
+      "local_robot_operator::interrupted_step::installed_rotor_preserves_the_known_command_outcome_when_receipt_output_fills",
+      "local_robot_operator::interrupted_step::installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit",
+      "local_robot_operator::interrupted_step::installed_rotor_retries_a_closed_upgrade_before_sending_one_step"
+    ],
+    "26.04": [
+      "local_robot_operator::interrupted_step::installed_rotor_keeps_an_occupied_operator_seat",
+      "local_robot_operator::interrupted_step::installed_rotor_preserves_the_known_command_outcome_when_receipt_output_fills",
+      "local_robot_operator::interrupted_step::installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit",
+      "local_robot_operator::interrupted_step::installed_rotor_retries_a_closed_upgrade_before_sending_one_step"
+    ]
+  },
+  "pid_reset": {
+    "source_commit": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+    "baseline_commit": "56c09bd28ba34da75bc558d43ec282fc008811c5",
+    "runs": {
+      "baseline": {
+        "states": 3764,
+        "pending_effort_before_reset_nm": [
+          0.125,
+          0.125
+        ],
+        "pending_effort_after_reset_nm": [
+          0.0,
+          0.0
+        ],
+        "epoch_state_sha256_excluding_epoch_command": [
+          "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765",
+          "d678676a13bfdf04f7b0d7c546b3d2a7384c73de17f70dd278e0df678da7299f",
+          "d678676a13bfdf04f7b0d7c546b3d2a7384c73de17f70dd278e0df678da7299f"
+        ],
+        "encoder_first_speed_rad_s": [
+          91.66749997462094,
+          -137.50125094531938,
+          68.75062652957082
+        ],
+        "settled_positions_rad": [
+          0.9999988799733406,
+          -0.4999994317457648,
+          0.2499997596505783
+        ],
+        "release_binary_sha256": "59404507058c3af3d9e6577de7ccb581e0594af6aed409e8edfa5cc3a9527823",
+        "one_thread_trace_eight_thread_verified": true,
+        "trace_sha256": "fbd9940e0b2e5b4a11f700c39c4f852f9ce59fbd51906b7e9692ac20f1c81dff"
+      },
+      "24.04": {
+        "states": 3764,
+        "pending_effort_before_reset_nm": [
+          0.125,
+          0.125
+        ],
+        "pending_effort_after_reset_nm": [
+          null,
+          null
+        ],
+        "epoch_state_sha256_excluding_epoch_command": [
+          "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765",
+          "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765",
+          "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765"
+        ],
+        "encoder_first_speed_rad_s": [
+          91.66749997462094,
+          -137.50125094531938,
+          68.75062652957082
+        ],
+        "settled_positions_rad": [
+          0.9999988799733406,
+          -0.4999994317457648,
+          0.2499997596505783
+        ],
+        "release_binary_sha256": "160f5163762fc12d3b32bbf359b12f8b54b02c918a4dada74b66f7b11bf8ce4d",
+        "one_thread_trace_eight_thread_verified": true,
+        "trace_sha256": "d379d9ed573e0442bdad7dff82f83a4b32972de8acd0524e9fe671f5af766359",
+        "installed_rotor_cases_passed": 4
+      },
+      "26.04": {
+        "states": 3764,
+        "pending_effort_before_reset_nm": [
+          0.125,
+          0.125
+        ],
+        "pending_effort_after_reset_nm": [
+          null,
+          null
+        ],
+        "epoch_state_sha256_excluding_epoch_command": [
+          "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765",
+          "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765",
+          "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765"
+        ],
+        "encoder_first_speed_rad_s": [
+          91.66749997462094,
+          -137.50125094531938,
+          68.75062652957082
+        ],
+        "settled_positions_rad": [
+          0.9999988799733406,
+          -0.4999994317457648,
+          0.2499997596505783
+        ],
+        "release_binary_sha256": "160f5163762fc12d3b32bbf359b12f8b54b02c918a4dada74b66f7b11bf8ce4d",
+        "one_thread_trace_eight_thread_verified": true,
+        "trace_sha256": "d379d9ed573e0442bdad7dff82f83a4b32972de8acd0524e9fe671f5af766359",
+        "installed_rotor_cases_passed": 4
+      }
+    }
+  },
+  "independent_machine_checks": {
+    "source_commit": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+    "package_sha256": "9629d7923c74c95d0c5efb2bc832fa918deff9dc8fef8024065774a9c7212e89",
+    "machines": {
+      "local": {
+        "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+        "ubuntu24_image": "sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8"
+      },
+      "second": {
+        "cpu": "AMD Ryzen 9 5950X 16-Core Processor",
+        "ubuntu24_image": "sha256:d9b8c34d61a9b9a3c44cab883d7d2f2619d674966ab520186f799cf32e3e0377"
+      }
+    },
+    "motion": {
+      "drive": {
+        "records": 5504,
+        "motion_sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9",
+        "matches_769_and_d785": true,
+        "matches_56c": true
+      },
+      "position": {
+        "records": 1254,
+        "motion_sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+        "matches_769_and_d785": true,
+        "matches_56c": true
+      },
+      "edge": {
+        "records": 5489,
+        "motion_sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+        "matches_769_and_d785": true,
+        "matches_56c": true
+      },
+      "paused": {
+        "records": 3006,
+        "motion_sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+        "matches_769_and_d785": true,
+        "matches_56c": true
+      },
+      "obstacle": {
+        "records": 201,
+        "motion_sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912",
+        "matches_769_and_d785": true,
+        "matches_56c": true
+      }
+    },
+    "installs": {
+      "24.04": {
+        "manifest_files": 2629,
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85"
+      },
+      "26.04": {
+        "manifest_files": 2629,
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85"
+      }
+    },
+    "loaded_chain": {
+      "default_iterations": {
+        "steps": 8000,
+        "passed": false,
+        "weld_peak_error_mm": 0.9586178064454988
+      },
+      "four_extra_iterations": {
+        "steps": 8000,
+        "passed": true,
+        "weld_peak_error_mm": 0.41353080072906506
+      }
+    },
+    "pendulum": {
+      "iterations": 6000,
+      "matches_second_769_and_d785": true
+    }
+  },
+  "viewer": {
+    "body_poses_and_shapes_checked": 870,
+    "captured_ms": {
+      "catch": 410.0,
+      "placed": 1080.0,
+      "slip": 370.0
+    },
+    "coordinate_tolerance": 1e-12,
+    "frames": 145,
+    "indicator_positions_checked": 0,
+    "lifecycle_catalogs_checked": 145,
+    "renderer": "WebGPU",
+    "reset_ms": 0.0,
+    "source_trajectories": 1,
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11656%2F"
+  },
+  "viewer_server_sha256": "1ba3084557de0a0fa7a02424514609f4fc48a40da98e5c45e780b9b4604af9e3",
+  "evidence_hashes": {
+    "mvp-finish/robot-reset/package-build-provenance.json": "6789488ed36beb3c3c3110e3fcccfd040b42e8cc720622bb48295f12061ae851",
+    "mvp-finish/robot-reset/physics-course/verification.json": "727828538b6c3006456f284a3af0f11000f41d6e18e1b74e06edc9a064df938e",
+    "mvp-finish/robot-reset/pid-reset/receipt.json": "baee4f9636b038c8bb670d1271dc2b594a5ca08c6dffad3059bbddd176df0b1c",
+    "runs/216a6e11fb9ba4c670fa10f06e98bfc545ef9e85/installed-viewer/browser/browser.json": "5928fa40d68c28b4b98c096fdbe5a39c677a597d26fec091cd676ccbef636a76",
+    "runs/216a6e11fb9ba4c670fa10f06e98bfc545ef9e85/installed-viewer/browser/catch.jpg": "157039507f61e4b708fc839a6b29ca3aadf5affe17225b21fe4490cb1a49798b",
+    "runs/216a6e11fb9ba4c670fa10f06e98bfc545ef9e85/installed-viewer/browser/placed.jpg": "c81210c257fc8e5e1a4f8e7996df60432b40675bb466c412faa4d84ed196f71c",
+    "runs/216a6e11fb9ba4c670fa10f06e98bfc545ef9e85/installed-viewer/browser/initial.jpg": "94c186674c17b113eace5c919af695daf6f3073970011ed0d38e1dff7a2ada58",
+    "runs/216a6e11fb9ba4c670fa10f06e98bfc545ef9e85/installed-viewer/browser/slip.jpg": "ab47c5bbbb4dbcb39476f686d053786ac009b08e853efee603b6078ad235d3ff",
+    "runs/216a6e11fb9ba4c670fa10f06e98bfc545ef9e85/installed-viewer/browser/overview.jpg": "47da1991637b15ca1f5c837fbe19afe29d70848aa70eb752d0edf67b87e1f826",
+    "runs/216a6e11fb9ba4c670fa10f06e98bfc545ef9e85/installed-viewer/browser/final.jpg": "ce8c4b165ed4b5b02d7b480893362695b97fcd196ea5b941590472abaccca281"
+  }
+}

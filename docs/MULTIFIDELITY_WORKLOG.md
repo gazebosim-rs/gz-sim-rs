@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Installing and watching the corrected rotor and gripper
+
+The package from `216a6e11` verified 2,629 files in each offline Ubuntu install. After both resets the rotor had an empty torque queue, and the next 1,254 observations matched a fresh rotor. Two CPUs reproduced the same 15,454 motion records. The gripper caught the parcel at 410 ms, placed it at 1,080 ms and finished within 0.0881 mm of continuous fine physics. Browser playback verified all 145 frames and 870 poses and shapes. [Installed package results](measurements/local-manipulation/physics-mvp-216a6e1-install.json) · [Play the installed gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11656%2F)
+
+The same source passed 1,087 upstream port tests. All 92 GPU cases passed on both a physical RTX 2070 and RTX 5090 using the same 16 executables. The repository verifier's 492 tests, Cargo formatting, and Clippy on the changed robot test targets passed. The full CPU and renderer coverage checks remain open. [Physical platform results](measurements/local-manipulation/physics-mvp-216a6e1-platform.json) · [Full hosted checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46498135117)
+
 ## 2026-11-30 — Replaying historical contact and verifying the renderer blocker
 
 Four archived hinge-and-sphere runs now execute as an ordinary test from a clean checkout. They reproduced all 4,656 historical observations, including a 0.39334918 N·s collision, in a median 0.691 seconds. All 1,801 reference states match the original JSON values byte for byte. The test did not increase worker production coverage. [Fixture and provenance](../crates/gz-physics-distributed/tests/fixtures/two-sphere-hinge-v1/README.md)
