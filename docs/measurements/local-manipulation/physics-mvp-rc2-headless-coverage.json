@@ -1,0 +1,241 @@
+{
+  "source_commit": "355e8bb1e727039d2a1f6cc2ab71760cd5abb650",
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "profiles": {
+    "headless": {
+      "crates": {
+        "gz-sim-proto": {
+          "lines": [
+            189,
+            190
+          ],
+          "regions": [
+            329,
+            340
+          ],
+          "changed_lines": [
+            0,
+            0
+          ],
+          "missing_records": [],
+          "zero_executable": [
+            "crates/gz-sim-proto/src/lib.rs"
+          ]
+        },
+        "gz-assets": {
+          "lines": [
+            1109,
+            1145
+          ],
+          "regions": [
+            1987,
+            2064
+          ],
+          "changed_lines": [
+            218,
+            218
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-physics-tpe": {
+          "lines": [
+            220,
+            221
+          ],
+          "regions": [
+            310,
+            312
+          ],
+          "changed_lines": [
+            0,
+            0
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-physics": {
+          "lines": [
+            16311,
+            16892
+          ],
+          "regions": [
+            27795,
+            28703
+          ],
+          "changed_lines": [
+            15504,
+            16052
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-sim-core": {
+          "lines": [
+            429,
+            431
+          ],
+          "regions": [
+            616,
+            627
+          ],
+          "changed_lines": [
+            141,
+            143
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-physics-rapier": {
+          "lines": [
+            30840,
+            32108
+          ],
+          "regions": [
+            50992,
+            53416
+          ],
+          "changed_lines": [
+            28330,
+            29388
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-physics-multifidelity": {
+          "lines": [
+            2041,
+            2108
+          ],
+          "regions": [
+            2095,
+            2156
+          ],
+          "changed_lines": [
+            2035,
+            2102
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-physics-xpbd": {
+          "lines": [
+            11711,
+            12141
+          ],
+          "regions": [
+            20413,
+            21163
+          ],
+          "changed_lines": [
+            11242,
+            11615
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-sim-cli": {
+          "lines": [
+            8759,
+            9150
+          ],
+          "regions": [
+            15013,
+            15885
+          ],
+          "changed_lines": [
+            3925,
+            4132
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-sim-scene": {
+          "lines": [
+            32035,
+            33672
+          ],
+          "regions": [
+            49013,
+            52325
+          ],
+          "changed_lines": [
+            19760,
+            20939
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-physics-distributed": {
+          "lines": [
+            34372,
+            36190
+          ],
+          "regions": [
+            53930,
+            59246
+          ],
+          "changed_lines": [
+            33412,
+            34894
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-sim-server": {
+          "lines": [
+            12452,
+            12843
+          ],
+          "regions": [
+            18440,
+            19335
+          ],
+          "changed_lines": [
+            97,
+            97
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        },
+        "gz-sensors": {
+          "lines": [
+            546,
+            554
+          ],
+          "regions": [
+            735,
+            745
+          ],
+          "changed_lines": [
+            0,
+            0
+          ],
+          "missing_records": [],
+          "zero_executable": []
+        }
+      },
+      "coverage_sha256": "4bc86288cdae2c74e6f77577171042b2a24397b1c2ac5f93ee5fd7a5a2d7314b",
+      "lcov_sha256": "54a785ad8226b6f232db9f96b8674ced45c0b7e744ce2aa0a51957443253dcbf",
+      "per_process_counters": 14874,
+      "workspace": {
+        "lines": [
+          151014,
+          157645
+        ],
+        "regions": [
+          241668,
+          256317
+        ],
+        "changed_lines": [
+          114664,
+          119580
+        ]
+      },
+      "ordinary_test_results": {
+        "passed": 4394,
+        "failed": 0
+      }
+    }
+  }
+}

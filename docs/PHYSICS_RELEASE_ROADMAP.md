@@ -17,6 +17,8 @@ The November 24 qualification recorded a repository-wide coverage shortfall. On 
 
 Release candidate 3 also handles a dropped connection while the controller is connecting. Six checks against the packaged tools covered reconnecting, an occupied controller, lost command receipts and failed replay output. The integrated core solvers passed the preceding CPU and renderer coverage checks. The remaining release work is concentrated in the command tools, scene input and contact lifecycle, and worker recovery. [Download RC 3](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.3) · [Measured outstanding coverage](measurements/local-manipulation/physics-mvp-e70614f-coverage.json)
 
+The complete RC 2 CPU report puts the remaining per-crate region gaps at 78 for command tools, 696 for scene integration and 2,354 for worker handling. The official release still requires both CPU and renderer qualification on the same source. [Full CPU counts](measurements/local-manipulation/physics-mvp-rc2-headless-coverage.json)
+
 ## Local releases in order
 
 | Iteration | What the user can run | Evidence required to ship it |
