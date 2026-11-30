@@ -1,0 +1,129 @@
+{
+  "source": "9b22b3785f2dac242f6133df3ea083a9ad7bcf26",
+  "source_tree": "07da678e5d77d6502545e7abd20975f2d5c56e81",
+  "artifact": {
+    "name": "gz-sim-physics-mvp-linux-x86_64.tar.xz",
+    "sha256": "2119550af7529a26029a3b2c1af13b5e8f9933ee28ee6696c4e9216d11e7f424",
+    "bytes": 102200040
+  },
+  "installed_robot_courses": {
+    "source": "9b22b3785f2dac242f6133df3ea083a9ad7bcf26",
+    "archive": "2119550af7529a26029a3b2c1af13b5e8f9933ee28ee6696c4e9216d11e7f424",
+    "24.04": {
+      "files": 2633,
+      "matched_rc7_physical_outputs": 12,
+      "smoke": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "9b22b3785f2dac242f6133df3ea083a9ad7bcf26"
+      }
+    },
+    "26.04": {
+      "files": 2633,
+      "matched_rc7_physical_outputs": 12,
+      "smoke": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "9b22b3785f2dac242f6133df3ea083a9ad7bcf26"
+      }
+    },
+    "second": {
+      "processor": "AMD Ryzen 9 5950X 16-Core Processor",
+      "trace_state_digests": {
+        "obstacle-states.sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912",
+        "position-states.sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+        "edge-states.sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+        "paused-states.sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+        "drive-states.sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9"
+      },
+      "records": 15454
+    },
+    "local": {
+      "processor": "AMD Ryzen 9 9950X3D 16-Core Processor",
+      "trace_state_digests": {
+        "obstacle-states.sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912",
+        "position-states.sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+        "edge-states.sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+        "paused-states.sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+        "drive-states.sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9"
+      },
+      "records": 15454
+    }
+  },
+  "installed_reset": {
+    "source": "9b22b3785f2dac242f6133df3ea083a9ad7bcf26",
+    "test_binary_sha256": "3705fc542be9de7be9d4b38769fcd127f6b9ab05f4b9bd652e7fdd069165629e",
+    "runs": {
+      "24.04": {
+        "installed_operator_tests_passed": 4,
+        "rc7_rotor_states_reproduced": 3764,
+        "state_sha256": "128f8a1c948c77f9938f047409df609156ba5adca425889c4d2c487396142829"
+      },
+      "26.04": {
+        "installed_operator_tests_passed": 4,
+        "rc7_rotor_states_reproduced": 3764,
+        "state_sha256": "128f8a1c948c77f9938f047409df609156ba5adca425889c4d2c487396142829"
+      }
+    }
+  },
+  "port": {
+    "status": "passed",
+    "local_passed": 1085,
+    "local_failed": 0,
+    "local_unrun": 0,
+    "independently_qualified_distributed": 2,
+    "distributed_integration_source": "6a08b9c630bb39d379a288cc7b7191020714af09",
+    "additional_physical_gpu_passed": 1,
+    "independent_graphics_renderer_passed": 1,
+    "reuse": "Only dependency source downloads and the selected native SDK were reused. All Rust harnesses, operator binaries and native client executables were built and tested on this checkout. The two separately counted integrated tests use their original full-branch evidence."
+  },
+  "physical_gpus": [
+    {
+      "model": "NVIDIA GeForce RTX 5090",
+      "backend": "Vulkan",
+      "driver": "595.99.02",
+      "native_shader_f64": true,
+      "targets": 16,
+      "passed": 92,
+      "failed": 0,
+      "elapsed_seconds": 90
+    },
+    {
+      "model": "NVIDIA GeForce RTX 2070",
+      "backend": "Vulkan",
+      "driver": "595.99.02",
+      "native_shader_f64": true,
+      "targets": 16,
+      "passed": 92,
+      "failed": 0,
+      "elapsed_seconds": 112
+    }
+  ],
+  "hardware_binary_manifest_sha256": "b2a90f7995aa0f08924a4cc6726a91a2ed27f01bd94bc2c4a26ab1134f464382",
+  "browser": {
+    "frames": 145,
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11659%2F",
+    "body_poses_and_shapes_checked": 870,
+    "reset_ms": 0.0
+  },
+  "evidence_sha256": {
+    "port/summary.json": "e3c37fece02d21fbc423ca2a01788416f04269b1f97375b82553b4ffe11320e8",
+    "gpu/physical-gpu-qualification.json": "833c9dbcdb55adea61647442634fcf27a16d11ef94d1f878ff0d7a4b6fbff5ae",
+    "install/qualification.json": "e6c072ccd6a9ec0743b9e8b0ca5f3301bddb711db2b1b4a94d2f196fcfcda893",
+    "installed-control/qualification.json": "b0a518481399c36ec21d3e9f8fed4b65c6d36930b18680b485b2882b878dfe46"
+  }
+}

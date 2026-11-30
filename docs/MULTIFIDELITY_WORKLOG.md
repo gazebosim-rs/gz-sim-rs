@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Qualifying the local engine independently
+
+The corrected local candidate passed all 1,085 retained port and native-client checks. The verifier accounts for the two distributed-only tests using their original definitions and measured passes in the full integration. The local candidate also passed physical rendering and placement checks and 92 physics cases on each of an RTX 5090 and RTX 2070. Its 2,633-file Linux archive ran offline on Ubuntu 24.04 and 26.04. Two CPUs reproduced all 15,454 motion records, eight installed command/reconnect checks passed across both installs, and the gz-web-rs gripper replay reproduced all 145 frames. The exact source is undergoing full CPU and renderer coverage qualification. [Review the local candidate](https://github.com/gazebosim-rs/gz-sim-rs/pull/2) · [Package and physical measurements](measurements/local-manipulation/physics-mvp-9b22b37-local-package.json) · [Watch the installed run](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11659%2F)
+
 ## 2026-11-30 — Running the first local-only source candidate
 
 The separate source candidate builds on the current Gazebo port, with 20 production crates, all six joint types, XPBD and local GPU physics. Its installed robot reproduced all 12 reference outputs on Ubuntu 24.04 and 26.04. Two CPU models reproduced all 15,454 motion records and the colocated renderer displayed all 145 gripper frames. Both physical GPUs passed the original 92 named physics cases. [Source and full checks](https://github.com/gazebosim-rs/gz-sim-rs/pull/2) · [Candidate measurements](measurements/local-manipulation/physics-mvp-25ce766-local-candidate.json) · [Watch its gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11658%2F)
