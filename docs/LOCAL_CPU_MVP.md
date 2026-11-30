@@ -4,11 +4,11 @@ The Linux CPU package runs rigid-body robots in a local Bevy world. The source i
 
 ## Run a downloadable physics release
 
-The commands below install public release candidate 6. For another version, use the tag and full source commit printed together on its release page. These commands download the Linux x86-64 CPU tools into an empty directory, verify the archive before extraction and exercise a robot using just the installed binaries. GNU tar, xz and SHA-256 utilities are required. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
+The commands below install public release candidate 7. For another version, use the tag and full source commit printed together on its release page. These commands download the Linux x86-64 CPU tools into an empty directory, verify the archive before extraction and exercise a robot using just the installed binaries. GNU tar, xz and SHA-256 utilities are required. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
 
 ```sh
-tag=physics-mvp-v0.1.0-rc.6
-commit=646327cf9a7a58ae5ae61801dc7d1e524a5252c2
+tag=physics-mvp-v0.1.0-rc.7
+commit=6a08b9c630bb39d379a288cc7b7191020714af09
 asset=gz-sim-physics-mvp-linux-x86_64.tar.xz
 mkdir physics-install && cd physics-install
 gh release download "$tag" --repo gazebosim-rs/gz-sim-rs -p "$asset" -p "$asset.sha256"
@@ -195,7 +195,7 @@ The CPU solver has physical regression tests for fixed, revolute, prismatic, bal
 
 Ordinary SDF support is still selective. On the earlier rotor candidate three unmodified Gazebo test worlds failed at load time. The differential-drive world requests joint-state axes for a ball caster, the double pendulum specifies an offset mass center in an unsupported inertial form, and the position-controller world requests a world plugin outside the admitted set. All three now run. The position-controller qualification covers the stock free-base hinge and the three measured angle commands. [Native Gazebo comparison](measurements/local-manipulation/upstream-joint-position.md)
 
-The Linux package is a preview. On candidate `fc80ca5`, all 4,208 ordinary CPU tests passed and every local physics backend exceeded 95% line and region coverage. The full CPU gate still needs coverage in the CLI, scene and distributed crates, and a way to account for optional source files excluded from that build. The software renderer also missed its coverage targets. [Release qualification and next tests](measurements/local-manipulation/mvp-release-coverage.md)
+The public Linux package is a release candidate. On the hosted pull-request run for `56c09bd2`, the command tools, scene loader and every local physics crate cleared the CPU coverage targets, and the renderer passed. The combined CPU release remains gated by the optional distributed worker, which needed 179 more production regions and 802 more whole-file regions on that revision. The local CPU package runs independently of the worker. [Hosted qualification](measurements/local-manipulation/physics-mvp-56c09bd-pr-qualification.json) · [Current release roadmap](PHYSICS_RELEASE_ROADMAP.md)
 
 An opt-in contact schedule refines threatened weight transfers during the walk. It recovers from the 60 N shove that brings down the ordinary run. [Measured limits and cost](measurements/local-manipulation/humanoid-recovery.md) · [Watch both walks](measurements/local-manipulation/humanoid-recovery-view.md)
 

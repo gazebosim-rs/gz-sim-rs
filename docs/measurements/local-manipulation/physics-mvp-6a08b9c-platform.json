@@ -1,0 +1,40 @@
+{
+  "source_commit": "6a08b9c630bb39d379a288cc7b7191020714af09",
+  "source_tree": "d9895568412017b6afd80f9649532353291b2b83",
+  "upstream_port_ancestor": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "port_tests": {
+    "upstream_inventory_passed": 1087,
+    "failed": 0,
+    "unrun": 0,
+    "additional_physical_gpu_passed": 1,
+    "total_passed": 1088
+  },
+  "exact_port_report_sha256": "eeab4a808f45f66dd47bd9361fb1b56b250114e44849bd2ee091848ccb9ebd84",
+  "gpu_cases_per_adapter": 92,
+  "identical_gpu_executables": true,
+  "gpu_cases_sha256": "791bfbc5ae305c556656f74090dbd935922c5b4a50b518cd54a5ce0e3d878857",
+  "gpu_binary_manifest_sha256": "1d3f9b3f8413b088d49f32737c1fd0f78a60700bdb7f723de7cc67639344e53c",
+  "gpu_adapters": [
+    {
+      "model": "NVIDIA GeForce RTX 5090",
+      "backend": "Vulkan",
+      "driver": "595.99.02",
+      "native_shader_f64": true,
+      "targets": 16,
+      "passed": 92,
+      "failed": 0,
+      "elapsed_seconds": 136
+    },
+    {
+      "model": "NVIDIA GeForce RTX 2070",
+      "backend": "Vulkan",
+      "driver": "595.99.02",
+      "native_shader_f64": true,
+      "targets": 16,
+      "passed": 92,
+      "failed": 0,
+      "elapsed_seconds": 177
+    }
+  ],
+  "exact_gpu_report_sha256": "277b4e92fbe84ed66e5deecbbb08faff61a1edd56d7551321e9a225ae4ac308c"
+}

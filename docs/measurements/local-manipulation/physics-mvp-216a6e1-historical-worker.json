@@ -1,0 +1,227 @@
+{
+  "source": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+  "scope": "supplemental diagnostic only",
+  "baseline_profiles": 19100,
+  "baseline_profdata_sha256": "d5f88e50719cadb6dccc9c5368a1ea71801d194bc931c616d6bdea41c9153f4b",
+  "registered_objects": 887,
+  "cases": {
+    "cli": {
+      "case": "previous_and_current_cli_reseal_every_historical_force_free_cut_identically",
+      "exe": "held_wrench_recovery-a9bee61f66a3cc8d",
+      "exit_code": 0,
+      "seconds": 0.2651,
+      "raws": 28,
+      "passed": true,
+      "module_ids": {
+        "6410f0039c1365a833be939c3b5a0a183c3218c3": "gz-sim-rs",
+        "6bfa495d01a27f7ffadf6cb92e2115b76ef0e8cc": "physics_worker",
+        "ff045f65f8797a7484d1766c7becd7381391e59b": "held_wrench_recovery-a9bee61f66a3cc8d"
+      },
+      "profdata_sha256": "9c784d708f8cbac31d5ee539a8dc3d8d129e0460d77c0fca1e89dcd9145624a6"
+    },
+    "coupled": {
+      "case": "original_v1_coupled_cut_and_worker_still_advance_their_native_semantics",
+      "exe": "coupled_grasp_fleet-97b40e335d02731f",
+      "exit_code": 0,
+      "seconds": 0.3146,
+      "raws": 7,
+      "passed": true,
+      "module_ids": {
+        "2855cc4e352700f2051ee97cefbcd656a9039d80": "coupled_grasp_fleet-97b40e335d02731f",
+        "6bfa495d01a27f7ffadf6cb92e2115b76ef0e8cc": "physics_worker"
+      },
+      "profdata_sha256": "38b147f3240f3a9780fb2146881437b21a92413b531d05685e24e7898c59f5ee"
+    },
+    "hinge": {
+      "case": "pre_hinge_worker_refuses_the_new_offer_before_the_initial_barrier",
+      "exe": "articulation_wire_retry-a8a43d4e852ff6a6",
+      "exit_code": 0,
+      "seconds": 0.0174,
+      "raws": 1,
+      "passed": true,
+      "module_ids": {
+        "83a2f5aa87339fd8259279a0b275649b9566d2de": "articulation_wire_retry-a8a43d4e852ff6a6"
+      },
+      "profdata_sha256": "885ecfe5b950c3ec14f207e60b8f618ed4a5b39ce67deb81518c6c251d0cc835"
+    },
+    "tree": {
+      "case": "floating_tree::crash_tests::vector_controller_and_legacy_partial_owner_kills_recover_exactly",
+      "exe": "gz_physics_distributed-9f5079eb687a5ab4",
+      "exit_code": 0,
+      "seconds": 0.2148,
+      "raws": 59,
+      "passed": true,
+      "module_ids": {
+        "6bfa495d01a27f7ffadf6cb92e2115b76ef0e8cc": "physics_worker",
+        "fdf55b93804f43fa5bfb9fff587a3b5fd0beb8db": "gz_physics_distributed-9f5079eb687a5ab4"
+      },
+      "profdata_sha256": "b4c6e585fb24fd3306350614d95ac89c79f2b7afe242d42e4ac571967666b257"
+    }
+  },
+  "registered_delta": {
+    "production": {
+      "regions": [
+        4,
+        0
+      ],
+      "lines": [
+        5,
+        0
+      ],
+      "changed_lines": [
+        1,
+        0
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        16,
+        0
+      ],
+      "lines": [
+        14,
+        0
+      ],
+      "changed_lines": [
+        14,
+        0
+      ]
+    },
+    "registered": {
+      "regions": [
+        20,
+        0
+      ],
+      "lines": [
+        19,
+        0
+      ],
+      "changed_lines": [
+        15,
+        0
+      ]
+    }
+  },
+  "before": {
+    "production": {
+      "regions": [
+        46840,
+        49490
+      ],
+      "lines": [
+        30318,
+        31237
+      ],
+      "changed_lines": [
+        29377,
+        29999
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        10433,
+        11638
+      ],
+      "lines": [
+        5921,
+        6058
+      ],
+      "changed_lines": [
+        5838,
+        5969
+      ]
+    },
+    "registered": {
+      "regions": [
+        57273,
+        61128
+      ],
+      "lines": [
+        36239,
+        37295
+      ],
+      "changed_lines": [
+        35215,
+        35968
+      ]
+    }
+  },
+  "after": {
+    "production": {
+      "regions": [
+        46844,
+        49490
+      ],
+      "lines": [
+        30323,
+        31237
+      ],
+      "changed_lines": [
+        29378,
+        29999
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        10449,
+        11638
+      ],
+      "lines": [
+        5935,
+        6058
+      ],
+      "changed_lines": [
+        5852,
+        5969
+      ]
+    },
+    "registered": {
+      "regions": [
+        57293,
+        61128
+      ],
+      "lines": [
+        36258,
+        37295
+      ],
+      "changed_lines": [
+        35230,
+        35968
+      ]
+    }
+  },
+  "remaining_regions": {
+    "production": 172,
+    "source_identified_test_only": 608,
+    "registered": 779
+  },
+  "whole_file_increments": {
+    "crates/gz-physics-distributed/src/floating_tree/crash_tests.rs": 16,
+    "crates/gz-physics-distributed/src/floating_tree/pool.rs": 1,
+    "crates/gz-physics-distributed/src/transport.rs": 3
+  },
+  "reproduces_original_three_cli_reseals": true,
+  "individual_whole_file_changes": {
+    "hinge": {
+      "whole_file_increment": 3,
+      "files": {
+        "crates/gz-physics-distributed/src/transport.rs": 3
+      }
+    },
+    "coupled": {
+      "whole_file_increment": 0,
+      "files": {}
+    },
+    "cli": {
+      "whole_file_increment": 0,
+      "files": {}
+    },
+    "tree": {
+      "whole_file_increment": 17,
+      "files": {
+        "crates/gz-physics-distributed/src/floating_tree/crash_tests.rs": 16,
+        "crates/gz-physics-distributed/src/floating_tree/pool.rs": 1
+      }
+    }
+  }
+}

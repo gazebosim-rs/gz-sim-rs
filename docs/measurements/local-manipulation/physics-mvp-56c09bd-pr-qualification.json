@@ -1,0 +1,169 @@
+{
+  "headless": {
+    "source": "56c09bd28ba34da75bc558d43ec282fc008811c5",
+    "event": "pull_request",
+    "run": 46489476480,
+    "job": 142097854808,
+    "job_conclusion": "failure",
+    "profile": "headless",
+    "artifact": 15423728661,
+    "raw": 19052,
+    "workspace": {
+      "production": {
+        "regions": [
+          209134,
+          219615
+        ],
+        "lines": [
+          132863,
+          137771
+        ],
+        "changed_lines": [
+          100570,
+          103934
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          38055,
+          39438
+        ],
+        "lines": [
+          21201,
+          21391
+        ],
+        "changed_lines": [
+          17005,
+          17163
+        ]
+      },
+      "registered": {
+        "regions": [
+          247189,
+          259053
+        ],
+        "lines": [
+          154064,
+          159162
+        ],
+        "changed_lines": [
+          117575,
+          121097
+        ]
+      }
+    },
+    "production_shortfall": {
+      "gz-physics-distributed": {
+        "regions": 179
+      }
+    },
+    "registered_shortfall": {
+      "gz-physics-distributed": {
+        "regions": 802
+      }
+    },
+    "report_sha256": "241cc0831f4d03dadf584254cfde861f4ec68daba9ace4fbc01814bcd0a6a068",
+    "worker": {
+      "production": {
+        "regions": [
+          46927,
+          49585
+        ],
+        "lines": [
+          30347,
+          31258
+        ],
+        "changed_lines": [
+          29405,
+          30019
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          10433,
+          11638
+        ],
+        "lines": [
+          5921,
+          6058
+        ],
+        "changed_lines": [
+          5838,
+          5969
+        ]
+      },
+      "registered": {
+        "regions": [
+          57360,
+          61223
+        ],
+        "lines": [
+          36268,
+          37316
+        ],
+        "changed_lines": [
+          35243,
+          35988
+        ]
+      }
+    },
+    "ordinary_passed": 4575
+  },
+  "renderer": {
+    "source": "56c09bd28ba34da75bc558d43ec282fc008811c5",
+    "event": "pull_request",
+    "run": 46489476480,
+    "job": 142097855692,
+    "job_conclusion": "success",
+    "profile": "renderer",
+    "artifact": 15418699991,
+    "raw": 10378,
+    "workspace": {
+      "production": {
+        "regions": [
+          99607,
+          104507
+        ],
+        "lines": [
+          65057,
+          67238
+        ],
+        "changed_lines": [
+          33885,
+          34981
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          11226,
+          11321
+        ],
+        "lines": [
+          5878,
+          5904
+        ],
+        "changed_lines": [
+          2123,
+          2128
+        ]
+      },
+      "registered": {
+        "regions": [
+          110833,
+          115828
+        ],
+        "lines": [
+          70935,
+          73142
+        ],
+        "changed_lines": [
+          36008,
+          37109
+        ]
+      }
+    },
+    "production_shortfall": {},
+    "registered_shortfall": {},
+    "report_sha256": "bb9456a546a01dc524f5fad1d7f26ece701ce7705539a3331664cb55ce58ec79"
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "push": {
+    "source": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+    "run": 46498135117,
+    "job": 142128475617,
+    "raw": 10413,
+    "workspace": {
+      "production": {
+        "regions": [
+          99605,
+          104510
+        ],
+        "lines": [
+          65055,
+          67240
+        ],
+        "changed_lines": [
+          3,
+          3
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          11226,
+          11321
+        ],
+        "lines": [
+          5878,
+          5904
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "registered": {
+        "regions": [
+          110831,
+          115831
+        ],
+        "lines": [
+          70933,
+          73144
+        ],
+        "changed_lines": [
+          3,
+          3
+        ]
+      }
+    },
+    "production_shortfall": {},
+    "registered_shortfall": {},
+    "job_conclusion": "success"
+  },
+  "pull_request": {
+    "source": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+    "run": 46498146969,
+    "job": 142128517669,
+    "raw": 10413,
+    "workspace": {
+      "production": {
+        "regions": [
+          99608,
+          104510
+        ],
+        "lines": [
+          65058,
+          67240
+        ],
+        "changed_lines": [
+          33888,
+          34983
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          11226,
+          11321
+        ],
+        "lines": [
+          5878,
+          5904
+        ],
+        "changed_lines": [
+          2123,
+          2128
+        ]
+      },
+      "registered": {
+        "regions": [
+          110834,
+          115831
+        ],
+        "lines": [
+          70936,
+          73144
+        ],
+        "changed_lines": [
+          36011,
+          37111
+        ]
+      }
+    },
+    "production_shortfall": {},
+    "registered_shortfall": {},
+    "job_conclusion": "success"
+  }
+}
