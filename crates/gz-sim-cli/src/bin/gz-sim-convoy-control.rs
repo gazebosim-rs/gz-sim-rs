@@ -86,6 +86,20 @@ fn send_and_receive(
             let accepted = message[outcome]
                 .as_bool()
                 .ok_or("operator receipt missing its outcome")?;
+            if accepted && request["kind"] == "operator_step" {
+                let end = request["tick"]
+                    .as_u64()
+                    .and_then(|tick| tick.checked_add(1))
+                    .map(Duration::from_millis);
+                if !end.is_some_and(|time| {
+                    message["epoch"] == request["epoch"]
+                        && message["seconds"] == time.as_secs()
+                        && message["nanoseconds"] == time.subsec_nanos()
+                        && message["paused"] == true
+                }) {
+                    return Err("step receipt does not match the requested paused interval".into());
+                }
+            }
             return Ok((message, accepted));
         }
     }

@@ -35,6 +35,10 @@ enum Cut {
     BeforeDelivery,
     WrongReceiptKind,
     MissingOutcome,
+    WrongClock(&'static str, u64),
+    RunningReceipt,
+    BrokenText,
+    Binary,
     AfterCommit,
 }
 
@@ -59,12 +63,30 @@ fn interrupt(port: u16, executable: &Path, cut: Cut) {
         let request = json(&step);
         assert_eq!(request["epoch"], 0);
         assert_eq!(request["tick"], 0);
+        let mut accepted = serde_json::json!({"version":1,"kind":"ack","request_id":1,"ok":true,
+            "epoch":0,"seconds":0,"nanoseconds":1_000_000,"paused":true,"error":null});
         let invalid = match cut {
             Cut::WrongReceiptKind => Some(
                 serde_json::json!({"version":1,"kind":"operator_reply","request_id":1,"accepted":true}),
             ),
             Cut::MissingOutcome => {
                 Some(serde_json::json!({"version":1,"kind":"ack","request_id":1,"accepted":true}))
+            }
+            Cut::WrongClock(field, value) => {
+                accepted[field] = value.into();
+                Some(accepted)
+            }
+            Cut::RunningReceipt => {
+                accepted["paused"] = false.into();
+                Some(accepted)
+            }
+            Cut::BrokenText => {
+                client.send(Message::Text("{".into())).unwrap();
+                None
+            }
+            Cut::Binary => {
+                client.send(Message::Binary(vec![42].into())).unwrap();
+                None
             }
             _ => None,
         };
@@ -149,6 +171,12 @@ fn installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit() {
         Cut::BeforeDelivery,
         Cut::WrongReceiptKind,
         Cut::MissingOutcome,
+        Cut::WrongClock("epoch", 1),
+        Cut::WrongClock("seconds", 1),
+        Cut::WrongClock("nanoseconds", 0),
+        Cut::RunningReceipt,
+        Cut::BrokenText,
+        Cut::Binary,
     ] {
         interrupt(port, &client, cut);
         assert_eq!(poses(0, 0), initial);
