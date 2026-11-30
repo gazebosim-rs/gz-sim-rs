@@ -7,6 +7,14 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Exact-build installation and a second separation request
+
+Integration revision `24e3f6f` installed offline on Ubuntu 24.04 and 26.04. Each install verified 2,629 files, reproduced 610 motor records, and placed the 200 g parcel 0.0881 mm from the fine run. The browser matched all 870 poses and shapes through 145 frames and reset to time zero. All 492 verifier tests passed. [Installation and WebGPU measurements](measurements/local-manipulation/physics-mvp-24e3f6f-install.json) · [Hosted qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46447098838)
+
+On the follow-up branch, the standing foot received a 24 N·s upward impulse and separated from its support. A second request at the same tick correctly left the save unchanged. Recovery now requires each recorded separation to correspond to a new physical split. The regression failed on the preceding runtime, accepted the original recording after the fix, and matched four subsequent uninterrupted steps. The remaining native restore checks covered reversed hinge axes, mixed joint limits, root insertion order and different payload sleep settings.
+
+The full hosted CPU run on `4d92c72` passed all 4,453 ordinary tests with 16,630 process profiles. The worker runtime covered 55,340 of 59,898 regions (92.39%), 1,564 short of the strict threshold on that revision. The workspace covered 94.92% of regions, 205 short. All other production crates passed on that run. [Coverage by crate](measurements/local-manipulation/physics-mvp-4d92-hosted-cpu.json)
+
 ## 2026-11-30 — Loaded joints, contact impulses and restart checks
 
 The public RC 5 binary carried a 0.5 kg tool on a chain with ball, prismatic, revolute, universal, fixed and screw joints. Across 8,000 steps, the largest constraint drift was 0.414 mm with the four additional solver passes in the supplied SDF. The default solver exceeded the weld's 0.01 rad tolerance. Two different AMD processors reproduced 15,454 robot motion records exactly. The same build passed 1,086 Gazebo port checks and 92 physical GPU checks on each of two NVIDIA cards. [Measurements, screenshot and gz-web-rs replay](measurements/local-manipulation/physics-mvp-rc5-robot-checks.md)
