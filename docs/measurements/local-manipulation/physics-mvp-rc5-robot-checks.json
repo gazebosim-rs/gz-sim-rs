@@ -1,0 +1,457 @@
+{
+  "source_commit": "7263cec6fe3c1bc3b2692300f48bb2978f6ebfb7",
+  "package_sha256": "75eab9a46523edf6d594788dad53b9f23bf3315c9a560a2470cfa19e27a83d55",
+  "hosts": [
+    {
+      "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+      "ubuntu_image": "sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8"
+    },
+    {
+      "cpu": "AMD Ryzen 9 5950X 16-Core Processor",
+      "ubuntu_image": "sha256:d9b8c34d61a9b9a3c44cab883d7d2f2619d674966ab520186f799cf32e3e0377"
+    }
+  ],
+  "simulations": [
+    {
+      "course": "drive",
+      "states": 5504,
+      "states_sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9",
+      "first_profile_sha256": "167033ce4887e949749df1cc325c3046610cf5e14613c022e8a9810672f79cbb",
+      "second_profile_sha256": "b2c516d19ca5eb994958d387809d777ee08e2fe7850456c8ad546728699f2500"
+    },
+    {
+      "course": "position",
+      "states": 1254,
+      "states_sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+      "first_profile_sha256": "8927a7a1cf30d353064e5ed31264aa4e92f8cf243bb87ddde9dbb229f4aed2e5",
+      "second_profile_sha256": "a8c39ea34aab0a9187935f865eb008a13bc60785a99b585882834cf3282cad1f"
+    },
+    {
+      "course": "edge",
+      "states": 5489,
+      "states_sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+      "first_profile_sha256": "8f6422dc4df50d047aeabf6c75ecd92a22ca037a2c4783d8b9c7f740492ea346",
+      "second_profile_sha256": "cad657c84d265281869ab7cccf873589bb59b502cea1dbaa39518a909d19c1c4"
+    },
+    {
+      "course": "paused",
+      "states": 3006,
+      "states_sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+      "first_profile_sha256": "fe8978f9c7947730a43f46a4dd948eb49d96ac25a80b171cc12b1bb0677fb7f2",
+      "second_profile_sha256": "8905777df91ee230b61fd0da83b2adcbf3c25a681058254a813dd695b526da67"
+    },
+    {
+      "course": "obstacle",
+      "states": 201,
+      "states_sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912",
+      "first_profile_sha256": "4032e4d78c5bbae4bb63dac0e6a836493cbf8fb1008615c5760ac84a1e863073",
+      "second_profile_sha256": "43e43076e816a4e31ba8c31fd3133ffe610a1747a69e4224d2f2932dccc609f6"
+    }
+  ],
+  "cross_host_matched_state_records": 15454,
+  "strict_same_cpu_threads": [
+    1,
+    8
+  ],
+  "loaded_chain": {
+    "steps": 8000,
+    "seconds": 2,
+    "frames": 201,
+    "poses": 1206,
+    "max_pose_component_difference": 0,
+    "maximum_difference_from_loaded_joint_chain_endpoints": 0.0,
+    "loaded_joint_chain": {
+      "driven_coordinates": [
+        "shoulder_rad",
+        "slide_m",
+        "wrist_x_rad",
+        "wrist_y_rad",
+        "spindle_rad"
+      ],
+      "joints": [
+        "shoulder",
+        "weld",
+        "slide",
+        "socket",
+        "wrist",
+        "spindle"
+      ],
+      "passed": true,
+      "peak_abs_coordinate": [
+        0.5501557139113347,
+        0.06004432939110231,
+        0.45299134364452165,
+        0.3506326871374399,
+        7.003189525543127
+      ],
+      "peak_abs_rate_per_s": [
+        22.467630316318168,
+        8.359947038972484,
+        52.002305604183995,
+        55.16775976125885,
+        134.77066425986297
+      ],
+      "peak_anchor_or_travel_error_m": [
+        1.5548084054101389e-09,
+        0.00041353080072906504,
+        1.5045361890134843e-07,
+        0.0001281022093585134,
+        6.01946651714845e-05,
+        0.00018700237846078414
+      ],
+      "peak_ball_swing_rad": 3.1415546052190426,
+      "peak_constrained_rotation_error_rad": [
+        7.300048299977715e-08,
+        0.004692165785361811,
+        3.4240261593687747e-07,
+        null,
+        0.002484639886130932,
+        0.000852386118652939
+      ],
+      "shoulder_slide_spindle_after_each_leg": [
+        [
+          0.550000001556969,
+          -0.026078665575497015,
+          6.944863719957295
+        ],
+        [
+          -0.5500000016105284,
+          0.018835680213039906,
+          -6.999999886102837
+        ]
+      ],
+      "step_s": 0.00025,
+      "steps": 8000,
+      "total_moving_mass_kg": 1.5
+    }
+  },
+  "pendulum": {
+    "steps": 6000,
+    "seconds": 6,
+    "stdout_sha256": "624d5e1cd0f4951e94d3e406f2ed910d059bf7be5d8806af7c2952b6c8ef3978"
+  },
+  "replay": {
+    "archive_sha256": "2980e21c7fca780d24bdf3ebe4ebf9ba13de1d0d9a7a7c3583a6bb8e01f6c9ff",
+    "screenshot_sha256": "dc87a3d59f60feb5383fffa2587386f7442bc829e6808199a5e683066c0047c1",
+    "browser": {
+      "renderer": "WebGPU",
+      "frames": 201,
+      "body_poses_and_shapes_checked": 1206,
+      "reset_ms": 0.0,
+      "captured_ms": {
+        "forward": 1000.0,
+        "reverse": 2000.0
+      }
+    }
+  },
+  "port": [
+    {
+      "source": "gz-sim-scene/tests/camera_metadata.rs",
+      "passed": 20,
+      "exe_sha256": "190a935010c59e1caca6a4f9bbec9263a430fb9e72e880ae0b7cc301dc3e96ef",
+      "log_sha256": "d0f00fe6c3821a4fde3f7bf9e930ccd5c7a1e55b14f750208f0d7eae500e26ea"
+    },
+    {
+      "source": "gz-render-scene/tests/camera_extraction.rs",
+      "passed": 25,
+      "exe_sha256": "ff38a70df28053dd8a417f56389225018c3e384310f98976fa0b2891cf3b8a66",
+      "log_sha256": "63c7b5ad6b54befa76ab2fcc35c10eaceecebd42be18f50c52335bd23c5d81c6"
+    },
+    {
+      "source": "gz-render-worker/tests/explicit_intrinsics.rs",
+      "passed": 6,
+      "exe_sha256": "cc3143e0ad1777d60ae9c1895fd35a43e1f1f93c4afe3d52f2646e635b5bfde2",
+      "log_sha256": "dc0052b1db253b1e16fe433682afe235843e9f4446142ef27911cfd2a236ce69"
+    },
+    {
+      "source": "gz-sim-cli/tests/rgb_camera.rs",
+      "passed": 1,
+      "exe_sha256": "670edd5c06f5c31b4db535c163614c5fb8c4774955be6703c6a46cf145155d7c",
+      "log_sha256": "343e093da8c53ee821f382c9a70f7f56dd27da5bf13e483e66072284f724c486"
+    },
+    {
+      "source": "gz-sim-server/tests/mvp_imu.rs",
+      "passed": 4,
+      "exe_sha256": "84fdc171721406b14cbe7504c22ffe80aa2a01fdad01526c4fd27137e4392bc8",
+      "log_sha256": "dc103e8e515d3f4598c2ec087c32f42318ca26263d1b86aca472b1c8bed1bf2e"
+    },
+    {
+      "source": "gz-sim-server/tests/native.rs",
+      "passed": 5,
+      "exe_sha256": "efb72378e03a6a2e61d68c65fb51370e3cfa8d291ff1bdbf9b15402d8392c6bd",
+      "log_sha256": "b5570e5a469cc902f0e01e2dad8df4e5c3ac851117bd4b55c1062dcb852351bc"
+    },
+    {
+      "source": "gz-sim-proto/tests/native_wire.rs",
+      "passed": 4,
+      "exe_sha256": "fa28083b673b68cf9a74a7c15ad1e20a8972ffdcc790ab84b78410b507eff9b9",
+      "log_sha256": "2f84bf657fe6fdeb50c2a90193d05038c3f9d1fabb592f9b3126a3004c882be5"
+    },
+    {
+      "source": "gz-sim-core/tests/schedule.rs",
+      "passed": 5,
+      "exe_sha256": "ce30c00409b1302c3a6cc596c43a0658f8525d77a91aafa22411141dc321b70d",
+      "log_sha256": "c335e7ae61c1ee6fc5dbd7deb7b131bd6be0ca6731207b191ce6b1ebaf06f440"
+    },
+    {
+      "source": "gz-sim-core/tests/clock_restore.rs",
+      "passed": 2,
+      "exe_sha256": "d8916620d6fb49aa35277b05ed5b1ce8bf6db89f5b20b2dd794e2abeb2627518",
+      "log_sha256": "8800445d85c7e91a1259f98891c0b74280daa9e2dc498d1661a3ef60187fdb2d"
+    },
+    {
+      "source": "gz-sim-core/src/lib.rs",
+      "passed": 9,
+      "exe_sha256": "9109fcfa4601b30c0f7b92f8982a0d5930962347d9d5d43c9b4c718c42c8d2b0",
+      "log_sha256": "fa16a6d33ab3e78df61b3385054b3106fd4378ec191345de20c3aa4c0f61f707"
+    },
+    {
+      "source": "gz-camera-output/src/lib.rs",
+      "passed": 116,
+      "exe_sha256": "0e704deb187f478f05b1ca172d44d59429505400b4c80a16dd7192545e87b057",
+      "log_sha256": "8226218afa1f5a45ef245acc396068b2d7ce43e6489152bf4238ce0aa2a71a18"
+    },
+    {
+      "source": "gz-sim-server/src/lib.rs",
+      "passed": 495,
+      "exe_sha256": "440e6f75181d2a4f4e7d607a57ab7b86e47b8b1a6cd4da9598a5c629ec5a68f0",
+      "log_sha256": "461178c9f73cd4e7dbcc6d4c61d74b52af8b546a150de1cb3d0477e741b74d06"
+    },
+    {
+      "source": "gz-sim-scene/src/lib.rs",
+      "passed": 394,
+      "exe_sha256": "b701e1eedeb2e9b7777a3bc7f62b019b31ded75d611012cb423ed3943910c938",
+      "log_sha256": "39dbf5c1078d8d295dc9c7c291308941a9ffababf7eb7101879791a9250a2e56"
+    }
+  ],
+  "hardware": [
+    {
+      "adapter": "NVIDIA GeForce RTX 2070",
+      "driver": {
+        "backend": "Vulkan",
+        "device_type": "DiscreteGpu",
+        "driver": "NVIDIA",
+        "driver_info": "595.99.02",
+        "name": "NVIDIA GeForce RTX 2070",
+        "shader_f64": true,
+        "vendor": 4318
+      },
+      "targets": {
+        "gz-physics-gpu/src/lib.rs": {
+          "passed": 28,
+          "exe_sha256": "edb68e492c22c0753652c3493991bbf63715b5f3930c9a6a2e50d1f91339dcf4"
+        },
+        "gz-physics-gpu/tests/contact_profile.rs": {
+          "passed": 1,
+          "exe_sha256": "08c5fd86694bb90111c480c84a4630b7112aa200417d62f91b7798f8433ea32f"
+        },
+        "gz-physics-gpu/tests/oblique_contact.rs": {
+          "passed": 1,
+          "exe_sha256": "8c24214cf20796161c716ddbd29e167a4539a13569789ecb94b26716dbfbf743"
+        },
+        "gz-physics-gpu/tests/resident_observation.rs": {
+          "passed": 2,
+          "exe_sha256": "9984909efe8e6cccf7add45cbeaa1ac6fea0bc65f3cfe3161f947476754da07b"
+        },
+        "gz-physics-gpu/tests/scheduled_batch.rs": {
+          "passed": 3,
+          "exe_sha256": "578349fff35b665cafda2aa35bed0b9ac69950e7591efd9d3be1f949f9f8e041"
+        },
+        "gz-physics-gpu/tests/sphere_pair.rs": {
+          "passed": 8,
+          "exe_sha256": "dae31f6ca3be046b7281190be03429fe6ad2aed4b5a6bd209c53b4b1fff44ff4"
+        },
+        "gz-physics-gpu/tests/supported_pair.rs": {
+          "passed": 1,
+          "exe_sha256": "9c293644a05106159e17207fde0b0345284fd295964f55ca5a2e100ed82ab66e"
+        },
+        "gz-sim-cli/tests/gpu_sensor_transport.rs": {
+          "passed": 4,
+          "exe_sha256": "f48eac103de67e947d2edc59e01b2499f94c13939a060b1c86284933df9e3ef8"
+        },
+        "gz-sim-scene/tests/gpu_automatic.rs": {
+          "passed": 3,
+          "exe_sha256": "8cb33948d0012b5fb3b53ee692300dc4c5ac13181b8de832b96b5682912dbd72"
+        },
+        "gz-sim-scene/tests/gpu_resident_sdf.rs": {
+          "passed": 1,
+          "exe_sha256": "4d1ea4b454f0b5d7d7e30c168e219cb1cc34d6c36e0313bd56236f5df1b6ef19"
+        },
+        "gz-sim-scene/tests/gpu_sdf.rs": {
+          "passed": 3,
+          "exe_sha256": "d5b3704c3b2e3e2ced0d551e1a813a66613bfa396e39fa6bbfcd53327eee9c12"
+        },
+        "gz-sim-scene/tests/gpu_sdf_tool.rs": {
+          "passed": 30,
+          "exe_sha256": "37a4c911f2110bf5f5ff6a0ae68818f9229d210e1183c8d9b617e0c72539189c"
+        },
+        "gz-sim-scene/tests/gpu_sensors.rs": {
+          "passed": 1,
+          "exe_sha256": "e365ed64f39da6afdcadfd72f8f56ef8d06dc02b30fad4d31414a4454eb575d8"
+        },
+        "gz-sim-scene/tests/native_gpu.rs": {
+          "passed": 4,
+          "exe_sha256": "c472d02d33ccd7fa522f8a073be4cae0bcc56c6ae167cea39666a112e343b8b0"
+        },
+        "gz-sim-server/src/lib.rs": {
+          "passed": 1,
+          "exe_sha256": "440e6f75181d2a4f4e7d607a57ab7b86e47b8b1a6cd4da9598a5c629ec5a68f0"
+        },
+        "gz-sim-server/tests/gpu_commanded_tool.rs": {
+          "passed": 1,
+          "exe_sha256": "25f27d81dcf4ef9aecbfdae1315594185fa522fbfba6965f9383568974a4b119"
+        }
+      }
+    },
+    {
+      "adapter": "NVIDIA GeForce RTX 5090",
+      "driver": {
+        "backend": "Vulkan",
+        "device_type": "DiscreteGpu",
+        "driver": "NVIDIA",
+        "driver_info": "595.99.02",
+        "name": "NVIDIA GeForce RTX 5090",
+        "shader_f64": true,
+        "vendor": 4318
+      },
+      "targets": {
+        "gz-physics-gpu/src/lib.rs": {
+          "passed": 28,
+          "exe_sha256": "edb68e492c22c0753652c3493991bbf63715b5f3930c9a6a2e50d1f91339dcf4"
+        },
+        "gz-physics-gpu/tests/contact_profile.rs": {
+          "passed": 1,
+          "exe_sha256": "08c5fd86694bb90111c480c84a4630b7112aa200417d62f91b7798f8433ea32f"
+        },
+        "gz-physics-gpu/tests/oblique_contact.rs": {
+          "passed": 1,
+          "exe_sha256": "8c24214cf20796161c716ddbd29e167a4539a13569789ecb94b26716dbfbf743"
+        },
+        "gz-physics-gpu/tests/resident_observation.rs": {
+          "passed": 2,
+          "exe_sha256": "9984909efe8e6cccf7add45cbeaa1ac6fea0bc65f3cfe3161f947476754da07b"
+        },
+        "gz-physics-gpu/tests/scheduled_batch.rs": {
+          "passed": 3,
+          "exe_sha256": "578349fff35b665cafda2aa35bed0b9ac69950e7591efd9d3be1f949f9f8e041"
+        },
+        "gz-physics-gpu/tests/sphere_pair.rs": {
+          "passed": 8,
+          "exe_sha256": "dae31f6ca3be046b7281190be03429fe6ad2aed4b5a6bd209c53b4b1fff44ff4"
+        },
+        "gz-physics-gpu/tests/supported_pair.rs": {
+          "passed": 1,
+          "exe_sha256": "9c293644a05106159e17207fde0b0345284fd295964f55ca5a2e100ed82ab66e"
+        },
+        "gz-sim-cli/tests/gpu_sensor_transport.rs": {
+          "passed": 4,
+          "exe_sha256": "f48eac103de67e947d2edc59e01b2499f94c13939a060b1c86284933df9e3ef8"
+        },
+        "gz-sim-scene/tests/gpu_automatic.rs": {
+          "passed": 3,
+          "exe_sha256": "8cb33948d0012b5fb3b53ee692300dc4c5ac13181b8de832b96b5682912dbd72"
+        },
+        "gz-sim-scene/tests/gpu_resident_sdf.rs": {
+          "passed": 1,
+          "exe_sha256": "4d1ea4b454f0b5d7d7e30c168e219cb1cc34d6c36e0313bd56236f5df1b6ef19"
+        },
+        "gz-sim-scene/tests/gpu_sdf.rs": {
+          "passed": 3,
+          "exe_sha256": "d5b3704c3b2e3e2ced0d551e1a813a66613bfa396e39fa6bbfcd53327eee9c12"
+        },
+        "gz-sim-scene/tests/gpu_sdf_tool.rs": {
+          "passed": 30,
+          "exe_sha256": "37a4c911f2110bf5f5ff6a0ae68818f9229d210e1183c8d9b617e0c72539189c"
+        },
+        "gz-sim-scene/tests/gpu_sensors.rs": {
+          "passed": 1,
+          "exe_sha256": "e365ed64f39da6afdcadfd72f8f56ef8d06dc02b30fad4d31414a4454eb575d8"
+        },
+        "gz-sim-scene/tests/native_gpu.rs": {
+          "passed": 4,
+          "exe_sha256": "c472d02d33ccd7fa522f8a073be4cae0bcc56c6ae167cea39666a112e343b8b0"
+        },
+        "gz-sim-server/src/lib.rs": {
+          "passed": 1,
+          "exe_sha256": "440e6f75181d2a4f4e7d607a57ab7b86e47b8b1a6cd4da9598a5c629ec5a68f0"
+        },
+        "gz-sim-server/tests/gpu_commanded_tool.rs": {
+          "passed": 1,
+          "exe_sha256": "25f27d81dcf4ef9aecbfdae1315594185fa522fbfba6965f9383568974a4b119"
+        }
+      }
+    }
+  ],
+  "installed_controller_tests": [
+    {
+      "test": "local_robot_operator::interrupted_step::installed_rotor_retries_a_closed_upgrade_before_sending_one_step",
+      "behavior": "one incomplete WebSocket upgrade before a real accepted step advanced exactly once",
+      "archive_binaries": [
+        "gz-sim-control",
+        "gz-sim-rs"
+      ],
+      "log": "reconnect.log",
+      "log_sha256": "14a94528bcd40c1b9a9587cd9d3949aecfb9e01cb84c09af62a1a931a8122443",
+      "passed": true
+    },
+    {
+      "test": "local_robot_operator::interrupted_step::installed_rotor_keeps_an_occupied_operator_seat",
+      "behavior": "second controller could not displace the first and its command was never delivered",
+      "archive_binaries": [
+        "gz-sim-control",
+        "gz-sim-rs"
+      ],
+      "log": "occupied.log",
+      "log_sha256": "2b0dc68c221c2812c5637b373d73fda1ea1259fea5b50463ef67f703a8309bc5",
+      "passed": true
+    },
+    {
+      "test": "local_robot_operator::interrupted_step::installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit",
+      "behavior": "lost connection before delivery or after commit; reconciled rotor clock and poses",
+      "archive_binaries": [
+        "gz-sim-control",
+        "gz-sim-rs"
+      ],
+      "log": "lost-reply.log",
+      "log_sha256": "8f1720ab917361ab50a3e35a38574445d01d8ffadd857ef53352e910f71747e5",
+      "passed": true
+    },
+    {
+      "test": "local_robot_operator::interrupted_step::installed_rotor_preserves_the_known_command_outcome_when_receipt_output_fills",
+      "behavior": "full stdout on accepted and refused motor steps; preserved 1 ms clock after stale retry",
+      "archive_binaries": [
+        "gz-sim-control",
+        "gz-sim-rs"
+      ],
+      "log": "full-output.log",
+      "log_sha256": "34c964779906159e69f52c7d96027568ba506b87f5de159f83fa5c159f99b3ec",
+      "passed": true
+    },
+    {
+      "test": "trailing_reference_data_keeps_the_final_recording_unpublished",
+      "behavior": "unexpected trailing replay observation refused before publishing; original reference accepted",
+      "archive_binaries": [
+        "gz-sim-local-replay"
+      ],
+      "log": "trailing-trace.log",
+      "log_sha256": "a1493dbc4648e261a8aa9292afb2d5fdd80bc443621731cb77d6ecf508f7cfe6",
+      "passed": true
+    },
+    {
+      "test": "unreadable_reference_or_full_output_keeps_the_motor_epoch_unpublished",
+      "behavior": "damaged first/trailing reference and full stdout on short/long journals refused before publishing; clean retry succeeded",
+      "archive_binaries": [
+        "gz-sim-local-replay"
+      ],
+      "log": "broken-output.log",
+      "log_sha256": "b7a30ef7765bab91c843e0fb8ee9e32734007809b6cf3359ce473c313ea79473",
+      "passed": true
+    }
+  ],
+  "worker_regressions": {
+    "ordinary_integrations": 466,
+    "integration_targets": 122,
+    "ordinary_library": "test result: ok. 172 passed; 0 failed; 90 ignored; 0 measured; 0 filtered out; finished in 5.09s",
+    "registered_real_worker_groups": 64
+  }
+}
