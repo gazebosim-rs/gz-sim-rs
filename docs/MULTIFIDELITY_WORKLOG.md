@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Running the installed candidate and measuring the remaining release gap
+
+The `56c09bd2` package passed both offline Ubuntu installs, all four controller checks and 15,454 motion comparisons on two processors. The screw gripper caught its 200 g parcel at 410 ms and placed it at 1,080 ms, within 0.0881 mm of continuous fine physics. A browser verified all 145 frames and 870 body poses and shapes. The preceding build, `1f7627bf`, passed 1,087 native Gazebo port checks and 92 tests on each of the two physical GPUs. [Installed candidate](measurements/local-manipulation/physics-mvp-56c09bd-install.json) · [Preceding hardware checks](measurements/local-manipulation/physics-mvp-1f7627b-platform.json)
+
+The full hosted CPU run on `5c319fb1` passed 4,561 ordinary tests and merged 18,481 process profiles. Production regions across the workspace passed at 208,254 of 219,010. Scene loading and all local physics backends cleared their production gates. Individual production gates still needed 381 worker regions and 59 command-tool regions. The worker whole-file gate required 989 more regions. The candidate's independent full CPU and renderer runs remain the release decision. [Measured CPU report](measurements/local-manipulation/physics-mvp-5c319fb-hosted-cpu.json) · [Candidate checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46489461403)
+
 ## 2026-11-30 — Keeping joint torque on the actuator clock during contact
 
 Applying a point impulse can change a link's velocity before the next actuator tick. In a three-link robot, a second native world produced the same contact work and velocities but carried an extra joint torque into its snapshot. The controller accepted that result. It now preserves each queued effort across a contact-only update and verifies that the advancing solve consumes it. Four inertia and load configurations reject the incorrect result, keep the previous checkpoint, and reproduce a direct solver's subsequent braking impulse after transfer and restart.

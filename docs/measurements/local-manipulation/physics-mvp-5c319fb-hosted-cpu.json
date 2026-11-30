@@ -1,0 +1,93 @@
+{
+  "source_commit": "5c319fb194fd1c760566a81dfe34f11753a913e6",
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "run": 46463628723,
+  "profile": "headless",
+  "ordinary_tests": {
+    "tests-cli": 462,
+    "tests-primary": 4067,
+    "tests-scene": 32
+  },
+  "raw_process_profiles": 18481,
+  "workspace": {
+    "production": {
+      "regions": [
+        208254,
+        219010
+      ],
+      "lines": [
+        132360,
+        137397
+      ],
+      "changed_lines": [
+        100121,
+        103568
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        37831,
+        39184
+      ],
+      "lines": [
+        21104,
+        21291
+      ],
+      "changed_lines": [
+        16909,
+        17064
+      ]
+    },
+    "registered": {
+      "regions": [
+        246085,
+        258194
+      ],
+      "lines": [
+        153464,
+        158688
+      ],
+      "changed_lines": [
+        117030,
+        120632
+      ]
+    }
+  },
+  "below_required_threshold": {
+    "gz-physics-distributed": {
+      "registered": {
+        "regions": {
+          "covered": 56588,
+          "total": 60607,
+          "additional_required": 989
+        }
+      },
+      "production": {
+        "regions": {
+          "covered": 46234,
+          "total": 49068,
+          "additional_required": 381
+        }
+      }
+    },
+    "gz-sim-cli": {
+      "production": {
+        "regions": {
+          "covered": 10262,
+          "total": 10864,
+          "additional_required": 59
+        }
+      }
+    }
+  },
+  "hashes": {
+    "exact-hosted-production.json": "7a6fbec3a3a9a5309e8938b8eb55eeace0c2602eddd2034e80600a8875e6b6ed",
+    "coverage.json": "c266fa22a58200819c7efc6901bd8c6434e4c4fcdd3fbd56ff97b6502ac24ace",
+    "coverage.lcov": "b1f57cda3958f13e053e30ceaf7389a334652fc4143c3c5edcd392677f7f31c2",
+    "headless-test-groups.json": "3fece538700c770099332e94bb02a4c515476b7b3c2fb7b01789d167bcd94c56",
+    "raw-inputs.txt": "10d8c7644e87c959ce9f76a4e4f9a02ed4712dbc9f19489be959c8bdf13a4a01",
+    "tests-cli.stdout": "59348684c0c3ebf658b72766707e94043da3e2395dfb6ee9a413bd79600d78e9",
+    "tests-primary.stdout": "4a8892240a1a180d6efae403a3751ba826e2f3286feb428c53ef74b7730eeaf4",
+    "tests-scene.stdout": "020717ac680efa1f6014d22965c4a32d943604103eeb4e389a5fb0439efa405c"
+  }
+}
