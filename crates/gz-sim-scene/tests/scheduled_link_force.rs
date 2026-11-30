@@ -101,3 +101,113 @@ fn malformed_or_overflowing_schedule_is_rejected_at_load() {
         .is_err()
     );
 }
+
+#[test]
+fn a_scheduled_push_requires_one_native_clock_and_complete_tick_bounds() {
+    let period = interval(1, 3, "0 -20 0");
+    let plugin = |xml: &str, engine| {
+        load_world_with_sdf_step(xml, "push.sdf", "test", &sdformat::NoResources, engine)
+            .err()
+            .expect("inadmissible scheduled input")
+    };
+    let xml = source(Some(&period));
+    let first = xml.find("<plugin ").unwrap();
+    let last = xml.find("</plugin>").unwrap() + "</plugin>".len();
+    let duplicate = xml.replacen(&xml[first..last], &xml[first..last].repeat(2), 1);
+    let cases = [
+        (
+            duplicate,
+            PhysicsEngine::MultiFidelity,
+            "one scheduled force",
+        ),
+        (xml.clone(), PhysicsEngine::Tpe, "native rigid backend"),
+        (
+            xml.replace("<plugin ", "<plugin gain='1' "),
+            PhysicsEngine::Rapier,
+            "unexpected plugin attribute",
+        ),
+        (
+            xml.replace(" begin_tick=\"1\"", ""),
+            PhysicsEngine::Rapier,
+            "incomplete scheduled force",
+        ),
+        (
+            xml.replace("end_tick=\"3\"", "end_tick=\"3.5\""),
+            PhysicsEngine::Rapier,
+            "invalid exclusive end tick",
+        ),
+        (
+            xml.replace("begin_tick=\"1\"", "begin_tick=\"-1\""),
+            PhysicsEngine::Rapier,
+            "invalid first input tick",
+        ),
+    ];
+    for (source, engine, expected) in cases {
+        let error = plugin(&source, engine);
+        assert!(
+            matches!(&error, gz_sim_scene::LoadError::ScheduledLinkForce {reason, ..} if reason.contains(expected)),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn removing_the_push_target_mid_interval_leaves_its_neighbour_unforced_after_removal() {
+    use gz_sim_core::EntityId;
+    let xml = source(Some(&interval(0, 4, "20 0 0")));
+    let first = xml.find("<model ").unwrap();
+    let end = xml.find("</model>").unwrap() + "</model>".len();
+    let neighbour = xml[first..end].replace(
+        "<model name=\"box\">",
+        "<model name=\"spare\"><pose>0 2 0 0 0 0</pose>",
+    );
+    let xml = xml.replace("</world>", &format!("{neighbour}</world>"));
+    let mut sim = load(&xml).unwrap();
+    let named = |s: &gz_sim_core::Simulation, n: &str| {
+        s.world()
+            .iter_entities()
+            .find(|e| e.get::<Name>().is_some_and(|name| name.0 == n))
+            .unwrap()
+            .id()
+    };
+    let model = sim
+        .world()
+        .get::<EntityId>(named(&sim, "test::box"))
+        .unwrap()
+        .get();
+    let target = sim
+        .world()
+        .get::<BodyHandle>(named(&sim, "test::box::link"))
+        .unwrap()
+        .id();
+    let spare = sim
+        .world()
+        .get::<BodyHandle>(named(&sim, "test::spare::link"))
+        .unwrap()
+        .id();
+    sim.tick().unwrap();
+    sim.step_exact(1).unwrap();
+    let first = sim
+        .world()
+        .resource::<PhysicsBackend>()
+        .state(target)
+        .unwrap();
+    assert!((first.velocity[0] - 0.01).abs() < 1e-12);
+    let parked = sim
+        .world()
+        .resource::<PhysicsBackend>()
+        .state(spare)
+        .unwrap();
+    gz_sim_scene::remove_model(&mut sim, model).unwrap();
+    sim.step_exact(4).unwrap();
+    assert_eq!(
+        sim.world().resource::<PhysicsBackend>().state(spare),
+        Some(parked)
+    );
+    gz_sim_scene::reset_loaded_world(&mut sim, |_| ()).unwrap();
+    sim.step_exact(1).unwrap();
+    assert_eq!(
+        sim.world().resource::<PhysicsBackend>().state(target),
+        Some(first)
+    );
+}

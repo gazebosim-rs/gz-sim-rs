@@ -417,6 +417,14 @@ fn authored_cloth_patch_transfers_the_measured_jaw_reaction_and_repeats_after_re
 #[test]
 fn malformed_material_patch_is_rejected_at_scene_load() {
     for (sample, reason) in [
+        (
+            SAMPLE.replace(r#" particles="0 1 3""#, ""),
+            "missing particles",
+        ),
+        (
+            SAMPLE.replace(r#" weights="0.25 0.25 0.5""#, ""),
+            "missing weights",
+        ),
         (SAMPLE.replace("0 1 3", "0 1"), "three unsigned"),
         (SAMPLE.replace("0 1 3", "0 1 3 2"), "exactly three"),
         (SAMPLE.replace("0 1 3", "0 -1 3"), "three unsigned"),
@@ -611,4 +619,73 @@ fn pad_sensor_sums_material_wrenches_at_native_com_and_expires_on_reset_removal_
         .resource::<gz_sim_core::StepFault>()
         .report(std::io::Error::other("failed step"));
     assert_eq!(articulated_pad_wrench(&sim, id), None);
+}
+
+#[test]
+fn a_released_strand_uses_the_fine_impact_clock_only_over_the_receiving_deck() {
+    use gz_sim_scene::deformable::{FiniteLandingStep, finite_landing_step};
+    const DECK: &str = r#"<model name="deck"><static>true</static><pose>1 0 0.01 0 0 0</pose><link name="top"><collision name="surface"><geometry><box><size>0.4 0.4 0.02</size></box></geometry></collision></link></model>"#;
+    let plugin = PLUGIN
+        .replace(
+            "<cable ",
+            "<box link='default::deck::top' coupling='one_way'/><cable ",
+        )
+        .replace(".2273 ", "1 ")
+        .replace(" .197\"", " .026\"")
+        .replace("-1 0 0", "0 0 -2");
+    let adaptive = plugin.replace(
+        "filename=\"gz-sim-deformables-system\"",
+        "filename=\"gz-sim-deformables-system\" landing_step_ns=\"62500\"",
+    );
+    let world = |plugin: &str| scene(plugin).replace("</world>", &format!("{DECK}</world>"));
+    let mut selected = load(&world(&adaptive));
+    let mut fine = load(&world(&plugin.replace("substeps=\"2\"", "substeps=\"16\"")));
+    let mut miss = load(&world(
+        &adaptive.replace("position=\"1 ", "position=\"1.25 "),
+    ));
+    let read = |sim: &Simulation| {
+        let material = bodies(sim).next().unwrap().1;
+        (
+            material.particles().to_vec(),
+            material.last_boundary_impulses().to_vec(),
+        )
+    };
+    for pass in 0..2 {
+        for sim in [&mut selected, &mut fine, &mut miss] {
+            sim.step_exact(1).unwrap();
+        }
+        let witness = finite_landing_step(&selected).unwrap();
+        assert_eq!(
+            witness,
+            FiniteLandingStep {
+                triggered: true,
+                refined: true,
+                material_substeps: 16
+            }
+        );
+        let (particles, reactions) = read(&selected);
+        assert_eq!((particles.clone(), reactions.clone()), read(&fine));
+        assert!(reactions[2].linear[2].abs() > 0.01, "{reactions:?}");
+        assert!(particles.iter().all(|p| p.position[2] >= 0.025 - 1e-9));
+        assert_eq!(
+            finite_landing_step(&miss).unwrap(),
+            FiniteLandingStep {
+                triggered: false,
+                refined: false,
+                material_substeps: 2
+            }
+        );
+        assert_eq!(read(&miss).1[2].linear, [0.; 3]);
+        selected.step_exact(1).unwrap();
+        assert_eq!(finite_landing_step(&selected).unwrap().material_substeps, 2);
+        if pass == 0 {
+            for sim in [&mut selected, &mut fine, &mut miss] {
+                reset_loaded_world(sim, |_| ()).unwrap();
+            }
+            assert_eq!(
+                finite_landing_step(&selected).unwrap(),
+                FiniteLandingStep::default()
+            );
+        }
+    }
 }

@@ -234,3 +234,69 @@ fn surviving_material_loads_keep_the_original_sdf_slot_after_removal() {
     let restored = bodies(&sim).next().unwrap().1.last_capsule_material_loads();
     assert!(restored.iter().any(|l| l.boundary == 0) && restored.iter().any(|l| l.boundary == 1));
 }
+
+#[test]
+fn independent_cables_share_a_prescribed_guide_without_sharing_native_reactions() {
+    fn cable(xml: &str) -> &str {
+        &xml[xml.find("<cable ").unwrap()..xml.find("</cable>").unwrap() + "</cable>".len()]
+    }
+    const FREE: &str = include_str!("../../../examples/finite_material_cable.sdf");
+    let beside = |xml: &str| {
+        let first = cable(xml);
+        // A separate strand above the same roller.
+        let second = first
+            .replace("name=\"material\"", "name=\"second\"")
+            .replace("0.94\"", "1.14\"");
+        xml.replace(first, &format!("{first}{second}"))
+    };
+    let rejected = |xml: String, reason: &str| {
+        let e = load(&xml).err().expect("incompatible roller route");
+        assert!(e.to_string().contains(reason), "{e}; expected {reason}");
+    };
+    rejected(beside(FREE), "one connected soft body");
+    let guide = "<capsule link=\"default::roller::guide\" coupling=\"two_way\"/>";
+    rejected(
+        FREE.replace(
+            guide,
+            &format!("{guide}<capsule link='default::missing::guide' coupling='two_way'/>"),
+        ),
+        "unknown capsule boundary",
+    );
+    rejected(
+        FREE.replace(guide, &guide.repeat(2)),
+        "exclusive free centered capsules",
+    );
+    rejected(
+        CABLE.replace(cable(CABLE), ""),
+        "at least one cable or cloth",
+    );
+    let one = CABLE.replace(cable(CABLE), &cable(CABLE).replace("0.94\"", "1.14\""));
+    let mut original = load(CABLE).unwrap();
+    let mut elevated = load(&one).unwrap();
+    let mut shared = load(&beside(CABLE)).unwrap();
+    let mut contacts = [false; 2];
+    for _ in 0..100 {
+        for sim in [&mut original, &mut elevated, &mut shared] {
+            sim.step_exact(1).unwrap();
+        }
+        for (index, (name, reference)) in [("material", &original), ("second", &elevated)]
+            .into_iter()
+            .enumerate()
+        {
+            let sample = bodies(&shared).find(|(tag, _)| *tag == name).unwrap().1;
+            let baseline = bodies(reference).next().unwrap().1;
+            assert_eq!(sample.particles(), baseline.particles());
+            assert_eq!(
+                sample.last_capsule_material_loads(),
+                baseline.last_capsule_material_loads()
+            );
+            contacts[index] |= !sample.last_capsule_material_loads().is_empty();
+            let forces = gz_sim_scene::deformable::material_elastic_forces(&shared, name)
+                .unwrap()
+                .unwrap();
+            let total: DVec3 = forces.iter().map(|node| node.distance + node.bending).sum();
+            assert!(total.length() < 1e-10);
+        }
+    }
+    assert_eq!(contacts, [true; 2]);
+}

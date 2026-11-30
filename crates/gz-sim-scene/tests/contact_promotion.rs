@@ -808,3 +808,97 @@ fn clock_reset_preserves_retirement_and_loaded_reset_restores_the_collision_guar
         }
     }
 }
+
+#[test]
+fn a_rotor_rejects_an_incomplete_binding_without_losing_its_approach_to_the_stop() {
+    use gz_sim_scene::{FidelityError, JointHandle};
+    let xml = AUTHORED.replace(">prescribed</initial_tier>", ">dynamic</initial_tier>");
+    let mut sim = load(&xml);
+    let mut native = load(&xml);
+    let model = id(&sim, "rotor");
+    let base = id(&sim, "rotor::base");
+    let tip = id(&sim, "rotor::tip");
+    let tip_entity = entity_by_id(sim.world(), tip).unwrap();
+    let joint = sim
+        .world()
+        .iter_entities()
+        .find(|e| e.contains::<JointHandle>())
+        .unwrap()
+        .id();
+    assert_eq!(model_fidelity(&sim, model).unwrap(), Dynamic);
+    let error = |s: &mut Simulation| {
+        assert!(matches!(
+            set_model_fidelity(s, model, Prescribed),
+            Err(FidelityError::InvalidBinding)
+        ));
+        assert_eq!(model_fidelity(s, model).unwrap(), Dynamic);
+    };
+    let handle = sim
+        .world_mut()
+        .entity_mut(tip_entity)
+        .take::<BodyHandle>()
+        .unwrap();
+    error(&mut sim);
+    assert!(queue_link_world_wrench(&mut sim, tip, [0., 1., 0.], [0.; 3]).is_err());
+    sim.world_mut().entity_mut(tip_entity).insert(handle);
+    let hinge = sim
+        .world_mut()
+        .entity_mut(joint)
+        .take::<JointHandle>()
+        .unwrap();
+    error(&mut sim);
+    sim.world_mut().entity_mut(joint).insert(hinge);
+    for scene in [&mut sim, &mut native] {
+        set_model_fidelity(scene, model, Prescribed).unwrap();
+    }
+    let mut promoted = false;
+    for _ in 0..75 {
+        sim.step_exact(1).unwrap();
+        native.step_exact(1).unwrap();
+        assert_eq!(
+            [state(&sim, base), state(&sim, tip)],
+            [state(&native, base), state(&native, tip)]
+        );
+        let tier = model_fidelity(&sim, model).unwrap();
+        assert_eq!(tier, model_fidelity(&native, model).unwrap());
+        promoted |= tier == Dynamic;
+    }
+    assert!(promoted);
+}
+
+#[test]
+fn a_contact_promotion_route_identifies_its_model_and_plain_obstacle_link() {
+    for (from, to, expected) in [
+        (
+            "filename=\"gz-sim-contact-promotion-system\"",
+            "filename=\"gz-sim-contact-promotion-system\" enabled=\"yes\"",
+            "invalid plugin attributes",
+        ),
+        ("<model>default::rotor</model>", "", "missing scoped model"),
+        (
+            "<model>default::rotor</model>",
+            "<model>default::rotor::tip</model>",
+            "wrong entity kind",
+        ),
+        (
+            "<obstacle>default::stop::head</obstacle>",
+            "<obstacle model=\"stop\">head</obstacle>",
+            "plain model",
+        ),
+    ] {
+        assert!(AUTHORED.contains(from));
+        let err = load_world_with_sdf_step(
+            &AUTHORED.replace(from, to),
+            "rotor.sdf",
+            "default",
+            &NoResources,
+            PhysicsEngine::MultiFidelity,
+        )
+        .err()
+        .expect("invalid contact guard");
+        assert!(
+            matches!(&err,gz_sim_scene::LoadError::ContactPromotion {reason,..} if reason.contains(expected)),
+            "{err}, expected {expected}"
+        );
+    }
+}

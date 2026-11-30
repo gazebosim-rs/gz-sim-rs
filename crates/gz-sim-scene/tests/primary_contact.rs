@@ -1372,3 +1372,64 @@ fn retimed_rocker_balances_momentum_at_three_successive_point_transfers() {
         assert!(DVec3::from(a.velocity).distance(b.velocity.into()) < 1e-8);
     }
 }
+
+#[test]
+fn a_rocker_pair_requires_both_bodies_and_bounded_native_solver_work() {
+    let mark = "<native_steps>8</native_steps>";
+    let duplicate = &SDF[SDF.find("<plugin ").unwrap()..SDF.find("</plugin>").unwrap() + 9];
+    let cases = [
+        (
+            SDF.replace(duplicate, &duplicate.repeat(2)),
+            "one world plugin",
+        ),
+        (
+            SDF.replacen("<plugin ", "<plugin iterations='8' ", 1),
+            "invalid plugin attributes",
+        ),
+        (
+            SDF.replace(mark, "<native_steps per_pair='true'>8</native_steps>"),
+            "invalid policy child",
+        ),
+        (
+            SDF.replace("<foot>", "<foot owner='left'>"),
+            "invalid pair child",
+        ),
+        (
+            SDF.replace("<foot>default::rocker::foot</foot>", ""),
+            "one foot and one support",
+        ),
+        (
+            SDF.replace(mark, &format!("{mark}<pgs_iterations>0</pgs_iterations>")),
+            "pgs_iterations",
+        ),
+        (
+            SDF.replace(
+                mark,
+                &format!("{mark}<relaxation_iterations>33</relaxation_iterations>"),
+            ),
+            "relaxation_iterations",
+        ),
+        (
+            SDF.replace(
+                "</pair>",
+                "<project_rigid_corner>sometimes</project_rigid_corner></pair>",
+            ),
+            "project_rigid_corner",
+        ),
+    ];
+    for (xml, expected) in cases {
+        let e = load_world_with_sdf_step(
+            &xml,
+            "rocker.sdf",
+            "default",
+            &NoResources,
+            PhysicsEngine::MultiFidelity,
+        )
+        .err()
+        .expect("invalid rocker policy");
+        assert!(
+            matches!(&e,gz_sim_scene::LoadError::PrimaryContactRefinement {reason,..} if reason.contains(expected)),
+            "{e}, expected {expected}"
+        );
+    }
+}

@@ -499,3 +499,55 @@ fn the_two_loaded_pads_need_one_solver_batch_and_one_owner_of_the_approach() {
             .all(|r| r.initial_normal_velocity < -0.7 && r.final_normal_velocity > 0.4)
     );
 }
+
+#[test]
+fn incomplete_contact_measurements_cannot_arm_a_material_impact_on_the_gripper() {
+    let phase = "time_ns=\"100000000\"";
+    let left = "<sphere link=\"default::gripper::left_finger\"/>";
+    let persistent = CLOTH
+        .replace(phase, "detection=\"persistent_contact\"")
+        .replace("restitution=\"0.55\"", "restitution=\"0\"");
+    for (xml, reason) in [
+        (CLOTH.replace(phase, "time_ns=\"1.5\""), "time_ns"),
+        (CLOTH.replace(" restitution=\"0.55\"", ""), "restitution"),
+        (
+            CLOTH.replace("material=\"material\" time_ns", "time_ns"),
+            "material",
+        ),
+        (CLOTH.replace(left, "<sphere/>"), "link"),
+        (
+            CLOTH.replace(left, "<sphere link=\"default::gripper::missing\"/>"),
+            "unknown articulated sphere",
+        ),
+        (
+            CLOTH.replace(
+                left,
+                "<sphere link=\"default::gripper::left_finger\" radius=\"0.1\"/>",
+            ),
+            "unexpected content in <sphere>",
+        ),
+        (
+            persistent.replace("detection=", "max_contact_step_ns=\"1ms\" detection="),
+            "max_contact_step_ns",
+        ),
+        (
+            persistent.replace(
+                "detection=",
+                "max_slip_transition_step_ns=\"1us\" detection=",
+            ),
+            "max_slip_transition_step_ns",
+        ),
+        (
+            persistent.replacen("mass=\"0.085\"", "mass=\"0.085\" pinned=\"true\"", 1),
+            "movable finite cable or sheet",
+        ),
+    ] {
+        let error = Gripper::new(&xml)
+            .err()
+            .expect("inadmissible material impact");
+        assert!(
+            error.to_string().contains(reason),
+            "{error}, expected {reason}"
+        );
+    }
+}

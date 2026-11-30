@@ -270,3 +270,47 @@ fn both_representations_deliver_matching_reactions_to_moving_supports() {
         assert!(work[..count].iter().all(|n| *n > 0.), "{work:?}");
     }
 }
+
+#[test]
+fn a_welded_boot_admits_only_one_contact_owner_and_box_geometry_at_each_site() {
+    let sole = "<box><size>0.36 0.20 0.05</size></box>";
+    let toe = "<box><size>0.10 0.12 0.12</size></box>";
+    let ball = "<sphere><radius>0.03</radius></sphere>";
+    let check = |xml: String, expected: &str| {
+        let error = load(&xml).err().expect("incompatible boot material");
+        assert!(
+            matches!(&error,LoadError::DampedSole {reason,..} if reason.contains(expected)),
+            "{error}, expected {expected}"
+        );
+    };
+    for (file, collider) in [(WELD, sole), (WELD, toe), (COMPOUND, sole)] {
+        assert!(file.contains(collider));
+        check(file.replace(collider, ball), "requires box colliders");
+    }
+    let with_control =
+        |control: &str| WELD.replacen("</plugin>", &format!("{control}</plugin>"), 1);
+    for setting in [
+        "native_ankle",
+        "ankle_positive_x_edge",
+        "flat_damped_fast_path",
+    ] {
+        check(
+            with_control(&format!("<{setting}>auto</{setting}>")),
+            &format!("{setting} must be true or false"),
+        );
+    }
+    check(
+        with_control(
+            "<upper_negative_x_support>default::deck::plate</upper_negative_x_support><upper_corner_stiffness>unknown</upper_corner_stiffness>",
+        ),
+        "invalid material parameter",
+    );
+    let also_free = "<plugin name='gz::sim::systems::FreeRotation' filename='gz-sim-free-rotation-system'><link>default::boot::upper</link></plugin>";
+    check(
+        WELD.replace("</world>", &format!("{also_free}</world>")),
+        "exclusive physics ownership",
+    );
+    let mut accepted = load(WELD).unwrap();
+    accepted.step_exact(500).unwrap();
+    assert!(last_step(&accepted).unwrap().step.normal_impulse > 0.);
+}

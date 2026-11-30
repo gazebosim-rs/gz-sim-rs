@@ -603,6 +603,34 @@ fn walking_feedforward_requires_a_complete_mass_and_joint_tree_before_it_can_be_
             "{e}"
         );
     };
+    // A scene edit can detach either foot, the floor, or an actuated roll
+    // joint while the rest of the articulated model is still present.
+    for name in [
+        "default::humanoid::left_foot",
+        "default::humanoid::right_foot",
+        "default::floor::ground",
+    ] {
+        let entity = entity_by_id(sim.world(), public_id(&sim, name)).unwrap();
+        let handle = sim
+            .world_mut()
+            .entity_mut(entity)
+            .take::<BodyHandle>()
+            .unwrap();
+        rejected(&sim, "missing gait support body");
+        sim.world_mut().entity_mut(entity).insert(handle);
+    }
+    let roll = entity_by_id(
+        sim.world(),
+        public_id(&sim, "default::humanoid::left_ankle_roll"),
+    )
+    .unwrap();
+    let hinge = sim
+        .world_mut()
+        .entity_mut(roll)
+        .take::<JointHandle>()
+        .unwrap();
+    rejected(&sim, "missing native gait actuator");
+    sim.world_mut().entity_mut(roll).insert(hinge);
     // Neither is a selected gait axis, but its articulated mass still affects the foot loads.
     let arm = entity_by_id(
         sim.world(),
@@ -658,4 +686,94 @@ fn walking_feedforward_requires_a_complete_mass_and_joint_tree_before_it_can_be_
         );
     }
     Ok(())
+}
+
+#[test]
+fn second_swing_bounds_the_return_to_the_original_lane_from_the_measured_stance() -> Result<()> {
+    let limit = 0.0001;
+    let xml = fixture().replace(
+        "heading_gain=\"0.6\"",
+        &format!("lateral_correction_limit_m=\"{limit}\""),
+    );
+    let mut sim = load(&xml)?;
+    let stance = entity_by_id(
+        sim.world(),
+        public_id(&sim, "default::humanoid::right_foot"),
+    )
+    .unwrap();
+    let initial_y = sim.world().get::<WorldPose>(stance).unwrap().translation[1];
+    // The left foot is in the air 3.2 s into the second stride. With the
+    // stance carrying all the planned load, the lateral reach has a closed form.
+    sim.step_exact(10_200)?;
+    let drift = sim.world().get::<WorldPose>(stance).unwrap().translation[1] - initial_y;
+    assert!(drift.abs() > limit, "stance displacement {drift}");
+    sim.step_exact(1)?;
+    let robot = public_id(&sim, "default::humanoid");
+    let targets = sim
+        .world()
+        .resource::<JointPostures>()
+        .get(robot)
+        .unwrap()
+        .targets();
+    let left = |name| {
+        let id = public_id(&sim, name);
+        targets
+            .axes
+            .iter()
+            .find(|a| a.joint_id == id)
+            .unwrap()
+            .target_rad
+    };
+    let expected = ((0.08 - drift.clamp(-limit, limit)) / (0.748 - 0.012 - 0.052)).atan();
+    assert!((left("default::humanoid::left_hip_roll") - expected).abs() < 1e-12);
+    assert!((left("default::humanoid::left_ankle_roll") + expected).abs() < 1e-12);
+    Ok(())
+}
+
+#[test]
+fn a_support_relative_gait_requires_a_robot_actuator_set_and_a_measured_stride() {
+    let xml = fixture();
+    let model = "<model>default::humanoid</model>";
+    for (needle, replacement, reason) in [
+        (model, "", "missing model name"),
+        (
+            model,
+            "<model>default::missing</model>",
+            "unknown top-level model",
+        ),
+        (
+            "position_gain=\"2.8\"",
+            "position_gain=\"?\"",
+            "position_gain",
+        ),
+        ("velocity_gain=\"0.58\"", "", "velocity_gain"),
+        ("max_y=\"0.20\"", "max_y=\"NaN\"", "max_y"),
+        ("reference=\"0\"", "reference=\"?\"", "reference"),
+        ("max_effort=\"105\"", "", "max_effort"),
+        ("length_m=\"0.10\"", "", "length_m"),
+        (
+            "heading_gain=\"0.6\"",
+            "recovery_landing=\"2\"",
+            "recovery landing switch",
+        ),
+        (
+            "heading_gain=\"0.6\"",
+            "lateral_correction_limit_m=\"-0.01\"",
+            "displacement",
+        ),
+        (
+            "<actuator joint=\"neck_yaw\" reference=\"0\" stiffness=\"12\" damping=\"0.35\" max_effort=\"14\"/>",
+            "",
+            "all thirty",
+        ),
+    ] {
+        assert!(xml.contains(needle));
+        let error = load(&xml.replacen(needle, replacement, 1))
+            .err()
+            .expect("incomplete robot gait");
+        assert!(
+            matches!(&error, LoadError::JointPosture {reason: cause, ..} if cause.contains(reason)),
+            "{error}, expected {reason}"
+        );
+    }
 }
