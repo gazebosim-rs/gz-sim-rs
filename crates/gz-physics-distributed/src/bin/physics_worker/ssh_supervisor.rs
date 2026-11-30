@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Watch the SSH control channel independently of the process holding the slot lease.
 use rustix::{
-    event::{PollFd, PollFlags, poll},
+    event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
     process::{Pid, PidfdFlags, Signal, getppid, pidfd_open, set_parent_process_death_signal},
 };
 use std::{
     io::{self, Read, Write},
-    os::unix::process::ExitStatusExt,
+    os::{fd::AsFd, unix::process::ExitStatusExt},
     process::{Child, ChildStdout, Command, Stdio},
 };
 
@@ -108,7 +108,27 @@ fn watch(child: &Child, mut output: ChildStdout) -> io::Result<End> {
     }
 }
 
+// HUP is reported on a pipe even when it still holds an unread offer. The
+// existing watcher gives a disconnected owner precedence over an unadmitted solver.
+fn owner_closed(owner: &impl AsFd) -> io::Result<bool> {
+    let mut fds = [PollFd::new(owner, PollFlags::RDHUP)];
+    loop {
+        match poll(&mut fds, Some(&Timespec::default())) {
+            Err(Errno::INTR) => continue,
+            result => result?,
+        };
+        return Ok(fds[0]
+            .revents()
+            .intersects(PollFlags::HUP | PollFlags::RDHUP));
+    }
+}
+
 pub(super) fn supervise(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    if owner_closed(&io::stdin())? {
+        // Keep argument and executable validation authoritative on a refused connection.
+        super::forwarded_slot(args)?;
+        return Err(before_ready().into());
+    }
     // This single-threaded supervisor is also the stable parent of the solver.
     // Re-exec the same inode even if its deployment path has been replaced.
     let mut child = Command::new("/proc/self/exe")
@@ -141,5 +161,31 @@ pub(super) fn supervise(args: &[String]) -> Result<(), Box<dyn std::error::Error
         }
         End::SolverExited { admitted: false } => Err(before_ready().into()),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::owner_closed;
+    use std::{io::Write, net::Shutdown, os::unix::net::UnixStream};
+
+    #[test]
+    fn detects_owner_loss_without_consuming_the_offer() -> std::io::Result<()> {
+        let (mut reader, mut writer) = std::io::pipe()?;
+        assert!(!owner_closed(&reader)?);
+        writer.write_all(b"offer")?;
+        assert!(!owner_closed(&reader)?);
+        drop(writer);
+        assert!(owner_closed(&reader)?);
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut reader, &mut bytes)?;
+        assert_eq!(bytes, b"offer");
+
+        let (reader, mut owner) = UnixStream::pair()?;
+        owner.write_all(b"offer")?;
+        assert!(!owner_closed(&reader)?);
+        owner.shutdown(Shutdown::Write)?;
+        assert!(owner_closed(&reader)?);
+        Ok(())
     }
 }
