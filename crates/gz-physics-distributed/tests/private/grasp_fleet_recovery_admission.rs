@@ -14,6 +14,7 @@ pub(in crate::floating_tree::placement::fleet) fn held_grasps_and_owner_generati
     let path = trial.path().join(FILE);
     fs::write(&accepted, held)?;
     let mut direct = GraspFleetPool::resume(worker, reference.path())?;
+    resumed_member_exports(worker, held)?;
     let robot = direct.spec().assemblies[0].payload.tree.model_id;
     direct.transfer(robot, 2)?;
 
@@ -313,4 +314,126 @@ fn a_displaced_swept_box_cannot_hide_two_approaching_payloads()
         }
     }
     panic!("the continuous two-gripper solver saw no payload impact");
+}
+
+// Reuse the physically loaded native cut from the controller-loss course.
+// V2 owners can answer a warm export with None, then offer a clear image only
+// when their pair graph no longer carries a contact that would be lost.
+fn resumed_member_exports(exe: &Path, held: &[u8]) -> std::result::Result<(), Box<dyn Error>> {
+    use crate::moving::worker::stdio_relay::{self, Delivery};
+    #[derive(Clone, Copy)]
+    enum Fault {
+        MissingWarm,
+        StaleWarmAck,
+        StaleClearAck,
+        FullImage,
+    }
+    let load = |dir: &Path| -> std::result::Result<GraspFleetPool, Box<dyn Error>> {
+        fs::write(dir.join(FILE), held)?;
+        let mut pool = GraspFleetPool::resume(exe, dir)?;
+        pool.lane = MemberLane::Warm;
+        pool.recover()?;
+        Ok(pool)
+    };
+    let a = tempfile::tempdir()?;
+    let b = tempfile::tempdir()?;
+    let mut pool = load(a.path())?;
+    let mut direct = load(b.path())?;
+    for loaded in [true, false] {
+        if !loaded {
+            pool.reset()?;
+            direct.reset()?;
+        }
+        // Consume the captured torque or initialize the reset solver's first
+        // barrier before asking it for a portable member image.
+        pool.advance()?;
+        direct.advance()?;
+        let model = pool.spec.assemblies[0].payload.tree.model_id;
+        let contacts = pool.payload_reactions(model).unwrap();
+        assert_eq!(contacts.iter().any(|r| r.normal_impulse > 0.), loaded);
+        let direct_packets = direct
+            .export_pair(true, None)
+            .map_err(|e| format!("reference member export (loaded={loaded}): {e}"))?;
+        assert!(direct_packets[0].starts_with(if loaded { b"GZFWAM01" } else { b"GZFCLR01" }));
+        let slot = pool.cut.owners[0];
+        let baseline = fs::read(a.path().join(FILE))?;
+        for fault in [
+            Fault::MissingWarm,
+            Fault::StaleWarmAck,
+            Fault::StaleClearAck,
+            Fault::FullImage,
+        ] {
+            let wrong_image = pool.image(model).unwrap().to_vec();
+            pool.peers[slot as usize].take();
+            let (peer, relay) = stdio_relay::launch(
+                exe,
+                pool.lane.flag(),
+                pool.lane.wire(),
+                slot,
+                &pool.ledger.slot(slot),
+                &pool.spec,
+                move |_, job: &Job, mut answer: Answer| {
+                    if let Job::Batch(requests) = job
+                        && let Answer::Inline(rows) = &mut answer
+                    {
+                        for ((group, req), (returned, reply)) in requests.iter().zip(rows) {
+                            assert_eq!(group, returned);
+                            if *group != 0 {
+                                continue;
+                            }
+                            match (&req.op, fault) {
+                                (Op::WarmMember, Fault::StaleWarmAck) => *reply = Reply::Ack,
+                                (Op::WarmMember, _) => *reply = Reply::ClearMember(None),
+                                (Op::ClearMember, Fault::StaleClearAck) => *reply = Reply::Ack,
+                                (Op::ClearMember, Fault::FullImage) => {
+                                    *reply = Reply::ClearMember(Some(wrong_image.clone()))
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Delivery::Reply(answer)
+                },
+            )?;
+            pool.peers[slot as usize] = Some(peer);
+            pool.restore_member(0)?;
+            let result = pool.export_pair(true, None);
+            match fault {
+                Fault::MissingWarm if loaded => assert!(
+                    matches!(result,Err(ArticulationError::GraspWarmMemberUnavailable{tick,model:failed,..}) if tick==pool.tick() && failed==model)
+                ),
+                Fault::MissingWarm => assert_eq!(result?, direct_packets),
+                Fault::StaleWarmAck | Fault::FullImage => assert!(
+                    result
+                        .unwrap_err()
+                        .to_string()
+                        .contains("incorrect native grasp member export")
+                ),
+                Fault::StaleClearAck => assert!(
+                    result
+                        .unwrap_err()
+                        .to_string()
+                        .contains("incorrect clear grasp member response")
+                ),
+            }
+            assert_eq!(fs::read(a.path().join(FILE))?, baseline);
+            pool.peers[slot as usize].take();
+            relay.join().expect("member export relay panicked")?;
+        }
+        pool.recover()?;
+        let joint = pool.spec.assemblies[0].payload.tree.joints[0].joint_id;
+        for p in [&mut pool, &mut direct] {
+            p.queue_effort(joint, 0.0625)?;
+            p.advance()?;
+        }
+        assert_eq!(
+            pool.payload_reactions(model),
+            direct.payload_reactions(model)
+        );
+        assert_eq!(
+            fs::read(a.path().join(FILE))?,
+            fs::read(b.path().join(FILE))?
+        );
+    }
+    Ok(())
 }
