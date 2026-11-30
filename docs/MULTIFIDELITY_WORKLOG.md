@@ -20,6 +20,12 @@ Run `cargo test --locked -p gz-physics-multifidelity --features partition-checkp
 
 The package sources include the Rust installer checks, the upstream motor and pendulum worlds, controller journals and the recorded robot courses. Using the installation recipe from the full candidate reproduced all 997 static package files byte for byte, including the readme, worlds and gz-web-rs recordings. A fresh binary build and all release checks are still required on the proposed local source. [Run the candidate](LOCAL_CPU_MVP.md) · [Packaging measurement](measurements/local-manipulation/local-split-package-data.json) · [Full development history and previous measurements](https://github.com/gazebosim-rs/gz-sim-rs/blob/3d8c0fe2/docs/MULTIFIDELITY_WORKLOG.md)
 
+### Grounded and timed linkage reload, 2026-11-30
+
+A three-link mechanism landed while sliding. A local restore retained its warm support impulses and a queued 3 N·m effort. The first resumed normal impulse was 0.219296 N·s, differing by 0.008338 N·s from the identical state without the command. All three link reactions and the mechanism's motion matched the uninterrupted run. A checkpoint built with a different floor height was rejected, and the destination could still load the matching image.
+
+The contact-free floating mechanism resumed its recorded 375 µs solver interval, rejected a 1 ns duration mismatch and later restored a fixed 1 ms checkpoint. The pending torque survived each restore and was consumed by the next advancing step. These tests reached 24 previously uncovered multi-fidelity source lines across six public methods and one additional Rapier line in the 1,325-input comparison. Run `cargo test --locked -p gz-physics-multifidelity --features partition-checkpoint --test articulated_tree_resume -- --nocapture`.
+
 ### Local port inventory review, 2026-11-30
 
 The 25ce7660 candidate passed 1,085 of the 1,087 inherited integration checks. Two distributed-adapter tests had been misclassified as local, and the original comparison correctly reported them missing. The private local verifier now binds those two to their original Rust definitions and their passing full-integration results on 6a08b9c6. The prospective local gate requires every other name, all discovered tests and the original native, GPU and production coverage checks. The physical RTX 5090 separately passed offscreen rendering and server placement. [Ownership and evidence](../planning/local-port-baseline/ownership.json)
