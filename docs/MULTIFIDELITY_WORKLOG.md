@@ -7,6 +7,14 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Removing a loaded support and retaining web commands
+
+Removing a floor after its Bevy body handle went missing previously deleted its visible nodes and left an invisible collision body. Removal now checks the authored link or runtime clone and its native owner before changing either world. The regression settles a 2 kg sphere on a floor, tests missing and exchanged handles, then removes the repaired floor. Both Rapier and multi-fidelity reproduce the uninterrupted state and subsequently let the sphere fall. All 31 cases in the five removal, spawn, edit, articulation and ground handoff suites passed, including strict Clippy.
+
+A failed visual snapshot had dropped a queued robot spawn and advanced the publication sequence. The corrected socket path applies the retried spawn once, acknowledges the committed frame and preserves a playable capture through a recoverable final-frame error. All 173 ordinary CLI tests passed. The loaded rocker also reproduced three transfers at 37.060, 37.071 and 37.124 µs from its matched state. The native and refined impulses agreed within 10⁻⁸ N·s with less than 10⁻¹¹ N·s of momentum imbalance at each solve. Its regression exercised 95 previously unseen Rapier region coordinates on the earlier audit. In total, 392 Rapier and scene tests passed.
+
+The frozen `24e3f6f` build passed 246 tests in 66 native groups and 499 tests in all 128 worker integration targets. Those supplemental measurements do not replace the complete CPU and renderer gates. [Exact native test results](measurements/local-manipulation/physics-mvp-24e3f6f-native-recovery.json)
+
 ## 2026-11-30 — A failed step cannot report a future impact
 
 Two scene queries exposed results after a Bevy PostStep consumer rejected the step. One reported a 44 ns foot strike while the public clock was at zero. The other predicted a box crossing at 2 ms while the public clock was at 1.5 ms. Both regressions failed against the preceding library. The queries now follow the same clock, epoch and fault checks as the primary contact receipt. Reopening each SDF reproduced the complete two-sided impact or the box timing interval from its uninterrupted control. All 24 tests in the two affected suites and strict Clippy passed. Run `cargo test --locked -p gz-sim-scene --test opposing_normals --test prospective_box_timing` to reproduce both cases.

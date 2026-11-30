@@ -172,6 +172,9 @@ fn remove_model_checked(
         return Err(RemoveError::InvalidPhysics);
     }
     let backend = world.get_resource::<PhysicsBackend>();
+    if backend.is_some() && !crate::initial::matches_physics_owner(world) {
+        return Err(RemoveError::InvalidPhysics);
+    }
     #[cfg(feature = "distributed-physics")]
     if let Some(backend) = backend {
         use crate::distributed_hinge::{
@@ -242,6 +245,20 @@ fn remove_model_checked(
                 _ => true,
             };
             if !valid {
+                return Err(RemoveError::InvalidPhysics);
+            }
+        }
+        if backend.is_some() && world.get::<EntityKind>(entity) == Some(&EntityKind::Link) {
+            let link = world
+                .get::<EntityId>(entity)
+                .ok_or(RemoveError::InvalidPhysics)?
+                .get();
+            let body = world.get::<BodyHandle>(entity).map(BodyHandle::id);
+            let owned = match world.get::<crate::world_spawn::RuntimeBodyOwner>(entity) {
+                Some(owner) => body.is_some_and(|id| owner.matches(link, id)),
+                None => crate::initial::loaded_body(world, link) == body,
+            };
+            if !owned || entity_by_id(world, link) != Some(entity) {
                 return Err(RemoveError::InvalidPhysics);
             }
         }

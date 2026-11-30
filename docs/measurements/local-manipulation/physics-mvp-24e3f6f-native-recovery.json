@@ -1,0 +1,988 @@
+{
+  "source_commit": "24e3f6f38ba9eb8cee946246ffd7575568efade1",
+  "purpose": "Supplemental native regression tests on the frozen integration build. Complete hosted production coverage is measured separately.",
+  "cohort": {
+    "groups": 66,
+    "passed": 246,
+    "child_process_profiles": 8013,
+    "cases": [
+      {
+        "case": "articulation::crash_tests::real_controller_loss_keeps_one_tree_and_consumes_pending_effort_once",
+        "counter_files": 117,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 5.01s"
+      },
+      {
+        "case": "articulation::crash_tests::real_controller_loss_preserves_ground_contact_history_and_effort",
+        "counter_files": 117,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 5.06s"
+      },
+      {
+        "case": "floating_tree::adaptive::crash_tests::adaptive_grasp_controller_kills_preserve_one_join_and_upcoming_impact",
+        "counter_files": 313,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 61.47s"
+      },
+      {
+        "case": "floating_tree::adaptive::crash_tests::extract_grasp_promotion_inputs_at_captured_boundary",
+        "counter_files": 10,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.07s"
+      },
+      {
+        "case": "floating_tree::adaptive::crash_tests::killed_speculative_grasp_owner_recovers_retained_prior_without_double_applying_load",
+        "counter_files": 40,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 36.63s"
+      },
+      {
+        "case": "floating_tree::adaptive::crash_tests::native_warm_member_controller_kills_preserve_contact_and_graph",
+        "counter_files": 463,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 183.05s"
+      },
+      {
+        "case": "floating_tree::adaptive::crash_tests::verified_warm_replay_controller_kills_preserve_history_and_first_cross_contact",
+        "counter_files": 472,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 165.22s"
+      },
+      {
+        "case": "floating_tree::adaptive::recovery_tests::a_failed_owner_or_checkpoint_fences_the_interval_and_retains_the_pending_effort",
+        "counter_files": 25,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 1.24s"
+      },
+      {
+        "case": "floating_tree::automatic::crash_tests::publication::particles_and_impulses_remain_at_the_accepted_cut_after_publication_fails",
+        "counter_files": 73,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 1.38s"
+      },
+      {
+        "case": "floating_tree::automatic::crash_tests::rotating_material_private_head_impulse_tail_and_recovery",
+        "counter_files": 257,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 26.80s"
+      },
+      {
+        "case": "floating_tree::automatic::crash_tests::rotating_membrane_keeps_the_three_weighted_impulses_and_elastic_tail_exactly_once",
+        "counter_files": 257,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 28.04s"
+      },
+      {
+        "case": "floating_tree::automatic::crash_tests::verified_automatic_subintervals_survive_partial_head_impulse_tail_transfer_and_reset",
+        "counter_files": 513,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 56.18s"
+      },
+      {
+        "case": "floating_tree::automatic::pool::admission_tests::rehashed_but_physically_inconsistent_event_heads_cannot_resume",
+        "counter_files": 13,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.18s"
+      },
+      {
+        "case": "floating_tree::cluster::crash_tests::coupled_cross_contacts_and_paged_graphs_recover_after_controller_sigkill",
+        "counter_files": 313,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 51.03s"
+      },
+      {
+        "case": "floating_tree::crash_tests::floating_tree_controller_kill_preserves_multijoint_tree_and_guarded_continuation",
+        "counter_files": 174,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 4.65s"
+      },
+      {
+        "case": "floating_tree::crash_tests::grasp_controller_kills_restore_an_externally_loaded_part_and_capped_motors",
+        "counter_files": 214,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 58.64s"
+      },
+      {
+        "case": "floating_tree::crash_tests::grounded_tree_controller_kills_restore_warm_contact_graph_and_exact_continuation",
+        "counter_files": 134,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 32.54s"
+      },
+      {
+        "case": "floating_tree::crash_tests::motorized_tree_controller_kills_preserve_persistent_set_clear_and_actuation",
+        "counter_files": 214,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 13.84s"
+      },
+      {
+        "case": "floating_tree::crash_tests::payload_controller_kills_restore_two_simultaneous_warm_contacts_and_exact_release",
+        "counter_files": 134,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 30.32s"
+      },
+      {
+        "case": "floating_tree::crash_tests::scalar_worker_loss_mid_command_consumes_each_saved_effort_once",
+        "counter_files": 102,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.64s"
+      },
+      {
+        "case": "floating_tree::crash_tests::stopped_tree_controller_kills_retain_loaded_stop_and_continue_through_release",
+        "counter_files": 134,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 51.01s"
+      },
+      {
+        "case": "floating_tree::crash_tests::vector_controller_loss_preserves_one_saved_effort_per_joint",
+        "counter_files": 45,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.51s"
+      },
+      {
+        "case": "floating_tree::material::crash_tests::altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume",
+        "counter_files": 13,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.24s"
+      },
+      {
+        "case": "floating_tree::material::crash_tests::native_loss_between_private_step_and_signed_response_retries_both_solvers",
+        "counter_files": 53,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 5.17s"
+      },
+      {
+        "case": "floating_tree::material::crash_tests::recovered_material_controller_applies_both_physical_impulses_exactly_once",
+        "counter_files": 447,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 112.78s"
+      },
+      {
+        "case": "floating_tree::placement::crash_tests::controller_kills_at_split_and_rejoin_publish_one_physical_interval",
+        "counter_files": 404,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 51.04s"
+      },
+      {
+        "case": "floating_tree::placement::fleet::crash_tests::fleet_controller_deaths_retain_both_grasps_and_one_clock",
+        "counter_files": 263,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 36.32s"
+      },
+      {
+        "case": "floating_tree::placement::fleet::crash_tests::fleet_rejected_crossing_controller_death_preserves_all_committed_bodies",
+        "counter_files": 12,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 10.05s"
+      },
+      {
+        "case": "floating_tree::placement::fleet::worker::grasp_fleet_role_receipts::every_member_lane_preserves_the_loaded_gripper_after_rejected_requests",
+        "counter_files": 10,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.05s"
+      },
+      {
+        "case": "floating_tree::placement::fleet::worker::grasp_fleet_role_receipts::legacy_contact_archive_keeps_its_live_normal_impulse_after_transfer_and_reopen",
+        "counter_files": 5,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.11s"
+      },
+      {
+        "case": "floating_tree::pool::contact::receipt_tests::multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_receipts",
+        "counter_files": 37,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.23s"
+      },
+      {
+        "case": "floating_tree::pool::contact::receipt_tests::receiver_geometry_matches_the_committed_link_after_transfer",
+        "counter_files": 6,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.05s"
+      },
+      {
+        "case": "floating_tree::worker::tree_worker_leases::scalar_and_vector_owners_restore_the_same_loaded_tree_after_an_invalid_interval",
+        "counter_files": 3,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.01s"
+      },
+      {
+        "case": "grounded_robot::crash_tests::actual_seventh_native_substep_and_publication_expose_an_entire_batch_or_the_original",
+        "counter_files": 108,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 4.45s"
+      },
+      {
+        "case": "grounded_robot::crash_tests::published_high_dof_pressure_holds_through_partial_pages_source_fence_and_rename",
+        "counter_files": 231,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 56.29s"
+      },
+      {
+        "case": "grounded_robot::pool::archive_recovery::archived_feedback_must_match_the_command_that_drove_the_loaded_robot",
+        "counter_files": 11,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.19s"
+      },
+      {
+        "case": "grounded_robot::pool::archive_recovery::rejected_actuator_loads_preserve_the_pending_torque_and_floor_for_the_next_solve",
+        "counter_files": 11,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.35s"
+      },
+      {
+        "case": "grounded_robot::pool::import::tests::initial_robot_handoff_crash_preserves_the_warm_source_or_full_new_cut",
+        "counter_files": 65,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 4.04s"
+      },
+      {
+        "case": "grounded_robot::pool::local_owner::archive_recovery::rejected_local_archives_and_failed_publications_preserve_one_loaded_owner",
+        "counter_files": 21,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.42s"
+      },
+      {
+        "case": "grounded_robot::pool::local_owner::archive_recovery::reopening_discards_stale_and_future_staging_files_across_owner_changes",
+        "counter_files": 71,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 1.45s"
+      },
+      {
+        "case": "grounded_robot::pool::local_owner::archive_recovery::returning_a_robot_reconciles_the_published_load_after_an_unacknowledged_solve_or_owner_loss",
+        "counter_files": 57,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 1.03s"
+      },
+      {
+        "case": "grounded_robot::pool::local_owner::tests::local_owner_process_deaths_publish_one_authority_and_one_recovery_point",
+        "counter_files": 48,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.42s"
+      },
+      {
+        "case": "grounded_robot::pool::page_state::a_full_worker_step_counter_rejects_the_solve_before_moving_the_loaded_robot",
+        "counter_files": 1,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.03s"
+      },
+      {
+        "case": "grounded_robot::pool::page_state::an_interrupted_handoff_cannot_replace_the_loaded_source_or_replay_a_step",
+        "counter_files": 2,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.05s"
+      },
+      {
+        "case": "grounded_robot::pool::page_state::rejected_inputs_retain_the_last_completed_posture_readback_until_an_input_is_accepted",
+        "counter_files": 16,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.34s"
+      },
+      {
+        "case": "moving::admission_streams::moving_reopen_checks_observations_and_survives_an_unavailable_replacement",
+        "counter_files": 9,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.28s"
+      },
+      {
+        "case": "moving::admission_streams::previous_moving_archives_preserve_ownership_and_pending_torque_on_reopen",
+        "counter_files": 16,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.66s"
+      },
+      {
+        "case": "moving::admission_streams::split_owners_recover_last_published_torque_after_a_failed_write",
+        "counter_files": 7,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.14s"
+      },
+      {
+        "case": "moving::crash_tests::moving_controller_sigkill_rolls_back_partial_steps_and_publishes_whole_transitions",
+        "counter_files": 206,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 6.26s"
+      },
+      {
+        "case": "moving::crash_tests::moving_controller_sigkill_with_continuous_drive",
+        "counter_files": 94,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 8.76s"
+      },
+      {
+        "case": "moving::worker::lease_streams::displaced_lease_and_conflicting_receipts_require_reinstalling_the_committed_interval",
+        "counter_files": 10,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 3.04s"
+      },
+      {
+        "case": "moving::worker::stdio_tests::moving_impact_survives_delayed_handoff_receipts_and_a_failed_rollback",
+        "counter_files": 78,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 3.78s"
+      },
+      {
+        "case": "moving::worker::tests::leased_worker_recovers_its_exact_attached_state_after_rejected_barriers",
+        "counter_files": 2,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.01s"
+      },
+      {
+        "case": "multi_sphere::crash_tests::cold_inspection_reconstructs_native_samples_and_rejects_checksummed_inconsistency",
+        "counter_files": 4,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 1.99s"
+      },
+      {
+        "case": "multi_sphere::crash_tests::controller_kill_during_atomic_effort_and_advance",
+        "counter_files": 454,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 14.74s"
+      },
+      {
+        "case": "multi_sphere::crash_tests::controller_kill_during_membership_changes_and_double_loaded_transfer",
+        "counter_files": 265,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 13.89s"
+      },
+      {
+        "case": "multi_sphere::crash_tests::controller_kill_during_pair_formation_warm_transfer_and_merge",
+        "counter_files": 286,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 7.73s"
+      },
+      {
+        "case": "multi_sphere::native::contact_tests::optimistic_separation_yields_to_verified_contacts_before_committing_the_step",
+        "counter_files": 2,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.11s"
+      },
+      {
+        "case": "multi_sphere::native::worker_admission_streams::a_fenced_speculative_hinge_and_a_clock_exhausted_sphere_restore_the_previous_barrier",
+        "counter_files": 11,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.22s"
+      },
+      {
+        "case": "multi_sphere::native::worker_admission_streams::staged_pair_impact_recovers_after_role_clock_and_checkpoint_rejections",
+        "counter_files": 3,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.01s"
+      },
+      {
+        "case": "multi_sphere::pool::stdio_tests::native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_published",
+        "counter_files": 440,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 4.15s"
+      },
+      {
+        "case": "ordinary",
+        "counter_files": 49,
+        "summary": "test result: ok. 181 passed; 0 failed; 91 ignored; 0 measured; 0 filtered out; finished in 5.16s"
+      },
+      {
+        "case": "trajectory::stdio_tests::a_lost_or_inconsistent_curved_lane_receipt_replays_only_the_last_public_interval",
+        "counter_files": 22,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.05s"
+      },
+      {
+        "case": "trajectory::stdio_tests::paged_material_receipts_cannot_publish_a_partial_cable_or_advance_the_carrier_twice",
+        "counter_files": 19,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.50s"
+      },
+      {
+        "case": "trajectory::stdio_tests::rejected_curve_uploads_leave_the_last_complete_recipe_and_state_resumable",
+        "counter_files": 2,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.00s"
+      },
+      {
+        "case": "transport::hinge::tests::admission_streams::both_hinge_lanes_reject_out_of_order_work_and_preserve_the_ground_reaction",
+        "counter_files": 5,
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.03s"
+      }
+    ]
+  },
+  "integrations": {
+    "groups": 128,
+    "passed": 499,
+    "child_process_profiles": 6233,
+    "cases": [
+      {
+        "target": "adaptive_balance",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "raw_profiles": 8
+      },
+      {
+        "target": "adaptive_grasp_fleet",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 153.74s",
+        "raw_profiles": 78
+      },
+      {
+        "target": "adaptive_ground",
+        "summary": "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "adaptive_routing",
+        "summary": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "raw_profiles": 16
+      },
+      {
+        "target": "adaptive_scene",
+        "summary": "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s",
+        "raw_profiles": 73
+      },
+      {
+        "target": "articulated_material",
+        "summary": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.40s",
+        "raw_profiles": 87
+      },
+      {
+        "target": "articulation_wire_retry",
+        "summary": "test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.12s",
+        "raw_profiles": 18
+      },
+      {
+        "target": "atomic_hinge_profiles",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.10s",
+        "raw_profiles": 41
+      },
+      {
+        "target": "automatic_material_worker",
+        "summary": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.23s",
+        "raw_profiles": 205
+      },
+      {
+        "target": "barrier_trace",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "raw_profiles": 6
+      },
+      {
+        "target": "canonical_reference",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s",
+        "raw_profiles": 11
+      },
+      {
+        "target": "changing_world_recovery",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.41s",
+        "raw_profiles": 37
+      },
+      {
+        "target": "cold_convoy",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.85s",
+        "raw_profiles": 16
+      },
+      {
+        "target": "cold_scene_placement",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s",
+        "raw_profiles": 134
+      },
+      {
+        "target": "compact_recovery",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s",
+        "raw_profiles": 19
+      },
+      {
+        "target": "component_batch",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.13s",
+        "raw_profiles": 417
+      },
+      {
+        "target": "convoy_continuation",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.53s",
+        "raw_profiles": 17
+      },
+      {
+        "target": "convoy_inspection",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.17s",
+        "raw_profiles": 31
+      },
+      {
+        "target": "coordinator",
+        "summary": "test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "coupled_grasp_fleet",
+        "summary": "test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 180.77s",
+        "raw_profiles": 103
+      },
+      {
+        "target": "curved_glancing_impact",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "raw_profiles": 13
+      },
+      {
+        "target": "cylinder_tabletop",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s",
+        "raw_profiles": 13
+      },
+      {
+        "target": "diagonal_secondary_contact",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "raw_profiles": 8
+      },
+      {
+        "target": "distributed_contact_refinement",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s",
+        "raw_profiles": 10
+      },
+      {
+        "target": "distributed_curved_ground",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "raw_profiles": 10
+      },
+      {
+        "target": "distributed_dense_separation",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s",
+        "raw_profiles": 14
+      },
+      {
+        "target": "distributed_island_refinement",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "raw_profiles": 10
+      },
+      {
+        "target": "durable_recovery",
+        "summary": "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.21s",
+        "raw_profiles": 9
+      },
+      {
+        "target": "edited_scene_recovery",
+        "summary": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s",
+        "raw_profiles": 177
+      },
+      {
+        "target": "extended_native_profile",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s",
+        "raw_profiles": 27
+      },
+      {
+        "target": "extended_native_sdf",
+        "summary": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s",
+        "raw_profiles": 105
+      },
+      {
+        "target": "field_arrivals",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "raw_profiles": 7
+      },
+      {
+        "target": "floating_tree_admission",
+        "summary": "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.73s",
+        "raw_profiles": 120
+      },
+      {
+        "target": "floating_tree_pool",
+        "summary": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 53.25s",
+        "raw_profiles": 154
+      },
+      {
+        "target": "floating_tree_sdf",
+        "summary": "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 93.48s",
+        "raw_profiles": 180
+      },
+      {
+        "target": "friction",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "friction_profile_files",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s",
+        "raw_profiles": 57
+      },
+      {
+        "target": "grasp_fleet",
+        "summary": "test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 70.15s",
+        "raw_profiles": 60
+      },
+      {
+        "target": "grasp_tree_sdf",
+        "summary": "test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 113.73s",
+        "raw_profiles": 114
+      },
+      {
+        "target": "ground_patch_recovery",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s",
+        "raw_profiles": 15
+      },
+      {
+        "target": "grounded_hinge",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.43s",
+        "raw_profiles": 12
+      },
+      {
+        "target": "grounded_robot_capacity",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.76s",
+        "raw_profiles": 34
+      },
+      {
+        "target": "grounded_robot_worker",
+        "summary": "test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 158.89s",
+        "raw_profiles": 228
+      },
+      {
+        "target": "guarded_contact_tree",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s",
+        "raw_profiles": 21
+      },
+      {
+        "target": "guarded_hinge_intervals",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s",
+        "raw_profiles": 66
+      },
+      {
+        "target": "headless_qualification",
+        "summary": "test result: ok. 2 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "held_wrench_recovery",
+        "summary": "test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.80s",
+        "raw_profiles": 180
+      },
+      {
+        "target": "hinge_bevy_world",
+        "summary": "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.88s",
+        "raw_profiles": 60
+      },
+      {
+        "target": "hinge_native_sdf",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "island_policy",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+        "raw_profiles": 15
+      },
+      {
+        "target": "large_partition",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s",
+        "raw_profiles": 13
+      },
+      {
+        "target": "live_operator_checkpoint",
+        "summary": "test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.19s",
+        "raw_profiles": 37
+      },
+      {
+        "target": "local_world_field",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s",
+        "raw_profiles": 23
+      },
+      {
+        "target": "local_world_recovery",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s",
+        "raw_profiles": 19
+      },
+      {
+        "target": "managed_native_zenoh",
+        "summary": "test result: ok. 6 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.83s",
+        "raw_profiles": 48
+      },
+      {
+        "target": "moving_durable_barrier",
+        "summary": "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s",
+        "raw_profiles": 43
+      },
+      {
+        "target": "moving_hinge",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 76.64s",
+        "raw_profiles": 23
+      },
+      {
+        "target": "moving_ownership",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "raw_profiles": 7
+      },
+      {
+        "target": "moving_release",
+        "summary": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.03s",
+        "raw_profiles": 42
+      },
+      {
+        "target": "multi_sphere_atomic",
+        "summary": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.64s",
+        "raw_profiles": 76
+      },
+      {
+        "target": "multi_sphere_ownership",
+        "summary": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.19s",
+        "raw_profiles": 54
+      },
+      {
+        "target": "multi_sphere_reopen",
+        "summary": "test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 60.14s",
+        "raw_profiles": 76
+      },
+      {
+        "target": "native_recovery",
+        "summary": "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s",
+        "raw_profiles": 91
+      },
+      {
+        "target": "native_worker_eof",
+        "summary": "test result: ok. 0 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "oriented_ground",
+        "summary": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s",
+        "raw_profiles": 13
+      },
+      {
+        "target": "passive_scene_recovery",
+        "summary": "test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.09s",
+        "raw_profiles": 319
+      },
+      {
+        "target": "payload_momentum",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.20s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "per_point_transfer",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "raw_profiles": 8
+      },
+      {
+        "target": "placement_replay",
+        "summary": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s",
+        "raw_profiles": 205
+      },
+      {
+        "target": "placement_replay_scene",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s",
+        "raw_profiles": 33
+      },
+      {
+        "target": "pool_balance",
+        "summary": "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s",
+        "raw_profiles": 112
+      },
+      {
+        "target": "pool_edits",
+        "summary": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s",
+        "raw_profiles": 28
+      },
+      {
+        "target": "pool_fields",
+        "summary": "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "raw_profiles": 19
+      },
+      {
+        "target": "pool_lidar",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s",
+        "raw_profiles": 10
+      },
+      {
+        "target": "pool_native_recovery",
+        "summary": "test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.73s",
+        "raw_profiles": 118
+      },
+      {
+        "target": "pool_operator_replay",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+        "raw_profiles": 19
+      },
+      {
+        "target": "pool_population",
+        "summary": "test result: ok. 6 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.94s",
+        "raw_profiles": 86
+      },
+      {
+        "target": "pool_population_scene",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s",
+        "raw_profiles": 49
+      },
+      {
+        "target": "pool_scene",
+        "summary": "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s",
+        "raw_profiles": 157
+      },
+      {
+        "target": "pool_step_retry",
+        "summary": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s",
+        "raw_profiles": 96
+      },
+      {
+        "target": "process_barrier",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+        "raw_profiles": 10
+      },
+      {
+        "target": "production_hinge",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.85s",
+        "raw_profiles": 12
+      },
+      {
+        "target": "qualification",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s",
+        "raw_profiles": 10
+      },
+      {
+        "target": "queued_velocity_admission",
+        "summary": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s",
+        "raw_profiles": 64
+      },
+      {
+        "target": "ray_enclosure",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "recurrent_contact_sdf",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s",
+        "raw_profiles": 17
+      },
+      {
+        "target": "recurrent_finite_contact",
+        "summary": "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "resident_native_capacity",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.58s",
+        "raw_profiles": 15
+      },
+      {
+        "target": "rollback_loaded_placement",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "raw_profiles": 18
+      },
+      {
+        "target": "rolling_capsule",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "rolling_cylinder",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "rolling_sphere",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "rotor_cloth_worker",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s",
+        "raw_profiles": 31
+      },
+      {
+        "target": "rotor_material_worker",
+        "summary": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.51s",
+        "raw_profiles": 149
+      },
+      {
+        "target": "rough_mobility",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s",
+        "raw_profiles": 57
+      },
+      {
+        "target": "rough_mobility_sdf",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.30s",
+        "raw_profiles": 73
+      },
+      {
+        "target": "routed_contact",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "runtime_scene",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "scene_backend",
+        "summary": "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s",
+        "raw_profiles": 94
+      },
+      {
+        "target": "scene_handoff_wire",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s",
+        "raw_profiles": 56
+      },
+      {
+        "target": "scene_lidar",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "scene_operator_contact",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "raw_profiles": 9
+      },
+      {
+        "target": "scene_operator_replay",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s",
+        "raw_profiles": 22
+      },
+      {
+        "target": "scene_rate_separation",
+        "summary": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s",
+        "raw_profiles": 65
+      },
+      {
+        "target": "sdf_scene",
+        "summary": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s",
+        "raw_profiles": 39
+      },
+      {
+        "target": "selective_grasp",
+        "summary": "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 90.10s",
+        "raw_profiles": 31
+      },
+      {
+        "target": "selective_qualification",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s",
+        "raw_profiles": 9
+      },
+      {
+        "target": "shared_ground",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s",
+        "raw_profiles": 19
+      },
+      {
+        "target": "smooth_plane_bounds",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "sphere_pair_island",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s",
+        "raw_profiles": 18
+      },
+      {
+        "target": "sphere_pair_legacy",
+        "summary": "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "sphere_recovery",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s",
+        "raw_profiles": 17
+      },
+      {
+        "target": "split_contact",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s",
+        "raw_profiles": 4
+      },
+      {
+        "target": "ssh_worker_supervision",
+        "summary": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s",
+        "raw_profiles": 25
+      },
+      {
+        "target": "step_profiles",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s",
+        "raw_profiles": 33
+      },
+      {
+        "target": "torsional_contact_recovery",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s",
+        "raw_profiles": 69
+      },
+      {
+        "target": "train_refinement",
+        "summary": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.34s",
+        "raw_profiles": 9
+      },
+      {
+        "target": "trajectory_material_laws",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s",
+        "raw_profiles": 7
+      },
+      {
+        "target": "trajectory_material_recovery",
+        "summary": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s",
+        "raw_profiles": 22
+      },
+      {
+        "target": "tree_effort_vectors",
+        "summary": "test result: ok. 2 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 17.94s",
+        "raw_profiles": 34
+      },
+      {
+        "target": "two_sphere_hinge",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s",
+        "raw_profiles": 15
+      },
+      {
+        "target": "verified_grasp_replay",
+        "summary": "test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 151.20s",
+        "raw_profiles": 67
+      },
+      {
+        "target": "warm_grasp_fleet",
+        "summary": "test result: ok. 2 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 245.98s",
+        "raw_profiles": 77
+      },
+      {
+        "target": "warm_join",
+        "summary": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s",
+        "raw_profiles": 13
+      },
+      {
+        "target": "warm_qualification",
+        "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+        "raw_profiles": 5
+      },
+      {
+        "target": "worker_island_schedule",
+        "summary": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "raw_profiles": 1
+      },
+      {
+        "target": "worker_pool",
+        "summary": "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s",
+        "raw_profiles": 90
+      },
+      {
+        "target": "worker_transport",
+        "summary": "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+        "raw_profiles": 18
+      }
+    ]
+  }
+}

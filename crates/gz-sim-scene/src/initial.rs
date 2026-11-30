@@ -215,13 +215,15 @@ pub(super) fn matches_physics_owner(world: &World) -> bool {
 // A live handle is not sufficient: swapping two valid handles must not redirect
 // an entity-state edit to another loaded body's native state.
 pub(super) fn owns_loaded_body(world: &World, link_id: u64, body: BodyId) -> bool {
-    world.get_resource::<InitialScene>().is_some_and(|scene| {
-        scene
-            .0
-            .nodes
-            .iter()
-            .any(|node| node.id.get() == link_id && node.body == Some(body))
-    })
+    loaded_body(world, link_id) == Some(body)
+}
+
+pub(super) fn loaded_body(world: &World, link_id: u64) -> Option<BodyId> {
+    let nodes = &world.get_resource::<InitialScene>()?.0.nodes;
+    let index = nodes
+        .binary_search_by_key(&link_id, |node| node.id.get())
+        .ok()?;
+    nodes[index].body
 }
 
 pub(super) fn capture(sim: &mut Simulation) {
