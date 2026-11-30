@@ -22,6 +22,7 @@
     "floating_tree::pool::contact::receipt_tests::multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_receipts",
     "floating_tree::pool::contact::receipt_tests::receiver_geometry_matches_the_committed_link_after_transfer",
     "floating_tree::placement::crash_tests::controller_kills_at_split_and_rejoin_publish_one_physical_interval",
+    "floating_tree::automatic::pool::receiver_receipts::the_first_material_strike_uses_the_committed_receiver_geometry_and_motion",
     "floating_tree::cluster::pool::recovery_admission::one_gripper_command_cannot_rewind_the_motor_or_move_its_neighbor",
     "floating_tree::placement::fleet::pool::recovery_admission::packed_and_separate_fleets_reject_incomplete_batches_and_stale_paused_controls",
     "floating_tree::placement::pool::controller_receipts::loaded_and_separated_grasps_reject_incorrect_native_receipts_and_replay_exactly",

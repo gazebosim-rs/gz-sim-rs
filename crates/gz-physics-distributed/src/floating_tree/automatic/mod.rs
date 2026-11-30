@@ -170,33 +170,87 @@ pub(in crate::floating_tree) enum Subreply {
         angular_speed: f64,
     },
 }
+/// A receiver is a centered sphere. Both its identity and its authored radius
+/// must still match the link whose native motion the worker is reporting.
+fn check_receiver_geometry(
+    s: &impl AutomaticConstruction,
+    state: &FloatingTreeObservation,
+    geometry: &[([f64; 3], f64)],
+) -> Result<()> {
+    if geometry.len() != s.receivers().len() {
+        return Err(invalid("missing automatic contact receivers"));
+    }
+    for (&id, &(center, radius)) in s.receivers().iter().zip(geometry) {
+        let i = s.link_index(id)?;
+        if radius != s.link_specs()[i].radius
+            || !state
+                .links
+                .get(i)
+                .is_some_and(|l| l.id == id && l.position == center)
+        {
+            return Err(invalid(
+                "automatic contact sphere differs from its reported link",
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl Subreply {
     fn into_shapes(
         self,
-        rotor: bool,
+        s: &impl AutomaticConstruction,
+        state: &FloatingTreeObservation,
     ) -> Result<Vec<gz_physics_xpbd::articulated_impact::SweptSphere>> {
         use gz_physics_xpbd::articulated_impact::{ImpactSphere, SphereMotion, SweptSphere};
+        let receiver = &state.links[s.link_index(s.receivers()[0])?];
+        let roundoff = |a: [f64; 3], b: [f64; 3]| {
+            a.into_iter().zip(b).all(|(x, y)| {
+                x.is_finite()
+                    && y.is_finite()
+                    && (x - y).abs() <= 256. * f64::EPSILON * x.abs().max(y.abs()).max(1.)
+            })
+        };
         let (geometry, motion) = match self {
-            Self::Motion { geometry, velocity } => (geometry, SphereMotion::Translate { velocity }),
+            Self::Motion { geometry, velocity }
+                if roundoff(velocity, receiver.velocity)
+                    && glam::DVec3::from(receiver.angular_velocity).length()
+                        * Duration::from_nanos(s.interval_ns()).as_secs_f64()
+                        <= 64. * f64::EPSILON =>
+            {
+                (geometry, SphereMotion::Translate { velocity })
+            }
             Self::Orbit {
                 geometry,
                 pivot,
                 axis,
                 angular_speed,
-            } if rotor => (
-                geometry,
-                SphereMotion::Revolve {
-                    pivot,
-                    axis,
-                    angular_speed,
-                },
-            ),
+            } if s.rotor().is_some_and(|pad| {
+                // Account for conversion of Rapier's joint frame back to world
+                // coordinates. Axis reversal with the opposite speed is the same orbit.
+                let axis = glam::DVec3::from(axis);
+                roundoff(pivot, pad.anchor)
+                    && (roundoff(axis.to_array(), pad.axis)
+                        || roundoff((-axis).to_array(), pad.axis))
+                    && roundoff((axis * angular_speed).to_array(), receiver.angular_velocity)
+            }) =>
+            {
+                (
+                    geometry,
+                    SphereMotion::Revolve {
+                        pivot,
+                        axis,
+                        angular_speed,
+                    },
+                )
+            }
             _ => {
                 return Err(invalid(
                     "native swept-sphere reply differs from negotiated construction",
                 ));
             }
         };
+        check_receiver_geometry(s, state, &geometry)?;
         Ok(geometry
             .into_iter()
             .map(|(center, radius)| SweptSphere {

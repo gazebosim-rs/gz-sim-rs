@@ -537,7 +537,7 @@ fn solve_interval(
     let event = if c.last.is_none() {
         let shapes = w
             .query(c, Subrequest::Motion)?
-            .into_shapes(s.rotor().is_some())?;
+            .into_shapes(s, &c.native.state)?;
         soft.body().first_swept_sphere_impact(&shapes, dt)?
     } else {
         None
@@ -558,6 +558,7 @@ fn solve_interval(
     else {
         return Err(invalid("missing private native material head"));
     };
+    check_receiver_geometry(s, &state, &geometry)?;
     boundary("automatic-native-head");
     #[cfg(test)]
     crate::floating_tree::crash_tests::kill_owner_at_marker(
@@ -753,3 +754,7 @@ mod admission_tests {
         Ok(())
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../../tests/private/automatic_receiver_receipts.rs"]
+mod receiver_receipts;

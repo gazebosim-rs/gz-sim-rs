@@ -88,9 +88,10 @@ pub(super) fn validate<S: AutomaticConstruction>(s: &S, cold: &SoftBody) -> Resu
     {
         return Err(invalid("unsupported automatic material construction"));
     }
-    let motion = native::TimedWorld::new(s)?.swept_spheres()?;
+    let native = native::TimedWorld::new(s)?;
+    let motion = native.swept_spheres()?;
     cold.first_swept_sphere_impact(
-        &motion.into_shapes(s.rotor().is_some())?,
+        &motion.into_shapes(s, &native.cut()?.state)?,
         Duration::from_nanos(s.interval_ns()),
     )?;
     Ok(())
