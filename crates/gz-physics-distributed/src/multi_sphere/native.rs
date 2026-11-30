@@ -418,7 +418,7 @@ pub(super) fn verify_pair_successor(
     pair.step()?;
     if pair.state(spec)? != *after {
         return Err(invalid(
-            "isolated sphere step differs from its native replay",
+            "isolated sphere contact impulse or successor differs from its native replay",
         ));
     }
     Ok(())
