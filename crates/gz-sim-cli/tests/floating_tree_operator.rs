@@ -853,3 +853,128 @@ fn grounded_and_payload_sessions_reopen_with_the_local_contact_solution() -> Res
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires the stock local physics_worker for the five articulated session formats"]
+fn explicit_tree_loaders_restore_the_held_torque_and_first_resumed_body_states() -> Result<()> {
+    use gz_sim_core::{EntityId, Simulation};
+    use gz_sim_scene::distributed_hinge::{
+        load_distributed_grasp_tree_world, load_distributed_grounded_tree_world,
+        load_distributed_motor_tree_world, load_distributed_payload_tree_world,
+        load_distributed_stopped_tree_world,
+    };
+    use gz_sim_scene::{BodyHandle, LoadError};
+    use std::{collections::BTreeMap, time::Duration};
+
+    #[allow(deprecated)]
+    fn bodies(sim: &Simulation) -> BTreeMap<u64, gz_physics::BodyState> {
+        let backend = sim.world().resource::<PhysicsBackend>();
+        sim.world()
+            .iter_entities()
+            .filter_map(|entity| {
+                let handle = entity.get::<BodyHandle>()?;
+                Some((
+                    entity.get::<EntityId>().unwrap().get(),
+                    backend.state(handle.id()).unwrap(),
+                ))
+            })
+            .collect()
+    }
+
+    type Open = fn(
+        &str,
+        &str,
+        &str,
+        &Path,
+        &Path,
+        Option<u8>,
+    ) -> std::result::Result<Simulation, LoadError>;
+    let worker =
+        PathBuf::from(std::env::var_os("GZ_MULTI_TEST_WORKER").ok_or("missing local worker")?);
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let grounded = "distributed_grounded_leg.sdf";
+    let payload = "distributed_gripper_payload.sdf";
+    let cases: [(Open, &str, &str); 5] = [
+        (
+            load_distributed_stopped_tree_world,
+            "distributed_stopped_tree.sdf",
+            payload,
+        ),
+        (
+            load_distributed_motor_tree_world,
+            "distributed_branched_tree.sdf",
+            grounded,
+        ),
+        (load_distributed_grounded_tree_world, grounded, payload),
+        (load_distributed_payload_tree_world, payload, grounded),
+        (load_distributed_grasp_tree_world, payload, grounded),
+    ];
+    for (open, fixture, incompatible) in cases {
+        let temp = tempfile::tempdir()?;
+        let saved = temp.path().join("restored");
+        let direct = temp.path().join("uninterrupted");
+        let xml = fs::read_to_string(fixtures.join(fixture))?;
+        let wrong = fs::read_to_string(fixtures.join(incompatible))?;
+        assert!(open("<sdf>", fixture, "default", &worker, &saved, Some(2)).is_err());
+        assert!(open(&wrong, incompatible, "default", &worker, &saved, Some(2)).is_err());
+        assert!(
+            !saved.exists(),
+            "{fixture} created a checkpoint for incompatible geometry"
+        );
+
+        let mut robot = open(&xml, fixture, "default", &worker, &saved, Some(2))?;
+        let mut reference = open(&xml, fixture, "default", &worker, &direct, Some(2))?;
+        let mut coasting = open(
+            &xml,
+            fixture,
+            "default",
+            &worker,
+            &temp.path().join("coasting"),
+            Some(2),
+        )?;
+        let joint = {
+            #[allow(deprecated)]
+            robot
+                .world()
+                .iter_entities()
+                .filter(|e| e.contains::<JointHandle>())
+                .map(|e| e.get::<EntityId>().unwrap().get())
+                .min()
+                .unwrap()
+        };
+        for sim in [&mut robot, &mut reference, &mut coasting] {
+            queue_joint_effort(sim, joint, 0.75)?;
+            sim.step_exact(3)?;
+        }
+        for sim in [&mut robot, &mut reference] {
+            queue_joint_effort(sim, joint, -0.37)?;
+        }
+        let cut = bodies(&reference);
+        assert!(cut.len() >= 3);
+        assert_eq!(bodies(&coasting), cut);
+        assert_eq!(bodies(&robot), cut);
+        drop(robot);
+        let offline = temp.path().join("worker-offline");
+        assert!(open(&xml, fixture, "default", &offline, &saved, None).is_err());
+        let mut resumed = open(&xml, fixture, "default", &worker, &saved, None)?;
+        assert_eq!(resumed.elapsed(), Duration::from_millis(3));
+        assert_eq!(bodies(&resumed), cut, "{fixture} reopened the wrong state");
+        for _ in 0..2 {
+            resumed.step_exact(1)?;
+            reference.step_exact(1)?;
+            coasting.step_exact(1)?;
+            assert_ne!(
+                bodies(&resumed),
+                bodies(&coasting),
+                "{fixture} ignored the held torque"
+            );
+            assert_eq!(bodies(&resumed), bodies(&reference), "{fixture}");
+        }
+        assert_ne!(
+            bodies(&resumed),
+            cut,
+            "{fixture} did not move after resumption"
+        );
+    }
+    Ok(())
+}

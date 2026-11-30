@@ -1,0 +1,27 @@
+{
+  "base_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+  "native_worker_sha256": "656605f63489f23786633fc94c037ec59df61a1c57e70abba68c29dbe97372bd",
+  "case": "explicit_tree_loaders_restore_the_held_torque_and_first_resumed_body_states",
+  "covered_source_regions_in_selected_functions": {
+    "grasp": {
+      "covered": 26,
+      "total": 26
+    },
+    "motor": {
+      "covered": 26,
+      "total": 26
+    },
+    "payload": {
+      "covered": 24,
+      "total": 24
+    },
+    "stopped": {
+      "covered": 26,
+      "total": 26
+    },
+    "grounded": {
+      "covered": 24,
+      "total": 24
+    }
+  }
+}

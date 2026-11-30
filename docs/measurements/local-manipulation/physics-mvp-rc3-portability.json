@@ -1,0 +1,24 @@
+{
+  "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+  "asset_sha256": "30afad97eef1d304d34621df6fffa2d6f4ddd03ccf19ee34dccda3471eb3d4cd",
+  "image": "ubuntu@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db",
+  "os": "Ubuntu 26.04.1 LTS",
+  "installed_files_verified": 2629,
+  "robot": {
+    "adaptive_and_fine_replays_match": true,
+    "final_position_error_m": 8.806714298400091e-05,
+    "gripper_outcome": "Placed",
+    "motor_records_verified": 610,
+    "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73"
+  },
+  "byte_identical_on_ubuntu_24_04_and_26_04": {
+    "motor.jsonl": "032a8daa328509371783b42033567748afadf54aaf33fb729fac92f1641a153e",
+    "receipt.json": "b5f1f8c502ab0840cd99784ede627a9f44bc08be98ad7b420072c79573617ab9",
+    "catch/adaptive/trace.csv": "99d7d6bd10cf333f9930f2f0d1474864e062f27dc7905c82528a2c6b3e7c6f02",
+    "catch/adaptive/replay/frames.jsonl": "fc95ae4b19940f4da0dc027ebeb3633949c44b3b928bf47d8f75955e14cb8861",
+    "catch/adaptive/replay/manifest.json": "606f6f594039fd02bf621d0cfb10a2c87b3a5754dad046be2d1826b535267329",
+    "catch/fine/trace.csv": "57dad2e01830aae897677361eea20f1f1e8ab3047b6ebd17b22a59d7c2611748",
+    "catch/fine/replay/frames.jsonl": "c571f768d24dff969ee39029e8013e4e8a5c980dca9a036a418bf20bdcde6754",
+    "catch/fine/replay/manifest.json": "c81c17e1b317ff810fd03e099165fd3baf02c65fe29afe6b1a426ae161468607"
+  }
+}

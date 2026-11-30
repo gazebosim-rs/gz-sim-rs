@@ -15,9 +15,21 @@ The official release is a draft pending repository-wide qualification. The exact
 
 The downloaded simulator served the fresh install's 145-frame parcel recording to gz-web-rs. All 870 body poses and shapes and all 145 lifecycle catalogues matched. The browser returned to time zero on reset. [Catch at 410 ms](measurements/local-manipulation/physics-mvp-rc3-catch.jpg) · [Browser measurements](measurements/local-manipulation/physics-mvp-rc3-browser.json)
 
+## 2026-11-29 — Verify the integrated candidate on both Ubuntu releases and the physical GPU
+
+The archive downloaded from GitHub installed offline on Ubuntu 26.04.1. All 2,629 files passed checksum verification. Its 610 motor records and both the adaptive and fine gripper trajectories and browser recordings matched the Ubuntu 24.04 install byte for byte. On exact candidate 3, 1,086 Gazebo port checks passed across 13 programs. The physical RTX 5090 passed 91 GPU cases across 16 freshly built executables, including the live two-joint tool and split-placement server. [Two Linux installations](measurements/local-manipulation/physics-mvp-rc3-portability.json) · [Port checks](measurements/local-manipulation/physics-mvp-rc3-port.json) · [Physical GPU and executable hashes](measurements/local-manipulation/physics-mvp-rc3-hardware.json)
+
 ## 2026-11-29 — Reject a malformed hinge command before saving torque
 
 The optional hinge operator accepted a 0.05 N·m contribution before it noticed that the next contribution in the same command was invalid. Inspection after the failure found that torque still queued. The command now validates every torque before opening a session. Four stock hinge scenes verified that a rejected command preserves an existing 0.02 N·m load and its exact checkpoint. A new session remained absent for each invalid input, and the next valid step matched a separately driven reference. The fix is on the qualification branch. The downloadable local CPU package uses the separate rotor controller.
+
+## 2026-11-29 — Reopen five robot configurations after a failed start
+
+Five public scene loaders now have a common physical regression for a stopped arm, a motorized arm, a grounded leg, a free payload and a grasping arm. Each rejected incompatible geometry, saved a −0.37 N·m input at 3 ms, and refused to reopen with an unavailable local worker. When the worker returned, every body matched the uninterrupted run at the saved state and both subsequent ticks. An independent coasting robot diverged on the first tick in all five scenes. The test reached all 126 mapped source regions in the five loader functions. [Scoped coverage](measurements/local-manipulation/physics-mvp-articulated-reopen.json)
+
+The local compliant foot also reported the exact impulse on each of two supports. Removing the left support while paused closed only its contact episode, at the current instant. Reset reproduced both first impulses. All 18 sole lifecycle tests passed on the Ubuntu renderer graph.
+
+A hosted RC 2 test timed out waiting for three native odometry messages just after the C++ reader announced itself. The qualification branch now checks all three Zenoh subscription routes before advancing physics or restarting observation. It also checks that the Rust server queues all three channels at each acquisition. The original timeout did not repeat in six baseline runs or 20 runs with the queue assertions. The route checks passed 12 repeated tests of both 2D and 3D feedback, including reset and reconnect. The precise cause of the hosted timeout remains unconfirmed. [Hosted failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46320797917)
 
 ## 2026-11-29 — Full CPU qualification on release candidate 2
 

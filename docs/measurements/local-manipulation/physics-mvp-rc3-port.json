@@ -1,0 +1,116 @@
+{
+  "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+  "port_commit": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "test_programs": 13,
+  "results": {
+    "passed": 1086,
+    "failed": 0,
+    "ignored": 1
+  },
+  "harnesses": [
+    {
+      "source": "gz-sim-scene/tests/camera_metadata.rs",
+      "sha256": "f8ce997190922c60aef75900ff69cedbf50b56ca754690130b3747510642cd25",
+      "log_sha256": "b35a5b14d0a5ab0e029858ec01c46317bc6b28ed95cd31f6209596c26769631b",
+      "summary": [
+        "test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+      ]
+    },
+    {
+      "source": "gz-render-scene/tests/camera_extraction.rs",
+      "sha256": "21f45fa7b610627dbe6f33e109a4030936d83bc32a86e7bb1d4d54b184c831ec",
+      "log_sha256": "ca5d6322c2238a2f71efc9b4791e0076d064e2fd77cd303cd93b40dcef3693d1",
+      "summary": [
+        "test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+      ]
+    },
+    {
+      "source": "gz-render-worker/tests/explicit_intrinsics.rs",
+      "sha256": "c53bd0ec175f0be058c3f3ab55b3c176bfaef159b6c7f27aaa1608676db71179",
+      "log_sha256": "4aba368fbad2aa3d136e301429e29241ecdd370d27e151ada248e2fd9065082a",
+      "summary": [
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 4.78s"
+      ]
+    },
+    {
+      "source": "gz-sim-cli/tests/rgb_camera.rs",
+      "sha256": "a1ac2f9e083d03135bd0e4cc0bb6114a69e595be9c94d76beb2116a1d074b47c",
+      "log_sha256": "2258a536e50612cf0bc3423ef7667e81741b6adeb427a8561801557f41dab4bf",
+      "summary": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.19s"
+      ]
+    },
+    {
+      "source": "gz-sim-server/tests/mvp_imu.rs",
+      "sha256": "c07e5bf90b32ebaf530b9f83977bc59d47f9392f2631f5567c9b719575a2f1ea",
+      "log_sha256": "626e3b3d011099981273f056189e59389a869ee96302eab2e64df76b31291978",
+      "summary": [
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s"
+      ]
+    },
+    {
+      "source": "gz-sim-server/tests/native.rs",
+      "sha256": "9b4b583d9f4c65682eee9be4975ae6654e55df69972d437c521fd594d5b7b33d",
+      "log_sha256": "5f6a24b2f6a34ad28538a530c0eb0a7ecb4282ae2b78a66a7b1506f1b067b171",
+      "summary": [
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.52s"
+      ]
+    },
+    {
+      "source": "gz-sim-proto/tests/native_wire.rs",
+      "sha256": "ca585d17d739373bca25fca5b90a78142d672fbf009567907813377248ba23ac",
+      "log_sha256": "b0dc962728db8beb428454dcae88435db87a5203a5e3ae76b5876f92075aadf3",
+      "summary": [
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "source": "gz-sim-core/tests/schedule.rs",
+      "sha256": "2082fa147e539759e745f2ed6e146d9bec9647396658a7b0391389ffe3c890d7",
+      "log_sha256": "288d33c2cd88f1d20374c45e8b4df0860ed43ced09796762886f0bd52beb8f26",
+      "summary": [
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "source": "gz-sim-core/tests/clock_restore.rs",
+      "sha256": "a431c41e97a70685c4101f6223faa25790e32cc504ac9e5a77fef90f688158fd",
+      "log_sha256": "8800445d85c7e91a1259f98891c0b74280daa9e2dc498d1661a3ef60187fdb2d",
+      "summary": [
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "source": "gz-sim-core/src/lib.rs",
+      "sha256": "c563146a111916873b6668e434b12bafea668e34bd9ebe2da0c2e0f1b406b85f",
+      "log_sha256": "66ca47d2e5a1d89b83dfe2cde44e2de12c44468740140b091218a3880ab324a2",
+      "summary": [
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "source": "gz-camera-output/src/lib.rs",
+      "sha256": "15ffdb337ba8ee6e1f9ea791d10515c198d66888a005ad0aeb62559d7a12843a",
+      "log_sha256": "34b4f129d16c7d1679cc5178b1885a9e8e26cc8b307832d19459135a5c09eea5",
+      "summary": [
+        "test result: ok. 116 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s"
+      ]
+    },
+    {
+      "source": "gz-sim-server/src/lib.rs",
+      "sha256": "2724d568f368e2e4da9e2fed3b1d60559df279f11a339f5d5f9e16b218dcce3f",
+      "log_sha256": "98a49f42879c690dcd0abf7654e5e30b4dd834e8ed67cc2d98f5f043710e17d8",
+      "summary": [
+        "test result: ok. 495 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 23.25s"
+      ]
+    },
+    {
+      "source": "gz-sim-scene/src/lib.rs",
+      "sha256": "51a08c66fa624d224505f972c0e52918f29cb9fc869883861a68ce66ffadeb7d",
+      "log_sha256": "8e274346a089721bf6aa6f85f23321f7a8aceb69725b412ac0fb92cf764afdb9",
+      "summary": [
+        "test result: ok. 394 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.67s"
+      ]
+    }
+  ]
+}

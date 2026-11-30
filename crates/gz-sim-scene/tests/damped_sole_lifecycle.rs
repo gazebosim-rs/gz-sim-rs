@@ -175,10 +175,38 @@ fn disjoint_same_material_panels_share_load_and_stiffer_layer_moves_its_share() 
         [shifted[0].support, shifted[1].support]
     );
     assert!(shifted[1].step.normal_impulse > 1.49 * shifted[0].step.normal_impulse);
+    use gz_sim_scene::sole_episodes::{ContactChange, SoleEpisodes};
+    let mut episodes = SoleEpisodes::new(0.5, 0.1).unwrap();
+    let entered = episodes.observe(&varied).unwrap();
+    assert_eq!(entered.len(), 2);
+    for (event, panel) in entered.iter().zip(shifted) {
+        assert_eq!(
+            (event.change, event.support),
+            (ContactChange::Loaded, panel.support)
+        );
+        assert_eq!(event.totals.normal_impulse_ns, panel.step.normal_impulse);
+    }
     let left = id(&varied, "default::left");
     let keep = shifted[1].step.normal_impulse;
     varied.set_paused(true);
     remove_model(&mut varied, left).unwrap();
+    let retired = episodes.observe(&varied).unwrap();
+    assert_eq!(retired.len(), 1);
+    let event = retired[0];
+    assert_eq!(
+        (event.change, event.support),
+        (ContactChange::Removed, entered[0].support)
+    );
+    assert_eq!(
+        event.totals.normal_impulse_ns,
+        entered[0].totals.normal_impulse_ns
+    );
+    assert_eq!(
+        (event.earliest, event.latest),
+        (varied.elapsed(), varied.elapsed())
+    );
+    assert!(episodes.loaded(entered[1].support) && !episodes.loaded(entered[0].support));
+    assert!(episodes.observe(&varied).unwrap().is_empty());
     assert_eq!(panel_steps(&varied).len(), 1);
     assert_eq!(last_step(&varied).unwrap().step.normal_impulse, keep);
     varied.tick().unwrap();
@@ -189,6 +217,16 @@ fn disjoint_same_material_panels_share_load_and_stiffer_layer_moves_its_share() 
     assert!(panel_steps(&varied).is_empty());
     varied.step_exact(1).unwrap();
     assert_eq!(panel_steps(&varied)[1].step.normal_impulse, keep);
+    let started = episodes.observe(&varied).unwrap();
+    assert_eq!(started.len(), 2);
+    for (first, new) in entered.iter().zip(started) {
+        assert_eq!(new.epoch, first.epoch + 1);
+        assert_eq!(
+            (new.change, new.support),
+            (ContactChange::Loaded, first.support)
+        );
+        assert_eq!(new.totals.normal_impulse_ns, first.totals.normal_impulse_ns);
+    }
 }
 
 #[test]
@@ -207,6 +245,11 @@ fn interpenetrating_panel_paths_fail_before_committing_any_endpoint() {
     assert!(s.step_exact(1).is_err());
     assert_eq!(before, [left, right, foot].map(|i| read(&s, i).position));
     assert_eq!(panel_steps(&s)[0].step.impulse, previous);
+    use gz_sim_scene::sole_episodes::{EpisodeError, SoleEpisodes};
+    assert!(matches!(
+        SoleEpisodes::new(0.5, 0.1).unwrap().observe(&s),
+        Err(EpisodeError::Clock)
+    ));
 }
 
 #[test]

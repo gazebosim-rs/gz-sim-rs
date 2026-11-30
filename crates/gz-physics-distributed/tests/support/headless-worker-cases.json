@@ -43,6 +43,7 @@
   ],
   "gz-sim-cli/tests/floating_tree_operator.rs": [
     "command_line_and_staged_vectors_consume_each_saved_joint_once",
+    "explicit_tree_loaders_restore_the_held_torque_and_first_resumed_body_states",
     "fleet_cli_routes_atomic_inputs_and_preserves_the_clock_through_owner_changes",
     "grounded_and_payload_sessions_reopen_with_the_local_contact_solution",
     "motor_commands_replace_native_config_without_a_step_and_reset_clears_it",
