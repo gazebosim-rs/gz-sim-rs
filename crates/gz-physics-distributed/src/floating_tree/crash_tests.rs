@@ -275,6 +275,9 @@ fn vector_controller_process() -> TestResult {
     let worker = std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?;
     let dir = std::env::var("GZ_FLOATING_TREE_TEST_SESSION")?;
     let mut p = FloatingTreePool::resume(Path::new(&worker), Path::new(&dir))?;
+    if std::env::var_os("GZ_TREE_STOCK_SCALAR_PROTOCOL").is_some() {
+        p.restart_with_stock_scalar_workers()?;
+    }
     let original_owner = p.worker_pid(p.owner());
     apply_vector(&mut p)?;
     if std::env::var_os("GZ_TREE_VECTOR_KILL_ONCE").is_some() {
@@ -288,12 +291,19 @@ fn vector_controller_process() -> TestResult {
 fn vector_controller_and_legacy_partial_owner_kills_recover_exactly() -> TestResult {
     let current = std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?;
     let old = std::env::var("GZ_FLOATING_TREE_SCALAR_WORKER")?;
-    verify_vector_controller_loss(&current, &current, FloatingTreeWorkerProfile::VectorV2, &[])?;
+    verify_vector_controller_loss(
+        &current,
+        &current,
+        FloatingTreeWorkerProfile::VectorV2,
+        &[],
+        false,
+    )?;
     verify_vector_controller_loss(
         &current,
         &old,
         FloatingTreeWorkerProfile::ScalarV1,
         &["tree-vector-partial", "legacy-owner-died"],
+        false,
     )
 }
 
@@ -301,7 +311,26 @@ fn vector_controller_and_legacy_partial_owner_kills_recover_exactly() -> TestRes
 #[ignore = "requires the stock vector-capable floating tree worker"]
 fn vector_controller_loss_preserves_one_saved_effort_per_joint() -> TestResult {
     let current = std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?;
-    verify_vector_controller_loss(&current, &current, FloatingTreeWorkerProfile::VectorV2, &[])
+    verify_vector_controller_loss(
+        &current,
+        &current,
+        FloatingTreeWorkerProfile::VectorV2,
+        &[],
+        false,
+    )
+}
+
+#[test]
+#[ignore = "requires the stock worker's scalar endpoint and real process loss"]
+fn scalar_worker_loss_mid_command_consumes_each_saved_effort_once() -> TestResult {
+    let current = std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?;
+    verify_vector_controller_loss(
+        &current,
+        &current,
+        FloatingTreeWorkerProfile::ScalarV1,
+        &["tree-vector-partial", "legacy-owner-died"],
+        true,
+    )
 }
 
 fn verify_vector_controller_loss(
@@ -309,6 +338,7 @@ fn verify_vector_controller_loss(
     exe: &str,
     profile: FloatingTreeWorkerProfile,
     extra: &[&str],
+    stock_scalar: bool,
 ) -> TestResult {
     let seed = tempfile::tempdir()?;
     let mut base = FloatingTreePool::create(Path::new(current), seed.path(), 3, example())?;
@@ -349,6 +379,9 @@ fn verify_vector_controller_loss(
             ])
             .env("GZ_FLOATING_TREE_TEST_WORKER", exe)
             .env("GZ_FLOATING_TREE_TEST_SESSION", dir.path());
+        if stock_scalar {
+            launch.env("GZ_TREE_STOCK_SCALAR_PROTOCOL", "1");
+        }
         if worker_death {
             assert!(
                 launch
@@ -368,6 +401,9 @@ fn verify_vector_controller_loss(
         }
         let published = worker_death || matches!(edge, "after-rename" | "after-sync");
         let mut recovered = FloatingTreePool::resume(Path::new(exe), dir.path())?;
+        if stock_scalar {
+            recovered.restart_with_stock_scalar_workers()?;
+        }
         assert_eq!(recovered.worker_profile(), profile);
         assert_eq!(
             fs::read(dir.path().join(ARCHIVE))?,

@@ -34,6 +34,8 @@ jobs:
           printf 'file:%s/repo/\ttype:index\n' "$apt" > "$apt/mirrors"
           printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\n' >> "$apt/mirrors"
           printf 'https://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2 type:deb\n' "$snapshot" >> "$apt/mirrors"
+          # Retained transitive packages removed from the Ubuntu mirrors still use the signed indexes above.
+          printf 'https://raw.githubusercontent.com/gazebosim-rs/gz-sim-rs/87aeb49fba2408cdca9d26f1a55e9e2633a4fcfc/\tpriority:3 type:deb\n' >> "$apt/mirrors"
           cat > "$apt/sources.list.d/ubuntu.sources" <<EOF
           Types: deb
           URIs: mirror+file:$apt/mirrors

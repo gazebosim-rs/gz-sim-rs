@@ -211,3 +211,76 @@ fn migration_keeps_the_clock_eligible_and_stale_inputs_leave_a_dead_owner_untouc
     );
     Ok(())
 }
+
+#[test]
+fn isolated_v1_archive_without_an_epoch_resumes_the_exact_loaded_step() -> Result<()> {
+    use serde_json::Value;
+    use sha2::{Digest, Sha256};
+    fn envelope(magic: &[u8], payload: &[u8]) -> Vec<u8> {
+        [magic, &Sha256::digest(payload), payload].concat()
+    }
+    let worker = Path::new(EXE);
+    let mut spec = distributed_hinge_spec(
+        include_str!("../../../examples/distributed_grounded_hinge.sdf"),
+        "hinge.sdf",
+        "default",
+    )?;
+    spec.ground = None;
+    let control_dir = tempfile::tempdir()?;
+    let legacy_dir = tempfile::tempdir()?;
+    let control_file = control_dir.path().join("barrier.gzhinge");
+    let legacy_file = legacy_dir.path().join("barrier.gzhinge");
+    let mut control = ArticulationPool::create(worker, control_dir.path(), 2, spec)?;
+    for initial_tick in [0, 1] {
+        control.queue_effort(spec.joint_id, -0.043)?;
+        let source = fs::read(&control_file)?;
+        assert_eq!(&source[..8], b"GZHNGP01");
+        let mut old: Value = serde_json::from_slice(&source[40..])?;
+        assert!(old["spec"].get("ground").is_none());
+        assert!(old["observation"].get("ground_reactions").is_none());
+        assert!(old.as_object_mut().unwrap().remove("epoch").is_some());
+        let bytes = serde_json::to_vec(&old)?;
+        let legacy = envelope(b"GZHNGP01", &bytes);
+
+        // A correctly checksummed header, without its matching profile or
+        // complete observation, must never be accepted as the prior cut.
+        let padded = [bytes.as_slice(), &vec![b' '; 16 * 1024]].concat();
+        let mut different = old.clone();
+        let reaction = serde_json::json!({"active":false,"normal_impulse":0.0,"warmstart_normal_impulse":0.0,"tangent_impulse":[0.0,0.0,0.0]});
+        different["observation"]["ground_reactions"] = serde_json::json!([&reaction, &reaction]);
+        for refused in [
+            envelope(b"GZHNGP01", &padded),
+            envelope(b"GZHNGP02", &bytes),
+            envelope(b"GZHNGP01", b"{"),
+            envelope(b"GZHNGP01", &serde_json::to_vec(&different)?),
+        ] {
+            fs::write(&legacy_file, &refused)?;
+            assert!(ArticulationPool::resume(worker, legacy_dir.path()).is_err());
+            assert_eq!(fs::read(&legacy_file)?, refused);
+        }
+        fs::write(&legacy_file, &legacy)?;
+        assert!(ArticulationPool::create(worker, legacy_dir.path(), 2, spec).is_err());
+        assert!(ArticulationPool::open_scene(worker, legacy_dir.path(), Some(3), spec).is_err());
+        let mut other = spec;
+        other.links[0].mass *= 1.1;
+        assert!(ArticulationPool::open_scene(worker, legacy_dir.path(), None, other).is_err());
+        assert_eq!(fs::read(&legacy_file)?, legacy);
+        let mut reopened = ArticulationPool::open_scene(worker, legacy_dir.path(), None, spec)?;
+        assert_eq!(reopened.epoch(), 0);
+        assert_eq!(reopened.width(), 2);
+        assert_eq!(reopened.pending_joint_effort(), Some(-0.043));
+        assert_eq!(reopened.observation(), control.observation());
+        assert_eq!(reopened.image(), control.image());
+        assert!(reopened.worker_pid(2).is_none());
+        assert!(reopened.drop_next_acknowledgement(2).is_err());
+        assert!(reopened.replace_worker(2).is_err());
+        assert!(reopened.transfer(2).is_err());
+        assert_eq!(fs::read(&legacy_file)?, legacy);
+        reopened.advance_with_effort_at(0, initial_tick, spec.joint_id, 0.016)?;
+        control.advance_with_effort_at(0, initial_tick, spec.joint_id, 0.016)?;
+        assert_eq!(reopened.observation(), control.observation());
+        assert_eq!(reopened.pending_joint_effort(), None);
+        assert_eq!(fs::read(&legacy_file)?, fs::read(&control_file)?);
+    }
+    Ok(())
+}

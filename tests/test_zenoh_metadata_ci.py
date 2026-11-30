@@ -19,6 +19,7 @@ class SignedMetadataWorkflow(unittest.TestCase):
             'file:%s/repo/\\ttype:index',
             'https://archive.ubuntu.com/ubuntu/\\tpriority:1 type:deb',
             'https://snapshot.ubuntu.com/ubuntu/%s/\\tpriority:2 type:deb',
+            'https://raw.githubusercontent.com/gazebosim-rs/gz-sim-rs/87aeb49fba2408cdca9d26f1a55e9e2633a4fcfc/\\tpriority:3 type:deb',
             'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg',
             'sudo apt-get "${options[@]}" --error-on=any update',
             'sudo apt-get "${options[@]}" -y --allow-downgrades install "${packages[@]}"',

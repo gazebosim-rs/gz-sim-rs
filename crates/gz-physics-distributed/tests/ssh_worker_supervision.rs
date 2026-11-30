@@ -275,3 +275,76 @@ fn solver_failure_ends_the_supervisor_while_owner_stays_connected() -> Result<()
     workers.assert_solver_reaped();
     workers.released()
 }
+
+#[test]
+fn launcher_validates_the_selected_slot_and_manifest_before_starting_ssh() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("deployment.json");
+    let valid = ["--managed-multisphere-v2", "1", "/session/worker-1.lock"];
+    let launch = |args: &[&str], config: Option<&Path>| -> Result<String> {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_convoy_ssh_worker"));
+        // A fully valid manifest reaches the unavailable transport. Malformed
+        // manifests must report their own error before any launch attempt.
+        command
+            .args(args)
+            .env("PATH", tmp.path())
+            .env_remove("GZ_CONVOY_SSH_CONFIG");
+        if let Some(path) = config {
+            command.env("GZ_CONVOY_SSH_CONFIG", path);
+        }
+        let output = command.output()?;
+        assert!(!output.status.success());
+        Ok(String::from_utf8(output.stderr)?)
+    };
+    for (args, reason) in [
+        (&valid[1..], "expected --managed-multisphere-v2"),
+        (
+            &["--managed-multisphere-v2", "?", "/s/lock"][..],
+            "invalid convoy worker slot",
+        ),
+        (
+            &["--other", "1", "/s/lock"][..],
+            "expected a managed convoy slot",
+        ),
+        (
+            &["--managed-multisphere-v2", "1", "relative"][..],
+            "expected a managed convoy slot",
+        ),
+        (
+            &["--managed-multisphere-v2", "1", "/"][..],
+            "expected a managed convoy slot",
+        ),
+    ] {
+        assert!(launch(args, None)?.contains(reason), "{reason}");
+    }
+    assert!(launch(&valid, None)?.contains("missing GZ_CONVOY_SSH_CONFIG"));
+    assert!(launch(&valid, Some(Path::new("relative")))?.contains("must be an absolute path"));
+    assert!(launch(&valid, Some(tmp.path()))?.contains("must be a regular file"));
+    assert!(launch(&valid, Some(&file))?.contains("NotFound"));
+    fs::write(&file, vec![b' '; 65537])?;
+    assert!(launch(&valid, Some(&file))?.contains("exceeds 64 KiB"));
+    fs::write(&file, b"{")?;
+    assert!(launch(&valid, Some(&file))?.contains("EOF"));
+
+    let slots = (0..3)
+        .map(|i| {
+            json!({"host":"sim-host","worker":"/opt/sim/physics_worker",
+        "lease":format!("/session/{i}.lock"),"remote_port":7400+i,"local_port":7500+i})
+        })
+        .collect::<Vec<_>>();
+    let mut manifest = json!({"worker_sha256":"0".repeat(64), "slots":slots});
+    manifest["ssh_config"] = json!("relative");
+    fs::write(&file, serde_json::to_vec(&manifest)?)?;
+    assert!(launch(&valid, Some(&file))?.contains("ssh_config must name an absolute regular file"));
+    let ssh_config = tmp.path().join("ssh_config");
+    fs::write(&ssh_config, b"Host sim-host\n")?;
+    manifest["ssh_config"] = json!(ssh_config);
+    fs::write(&file, serde_json::to_vec(&manifest)?)?;
+    assert!(
+        launch(&["--managed-multisphere-v2", "3", "/s/lock"], Some(&file))?
+            .contains("slot missing from SSH deployment")
+    );
+    assert!(launch(&valid, Some(&file))?.contains("NotFound"));
+    Ok(())
+}

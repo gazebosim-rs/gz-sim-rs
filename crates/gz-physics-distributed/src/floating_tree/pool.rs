@@ -670,3 +670,13 @@ impl GraspTreePool {
         self.advance_with_payload_force(efforts, force)
     }
 }
+
+#[cfg(test)]
+impl FloatingTreePool {
+    /// Reopen the committed cut using the scalar endpoint of the stock worker.
+    /// The live peers must be replaced because their handshake fixes the protocol.
+    pub(super) fn restart_with_stock_scalar_workers(&mut self) -> Result<()> {
+        self.profile = FloatingTreeWorkerProfile::ScalarV1;
+        self.recover()
+    }
+}

@@ -933,3 +933,64 @@ fn a_loaded_robot_reopens_locally_with_its_staged_push_then_rejoins_at_the_next_
     }
     Ok(())
 }
+
+#[test]
+fn historical_balanced_and_passive_batches_reopen_and_follow_the_recorded_physics() -> Result<()> {
+    use gz_physics::posture::PostureMode;
+    use sha2::{Digest, Sha256};
+
+    // Exact final archives from the 2026-11-20 standing replay. The RC3
+    // controller and worker supplied the continuation hashes before the receipt change.
+    for (archive, mode, source_hash, future_hash, loaded_links) in [
+        (
+            include_bytes!("fixtures/grounded-feedback/standing-batch16.gzgroundedrobot.lz4")
+                .as_slice(),
+            PostureMode::Balance,
+            "f67ea9dddadfb1fb41332ceb23d5cf7427841d045e05317918760e10b77c579f",
+            "f8de118523a66e7d51d6ab84b0f8117f3bc4318495491c2d72bfcc4c2ac73b45",
+            2,
+        ),
+        (
+            include_bytes!("fixtures/grounded-feedback/standing-passive.gzgroundedrobot.lz4")
+                .as_slice(),
+            PostureMode::Passive,
+            "42859d80db0372ccd17ad0d816e5d2491744901826227d143e5385544df4165a",
+            "f46e63b24414d70a4d1882e87a8bf72a9e2a46a4ab237c4549bf28af89cb1aa5",
+            10,
+        ),
+    ] {
+        let bytes = lz4_flex::decompress_size_prepended(archive)?;
+        assert_eq!(format!("{:x}", Sha256::digest(&bytes)), source_hash);
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("barrier.gzgroundedrobot");
+        fs::write(&file, &bytes)?;
+        let mut pool =
+            GroundedRobotPool::resume(Path::new(env!("CARGO_BIN_EXE_physics_worker")), dir.path())?;
+        let record = pool.last_posture_batch().unwrap();
+        assert_eq!((record.receipt.start, record.receipt.end), (1904, 1920));
+        assert!(
+            record
+                .program
+                .intervals
+                .iter()
+                .all(|frame| frame.targets.mode == mode)
+        );
+        assert_eq!(fs::read(&file)?, bytes);
+        for _ in 0..4 {
+            pool.advance()?;
+        }
+        assert_eq!(pool.tick(), 1924);
+        assert_eq!(
+            pool.ground_reactions()
+                .iter()
+                .filter(|r| r.normal_impulse > 0.)
+                .count(),
+            loaded_links
+        );
+        assert_eq!(
+            format!("{:x}", Sha256::digest(fs::read(file)?)),
+            future_hash
+        );
+    }
+    Ok(())
+}

@@ -623,3 +623,140 @@ fn benchmark_grasp_fleet_packed_and_round_robin() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn failed_fleet_publication_reopens_the_last_accepted_member_inputs() -> Result<()> {
+    use bincode::Options;
+    use serde::{Deserialize, Serialize};
+    // The GZFFCU01 archive keeps the opaque native member images after this
+    // ownership header. Preserve those original image bytes in every case.
+    #[derive(Clone, Deserialize, Serialize)]
+    struct Header {
+        epoch: u64,
+        tick: u64,
+        generation: u64,
+        width: u8,
+        placement: GraspFleetPlacement,
+        owners: Vec<u8>,
+        leases: Vec<u64>,
+    }
+    let spec = recipe(XML)?;
+    let joint = spec.assemblies[0].payload.tree.joints[0].joint_id;
+    let payload = spec.assemblies[1].payload.payload.id;
+    let model = spec.assemblies[1].payload.tree.model_id;
+    let motor = JointVelocityMotor {
+        target_velocity: -0.15,
+        max_force: 1.,
+    };
+    for placement in [GraspFleetPlacement::Packed, GraspFleetPlacement::RoundRobin] {
+        let dir = tempfile::tempdir()?;
+        let oracle = tempfile::tempdir()?;
+        let path = dir.path().join(ARCHIVE);
+        let reference_path = oracle.path().join(ARCHIVE);
+        let mut fleet =
+            GraspFleetPool::open_scene(exe(), dir.path(), None, spec.clone(), placement)?;
+        assert_eq!(fleet.placement(), placement);
+        fleet.advance()?;
+        fleet.queue_effort(joint, 0.03)?;
+        fleet.set_velocity_motor(joint, Some(motor))?;
+        let saved = fs::read(&path)?;
+        let obs = fleet.observation(model).unwrap().clone();
+        let last_generation = fleet.generation();
+        fs::write(&reference_path, &saved)?;
+        let mut reference = GraspFleetPool::resume(exe(), oracle.path())?;
+        let unknown = u64::MAX;
+        assert!(fleet.transfer(unknown, 1).is_err());
+        assert!(fleet.drop_next_acknowledgement(8).is_err());
+        assert!(fleet.replace_worker(8).is_err());
+        assert!(fleet.velocity_motor(unknown).is_none());
+        assert!(fleet.observation(unknown).is_none());
+        assert!(fleet.image(unknown).is_none());
+        assert!(fleet.payload_state(unknown).is_none());
+        assert!(fleet.payload_reactions(unknown).is_none());
+        for (efforts, loads) in [
+            (vec![(unknown, 1.)], vec![]),
+            (vec![(joint, 1.), (joint, 1.)], vec![]),
+            (vec![(joint, f64::NAN)], vec![]),
+            (vec![(joint, 1.); 15], vec![]),
+            (vec![], vec![(unknown, [1.; 3])]),
+            (vec![], vec![(payload, [f64::NAN; 3])]),
+            (vec![], vec![(payload, [0.; 3]); 2]),
+        ] {
+            assert!(
+                fleet
+                    .advance_with_inputs_at(0, 1, &efforts, &loads)
+                    .is_err()
+            );
+        }
+        assert_eq!(fs::read(&path)?, saved);
+        let backup = dir.path().join("previous");
+        fs::rename(&path, &backup)?;
+        fs::create_dir(&path)?;
+        let effort = [(joint, -0.02)];
+        let force = [(payload, [0.05, -0.007, 0.04])];
+        assert!(matches!(
+            fleet.advance_with_inputs_at(0, 1, &effort, &force),
+            Err(ArticulationError::Publication(_))
+        ));
+        assert!(fleet.check_interval(0, 1).is_err());
+        assert!(fleet.replace_worker(0).is_err());
+        assert!(fleet.advance().is_err());
+        assert_eq!(fleet.observation(model), Some(&obs));
+        assert_eq!(fleet.generation(), last_generation);
+        assert_eq!(fleet.pending_joint_effort(joint), Some(0.03));
+        drop(fleet);
+        fs::remove_dir(&path)?;
+        fs::rename(backup, &path)?;
+        assert!(GraspFleetPool::create(exe(), dir.path(), 2, spec.clone(), placement).is_err());
+        assert!(
+            GraspFleetPool::open_scene(exe(), dir.path(), Some(3), spec.clone(), placement)
+                .is_err()
+        );
+        let other_placement = if placement == GraspFleetPlacement::Packed {
+            GraspFleetPlacement::RoundRobin
+        } else {
+            GraspFleetPlacement::Packed
+        };
+        assert!(
+            GraspFleetPool::open_scene(exe(), dir.path(), None, spec.clone(), other_placement)
+                .is_err()
+        );
+        let mut other = spec.clone();
+        other.assemblies[0].payload.payload.mass *= 1.1;
+        assert!(GraspFleetPool::open_scene(exe(), dir.path(), None, other, placement).is_err());
+        assert_eq!(fs::read(&path)?, saved);
+
+        assert_eq!(&saved[..8], b"GZFFCU01");
+        let mut data = std::io::Cursor::new(&saved[40..]);
+        let stored: GraspFleetSpec = bincode::options().deserialize_from(&mut data)?;
+        let header: Header = bincode::options().deserialize_from(&mut data)?;
+        let members = &saved[40 + data.position() as usize..];
+        let mut invalid = header.clone();
+        invalid.leases[0] = header.generation + 1;
+        let mut bad_owner = header.clone();
+        bad_owner.owners[0] = header.width;
+        let mut stale_tick = header.clone();
+        stale_tick.tick += 1;
+        for changed in [invalid, bad_owner, stale_tick] {
+            let mut body = bincode::options().serialize(&(&stored, &changed))?;
+            body.extend_from_slice(members);
+            let bad = [&saved[..8], &Sha256::digest(&body), &body].concat();
+            fs::write(&path, &bad)?;
+            assert!(GraspFleetPool::resume(exe(), dir.path()).is_err());
+            assert_eq!(fs::read(&path)?, bad);
+        }
+        fs::write(&path, &saved)?;
+        let mut recovered = GraspFleetPool::resume(exe(), dir.path())?;
+        assert_eq!(recovered.pending_joint_effort(joint), Some(0.03));
+        assert_eq!(recovered.velocity_motor(joint), Some(motor));
+        recovered.advance_with_inputs_at(0, 1, &effort, &force)?;
+        reference.advance_with_inputs_at(0, 1, &effort, &force)?;
+        assert_eq!(recovered.observation(model), reference.observation(model));
+        assert_eq!(
+            recovered.payload_reactions(model),
+            reference.payload_reactions(model)
+        );
+        assert_eq!(fs::read(path)?, fs::read(reference_path)?);
+    }
+    Ok(())
+}

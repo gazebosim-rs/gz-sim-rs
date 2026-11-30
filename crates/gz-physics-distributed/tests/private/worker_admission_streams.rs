@@ -274,3 +274,120 @@ fn reinstalling_a_hinge_after_tick_zero_requires_its_native_image() {
     };
     assert!(error.to_string().contains("requires a native checkpoint"));
 }
+
+#[test]
+fn restart_rejects_responses_from_the_wrong_island_before_accepting_a_cut() -> Result<()> {
+    let spec = approaching_pair();
+    let spheres = [
+        spec.single(0).initial_sphere(),
+        spec.single(1).initial_sphere(),
+    ];
+    let mut cut = Cut {
+        width: 3,
+        tick: 0,
+        epoch: 0,
+        generation: 0,
+        owners: [0, 1, 2],
+        hinge: Hinge::load(&spec, None)?.state(&spec)?,
+        spheres,
+        pending: None,
+        pair: None,
+    };
+    let native = |seed| World::load(&spec, 0, seed)?.state(&spec);
+    cut.validate(&spec)?;
+    assert!(cut.install_worlds(|_, seed| native(seed))?.is_none());
+    let stale_hinge = Hinge::with_members(&spec, &cut.hinge.image, 3, spheres)?.state(&spec)?;
+    let other = stale_hinge.clone();
+    assert!(cut.accept_hinge(other).is_err());
+    for (slot_to_replace, wrong, reason) in [
+        (0, Reply::Sphere(spheres[0]), "missing restored hinge"),
+        (
+            0,
+            Reply::Hinge(Box::new(stale_hinge)),
+            "restored multi-sphere hinge differs",
+        ),
+        (1, Reply::Empty, "missing restored loose sphere"),
+        (
+            1,
+            Reply::Sphere(spheres[1]),
+            "restored loose sphere differs",
+        ),
+    ] {
+        let mut reply = Some(wrong);
+        let result = cut.install_worlds(|slot, seed| {
+            if slot == slot_to_replace {
+                Ok(reply.take().unwrap())
+            } else {
+                native(seed)
+            }
+        });
+        assert!(result.err().unwrap().to_string().contains(reason));
+        verify_restart(&spec, &cut)?;
+    }
+
+    cut.owners = [0, 1, 1];
+    let pair = cut
+        .install_worlds(|_, seed| native(seed))?
+        .expect("paired receipt");
+    cut.pair = Some(pair.clone());
+    cut.validate(&spec)?;
+    let mut stale_reaction = pair.clone();
+    stale_reaction.reaction.normal_impulse += 0.125;
+    let mut displaced = pair.clone();
+    displaced.spheres.swap(0, 1);
+    for (response, reason) in [
+        (Reply::Empty, "missing sphere pair on install"),
+        (
+            Reply::Pair(Box::new(displaced)),
+            "differs from its public state",
+        ),
+        (
+            Reply::Pair(Box::new(stale_reaction)),
+            "differs from its receipt",
+        ),
+    ] {
+        let mut reply = Some(response);
+        let result = cut.install_worlds(|slot, seed| {
+            if slot == 1 {
+                Ok(reply.take().unwrap())
+            } else {
+                native(seed)
+            }
+        });
+        assert!(result.err().unwrap().to_string().contains(reason));
+    }
+    verify_restart(&spec, &cut)?;
+    Ok(())
+}
+
+#[test]
+fn split_agreement_checks_the_hinge_motion_and_each_included_sphere() -> Result<()> {
+    let spec = approaching_pair();
+    let cold = Hinge::load(&spec, None)?.state(&spec)?;
+    let spheres = [
+        spec.single(0).initial_sphere(),
+        spec.single(1).initial_sphere(),
+    ];
+    let mut reference = Hinge::with_members(&spec, &cold.image, 3, spheres)?;
+    reference.step()?;
+    let mut driven = Hinge::with_members(&spec, &cold.image, 3, spheres)?;
+    let joint = driven.joint;
+    driven.edit(|b| b.add_joint_effort(joint, 0.5))?;
+    driven.step()?;
+    assert!(!reference.agrees_with_split(&driven, &spec, 0, spheres)?);
+
+    let mut stale = spheres;
+    // Shift the pair together. Their relative velocity, gap and reaction stay fixed,
+    // so neither the hinge nor the pair's contact impulse exposes the stale pose.
+    for sphere in &mut stale {
+        sphere.position[1] += 1.;
+    }
+    let mut displaced = Hinge::with_members(&spec, &cold.image, 3, stale)?;
+    displaced.step()?;
+    assert_eq!(
+        reference.sample(&spec)?.links,
+        displaced.sample(&spec)?.links
+    );
+    assert!(!reference.agrees_with_split(&displaced, &spec, 0, spheres)?);
+    Ok(())
+}

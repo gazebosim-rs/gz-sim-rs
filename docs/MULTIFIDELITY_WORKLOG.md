@@ -17,6 +17,8 @@ A failed replacement worker or failed checkpoint write now fences the gripper's 
 
 The focused release measurements added 67 CLI regions in each build. The reconstructed CPU and renderer reports both put CLI and scene integration above 95% for lines, regions and changed lines; CPU scene reached 49,773/52,325 regions. The full hosted run on the preceding revision measured 53,917/59,246 worker regions, 2,367 short of the required minimum. The new worker cases exercise more recovery paths. Their full qualifying count is pending. [Previous hosted run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46337374229)
 
+The package built from `a828efd` passed a clean Ubuntu installation. Its 200 g gripper placed the parcel within 0.0881 mm of the always-fine run and replayed all 610 motor commands. Hosted verification stopped before compilation when Ubuntu returned HTTP 404 for six superseded dependencies. APT independently retrieved all six from a commit-pinned fallback using the original signed Ubuntu index. Both earlier package mirrors, package versions, and the damaged-package rejection test stay in use. [Hosted setup failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46413078684) · [Verified package inputs](https://github.com/gazebosim-rs/gz-sim-rs/tree/87aeb49fba2408cdca9d26f1a55e9e2633a4fcfc)
+
 The official release still requires a fresh CPU and renderer run of the complete candidate and publication from the qualified revision. The downloadable package remains RC 3.
 
 ## 2026-11-29 — Downloadable candidate 3

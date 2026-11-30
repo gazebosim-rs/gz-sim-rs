@@ -48,6 +48,7 @@
     "floating_tree::adaptive::crash_tests::killed_speculative_grasp_owner_recovers_retained_prior_without_double_applying_load",
     "floating_tree::adaptive::recovery_tests::a_failed_owner_or_checkpoint_fences_the_interval_and_retains_the_pending_effort",
     "floating_tree::automatic::crash_tests::rotating_material_private_head_impulse_tail_and_recovery",
+    "floating_tree::crash_tests::scalar_worker_loss_mid_command_consumes_each_saved_effort_once",
     "floating_tree::crash_tests::vector_controller_loss_preserves_one_saved_effort_per_joint"
   ],
   "gz-sim-cli/tests/atomic_hinge.rs": [

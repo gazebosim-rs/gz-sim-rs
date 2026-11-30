@@ -23,6 +23,8 @@ The complete RC 3 CPU run reduced the command-tool region gap to 37 and the scen
 
 GitHub independently blocked promotion of RC 3 after 4,414 passing ordinary tests. The renderer retry completed its 3,914 ordinary tests and software GPU courses, and still needs 38 command-tool regions and 512 scene regions. [Exact hosted CPU check](measurements/local-manipulation/physics-mvp-rc3-hosted-cpu.json) · [CPU and renderer counts on RC 3](measurements/local-manipulation/physics-mvp-rc3-coverage.json)
 
+The November 30 follow-up fixed idle renderer shutdown, recovery of a loaded humanoid and gripper, and native hinge startup from saved state. The focused CPU and renderer measurements clear the command-tool and scene-integration thresholds. The remaining qualification work is to close the worker coverage gap, pass the full profiles on the same revision, merge the qualified source, and publish the verified Linux package. [Worklog](MULTIFIDELITY_WORKLOG.md)
+
 ## Local releases in order
 
 | Iteration | What the user can run | Evidence required to ship it |

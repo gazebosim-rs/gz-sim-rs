@@ -1644,3 +1644,7 @@ impl WorkerProcess {
 #[cfg(test)]
 #[path = "../tests/private/transport.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/private/native_profile_streams.rs"]
+mod native_profile_streams;
