@@ -353,6 +353,8 @@ impl<S: TreeConstruction> TreePool<S> {
         }
         if let Some(edit) = edit {
             edit.check_snapshot(&c.snapshot, &next)?;
+        } else {
+            next.check_step_controls(&c.snapshot)?;
         }
         c.snapshot = *next;
         Ok(())
@@ -687,3 +689,7 @@ impl FloatingTreePool {
         self.recover()
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/advanced_tree_controls.rs"]
+mod advanced_tree_controls;

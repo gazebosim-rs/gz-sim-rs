@@ -301,6 +301,7 @@ impl SplitGraspPool {
         {
             return Err(invalid("joined grasp did not advance once"));
         }
+        next.check_step_controls(c.mode.tree())?;
         let covered =
             dwell.is_some() && bounds.covers_coupled(&self.spec, c.mode.tree(), &next, force);
         c.mode = Mode::Coupled(next);
@@ -399,6 +400,7 @@ impl SplitGraspPool {
         if tree_tick != next || part_tick != next || tree.state.tick != next {
             return Err(invalid("isolated gripper advanced incorrect clock"));
         }
+        tree.check_step_controls(c.mode.tree())?;
         let clear = tree_bounds.clear(&part_bounds, self.spec.payload.tree.links.len())
             && tree_bounds.covers_tree(&self.spec.payload.tree, &c.mode.tree().state, &tree.state)
             && part_bounds.covers_part(&self.spec.payload.payload, c.mode.part(), &part, force);

@@ -1228,6 +1228,7 @@ fn grasp_controller_kills_restore_an_externally_loaded_part_and_capped_motors() 
         .filter(|r| r.active && r.normal_impulse > 0. && r.warmstart_normal_impulse > 0.)
         .count();
     assert_eq!(loaded, 2);
+    p.reject_worker_motor_change(payload.tree.joints[0].joint_id)?;
     let inputs = payload_drive(&payload, 0.012);
     for (id, e) in &inputs {
         p.queue_effort(*id, *e)?;

@@ -509,6 +509,7 @@ impl GraspFleetPool {
                     return Err(invalid("grasp fleet member advanced an incorrect interval"));
                 }
                 let i = usize::from(id);
+                snapshot.check_step_controls(&c.groups[i])?;
                 if !bounds.covers_coupled(
                     &self.spec.assemblies[i],
                     &c.groups[i],

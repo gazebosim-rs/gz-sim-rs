@@ -111,6 +111,21 @@ fn packed_and_separate_fleets_reject_incomplete_batches_and_stale_paused_control
                 target_velocity: 0.5,
                 max_force: 1.5,
             });
+            pool.one(
+                member,
+                slot,
+                pool.tick(),
+                pool.cut.leases[member],
+                Op::Motor(joint, motor.map(MotorSetting::from)),
+            )?;
+            let err = pool
+                .advance()
+                .expect_err("accepted changed motor from a separated gripper");
+            assert!(err.to_string().contains("persistent motor"), "{err}");
+            assert_eq!(
+                fs::read(a.path().join(FILE))?,
+                fs::read(b.path().join(FILE))?
+            );
             for fault in [
                 "torque",
                 "motor",

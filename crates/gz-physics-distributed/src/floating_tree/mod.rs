@@ -297,6 +297,26 @@ impl MotorSetting {
         motor.target_velocity.is_finite() && motor.max_force.is_finite() && motor.max_force >= 0.
     }
 }
+impl FloatingTreeObservation {
+    fn check_step_controls(
+        &self,
+        prior: Option<&[Option<MotorSetting>]>,
+        current: Option<&[Option<MotorSetting>]>,
+    ) -> Result<()> {
+        if prior != current
+            || self
+                .joints
+                .iter()
+                .any(|joint| joint.pending_effort.is_some())
+        {
+            return Err(invalid(
+                "gripper or tree step changed a persistent motor or retained a one-shot effort",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Changes allowed in a same-tick reply to a single actuator command.
 #[derive(Clone, Copy)]
 pub(crate) enum JointEdit {
@@ -497,6 +517,11 @@ struct Snapshot {
     digest: [u8; 32],
 }
 impl Snapshot {
+    fn check_step_controls(&self, prior: &Self) -> Result<()> {
+        self.state
+            .check_step_controls(prior.image.motors(), self.image.motors())
+    }
+
     fn seal(recipe: [u8; 32], tick: u64, image: &Image) -> [u8; 32] {
         let mut h = Sha256::new();
         h.update(recipe);

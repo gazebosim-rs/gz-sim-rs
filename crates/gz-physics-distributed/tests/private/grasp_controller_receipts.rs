@@ -167,6 +167,21 @@ fn loaded_and_separated_grasps_reject_incorrect_native_receipts_and_replay_exact
             assert_eq!(p.cut.mode.joined(), !split);
         }
         let owner = test.owners()[0];
+        let setting = JointVelocityMotor {
+            target_velocity: 0.3125,
+            max_force: 0.75,
+        };
+        test.call(
+            owner,
+            test.tick(),
+            test.generation(),
+            Op::Motor(joint, Some(setting.into())),
+        )?;
+        let err = test
+            .advance()
+            .expect_err("accepted changed motor from split gripper worker");
+        assert!(err.to_string().contains("persistent motor"), "{err}");
+        assert_eq!(encode(&test.cut)?, encode(&control.cut)?);
         for (slot, fault) in [
             (owner, Fault::CommandKind),
             (owner, Fault::JointTick),
