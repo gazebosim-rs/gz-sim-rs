@@ -1,0 +1,119 @@
+{
+  "headless": {
+    "source": "6a08b9c630bb39d379a288cc7b7191020714af09",
+    "job": 142155034237,
+    "run": 46505642253,
+    "raw": 19101,
+    "workspace": {
+      "production": {
+        "regions": [
+          209128,
+          219540
+        ],
+        "lines": [
+          132925,
+          137766
+        ],
+        "changed_lines": [
+          100636,
+          103929
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          38055,
+          39438
+        ],
+        "lines": [
+          21201,
+          21391
+        ],
+        "changed_lines": [
+          17005,
+          17163
+        ]
+      },
+      "registered": {
+        "regions": [
+          247183,
+          258978
+        ],
+        "lines": [
+          154126,
+          159157
+        ],
+        "changed_lines": [
+          117641,
+          121092
+        ]
+      }
+    },
+    "registered_shortfall": {
+      "gz-physics-distributed": {
+        "regions": 789
+      }
+    },
+    "production_shortfall": {
+      "gz-physics-distributed": {
+        "regions": 166
+      }
+    },
+    "job_conclusion": "failure",
+    "report_sha256": "a7638efdc817649c6f62d7ce92c679962f17cddfd0bad19c5b474042cd47e978",
+    "ordinary_passed": 4580
+  },
+  "renderer": {
+    "source": "6a08b9c630bb39d379a288cc7b7191020714af09",
+    "job": 142155033808,
+    "run": 46505642253,
+    "raw": 10542,
+    "workspace": {
+      "production": {
+        "regions": [
+          99627,
+          104527
+        ],
+        "lines": [
+          65074,
+          67254
+        ],
+        "changed_lines": [
+          33900,
+          34996
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          11226,
+          11321
+        ],
+        "lines": [
+          5878,
+          5904
+        ],
+        "changed_lines": [
+          2123,
+          2128
+        ]
+      },
+      "registered": {
+        "regions": [
+          110853,
+          115848
+        ],
+        "lines": [
+          70952,
+          73158
+        ],
+        "changed_lines": [
+          36023,
+          37124
+        ]
+      }
+    },
+    "registered_shortfall": {},
+    "production_shortfall": {},
+    "job_conclusion": "success",
+    "report_sha256": "0ccfa8c1c2e0623678e363f99e1c95ec4ae40704e4a00c1203d3795dff2b90a2"
+  }
+}
