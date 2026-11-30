@@ -1,6 +1,6 @@
 # Production coverage audit
 
-Use this standalone Rust tool to count which measured regions belong to production code when unit tests share a source file with the implementation. It reports regions, lines and executable changed lines for each crate and the workspace. A count pair contains the covered count followed by the measured total. The release verifier remains the authority for its registered gates.
+Use this standalone Rust tool to count which measured regions belong to production code when unit tests share a source file with the implementation. It reports regions, lines and executable changed lines for each crate and the workspace. A count pair contains the covered count followed by the measured total. The release verifier runs the production audit and its original whole-file checks on every profile.
 
 ## Run a profile
 
@@ -22,9 +22,18 @@ Use `renderer` for the renderer profile. In the archived profiles these inputs w
 cargo test --locked --manifest-path tools/coverage-audit/Cargo.toml
 ```
 
+## Inspect an in-progress release profile
+
+The verifier calls `--check --current` with the current source root, profile
+name, full LLVM JSON, owned LLVM JSON, owned LCOV and `production-selection.json`.
+The selection records the checked file ownership and changed-line numbers for
+that run. This form works against a Git-free staged tree and uses its recorded
+diff. The archive form independently reconstructs the diff from Git and
+reconciles registered summaries. Use it to reproduce completed release receipts.
+
 ## Ownership and reconciliation
 
-- The Rust syntax tree identifies functions, methods, impls and inline modules gated by a literal `#[cfg(test)]`, and functions with `#[test]`. A test-only external module can own its entire file. The audit follows module paths and literal Rust source includes from workspace library, binary and build-script targets under all feature configurations. A file reachable in that graph retains production ownership. The one recognized generated include is the registered `gz-sim-proto` Cargo output facade.
+- The Rust syntax tree identifies functions, methods, impls and inline modules that require `cfg(test)`, and functions with `#[test]`. An `all` predicate requires testing if one operand does, and an `any` predicate requires testing only when every alternative does. A test-only external module can own its entire file. The audit follows module paths and literal Rust source includes from workspace library, binary and build-script targets under all feature configurations. A file reachable in that graph retains production ownership. The one recognized generated include is the registered `gz-sim-proto` Cargo output facade.
 - Test-only expressions inside production functions, mixed predicates such as `cfg(any(test, feature = "normal"))`, and functions that overlap a production span count toward production. A boundary line shared with another declaration also counts toward production. Names containing `test` carry no ownership information. The module walk analyzes authored Rust source. A procedural macro that manufactures additional module imports would require independent review. An unresolved external module on the production path, conditional module attribution or unknown dynamic Rust include requires inspection.
 - A supported function contains code regions in one source file. Generic instantiations sharing the same source start span contribute LLVM's maximum measured and covered counts for that function group. All instances must qualify for test-only ownership. The separate file tally lists source regions that no instance executed. This ranking can be smaller than the difference between the measured and covered counts.
 - The tool reconstructs LLVM's per-function line segments, including nested regions spanning several lines. It compares every registered file's region and line totals with its LLVM summary. Executable changed lines come from the intersection of the profile's LCOV records and zero-context Git diff hunks. It then compares every registered crate and workspace metric with the release summary. Unsupported mapping kinds, aliases, missing coverage inputs and mismatches stop the report.
@@ -39,3 +48,10 @@ Both profiles were reproduced from commit `4d92c72d02602a54b86e868d690ec038e18f8
 | Renderer | 13 | 274 | 98,995 / 104,296 | 64,746 / 67,140 | 33,608 / 34,840 | 87 |
 
 The validation receipt includes the four input SHA-256 digests for each profile, each crate's expected production totals and both workspace splits. [Archived reference counts](validation/4d92.json)
+
+Both the live verifier and the archived audit also reproduced commit `24e3f6f`
+for every crate and metric. The headless workspace had 207,295 of 218,565
+production regions and 244,923 of 257,541 whole-file regions. The renderer
+workspace had 99,007 of 104,296 production regions. The production check exposed
+CPU region shortfalls in Rapier, scene and CLI that their whole-file percentages
+hid. [Exact CPU and renderer counts](../../docs/measurements/local-manipulation/physics-mvp-24e3f6f-full-profiles.json)

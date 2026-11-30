@@ -117,8 +117,10 @@ impl Split {
 }
 #[derive(Serialize)]
 struct Report {
-    source_commit: String,
-    comparison_base: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_commit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comparison_base: Option<String>,
     profile: String,
     checked_owned_files: usize,
     workspace: Split,
@@ -288,6 +290,58 @@ fn audit(args: &[String]) -> Result<Report> {
         );
         serde_json::from_value(meta.clone())?
     };
+    measure(
+        &repo,
+        profile,
+        full,
+        owned,
+        lcov,
+        Input::Archive {
+            head,
+            base,
+            reference,
+        },
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Current {
+    profile: String,
+    files: BTreeMap<PathBuf, String>,
+    changed: BTreeMap<PathBuf, BTreeSet<u64>>,
+}
+
+enum Input<'a> {
+    Archive {
+        head: &'a str,
+        base: &'a str,
+        reference: Profile,
+    },
+    Current(Current),
+}
+
+fn audit_current(args: &[String]) -> Result<Report> {
+    let [repo, profile, full, owned, lcov, selection] = args else {
+        bail!("expected SOURCE PROFILE FULL_JSON OWNED_JSON OWNED_LCOV SELECTION_JSON")
+    };
+    let repo = Path::new(repo).canonicalize()?;
+    let current: Current = json(Path::new(selection))?;
+    ensure!(
+        current.profile == *profile && !current.files.is_empty(),
+        "invalid profile selection"
+    );
+    measure(&repo, profile, full, owned, lcov, Input::Current(current))
+}
+
+fn measure(
+    repo: &Path,
+    profile: &str,
+    full: &str,
+    owned: &str,
+    lcov: &str,
+    input: Input<'_>,
+) -> Result<Report> {
     let owned: Export<Owned> = json(Path::new(owned))?;
     let [owned]: [Owned; 1] = owned
         .data
@@ -297,24 +351,47 @@ fn audit(args: &[String]) -> Result<Report> {
     let mut files = BTreeMap::new();
     let mut source_paths = BTreeSet::new();
     for row in owned.files {
-        let rel = relative(&row.filename)?;
-        let package = rel
-            .components()
-            .nth(1)
-            .context("missing crate")?
-            .as_os_str()
-            .to_str()
-            .context("non-UTF8 path")?
-            .to_owned();
+        let (rel, package) = match &input {
+            Input::Archive { reference, .. } => {
+                let rel = relative(&row.filename)?;
+                let package = rel
+                    .components()
+                    .nth(1)
+                    .context("missing crate")?
+                    .as_os_str()
+                    .to_str()
+                    .context("non-UTF8 path")?
+                    .to_owned();
+                ensure!(
+                    reference.crates.contains_key(&package),
+                    "unexpected crate {package}"
+                );
+                (rel, package)
+            }
+            Input::Current(selection) => {
+                // The live Cargo plan owns targets, including targets whose
+                // package name differs from their directory name.
+                let local = Path::new(&row.filename)
+                    .canonicalize()
+                    .ok()
+                    .and_then(|p| p.strip_prefix(repo).ok().map(Path::to_path_buf));
+                let rel = match local {
+                    Some(path) => path,
+                    None => relative(&row.filename)?,
+                };
+                let package = selection
+                    .files
+                    .get(&rel)
+                    .with_context(|| format!("unexpected owned file {}", rel.display()))?
+                    .clone();
+                (rel, package)
+            }
+        };
         let source = repo.join(&rel).canonicalize()?;
         ensure!(
             source == repo.join(&rel) && source_paths.insert(source.clone()),
             "aliased or duplicate owned source {}",
             rel.display()
-        );
-        ensure!(
-            reference.crates.contains_key(&package),
-            "unexpected crate {package}"
         );
         let expected = Metrics {
             regions: [row.summary.regions.covered, row.summary.regions.count],
@@ -333,10 +410,16 @@ fn audit(args: &[String]) -> Result<Report> {
             },
         );
     }
+    if let Input::Current(selection) = &input {
+        ensure!(
+            files.len() == selection.files.len(),
+            "missing required owned file in LLVM export"
+        );
+    }
     let scope = Scope::load(
-        &repo,
+        repo,
         &source_paths.into_iter().collect::<Vec<_>>(),
-        &targets(&repo)?,
+        &targets(repo)?,
     )?;
     let full: Export<Full> = json(Path::new(full))?;
     let [full]: [Full; 1] = full
@@ -422,7 +505,9 @@ fn audit(args: &[String]) -> Result<Report> {
             let f = files
                 .get(name)
                 .context("LCOV source absent from owned export")?;
-            ranges = changed(&repo, base, head, &f.relative)?;
+            if let Input::Archive { base, head, .. } = &input {
+                ranges = changed(repo, base, head, &f.relative)?;
+            }
             source = Some(f);
             recorded.clear();
         } else if let Some(data) = line.strip_prefix("DA:") {
@@ -434,7 +519,14 @@ fn audit(args: &[String]) -> Result<Report> {
                 n > 0 && recorded.insert(n),
                 "duplicate or invalid LCOV line"
             );
-            if ranges.iter().any(|r| r.contains(&n)) {
+            let selected = match &input {
+                Input::Archive { .. } => ranges.iter().any(|r| r.contains(&n)),
+                Input::Current(selection) => selection
+                    .changed
+                    .get(&f.relative)
+                    .is_some_and(|lines| lines.contains(&n)),
+            };
+            if selected {
                 crates.get_mut(&f.package).unwrap().add(
                     &Metrics {
                         changed_lines: [u64::from(hits > 0), 1],
@@ -451,28 +543,40 @@ fn audit(args: &[String]) -> Result<Report> {
         source.is_none() && sections.len() == files.len(),
         "incomplete owned LCOV"
     );
-    ensure!(
-        reference.crates.len() == crates.len(),
-        "registered crate set differs"
-    );
     let mut workspace = Split::default();
-    for (name, split) in &crates {
-        ensure!(
-            reference.crates.get(name) == Some(&split.registered),
-            "registered metrics differ for {name}: {:?}",
-            split.registered
-        );
+    for split in crates.values() {
         workspace.add(&split.production, false);
         workspace.add(&split.source_identified_test_only, true);
     }
-    ensure!(
-        workspace.registered == reference.workspace,
-        "registered workspace metrics differ"
-    );
+    let (source_commit, comparison_base) = match input {
+        Input::Archive {
+            head,
+            base,
+            reference,
+        } => {
+            ensure!(
+                reference.crates.len() == crates.len(),
+                "registered crate set differs"
+            );
+            for (name, split) in &crates {
+                ensure!(
+                    reference.crates.get(name) == Some(&split.registered),
+                    "registered metrics differ for {name}: {:?}",
+                    split.registered
+                );
+            }
+            ensure!(
+                workspace.registered == reference.workspace,
+                "registered workspace metrics differ"
+            );
+            (Some(head.to_owned()), Some(base.to_owned()))
+        }
+        Input::Current(_) => (None, None),
+    };
     Ok(Report {
-        source_commit: head.into(),
-        comparison_base: base.into(),
-        profile: profile.clone(),
+        source_commit,
+        comparison_base,
+        profile: profile.to_owned(),
         checked_owned_files: files.len(),
         workspace,
         crates,
@@ -502,7 +606,13 @@ fn failed_metrics(scope: &str, m: &Metrics) -> Vec<String> {
 fn main() -> Result<()> {
     let mut args = env::args().skip(1).peekable();
     let check = args.next_if(|arg| arg == "--check").is_some();
-    let report = audit(&args.collect::<Vec<_>>())?;
+    let current = args.next_if(|arg| arg == "--current").is_some();
+    let args = args.collect::<Vec<_>>();
+    let report = if current {
+        audit_current(&args)?
+    } else {
+        audit(&args)?
+    };
     println!("{}", serde_json::to_string_pretty(&report)?);
     if check {
         let mut failures = failed_metrics("workspace", &report.workspace.production);

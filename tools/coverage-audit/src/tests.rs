@@ -108,6 +108,33 @@ fn complete_audit_reconciles_files_and_profile_and_refuses_a_mismatched_archive(
     let mut args = vec![root.to_str().unwrap().to_owned(), "headless".to_owned()];
     args.extend([full, owned, lcov, summary.clone()].map(|p| p.to_str().unwrap().to_owned()));
     let report = audit(&args).unwrap();
+    // The staged verifier has the actual source bytes and selected diff lines,
+    // but its isolated export deliberately contains no Git repository.
+    let live = temp.path().join("selection.json");
+    let file = "crates/demo/src/lib.rs";
+    let mut selection = json!({"profile":"headless","files":{file:"demo"},"changed":{file:[1]}});
+    fs::write(&live, selection.to_string()).unwrap();
+    let mut live_args = args.clone();
+    *live_args.last_mut().unwrap() = live.display().to_string();
+    let live_report = audit_current(&live_args).unwrap();
+    assert_eq!(live_report.workspace.production.regions, [0, 1]);
+    assert_eq!(live_report.workspace.production.changed_lines, [0, 1]);
+    assert_eq!(
+        live_report
+            .workspace
+            .source_identified_test_only
+            .changed_lines,
+        [0, 0]
+    );
+    selection["files"]["crates/demo/src/missing.rs"] = json!("demo");
+    fs::write(&live, selection.to_string()).unwrap();
+    assert!(
+        audit_current(&live_args)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("owned file")
+    );
     assert_eq!(report.workspace.production.regions, [0, 1]);
     assert_eq!(
         report.workspace.source_identified_test_only.changed_lines,

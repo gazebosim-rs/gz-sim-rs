@@ -654,7 +654,7 @@ HEADLESS_WORKER_TEST = "crates/gz-physics-distributed/tests/headless_qualificati
 HEADLESS_WORKER_CASES = "crates/gz-physics-distributed/tests/support/headless-worker-cases.json"
 
 
-def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None):
+def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None):
     directory.mkdir(parents=True)
     raw_dir = directory / "raw"
     raw_dir.mkdir()
@@ -914,6 +914,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     lcov = run([*export, "-format=lcov"], capture_output=True).stdout.decode("utf-8")
     (directory / "coverage-unfiltered.lcov").write_text(lcov)
     report, lcov = owned_coverage(unfiltered, lcov, crates)
+    del unfiltered
     (directory / "coverage.json").write_text(json.dumps(report) + "\n")
     (directory / "coverage.lcov").write_text(lcov)
     zero_executable = frozenset()
@@ -938,6 +939,25 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         (directory / "facade-audit.json").write_text(json.dumps(audit_evidence, indent=2) + "\n")
     if proto_inputs.PACKAGE in crates:
         zero_executable |= proto_inputs.zero_facade(ROOT, report, lcov, crates, proto_proof)
+    production_check = None
+    if production_auditor is not None:
+        # Submit exactly the files claimed by this profile and the staged/CI diff
+        # already selected above. The Rust auditor reconstructs the LLVM counts.
+        present = {Path(f["filename"]).resolve() for data in report["data"] for f in data["files"]}
+        files = {str(source.relative_to(ROOT)): crate for crate, sources in crates.items()
+                 for source in sources if source not in zero_executable or source in present}
+        selection = {"profile": name, "files": files,
+                     "changed": {path: sorted(changed[path]) for path in files if path in changed}}
+        selection_file = directory / "production-selection.json"
+        selection_file.write_text(json.dumps(selection) + "\n")
+        with (directory / "production-coverage.json").open("w") as output, (directory / "production-check.log").open("w") as errors:
+            production_check = subprocess.run([
+                str(production_auditor), "--check", "--current", str(ROOT), name,
+                str(directory / "proto-coverage.json"), str(directory / "coverage.json"),
+                str(directory / "coverage.lcov"), str(selection_file),
+            ], cwd=ROOT, stdout=output, stderr=errors)
+        if production_check.returncode:
+            print((directory / "production-check.log").read_text(), file=sys.stderr)
     summary = check_coverage(report, crates, zero_executable)
     counts = {Path(file["filename"]).resolve(): file["summary"]["lines"]["count"]
               for data in report["data"] for file in data["files"]}
@@ -967,6 +987,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         evidence["prepared_executables"] = prepared_executables
     (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (directory / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
+    if production_check is not None:
+        production_check.check_returncode()
     return report, zero_executable
 
 
@@ -1008,7 +1030,7 @@ def capture_runtime_probe(selection, directory):
     return captured
 
 
-def coverage(changed_file=None):
+def coverage(changed_file=None, *, renderer_companion=False):
     native_root, native_selection = selected_native_reference()
     native_bytes = (native_root / "environment.json").read_bytes()
     if native_selection["base_environment"] != {
@@ -1023,6 +1045,7 @@ def coverage(changed_file=None):
     validate_test_support(metadata)
     sources = production_sources()
     plan = profile_plan(sources)
+    selected = {"renderer": plan["renderer"]} if renderer_companion else plan
     check_headless_dependencies()
     changed = json.loads(Path(changed_file).read_text()) if changed_file else changed_sources(sources)
     wrapper = ROOT / "scripts/rustc-coverage.py"
@@ -1040,7 +1063,10 @@ def coverage(changed_file=None):
     members = set(metadata["workspace_members"])
     manifests = [Path(package["manifest_path"]) for package in metadata["packages"]
                  if package["id"] in members]
-    inputs = list(dict.fromkeys([ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml",
+    audit_root = ROOT / "tools/coverage-audit"
+    audit_sources = [audit_root / "Cargo.toml", audit_root / "Cargo.lock",
+                     *sorted((audit_root / "src").rglob("*.rs")), *sorted((audit_root / "tests").rglob("*.rs"))]
+    inputs = list(dict.fromkeys([*audit_sources, ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml",
                                  ROOT / ".cargo/config.toml",
                                  ROOT / "scripts/zenoh_peer.py", ROOT / "scripts/native-peer.py",
                                  ROOT / "scripts/zenoh_runtime_probe.py",
@@ -1111,7 +1137,7 @@ def coverage(changed_file=None):
     runtime_files = capture_runtime_probe(native_selection, run_dir)
     if native_selection["helper_source"]["sha256"] != input_hashes["scripts/zenoh_runtime_probe.py"]:
         raise ValueError("runtime probe selector source differs")
-    index = {"run": run_dir.name, "profiles": sorted(plan), "rustc": version,
+    index = {"run": run_dir.name, "profiles": sorted(selected), "rustc": version,
              "sources": hashes, "inputs": input_hashes,
              "physics_hardware_adapter": os.environ.get("GZ_GPU_ADAPTER") or None,
              "zenoh_reference": {"root": str(native_root),
@@ -1119,17 +1145,26 @@ def coverage(changed_file=None):
                                   "runtime_probe": native_selection["runtime_probe"],
                                   "runtime_probe_helper_sha256": native_selection["helper_source"]["sha256"],
                                   "runtime_probe_files": runtime_files}}
-    if {"gz-sim-cli", "gz-sim-scene", "gz-physics-distributed"} <= plan["headless"][0].keys():
+    if "headless" in selected and {"gz-sim-cli", "gz-sim-scene", "gz-physics-distributed"} <= selected["headless"][0].keys():
         index["headless_test_groups"] = list(HEADLESS_TEST_GROUPS)
     (out / "profile-index.json").write_text(json.dumps(index, indent=2) + "\n")
     (run_dir / "zenoh-native-reference.json").write_bytes(native_bytes)
+    audit_target = ROOT / "target/production-coverage-audit"
+    audit_args = ["--locked", "--release", "--manifest-path", str(audit_root / "Cargo.toml"), "--target-dir", str(audit_target)]
+    run(["cargo", "test", *audit_args])
+    run(["cargo", "build", *audit_args])
+    auditor = audit_target / "release/gz-production-coverage-audit"
     reports, zero_sources = {}, {}
-    for name, (crates, command) in plan.items():
+    for name, (crates, command) in selected.items():
         reports[name], proof = profile_coverage(name, crates, command, run_dir / name,
-                                                changed, executable, llvm, version)
+                                                changed, executable, llvm, version, production_auditor=auditor)
         if proof:
             zero_sources[name] = proof
-    summaries = check_profile_reports(plan, reports, zero_sources)
+    if renderer_companion:
+        summaries = {"renderer": check_coverage(reports["renderer"], plan["renderer"][0],
+                                                 zero_sources.get("renderer", frozenset()))}
+    else:
+        summaries = check_profile_reports(plan, reports, zero_sources)
     if (selected_native_reference() != (native_root, native_selection)
             or (native_root / "environment.json").read_bytes() != native_bytes):
         raise ValueError("selected Zenoh reference changed between profiles")
@@ -1153,8 +1188,9 @@ def coverage(changed_file=None):
     if hashes != final_hashes or input_hashes != final_inputs:
         raise ValueError("workspace sources or verification inputs changed between profiles")
     # Keep legacy headless evidence paths intact for existing staged consumers.
-    for filename in ("test-output.log", "evidence.json", "summary.json"):
-        (out / filename).write_bytes((run_dir / "headless" / filename).read_bytes())
+    if "headless" in selected:
+        for filename in ("test-output.log", "evidence.json", "summary.json"):
+            (out / filename).write_bytes((run_dir / "headless" / filename).read_bytes())
     print(json.dumps(summaries, indent=2))
 
 
@@ -1511,8 +1547,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--staged", action="store_true")
     parser.add_argument("--coverage-only", action="store_true")
+    parser.add_argument("--renderer-companion", action="store_true",
+                        help="run the complete independent renderer profile on a second runner")
     parser.add_argument("--changed-lines", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.renderer_companion:
+        if args.staged:
+            parser.error("a staged release check requires both profiles")
+        coverage(args.changed_lines, renderer_companion=True)
+        return
     if args.staged:
         staged()
         return

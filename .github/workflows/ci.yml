@@ -2,6 +2,15 @@ name: simulator
 on: [push, pull_request]
 jobs:
   verify-core:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: verify-core
+            artifact: render-coverage
+          - check: verify-renderer
+            artifact: renderer-companion-coverage
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -118,11 +127,16 @@ jobs:
           mkdir -p artifacts/coverage
           snapshot before 2>&1 | head -c 65536 | tee artifacts/coverage/ci-resources.log || echo "Initial resource diagnostics incomplete"
           status=0
-          python3 scripts/verify.py || status=$?
+          if [[ "$CHECK_NAME" == verify-renderer ]]; then
+            python3 scripts/verify.py --renderer-companion || status=$?
+          else
+            python3 scripts/verify.py || status=$?
+          fi
           snapshot after 2>&1 | head -c 65536 | tee -a artifacts/coverage/ci-resources.log || echo "Final resource diagnostics incomplete"
           exit "$status"
         env:
-          # CI builds each candidate once. Omit incremental caches to leave space for both instrumented profiles.
+          CHECK_NAME: ${{ matrix.check }}
+          # The full verifier still checks both profiles on the same machine.
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
@@ -141,6 +155,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: render-coverage-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/coverage/
           if-no-files-found: error

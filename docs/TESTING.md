@@ -185,11 +185,11 @@ some tests but does not substitute for required GPU qualification.
 
 ## Coverage accounting
 
-Use pinned cargo-llvm-cov and matching LLVM tools to generate JSON with line and
-region counts. Stable Rust coverage is the primary gate. Branch coverage is
-currently an optional/unstable toolchain feature in cargo-llvm-cov; keep a pinned
-additional diagnostic job rather than pretending it is an equally stable gate.
-[cargo-llvm-cov documentation](https://github.com/taiki-e/cargo-llvm-cov)
+The verifier instruments owned Rust targets with pinned rustc 1.97.1, merges
+their raw process counters with its matching `llvm-profdata`, and exports line
+and region counts with `llvm-cov`. Stable Rust coverage supplies the release
+gate. Branch coverage remains an optional unstable diagnostic and requires a
+separate pinned job.
 
 Compare integer counts, not rounded percentages:
 
@@ -202,6 +202,23 @@ whole workspace. Add a changed-production-lines >95% gate to stop an already
 large crate hiding new untested code. No crate can borrow another crate's coverage.
 Every real file must appear in the report; missing instrumentation is a failure,
 not zero executable lines or an implicit exclusion.
+
+Each real profile runs two checks on its own LLVM export. The original whole-file
+check remains required. The Rust production audit also checks the workspace and
+each crate after classifying source-owned test functions. Both apply the strict
+integer rule to lines, regions and measurable changed lines. A new branch with
+a zero comparison SHA checks every executable changed candidate selected by the
+verifier. Each profile retains its file selection, changed lines, numerical
+production report and audit log under its own artifact directory.
+[Production audit and attribution rules](../tools/coverage-audit/README.md)
+
+The hosted `verify-core` job runs the full verifier, including both profiles
+and their cross-profile source and native-reference checks. A second Ubuntu
+runner starts `python3 scripts/verify.py --renderer-companion` for the same
+checkout and comparison base. It runs the registered renderer Cargo graph,
+software Vulkan course, native clients, worker, protobuf ownership proofs and
+both coverage checks. Its artifact starts with `renderer-companion-coverage-`. Either job
+can finish and upload its measurements when the other job fails.
 
 Use a checked-in coverage manifest listing production roots, crates, supported
 feature profiles, required runners, and explicit exclusions. Allowed candidates

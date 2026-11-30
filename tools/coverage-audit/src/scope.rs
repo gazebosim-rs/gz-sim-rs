@@ -15,10 +15,36 @@ pub struct Scope {
     external: BTreeSet<PathBuf>,
 }
 
+// A positive conjunction requires `test` when at least one operand does.
+// A disjunction only implies test ownership when every alternative requires it.
+fn requires_test(condition: &syn::Meta) -> bool {
+    if let syn::Meta::Path(path) = condition {
+        return path.is_ident("test");
+    }
+    let syn::Meta::List(list) = condition else {
+        return false;
+    };
+    if !list.path.is_ident("all") && !list.path.is_ident("any") {
+        return false;
+    }
+    let Ok(terms) = list.parse_args_with(
+        syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+    ) else {
+        return false;
+    };
+    if list.path.is_ident("all") {
+        terms.iter().any(requires_test)
+    } else {
+        !terms.is_empty() && terms.iter().all(requires_test)
+    }
+}
+
 fn only_test(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|a| {
         a.path().is_ident("test")
-            || a.path().is_ident("cfg") && a.parse_args::<syn::Ident>().is_ok_and(|id| id == "test")
+            || a.path().is_ident("cfg")
+                && a.parse_args::<syn::Meta>()
+                    .is_ok_and(|condition| requires_test(&condition))
     })
 }
 fn module_dir(p: &Path) -> PathBuf {
@@ -240,6 +266,31 @@ impl Scope {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compound_cfg_keeps_every_alternative_available_to_production() {
+        for condition in [
+            "any(test, feature = \"trace\")",
+            "all(unix, not(test))",
+            "any()",
+            "all()",
+        ] {
+            assert!(
+                !requires_test(&syn::parse_str(condition).unwrap()),
+                "{condition}"
+            );
+        }
+        for condition in [
+            "all(unix, test)",
+            "any(all(test, unix), test)",
+            "all(unix, any(test, all(feature = \"trace\", test)))",
+        ] {
+            assert!(
+                requires_test(&syn::parse_str(condition).unwrap()),
+                "{condition}"
+            );
+        }
+    }
+
     #[test]
     fn only_proven_items_and_exclusively_test_imported_files_are_removed() {
         let tmp = tempfile::tempdir().unwrap();
