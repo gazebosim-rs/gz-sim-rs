@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Isolating the remaining CPU release blocker
+
+The full hosted CPU profile on `d7854634` passed 4,570 ordinary tests and merged 18,840 raw profiles. The workspace reached 208,858 of 219,397 production regions. Scene loading, Rapier and the command tools all cleared their production gates. The single remaining crate was the worker runtime. Its measured gaps were 239 production regions and 856 whole-file regions. The current candidate is running the complete CPU and renderer profiles. [Source-specific CPU measurements](measurements/local-manipulation/physics-mvp-d785463-hosted-cpu.json) · [Current release roadmap](PHYSICS_RELEASE_ROADMAP.md)
+
 ## 2026-11-30 — Native and hardware qualification for the contact-input candidate
 
 Revision `56c09bd2` passed all 1,087 native port cases and all 92 physics cases on each of the RTX 2070 and RTX 5090. Both cards ran the same 16 binary hashes. The native course passed 786 tests and recovered all 25,362 process profiles. It exercised all 19 measured regions of the new contact-clock check. The narrower worker-only measurement reached 94.34% of production regions. Full hosted CPU and renderer qualification remain open. [Hardware and port results](measurements/local-manipulation/physics-mvp-56c09bd-platform.json) · [Native measurements](measurements/local-manipulation/physics-mvp-56c09bd-native.json) · [Full candidate checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46489461403)

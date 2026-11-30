@@ -1,0 +1,115 @@
+{
+  "source_commit": "d7854634bdbe9b10fe8de56da36e0cbf25ae79a3",
+  "run": 46474184750,
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "source_profile": "headless",
+  "ordinary_test_passes": 4570,
+  "raw_process_profiles": 18840,
+  "workspace": {
+    "production": {
+      "regions": [
+        208858,
+        219397
+      ],
+      "lines": [
+        132701,
+        137661
+      ],
+      "changed_lines": [
+        100422,
+        103827
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        38017,
+        39391
+      ],
+      "lines": [
+        21182,
+        21369
+      ],
+      "changed_lines": [
+        16986,
+        17141
+      ]
+    },
+    "registered": {
+      "regions": [
+        246875,
+        258788
+      ],
+      "lines": [
+        153883,
+        159030
+      ],
+      "changed_lines": [
+        117408,
+        120968
+      ]
+    }
+  },
+  "worker": {
+    "production": {
+      "regions": [
+        46660,
+        49367
+      ],
+      "lines": [
+        30187,
+        31148
+      ],
+      "changed_lines": [
+        29259,
+        29912
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        10395,
+        11591
+      ],
+      "lines": [
+        5902,
+        6036
+      ],
+      "changed_lines": [
+        5819,
+        5947
+      ]
+    },
+    "registered": {
+      "regions": [
+        57055,
+        60958
+      ],
+      "lines": [
+        36089,
+        37184
+      ],
+      "changed_lines": [
+        35078,
+        35859
+      ]
+    }
+  },
+  "shortfall": {
+    "gz-physics-distributed": {
+      "production": {
+        "regions": 239
+      },
+      "registered": {
+        "regions": 856
+      }
+    }
+  },
+  "input_sha256": {
+    "exact-hosted-production.json": "93fcaa1ba11194b192e6aa90f4c698fc2f0c28c952245ce52a1c60ae8887565f",
+    "coverage.json": "1c8e2b8e785eb0a5962783bc390c643cbb9f41ba201e1ac6ca1bef0b064d4d9a",
+    "coverage.lcov": "47435216436491ac601920362b516954e37259ce2b033d29d9c9068bf634a7df",
+    "raw-inputs.txt": "df4d85e4dc3a471645c211234f30ab1ddf1363f2d662acdbfd9d4a7f18df9d20",
+    "tests-cli.stdout": "173666df14b8f710f34bc6640c74153dbd9395a2316e268d594ecfff904059c9",
+    "tests-primary.stdout": "1558f3fbd9012c6b9a7a2abc096438a36838745a943058c5dee30c2418f1206d",
+    "tests-scene.stdout": "69d141f55fa76588e53a51d0de39ef335948cf40ce8eb62a8a29b3febccd71f0"
+  }
+}
