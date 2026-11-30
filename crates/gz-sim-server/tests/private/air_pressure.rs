@@ -1685,3 +1685,152 @@ fn immutable_world_prefix_is_not_assumed_to_be_one_scope_segment() {
         &value
     ));
 }
+
+fn flight_instrument_world(kind: &str) -> String {
+    let environment = match kind {
+        "air_speed" => "<wind><linear_velocity>-5 0 0</linear_velocity></wind>",
+        "magnetometer" => "<magnetic_field>0.00002 -0.00003 0.00004</magnetic_field>",
+        _ => "",
+    };
+    format!(
+        "<sdf version='1.12'><world name='default'>
+          <gravity>0 0 0</gravity>{environment}<physics name='step' type='ode'><max_step_size>0.001</max_step_size></physics>
+          <model name='aircraft'><pose>0 0 100 0 0 0</pose><link name='body'>
+          <inertial><mass>2</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial>
+          <collision name='hull'><geometry><box><size>1 1 1</size></box></geometry></collision>
+          <sensor name='instrument' type='{kind}'><topic>/flight/{kind}</topic>
+          <frame_id>aircraft/instrument</frame_id><update_rate>1000</update_rate>
+          <{kind}/></sensor></link></model></world></sdf>"
+    )
+}
+
+#[test]
+fn an_incomplete_instrument_rebuild_cannot_publish_into_the_next_flight_epoch() {
+    use bevy_ecs::prelude::{Commands, Entity, Query};
+    use gz_sim_proto::msgs::{AirSpeed, Altimeter, Magnetometer};
+
+    let step = WorldControl {
+        pause: true,
+        step: true,
+        ..Default::default()
+    };
+    let rewind = WorldControl {
+        pause: true,
+        reset: Some(WorldReset {
+            all: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for kind in ["altimeter", "air_pressure", "air_speed", "magnetometer"] {
+        for remove_name in [true, false] {
+            let (mut server, _observer, _) = server(&flight_instrument_world(kind));
+            server.set_interest_policy(InterestPolicy::Always);
+            let key = server
+                .network_config
+                .topic_key(&format!("/flight/{kind}"))
+                .unwrap();
+            let stream = server
+                .zenoh_session()
+                .declare_subscriber(key)
+                .wait()
+                .unwrap();
+            let packet = || {
+                stream
+                    .recv_timeout(Duration::from_secs(3))
+                    .unwrap()
+                    .unwrap()
+                    .payload()
+                    .to_bytes()
+                    .into_owned()
+            };
+            assert!(server.apply_local_control(step.clone()));
+            server.update().unwrap();
+            let original = packet();
+            match kind {
+                "altimeter" => {
+                    let msg = Altimeter::decode(original.as_slice()).unwrap();
+                    assert_eq!(
+                        (
+                            msg.vertical_reference,
+                            msg.vertical_position,
+                            msg.vertical_velocity
+                        ),
+                        (100.0, 0.0, 0.0)
+                    );
+                }
+                "air_pressure" => {
+                    let pressure = FluidPressure::decode(original.as_slice()).unwrap().pressure;
+                    assert!(
+                        (100_100.0..100_200.0).contains(&pressure),
+                        "{pressure} Pa at 100 m"
+                    );
+                }
+                "air_speed" => {
+                    let msg = AirSpeed::decode(original.as_slice()).unwrap();
+                    assert!(
+                        (14.0..16.0).contains(&msg.diff_pressure),
+                        "{} Pa in a 5 m/s headwind",
+                        msg.diff_pressure
+                    );
+                }
+                "magnetometer" => {
+                    let field = Magnetometer::decode(original.as_slice())
+                        .unwrap()
+                        .field_tesla
+                        .unwrap();
+                    assert_eq!([field.x, field.y, field.z], [0.00002, -0.00003, 0.00004]);
+                }
+                _ => unreachable!(),
+            }
+
+            assert!(server.apply_local_control(rewind.clone()));
+            let restored = server.update().unwrap();
+            assert_eq!((restored.epoch, restored.sim_time), (1, Duration::ZERO));
+            assert!(server.apply_local_control(step.clone()));
+            server.update().unwrap();
+            assert_eq!(packet(), original);
+
+            // A plugin rebuilding its payload must restore its sensor's name and entity kind
+            // before the server can publish new data under the original transport identity.
+            server.simulation.add_systems(
+                gz_sim_core::Phase::Reset,
+                move |mut commands: Commands, nodes: Query<(Entity, &EntityKind)>| {
+                    for (entity, kind) in &nodes {
+                        if *kind == EntityKind::Sensor {
+                            if remove_name {
+                                commands.entity(entity).remove::<SceneName>();
+                            } else {
+                                commands.entity(entity).remove::<EntityKind>();
+                            }
+                        }
+                    }
+                },
+            );
+            assert!(server.apply_local_control(rewind.clone()));
+            let error = server.prepare_io().unwrap_err();
+            assert!(matches!(
+                (kind, error),
+                ("altimeter", Error::AltimeterIdentity)
+                    | ("air_pressure", Error::AirPressureIdentity)
+                    | ("air_speed", Error::AirSpeedIdentity)
+                    | ("magnetometer", Error::MagnetometerIdentity)
+            ));
+            assert_eq!(
+                (server.simulation().epoch(), server.simulation().elapsed()),
+                (2, Duration::ZERO)
+            );
+            assert!(matches!(server.tick(), Err(Error::ResetStreams)));
+            let counters = server.counters();
+            assert_eq!(
+                counters.altimeters_queued
+                    + counters.air_pressures_queued
+                    + counters.air_speeds_queued
+                    + counters.magnetometers_queued,
+                2,
+                "only the two intact epochs produced a {kind} packet"
+            );
+            assert!(stream.try_recv().unwrap().is_none());
+        }
+    }
+}
