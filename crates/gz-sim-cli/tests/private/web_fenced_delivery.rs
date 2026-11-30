@@ -85,11 +85,57 @@ fn losing_a_loaded_worker_refuses_an_inflight_reset_and_reconnects_at_the_same_c
     let mut bridge =
         Bridge::with_recording_options(&sim, "default", listener, None, None, Some(recovery))
             .unwrap();
+    // A disconnected viewer may leave work in the bounded ingress until the next CPU boundary.
+    // Fill it with real requests and use ping/pong as the socket's in-order admission barrier.
+    let reset = json!({"version":1,"kind":"control","action":"reset","request_id":1});
+    for _ in 0..8 {
+        let mut abandoned = connection(addr);
+        until(|| bridge.connected.load(Ordering::Acquire) != 0);
+        bridge.publish(&sim, "default", vec![]).unwrap();
+        read(&mut abandoned, "scene");
+        abandoned.send(Message::text(reset.to_string())).unwrap();
+        let marker = bytes::Bytes::from_static(&[42]);
+        abandoned.send(Message::Ping(marker.clone())).unwrap();
+        assert_eq!(abandoned.read().unwrap(), Message::Pong(marker));
+        abandoned.close(None).unwrap();
+        drop(abandoned);
+        until(|| bridge.connected.load(Ordering::Acquire) == 0);
+    }
+    for command in [
+        json!({"version":1,"kind":"operator_step","request_id":1,"epoch":0,"tick":150}),
+        json!({"version":1,"kind":"control","action":"pause","request_id":1}),
+    ] {
+        let mut full = connection(addr);
+        until(|| bridge.connected.load(Ordering::Acquire) != 0);
+        bridge.publish(&sim, "default", vec![]).unwrap();
+        read(&mut full, "scene");
+        full.send(Message::text(command.to_string())).unwrap();
+        until(|| bridge.connected.load(Ordering::Acquire) == 0);
+        assert!(
+            full.read().is_err(),
+            "overflow acknowledged an unadmitted action"
+        );
+    }
+    assert!(
+        !bridge
+            .recovery
+            .as_ref()
+            .unwrap()
+            .pause_pending
+            .load(Ordering::Acquire)
+    );
+    let abandoned: Vec<_> = bridge.commands.try_iter().collect();
+    assert_eq!(abandoned.len(), 8);
+    assert!(
+        abandoned
+            .iter()
+            .all(|command| !command.alive().load(Ordering::Acquire))
+    );
+    assert_eq!(fs::read(&archive).unwrap(), before);
     let mut peer = connection(addr);
     until(|| bridge.connected.load(Ordering::Acquire) != 0);
     bridge.publish(&sim, "default", vec![]).unwrap();
     let initial = read(&mut peer, "scene");
-    let reset = json!({"version":1,"kind":"control","action":"reset","request_id":1});
     peer.send(Message::text(reset.to_string())).unwrap();
     // Hold the actual admitted channel across the solve, before the server can apply the reset.
     let queued = bridge
@@ -127,5 +173,12 @@ fn losing_a_loaded_worker_refuses_an_inflight_reset_and_reconnects_at_the_same_c
     assert_eq!(status["tick"], 150);
     next.send(Message::text(reset.to_string())).unwrap();
     assert_eq!(read(&mut next, "ack")["error"], recovery::FENCED_MESSAGE);
+    next.send(Message::text(
+        json!({"version":1,"kind":"operator_step","epoch":0,"tick":150,"request_id":2}).to_string(),
+    ))
+    .unwrap();
+    let refused = read(&mut next, "ack");
+    assert_eq!(refused["error"], "cannot step during worker recovery");
+    assert_eq!(refused["nanoseconds"], initial["nanoseconds"]);
     assert_eq!(fs::read(&archive).unwrap(), before);
 }
