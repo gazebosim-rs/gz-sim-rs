@@ -15,6 +15,7 @@ fn metadata() -> JointStatePublication {
         model_name: "arm".into(),
         topic: "/m18/joint_state".into(),
         joints: vec![JointStateJointPublication {
+            kind: gz_sim_scene::JointStateKind::Revolute,
             id: 11,
             name: "hinge".into(),
             parent: "base".into(),
@@ -32,6 +33,7 @@ fn metadata() -> JointStatePublication {
 }
 fn sample() -> JointStateSample {
     JointStateSample {
+        second_axes: Vec::new(),
         time: Duration::new(2, 123),
         epoch: 4,
         revision: 9,
@@ -160,14 +162,15 @@ fn joint_state_invalid_wire_identity_metadata_measurements_and_stamp_never_encod
     }
 }
 fn server(xml: &str) -> Server {
-    let simulation = load_world_with_sdf_step(
-        xml,
-        "server-m18.sdf",
-        "default",
-        &sdformat::NoResources,
-        PhysicsEngine::Rapier,
-    )
-    .unwrap();
+    server_with_engine(xml, PhysicsEngine::Rapier)
+}
+fn server_with_engine(xml: &str, engine: PhysicsEngine) -> Server {
+    server_in_world(xml, "default", engine)
+}
+fn server_in_world(xml: &str, world: &str, engine: PhysicsEngine) -> Server {
+    let simulation =
+        load_world_with_sdf_step(xml, "server-m18.sdf", world, &sdformat::NoResources, engine)
+            .unwrap();
     let mut config = zenoh::Config::default();
     for (key, value) in [
         ("mode", "\"peer\""),
@@ -179,7 +182,7 @@ fn server(xml: &str) -> Server {
     }
     Server::with_zenoh_config(
         simulation,
-        "default",
+        world,
         ServerOptions {
             partition: format!("m18-{}", uuid::Uuid::new_v4()),
             ..Default::default()
@@ -1241,4 +1244,262 @@ fn paired_channels_cannot_alias_each_other_after_remapping_before_world_io() {
     assert_eq!(prepared.len(), 2);
     assert!(prepared.contains_key(&active.network_config.topic_key("/chosen/dynamic").unwrap()));
     assert!(prepared.contains_key(&active.network_config.topic_key("/chosen/static").unwrap()));
+}
+
+#[test]
+fn slider_packets_retain_prismatic_type_and_meter_coordinates() {
+    let mut m = metadata();
+    m.joints[0].kind = gz_sim_scene::JointStateKind::Prismatic;
+    let state = sample();
+    let msg = packet(&m, 7, &state).unwrap();
+    assert_eq!(
+        msg.joint[0].r#type,
+        gz_sim_proto::msgs::joint::Type::Prismatic as i32
+    );
+    assert_eq!(
+        msg.joint[0].axis1.as_ref().unwrap().position,
+        state.joints[0].position
+    );
+}
+
+#[test]
+fn the_live_cpu_transfer_robot_reports_real_slider_positions_on_its_native_topic() {
+    let mut server = server_with_engine(
+        include_str!("../../../../examples/worlds/local_robot_serial_transfer.sdf"),
+        PhysicsEngine::MultiFidelity,
+    );
+    let stream = &server.joint_states[0];
+    let subscriber = server
+        .world_io
+        .session
+        .declare_subscriber(stream.endpoint.clone())
+        .wait()
+        .unwrap();
+    let rail = stream.metadata.joints[0].id;
+    gz_sim_scene::JointForceCommand::set_batch(&mut server.simulation, [(rail, 2.)]).unwrap();
+    server.set_paused(false);
+    for _ in 0..10 {
+        server.update().unwrap();
+    }
+    let packet = receive(&subscriber);
+    assert_eq!(packet.name, "gripper");
+    assert_eq!(packet.joint.len(), 5);
+    assert_eq!(packet.header.unwrap().stamp.unwrap().nsec, 10_000_000);
+    for (msg, (id, entity)) in packet.joint.iter().zip(&server.joint_states[0].joints) {
+        if msg.name == "wrist" {
+            assert_eq!(
+                msg.r#type,
+                gz_sim_proto::msgs::joint::Type::Universal as i32
+            );
+            assert_eq!(u64::from(msg.id), *id);
+            let native = server
+                .simulation
+                .world()
+                .get::<gz_sim_scene::UniversalJointSample>(*entity)
+                .unwrap();
+            for (i, axis) in [msg.axis1.as_ref().unwrap(), msg.axis2.as_ref().unwrap()]
+                .iter()
+                .enumerate()
+            {
+                assert_eq!(
+                    (axis.position, axis.velocity),
+                    (native.state.position[i], native.state.velocity[i])
+                );
+            }
+            continue;
+        }
+        assert!(msg.axis2.is_none());
+        let kind = if msg.name == "spindle" {
+            gz_sim_proto::msgs::joint::Type::Screw
+        } else {
+            gz_sim_proto::msgs::joint::Type::Prismatic
+        };
+        assert_eq!(msg.r#type, kind as i32);
+        assert_eq!(u64::from(msg.id), *id);
+        let axis = msg.axis1.as_ref().unwrap();
+        let reading = server
+            .simulation
+            .world()
+            .get::<gz_sim_scene::JointSample>(*entity)
+            .unwrap();
+        assert_eq!(
+            (axis.position, axis.velocity),
+            (reading.state.position, reading.state.velocity)
+        );
+    }
+    assert!(packet.joint[0].axis1.as_ref().unwrap().position > 0.);
+}
+
+#[test]
+fn dual_axis_packets_require_one_finite_second_reading_for_each_matching_joint() {
+    use gz_sim_scene::JointStateKind;
+    let mut m = metadata();
+    let mut s = sample();
+    let second = JointStateValue {
+        id: s.joints[0].id,
+        position: -0.125,
+        velocity: 0.75,
+    };
+    for (kind, expected) in [
+        (
+            JointStateKind::Universal,
+            gz_sim_proto::msgs::joint::Type::Universal,
+        ),
+        (
+            JointStateKind::Revolute2,
+            gz_sim_proto::msgs::joint::Type::Revolute2,
+        ),
+    ] {
+        m.joints[0].kind = kind;
+        s.second_axes.clear();
+        assert!(packet(&m, 7, &s).is_none());
+        s.second_axes.push(second);
+        let msg = packet(&m, 7, &s).unwrap();
+        assert_eq!(msg.joint[0].r#type, expected as i32);
+        assert_eq!(msg.joint[0].axis2.as_ref().unwrap().velocity, 0.75);
+        for bad in [
+            JointStateValue {
+                id: second.id + 1,
+                ..second
+            },
+            JointStateValue {
+                position: f64::NAN,
+                ..second
+            },
+            JointStateValue {
+                velocity: f64::INFINITY,
+                ..second
+            },
+        ] {
+            s.second_axes[0] = bad;
+            assert!(packet(&m, 7, &s).is_none());
+        }
+        s.second_axes = vec![second, second];
+        assert!(packet(&m, 7, &s).is_none());
+    }
+    m.joints[0].kind = JointStateKind::Revolute;
+    s.second_axes = vec![second];
+    assert!(packet(&m, 7, &s).is_none());
+}
+
+#[test]
+fn ball_joint_wire_axes_only_contain_the_two_measured_positions_and_velocities() {
+    let mut metadata = metadata();
+    let joint = &mut metadata.joints[0];
+    joint.kind = JointStateKind::Ball;
+    joint.name = "caster_wheel".into();
+    joint.axis = [0.; 3];
+    joint.lower = 0.;
+    joint.upper = 0.;
+    joint.damping = 0.;
+    let mut sample = sample();
+    let first = sample.joints[0];
+    let second = JointStateValue {
+        id: first.id,
+        position: 0.37,
+        velocity: -1.83,
+    };
+    assert!(packet(&metadata, 7, &sample).is_none());
+    sample.second_axes.push(second);
+    let message = packet(&metadata, 7, &sample).unwrap();
+    let joint = &message.joint[0];
+    assert_eq!(joint.r#type, Joint::default().r#type);
+    for (axis, expected) in [
+        (joint.axis1.as_ref(), first),
+        (joint.axis2.as_ref(), second),
+    ] {
+        assert_eq!(
+            axis.unwrap(),
+            &Axis {
+                position: expected.position,
+                velocity: expected.velocity,
+                ..Default::default()
+            }
+        );
+    }
+    metadata.joints[0].axis = [1., 0., 0.];
+    assert!(packet(&metadata, 7, &sample).is_none());
+}
+
+#[test]
+fn stock_drive_publishes_two_wheel_encoders_and_two_ball_coordinates_each_tick() {
+    let mut server = server_in_world(
+        include_str!("../../../../examples/worlds/upstream_diff_drive.sdf"),
+        "diff_drive",
+        PhysicsEngine::MultiFidelity,
+    );
+    let stream = &server.joint_states[0];
+    assert_eq!(
+        stream.metadata.topic,
+        "/world/diff_drive/model/vehicle/joint_state"
+    );
+    let sub = server
+        .world_io
+        .session
+        .declare_subscriber(stream.endpoint.clone())
+        .wait()
+        .unwrap();
+    gz_sim_scene::set_diff_drive_command(&mut server.simulation, stream.identity, 0.4, 0.5)
+        .unwrap();
+    server.set_paused(false);
+    for tick in 1..=16 {
+        server.update().unwrap();
+        let msg = receive(&sub);
+        let stream = &server.joint_states[0];
+        assert_eq!(msg.name, "vehicle");
+        assert_eq!(msg.header.unwrap().stamp.unwrap().nsec, tick * 1_000_000);
+        assert_eq!(msg.joint.len(), 3);
+        let mut wheel_children = Vec::new();
+        let mut ball_children = Vec::new();
+        for (joint, (id, entity)) in msg.joint.iter().zip(&stream.joints) {
+            assert_eq!(u64::from(joint.id), *id);
+            assert_eq!(joint.parent, "chassis");
+            let first = joint.axis1.as_ref().unwrap();
+            if joint.name == "caster_wheel" {
+                let sample = server
+                    .simulation
+                    .world()
+                    .get::<JointStateSample>(stream.entity)
+                    .unwrap();
+                let value = sample.joints.iter().find(|v| v.id == *id).unwrap();
+                let second = &sample.second_axes[0];
+                assert_eq!(sample.second_axes.len(), 1);
+                assert_eq!(second.id, *id);
+                for (axis, reading) in [(first, value), (joint.axis2.as_ref().unwrap(), second)] {
+                    assert_eq!(
+                        axis,
+                        &Axis {
+                            position: reading.position,
+                            velocity: reading.velocity,
+                            ..Default::default()
+                        }
+                    );
+                }
+                assert_eq!(joint.r#type, Joint::default().r#type);
+                ball_children.push(joint.child.as_str());
+            } else {
+                assert_eq!(joint.name, format!("{}_joint", joint.child));
+                assert!(joint.axis2.is_none());
+                assert_eq!(first.xyz, Some(vector3([0., 0., 1.])));
+                assert_eq!(
+                    (first.limit_lower, first.limit_upper),
+                    (-1.79769e308, 1.79769e308)
+                );
+                let state = server
+                    .simulation
+                    .world()
+                    .get::<gz_sim_scene::JointSample>(*entity)
+                    .unwrap()
+                    .state;
+                assert_eq!(
+                    (first.position, first.velocity),
+                    (state.position, state.velocity)
+                );
+                wheel_children.push(joint.child.as_str());
+            }
+        }
+        wheel_children.sort();
+        assert_eq!(wheel_children, ["left_wheel", "right_wheel"]);
+        assert_eq!(ball_children, ["caster"]);
+    }
 }

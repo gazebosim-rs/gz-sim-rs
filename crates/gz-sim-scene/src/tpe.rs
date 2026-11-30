@@ -13,6 +13,15 @@ use std::sync::Arc;
 pub enum PhysicsEngine {
     Rapier,
     Tpe,
+    MultiFidelity,
+    GpuBatch,
+}
+
+impl PhysicsEngine {
+    /// Per-point contact constraints are available on local Rapier and multi-fidelity.
+    pub fn supports_per_point_friction(self) -> bool {
+        matches!(self, Self::Rapier | Self::MultiFidelity)
+    }
 }
 
 #[derive(Resource)]

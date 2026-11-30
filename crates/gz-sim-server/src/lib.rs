@@ -14,6 +14,8 @@ mod diff_drive;
 mod diff_drive_io;
 mod force_io;
 mod forces;
+#[cfg(feature = "gpu-batch")]
+pub mod gpu_control;
 mod imu_io;
 mod joint_controller_io;
 mod joint_controllers;
@@ -1315,6 +1317,8 @@ fn clock(sim: Duration, real: Duration, system: SystemTime) -> Result<Clock, Err
 pub struct Server {
     simulation: Simulation,
     world_io: world_io::WorldIo,
+    #[cfg(feature = "gpu-batch")]
+    gpu_control: Option<gpu_control::Ingress>,
     network_config: ServerOptions,
     root_clock: Option<world_io::RootClock>,
     pose_rate: poses::PublicationRate,
@@ -1639,6 +1643,26 @@ impl Server {
             world_key(&format!("/world/{world_name}/remove"))?,
             world_key(&format!("/world/{world_name}/remove/blocking"))?,
         ])?);
+        #[cfg(feature = "gpu-batch")]
+        let gpu_control = if simulation
+            .world()
+            .contains_resource::<gz_sim_scene::gpu_scene::GpuSceneBindings>()
+        {
+            let keys = [
+                world_key(&format!("/world/{world_name}/gpu/link_impulse"))?,
+                world_key(&format!("/world/{world_name}/gpu/placement"))?,
+            ];
+            for key in &keys {
+                gpu_control::validate_key(&simulation, &config, key)?;
+            }
+            Some(
+                world_io
+                    .gpu_inputs(keys)
+                    .map_err(|error| Error::WorldNetwork(error.to_string()))?,
+            )
+        } else {
+            None
+        };
         validate_air_speed_and_pose_topics(&simulation, &world_io, &config)?;
         validate_new_system_topics(&simulation, &world_io, &config)?;
         validate_lidar_peer_topics(&simulation, &world_io, &config, None)?;
@@ -1811,6 +1835,8 @@ impl Server {
         Ok(Self {
             simulation,
             world_io,
+            #[cfg(feature = "gpu-batch")]
+            gpu_control,
             network_config: config,
             root_clock: None,
             pose_rate: poses::PublicationRate::default(),
@@ -1897,6 +1923,25 @@ impl Server {
 
     pub fn interest_policy(&self) -> InterestPolicy {
         self.interest_policy
+    }
+
+    /// Whether a loaded IMU publisher presently sees a matching subscription.
+    /// This reads the same local registration state used by subscriber-driven
+    /// acquisition. A matched subscriber still needs to receive a sampled frame.
+    pub fn has_imu_subscriber(&self) -> Result<bool, Error> {
+        if self.is_shutdown || self.world_io.session.is_closed() {
+            return Err(Error::WorldClosed);
+        }
+        for stream in &self.imus {
+            if stream
+                .publisher
+                .matching()
+                .map_err(|error| Error::WorldNetwork(error.to_owned()))?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub fn simulation(&self) -> &Simulation {
@@ -2307,6 +2352,15 @@ impl Server {
                 }
             };
             self.respond(request);
+        }
+        #[cfg(feature = "gpu-batch")]
+        if let Some(commands) = &mut self.gpu_control {
+            commands.poll(
+                &mut self.simulation,
+                self.command_budget,
+                &mut self.counters,
+                self.pending_reset,
+            )?;
         }
         if let Some(rates) = &mut self.rates {
             rates.poll(

@@ -68,6 +68,9 @@ fn pending_velocity_replaces_retains_through_pause_and_cancels_on_both_resets() 
 fn admitted_force_is_one_tick_and_bad_inputs_leave_pending_requests_unchanged() {
     let mut sim = load(PhysicsEngine::Rapier);
     let link = id(&sim, "default::robot::body");
+    use gz_sim_scene::pending_free_link_wrench;
+    assert_eq!(pending_free_link_wrench(&sim, link), None);
+    assert_eq!(pending_free_link_wrench(&sim, u64::MAX), None);
     queue_link_world_velocity(&mut sim, link, [1.0, 0.0, 0.0], [0.0; 3]).unwrap();
     queue_link_world_wrench(&mut sim, link, [1.0, 0.0, 0.0], [0.0; 3]).unwrap();
     queue_link_world_wrench(&mut sim, link, [1.0, 0.0, 0.0], [0.0; 3]).unwrap();
@@ -81,8 +84,13 @@ fn admitted_force_is_one_tick_and_bad_inputs_leave_pending_requests_unchanged() 
     ));
     sim.tick().unwrap();
     assert_eq!(velocity(&sim, link), [0.0; 3]);
+    assert_eq!(
+        pending_free_link_wrench(&sim, link),
+        Some(([2., 0., 0.], [0.; 3]))
+    );
     for _ in 0..3 {
         sim.step_exact(1).unwrap();
+        assert_eq!(pending_free_link_wrench(&sim, link), None);
         assert!((velocity(&sim, link)[0] - 1.01).abs() < 1e-12);
     }
     queue_link_world_wrench(&mut sim, link, [2.0, 0.0, 0.0], [0.0; 3]).unwrap();
@@ -101,7 +109,11 @@ fn admitted_force_is_one_tick_and_bad_inputs_leave_pending_requests_unchanged() 
 
 #[test]
 fn fixed_body_commands_are_explicitly_unsupported_and_preserve_the_scene() {
-    for engine in [PhysicsEngine::Rapier, PhysicsEngine::Tpe] {
+    for engine in [
+        PhysicsEngine::Rapier,
+        PhysicsEngine::Tpe,
+        PhysicsEngine::MultiFidelity,
+    ] {
         let mut sim = load_world_with_sdf_step(
             include_str!("fixtures/fall.sdf"),
             "fixed-input",

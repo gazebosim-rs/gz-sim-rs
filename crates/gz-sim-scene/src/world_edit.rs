@@ -30,6 +30,14 @@ pub enum WorldEditError {
     Identity(#[from] IdentityError),
 }
 
+pub(super) fn supports_model_edits(world: &World, backend: &PhysicsBackend) -> bool {
+    match backend.engine() {
+        "rapier" => true,
+        "multifidelity" => !deformable::installed(world),
+        _ => false,
+    }
+}
+
 struct Binding {
     model: Entity,
     link: Entity,
@@ -91,10 +99,15 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
                 let geometry = world
                     .get::<VisualGeometry>(entity)
                     .ok_or_else(unsupported)?;
-                if !matches!(
-                    geometry.0.as_ref(),
-                    Geometry::Box { .. } | Geometry::Sphere { .. } | Geometry::Mesh(_)
-                ) {
+                let editable = match geometry.0.as_ref() {
+                    Geometry::Box { .. } | Geometry::Sphere { .. } | Geometry::Mesh(_) => true,
+                    Geometry::Cylinder { .. } | Geometry::Capsule { .. } => world
+                        .get_resource::<PhysicsBackend>()
+                        .and_then(|b| b.downcast_ref::<MultiFidelityBackend>())
+                        .is_some(),
+                    _ => false,
+                };
+                if !editable {
                     return Err(unsupported());
                 }
             }
@@ -152,7 +165,12 @@ fn binding(world: &World, id: u64) -> Result<Binding, WorldEditError> {
     let backend = world
         .get_resource::<PhysicsBackend>()
         .ok_or(WorldEditError::InvalidScene)?;
-    if backend.engine() != "rapier" || backend.is_jointed(body) != Some(false) {
+    // The template stores a free or fixed body. Cloning a prescribed body
+    // with its nominal mass would give the clone different motion semantics.
+    if !supports_model_edits(world, backend)
+        || backend.is_jointed(body) != Some(false)
+        || backend.engine() == "multifidelity" && backend.is_kinematic(body) != Some(false)
+    {
         return Err(unsupported());
     }
     if backend.is_dynamic(body) == Some(true) && world.get::<ModelAnchor>(model).is_none() {

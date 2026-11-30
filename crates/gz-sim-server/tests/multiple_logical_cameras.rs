@@ -1093,3 +1093,216 @@ fn cross_channel_aliases_ninth_owner_and_terminal_reset_refuse_without_mutation(
     );
     server.shutdown();
 }
+
+#[test]
+fn paused_removal_restores_the_loaded_robots_camera_or_preserves_the_epoch_on_transport_loss() {
+    const IMU: &str = concat!(
+        "<sensor name='imu' type='imu'><always_on>true</always_on>",
+        "<topic>/m53/inertial</topic><update_rate>1000</update_rate></sensor>"
+    );
+    const LIDAR: &str = concat!(
+        "<sensor name='scan' type='lidar'><pose>.5 0 0 0 0 0</pose>",
+        "<topic>/m53/range</topic><update_rate>1000</update_rate><lidar><scan><horizontal>",
+        "<samples>3</samples><resolution>1</resolution><min_angle>-.1</min_angle><max_angle>.1</max_angle>",
+        "</horizontal></scan><range><min>0</min><max>10</max><resolution>0</resolution></range></lidar></sensor>"
+    );
+    for (sensor, topic) in [
+        ("", None),
+        (IMU, Some("/m53/inertial")),
+        (LIDAR, Some("/m53/range")),
+    ] {
+        let network = Network::new();
+        let options = network.options();
+        let world = xml(2).replacen("</link>", &format!("{sensor}</link>"), 1);
+        let mut server = network.server(load(&world), options.clone()).unwrap();
+        assert!(server.prepare_run(Duration::from_secs(3)).unwrap());
+        let rig = id(server.simulation(), "default::rig0");
+        let camera = id(server.simulation(), "default::rig0::body::camera");
+        let session = server.zenoh_session();
+        let subscribe = |raw| {
+            session
+                .declare_subscriber(options.topic_key(raw).unwrap())
+                .wait()
+                .unwrap()
+        };
+        let image = subscribe("/m53/camera0");
+        let frustum = subscribe("/m53/camera0/frustum");
+        let auxiliary = topic.map(subscribe);
+        let receive = |sub: &zenoh::pubsub::Subscriber<
+            zenoh::handlers::FifoChannelHandler<zenoh::sample::Sample>,
+        >| {
+            sub.recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .unwrap()
+                .payload()
+                .to_bytes()
+                .into_owned()
+        };
+        let packets = || {
+            (
+                LogicalCameraImage::decode(receive(&image).as_slice()).unwrap(),
+                LogicalCameraSensor::decode(receive(&frustum).as_slice()).unwrap(),
+            )
+        };
+        server.set_interest_policy(InterestPolicy::Always);
+        let single_step = WorldControl {
+            pause: true,
+            multi_step: 1,
+            ..Default::default()
+        };
+        let rewind = WorldControl {
+            pause: true,
+            reset: Some(WorldReset {
+                all: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(server.apply_local_control(single_step.clone()));
+        server.update().unwrap();
+        let pristine = packets();
+        let auxiliary_packet = || auxiliary.as_ref().map(receive);
+        let pristine_auxiliary = auxiliary_packet();
+        if let Some(bytes) = &pristine_auxiliary {
+            if sensor == IMU {
+                let imu = gz_sim_proto::msgs::Imu::decode(bytes.as_slice()).unwrap();
+                assert_eq!(imu.orientation.unwrap().w, 1.);
+                assert_eq!(imu.angular_velocity.unwrap().z, 0.);
+            } else {
+                let scan = gz_sim_proto::msgs::LaserScan::decode(bytes.as_slice()).unwrap();
+                assert_eq!(scan.ranges.len(), 3);
+                // The center ray starts 50 cm ahead of the robot and hits the target's near face.
+                assert!((3.41..3.46).contains(&scan.ranges[1]));
+            }
+        }
+        let reading = &readings(&server)[&0];
+        actual_geometry(&server, reading);
+        assert_eq!(pristine, canonical(reading, 0));
+        let target = pristine
+            .0
+            .model
+            .iter()
+            .find(|m| m.name == "target")
+            .unwrap();
+        assert_eq!(
+            target.pose.as_ref().unwrap().position.as_ref().unwrap().x,
+            5.0
+        );
+
+        let remove_rig = |server: &mut Server| {
+            remove_through_canonical_service(server, &network, &options, rig);
+            assert!(entity_by_id(server.simulation().world(), camera).is_none());
+            assert!(!readings(server).contains_key(&0));
+            assert!(readings(server).contains_key(&1));
+        };
+        remove_rig(&mut server);
+        let epoch = server.simulation().epoch();
+        assert!(server.apply_local_control(rewind.clone()));
+        server.prepare_io().unwrap();
+        let boundary = server.tick().unwrap();
+        assert_eq!(boundary.epoch, epoch + 1);
+        assert_eq!(server.simulation().elapsed(), Duration::ZERO);
+        assert_eq!(
+            id(server.simulation(), "default::rig0::body::camera"),
+            camera
+        );
+        assert!(image.try_recv().unwrap().is_none() && frustum.try_recv().unwrap().is_none());
+        assert!(server.apply_local_control(single_step.clone()));
+        server.update().unwrap();
+        assert_eq!(packets(), pristine);
+        assert_eq!(auxiliary_packet(), pristine_auxiliary);
+        actual_geometry(&server, &readings(&server)[&0]);
+
+        remove_rig(&mut server);
+        // Let the retained camera reach its next acquisition after transport closes.
+        while server.simulation().elapsed() < Duration::from_millis(19) {
+            assert!(server.apply_local_control(single_step.clone()));
+            server.update().unwrap();
+        }
+        let before = server.counters();
+        session.close().wait().unwrap();
+        assert!(server.apply_local_control(single_step.clone()));
+        assert!(matches!(server.tick(), Err(Error::WorldClosed)));
+        assert_eq!(
+            server.counters().logical_camera_image_failures,
+            before.logical_camera_image_failures + 1
+        );
+        assert_eq!(
+            server.counters().logical_camera_frustum_failures,
+            before.logical_camera_frustum_failures + 1
+        );
+        assert_eq!(
+            server.counters().logical_camera_images_queued,
+            before.logical_camera_images_queued
+        );
+        assert_eq!(
+            server.counters().logical_camera_frustums_queued,
+            before.logical_camera_frustums_queued
+        );
+        let time = server.simulation().elapsed();
+        let epoch = server.simulation().epoch();
+        assert!(server.apply_local_control(rewind));
+        assert!(matches!(server.prepare_io(), Err(Error::WorldNetwork(_))));
+        assert_eq!(
+            (server.simulation().epoch(), server.simulation().elapsed()),
+            (epoch, time)
+        );
+        assert!(entity_by_id(server.simulation().world(), camera).is_none());
+        assert!(server.io_preparation_required());
+    }
+}
+
+#[test]
+fn a_reset_hook_removing_a_loaded_camera_stops_both_publication_channels() {
+    use bevy_ecs::prelude::{Commands, Entity, Query};
+
+    for remaining in [0, 1] {
+        let network = Network::new();
+        let mut sim = load(&xml(remaining + 1));
+        sim.add_systems(
+            gz_sim_core::Phase::Reset,
+            |mut commands: Commands, cameras: Query<(Entity, &LogicalCameraPublication)>| {
+                for (entity, camera) in &cameras {
+                    if camera.topic == "/m53/camera0" {
+                        commands.entity(entity).remove::<LogicalCameraPublication>();
+                    }
+                }
+            },
+        );
+        let mut server = network.server(sim, network.options()).unwrap();
+        server.set_interest_policy(InterestPolicy::Always);
+        assert!(server.apply_local_control(WorldControl {
+            pause: true,
+            step: true,
+            ..Default::default()
+        }));
+        server.update().unwrap();
+        let before = readings(&server);
+        assert_eq!(before.len(), remaining + 1);
+        actual_geometry(&server, &before[&0]);
+        let counters = server.counters();
+        assert!(server.apply_local_control(WorldControl {
+            pause: true,
+            reset: Some(WorldReset {
+                all: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+        assert!(matches!(
+            server.prepare_io(),
+            Err(Error::ResetLogicalCameras)
+        ));
+        assert_eq!(server.simulation().epoch(), 1);
+        assert_eq!(server.simulation().elapsed(), Duration::ZERO);
+        assert!(matches!(server.tick(), Err(Error::ResetStreams)));
+        assert_eq!(
+            server.counters().logical_camera_images_queued,
+            counters.logical_camera_images_queued
+        );
+        assert_eq!(
+            server.counters().logical_camera_frustums_queued,
+            counters.logical_camera_frustums_queued
+        );
+    }
+}

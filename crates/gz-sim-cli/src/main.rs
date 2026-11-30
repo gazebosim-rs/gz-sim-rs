@@ -1,9 +1,9 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-mod live;
-mod web;
+use gz_sim_cli::{live, with_fault};
 
 use clap::Parser;
+
 use gz_sim_scene::{EntityKind, Name, PhysicsEngine, WorldPose};
 use std::{
     error::Error,
@@ -31,8 +31,26 @@ struct Args {
     /// Fail loading if resource warnings exceed this budget.
     #[arg(long, default_value_t = 1024)]
     max_resource_warnings: usize,
-    #[arg(long, default_value = "rapier", value_parser = parse_engine)]
+    #[arg(long, default_value = "rapier", value_parser = parse_engine, conflicts_with = "replay")]
     physics_engine: PhysicsEngine,
+    /// Resolve friction at each contact point in local Rapier or local multi-fidelity.
+    #[arg(long, conflicts_with = "replay")]
+    rapier_per_point_friction: bool,
+    /// Resolve cold isolated cylinder-cap impacts against fixed finite box faces in local Rapier.
+    #[arg(long, conflicts_with = "replay")]
+    rapier_axial_cap_impact: bool,
+    /// Use a 120 Hz fixed-body contact response in local multi-fidelity physics (default 60 Hz).
+    #[arg(long, conflicts_with = "replay")]
+    stiff_static_contacts: bool,
+    /// Use SDFormat friction for omitted collision surfaces in the local CPU engine.
+    #[arg(long, conflicts_with = "replay")]
+    sdf_default_friction: bool,
+    /// Explicit Vulkan hardware selector for the optional gpu-batch physics engine.
+    #[arg(long, conflicts_with = "replay")]
+    gpu_adapter: Option<String>,
+    /// Trusted local GPU process. Defaults to the sibling gz_pair_worker executable for resident GPU worlds.
+    #[arg(long, conflicts_with = "replay")]
+    physics_worker: Option<PathBuf>,
     #[arg(long, default_value = "default")]
     world: String,
     /// Advancing steps: offline default 1000; server default 0 means unlimited.
@@ -73,28 +91,22 @@ fn parse_engine(value: &str) -> Result<PhysicsEngine, String> {
     match value {
         "rapier" => Ok(PhysicsEngine::Rapier),
         "tpe" | "gz-physics-tpe-plugin" => Ok(PhysicsEngine::Tpe),
-        _ => Err("expected rapier or tpe".into()),
-    }
-}
-
-/// Reports the failed system's own diagnostic, such as a physics engine error,
-/// instead of the generic terminal step error that wraps it.
-fn with_fault(
-    simulation: &gz_sim_core::Simulation,
-    error: impl Into<Box<dyn Error>>,
-) -> Box<dyn Error> {
-    match simulation.fault() {
-        Some(fault) => fault.to_string().into(),
-        None => error.into(),
+        "multifidelity" => Ok(PhysicsEngine::MultiFidelity),
+        "gpu-batch" => Ok(PhysicsEngine::GpuBatch),
+        _ => Err("expected rapier, tpe, multifidelity, or gpu-batch".into()),
     }
 }
 
 fn run(args: Args) -> Result<(), Box<dyn Error>> {
+    let engine = args.physics_engine;
+    if args.rapier_per_point_friction && !engine.supports_per_point_friction() {
+        return Err(
+            "--rapier-per-point-friction requires local Rapier or local multi-fidelity".into(),
+        );
+    }
     if args.replay {
-        if args.world != "default" || args.physics_engine != PhysicsEngine::Rapier {
-            return Err(
-                "--replay accepts the recorded default world and no backend selection".into(),
-            );
+        if args.world != "default" {
+            return Err("--replay accepts the recorded default world".into());
         }
         return live::replay(
             &args.file,
@@ -104,8 +116,16 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     if args.record_scene.is_some() && args.world != "default" {
         return Err("--record-scene requires the admitted default viewer world".into());
     }
-    if args.web_lifecycle && args.physics_engine != PhysicsEngine::Rapier {
-        return Err("--web-lifecycle requires the Rapier physics engine".into());
+    if args.web_lifecycle
+        && !matches!(
+            args.physics_engine,
+            PhysicsEngine::Rapier | PhysicsEngine::MultiFidelity | PhysicsEngine::GpuBatch
+        )
+    {
+        return Err(
+            "--web-lifecycle requires the Rapier, multifidelity, or gpu-batch physics engine"
+                .into(),
+        );
     }
     #[cfg(not(feature = "rgb-camera"))]
     if args.camera_worker.is_some() {
@@ -136,24 +156,30 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     resolver.set_warning_limit(args.max_resource_warnings);
     let loaded = (|| -> Result<_, Box<dyn Error>> {
         let resource = resolver.read_path(&args.file)?;
-        let simulation = if let Some(step) = args.step_ns {
-            gz_sim_scene::load_world_with_engine(
-                &resource.xml,
-                &resource.canonical_uri,
-                &args.world,
-                Duration::from_nanos(step.get()),
-                &resolver,
-                args.physics_engine,
-            )?
-        } else {
-            gz_sim_scene::load_world_with_sdf_step(
-                &resource.xml,
-                &resource.canonical_uri,
-                &args.world,
-                &resolver,
-                args.physics_engine,
-            )?
+        let options = gz_sim_scene::WorldLoadOptions {
+            engine,
+            step: args.step_ns.map(|step| Duration::from_nanos(step.get())),
+            noise_seed: [0; 32],
+            gpu_worker: args.physics_worker.as_deref(),
         };
+        // Scene features may also be enabled by another workspace consumer.
+        #[allow(clippy::needless_update)]
+        let runtime = gz_sim_scene::WorldRuntimeOptions {
+            rapier_per_point_friction: args.rapier_per_point_friction,
+            rapier_axial_cap_impact: args.rapier_axial_cap_impact,
+            stiff_static_contacts: args.stiff_static_contacts,
+            sdf_default_friction: args.sdf_default_friction,
+            gpu_adapter: args.gpu_adapter.as_deref(),
+            ..Default::default()
+        };
+        let simulation = gz_sim_scene::load_world_with_runtime(
+            &resource.xml,
+            &resource.canonical_uri,
+            &args.world,
+            &resolver,
+            options,
+            runtime,
+        )?;
         let lifecycle_sdf = if args.web_lifecycle {
             Some(sdformat::load_str(
                 &resource.xml,
@@ -170,7 +196,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     }
     let (mut simulation, lifecycle_sdf) = loaded?;
     let iterations = if args.server {
-        let result = live::run(
+        let result = live::run_with_camera(
             simulation,
             &args.world,
             args.run,
@@ -207,6 +233,18 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     writeln!(output, "simulation_ns={elapsed} iterations={}", iterations)?;
     for (name, [x, y, z]) in poses {
         writeln!(output, "{name} {x} {y} {z}")?;
+    }
+    for (name, body) in gz_sim_scene::deformable::bodies(&simulation) {
+        let particles = body.particles();
+        let min_z = particles
+            .iter()
+            .map(|p| p.position[2])
+            .fold(f64::INFINITY, f64::min);
+        writeln!(
+            output,
+            "deformable {name} particles={} min_z={min_z}",
+            particles.len()
+        )?;
     }
     Ok(())
 }

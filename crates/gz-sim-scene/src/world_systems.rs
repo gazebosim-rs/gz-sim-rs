@@ -2,7 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
 
-fn content<'a, 'input>(
+pub(super) fn is_physics_plugin(plugin: &sdformat::Plugin) -> bool {
+    plugin.name == "gz::sim::systems::Physics" && plugin.filename == "gz-sim-physics-system"
+}
+
+pub(super) fn is_scene_broadcaster(plugin: &sdformat::Plugin) -> bool {
+    plugin.name == "gz::sim::systems::SceneBroadcaster"
+        && plugin.filename == "gz-sim-scene-broadcaster-system"
+}
+
+pub(super) fn content<'a, 'input>(
     node: roxmltree::Node<'a, 'input>,
 ) -> impl Iterator<Item = roxmltree::Node<'a, 'input>> {
     node.children().filter(|node| {
@@ -66,14 +75,33 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
         mut magnetometer,
         mut air_speed,
         mut logical_camera,
-    ) = (false, false, false, false, false, false, false);
+        mut broadcaster,
+    ) = (false, false, false, false, false, false, false, false);
+    crate::grasp_fleet_sdf::models(world)?;
     for plugin in &world.plugins {
-        // The caller preflights this configuration through its closed typed parser.
-        if crate::apply_link_wrench::is_plugin(plugin) {
+        if crate::grasp_fleet_sdf::is_plugin(plugin)
+            || crate::joint_posture::is_plugin(plugin)
+            || crate::scheduled_link_force::is_plugin(plugin)
+        {
             continue;
         }
-        let is_physics = plugin.name == "gz::sim::systems::Physics"
-            && plugin.filename == "gz-sim-physics-system";
+        #[cfg(feature = "gpu-batch")]
+        if crate::gpu_scene::is_plugin(plugin) {
+            continue;
+        }
+        // The caller preflights this configuration through its closed typed parser.
+        if crate::mounted_guide::is_plugin(plugin)
+            || crate::continuous_collision::is_plugin(plugin)
+            || crate::damped_sole::is_plugin(plugin)
+            || crate::apply_link_wrench::is_plugin(plugin)
+            || crate::deformable::is_plugin(plugin)
+            || crate::free_rotation::is_plugin(plugin)
+            || crate::contact_promotion_sdf::is_plugin(plugin)
+            || crate::primary_contact::sdf::is_plugin(plugin)
+        {
+            continue;
+        }
+        let is_physics = is_physics_plugin(plugin);
         let is_sensors = plugin.name == "gz::sim::systems::Sensors"
             && plugin.filename == "gz-sim-sensors-system";
         let is_altimeter = plugin.name == "gz::sim::systems::Altimeter"
@@ -88,6 +116,7 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
             && plugin.filename == "gz-sim-magnetometer-system";
         require(
             is_physics
+                || is_scene_broadcaster(plugin)
                 || is_sensors
                 || is_altimeter
                 || is_air_pressure
@@ -99,6 +128,8 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
         )?;
         let (seen, feature) = if is_physics {
             (&mut physics, "duplicate Physics configuration")
+        } else if is_scene_broadcaster(plugin) {
+            (&mut broadcaster, "duplicate SceneBroadcaster configuration")
         } else if is_sensors {
             (&mut sensors, "duplicate Sensors configuration")
         } else if is_altimeter {
@@ -118,6 +149,8 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
             entity: world.name.clone(),
             feature: if is_physics {
                 "Physics system configuration"
+            } else if is_scene_broadcaster(plugin) {
+                "SceneBroadcaster system configuration"
             } else if is_sensors {
                 "Sensors system configuration"
             } else if is_altimeter {

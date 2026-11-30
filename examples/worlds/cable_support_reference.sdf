@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<sdf version="1.12">
+  <world name="default">
+    <gravity>0 0 -9.81</gravity>
+    <physics name="clock" type="ode"><max_step_size>0.001</max_step_size></physics>
+    <model name="support">
+      <static>true</static>
+      <link name="platform">
+        <pose>0 0 0.183 0 0 0</pose>
+        <collision name="deck"><geometry><box><size>0.08 0.05 0.010</size></box></geometry></collision>
+        <visual name="deck"><geometry><box><size>0.08 0.05 0.010</size></box></geometry></visual>
+      </link>
+    </model>
+    <plugin filename="gz-sim-deformables-system" name="gz::sim::systems::Deformables">
+      <box link="default::support::platform" coupling="one_way"/>
+      <cable name="span" substeps="1" iterations="8" radius="0.002" self_contact="false" friction="0" stretch="0.001" bend="0.001">
+        <particle position="-0.11 0 0.2" pinned="true" mass="0.001"/>
+        <particle position="0 0 0.2" mass="0.022"/>
+        <particle position="0.11 0 0.2" pinned="true" mass="0.001"/>
+      </cable>
+    </plugin>
+  </world>
+</sdf>

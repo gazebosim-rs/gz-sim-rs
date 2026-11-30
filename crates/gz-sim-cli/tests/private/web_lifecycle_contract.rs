@@ -712,3 +712,67 @@ fn imu_model_stays_visible_readonly_while_only_the_free_box_becomes_a_template()
         scene_before
     );
 }
+
+#[test]
+fn web_template_count_and_label_limits_apply_to_loaded_robots() {
+    let robot = |label: &str, x: usize| {
+        format!(
+            r#"<model name="{label}"><pose>{x} 0 0 0 0 0</pose><link name="body">
+        <collision name="solid"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>
+        <visual name="paint"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></visual>
+        </link></model>"#
+        )
+    };
+    let check = |models: String, admitted: Option<usize>| {
+        let xml = format!(
+            r#"<sdf version="1.12"><world name="lab"><gravity>0 0 0</gravity>{models}</world></sdf>"#
+        );
+        let sdf = sdformat::load_str(&xml, "catalog.sdf", &sdformat::NoResources).unwrap();
+        let sim = gz_sim_scene::load_world_with_sdf_step(
+            &xml,
+            "catalog.sdf",
+            "lab",
+            &sdformat::NoResources,
+            PhysicsEngine::MultiFidelity,
+        )
+        .unwrap();
+        let catalog = snapshot::extract(&sim, "lab", 0)
+            .and_then(|scene| Lifecycle::new(&sim, &sdf, "lab", &scene)?.catalog(&sim, &scene));
+        match admitted {
+            Some(count) => assert_eq!(catalog.unwrap().templates.len(), count),
+            None => assert!(matches!(catalog, Err(e) if e.kind() == io::ErrorKind::InvalidData)),
+        }
+    };
+    let fleet: String = (0..128).map(|i| robot(&format!("robot_{i}"), i)).collect();
+    check(fleet.clone(), Some(128));
+    check(fleet + &robot("robot_128", 128), None);
+    check(robot(&"r".repeat(257), 0), None);
+}
+
+#[test]
+fn detached_models_cannot_publish_visuals_without_a_catalog_owner() {
+    let (mut sim, sdf, scene) = loaded();
+    let lifecycle = Lifecycle::new(&sim, &sdf, "w", &scene).unwrap();
+    let expected = lifecycle.encode_catalog(&sim, &scene).unwrap();
+    let model = sim
+        .world()
+        .iter_entities()
+        .find(|entity| entity.get::<Name>().is_some_and(|name| name.0 == "w::a"))
+        .unwrap()
+        .id();
+    let parent = sim.world().get::<ChildOf>(model).unwrap().parent();
+    sim.world_mut().entity_mut(model).remove::<ChildOf>();
+    let detached = snapshot::extract(&sim, "w", 4).unwrap();
+    assert_eq!(
+        detached.visual_ids().collect::<Vec<_>>(),
+        scene.visual_ids().collect::<Vec<_>>()
+    );
+    assert!(lifecycle.encode_catalog(&sim, &detached).is_err());
+    let foreign = sim.world_mut().spawn_empty().id();
+    sim.world_mut().entity_mut(model).insert(ChildOf(foreign));
+    assert!(lifecycle.encode_catalog(&sim, &detached).is_err());
+
+    sim.world_mut().entity_mut(model).insert(ChildOf(parent));
+    assert_eq!(lifecycle.encode_catalog(&sim, &scene).unwrap(), expected);
+    Catalog::decode(&expected, &scene).unwrap();
+}

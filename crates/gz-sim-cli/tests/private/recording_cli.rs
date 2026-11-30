@@ -49,3 +49,24 @@ fn replay_and_capture_are_explicit_and_conflicting_native_options_are_refused() 
     }
     assert!(Args::try_parse_from(["gz-sim-rs", "world.sdf", "--record-scene", "capture"]).is_err());
 }
+
+#[test]
+fn local_recording_rejects_a_remote_pool_checkpoint() {
+    assert!(
+        Args::try_parse_from([
+            "gz-sim-rs",
+            "world.sdf",
+            "--physics-engine",
+            "multifidelity",
+            "--resume-pool-checkpoint",
+            "physical-cut",
+            "--server",
+            "--web-viewer",
+            "9012",
+            "--web-lifecycle",
+            "--record-scene",
+            "recording",
+        ])
+        .is_err()
+    );
+}

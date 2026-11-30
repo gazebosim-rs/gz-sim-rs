@@ -212,3 +212,94 @@ fn retained_body_alias_is_rejected_without_removing_either_model() {
         assert_eq!(sim.world().resource::<PhysicsBackend>().state(body), state);
     }
 }
+
+#[test]
+fn removing_a_support_with_a_missing_or_swapped_handle_preserves_the_native_world() {
+    use gz_sim_scene::{PhysicsEngine, load_world_with_sdf_step};
+    for engine in [PhysicsEngine::Rapier, PhysicsEngine::MultiFidelity] {
+        let world = include_str!("fixtures/fall.sdf").replace("0 0 5 0 0 0", "0 0 0.51 0 0 0");
+        let load = || {
+            load_world_with_sdf_step(&world, "fall.sdf", "default", &NoResources, engine).unwrap()
+        };
+        let mut sim = load();
+        let mut reference = load();
+        sim.step_exact(200).unwrap();
+        reference.step_exact(200).unwrap();
+        let ground = id(&sim, "default::ground");
+        let support = named(&sim, "default::ground::base");
+        let parcel = named(&sim, "default::ball::body");
+        let pad = sim
+            .world_mut()
+            .entity_mut(support)
+            .take::<BodyHandle>()
+            .unwrap();
+        let pad_id = pad.id();
+        let payload = sim
+            .world_mut()
+            .entity_mut(parcel)
+            .take::<BodyHandle>()
+            .unwrap();
+        let payload_id = payload.id();
+        let resting = sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .state(payload_id)
+            .unwrap();
+        assert!((resting.position[2] - 0.5).abs() < 0.005 && resting.velocity[2].abs() < 0.01);
+        assert_eq!(
+            remove_model(&mut sim, ground),
+            Err(RemoveError::InvalidPhysics)
+        );
+        sim.world_mut().entity_mut(support).insert(payload);
+        sim.world_mut().entity_mut(parcel).insert(pad);
+        assert_eq!(
+            remove_model(&mut sim, ground),
+            Err(RemoveError::InvalidPhysics)
+        );
+        let payload = sim
+            .world_mut()
+            .entity_mut(support)
+            .take::<BodyHandle>()
+            .unwrap();
+        let pad = sim
+            .world_mut()
+            .entity_mut(parcel)
+            .take::<BodyHandle>()
+            .unwrap();
+        sim.world_mut().entity_mut(support).insert(pad);
+        sim.world_mut().entity_mut(parcel).insert(payload);
+        sim.step_exact(8).unwrap();
+        reference.step_exact(8).unwrap();
+        for body in [pad_id, payload_id] {
+            let state = sim
+                .world()
+                .resource::<PhysicsBackend>()
+                .state(body)
+                .unwrap();
+            assert_eq!(
+                Some(state),
+                reference.world().resource::<PhysicsBackend>().state(body)
+            );
+        }
+        remove_model(&mut sim, ground).unwrap();
+        assert!(
+            sim.world()
+                .resource::<PhysicsBackend>()
+                .state(pad_id)
+                .is_none()
+        );
+        assert!(
+            sim.world()
+                .resource::<PhysicsBackend>()
+                .state(payload_id)
+                .is_some()
+        );
+        sim.step_exact(200).unwrap();
+        let falling = sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .state(payload_id)
+            .unwrap();
+        assert!(falling.position[2] < resting.position[2] - 0.1 && falling.velocity[2] < -1.0);
+    }
+}

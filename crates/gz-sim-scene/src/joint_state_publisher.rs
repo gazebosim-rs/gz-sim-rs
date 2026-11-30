@@ -13,14 +13,33 @@ pub struct JointStatePublication {
     pub joints: Vec<JointStateJointPublication>,
 }
 
+/// Physical joint type used to acquire state for the standard topic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JointStateKind {
+    Revolute,
+    Prismatic,
+    Screw,
+    Universal,
+    Revolute2,
+    Ball,
+}
+impl JointStateKind {
+    /// Whether the native message carries two independent angular measurements.
+    pub fn has_second_axis(self) -> bool {
+        matches!(self, Self::Universal | Self::Revolute2 | Self::Ball)
+    }
+}
+
 /// Native joint pose is construction pose relative to the child, not world pose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct JointStateJointPublication {
+    pub kind: JointStateKind,
     pub id: u64,
     pub name: String,
     pub parent: String,
     pub child: String,
     pub pose: Transform,
+    /// SDF primary axis. Ball joints have no axis metadata and use zeros here and below.
     pub axis: [f64; 3],
     pub lower: f64,
     pub upper: f64,
@@ -42,6 +61,8 @@ pub struct JointStateSample {
     pub revision: u64,
     pub pose: WorldPose,
     pub joints: Vec<JointStateValue>,
+    /// Additional measured axes, in the same ascending joint-ID order as `joints`.
+    pub second_axes: Vec<JointStateValue>,
 }
 
 #[derive(Component, Clone)]
@@ -196,33 +217,55 @@ impl Plan {
         placement: (bool, bool),
     ) -> Result<(), LoadError> {
         require(
-            engine == Some("rapier")
-                && placement.0
+            matches!(
+                engine,
+                Some("rapier" | "multifidelity" | "gpu-planar" | "gpu-gripper")
+            ) && placement.0
                 && !placement.1
                 && model.models.is_empty()
                 && model.raw_namespace.is_none(),
             &model.scoped_name,
-            "joint-state requires a top-level dynamic Rapier model",
+            "joint-state requires a supported top-level dynamic model",
         )?;
         require(
-            sim.world()
-                .iter_entities()
-                .filter(|e| e.contains::<Publisher>())
-                .count()
-                < 8,
+            engine == Some("gpu-gripper")
+                || sim
+                    .world()
+                    .iter_entities()
+                    .filter(|e| e.contains::<Publisher>())
+                    .count()
+                    < 8,
             &model.scoped_name,
             "multiple joint-state models",
         )?;
         require(
-            model.joints.iter().all(|j| {
-                j.kind == sdformat::JointKind::Revolute
-                    && j.axis.is_some()
-                    && j.axis2.is_none()
-                    && (j.parent == "world" || model.links.iter().any(|link| link.name == j.parent))
-                    && model.links.iter().any(|link| link.name == j.child)
-            }),
+            model
+                .joints
+                .iter()
+                .filter(|j| self.names.contains(&j.name))
+                .all(|j| {
+                    use sdformat::JointKind::{
+                        Ball, Prismatic, Revolute, Revolute2, Screw, Universal,
+                    };
+                    let supported = match engine {
+                        Some("multifidelity") => {
+                            matches!(
+                                j.kind,
+                                Revolute | Prismatic | Screw | Universal | Revolute2 | Ball
+                            )
+                        }
+                        Some("gpu-gripper") => j.kind == Prismatic,
+                        _ => j.kind == Revolute,
+                    };
+                    supported
+                        && (j.axis.is_some() == (j.kind != Ball))
+                        && j.axis2.is_some() == matches!(j.kind, Universal | Revolute2)
+                        && (j.parent == "world"
+                            || model.links.iter().any(|link| link.name == j.parent))
+                        && model.links.iter().any(|link| link.name == j.child)
+                }),
             &model.scoped_name,
-            "joint-state single-axis revolute joints",
+            "joint-state publisher requires supported measurement axes",
         )
     }
 }
@@ -232,7 +275,7 @@ pub(super) fn build(
     sim: &mut Simulation,
     model: &Model,
     model_entity: Entity,
-    backend: &PhysicsBackend,
+    backend: Option<&PhysicsBackend>,
     plan: &Plan,
 ) -> Result<(), LoadError> {
     let mut metadata = Vec::with_capacity(plan.names.len());
@@ -240,7 +283,10 @@ pub(super) fn build(
         let scoped = format!("{}::{name}", model.scoped_name);
         let node = sim
             .world()
-            .iter_entities()
+            .get::<Children>(model_entity)
+            .into_iter()
+            .flat_map(|children| children.iter())
+            .filter_map(|child| sim.world().get_entity(child).ok())
             .find(|node| node.get::<Name>().is_some_and(|n| n.0 == scoped))
             .ok_or_else(|| invalid(model, "missing joint-state joint"))?;
         require(
@@ -249,33 +295,69 @@ pub(super) fn build(
             &scoped,
             "joint-state ownership",
         )?;
-        let handle = node
-            .get::<JointHandle>()
-            .ok_or_else(|| invalid(model, "missing joint-state binding"))?;
-        let state = backend
-            .joint_state(handle.id())
-            .ok_or_else(|| invalid(model, "missing joint-state value"))?;
-        require(
-            state.position.is_finite() && state.velocity.is_finite(),
-            &scoped,
-            "finite joint-state value",
-        )?;
         let joint = model
             .joints
             .iter()
             .find(|j| &j.name == name)
             .expect("plan checked joint name");
-        let axis = joint.axis.as_ref().expect("validated revolute axis");
+        let kind = match joint.kind {
+            sdformat::JointKind::Prismatic => JointStateKind::Prismatic,
+            sdformat::JointKind::Screw => JointStateKind::Screw,
+            sdformat::JointKind::Universal => JointStateKind::Universal,
+            sdformat::JointKind::Revolute2 => JointStateKind::Revolute2,
+            sdformat::JointKind::Ball => JointStateKind::Ball,
+            _ => JointStateKind::Revolute,
+        };
+        let finite = if kind == JointStateKind::Ball {
+            let state = backend
+                .and_then(|b| b.downcast_ref::<MultiFidelityBackend>())
+                .and_then(|b| b.ball_joint_state(node.get::<JointHandle>()?.id()))
+                .ok_or_else(|| invalid(model, "missing joint-state value"))?;
+            ball_coordinates(state).is_some()
+        } else if kind.has_second_axis() {
+            let native = backend
+                .and_then(|b| b.downcast_ref::<MultiFidelityBackend>())
+                .and_then(|b| b.universal_joint_state(node.get::<JointHandle>()?.id()))
+                .ok_or_else(|| invalid(model, "missing joint-state value"))?;
+            native
+                .position
+                .into_iter()
+                .chain(native.velocity)
+                .all(f64::is_finite)
+        } else {
+            let state = if let Some(backend) = backend {
+                let handle = node
+                    .get::<JointHandle>()
+                    .ok_or_else(|| invalid(model, "missing joint-state binding"))?;
+                backend.joint_state(handle.id())
+            } else {
+                node.get::<JointSample>().map(|s| s.state)
+            }
+            .ok_or_else(|| invalid(model, "missing joint-state value"))?;
+            state.position.is_finite() && state.velocity.is_finite()
+        };
+        require(finite, &scoped, "finite joint-state value")?;
+        let (axis, lower, upper, damping) = if let Some(axis) = &joint.axis {
+            (
+                sdf.resolve_axis(axis, &scoped, &scoped)?,
+                axis.lower,
+                axis.upper,
+                axis.dynamics.damping,
+            )
+        } else {
+            ([0.0; 3], 0.0, 0.0, 0.0)
+        };
         metadata.push(JointStateJointPublication {
+            kind,
             id: node.get::<EntityId>().expect("loaded joint identity").get(),
             name: name.clone(),
             parent: joint.parent.clone(),
             child: joint.child.clone(),
             pose: sdf.joint_pose(&scoped, "")?,
-            axis: sdf.resolve_axis(axis, &scoped, &scoped)?,
-            lower: axis.lower,
-            upper: axis.upper,
-            damping: axis.dynamics.damping,
+            axis,
+            lower,
+            upper,
+            damping,
         });
     }
     metadata.sort_by_key(|entry| entry.id);
@@ -346,6 +428,41 @@ fn finite_pose(pose: WorldPose) -> bool {
         && (DQuat::from_array(pose.rotation).length_squared() - 1.0).abs() < 1e-9
 }
 
+/// Native ball coordinates are the SO(3) logarithm and angular velocity in the
+/// moving joint frame. The publisher writes only components 0 and 1 of each.
+fn ball_coordinates(state: gz_physics_multifidelity::BallJointState) -> Option<(DVec3, DVec3)> {
+    let rotation = DQuat::from_array(state.orientation);
+    let omega = DVec3::from_array(state.angular_velocity);
+    if !rotation.is_finite() || (rotation.length_squared() - 1.0).abs() > 1e-9 || !omega.is_finite()
+    {
+        return None;
+    }
+    // q and -q encode the same pose. Choose the principal rotation, including
+    // a stable sign for a half turn, and retain sub-nanoradian displacements.
+    let rotation = if rotation.w < 0.0
+        || (rotation.w == 0.0
+            && state.orientation[..3]
+                .iter()
+                .find(|&&v| v != 0.0)
+                .is_some_and(|&v| v < 0.0))
+    {
+        -rotation
+    } else {
+        rotation
+    };
+    let imaginary = rotation.xyz();
+    let length = imaginary.length();
+    let factor = if length < f64::EPSILON {
+        2.0
+    } else {
+        2.0 * length.atan2(rotation.w) / length
+    };
+    let velocity = rotation.conjugate() * omega;
+    velocity
+        .is_finite()
+        .then_some((imaginary * factor, velocity))
+}
+
 fn reading(
     world: &World,
     entity: Entity,
@@ -363,6 +480,7 @@ fn reading(
         return None;
     }
     let mut values = Vec::with_capacity(publisher.publication.joints.len());
+    let mut second_axes = Vec::new();
     for joint in &publisher.publication.joints {
         let id = gz_sim_core::entity_by_id(world, joint.id)?;
         if world.get::<ChildOf>(id)?.parent() != entity
@@ -370,19 +488,38 @@ fn reading(
         {
             return None;
         }
-        let sample = world.get::<JointSample>(id)?;
-        if sample.time != time.sim_time
-            || sample.epoch != time.epoch
-            || !sample.state.position.is_finite()
-            || !sample.state.velocity.is_finite()
-        {
+        let measurement = |position: f64, velocity: f64| {
+            (position.is_finite() && velocity.is_finite()).then_some(JointStateValue {
+                id: joint.id,
+                position,
+                velocity,
+            })
+        };
+        let (stamp, epoch) = if joint.kind == JointStateKind::Ball {
+            let sample = world.get::<BallJointSample>(id)?;
+            let (positions, velocities) = ball_coordinates(sample.state)?;
+            values.push(measurement(positions.x, velocities.x)?);
+            second_axes.push(measurement(positions.y, velocities.y)?);
+            (sample.time, sample.epoch)
+        } else if joint.kind.has_second_axis() {
+            let sample = world.get::<UniversalJointSample>(id)?;
+            values.push(measurement(
+                sample.state.position[0],
+                sample.state.velocity[0],
+            )?);
+            second_axes.push(measurement(
+                sample.state.position[1],
+                sample.state.velocity[1],
+            )?);
+            (sample.time, sample.epoch)
+        } else {
+            let sample = world.get::<JointSample>(id)?;
+            values.push(measurement(sample.state.position, sample.state.velocity)?);
+            (sample.time, sample.epoch)
+        };
+        if stamp != time.sim_time || epoch != time.epoch {
             return None;
         }
-        values.push(JointStateValue {
-            id: joint.id,
-            position: sample.state.position,
-            velocity: sample.state.velocity,
-        });
     }
     Some(JointStateSample {
         time: time.sim_time,
@@ -390,6 +527,7 @@ fn reading(
         revision: publisher.revision.checked_add(1)?,
         pose,
         joints: values,
+        second_axes,
     })
 }
 
@@ -400,6 +538,7 @@ fn sample(world: &mut World) {
         .filter(|e| e.contains::<Publisher>())
         .map(|e| e.id())
         .collect();
+    let mut checked_bindings = None;
     for entity in models {
         let publisher = world.get::<Publisher>(entity).expect("selected publisher");
         let suppressed = publisher
@@ -409,7 +548,7 @@ fn sample(world: &mut World) {
         if suppressed {
             continue;
         }
-        let value = if joints::bindings_valid(world) {
+        let value = if *checked_bindings.get_or_insert_with(|| joints::bindings_valid(world)) {
             reading(world, entity, publisher, time)
         } else {
             None

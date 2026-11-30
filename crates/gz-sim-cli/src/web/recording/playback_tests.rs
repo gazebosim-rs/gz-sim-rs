@@ -236,13 +236,21 @@ fn startup_preflights_worst_case_transport_budget_and_control_failure_is_atomic(
     archive(&path);
     let now = Instant::now();
     let mut player = Player::open(&path, now).unwrap();
+    let initial = player.present().unwrap();
     player.sequence = u64::MAX;
     for action in ["resume", "pause", "reset"] {
         assert!(player.control(&control(action, 1), now).is_err());
         assert_eq!(player.clock.frame(), 0);
         assert_eq!(player.clock.epoch(), 0);
         assert!(!player.clock.playing());
+        assert_eq!(player.clock.credit(), initial.credit);
     }
+    let request = Request::decode(r#"{"version":1,"kind":"lifecycle","request_id":1,"world_id":1,"epoch":0,"action":"get_state","model_id":2}"#,0).unwrap();
+    assert!(player.refuse_lifecycle(&request).is_err());
+    player.sequence = 1;
+    let (frame, ack) = player.control(&control("resume", 2), now).unwrap();
+    assert_eq!(value(&ack)["ok"], true);
+    assert_eq!(frame.credit, initial.credit);
 }
 
 #[test]

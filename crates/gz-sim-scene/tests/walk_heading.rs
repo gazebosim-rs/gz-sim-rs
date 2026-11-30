@@ -1,0 +1,779 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use glam::{DQuat, DVec3};
+use gz_physics::{PhysicsBackend, PhysicsError};
+use gz_sim_core::{EntityId, Simulation, entity_by_id};
+use gz_sim_scene::{
+    JointHandle, LoadError, Name, PhysicsEngine, WorldPose,
+    joint_posture::{
+        JointPostures,
+        footsteps::{FootstepController, FootstepMotion, FootstepPlan},
+    },
+    load_world_with_sdf_step, queue_link_world_wrench, reset_loaded_world,
+};
+
+const ROBOT: &str = include_str!("../../../examples/humanoid_stand.sdf");
+const WALK: &str = r#"<footsteps motion="walk" lateral_m="0.08" length_m="0.10" count="2" placement_feedback="true" support_relative="true" heading_gain="0.6"/>"#;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+fn fixture() -> String {
+    ROBOT.replacen("<actuator", &format!("{WALK}\n      <actuator"), 1)
+}
+fn load(xml: &str) -> std::result::Result<Simulation, LoadError> {
+    load_world_with_sdf_step(
+        xml,
+        "walk.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::MultiFidelity,
+    )
+}
+fn public_id(sim: &Simulation, name: &str) -> u64 {
+    sim.world()
+        .iter_entities()
+        .find_map(|e| (e.get::<Name>()?.0 == name).then(|| e.get::<EntityId>().unwrap().get()))
+        .unwrap()
+}
+fn heading(sim: &Simulation, id: u64) -> f64 {
+    let node = entity_by_id(sim.world(), id).unwrap();
+    let pose = sim.world().get::<WorldPose>(node).unwrap();
+    let forward = DQuat::from_array(pose.rotation) * DVec3::X;
+    forward.y.atan2(forward.x)
+}
+fn hips(sim: &Simulation) -> [u64; 2] {
+    [
+        "default::humanoid::left_hip_yaw",
+        "default::humanoid::right_hip_yaw",
+    ]
+    .map(|name| public_id(sim, name))
+}
+fn targets(sim: &Simulation, hip_ids: [u64; 2]) -> [f64; 2] {
+    let model = public_id(sim, "default::humanoid");
+    let goals = sim
+        .world()
+        .resource::<JointPostures>()
+        .get(model)
+        .unwrap()
+        .targets();
+    hip_ids.map(|id| {
+        goals
+            .axes
+            .iter()
+            .find(|goal| goal.joint_id == id)
+            .unwrap()
+            .target_rad
+    })
+}
+fn positions(sim: &Simulation, hip_ids: [u64; 2]) -> [f64; 2] {
+    hip_ids.map(|id| {
+        let entity = entity_by_id(sim.world(), id).unwrap();
+        let joint = sim.world().get::<JointHandle>(entity).unwrap().id();
+        sim.world()
+            .resource::<PhysicsBackend>()
+            .joint_state(joint)
+            .unwrap()
+            .position
+    })
+}
+#[test]
+fn pelvis_and_swing_foot_headings_set_hip_targets_and_reproduce_after_reset() -> Result<()> {
+    let mut sim = load(&fixture())?;
+    let links = ["pelvis", "left_foot", "right_foot"]
+        .map(|name| public_id(&sim, &format!("default::humanoid::{name}")));
+    let hip_ids = hips(&sim);
+    let initial = links.map(|id| heading(&sim, id));
+    queue_link_world_wrench(&mut sim, links[0], [0.; 3], [0., 0., 20.])?;
+    sim.step_exact(1)?;
+    let mut initial_step = [0.; 2];
+    // First stride: the left foot remains the stance foot. Sample the start,
+    // midpoint and end of the right-foot heading transfer.
+    for (phase, airborne) in [(1u64, 0.), (2725, 0.5), (3100, 1.)] {
+        let current = sim.elapsed().as_millis() as u64;
+        if phase > current {
+            sim.step_exact(phase - current)?;
+        }
+        let absolute = links.map(|id| heading(&sim, id));
+        let error = std::array::from_fn::<_, 3, _>(|i| {
+            let d = absolute[i] - initial[i];
+            d.sin().atan2(d.cos())
+        });
+        let q = positions(&sim, hip_ids);
+        let correction = [error[0], (1. - airborne) * error[0] - airborne * error[2]];
+        assert!(error[0].abs() > 1e-8);
+        if airborne > 0. {
+            assert!(error[2].abs() > 1e-8);
+        }
+        sim.step_exact(1)?;
+        let actual = targets(&sim, hip_ids);
+        for side in 0..2 {
+            let expected = q[side] + 0.6 * correction[side];
+            assert!(
+                (actual[side] - expected).abs() < 1e-12,
+                "phase {phase}, hip {side}: {} != {expected}",
+                actual[side]
+            );
+        }
+        if phase == 1 {
+            initial_step = actual;
+        }
+        eprintln!(
+            "phase={phase} pelvis_yaw={} right_foot_yaw={} q={q:?} targets={actual:?}",
+            error[0], error[2]
+        );
+    }
+    reset_loaded_world(&mut sim, |_| ())?;
+    assert_eq!(links.map(|id| heading(&sim, id)), initial);
+    let model = public_id(&sim, "default::humanoid");
+    assert!(
+        sim.world()
+            .resource::<JointPostures>()
+            .get(model)
+            .unwrap()
+            .targets()
+            .axes
+            .is_empty()
+    );
+    queue_link_world_wrench(&mut sim, links[0], [0.; 3], [0., 0., 20.])?;
+    sim.step_exact(2)?;
+    assert_eq!(targets(&sim, hip_ids), initial_step);
+    Ok(())
+}
+#[test]
+fn yaw_request_saturates_at_the_authored_hip_limit() -> Result<()> {
+    let xml = fixture();
+    let (prefix, hip) = xml.split_once("<joint name=\"right_hip_yaw\"").unwrap();
+    let narrow = hip.replacen(
+        "<lower>-0.65</lower><upper>0.65</upper>",
+        "<lower>-0.0000001</lower><upper>0.0000001</upper>",
+        1,
+    );
+    assert_ne!(hip, narrow);
+    let mut sim = load(&format!("{prefix}<joint name=\"right_hip_yaw\"{narrow}"))?;
+    let root = public_id(&sim, "default::humanoid::pelvis");
+    let hip_ids = hips(&sim);
+    let start = heading(&sim, root);
+    for impulse_sign in [-1., 1.] {
+        queue_link_world_wrench(&mut sim, root, [0.; 3], [0., 0., 20. * impulse_sign])?;
+        sim.step_exact(1)?;
+        let desired = positions(&sim, hip_ids)[1] + 0.6 * (heading(&sim, root) - start);
+        assert!(desired * impulse_sign > 1e-7);
+        sim.step_exact(1)?;
+        let bounded = targets(&sim, hip_ids)[1];
+        assert_eq!(bounded, impulse_sign * 1e-7);
+        eprintln!("unbounded_yaw_request={desired} bounded_target={bounded}");
+        reset_loaded_world(&mut sim, |_| ())?;
+    }
+    Ok(())
+}
+#[test]
+fn invalid_heading_gains_and_hips_fail_during_sdf_load() {
+    let xml = fixture();
+    for invalid in [
+        xml.replace("heading_gain=\"0.6\"", "heading_gain=\"-0.01\""),
+        xml.replace("heading_gain=\"0.6\"", "heading_gain=\"1.01\""),
+        xml.replace("support_relative=\"true\"", "support_relative=\"false\""),
+    ] {
+        assert!(matches!(
+            load(&invalid),
+            Err(LoadError::JointPosture { .. })
+        ));
+    }
+    for side in ["left", "right"] {
+        let invalid = xml.replace(&format!("{side}_hip_yaw"), &format!("{side}_other_axis"));
+        assert!(matches!(
+            load(&invalid),
+            Err(LoadError::Physics(PhysicsError::MissingJoint))
+        ));
+    }
+    let axis = r#"<pose relative_to="left_hip_yaw_housing">0.00000 0.00000 0.00000 0 0 0</pose><axis><xyz>0.00000 0.00000 1.00000</xyz>"#;
+    assert!(xml.contains(axis));
+    assert!(matches!(
+        load(&xml.replace(axis, &axis.replace("1.00000</xyz>", "-1.00000</xyz>"))),
+        Err(LoadError::Physics(PhysicsError::InvalidValue))
+    ));
+}
+
+fn walking_plan() -> FootstepPlan {
+    FootstepPlan {
+        motion: FootstepMotion::Walk,
+        lateral_m: 0.08,
+        length_m: 0.10,
+        count: 2,
+        placement_feedback: true,
+        support_relative: true,
+        lateral_correction_limit_m: None,
+        heading_gain: Some(0.6),
+        recovery_landing: false,
+    }
+}
+
+#[test]
+fn a_walk_cannot_rebind_or_drive_with_a_retired_heading_body() -> Result<()> {
+    use gz_sim_scene::BodyHandle;
+    let xml = fixture();
+    let sdf = sdformat::load_str(&xml, "walk.sdf", &sdformat::NoResources)?;
+    let world = &sdf.worlds[0];
+    let model = world.models.iter().find(|m| m.name == "humanoid").unwrap();
+    let plan = walking_plan();
+    for name in ["pelvis", "left_foot", "right_foot"] {
+        let mut sim = load(&xml)?;
+        let model_id = public_id(&sim, "default::humanoid");
+        let rule = FootstepController::bind(&sdf, world, model, &sim, plan)?;
+        let mut controller = sim
+            .world()
+            .resource::<JointPostures>()
+            .get(model_id)
+            .unwrap()
+            .clone();
+        let id = public_id(&sim, &format!("default::humanoid::{name}"));
+        let entity = entity_by_id(sim.world(), id).unwrap();
+        let body = sim.world().get::<BodyHandle>(entity).unwrap().id();
+        // A cached physical walking program can outlive a native body. Both
+        // binding and driving use the live backend, even while an ECS ID exists.
+        assert!(
+            sim.world_mut()
+                .resource_mut::<PhysicsBackend>()
+                .remove(body)
+        );
+        assert!(matches!(
+            FootstepController::bind(&sdf, world, model, &sim, plan),
+            Err(LoadError::Physics(PhysicsError::MissingBody))
+        ));
+        assert!(matches!(
+            rule.drive(&mut controller, sim.world().resource::<PhysicsBackend>(), 1),
+            Err(PhysicsError::MissingBody)
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn walking_rejects_a_footprint_or_floor_outside_the_controller_geometry() -> Result<()> {
+    let base = fixture();
+    let native = load(&base)?;
+    let sole = "<collision name=\"body\"><geometry><box><size>0.25500 0.11600 0.10000</size></box></geometry></collision>";
+    let floor = "<collision name=\"support\"><geometry><plane><normal>0 0 1</normal><size>12 12</size></plane></geometry></collision>";
+    for (from, to, expected) in [
+        (sole, String::new(), "one support box per sole"),
+        (
+            sole,
+            sole.replace(
+                "<box><size>0.25500 0.11600 0.10000</size></box>",
+                "<sphere><radius>0.06</radius></sphere>",
+            ),
+            "box soles",
+        ),
+        (
+            sole,
+            sole.replace("<geometry>", "<pose>0.01 0 0 0 0 0</pose><geometry>"),
+            "centered sole collisions",
+        ),
+        (sole, sole.replace("0.11600", "0.10399"), "too small"),
+        (
+            floor,
+            floor.replace("<geometry>", "<pose>0 0 0.01 0 0 0</pose><geometry>"),
+            "world height zero",
+        ),
+        (
+            floor,
+            format!(
+                "{floor}{}",
+                floor.replace("name=\"support\"", "name=\"second\"")
+            ),
+            "one physical horizontal floor",
+        ),
+    ] {
+        assert!(base.contains(from));
+        let xml = base.replacen(from, &to, 1);
+        let sdf = sdformat::load_str(&xml, "walk.sdf", &sdformat::NoResources)?;
+        let world = &sdf.worlds[0];
+        let model = world.models.iter().find(|m| m.name == "humanoid").unwrap();
+        let err = FootstepController::bind(&sdf, world, model, &native, walking_plan())
+            .err()
+            .expect("incompatible walking geometry");
+        assert!(
+            matches!(&err, LoadError::JointPosture {reason,..} if reason.contains(expected)),
+            "{err}"
+        );
+    }
+    let mut sim = load(&base.replacen(sole, &sole.replace("0.11600", "0.10400"), 1))?;
+    sim.step_exact(1)?;
+    assert!(targets(&sim, hips(&sim)).iter().all(|q| q.is_finite()));
+    Ok(())
+}
+
+#[test]
+fn missed_step_reacquires_the_loaded_foot_and_repeats_after_reset() -> Result<()> {
+    use gz_physics_multifidelity::MultiFidelityBackend;
+    use gz_sim_scene::BodyHandle;
+
+    let step = r#"<footsteps motion="step" lateral_m="0.1" length_m="0.095" count="1" placement_feedback="true" recovery_landing="true" support_relative="true"/>"#;
+    let push = r#"<plugin filename="gz-sim-scheduled-link-force-system" name="gz::sim::systems::ScheduledLinkForce"><force link="default::humanoid::chest" begin_tick="3380" end_tick="3460" xyz="0 -60 0"/></plugin>"#;
+    let xml = ROBOT
+        .replacen("<balance", &format!("{step}<balance"), 1)
+        .replacen("<plugin ", &format!("{push}<plugin "), 1);
+    let mut acquired = load(&xml)?;
+    let mut planned =
+        load(&xml.replace("support_relative=\"true\"", "support_relative=\"false\""))?;
+    let body = |name| {
+        let e = entity_by_id(acquired.world(), public_id(&acquired, name)).unwrap();
+        acquired.world().get::<BodyHandle>(e).unwrap().id()
+    };
+    let foot = body("default::humanoid::right_foot");
+    let pelvis = body("default::humanoid::pelvis");
+    let floor = body("default::floor::ground");
+    let reaction = |sim: &Simulation| -> Result<_> {
+        Ok(sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .downcast_ref::<MultiFidelityBackend>()
+            .unwrap()
+            .ground_reaction(foot, floor)?
+            .normal_impulse)
+    };
+    let image = |sim: &Simulation| -> Result<_> {
+        Ok(sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .downcast_ref::<MultiFidelityBackend>()
+            .unwrap()
+            .checkpoint_grounded_robot_tree(pelvis, floor)?)
+    };
+    acquired.step_exact(2400)?;
+    planned.step_exact(2400)?;
+    assert_eq!(image(&acquired)?, image(&planned)?);
+    let mut separated = false;
+    let mut first_recontact = None;
+    let mut final_load = 0.;
+    for t in 2401..=6700 {
+        acquired.step_exact(1)?;
+        planned.step_exact(1)?;
+        let impulse = reaction(&acquired)?;
+        if (2500..3380).contains(&t) && impulse == 0. {
+            separated = true;
+        }
+        if t >= 3380 && separated && impulse > 0.001 && first_recontact.is_none() {
+            first_recontact = Some((t, impulse));
+        }
+        if t > 6600 {
+            final_load += impulse;
+        }
+    }
+    let (tick, impulse) = first_recontact.expect("a previously airborne swing sole landed");
+    assert!(
+        tick < 5000 && final_load > 0.1,
+        "recontact at {tick}; terminal impulse {final_load}"
+    );
+    eprintln!(
+        "right foot regained load at tick {tick} with {impulse:.7} Ns, final 100 ms carried {final_load:.6} Ns"
+    );
+    let accepted = image(&acquired)?;
+    assert_ne!(accepted, image(&planned)?);
+    reset_loaded_world(&mut acquired, |_| ())?;
+    acquired.step_exact(tick)?;
+    assert_eq!(reaction(&acquired)?, impulse);
+    acquired.step_exact(6700 - tick)?;
+    assert_eq!(image(&acquired)?, accepted);
+    Ok(())
+}
+
+#[test]
+fn posture_plan_requires_a_supported_motion_and_finite_joint_actuation() -> Result<()> {
+    let xml = fixture();
+    let balance = ROBOT
+        .lines()
+        .find(|line| line.contains("<balance "))
+        .unwrap()
+        .trim();
+    let actuator = ROBOT
+        .lines()
+        .find(|line| line.contains("<actuator "))
+        .unwrap()
+        .trim();
+    let without_actuators = xml
+        .lines()
+        .filter(|line| !line.contains("<actuator "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let cases = [
+        (
+            xml.replace("position_gain=\"2.8\"", "position_gain=\"-2\""),
+            "gains and limits",
+        ),
+        (
+            xml.replace("motion=\"walk\"", "motion=\"fly\""),
+            "invalid footstep motion",
+        ),
+        (
+            xml.replace("count=\"2\"", "count=\"0.5\""),
+            "invalid footstep count",
+        ),
+        (
+            xml.replace(
+                "placement_feedback=\"true\"",
+                "placement_feedback=\"sometimes\"",
+            ),
+            "invalid foot placement feedback",
+        ),
+        (
+            xml.replace(
+                "support_relative=\"true\"",
+                "support_relative=\"sometimes\"",
+            ),
+            "invalid support-relative",
+        ),
+        (
+            xml.replace("heading_gain=\"0.6\"", "heading_gain=\"NaN\""),
+            "nonfinite heading_gain",
+        ),
+        (
+            xml.replace("heading_gain=\"0.6\"", "lateral_correction_limit_m=\"NaN\""),
+            "nonfinite lateral_correction_limit_m",
+        ),
+        (xml.replace(balance, ""), "feedback needs balance"),
+        (without_actuators, "at least one actuator"),
+        (
+            xml.replace(
+                actuator,
+                &actuator.replace("/>", "><effort>3</effort></actuator>"),
+            ),
+            "invalid actuator attributes",
+        ),
+        (
+            xml.replace(
+                actuator,
+                &actuator.replace("damping=\"22\"", "damping=\"unmeasured\""),
+            ),
+            "nonfinite damping",
+        ),
+        (
+            xml.replace(
+                "name=\"gz::sim::systems::JointPosture\"",
+                "name=\"gz::sim::systems::JointPosture\" version=\"3\"",
+            ),
+            "invalid plugin attributes",
+        ),
+        (
+            xml.replace(
+                "<link name=\"pelvis\">",
+                "<link name=\"pelvis\"><kinematic>true</kinematic>",
+            ),
+            "massive dynamic links",
+        ),
+    ];
+    for (source, expected) in cases {
+        assert_ne!(source, xml);
+        let e = load(&source).err().expect("invalid robot gait admitted");
+        assert!(
+            matches!(&e, LoadError::JointPosture { reason, .. } if reason.contains(expected)),
+            "{e}; expected {expected}"
+        );
+    }
+    let e = load_world_with_sdf_step(
+        &xml,
+        "other.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::Rapier,
+    )
+    .err()
+    .expect("wrong backend admitted posture");
+    assert!(
+        matches!(e, LoadError::JointPosture { reason, .. } if reason.contains("multifidelity reduced-coordinate"))
+    );
+    let mut admitted = load(&xml)?;
+    admitted.step_exact(1)?;
+    assert!(
+        targets(&admitted, hips(&admitted))
+            .iter()
+            .all(|goal| goal.is_finite())
+    );
+    Ok(())
+}
+
+#[test]
+fn invalid_posture_controls_keep_the_active_torque_and_retirement_clears_its_receipt() -> Result<()>
+{
+    use gz_physics::{JointId, PhysicsError};
+    let mut sim = load(ROBOT)?;
+    let model = public_id(&sim, "default::humanoid");
+    let shoulder = public_id(&sim, "default::humanoid::right_shoulder_pitch");
+    let handle = sim
+        .world()
+        .get::<JointHandle>(entity_by_id(sim.world(), shoulder).unwrap())
+        .unwrap()
+        .id();
+    let limit = {
+        let mut postures = sim.world_mut().resource_mut::<JointPostures>();
+        let ctl = postures.get_mut(model).unwrap();
+        let limit = ctl
+            .axes()
+            .iter()
+            .find(|a| a.joint == handle)
+            .unwrap()
+            .max_effort;
+        ctl.set_target(handle, -0.2)?;
+        ctl.set_feedforward(handle, 1.5)?;
+        ctl.set_direct_effort(handle, Some(2. * limit))?;
+        ctl.set_balance_offset([0.001, 0.])?;
+        let expected = ctl.targets();
+        assert!(matches!(
+            ctl.set_feedforward(handle, f64::INFINITY),
+            Err(PhysicsError::InvalidValue)
+        ));
+        assert!(matches!(
+            ctl.set_direct_effort(handle, Some(f64::NAN)),
+            Err(PhysicsError::InvalidValue)
+        ));
+        assert!(matches!(
+            ctl.set_balance_offset([0., f64::NAN]),
+            Err(PhysicsError::InvalidValue)
+        ));
+        assert!(matches!(
+            ctl.set_target(handle, 1000.),
+            Err(PhysicsError::InvalidValue)
+        ));
+        let unknown = JointId::from_raw(u64::MAX);
+        assert!(matches!(
+            ctl.set_target(unknown, 0.),
+            Err(PhysicsError::MissingJoint)
+        ));
+        assert!(matches!(
+            ctl.set_feedforward(unknown, 0.),
+            Err(PhysicsError::MissingJoint)
+        ));
+        assert!(matches!(
+            ctl.set_direct_effort(unknown, None),
+            Err(PhysicsError::MissingJoint)
+        ));
+        assert_eq!(ctl.targets(), expected);
+        limit
+    };
+    sim.step_exact(1)?;
+    let mut detached = sim
+        .world()
+        .resource::<JointPostures>()
+        .get(model)
+        .unwrap()
+        .clone();
+    let accepted = detached
+        .last_commands()
+        .iter()
+        .find(|c| c.joint == handle)
+        .unwrap();
+    assert_eq!((accepted.effort_nm, accepted.target_rad), (limit, -0.2));
+    gz_sim_scene::remove_model(&mut sim, model)?;
+    assert!(matches!(
+        detached.apply(&mut sim.world_mut().resource_mut::<PhysicsBackend>()),
+        Err(PhysicsError::MissingBody | PhysicsError::MissingJoint)
+    ));
+    assert!(detached.last_commands().is_empty());
+    reset_loaded_world(&mut sim, |_| ())?;
+    sim.step_exact(1)?;
+    let restored = sim.world().resource::<JointPostures>().get(model).unwrap();
+    let accepted = restored
+        .last_commands()
+        .iter()
+        .find(|c| c.joint == handle)
+        .unwrap();
+    assert_eq!(accepted.target_rad, 0.);
+    assert!(accepted.effort_nm.abs() < limit);
+    Ok(())
+}
+
+#[test]
+fn walking_feedforward_requires_a_complete_mass_and_joint_tree_before_it_can_be_rebound()
+-> Result<()> {
+    use gz_sim_scene::BodyHandle;
+    let xml = fixture();
+    let sdf = sdformat::load_str(&xml, "walk.sdf", &sdformat::NoResources)?;
+    let world = &sdf.worlds[0];
+    let model = world.models.iter().find(|m| m.name == "humanoid").unwrap();
+    let mut sim = load(&xml)?;
+    let mut reference = load(&xml)?;
+    for s in [&mut sim, &mut reference] {
+        s.step_exact(120)?;
+    }
+    let try_bind = |s: &Simulation| FootstepController::bind(&sdf, world, model, s, walking_plan());
+    let rejected = |s: &Simulation, detail: &str| {
+        let e = try_bind(s)
+            .err()
+            .expect("incomplete limb admitted to inverse dynamics");
+        assert!(
+            matches!(&e,LoadError::JointPosture{reason,..} if reason.contains(detail)),
+            "{e}"
+        );
+    };
+    // A scene edit can detach either foot, the floor, or an actuated roll
+    // joint while the rest of the articulated model is still present.
+    for name in [
+        "default::humanoid::left_foot",
+        "default::humanoid::right_foot",
+        "default::floor::ground",
+    ] {
+        let entity = entity_by_id(sim.world(), public_id(&sim, name)).unwrap();
+        let handle = sim
+            .world_mut()
+            .entity_mut(entity)
+            .take::<BodyHandle>()
+            .unwrap();
+        rejected(&sim, "missing gait support body");
+        sim.world_mut().entity_mut(entity).insert(handle);
+    }
+    let roll = entity_by_id(
+        sim.world(),
+        public_id(&sim, "default::humanoid::left_ankle_roll"),
+    )
+    .unwrap();
+    let hinge = sim
+        .world_mut()
+        .entity_mut(roll)
+        .take::<JointHandle>()
+        .unwrap();
+    rejected(&sim, "missing native gait actuator");
+    sim.world_mut().entity_mut(roll).insert(hinge);
+    // Neither is a selected gait axis, but its articulated mass still affects the foot loads.
+    let arm = entity_by_id(
+        sim.world(),
+        public_id(&sim, "default::humanoid::right_forearm"),
+    )
+    .unwrap();
+    let wrist = entity_by_id(
+        sim.world(),
+        public_id(&sim, "default::humanoid::right_forearm_yaw"),
+    )
+    .unwrap();
+    let handle = sim
+        .world_mut()
+        .entity_mut(arm)
+        .take::<BodyHandle>()
+        .unwrap();
+    rejected(&sim, "missing gait link");
+    sim.world_mut().entity_mut(arm).insert(handle);
+    let name = sim.world_mut().entity_mut(arm).take::<Name>().unwrap();
+    rejected(&sim, "missing gait link entity");
+    sim.world_mut().entity_mut(arm).insert(name);
+    let handle = sim
+        .world_mut()
+        .entity_mut(wrist)
+        .take::<JointHandle>()
+        .unwrap();
+    rejected(&sim, "missing native gait joint");
+    sim.world_mut().entity_mut(wrist).insert(handle);
+    let name = sim.world_mut().entity_mut(wrist).take::<Name>().unwrap();
+    rejected(&sim, "missing gait joint entity");
+    sim.world_mut().entity_mut(wrist).insert(name);
+    try_bind(&sim)?;
+    let model_id = public_id(&sim, "default::humanoid");
+    for _ in 0..16 {
+        sim.step_exact(1)?;
+        reference.step_exact(1)?;
+        assert_eq!(
+            sim.world()
+                .resource::<JointPostures>()
+                .get(model_id)
+                .unwrap()
+                .last_commands(),
+            reference
+                .world()
+                .resource::<JointPostures>()
+                .get(model_id)
+                .unwrap()
+                .last_commands()
+        );
+        assert_eq!(
+            positions(&sim, hips(&sim)),
+            positions(&reference, hips(&reference))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn second_swing_bounds_the_return_to_the_original_lane_from_the_measured_stance() -> Result<()> {
+    let limit = 0.0001;
+    let xml = fixture().replace(
+        "heading_gain=\"0.6\"",
+        &format!("lateral_correction_limit_m=\"{limit}\""),
+    );
+    let mut sim = load(&xml)?;
+    let stance = entity_by_id(
+        sim.world(),
+        public_id(&sim, "default::humanoid::right_foot"),
+    )
+    .unwrap();
+    let initial_y = sim.world().get::<WorldPose>(stance).unwrap().translation[1];
+    // The left foot is in the air 3.2 s into the second stride. With the
+    // stance carrying all the planned load, the lateral reach has a closed form.
+    sim.step_exact(10_200)?;
+    let drift = sim.world().get::<WorldPose>(stance).unwrap().translation[1] - initial_y;
+    assert!(drift.abs() > limit, "stance displacement {drift}");
+    sim.step_exact(1)?;
+    let robot = public_id(&sim, "default::humanoid");
+    let targets = sim
+        .world()
+        .resource::<JointPostures>()
+        .get(robot)
+        .unwrap()
+        .targets();
+    let left = |name| {
+        let id = public_id(&sim, name);
+        targets
+            .axes
+            .iter()
+            .find(|a| a.joint_id == id)
+            .unwrap()
+            .target_rad
+    };
+    let expected = ((0.08 - drift.clamp(-limit, limit)) / (0.748 - 0.012 - 0.052)).atan();
+    assert!((left("default::humanoid::left_hip_roll") - expected).abs() < 1e-12);
+    assert!((left("default::humanoid::left_ankle_roll") + expected).abs() < 1e-12);
+    Ok(())
+}
+
+#[test]
+fn a_support_relative_gait_requires_a_robot_actuator_set_and_a_measured_stride() {
+    let xml = fixture();
+    let model = "<model>default::humanoid</model>";
+    for (needle, replacement, reason) in [
+        (model, "", "missing model name"),
+        (
+            model,
+            "<model>default::missing</model>",
+            "unknown top-level model",
+        ),
+        (
+            "position_gain=\"2.8\"",
+            "position_gain=\"?\"",
+            "position_gain",
+        ),
+        ("velocity_gain=\"0.58\"", "", "velocity_gain"),
+        ("max_y=\"0.20\"", "max_y=\"NaN\"", "max_y"),
+        ("reference=\"0\"", "reference=\"?\"", "reference"),
+        ("max_effort=\"105\"", "", "max_effort"),
+        ("length_m=\"0.10\"", "", "length_m"),
+        (
+            "heading_gain=\"0.6\"",
+            "recovery_landing=\"2\"",
+            "recovery landing switch",
+        ),
+        (
+            "heading_gain=\"0.6\"",
+            "lateral_correction_limit_m=\"-0.01\"",
+            "displacement",
+        ),
+        (
+            "<actuator joint=\"neck_yaw\" reference=\"0\" stiffness=\"12\" damping=\"0.35\" max_effort=\"14\"/>",
+            "",
+            "all thirty",
+        ),
+    ] {
+        assert!(xml.contains(needle));
+        let error = load(&xml.replacen(needle, replacement, 1))
+            .err()
+            .expect("incomplete robot gait");
+        assert!(
+            matches!(&error, LoadError::JointPosture {reason: cause, ..} if cause.contains(reason)),
+            "{error}, expected {reason}"
+        );
+    }
+}

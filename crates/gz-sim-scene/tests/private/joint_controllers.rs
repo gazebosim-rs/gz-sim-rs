@@ -700,15 +700,16 @@ fn individually_finite_targets_with_overflowing_continuous_error_are_command_ref
     // Server keeps its previous target only for InvalidCommand. A finite scalar
     // whose continuous subtraction overflows belongs to that same refusal class,
     // rather than being reported as a terminal physics ownership failure.
-    let error = request(
-        JointControllerMode::Position,
-        f64::MAX,
-        -f64::MAX,
-        2.0,
-        3.0,
-        Duration::from_millis(1),
-    )
-    .map_err(command_error);
+    let error = Actuation::Reduced
+        .request(
+            JointControllerMode::Position,
+            f64::MAX,
+            -f64::MAX,
+            2.0,
+            3.0,
+            Duration::from_millis(1),
+        )
+        .map_err(command_error);
     assert!(matches!(
         error,
         Err(JointControllerCommandError::InvalidCommand)
@@ -829,6 +830,7 @@ fn shared_joint_admission_refuses_an_axis_removed_after_controller_configuration
         Some("rapier"),
         false,
         &["base_hinge", "tip_hinge"],
+        false,
     )
     .unwrap_err();
     assert!(
@@ -838,4 +840,45 @@ fn shared_joint_admission_refuses_an_axis_removed_after_controller_configuration
         source.joints.iter().all(|joint| joint.axis.is_some()),
         "admission must leave the original parsed graph intact"
     );
+}
+
+#[test]
+fn repeated_standby_requests_preserve_drive_targets_and_reject_a_stale_joint() {
+    let arm = include_str!("../../../../examples/worlds/local_robot_serial_obstacle.sdf");
+    let mut sim = load_world_with_sdf_step(
+        arm,
+        "parcel.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::MultiFidelity,
+    )
+    .unwrap();
+    let joints = controllers(&sim);
+    let ids: Vec<_> = joints.iter().map(|(_, id)| *id).collect();
+    assert_eq!(ids.len(), 2);
+    let targets = |s: &Simulation| {
+        ids.iter()
+            .map(|&id| held_joint_controller_target(s, id))
+            .collect::<Vec<_>>()
+    };
+    let before = targets(&sim);
+    for enabled in [true, false, false, true, true] {
+        set_joint_position_drives_enabled(&mut sim, &ids, enabled).unwrap();
+        for (entity, _) in &joints {
+            assert_eq!(
+                sim.world().get::<Controller>(*entity).unwrap().enabled,
+                enabled
+            );
+        }
+        assert_eq!(targets(&sim), before);
+        assert_eq!(sim.elapsed(), Duration::ZERO);
+    }
+    sim.world_mut()
+        .entity_mut(joints[1].0)
+        .remove::<JointHandle>();
+    assert!(matches!(
+        set_joint_position_drives_enabled(&mut sim, &ids, false),
+        Err(JointControllerCommandError::InvalidPhysics)
+    ));
+    assert!(sim.world().get::<Controller>(joints[0].0).unwrap().enabled);
 }

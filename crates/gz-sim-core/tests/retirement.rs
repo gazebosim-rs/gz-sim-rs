@@ -334,3 +334,25 @@ fn initialization_validates_both_schedules_without_running_callbacks() {
         2
     );
 }
+
+#[test]
+fn phase_count_preserves_callbacks_and_reports_bad_schedules() {
+    fn other() {}
+    let mut sim = simulation();
+    assert_eq!(sim.phase_system_count(Phase::PreStep).unwrap(), 0);
+    assert_eq!(sim.phase_system_count(Phase::Reset).unwrap(), 0);
+    sim.add_systems(Phase::PreStep, controller);
+    sim.add_systems(Phase::Reset, (controller, other));
+    assert_eq!(sim.phase_system_count(Phase::PreStep).unwrap(), 1);
+    assert_eq!(sim.phase_system_count(Phase::Reset).unwrap(), 2);
+    assert!(sim.world().resource::<Counts>().calls.is_empty());
+    sim.step_exact(1).unwrap();
+    sim.reset().unwrap();
+    assert_eq!(sim.world().resource::<Counts>().calls, [1, 1]);
+    let mut cyclic = simulation();
+    cyclic.add_systems(
+        Phase::PreStep,
+        (controller.before(other), other.before(controller)),
+    );
+    assert!(cyclic.phase_system_count(Phase::PreStep).is_err());
+}

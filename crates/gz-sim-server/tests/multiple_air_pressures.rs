@@ -648,15 +648,40 @@ fn step(server: &mut Server, peer: &mut Peer, recording: &[bool], sequences: &mu
     }
     assert_eq!(server.counters().air_pressures_queued - counter, changed);
 }
-fn cutoff(
+fn prime_at_common_tick(
     server: &mut Server,
     peer: &mut Peer,
     indices: &[usize],
-    recording: &mut [bool],
+    recording: &[bool],
     sequences: &mut [u64],
 ) {
+    // Native discovery and each Rust publisher's demand callback arrive independently.
+    // Wait for a new sample from each requested owner before choosing the common packet.
+    const COMMON_PERIOD_MS: u64 = 40;
+    const MAX_PEER_STAMP_MS: u64 = 4000;
+    let start = server.simulation().elapsed();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let samples = readings(server);
+        if indices.iter().all(|index| {
+            samples
+                .get(index)
+                .is_some_and(|r| r.epoch == server.simulation().epoch() && r.time > start)
+        }) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline
+                && server.simulation().elapsed()
+                    < Duration::from_millis(MAX_PEER_STAMP_MS - COMMON_PERIOD_MS),
+            "pressure acquisition deadline for topics {indices:?}, sampled {:?}",
+            samples.keys().collect::<Vec<_>>()
+        );
+        step(server, peer, recording, sequences);
+        std::thread::yield_now();
+    }
     let now = server.simulation().elapsed().as_millis() as u64;
-    let target = (now / 40 + 1) * 40;
+    let target = (now / COMMON_PERIOD_MS + 1) * COMMON_PERIOD_MS;
     for &index in indices {
         peer.command(&format!("prime {index} {}", target * 1_000_000));
         assert_eq!(peer.line(), format!("PRIMING {index}"));
@@ -673,6 +698,17 @@ fn cutoff(
             peer.line(),
             format!("PRIMED {index} {}", target * 1_000_000)
         );
+    }
+}
+fn cutoff(
+    server: &mut Server,
+    peer: &mut Peer,
+    indices: &[usize],
+    recording: &mut [bool],
+    sequences: &mut [u64],
+) {
+    prime_at_common_tick(server, peer, indices, recording, sequences);
+    for &index in indices {
         peer.command(&format!("arm {index}"));
         assert_eq!(peer.line(), format!("ARMED {index}"));
         recording[index] = true;
@@ -708,6 +744,23 @@ fn geometry_at_actual_acquisition(server: &Server, noisy: bool, expected: usize)
         seen, expected,
         "all owners acquired at the common due stamp"
     );
+}
+fn reset_pressure_world(server: &mut Server) {
+    let epoch = server.simulation().epoch();
+    assert!(server.apply_local_control(WorldControl {
+        pause: true,
+        reset: Some(WorldReset {
+            all: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }));
+    server.update().unwrap();
+    assert_eq!(
+        (server.simulation().epoch(), server.simulation().elapsed()),
+        (epoch + 1, Duration::ZERO)
+    );
+    assert!(readings(server).is_empty());
 }
 #[test]
 fn real_cpp_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement() {
@@ -809,21 +862,7 @@ fn real_cpp_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retir
             assert_eq!(peer.line(), format!("DROPPED {index}"));
             *active = false;
         }
-        let epoch = server.simulation().epoch();
-        assert!(server.apply_local_control(WorldControl {
-            pause: true,
-            reset: Some(WorldReset {
-                all: true,
-                ..Default::default()
-            }),
-            ..Default::default()
-        }));
-        server.update().unwrap();
-        assert_eq!(
-            (server.simulation().epoch(), server.simulation().elapsed()),
-            (epoch + 1, Duration::ZERO)
-        );
-        assert!(readings(&server).is_empty());
+        reset_pressure_world(&mut server);
         for (index, identity) in identities.iter().enumerate() {
             assert_eq!(
                 id(
@@ -835,13 +874,14 @@ fn real_cpp_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retir
             peer.command(&format!("watch {index}"));
             assert_eq!(peer.line(), format!("WATCHING {index}"));
         }
-        cutoff(
-            &mut server,
-            &mut peer,
-            &(0..count).collect::<Vec<_>>(),
-            &mut recording,
-            &mut sequences,
-        );
+        let all: Vec<_> = (0..count).collect();
+        // Drain a real packet per resubscribed topic, leaving the native callbacks
+        // frozen. A reset with these same leases then matches the fresh world's
+        // demand from the first tick, including every seeded noise draw.
+        prime_at_common_tick(&mut server, &mut peer, &all, &recording, &mut sequences);
+        reset_pressure_world(&mut server);
+        cutoff(&mut server, &mut peer, &all, &mut recording, &mut sequences);
+        assert_eq!(server.simulation().elapsed(), Duration::from_millis(40));
         let reset = readings(&server);
         let mut fresh = network.server(load(&text), network.options()).unwrap();
         fresh.set_interest_policy(InterestPolicy::Always);

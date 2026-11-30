@@ -140,3 +140,89 @@ fn model_geometry_size_does_not_change_origin_visibility() {
     let huge = acquire(&xml.replace("<size>0.1 0.1 0.1</size>", "<size>100 100 100</size>"));
     assert_eq!(small, huge);
 }
+
+#[test]
+fn an_unbound_target_cannot_publish_a_stale_detection_and_recovers_its_measured_pose() {
+    use bevy_ecs::prelude::ChildOf;
+    let xml = XML.replace(
+        "<update_rate>100</update_rate>",
+        "<update_rate>1000</update_rate>",
+    );
+    let scene = || {
+        load_world_with_sdf_step(
+            &xml,
+            "rig.sdf",
+            "default",
+            &NoResources,
+            PhysicsEngine::Rapier,
+        )
+        .unwrap()
+    };
+    let mut sim = scene();
+    let mut reference = scene();
+    let camera = named(&sim, "default::rig::body::logical_camera").0;
+    let target = named(&sim, "default::target").0;
+    let link = named(&sim, "default::target::body").1;
+    for s in [&mut sim, &mut reference] {
+        queue_link_world_velocity(s, link, [0., 0.45, 0.], [0., 0., 0.2]).unwrap();
+        s.step_exact(1).unwrap();
+    }
+    let frame = |s: &Simulation| {
+        s.world()
+            .get::<LogicalCameraSample>(camera)
+            .unwrap()
+            .reading
+            .clone()
+    };
+    let parent = sim
+        .world_mut()
+        .entity_mut(target)
+        .take::<ChildOf>()
+        .unwrap();
+    sim.step_exact(1).unwrap();
+    assert!(frame(&sim).is_err());
+    sim.world_mut().entity_mut(target).insert(parent);
+    let name = sim.world_mut().entity_mut(target).take::<Name>().unwrap();
+    sim.step_exact(1).unwrap();
+    assert!(frame(&sim).is_err());
+    sim.world_mut()
+        .entity_mut(target)
+        .insert(Name("another_world::target".into()));
+    sim.step_exact(1).unwrap();
+    assert!(frame(&sim).is_err());
+    sim.world_mut().entity_mut(target).insert(name);
+    sim.step_exact(1).unwrap();
+    reference.step_exact(4).unwrap();
+    assert_eq!(frame(&sim).unwrap(), frame(&reference).unwrap());
+}
+
+#[test]
+fn the_camera_rejects_an_unmeasured_or_ambiguous_frustum() {
+    for field in [
+        "<near/>",
+        "<near>half</near>",
+        "<nearest>0.5</nearest>",
+        "0.5<near>0.5</near>",
+    ] {
+        let xml = XML.replace("<near>0.5</near>", field);
+        let error = load_world_with_sdf_step(
+            &xml,
+            "rig.sdf",
+            "default",
+            &NoResources,
+            PhysicsEngine::Rapier,
+        )
+        .err()
+        .expect("invalid sensor frustum");
+        assert!(
+            matches!(
+                error,
+                gz_sim_scene::LoadError::Unsupported {
+                    feature: "bounded logical_camera configuration",
+                    ..
+                }
+            ),
+            "{error}: {field}"
+        );
+    }
+}

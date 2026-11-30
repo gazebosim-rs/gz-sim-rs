@@ -21,6 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 use zenoh::Wait;
+#[path = "support/odometry_routes.rs"]
+mod odometry_routes;
 #[path = "../../../tests/support/zenoh_peer.rs"]
 mod zenoh_peer;
 const XML: &str = include_str!("../../../examples/m46_odometry_rotation_offsets.sdf");
@@ -278,6 +280,7 @@ fn capture<R: Read + Send + 'static>(
     })
 }
 struct Peer {
+    output_routes: odometry_routes::OutputRoutes,
     child: Child,
     lines: mpsc::Receiver<String>,
     readers: Vec<std::thread::JoinHandle<()>>,
@@ -289,6 +292,12 @@ struct Peer {
     reported: bool,
 }
 impl Peer {
+    fn wait_for_output_routes(&mut self, connected: bool) {
+        if let Err(message) = self.output_routes.wait(connected) {
+            self.fail(message);
+        }
+    }
+
     fn diagnostics(&self) -> String {
         let channel = |name: &str, state: &Arc<Mutex<Captured>>| {
             let saved = state.lock().unwrap();
@@ -555,6 +564,7 @@ fn drain(peer: &mut Peer, server: &mut Server, expected: Option<GroundTruthOdome
 fn advance(server: &mut Server, peer: &mut Peer, steps: u32, observing: bool) {
     for _ in 0..steps {
         let before_time = server.simulation().elapsed();
+        let published = server.counters();
         let before = sample(server).map(|s| (s.epoch, s.revision));
         assert!(server.apply_local_control(WorldControl {
             pause: true,
@@ -578,6 +588,11 @@ fn advance(server: &mut Server, peer: &mut Peer, steps: u32, observing: bool) {
             "exact 50 Hz acquisition, including while disconnected"
         );
         if acquired {
+            odometry_routes::assert_published(
+                &published,
+                &server.counters(),
+                server.simulation().elapsed(),
+            );
             let current = after.unwrap();
             assert_eq!(
                 current.revision,
@@ -631,10 +646,12 @@ fn admission(server: &mut Server, peer: &mut Peer, command: &str, queued: u64, c
 fn drop_outputs(server: &mut Server, peer: &mut Peer) {
     peer.command("drop");
     assert_eq!(peer.line(server), "DROPPED");
+    peer.wait_for_output_routes(false);
 }
 fn watch_outputs(server: &mut Server, peer: &mut Peer) {
     peer.command("watch");
     assert_eq!(peer.line(server), "WATCHING");
+    peer.wait_for_output_routes(true);
     drain(peer, server, None);
 }
 fn reset_loaded(server: &mut Server, mode: GroundTruthOdometryDimensions) {
@@ -671,7 +688,17 @@ fn reset_loaded(server: &mut Server, mode: GroundTruthOdometryDimensions) {
     );
     assert_eq!(motion(server), ([0.0; 3], [0.0; 3]));
 }
-fn start_peer(network: &Network, options: &ServerOptions, body: u64) -> Peer {
+fn start_peer(network: &Network, server: &Server, body: u64) -> Peer {
+    let options = server.options();
+    let output_routes = odometry_routes::OutputRoutes::new(
+        &server.zenoh_session(),
+        options,
+        [
+            "/m46/odometry",
+            "/m46/odometry_covariance",
+            "/m46/transform",
+        ],
+    );
     let mut command = Command::new(&peer().binary);
     peer().configure_runtime(&mut command);
     command
@@ -700,6 +727,7 @@ fn start_peer(network: &Network, options: &ServerOptions, body: u64) -> Peer {
         capture(errors, Arc::clone(&stderr), None),
     ];
     Peer {
+        output_routes,
         child,
         lines,
         readers,
@@ -730,8 +758,9 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     let model = id(&sim, "default::rig");
     let mut server = network.server(sim, options.clone()).unwrap();
     assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
-    let mut peer = start_peer(&network, &options, body);
+    let mut peer = start_peer(&network, &server, body);
     assert_eq!(peer.line(&mut server), "READY rotation-offsets");
+    peer.wait_for_output_routes(true);
     drain(&mut peer, &mut server, None);
     advance(&mut server, &mut peer, 20, true);
     let initial = sample(&server).unwrap();

@@ -90,6 +90,13 @@ fn malformed_clock_and_exhausted_restart_are_atomic() {
             nanoseconds: 1_000_000_000,
             ..stamp(0, 0, 0)
         }],
+        vec![
+            stamp(0, 0, 0),
+            Stamp {
+                nanoseconds: 1_000_000_000,
+                ..stamp(0, 1, 0)
+            },
+        ],
         vec![stamp(0, 0, 0); 4097],
     ] {
         assert!(Clock::new(stamps, now).is_err());

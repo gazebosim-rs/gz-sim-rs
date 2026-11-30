@@ -12,6 +12,8 @@ pub enum RemoveError {
     MissingEntity(u64),
     #[error("entity {0} is not a model directly owned by the world")]
     NotWorldModel(u64),
+    #[error("the selected physics profile retains this model for the lifetime of the loaded world")]
+    ImmutableModel,
     #[error("scene physics bindings are incomplete or inconsistent")]
     InvalidPhysics,
     #[error("scene schedule initialization failed: {0}")]
@@ -29,7 +31,9 @@ pub enum RemoveError {
 /// CommittedSchedule reports teardown failure after removal and faults the run.
 /// This does not restore removed models during the existing core time reset.
 pub fn remove_model(sim: &mut Simulation, id: u64) -> Result<Vec<u64>, RemoveError> {
-    remove_model_checked(sim, id, false)
+    let removed = remove_model_checked(sim, id, false)?;
+    crate::damped_sole::retire(sim.world_mut(), &removed);
+    Ok(removed)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -73,6 +77,9 @@ pub(super) fn retire_unused_systems(sim: &mut Simulation) -> Result<(), SystemRe
             sim.world()
                 .contains_resource::<crate::apply_link_wrench::Installed>(),
         ];
+        crate::fidelity_zone::retire_if_unused(sim)?;
+        crate::contact_promotion::retire_if_unused(sim)?;
+        crate::support_loss_promotion::retire_if_unused(sim)?;
         crate::imu_lifecycle::retire_if_unused(sim)?;
         crate::lidar::retire_if_unused(sim)?;
         crate::altimeter::retire_if_unused(sim)?;
@@ -163,6 +170,9 @@ fn remove_model_checked(
         return Err(RemoveError::InvalidPhysics);
     }
     let backend = world.get_resource::<PhysicsBackend>();
+    if backend.is_some() && !crate::initial::matches_physics_owner(world) {
+        return Err(RemoveError::InvalidPhysics);
+    }
     if backend.is_some() == world.contains_resource::<crate::tpe::TpeWorld>() {
         return Err(RemoveError::InvalidPhysics);
     }
@@ -178,6 +188,20 @@ fn remove_model_checked(
                 _ => true,
             };
             if !valid {
+                return Err(RemoveError::InvalidPhysics);
+            }
+        }
+        if backend.is_some() && world.get::<EntityKind>(entity) == Some(&EntityKind::Link) {
+            let link = world
+                .get::<EntityId>(entity)
+                .ok_or(RemoveError::InvalidPhysics)?
+                .get();
+            let body = world.get::<BodyHandle>(entity).map(BodyHandle::id);
+            let owned = match world.get::<crate::world_spawn::RuntimeBodyOwner>(entity) {
+                Some(owner) => body.is_some_and(|id| owner.matches(link, id)),
+                None => crate::initial::loaded_body(world, link) == body,
+            };
+            if !owned || entity_by_id(world, link) != Some(entity) {
                 return Err(RemoveError::InvalidPhysics);
             }
         }
@@ -283,10 +307,8 @@ fn remove_model_checked(
         crate::joints::removal_order(sim.world(), &bodies).ok_or(RemoveError::InvalidPhysics)?;
     if let Some(mut backend) = sim.world_mut().get_resource_mut::<PhysicsBackend>() {
         for body in body_order {
-            assert!(
-                backend.remove(body),
-                "preflighted bodies remain owned until commit"
-            );
+            let removed = backend.remove(body);
+            assert!(removed, "preflighted bodies remain owned until commit");
         }
     }
     // ChildOf's linked-spawn relationship also removes descendants and ID hooks.
