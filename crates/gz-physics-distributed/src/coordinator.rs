@@ -414,14 +414,7 @@ impl<P: Peer> Coordinator<P> {
                 Err(Error::Pending)
             };
         }
-        if self
-            .recording
-            .as_ref()
-            .is_some_and(|a| a.len() >= recovery::MAX_ACTIONS)
-        {
-            return Err(Error::Capacity);
-        }
-        self.reserve_journal(counts)?;
+        self.reserve_journal(counts, 1)?;
         for (w, (log, n)) in self.journals.iter().zip(counts).enumerate() {
             if self.baseline_sequences[w]
                 .checked_add(log.len() as u64)

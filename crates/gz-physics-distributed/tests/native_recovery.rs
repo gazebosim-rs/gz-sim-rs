@@ -372,3 +372,40 @@ fn erased_highest_runtime_id_remains_fenced_after_both_durable_restart_formats()
 
 #[path = "private/coordinator_barrier_admission.rs"]
 mod barrier_admission;
+
+#[test]
+fn rolling_recording_replays_all_compactions_with_a_contact_and_a_pending_impulse() {
+    let [a, b]: [Body; 2] = fixture().try_into().unwrap();
+    let seeds = [vec![a.promoted(), b.promoted()], vec![]];
+    let mut rolled = group(RUN, &seeds, 8);
+    rolled.enable_rolling_journals();
+    let mut reference = group(RUN, &seeds, 1024);
+    let mut loaded = false;
+    for _ in 0..150 {
+        let frame = rolled.advance().unwrap();
+        assert_eq!(frame, reference.advance().unwrap());
+        loaded |= frame.workers.iter().any(|w| w.snapshot.contacts > 0);
+    }
+    assert!(loaded);
+    for c in [&mut rolled, &mut reference] {
+        c.queue_impulse(1, [0.05, -0.025, 0.01]).unwrap();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rolling.gzrec");
+    rolled.save_recovery(&path).unwrap();
+    let retained = rolled.retained_entries();
+    assert!(retained.into_iter().all(|n| n <= 8));
+    let plan = RecoveryPlan::open(path).unwrap();
+    assert_eq!(plan.run_id(), RUN);
+    assert_eq!(plan.step(), reference.frame().step());
+    assert_eq!(plan.ground(), reference.frame().ground());
+    drop(rolled);
+    let mut resumed = plan
+        .resume(|run, id, bodies| WorkerProcess::spawn(worker(), run, id, bodies))
+        .unwrap();
+    assert_eq!(resumed.retained_entries(), retained);
+    resumed.enable_rolling_journals();
+    for _ in 0..16 {
+        assert_eq!(resumed.advance().unwrap(), reference.advance().unwrap());
+    }
+}

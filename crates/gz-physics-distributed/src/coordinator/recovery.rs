@@ -16,6 +16,18 @@ const LEGACY_MAGIC: &[u8; 8] = b"GZRECP01";
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 pub(super) const MAX_ACTIONS: usize = 1_000_000;
 
+pub(super) fn check_action_capacity(
+    used: usize,
+    actions: usize,
+    compact: bool,
+) -> Result<(), Error> {
+    let remaining = MAX_ACTIONS.saturating_sub(used);
+    if actions > remaining || (compact && actions == remaining) {
+        return Err(Error::Capacity);
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum RecordedAction {
@@ -499,6 +511,29 @@ pub(crate) fn write_immutable(
     tmp.persist_noclobber(path).map_err(|e| e.error)?;
     parent.sync_all()?;
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn rolling_and_route_actions_must_fit_before_the_first_transfer() {
+    // Two transfers, one advancing step, and the compact action that makes
+    // room in the worker journals. A nonrolling run needs only three slots.
+    assert!(check_action_capacity(MAX_ACTIONS - 4, 3, true).is_ok());
+    assert!(matches!(
+        check_action_capacity(MAX_ACTIONS - 3, 3, true),
+        Err(Error::Capacity)
+    ));
+    assert!(check_action_capacity(MAX_ACTIONS - 3, 3, false).is_ok());
+    assert!(matches!(
+        check_action_capacity(MAX_ACTIONS - 1, 1, true),
+        Err(Error::Capacity)
+    ));
+    assert!(check_action_capacity(MAX_ACTIONS - 1, 0, true).is_ok());
+    assert!(matches!(
+        check_action_capacity(MAX_ACTIONS, 0, true),
+        Err(Error::Capacity)
+    ));
+    assert!(check_action_capacity(MAX_ACTIONS, 0, false).is_ok());
 }
 
 #[cfg(test)]

@@ -443,12 +443,7 @@ impl<P: Peer> Coordinator<P> {
             required[1 - d] += 3;
             transactions.push((*r, native_image));
         }
-        if self.recording.as_ref().is_some_and(|a| {
-            transactions.len() + final_action > recovery::MAX_ACTIONS.saturating_sub(a.len())
-        }) {
-            return Err(Error::Capacity);
-        }
-        self.reserve_journal(required)?;
+        self.reserve_journal(required, transactions.len() + final_action)?;
         if let Some(pending) = &self.pending {
             let (body, destination, warm) = match &pending.action {
                 Action::Transfer(t) if !t.promote => (t.body_id, t.destination, false),

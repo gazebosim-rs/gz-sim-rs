@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Reserving recording space before a collision step
+
+A long-running simulation can roll its worker logs before it advances or transfers a group of bodies. The roll itself uses one entry in the saved history. The coordinator now checks that the entire operation fits before it lets either worker move a body. Boundary cases cover a single step and two transfers followed by a step. With room for just eight worker entries, a real two-box collision reproduced 150 steps of an uninterrupted run, then saved a pending impulse, reopened the recording and matched all 16 subsequent frames. The five coordinator, partition, contact and recovery suites passed 77 tests, and the worker library passed 187 ordinary tests.
+
 ## 2026-11-30 — Actual lease ownership during solver shutdown
 
 A hosted CPU test on RC 5 lost the worker's entry while scanning the global Linux lock table. The supervision fixture now finds the spawned solver through its supervisor and verifies that its own descriptor holds the exclusive lease on the expected inode. All six shutdown and restart cases passed in 30 consecutive parallel runs, including socket half-close, pipe EOF, solver death and supervisor death. Both the test and the runtime retain their bounded wait. [Original hosted failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46439030203)

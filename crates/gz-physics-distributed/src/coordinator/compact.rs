@@ -45,12 +45,22 @@ impl Coordinator<WorkerProcess> {
 }
 
 impl<P: Peer> Coordinator<P> {
-    pub(super) fn reserve_journal(&mut self, counts: [usize; 2]) -> Result<(), Error> {
+    pub(super) fn reserve_journal(
+        &mut self,
+        counts: [usize; 2],
+        actions: usize,
+    ) -> Result<(), Error> {
         let start = self
             .pending
             .as_ref()
             .map_or_else(|| self.retained_entries(), |p| p.start);
-        if (0..2).all(|i| counts[i] <= self.limit.saturating_sub(start[i])) {
+        let compact = (0..2).any(|i| counts[i] > self.limit.saturating_sub(start[i]));
+        // Rolling the worker journals appends its own action to the durable log.
+        // Reserve its slot before changing either launcher or starting a handoff.
+        if let Some(recording) = &self.recording {
+            recovery::check_action_capacity(recording.len(), actions, compact)?;
+        }
+        if !compact {
             return Ok(());
         }
         if !self.rolling_journals
@@ -127,12 +137,8 @@ impl<P: Peer> Coordinator<P> {
                 bootstrap_bytes: 0,
             });
         }
-        if self
-            .recording
-            .as_ref()
-            .is_some_and(|r| r.len() >= recovery::MAX_ACTIONS)
-        {
-            return Err(Error::Capacity);
+        if let Some(recording) = &self.recording {
+            recovery::check_action_capacity(recording.len(), 0, true)?;
         }
         let images = self.checked_images()?;
         let sequences = images.each_ref().map(WorkerImage::sequence);
