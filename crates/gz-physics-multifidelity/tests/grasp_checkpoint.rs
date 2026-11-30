@@ -20,61 +20,93 @@ struct Gripper {
     payload: BodyId,
 }
 
+fn sphere(
+    world: &mut MultiFidelityBackend,
+    group: Option<u64>,
+    position: [f64; 3],
+    mass: f64,
+    radius: f64,
+    [xx, yy, zz]: [f64; 3],
+) -> Result<BodyId> {
+    let spec = BodySpec {
+        position,
+        velocity: [0.; 3],
+        mass: Some(mass),
+        shape: Shape::Sphere { radius },
+    };
+    let inertia = Some(Inertia {
+        center: [0.; 3],
+        orientation: [0., 0., 0., 1.],
+        tensor: [xx, yy, zz, 0., 0., 0.],
+    });
+    if group.is_some() {
+        let id = world.spawn_articulation_link(spec, RotationSpec::default(), inertia)?;
+        world.set_self_collision_group(id, group)?;
+        Ok(id)
+    } else {
+        let id = world.spawn_link(spec, RotationSpec::default(), inertia)?;
+        world.keep_body_awake(id)?;
+        Ok(id)
+    }
+}
+
+// The existing floating-gripper fixture has two revolute fingers and a 0.72 kg
+// workpiece. The nominal rows have enough space to grasp independently.
+fn articulated_links(
+    world: &mut MultiFidelityBackend,
+    row: usize,
+) -> Result<(BodyId, [BodyId; 2], [JointId; 2])> {
+    let y = [-0.95, 0.95][row];
+    let group = Some(row as u64 + 1);
+    let palm = sphere(
+        world,
+        group,
+        [-0.32, y, 0.58],
+        2.4,
+        0.14,
+        [0.10, 0.09, 0.13],
+    )?;
+    let mut finger = |side: f64| {
+        sphere(
+            world,
+            group,
+            [0.32, y + side * 0.29, 0.58],
+            0.83,
+            0.10,
+            [0.026, 0.031, 0.039],
+        )
+    };
+    let fingers = [finger(-1.)?, finger(1.)?];
+    let mut hinge = |child, side: f64| {
+        world.add_limited_revolute(
+            Some(palm),
+            child,
+            [-0.28, y + side * 0.29, 0.58],
+            [0., 0., 1.],
+            [-0.42, 0.42],
+        )
+    };
+    let jaws = [hinge(fingers[0], -1.)?, hinge(fingers[1], 1.)?];
+    world.switch_articulation(palm, ArticulationTier::Dynamic, DT)?;
+    Ok((palm, fingers, jaws))
+}
+
 impl Gripper {
-    // The qualified floating-gripper fixture uses a 0.72 kg sphere between two
-    // revolute fingers. The two rows are far enough apart to solve independently.
     fn install(world: &mut MultiFidelityBackend, row: usize) -> Result<Self> {
-        let y = [-0.95, 0.95][row];
-        let mut sphere = |position, mass, radius, diagonal: [f64; 3], payload| {
-            let spec = BodySpec {
-                position,
-                velocity: [0.; 3],
-                mass: Some(mass),
-                shape: Shape::Sphere { radius },
-            };
-            let inertia = Some(Inertia {
-                center: [0.; 3],
-                orientation: [0., 0., 0., 1.],
-                tensor: [diagonal[0], diagonal[1], diagonal[2], 0., 0., 0.],
-            });
-            if payload {
-                let id = world.spawn_link(spec, RotationSpec::default(), inertia)?;
-                world.keep_body_awake(id)?;
-                Ok(id)
-            } else {
-                let id = world.spawn_articulation_link(spec, RotationSpec::default(), inertia)?;
-                world.set_self_collision_group(id, Some(row as u64 + 1))?;
-                Ok(id)
-            }
-        };
-        let palm = sphere([-0.32, y, 0.58], 2.4, 0.14, [0.10, 0.09, 0.13], false)?;
-        let mut finger = |side: f64| {
-            sphere(
-                [0.32, y + side * 0.29, 0.58],
-                0.83,
-                0.10,
-                [0.026, 0.031, 0.039],
-                false,
-            )
-        };
-        let fingers = [finger(-1.)?, finger(1.)?];
-        let payload = sphere([0.317, y + 0.004, 0.58], 0.72, 0.16, [0.010; 3], true)?;
-        let mut hinge = |id, side: f64| {
-            world.add_limited_revolute(
-                Some(palm),
-                id,
-                [-0.28, y + side * 0.29, 0.58],
-                [0., 0., 1.],
-                [-0.42, 0.42],
-            )
-        };
-        let jaws = [hinge(fingers[0], -1.)?, hinge(fingers[1], 1.)?];
-        world.switch_articulation(palm, ArticulationTier::Dynamic, DT)?;
+        let (palm, fingers, jaws) = articulated_links(world, row)?;
+        let payload = sphere(
+            world,
+            None,
+            [0.317, [-0.95, 0.95][row] + 0.004, 0.58],
+            0.72,
+            0.16,
+            [0.010; 3],
+        )?;
         Ok(Self {
             palm,
             fingers,
-            payload,
             jaws,
+            payload,
         })
     }
 
@@ -280,3 +312,6 @@ fn two_loaded_local_grippers_resume_their_motor_and_contact_interval_then_releas
     }
     Ok(())
 }
+
+#[path = "grasp_checkpoint/mixed.rs"]
+mod mixed;
