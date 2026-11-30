@@ -7,11 +7,20 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Resetting an upstream controller and reopening a loaded robot
+
+The shipped rotor had an empty torque queue at startup but a queued zero after a paused reset. The force controller now resets its own history without submitting a new command. Both reset paths restore the original input digest. All 47 motion records for the rotor and the screw-and-universal robot matched their previous trajectories. A separate mounted screw reached its 0.6 rad/s limit under forward and reverse torque and replayed all 400 states exactly after reset.
+
+The checkpoint reader now rejects an oversized file before reading its payload and bounds the read if the file grows. On a 31-link humanoid, p95 warm restart dropped from 1.381 to 1.245 ms across 16 paired trials. The four-gigabyte sparse-file test dropped from 41.95 to 10.29 µs. The full targeted worker campaign passed 788 tests. On that workload production regions reached 46,712/49,505 and whole-file regions reached 56,663/60,819 under the per-binary audit. The hosted release threshold is still open.
+
+The loaded gripper recovered its queued torque and next ground reaction even when its owner disappeared halfway through a two-page result and the replacement was temporarily unavailable. Restoring a cloth or cable kept all three configured workers across five restarts. The robot builder now reuses the validated joint endpoints, saving 60 repeat link lookups when restoring a 31-link robot. The standing robot's ten ordinary recovery tests passed. [View the installed gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11655%2F)
+
 ## 2026-11-30 — Measuring foot contact in headless release checks
 
 Six additional local runs measured 0.870 N·s on the face and 1.217 N·s on the opening edge. Across three landings, the checker reconstructed the transferred impulses from each period of sliding or sticking and each impact. Predicting the collision cut the timing error from 19.775 to 4.000 µs in both body orders at the same eight solver calls per tick.
 
 The original six courses took 95.77 s and the additional six took 7.69 s on the local instrumented CPU build, excluding compilation. All 12 passed. In the earlier source-coordinate comparison these six cases exercised 61 positions that were cold in both the complete 5c CPU run and the targeted 56c worker run, including 36 in Rapier and 25 in the multi-fidelity crate. The next full CPU profile will establish their effect on the release gates. [Reproduce the courses and motion traces](TESTING.md)
+
 ## 2026-11-30 — Isolating the remaining CPU release blocker
 
 The full hosted CPU profile on `d7854634` passed 4,570 ordinary tests and merged 18,840 raw profiles. The workspace reached 208,858 of 219,397 production regions. Scene loading, Rapier and the command tools all cleared their production gates. The single remaining crate was the worker runtime. Its measured gaps were 239 production regions and 856 whole-file regions. The current candidate is running the complete CPU and renderer profiles. [Source-specific CPU measurements](measurements/local-manipulation/physics-mvp-d785463-hosted-cpu.json) · [Current release roadmap](PHYSICS_RELEASE_ROADMAP.md)
