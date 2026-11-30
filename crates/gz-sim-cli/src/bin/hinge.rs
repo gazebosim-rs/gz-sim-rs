@@ -6,12 +6,7 @@ use gz_sim_scene::distributed_hinge::{
     ArticulationPool, HingeRecipe, MovingPool, MultiSpherePool, SessionBackend,
     distributed_hinge_recipe,
 };
-use std::{
-    error::Error,
-    fs::File,
-    io::{self, Read},
-    path::PathBuf,
-};
+use std::{error::Error, fs::File, io::Read, path::PathBuf};
 
 #[derive(Parser)]
 #[command(version, about = "Run one durable, distributed SDF hinge")]
@@ -116,8 +111,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         None => tree(ArticulationPool::resume(&exe, &args.session)?, &args)?,
     };
-    serde_json::to_writer(io::stdout().lock(), &report)?;
-    println!();
+    gz_sim_cli::write_session_report(&report)?;
     Ok(())
 }
 

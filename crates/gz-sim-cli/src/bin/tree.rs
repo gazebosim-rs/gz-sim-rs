@@ -12,12 +12,7 @@ use gz_sim_scene::distributed_hinge::{
     distributed_grasp_fleet_specs,
 };
 use serde_json::json;
-use std::{
-    error::Error,
-    fs::File,
-    io::{self, Read},
-    path::PathBuf,
-};
+use std::{error::Error, fs::File, io::Read, path::PathBuf};
 
 #[derive(Parser)]
 #[command(
@@ -363,16 +358,12 @@ fn operate<S: TreeConstruction + Send + Sync + 'static>(
                 .zip(settings),
         )
     });
-    serde_json::to_writer(
-        io::stdout().lock(),
-        &json!({
-            "epoch": pool.epoch(), "generation": pool.generation(), "owner": pool.owner(),
-            "workers": pool.width(), "model_id": pool.topology().model_id,
-            "joint_topology": pool.topology().joints, "joint_limits": pool.joint_limits(),
-            "velocity_motors": motors, "ground": ground, "payload": payload, "state": pool.observation()
-        }),
-    )?;
-    println!();
+    gz_sim_cli::write_session_report(&json!({
+        "epoch": pool.epoch(), "generation": pool.generation(), "owner": pool.owner(),
+        "workers": pool.width(), "model_id": pool.topology().model_id,
+        "joint_topology": pool.topology().joints, "joint_limits": pool.joint_limits(),
+        "velocity_motors": motors, "ground": ground, "payload": payload, "state": pool.observation()
+    }))?;
     Ok(())
 }
 
@@ -401,17 +392,13 @@ fn operate_split(mut pool: SplitGraspPool, command: Command) -> Result<(), Box<d
             .iter()
             .map(|j| (j.joint_id, pool.velocity_motor(j.joint_id))),
     );
-    serde_json::to_writer(
-        io::stdout().lock(),
-        &json!({
-            "epoch":pool.epoch(),"generation":pool.generation(),"owner":pool.owners()[0],"owners":pool.owners(),
-            "workers":pool.width(),"model_id":pool.topology().model_id,"joint_topology":pool.topology().joints,
-            "joint_limits":pool.joint_limits(),"velocity_motors":motors,"ground":null,
-            "payload":{"state":pool.payload_state(),"reactions":reactions},"state":state,
-            "placement":pool.placement(),"placement_stats":pool.stats()
-        }),
-    )?;
-    println!();
+    gz_sim_cli::write_session_report(&json!({
+        "epoch":pool.epoch(),"generation":pool.generation(),"owner":pool.owners()[0],"owners":pool.owners(),
+        "workers":pool.width(),"model_id":pool.topology().model_id,"joint_topology":pool.topology().joints,
+        "joint_limits":pool.joint_limits(),"velocity_motors":motors,"ground":null,
+        "payload":{"state":pool.payload_state(),"reactions":reactions},"state":state,
+        "placement":pool.placement(),"placement_stats":pool.stats()
+    }))?;
     Ok(())
 }
 
@@ -472,11 +459,9 @@ fn operate_fleet(mut pool: ManagedGraspFleet, command: Command) -> Result<(), Bo
         assemblies.push(json!({"owner":owner,"model_id":tree.model_id,"state":state,"joint_topology":tree.joints,
             "joint_limits":a.payload.limits,"velocity_motors":motors,"payload":{"state":pool.payload_state(tree.model_id),"reactions":contact_rows(state.links.iter().map(|j|j.id),reactions)}}));
     }
-    serde_json::to_writer(
-        io::stdout().lock(),
+    gz_sim_cli::write_session_report(
         &json!({"epoch":pool.epoch(),"tick":pool.tick(),"generation":pool.generation(),"owners":pool.owners(),
         "placement":pool.layout(),"coupled":pool.is_coupled(),"joined_at":pool.joined_at(),"workers":pool.width(),"assemblies":assemblies,"cross_reactions":pool.cross_reactions()}),
     )?;
-    println!();
     Ok(())
 }

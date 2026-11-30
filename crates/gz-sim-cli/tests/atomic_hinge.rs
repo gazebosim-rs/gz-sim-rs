@@ -171,6 +171,35 @@ fn compare_operator(source: &str, archive: &str) -> Result<(), Box<dyn Error>> {
         invoke(&atomic, &["--steps=1"])?,
         invoke(&split, &["--steps=1"])?
     );
+    #[cfg(target_os = "linux")]
+    {
+        let out = Command::new(OPERATOR)
+            .arg(&atomic)
+            .arg("--worker")
+            .arg(&worker)
+            .args([
+                "--step-with-effort=.03",
+                "--expect-epoch=0",
+                "--expect-tick=3",
+            ])
+            .stdout(fs::OpenOptions::new().write(true).open("/dev/full")?)
+            .stderr(std::process::Stdio::piped())
+            .spawn()?
+            .wait_with_output()?;
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("inspect the saved session"),
+            "{out:?}"
+        );
+        assert_eq!(
+            invoke(&atomic, &[])?,
+            invoke(&split, &["--step-with-effort=.03"])?
+        );
+        assert_eq!(
+            fs::read(atomic.join(archive))?,
+            fs::read(split.join(archive))?
+        );
+    }
     Ok(())
 }
 

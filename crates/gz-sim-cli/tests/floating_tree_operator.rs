@@ -145,6 +145,25 @@ fn command_line_and_staged_vectors_consume_each_saved_joint_once() -> Result<()>
         assert!(!raw(&a, &refused)?.status.success());
         assert_eq!(cut(&a)?, before);
     }
+    #[cfg(target_os = "linux")]
+    let report = {
+        let out = Command::new(CLI)
+            .arg(&a)
+            .arg("--worker")
+            .arg(&worker)
+            .args(vector(0.12, -0.07))
+            .stdout(fs::OpenOptions::new().write(true).open("/dev/full")?)
+            .stderr(std::process::Stdio::piped())
+            .spawn()?
+            .wait_with_output()?;
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("inspect the saved session"),
+            "{out:?}"
+        );
+        good(&a, &["inspect".into()])?
+    };
+    #[cfg(not(target_os = "linux"))]
     let report = good(&a, &vector(0.12, -0.07))?;
     good(&b, &["queue".into(), ids[0].to_string(), ".12".into()])?;
     good(&b, &["queue".into(), ids[1].to_string(), "-.07".into()])?;

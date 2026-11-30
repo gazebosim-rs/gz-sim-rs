@@ -26,3 +26,18 @@ pub fn with_fault(
         None => error.into(),
     }
 }
+
+/// Write the state of a completed durable session command and make delivery errors visible.
+#[cfg(feature = "distributed-physics")]
+pub fn write_session_report(report: &serde_json::Value) -> std::io::Result<()> {
+    use std::io::{self, Write};
+    let mut stdout = io::stdout().lock();
+    serde_json::to_writer(&mut stdout, report)
+        .map_err(io::Error::from)
+        .and_then(|()| stdout.write_all(b"\n"))
+        .and_then(|()| stdout.flush())
+        .map_err(|error| io::Error::new(
+            error.kind(),
+            format!("command completed but its report could not be written; inspect the saved session before retrying: {error}"),
+        ))
+}
