@@ -513,3 +513,7 @@ impl Snapshot {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/native_grasp_restoration.rs"]
+mod native_grasp_restoration;

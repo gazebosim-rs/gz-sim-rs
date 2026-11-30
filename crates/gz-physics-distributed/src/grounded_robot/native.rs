@@ -430,3 +430,7 @@ impl PagedWorld for RobotWorld {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/native_humanoid_restoration.rs"]
+mod native_humanoid_restoration;
