@@ -654,6 +654,35 @@ HEADLESS_WORKER_TEST = "crates/gz-physics-distributed/tests/headless_qualificati
 HEADLESS_WORKER_CASES = "crates/gz-physics-distributed/tests/support/headless-worker-cases.json"
 
 
+def check_object_counters(auditor, directory, llvm, selection, merged, raw_inputs,
+                          selected, build_logs):
+    # Only Cargo build transcripts have machine-readable compiler events on every
+    # line. No simulation or test-process output can nominate another object.
+    cargo_filenames = set()
+    for build_log in build_logs:
+        with build_log.open() as transcript:
+            for line in transcript:
+                item = json.loads(line)
+                if item.get("reason") == "compiler-artifact":
+                    cargo_filenames.update(item["filenames"])
+    request = {
+        "source": str(ROOT), "llvm_bin": str(llvm), "selection": str(selection),
+        "full_json": str(directory / "proto-coverage.json"), "owned_lcov": str(directory / "coverage.lcov"),
+        "merged_profile": str(merged), "raw_inputs": str(raw_inputs),
+        "selected": list(selected), "cargo_filenames": sorted(cargo_filenames),
+    }
+    request_path = directory / "object-request.json"
+    request_path.write_text(json.dumps(request) + "\n")
+    evidence = directory / "object-evidence"
+    run([str(auditor.with_name("gz-coverage-collect")), str(request_path), str(evidence)])
+    with (directory / "object-coverage.json").open("w") as output, (directory / "object-check.log").open("w") as errors:
+        check = subprocess.run([str(auditor), "--check", "--object-evidence", str(evidence / "manifest.json")],
+                               cwd=ROOT, stdout=output, stderr=errors)
+    if check.returncode:
+        print((directory / "object-check.log").read_text(), file=sys.stderr)
+    return check
+
+
 def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None):
     directory.mkdir(parents=True)
     raw_dir = directory / "raw"
@@ -691,7 +720,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if name == "renderer":
         # Worker integration tests pass this exact path as the child's LLVM_PROFILE_FILE.
         env["GZ_RENDER_WORKER_PROFILE"] = str(raw_dir / f"worker-{profile_name}")
-    if "gz-sim-cli" in crates:
+    if "gz-sim-cli" in crates or production_auditor is not None:
         # Build the complete, identically instrumented target set before the
         # bounded execution. A cold workspace build took 13m22s on hosted CI.
         label = f"{name}-build"
@@ -701,7 +730,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         if preparation.returncode:
             raise subprocess.CalledProcessError(preparation.returncode, preparation.args,
                                                 preparation.stdout, preparation.stderr)
-        if name == "renderer":
+        if name == "renderer" and "gz-sim-cli" in crates:
             prepared_executables = renderer_executables(preparation.stdout, env["CARGO_TARGET_DIR"])
             env["GZ_RENDER_CLI_PATH"] = prepared_executables["gz-sim-rs"]["cargo_artifact"]["executable"]
             env["GZ_RENDER_WORKER_PATH"] = prepared_executables["gz-render-worker"]["cargo_artifact"]["executable"]
@@ -735,6 +764,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         peers = check_native_peer_evidence(directory / "native-peers", expected)
         (directory / "native-peers.json").write_text(json.dumps(peers, indent=2) + "\n")
     objects = []
+    cargo_build_logs = [directory / f"{name}-build.stdout"]
     artifacts = []
     worker_objects = []
     library_builds = []
@@ -776,6 +806,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                 audit_objects.append(item["executable"])
     if "gz-sim-cli" in crates and "gz-sim-scene" in crates:
         courses = local_scene_courses.qualify(ROOT, directory, env, command, artifacts)
+        cargo_build_logs.append(directory / "local-scene-build.stdout")
         artifacts.extend(courses)
         objects.extend(item["executable"] for item in courses)
     module_proof = check_gpu_module_dependencies(name, library_builds, Path(env["CARGO_TARGET_DIR"]))
@@ -832,6 +863,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
             entries = receipt["examples"] if label == "worker-supervisor" else [receipt]
             for entry in entries:
                 artifact = entry["artifact"]
+                build = label + "-" + artifact["target"]["name"] if label == "worker-supervisor" else label
+                cargo_build_logs.append(directory / f"{build}-build.stdout")
                 with Path(artifact["executable"]).open("rb") as executable:
                     if hashlib.file_digest(executable, "sha256").hexdigest() != entry["example_sha256"]:
                         raise ValueError(f"{label} example changed after qualification")
@@ -899,7 +932,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     run([str(llvm / "llvm-profdata"), "merge", "-sparse", "--failure-mode=any",
          "--input-files=" + str(raw_inputs), "-o", str(merged)])
     export = [str(llvm / "llvm-cov"), "export", "--fatal-warnings", "-instr-profile=" + str(merged)]
-    for binary in dict.fromkeys(objects):
+    selected_objects = list(dict.fromkeys(objects))
+    for binary in selected_objects:
         export += ["-object", binary]
     with (directory / "proto-coverage.json").open("w") as output:
         run(export, stdout=output)
@@ -940,6 +974,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if proto_inputs.PACKAGE in crates:
         zero_executable |= proto_inputs.zero_facade(ROOT, report, lcov, crates, proto_proof)
     production_check = None
+    object_check = None
     if production_auditor is not None:
         # Submit exactly the files claimed by this profile and the staged/CI diff
         # already selected above. The Rust auditor reconstructs the LLVM counts.
@@ -958,6 +993,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
             ], cwd=ROOT, stdout=output, stderr=errors)
         if production_check.returncode:
             print((directory / "production-check.log").read_text(), file=sys.stderr)
+        object_check = check_object_counters(production_auditor, directory, llvm, selection_file, merged,
+                                             raw_inputs, selected_objects, cargo_build_logs)
     summary = check_coverage(report, crates, zero_executable)
     counts = {Path(file["filename"]).resolve(): file["summary"]["lines"]["count"]
               for data in report["data"] for file in data["files"]}
@@ -989,6 +1026,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     (directory / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
     if production_check is not None:
         production_check.check_returncode()
+        object_check.check_returncode()
     return report, zero_executable
 
 
