@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Running the final local robot package on two machines
+
+Both offline Ubuntu installations of `6f020412` placed the parcel within 0.089 mm of the fine simulation. The two processors reproduced all 15,454 recorded robot states. Both graphics cards passed all 92 physics cases, and the native suite passed all 1,085 local cases with the C++ clients connected on the validation bridge. The installed gripper replay displayed 145 frames and rewound to the initial pose. The release branch now also tests opposing ground-contact forces, the speed limit and stored joint loads. The complete CPU and renderer coverage checks are running on this revision. [Installation and physical measurements](measurements/local-manipulation/physics-mvp-6f02041-local-robots.json) · [Watch the installed gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11661%2F) · [Release checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46533590203)
+
 ## 2026-11-30 — Releasing the corrected gripper for qualification
 
 The local release candidate on `07d87636` restored a pair of loaded grippers and stepped through release, and reproduced a driven rotor's reversal and braking after a mid-drive save. The browser verified all 504 frames of the two-gripper course. On the exact candidate, both offline Ubuntu installs passed, two CPUs reproduced 15,454 records, the local port suite passed all 1,085 cases and both GPUs passed 92 cases each. The full CPU and renderer checks are in progress. [Package and hardware receipts](measurements/local-manipulation/physics-mvp-07d8763-local-robots.json) · [Watch the contact and release](https://github.com/gazebosim-rs/gz-sim-rs/blob/07d87636/docs/measurements/local-manipulation/two-loaded-grippers.md) · [Candidate qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46530193455)
