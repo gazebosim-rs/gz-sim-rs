@@ -961,19 +961,18 @@ fn load_world_with_automatic_owner(
     for model in &world.models {
         build_model(&sdf, model, &mut context, &parent, &mut sim, &mut backend)?;
     }
-    if articulation::moving_contact_profile(world)
+    if world.models.len() == 2
+        && articulation::moving_contact_profile(world)
         && let Some(native) = backend
             .as_mut()
             .and_then(|b| b.downcast_mut::<MultiFidelityBackend>())
     {
-        if world.models.len() == 2 {
-            for body in sim
-                .world()
-                .iter_entities()
-                .filter_map(|e| e.get::<BodyHandle>())
-            {
-                native.configure_moving_body(body.id())?;
-            }
+        for body in sim
+            .world()
+            .iter_entities()
+            .filter_map(|e| e.get::<BodyHandle>())
+        {
+            native.configure_moving_body(body.id())?;
         }
     }
     continuous_collision::install(&sim, world, &context.links, backend.as_mut())?;
