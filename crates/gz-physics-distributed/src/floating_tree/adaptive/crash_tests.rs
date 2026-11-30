@@ -436,6 +436,15 @@ fn killed_speculative_grasp_owner_recovers_retained_prior_without_double_applyin
     command(&mut original, "queue", 999)?;
     let bytes = fs::read(seed.path().join(FILE))?;
     drop(original);
+    GraspFleetPool::check_interrupted_prior_proofs(
+        exe,
+        &bytes,
+        |p| match p.live()? {
+            Active::Separate(separate) => Ok(separate),
+            _ => Err(invalid("expected independent grasp owners")),
+        },
+        |p, tick| command(p, "warm_join", tick),
+    )?;
     for owner in 0..2 {
         let a = tempfile::tempdir()?;
         let b = tempfile::tempdir()?;

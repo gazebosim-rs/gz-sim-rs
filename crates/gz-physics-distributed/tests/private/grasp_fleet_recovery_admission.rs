@@ -437,3 +437,6 @@ fn resumed_member_exports(exe: &Path, held: &[u8]) -> std::result::Result<(), Bo
     }
     Ok(())
 }
+
+#[path = "grasp_retained_proofs.rs"]
+mod retained_proofs;
