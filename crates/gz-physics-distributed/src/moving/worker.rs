@@ -441,6 +441,8 @@ impl Peer {
         magic: [u8; 8],
         transport: WorkerTransport,
     ) -> Result<Self> {
+        #[cfg(all(test, target_os = "linux"))]
+        pipe_intervals::attach(&mut child, slot, transport);
         let token = *uuid::Uuid::new_v4().as_bytes();
         let channel = match Channel::new(&mut child, transport, token) {
             Ok(channel) => channel,
@@ -599,3 +601,7 @@ pub(crate) mod stdio_relay;
 #[cfg(all(test, unix))]
 #[path = "../../tests/private/moving_stdio.rs"]
 mod stdio_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../../tests/private/native_pipe_intervals.rs"]
+mod pipe_intervals;

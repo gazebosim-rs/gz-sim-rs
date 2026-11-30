@@ -126,10 +126,13 @@ fn loaded_supervisor_operators() -> Result<()> {
 fn raw_profile(directory: &Path, label: &str) -> PathBuf {
     // Keep the runner's continuous mode for sub-processes killed at a checkpoint.
     let continuous = env::var("LLVM_PROFILE_FILE").is_ok_and(|name| name.ends_with("%c.profraw"));
-    let suffix = if continuous {
-        "%p-%m%c.profraw"
-    } else {
-        "%p-%m.profraw"
+    // This campaign starts thousands of identical stock workers. Continuous
+    // counter pools retain killed-child coverage without one mapped file per PID.
+    let suffix = match (label == "worker-interrupted-replies", continuous) {
+        (true, true) => "%8m%c.profraw",
+        (true, false) => "%8m.profraw",
+        (false, true) => "%p-%m%c.profraw",
+        (false, false) => "%p-%m.profraw",
     };
     directory.join("raw").join(format!("{label}-{suffix}"))
 }
@@ -289,7 +292,23 @@ fn qualify_worker_suites(scene_operators_only: bool) -> Result<()> {
                 }
             }
         }
-        let mut elapsed = run_cases(&suite, &worker, &directory, &label, &cases, &input_env)?;
+        let (interruptions, ordinary): (Vec<_>, Vec<_>) = cases
+            .iter()
+            .partition(|case| case.starts_with("moving::worker::pipe_intervals::"));
+        let mut elapsed = 0;
+        if !ordinary.is_empty() {
+            elapsed += run_cases(&suite, &worker, &directory, &label, &ordinary, &input_env)?;
+        }
+        if !interruptions.is_empty() {
+            elapsed += run_cases(
+                &suite,
+                &worker,
+                &directory,
+                "worker-interrupted-replies",
+                &interruptions,
+                &input_env,
+            )?;
+        }
         let mut cut_hash = None;
         if humanoid {
             let following = [

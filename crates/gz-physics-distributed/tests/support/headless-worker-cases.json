@@ -74,7 +74,9 @@
     "floating_tree::automatic::crash_tests::rotating_material_private_head_impulse_tail_and_recovery",
     "floating_tree::automatic::crash_tests::publication::particles_and_impulses_remain_at_the_accepted_cut_after_publication_fails",
     "floating_tree::crash_tests::scalar_worker_loss_mid_command_consumes_each_saved_effort_once",
-    "floating_tree::crash_tests::vector_controller_loss_preserves_one_saved_effort_per_joint"
+    "floating_tree::crash_tests::vector_controller_loss_preserves_one_saved_effort_per_joint",
+    "moving::worker::pipe_intervals::each_lost_native_reply_at_a_material_impact_keeps_one_accepted_impulse",
+    "moving::worker::pipe_intervals::each_lost_native_reply_keeps_one_accepted_physical_interval"
   ],
   "gz-sim-cli/tests/atomic_hinge.rs": [
     "operator_atomic_step_accumulates_pending_torque_and_matches_split_archive",
