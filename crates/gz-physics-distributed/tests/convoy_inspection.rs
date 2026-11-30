@@ -276,3 +276,109 @@ fn inspector_compares_si_units_and_identifies_unmatched_bodies_and_joints()
     );
     Ok(())
 }
+
+#[test]
+fn checkpoint_impulse_errors_match_momentum_at_an_isolated_two_sphere_impact()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    use gz_physics_distributed::multi_sphere::MultiSpherePool;
+    use gz_sim_scene::distributed_hinge::distributed_multi_sphere_spec;
+
+    let root = tempfile::tempdir()?;
+    let collide = |name: &str,
+                   axis: usize,
+                   speed: f64,
+                   slide: f64|
+     -> Result<_, Box<dyn Error + Send + Sync>> {
+        let mut spec = distributed_multi_sphere_spec(
+            include_str!("../../../examples/distributed_sphere_pair_island.sdf"),
+            "impact.sdf",
+            "default",
+        )?;
+        let spacing = spec.spheres.iter().map(|b| b.radius).sum::<f64>() - 0.0002;
+        for (i, body) in spec.spheres.iter_mut().enumerate() {
+            let sign = if i == 0 { -1. } else { 1. };
+            body.position = [0., 4., 0.];
+            body.position[axis] += sign * spacing * 0.5;
+            body.velocity = [0.; 3];
+            body.velocity[axis] = -sign * speed;
+            body.velocity[2] = sign * slide;
+            body.angular_velocity = [0.; 3];
+        }
+        let dir = root.path().join(name);
+        let mut pool = MultiSpherePool::create(
+            Path::new(env!("CARGO_BIN_EXE_physics_worker")),
+            &dir,
+            3,
+            spec,
+        )?;
+        let before = pool.observation().spheres[0].velocity;
+        pool.advance()?;
+        let sample = pool.observation();
+        let contact = sample.sphere_reaction;
+        assert!(contact.active && contact.normal_impulse > 0., "{contact:?}");
+        assert!(sample.reactions.iter().flatten().all(|r| !r.active));
+        for (component, (&u, &v)) in before.iter().zip(&sample.spheres[0].velocity).enumerate() {
+            let delta_p = (v - u) * spec.spheres[0].mass;
+            let impulse = contact.normal[component] * contact.normal_impulse
+                + contact.tangent_impulse[component];
+            assert!(
+                (delta_p - impulse).abs() < 1e-9,
+                "{name}: axis {component}, momentum {delta_p}, impulse {impulse}, {contact:?}"
+            );
+        }
+        Ok((dir.join("barrier.gzmultisphere"), contact))
+    };
+    let (left, a) = collide("left", 0, 0.7, 0.)?;
+    let (right, b) = collide("right", 1, 1.1, 0.3)?;
+    let result = Command::new(env!("CARGO_BIN_EXE_convoy_inspect"))
+        .arg("--compare")
+        .arg(left)
+        .arg(right)
+        .output()?;
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: Value = serde_json::from_slice(&result.stdout)?;
+    let e = &report["physical_errors"];
+    let distance = |v: [f64; 3], w: [f64; 3]| {
+        v.into_iter()
+            .zip(w)
+            .map(|(v, w)| (v - w).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    for (field, expected) in [
+        (
+            "max_contact_normal_vector_error",
+            distance(a.normal, b.normal),
+        ),
+        (
+            "max_normal_impulse_n_s",
+            (a.normal_impulse - b.normal_impulse).abs(),
+        ),
+        (
+            "max_warmstart_normal_impulse_n_s",
+            (a.warmstart_normal_impulse - b.warmstart_normal_impulse).abs(),
+        ),
+        (
+            "max_tangent_impulse_n_s",
+            distance(a.tangent_impulse, b.tangent_impulse),
+        ),
+    ] {
+        let measured = e[field].as_f64().unwrap();
+        assert!(
+            (measured - expected).abs() < 1e-11,
+            "{field}: measured {measured} expected {expected}"
+        );
+    }
+    assert!(e["max_normal_impulse_n_s"].as_f64().unwrap() > 0.);
+    assert!(e["max_tangent_impulse_n_s"].as_f64().unwrap() > 0.);
+    eprintln!(
+        "Isolated sphere impacts at 1 ms: normal error {} N·s, tangential error {} N·s",
+        e["max_normal_impulse_n_s"], e["max_tangent_impulse_n_s"]
+    );
+
+    Ok(())
+}
