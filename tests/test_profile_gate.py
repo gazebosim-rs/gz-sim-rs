@@ -27,6 +27,40 @@ def sources():
 
 
 class FeatureProfiles(unittest.TestCase):
+    def test_object_audit_keeps_build_scripts_and_does_not_admit_runtime_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            def artifact(file, exe):
+                return json.dumps({"reason": "compiler-artifact", "filenames": [file], "executable": exe})
+
+            # These are isolated Cargo build transcripts. Examples may pull in a
+            # different build script from the original test harness.
+            primary = directory / "headless-build.stdout"
+            primary.write_text(artifact("/target/first-test", "/target/first-test") + "\n" +
+                               artifact("/target/build-script", None) + "\n")
+            course = directory / "local-scene-build.stdout"
+            course.write_text(artifact("/target/second-example", "/target/second-example") + "\n" +
+                              artifact("/target/build-script", None) + "\n")
+            (directory / "tests.stdout").write_text(artifact("/target/unrelated", None) + "\n")
+            selected = ["/target/second-example", "/target/first-test"]
+            auditor = directory / "gz-production-coverage-audit"
+            with patch.object(verify, "run") as collect, patch.object(verify.subprocess, "run") as audit:
+                audit.return_value.returncode = 0
+                result = verify.check_object_counters(auditor, directory, directory / "llvm",
+                                                      directory / "selection", directory / "merged",
+                                                      directory / "raw-inputs", selected, [primary, course])
+            collect.assert_called_once_with([str(directory / "gz-coverage-collect"),
+                                             str(directory / "object-request.json"),
+                                             str(directory / "object-evidence")])
+            self.assertIs(result, audit.return_value)
+            self.assertEqual(audit.call_args.args[0], [str(auditor), "--check", "--object-evidence",
+                                                       str(directory / "object-evidence/manifest.json")])
+            request = json.loads((directory / "object-request.json").read_text())
+            self.assertEqual(request["selected"], selected)
+            self.assertEqual(request["cargo_filenames"], sorted([*selected, "/target/build-script"]))
+            self.assertEqual(request["raw_inputs"], str(directory / "raw-inputs"))
+            self.assertEqual(request["merged_profile"], str(directory / "merged"))
+
     def test_explicit_test_support_ownership_cannot_hide_production(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
