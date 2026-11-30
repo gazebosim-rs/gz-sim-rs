@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Two complete RC 5 profiles and corrections to robot command receipts
+
+The RC 5 CPU profile passed 4,460 ordinary tests and exercised 206,787 of 218,374 production regions. The separate renderer run passed 3,962 and exercised 99,006 of 104,296. Their strict workspace gaps were 669 and 76 regions. Worker, CLI, scene and Rapier CPU counts, and CLI, scene and server renderer counts, are recorded separately. [Counts, deficits and input checksums](measurements/local-manipulation/physics-mvp-rc5-full-profiles.json) · [Hosted CPU run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46437114039)
+
+In the successor build, the operator now detects a reply for the wrong command and a paused gripper detects a stale torque reply. Regression runs checked real loaded contact, restoring a working controller after 40 deployment failures, and rejected commands in eight hinge and tree configurations. These results supplement the two full RC 5 runs above.
+
 ## 2026-11-30 — Reserving recording space before a collision step
 
 A long-running simulation can roll its worker logs before it advances or transfers a group of bodies. The roll itself uses one entry in the saved history. The coordinator now checks that the entire operation fits before it lets either worker move a body. Boundary cases cover a single step and two transfers followed by a step. With room for just eight worker entries, a real two-box collision reproduced 150 steps of an uninterrupted run, then saved a pending impulse, reopened the recording and matched all 16 subsequent frames. The five coordinator, partition, contact and recovery suites passed 77 tests, and the worker library passed 187 ordinary tests.
