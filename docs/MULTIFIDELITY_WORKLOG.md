@@ -39,3 +39,9 @@ The 25ce7660 candidate passed 1,085 of the 1,087 inherited integration checks. T
 The local motor example resets the joint and PID to their initial state. A new local backend test instead saves the native solver state after 160 ms under speed feedback, reverses the command, and then brakes. Across two restores, all 200 samples per replay match the uninterrupted run exactly for measured applied torque, joint angle, joint speed and body motion. A second test checks that a corrupted image or incompatible joint limit leaves a running rotor intact. Both use the published multi-fidelity backend. The test actuator recomputes torque from shaft speed each tick and has no controller history to serialize.
 
 The two tests exercised 295 of 334 LLVM regions and 169 of 181 lines in the native rotor checkpoint implementation. Run them with `cargo test --locked -p gz-physics-multifidelity --features partition-checkpoint --test articulation_checkpoint driven_rotor::`.
+
+### Fingertip motion and flat-foot contact admission, 2026-11-30
+
+A freely translating two-link hand matched the predicted centers of both fingers within 1e-12 m. Applying torque invalidated that prediction before the solve. A spinning finger followed its predicted arc and stopped at the native hinge limit. Separate checks exercised both coupled contacts at a joint stop and equal, opposite impulses on independently mounted fingers.
+
+On a sliding pad a 2 kg articulated foot carried 0.03924 N·s over 2 ms without changing tangential speed. Moving the foot beyond the pad removed the load, tilting transferred support to an edge, and a rough pad slowed the foot. While the ground carried the foot, the independent point-impulse solver declined the contact. After removing the pad, its 0.08 N·s impulse matched the change in total momentum. Run `cargo test --locked -p gz-physics-multifidelity --features landing-audit --test contact_admission`.
