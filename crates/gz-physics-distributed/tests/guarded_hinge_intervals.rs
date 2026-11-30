@@ -284,3 +284,7 @@ fn isolated_v1_archive_without_an_epoch_resumes_the_exact_loaded_step() -> Resul
     }
     Ok(())
 }
+
+#[cfg(target_os = "linux")]
+#[path = "support/short_robot_writes.rs"]
+mod short_robot_writes;

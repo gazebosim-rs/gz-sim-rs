@@ -167,7 +167,13 @@ impl Ledger {
                     "unclaimed hinge staging name already exists",
                 ));
             }
-            file.write_all(SESSION)?;
+            if let Err(error) = file.write_all(SESSION) {
+                // No previous claim existed. Keep the same locked inode and let
+                // the next opener retry after a short write.
+                file.set_len(0)?;
+                file.sync_all()?;
+                return Err(error);
+            }
             file.sync_all()?;
         } else if marker != SESSION {
             return Err(io::Error::new(
