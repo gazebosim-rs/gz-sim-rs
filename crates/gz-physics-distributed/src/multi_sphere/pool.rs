@@ -1017,7 +1017,7 @@ impl Cut {
                 crate::moving::crash_tests::gate("after-pair");
             }
             (1 | 2, false, Reply::Sphere(s)) => {
-                check_detached_translation(&self.spheres[role - 1], &s)?;
+                check_detached_motion(&self.spheres[role - 1], &s)?;
                 self.spheres[role - 1] = s;
                 #[cfg(test)]
                 if role == 1 {
@@ -1032,16 +1032,30 @@ impl Cut {
     }
 }
 
-/// A centered ball in this profile coasts awake in zero gravity. Any native
-/// speed cap applies before translation, so use the *returned* velocity.
-fn check_detached_translation(
+/// A centered ball in this profile coasts awake in zero gravity. The native
+/// solver clamps its incoming speed before the first position update.
+fn check_detached_motion(
     before: &ArticulationLinkState,
     after: &ArticulationLinkState,
 ) -> Result<()> {
+    let incoming = DVec3::from(before.velocity);
+    let speed = incoming.length();
+    let limit = gz_physics_multifidelity::partition_linear_speed_limit();
+    let coasting = if speed > limit {
+        incoming * (limit / speed)
+    } else {
+        incoming
+    };
     for axis in 0..3 {
+        let vel = after.velocity[axis];
+        let expected = coasting[axis];
+        let scale = expected.abs().max(vel.abs()).max(f64::MIN_POSITIVE);
+        if !vel.is_finite() || (vel - expected).abs() > 32. * f64::EPSILON * scale {
+            return Err(invalid("free sphere velocity changed without an impulse"));
+        }
         let start = before.position[axis];
         let end = after.position[axis];
-        let travel = after.velocity[axis] * 0.001;
+        let travel = vel * 0.001;
         let scale = start
             .abs()
             .max(end.abs())

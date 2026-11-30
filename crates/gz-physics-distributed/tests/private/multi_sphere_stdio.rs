@@ -22,6 +22,7 @@ enum Fault {
     LooseIdentity,
     LoosePosition,
     LooseVelocity,
+    UnforcedKick,
     PairRole,
     PairIdentity,
     PairKick,
@@ -109,6 +110,11 @@ impl Fault {
                 s.velocity[2] += 0.25;
                 Reply::Sphere(s)
             }
+            (Self::UnforcedKick, Command::Step, Reply::Sphere(mut s)) => {
+                s.velocity[2] += 0.25;
+                s.position[2] += 0.25 * 0.001;
+                Reply::Sphere(s)
+            }
             (Self::PairKick, Command::Step, Reply::Pair(mut pair)) => {
                 pair.spheres[1].velocity[2] += 0.25;
                 Reply::Pair(pair)
@@ -148,6 +154,7 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
         Fault::LooseIdentity,
         Fault::LoosePosition,
         Fault::LooseVelocity,
+        Fault::UnforcedKick,
         Fault::PairRole,
         Fault::PairIdentity,
         Fault::PairKick,
@@ -191,7 +198,11 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
         assert_eq!(pool.pair_image().is_some(), paired);
         let slot = if matches!(
             fault,
-            Fault::LooseRole | Fault::LooseIdentity | Fault::LoosePosition | Fault::LooseVelocity
+            Fault::LooseRole
+                | Fault::LooseIdentity
+                | Fault::LoosePosition
+                | Fault::LooseVelocity
+                | Fault::UnforcedKick
         ) || paired
         {
             pool.owners()[1]
