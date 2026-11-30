@@ -276,6 +276,9 @@ impl Ledger {
             .prefix("barrier.pending.gzhinge")
             .rand_bytes(0)
             .tempfile_in(&self.directory)?;
+        // A directory-open failure must leave the previously accepted robot
+        // barrier available for a retry.
+        let directory = File::open(&self.directory)?;
         temp.write_all(magic)?;
         temp.write_all(&Sha256::digest(data))?;
         temp.write_all(data)?;
@@ -283,7 +286,7 @@ impl Ledger {
         boundary("before-rename");
         temp.persist(destination)?;
         boundary("after-rename");
-        File::open(&self.directory)?.sync_all()
+        directory.sync_all()
     }
 
     pub(super) fn read(&self) -> Result<Cut> {

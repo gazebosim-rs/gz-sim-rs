@@ -3,10 +3,7 @@
 use super::*;
 use crate::articulation::ledger::Ledger;
 use bincode::Options;
-use std::{
-    fs::File,
-    io::{Read, Write},
-};
+use std::{fs::File, io::Read};
 
 #[derive(Clone)]
 pub(super) struct Cut {
@@ -68,22 +65,11 @@ impl Disk {
             sphere: c.sphere,
             reactions: c.reactions,
         })?;
-        let path = self.0.moving_path();
-        let dir = path.parent().expect("session directory");
-        let mut temp = tempfile::Builder::new()
-            .prefix("barrier.pending.gzhinge")
-            .rand_bytes(0)
-            .tempfile_in(dir)?;
-        temp.write_all(MAGIC)?;
-        temp.write_all(&Sha256::digest(&buf))?;
-        temp.write_all(&buf)?;
-        temp.as_file().sync_all()?;
-        #[cfg(test)]
-        super::crash_tests::gate("before-rename");
-        temp.persist(&path)?;
-        #[cfg(test)]
-        super::crash_tests::gate("after-rename");
-        File::open(dir)?.sync_all()
+        self.0
+            .publish_bytes(&self.0.moving_path(), MAGIC, &buf, |_edge| {
+                #[cfg(test)]
+                super::crash_tests::gate(_edge);
+            })
     }
     pub fn read(&self) -> Result<Cut> {
         let mut buf = Vec::new();

@@ -9,6 +9,9 @@ use gz_sim_scene::{
     joint_posture::JointPostures, load_world_with_sdf_step,
 };
 use std::{error::Error, fs, path::Path, process::Command};
+#[cfg(unix)]
+#[path = "support/checkpoint_permission.rs"]
+mod checkpoint_permission;
 const HUMAN: &str = include_str!("../../../examples/humanoid_stand.sdf");
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -976,6 +979,22 @@ fn historical_balanced_and_passive_batches_reopen_and_follow_the_recorded_physic
                 .all(|frame| frame.targets.mode == mode)
         );
         assert_eq!(fs::read(&file)?, bytes);
+        #[cfg(unix)]
+        if mode == PostureMode::Balance
+            && checkpoint_permission::deny_directory_open(dir.path(), || pool.advance())?
+        {
+            drop(pool);
+            assert_eq!(
+                fs::read(&file)?,
+                bytes,
+                "failed solve replaced the standing feedback cut"
+            );
+            pool = GroundedRobotPool::resume(
+                Path::new(env!("CARGO_BIN_EXE_physics_worker")),
+                dir.path(),
+            )?;
+            assert_eq!(pool.last_posture_batch().unwrap().receipt.end, 1920);
+        }
         for _ in 0..4 {
             pool.advance()?;
         }

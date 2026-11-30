@@ -1,6 +1,9 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Check signed effort at a recovered separation against the ordinary SDF world.
+#[cfg(unix)]
+#[path = "support/checkpoint_permission.rs"]
+mod checkpoint_permission;
 #[path = "../examples/moving_hinge/reference.rs"]
 mod reference;
 
@@ -51,6 +54,18 @@ fn historical_joined_hinge_retains_the_loaded_contact_and_the_release_trajectory
                 .any(|r| r.normal_impulse > 0.),
             tick == 205
         );
+        #[cfg(unix)]
+        if tick == 205 && checkpoint_permission::deny_directory_open(dir.path(), || pool.advance())?
+        {
+            drop(pool);
+            assert_eq!(
+                fs::read(&file)?,
+                source,
+                "failed solve replaced the warm hinge"
+            );
+            pool = MovingPool::resume(Path::new(WORKER), dir.path())?;
+            assert_eq!(pool.pending_joint_effort(), Some(2.25));
+        }
         let mut history = Sha256::new();
         for _ in 0..16 {
             pool.advance()?;
