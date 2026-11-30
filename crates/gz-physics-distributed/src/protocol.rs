@@ -159,6 +159,68 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// A retry may reuse its original reply, but never a receipt for a different
+    /// barrier, transfer, or phase with the same outer sequence.
+    pub(crate) fn admits_outcome(&self, outcome: &Outcome) -> bool {
+        match (self, outcome) {
+            (Self::Observe, Outcome::State(_)) => true,
+            (
+                Self::Step { tick }
+                | Self::StepWithWrenches { tick, .. }
+                | Self::StepInField { tick, .. }
+                | Self::StepRefined { tick, .. }
+                | Self::StepIslands { tick, .. },
+                Outcome::State(state),
+            ) => tick.checked_add(1) == Some(state.snapshot.tick),
+            (
+                Self::SetVelocity { tick, .. }
+                | Self::QueueImpulse { tick, .. }
+                | Self::ImpulseNow { tick, .. }
+                | Self::RetireBody { tick, .. }
+                | Self::SplitComponent { tick, .. }
+                | Self::InsertBody { tick, .. }
+                | Self::ReplaceBody { tick, .. },
+                Outcome::State(state),
+            ) => state.snapshot.tick == *tick,
+            (Self::Export { ticket }, Outcome::Exported(h)) => {
+                &h.ticket == ticket && h.body.id == ticket.body_id
+            }
+            (Self::Prepare { handoff }, Outcome::Prepared(p)) => &p.handoff == handoff,
+            (Self::Release { prepared }, Outcome::Released(r)) => r.handoff == prepared.handoff,
+            (Self::Activate { released }, Outcome::Activated(state)) => {
+                let ticket = &released.handoff.ticket;
+                state.snapshot.tick == ticket.tick
+                    && state.generations.get(&ticket.body_id) == Some(&ticket.generation)
+            }
+            (
+                Self::ExportWarm { ticket } | Self::ExportSolver { ticket },
+                Outcome::WarmExported(h),
+            ) => h.receipt.is_export_for(ticket),
+            (
+                Self::PrepareWarm { handoff }
+                | Self::PrepareSolver { handoff }
+                | Self::PrepareOrdered { handoff, .. },
+                Outcome::WarmPrepared(ack),
+            ) => handoff.receipt.acknowledges_prepare(ack),
+            (Self::ReleaseWarm { receipt }, Outcome::WarmReleased(ack)) => {
+                receipt.acknowledges_release(ack)
+            }
+            (Self::ActivateWarm { receipt }, Outcome::WarmActivated(state)) => {
+                let ticket = &receipt.ticket;
+                state.snapshot.tick == ticket.tick
+                    && ticket.ids.len() == ticket.generations.len()
+                    && ticket
+                        .ids
+                        .iter()
+                        .zip(&ticket.generations)
+                        .all(|(id, generation)| state.generations.get(id) == Some(generation))
+            }
+            _ => false,
+        }
+    }
+}
+
 /// A world linear impulse (N s) at the COM and angular impulse (N m s).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

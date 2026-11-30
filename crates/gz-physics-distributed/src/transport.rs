@@ -53,6 +53,7 @@ enum ProcessFault {
 struct PendingQuery {
     exit_after_reply: bool,
     accepts_packed_image: bool,
+    accepts_packed_observation: bool,
     replies: zenoh::handlers::FifoChannelHandler<zenoh::query::Reply>,
     deadline: Instant,
     timeout: Duration,
@@ -1192,6 +1193,7 @@ impl WorkerProcess {
             exit_after_reply: fault == Some(ProcessFault::ExitAfterReply),
             accepts_packed_image: hint == LocalHint::PackedCheckpoint
                 && matches!(op, Operation::Save { .. }),
+            accepts_packed_observation: packed && !packed_handoff,
             replies,
             deadline,
             timeout,
@@ -1251,6 +1253,9 @@ impl WorkerProcess {
             }
             Ok(Response::Answer(Ok(handoff::decode_reply(&bytes)?)))
         } else if observation::is_packed(&bytes) {
+            if !query.accepts_packed_observation {
+                return Err(wire("unsolicited packed worker observation"));
+            }
             Ok(Response::Answer(Ok(observation::decode_with_profile(
                 &bytes,
                 self.ready.profile,
@@ -1393,21 +1398,30 @@ impl WorkerProcess {
             LocalHint::PackedCheckpoint,
         )
         .into_iter()
-        .map(|(i, reply)| Self::image_answer(reply?, peers[i].ready.profile))
+        .map(|(i, reply)| Self::image_answer(reply?, &peers[i].ready, sequences[i], tick))
         .collect()
     }
 
     fn image_answer(
         reply: Response,
-        profile: NativeSolverProfile,
+        peer: &Ready,
+        sequence: u64,
+        tick: u64,
     ) -> Result<WorkerImage, TransportError> {
         let Response::Saved(image) = reply else {
             return Err(wire("unexpected checkpoint response"));
         };
         let image = image?;
-        if image.native_solver_profile() != profile {
+        if image.native_solver_profile() != peer.profile {
             return Err(wire(
                 "worker checkpoint differs from negotiated solver profile",
+            ));
+        }
+        if (image.run, image.worker, image.sequence(), image.tick())
+            != (peer.run_id, peer.worker_id, sequence, tick)
+        {
+            return Err(wire(
+                "worker checkpoint differs from requested identity and epoch",
             ));
         }
         Ok(*image)
@@ -1419,7 +1433,7 @@ impl WorkerProcess {
         tick: u64,
     ) -> Result<WorkerImage, TransportError> {
         let reply = self.exchange(Operation::Save { sequence, tick }, START_TIMEOUT)?;
-        Self::image_answer(reply, self.ready.profile)
+        Self::image_answer(reply, &self.ready, sequence, tick)
     }
 
     pub(crate) fn encode_restart_image(image: &WorkerImage) -> Result<Vec<u8>, TransportError> {
@@ -1501,6 +1515,9 @@ impl WorkerProcess {
                 if (reply.run_id, reply.worker_id, reply.sequence)
                     == (request.run_id, request.worker_id, request.sequence) =>
             {
+                if !request.command.admits_outcome(&reply.outcome) {
+                    return Err(wire("worker receipt differs from the requested command"));
+                }
                 Ok(reply)
             }
             Response::Answer(Err(error)) => Err(TransportError::Protocol(error)),

@@ -94,6 +94,18 @@ impl WarmReceipt {
         }
     }
 
+    pub(super) fn is_export_for(&self, ticket: &WarmTicket) -> bool {
+        self.phase == WarmPhase::Exported && &self.ticket == ticket
+    }
+
+    pub(super) fn acknowledges_prepare(&self, ack: &Self) -> bool {
+        self.is_acknowledged_by(ack, WarmPhase::Prepared)
+    }
+
+    pub(super) fn acknowledges_release(&self, ack: &Self) -> bool {
+        self.is_acknowledged_by(ack, WarmPhase::Released)
+    }
+
     fn is_acknowledged_by(&self, ack: &Self, phase: WarmPhase) -> bool {
         ack.phase == phase && self.ticket == ack.ticket && self.digest == ack.digest
     }
@@ -299,7 +311,7 @@ impl Worker {
         let Some(Pending::WarmFrozen { receipt, complete }) = &self.pending else {
             return Err(ProtocolError::Receipt);
         };
-        if !receipt.is_acknowledged_by(ack, WarmPhase::Prepared) {
+        if !receipt.acknowledges_prepare(ack) {
             return Err(ProtocolError::Receipt);
         }
         if *complete {
@@ -318,7 +330,7 @@ impl Worker {
 
     pub(super) fn activate_warm(&mut self, ack: &WarmReceipt) -> Result<Outcome, ProtocolError> {
         let Some(Pending::WarmStaged { restored, order, .. }) = self.pending.take_if(
-            |phase| matches!(phase, Pending::WarmStaged {receipt,..} if receipt.is_acknowledged_by(ack, WarmPhase::Released)),
+            |phase| matches!(phase, Pending::WarmStaged {receipt,..} if receipt.acknowledges_release(ack)),
         ) else {
             return Err(ProtocolError::Receipt);
         };

@@ -842,3 +842,7 @@ mod tests;
 
 #[cfg(test)]
 mod friction_identity;
+
+#[cfg(test)]
+#[path = "../../tests/private/partition_fault_recovery.rs"]
+mod fault_recovery;

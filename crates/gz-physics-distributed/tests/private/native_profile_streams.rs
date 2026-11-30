@@ -28,7 +28,7 @@ fn embedded_worker() {
 
 // The child enters through the library API used by an embedding launcher. After its
 // test harness has yielded stdout, every byte belongs to the normal native protocol.
-fn launch(lane: &'static str, seed: Vec<u8>) -> io::Result<WorkerProcess> {
+pub(super) fn launch(lane: &'static str, seed: Vec<u8>) -> io::Result<WorkerProcess> {
     let executable = std::env::current_exe()?;
     let mut child = ChildGuard(
         Command::new(&executable)

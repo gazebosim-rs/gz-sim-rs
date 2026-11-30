@@ -748,7 +748,16 @@ fn explicit_frictions_are_bound_to_cold_image_and_observation_wires() {
                 assert!(
                     WorkerProcess::image_answer(
                         Response::Saved(Ok(Box::new(image.clone()))),
-                        other
+                        &Ready {
+                            profile: other,
+                            run_id: 71,
+                            worker_id: 0,
+                            endpoint: String::new(),
+                            session_id: String::new(),
+                            capability: [0; 16]
+                        },
+                        image.sequence(),
+                        image.tick()
                     )
                     .is_err()
                 );
@@ -893,3 +902,6 @@ fn reordered_pool_images_resume_the_loaded_ground_manifold_and_queued_input() {
         assert!(worker_from_image_seed(33, 2, invalid.as_bytes(), profile).is_err());
     }
 }
+
+#[path = "transport_recovery_receipts.rs"]
+mod recovery_receipts;
