@@ -96,3 +96,49 @@ fn moving_arm_preserves_ball_impact_when_local_contact_islands_rejoin() -> Resul
     assert!(impact.is_some_and(|tick| tick < 300));
     Ok(())
 }
+
+#[test]
+fn a_paused_torque_receipt_preserves_a_loaded_pair_until_the_next_solve() -> Result<()> {
+    let Fixture {
+        mut world,
+        links,
+        joint,
+        balls: [a, b],
+    } = fixture()?;
+    for _ in 0..300 {
+        world.step(DT)?;
+        if world.pair_reaction(a, b)?.warmstart_normal_impulse > 0. {
+            break;
+        }
+    }
+    let support = world.pair_reaction(a, b)?;
+    assert!(support.normal_impulse > 0. && support.warmstart_normal_impulse > 0.);
+    let committed = world.checkpoint_pair_revolute()?;
+    let paused = state(&world, links, joint);
+    world.add_joint_effort(joint, 0.5)?;
+    world.add_joint_effort(joint, -0.125)?;
+    let cmd = world.checkpoint_pair_revolute()?;
+    MultiFidelityBackend::check_pair_effort_update(&committed, &cmd, 0.375)?;
+    assert!(MultiFidelityBackend::check_pair_effort_update(&committed, &cmd, 0.5).is_err());
+    assert_eq!(state(&world, links, joint), paused);
+    assert_eq!(world.pair_reaction(a, b)?, support);
+    let mut restored = fixture()?.world;
+    restored.restore_pair_revolute(&cmd)?;
+    let mut passive = fixture()?.world;
+    passive.restore_pair_revolute(&committed)?;
+    world.step(DT)?;
+    restored.step(DT)?;
+    passive.step(DT)?;
+    assert_eq!(state(&world, links, joint), state(&restored, links, joint));
+    assert_ne!(world.joint_state(joint), passive.joint_state(joint));
+    assert_eq!(world.pair_reaction(a, b)?, restored.pair_reaction(a, b)?);
+    assert_eq!(restored.pending_joint_effort(joint), None);
+    restored.add_joint_effort(joint, 0.375)?;
+    let later = restored.checkpoint_pair_revolute()?;
+    assert!(MultiFidelityBackend::check_pair_effort_update(&committed, &later, 0.375).is_err());
+    assert!(
+        MultiFidelityBackend::check_pair_effort_update(&committed, &cmd[..cmd.len() - 1], 0.375)
+            .is_err()
+    );
+    Ok(())
+}

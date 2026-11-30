@@ -128,3 +128,42 @@ fn join_preserves_each_donors_shape_and_remaps_its_local_id() -> Result<(), Phys
     }
     Ok(())
 }
+
+#[test]
+fn predicted_free_velocity_matches_the_native_solve_with_opposing_forces()
+-> Result<(), PhysicsError> {
+    let dt = Duration::from_millis(1);
+    for (mass, gravity, force) in [
+        (2.0, [0., 0., -9.81], [0.2, -1., 19.62]),
+        (
+            3.7,
+            [1e9, -1e9, -9.81],
+            [-3_700_000_000.01, 3_699_999_999.99, 37.],
+        ),
+    ] {
+        let mut world = MultiFidelityBackend::new([0.; 3])?;
+        let mut spec = box_at(0., 4.);
+        spec.mass = Some(mass);
+        world.set_partition_step(dt)?;
+        let id = world.spawn_partition_box(spec, Default::default(), false, 0.)?;
+        world.set_partition_gravity(gravity)?;
+        world.add_world_wrench(id, force, [0.; 3])?;
+        let predicted = gz_physics_multifidelity::partition_velocity_change(
+            mass,
+            gravity,
+            force,
+            dt.as_secs_f64(),
+        );
+        let initial = world.state(id).unwrap();
+        world.step(dt)?;
+        let velocity = world.state(id).unwrap().velocity;
+        for axis in 0..3 {
+            assert!(
+                (velocity[axis] - initial.velocity[axis] - predicted[axis]).abs() < 1e-12,
+                "axis {axis}, native {velocity:?}, predicted {predicted:?}"
+            );
+        }
+        assert!(velocity[0] != 0. && velocity[1] != 0.);
+    }
+    Ok(())
+}
