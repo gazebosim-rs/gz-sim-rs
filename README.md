@@ -1,0 +1,5 @@
+# Ubuntu build inputs for the Gazebo physics MVP
+
+These six unmodified Ubuntu Noble amd64 packages come from source package krb5, version 1.20.1-6ubuntu2.10. They were retained from the project's original dependency installation. The November 30, 2026 simulator build received HTTP 404 for these files from the Ubuntu package mirrors. This directory provides a fallback location for package bytes. APT obtains all package metadata from the project's original signed Ubuntu snapshot and verifies these bytes itself.
+
+The Ubuntu archive signature on noble-updates.InRelease and the SHA-256 and size of main/binary-amd64/Packages.xz were verified before copying the individual files. Every package's filename, size and SHA-256 match its signed-index entry. The binary packages retain their packaged copyright information. [Ubuntu source publication](https://launchpad.net/ubuntu/+source/krb5/1.20.1-6ubuntu2.10) · [Signed metadata archived by gz-sim-rs](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/native-build-inputs-v1)
