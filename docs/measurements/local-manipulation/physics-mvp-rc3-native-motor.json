@@ -1,0 +1,24 @@
+{
+  "adaptive_and_fine_replays_match": true,
+  "final_position_error_m": 8.806714298400091e-05,
+  "gripper_outcome": "Placed",
+  "motor_records_verified": 610,
+  "native_motor": {
+    "max_angle_error_rad": 0.003751261478484036,
+    "max_speed_error_rad_s": 2.4000928149497947e-06,
+    "samples": 8
+  },
+  "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+  "reference": "mvp-upstream-dart.json",
+  "reference_ticks": [
+    0,
+    1,
+    50,
+    100,
+    200,
+    300,
+    400,
+    500
+  ],
+  "audit": "Follow-up local_cpu_smoke with the archive-verified RC 3 simulator and world on Ubuntu 24.04"
+}
