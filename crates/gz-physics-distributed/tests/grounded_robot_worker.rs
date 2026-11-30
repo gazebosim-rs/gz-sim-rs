@@ -1108,3 +1108,6 @@ fn a_floor_authored_after_the_robot_preserves_loaded_motion_on_reopen() -> Resul
     assert_eq!(resumed_loaded_steps, 8);
     Ok(())
 }
+
+#[path = "private/managed_archive_admission.rs"]
+mod managed_archive_admission;
