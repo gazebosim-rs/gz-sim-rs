@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Installing and driving the integrated robot
+
+Build `d785463` passed clean offline installs on Ubuntu 24.04 and 26.04. Both processors reproduced 15,454 motion records with one and eight Bevy threads. The 200 g parcel came to rest 0.0881 mm from the continuously fine result, and the packaged rotor recovered correctly when its command response was lost. gz-web-rs verified all 145 gripper frames, 870 body poses and shapes, and the reset. The loaded six-joint chain passed with four extra solver iterations. Its default iteration count still exceeds the weld tolerance. [Installed measurements](measurements/local-manipulation/physics-mvp-d785463-install.json) · [Integration checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46474184750)
+
 ## 2026-11-30 — Full profiles and a closed supervisor connection
 
 The hosted CPU run on `24e3f6f` passed 4,508 ordinary tests and merged 17,259 raw profiles. Production coverage reached 207,295 of 218,565 regions, leaving 342 across the workspace, down from 669 on RC 5. The worker crate needed 517 production regions and 1,123 on its separate whole-file gate. The independent renderer profile passed 4,011 tests and needed 75 workspace production regions. [Counts, crate gates and input digests](measurements/local-manipulation/physics-mvp-24e3f6f-full-profiles.json) · [Complete CPU run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46447080101)
