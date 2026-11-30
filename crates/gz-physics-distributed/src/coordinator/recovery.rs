@@ -231,14 +231,11 @@ impl RecoveryPlan {
         {
             return Err(RecoveryError::Divergence);
         }
-        for action in self.actions {
+        for (index, action) in self.actions.into_iter().enumerate() {
             match &action {
                 RecordedAction::Compact => {
-                    // An empty window cannot produce a recorded compaction.
-                    if c.compact()?.released_entries == [0, 0] {
-                        return Err(RecoveryError::Divergence);
-                    }
-                    continue;
+                    c.compact()?;
+                    c.frame()
                 }
                 RecordedAction::Advance => c.advance()?,
                 RecordedAction::ImpulseNow(j) => c.impulse_now(j.id, j.linear, j.angular)?,
@@ -294,10 +291,11 @@ impl RecoveryPlan {
                     }
                 }
             };
-            // A helper can normalize a replacement's definition or a group's
-            // member ID yet produce the same native journal. Verify the input
-            // against the action actually recorded before admitting that state.
-            if c.recording.as_ref().and_then(|log| log.actions.last()) != Some(&action) {
+            // An operation may be a no-op or normalize its input. Each saved
+            // action must add exactly its own entry at this point in the replay.
+            if c.recording.as_ref().and_then(|log| log.actions.get(index..))
+                != Some(std::slice::from_ref(&action))
+            {
                 return Err(RecoveryError::Divergence);
             }
         }

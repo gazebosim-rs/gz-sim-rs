@@ -57,6 +57,17 @@ fn compare_contact(
     }
 }
 
+fn duplicate_last_record(good: &Path, bad: &Path) {
+    let bytes = fs::read(good).unwrap();
+    let text = std::str::from_utf8(&bytes[40..]).unwrap();
+    let (first, actions) = text.split_once('\n').unwrap();
+    let final_action = actions.lines().last().unwrap();
+    let mut header: Value = serde_json::from_str(first).unwrap();
+    header["action_count"] = json!(header["action_count"].as_u64().unwrap() + 1);
+    let payload = format!("{header}\n{actions}{final_action}\n");
+    envelope(bad, &bytes[..8], payload.as_bytes());
+}
+
 #[test]
 fn compact_replay_requires_an_acknowledged_journal_window() {
     let mut live = loaded_pair();
@@ -65,14 +76,7 @@ fn compact_replay_requires_an_acknowledged_journal_window() {
     let good = dir.path().join("loaded.gzrec");
     let bad = dir.path().join("two-compactions.gzrec");
     live.save_recovery(&good).unwrap();
-    let bytes = fs::read(&good).unwrap();
-    let text = std::str::from_utf8(&bytes[40..]).unwrap();
-    let (first, actions) = text.split_once('\n').unwrap();
-    assert!(actions.ends_with("\"compact\"\n"));
-    let mut header: Value = serde_json::from_str(first).unwrap();
-    header["action_count"] = json!(header["action_count"].as_u64().unwrap() + 1);
-    let payload = format!("{header}\n{actions}\"compact\"\n");
-    envelope(&bad, &bytes[..8], payload.as_bytes());
+    duplicate_last_record(&good, &bad);
     let spawn = |r, w, b: &[Body]| WorkerProcess::spawn(worker(), r, w, b);
     assert!(matches!(
         RecoveryPlan::open(bad).unwrap().resume(spawn),
@@ -251,5 +255,54 @@ fn historical_seed_replay_survives_missing_or_wrong_replacement_workers() {
     ));
     for _ in 0..4 {
         assert_eq!(native.advance().unwrap(), replay.advance().unwrap());
+    }
+}
+
+#[test]
+fn repeated_separation_records_each_require_a_new_physical_split() {
+    let mut live = loaded_pair();
+    let owner = usize::from(live.frame().body(2).unwrap().0);
+    assert!(
+        live.frame().workers[owner]
+            .components
+            .iter()
+            .any(|g| g.ids == [1, 2])
+    );
+    live.queue_impulse(2, [0., 0., 24.]).unwrap();
+    for _ in 0..30 {
+        live.advance_in_field([0., 0., -9.81], &[]).unwrap();
+        if live.split_component(2).unwrap().workers[owner]
+            .components
+            .len()
+            == 2
+        {
+            break;
+        }
+    }
+    let saved = live.frame().clone();
+    assert_eq!(saved.workers[owner].components.len(), 2);
+    let dir = tempfile::tempdir().unwrap();
+    let good = dir.path().join("after-liftoff.gzrec");
+    let unchanged = dir.path().join("after-second-request.gzrec");
+    let duplicate = dir.path().join("duplicate.gzrec");
+    live.save_recovery(&good).unwrap();
+    assert_eq!(live.split_component(2).unwrap(), &saved);
+    live.save_recovery(&unchanged).unwrap();
+    assert_eq!(fs::read(&good).unwrap(), fs::read(&unchanged).unwrap());
+    duplicate_last_record(&good, &duplicate);
+    let spawn = |r, w, b: &[Body]| WorkerProcess::spawn(worker(), r, w, b);
+    assert!(
+        matches!(
+            RecoveryPlan::open(duplicate).unwrap().resume(spawn),
+            Err(RecoveryError::Divergence)
+        ),
+        "an already-separated foot cannot acknowledge a second split"
+    );
+    let mut restored = RecoveryPlan::open(good).unwrap().resume(spawn).unwrap();
+    for _ in 0..4 {
+        assert_eq!(
+            restored.advance_in_field([0., 0., -9.81], &[]).unwrap(),
+            live.advance_in_field([0., 0., -9.81], &[]).unwrap()
+        );
     }
 }
