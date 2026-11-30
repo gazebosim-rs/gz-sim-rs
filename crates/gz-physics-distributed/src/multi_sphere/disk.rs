@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+use crate::archive::open_archive;
 use crate::articulation::ledger::Ledger;
 use bincode::Options;
 use sha2::{Digest, Sha256};
@@ -115,36 +116,6 @@ pub(super) fn matches_publication(
         && archive[..8] == magic[..]
         && archive[40..] == payload
         && archive[8..40] == Sha256::digest(&payload)[..])
-}
-
-fn open_archive(path: &Path, require_published_entry: bool) -> io::Result<File> {
-    let mut options = File::options();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use rustix::fs::OFlags;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut flags = OFlags::NONBLOCK;
-        if require_published_entry {
-            flags |= OFlags::NOFOLLOW;
-        }
-        options.custom_flags(flags.bits() as i32);
-    }
-    #[cfg(not(unix))]
-    if require_published_entry && path.symlink_metadata()?.is_symlink() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "expected a published archive entry",
-        ));
-    }
-    let file = options.open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "expected a regular multi-sphere archive",
-        ));
-    }
-    Ok(file)
 }
 
 /// Inspect a published checkpoint directly without acquiring a lease, touching

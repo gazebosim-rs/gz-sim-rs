@@ -3,7 +3,7 @@
 use super::*;
 use crate::articulation::ledger::Ledger;
 use bincode::Options;
-use std::{fs::File, io::Read};
+use std::io::Read;
 
 #[derive(Clone)]
 pub(super) struct Cut {
@@ -73,7 +73,7 @@ impl Disk {
     }
     pub fn read(&self) -> Result<Cut> {
         let mut buf = Vec::new();
-        File::open(self.0.moving_path())?
+        crate::archive::open_archive(&self.0.moving_path(), false)?
             .take((worker::LIMIT + 41) as u64)
             .read_to_end(&mut buf)?;
         if buf.len() < 40

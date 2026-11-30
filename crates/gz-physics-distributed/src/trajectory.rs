@@ -666,11 +666,13 @@ pub fn save_scene_cut(
 pub fn read_scene_cut(
     path: &Path,
 ) -> std::result::Result<(Vec<u8>, Vec<u8>), crate::coordinator::RecoveryError> {
-    use crate::coordinator::{RecoveryError, read_verified};
-    if std::fs::metadata(path)?.len() > 44 + (SCENE_MANIFEST_LIMIT + MAX) as u64 {
-        return Err(RecoveryError::Format("oversized curve scene cut"));
-    }
-    let (_, mut bytes) = read_verified(path, &[b"GZTCSD01"])?;
+    use crate::coordinator::{RecoveryError, read_verified_with_limit};
+    let (_, mut bytes) = read_verified_with_limit(
+        path,
+        &[b"GZTCSD01"],
+        44 + (SCENE_MANIFEST_LIMIT + MAX) as u64,
+        "oversized curve scene cut",
+    )?;
     let n = u32::from_le_bytes(
         bytes
             .get(..4)

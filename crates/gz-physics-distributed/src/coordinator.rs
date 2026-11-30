@@ -33,7 +33,7 @@ mod replace;
 mod routing;
 mod supervise;
 pub use recovery::{RecoveryError, RecoveryPlan};
-pub(crate) use recovery::{read_verified, write_immutable};
+pub(crate) use recovery::{read_verified, read_verified_with_limit, write_immutable};
 pub use routing::BodyRoute;
 
 /// Separate endpoints per worker. Restart must fence the old owner before a

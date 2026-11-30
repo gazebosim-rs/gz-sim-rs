@@ -12,6 +12,7 @@
 //! bounded, immutable file. A replacement coordinator can resume a trusted
 //! same-build archive after the former coordinator is fenced.
 mod adaptive;
+mod archive;
 pub mod articulation;
 #[cfg(all(target_os = "linux", feature = "barrier-trace"))]
 mod barrier_trace;

@@ -431,9 +431,21 @@ pub(crate) fn read_verified(
     path: &Path,
     accepted: &[&[u8; 8]],
 ) -> Result<([u8; 8], Vec<u8>), RecoveryError> {
-    let mut f = File::open(path)?;
+    read_verified_with_limit(path, accepted, MAX_FILE_BYTES, "size outside bounds")
+}
+
+pub(crate) fn read_verified_with_limit(
+    path: &Path,
+    accepted: &[&[u8; 8]],
+    max_bytes: u64,
+    oversize: &'static str,
+) -> Result<([u8; 8], Vec<u8>), RecoveryError> {
+    let mut f = crate::archive::open_archive(path, false)?;
     let len = f.metadata()?.len();
-    if !(41..=MAX_FILE_BYTES).contains(&len) {
+    if len > max_bytes {
+        return Err(RecoveryError::Format(oversize));
+    }
+    if len < 41 {
         return Err(RecoveryError::Format("size outside bounds"));
     }
     let mut prefix = [0; 40];
