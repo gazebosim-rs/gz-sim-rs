@@ -149,3 +149,7 @@ impl ConvoyCapsule {
         Ok(cap)
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/supervisor_capture.rs"]
+pub(super) mod tests;

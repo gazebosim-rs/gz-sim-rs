@@ -270,9 +270,25 @@ fn refused_scene_reinstall_parks_without_reissuing_authority() -> Result<()> {
         "{play:?}"
     );
     assert_eq!(fs::read(&archive)?, original);
+    // A second lawful owner can still hold the coordinator lease when the
+    // click arrives. This admission must preserve the contact and offer a new token.
+    let controller = File::open(session.join("controller.lock"))?;
+    controller.try_lock()?;
     drop(lease);
     send(&mut eligible, recover(&offer, 1))?;
     assert_eq!(receive(&mut eligible, "operator_reply")?["accepted"], true);
+    let (mut retry, retried) = connect_at(addr, "operator_fence")?;
+    assert_eq!(retried["eligible"], true);
+    assert_ne!(retried["token"], offer["token"]);
+    assert!(retried["reason"].as_str().unwrap().contains("retrying"));
+    assert_eq!(receive(&mut retry, "scene")?, fenced_scene);
+    assert_eq!(fs::read(&archive)?, original);
+    assert!(!root.join("install-2.json").exists());
+    send(&mut retry, recover(&offer, 1))?;
+    assert_eq!(receive(&mut retry, "operator_reply")?["accepted"], false);
+    drop(controller);
+    send(&mut retry, recover(&retried, 2))?;
+    assert_eq!(receive(&mut retry, "operator_reply")?["accepted"], true);
 
     let (mut parked, status) = connect_at(addr, "operator_fence")?;
     let cached = receive(&mut parked, "scene")?;

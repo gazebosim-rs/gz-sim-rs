@@ -155,6 +155,8 @@ fn running_writer_capture_exact_input_noclobber_and_pinned_offline_read()
     assert_eq!(copy.origin(), package.origin());
     assert_eq!(copy.drive().interval_effort(0), -0.01);
 
+    crate::live::convoy_capture::tests::verify_signal_cuts(&mut sim, &session, sdf, drive.clone())?;
+
     // Scene and physics remain inspectable when the originating session is offline.
     drop(sim);
     fs::rename(&session, root.path().join("offline"))?;

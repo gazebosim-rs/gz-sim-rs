@@ -7,6 +7,9 @@ use gz_sim_scene::distributed_hinge::{
 };
 use std::{error::Error, fs, path::Path, process::Command};
 
+#[path = "private/convoy_package_operator.rs"]
+mod package_operator;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const XML: &str = include_str!("../../../examples/distributed_sphere_pair_island.sdf");
 
@@ -37,6 +40,14 @@ fn snapshots_retain_origin_drive_and_chronology() -> Result<()> {
     };
     assert!(make()?.status.success());
     let src = ConvoyCapsule::inspect(&initial)?;
+    package_operator::check_package(
+        Path::new(&worker),
+        tmp.path(),
+        &source,
+        &sdf,
+        &initial,
+        &src,
+    )?;
     let original = fs::read(&initial)?;
     assert!(!make()?.status.success());
     assert_eq!(fs::read(&initial)?, original);
