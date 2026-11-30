@@ -215,3 +215,143 @@ fn rejects_missing_files_unresolved_ids_ambiguous_executables_and_truncated_coun
     Graph::inputs(&inputs, &[g.raws[0].clone(), g.raws[0].clone()]);
     g.run(&req, "duplicate", Some("duplicate raw input"));
 }
+
+#[test]
+fn preserves_the_original_feature_disabled_test_without_a_map_or_a_raw_profile() {
+    let g = Graph::new();
+    let d = g.dir.path();
+    let source = d.join("feature_test.rs");
+    fs::write(&source, "#![cfg(feature = \"gpu\")]\n#[test] fn device() { assert!(std::hint::black_box(true)); }\n").unwrap();
+    let binary = d.join("gpu-integration");
+    ok(Command::new("rustc")
+        .args([
+            "--edition=2024",
+            "--test",
+            "-Cinstrument-coverage",
+            "-Clink-arg=-Wl,--build-id=sha1",
+        ])
+        .arg(&source)
+        .arg("-o")
+        .arg(&binary));
+    // Probe the compiled test list separately from the observed qualification run.
+    let listing = ok(Command::new(&binary)
+        .env("LLVM_PROFILE_FILE", "/dev/null")
+        .arg("--list"));
+    assert!(String::from_utf8(listing).unwrap().contains("0 tests"));
+    let baseline = g.run(&g.request, "baseline", None);
+    let mut request = g.request.clone();
+    request["selected"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(binary));
+    request["cargo_filenames"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(binary));
+    let root = g.run(&request, "scoped-evidence", None);
+    let notes = String::from_utf8(ok(Command::new(g.tools.join("llvm-readobj"))
+        .arg("--notes")
+        .arg(&binary)))
+    .unwrap();
+    let id = notes
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Build ID: "))
+        .unwrap();
+    let manifest = json_read(&root.join("manifest.json"));
+    assert!(
+        manifest["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|o| o["build_id"] != id)
+    );
+    let provenance = json_read(&root.join("provenance.json"));
+    let baseline = json_read(&baseline.join("provenance.json"));
+    assert_eq!(provenance["modules"], baseline["modules"]);
+    for (mapped_id, origin) in baseline["objects"].as_object().unwrap() {
+        assert_eq!(&provenance["objects"][mapped_id], origin);
+    }
+    assert_eq!(
+        provenance["objects"].as_object().unwrap().len(),
+        baseline["objects"].as_object().unwrap().len() + 1
+    );
+    let record = &provenance["objects"][id];
+    assert_eq!(record["role"], "selected_without_coverage_sections");
+    assert_eq!(record["selected"], json!([binary]));
+    assert_eq!(record["present_coverage_sections"], json!([]));
+    assert_eq!(record["raw_profiles"], 0);
+    assert!(provenance["modules"].get(id).is_none());
+    let digest = format!("{:x}", Sha256::digest(fs::read(&binary).unwrap()));
+    assert_eq!(
+        record["cargo_artifacts"][binary.to_str().unwrap()]["sha256"],
+        digest
+    );
+    let saved = root.join(record["original_elf_zstd"].as_str().unwrap());
+    assert_eq!(
+        format!("{:x}", Sha256::digest(fs::read(&saved).unwrap())),
+        record["compressed"]["sha256"]
+    );
+    assert_eq!(
+        ok(Command::new("zstd").args(["-dqc", "--"]).arg(saved)),
+        fs::read(&binary).unwrap()
+    );
+
+    // Running the same empty test harness can emit a build ID even with zero functions.
+    let raw = d.join("feature-disabled.profraw");
+    ok(Command::new(&binary)
+        .env("LLVM_PROFILE_FILE", &raw)
+        .arg("--list"));
+    let mut observed = g.raws.to_vec();
+    observed.push(raw);
+    let inputs = d.join("observed.txt");
+    Graph::inputs(&inputs, &observed);
+    let profile = d.join("observed.profdata");
+    ok(Command::new(g.tools.join("llvm-profdata"))
+        .args(["merge", "-sparse"])
+        .args(&observed)
+        .arg("-o")
+        .arg(&profile));
+    request["raw_inputs"] = json!(inputs);
+    request["merged_profile"] = json!(profile);
+    g.run(
+        &request,
+        "observed-empty",
+        Some("active Cargo object has no coverage sections"),
+    );
+}
+
+#[test]
+fn refuses_partial_sections_and_active_objects_without_coverage_sections() {
+    let g = Graph::new();
+    let d = g.dir.path();
+    for (index, opt, label, why) in [
+        (
+            2,
+            vec!["--remove-section=__llvm_covfun"],
+            "partial",
+            "incomplete coverage sections",
+        ),
+        (
+            0,
+            vec![
+                "--remove-section=__llvm_covfun",
+                "--remove-section=__llvm_covmap",
+                "--remove-section=__llvm_prf_names",
+            ],
+            "active",
+            "active Cargo object has no coverage sections",
+        ),
+    ] {
+        let file = d.join(format!("{label}.elf"));
+        ok(Command::new(g.tools.join("llvm-objcopy"))
+            .args(opt)
+            .arg(&g.bins[index])
+            .arg(&file));
+        let mut inputs = g.bins.to_vec();
+        inputs[index] = file;
+        let mut request = g.request.clone();
+        request["selected"] = json!([&inputs[0], &inputs[2]]);
+        request["cargo_filenames"] = json!(inputs);
+        g.run(&request, label, Some(why));
+    }
+}

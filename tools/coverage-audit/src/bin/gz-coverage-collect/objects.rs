@@ -14,8 +14,51 @@ pub(super) struct Object {
 pub(super) struct Origin {
     selected: Vec<PathBuf>,
     cargo_artifacts: BTreeMap<PathBuf, FileDigest>,
-    map_sha256: String,
-    compressed: FileDigest,
+    #[serde(flatten)]
+    retained: Retained,
+}
+#[derive(Serialize)]
+#[serde(tag = "role", rename_all = "snake_case")]
+enum Retained {
+    CoverageMap {
+        map_sha256: String,
+        compressed: FileDigest,
+    },
+    SelectedWithoutCoverageSections {
+        present_coverage_sections: Vec<&'static str>,
+        raw_profiles: usize,
+        original_elf_zstd: PathBuf,
+        compressed: FileDigest,
+    },
+}
+
+const COVERAGE_SECTIONS: [&str; 3] = ["__llvm_covmap", "__llvm_covfun", "__llvm_prf_names"];
+
+fn coverage_sections(llvm: &Path, path: &Path) -> Result<Vec<&'static str>> {
+    let output = run(Command::new(llvm.join("llvm-readobj"))
+        .arg("--sections")
+        .arg(path))?;
+    let names: BTreeSet<_> = output
+        .lines()
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("Name: ")?
+                .split_whitespace()
+                .next()
+        })
+        .collect();
+    Ok(COVERAGE_SECTIONS
+        .into_iter()
+        .filter(|s| names.contains(s))
+        .collect())
+}
+
+fn compress(source: &Path, dest: &Path) -> Result<FileDigest> {
+    run(Command::new("zstd")
+        .args(["-q", "-3", "-T1", "-c", "--"])
+        .arg(source)
+        .stdout(File::create(dest)?))?;
+    FileDigest::read(dest)
 }
 
 fn elf_id(llvm: &Path, path: &Path) -> Result<Option<String>> {
@@ -122,48 +165,67 @@ pub(super) fn collect(
             elf_id(&r.llvm_bin, &map)?.as_deref() == Some(id.as_str()),
             "extracted ELF build ID mismatch for {id}"
         );
-        let sections = run(Command::new(r.llvm_bin.join("llvm-readobj"))
-            .arg("--sections")
-            .arg(&map))?;
-        let sections: BTreeSet<_> = sections
-            .lines()
-            .filter_map(|l| l.trim().strip_prefix("Name: ")?.split_whitespace().next())
+        let selected_paths: Vec<_> = paths
+            .iter()
+            .filter(|p| selected.contains(*p))
+            .cloned()
             .collect();
-        ensure!(
-            ["__llvm_covmap", "__llvm_covfun", "__llvm_prf_names"]
-                .iter()
-                .all(|s| sections.contains(s)),
-            "incomplete coverage sections in Cargo object {id}"
-        );
-        let map_hash = FileDigest::read(&map)?.sha256;
-        let rel = Path::new("maps").join(format!("{id}.covmap.zst"));
-        let compressed = stage.join(&rel);
-        run(Command::new("zstd")
-            .args(["-q", "-3", "-T1", "-c", "--"])
-            .arg(&map)
-            .stdout(File::create(&compressed)?))?;
+        let sections = coverage_sections(&r.llvm_bin, &map)?;
+        let retained = if sections.is_empty() {
+            ensure!(
+                !modules.contains_key(id),
+                "active Cargo object has no coverage sections: {id}"
+            );
+            ensure!(
+                !selected_paths.is_empty(),
+                "unselected Cargo object has no coverage sections: {id}"
+            );
+            let original_sections = coverage_sections(&r.llvm_bin, path)?;
+            ensure!(
+                original_sections.is_empty(),
+                "coverage sections lost while extracting Cargo object {id}"
+            );
+            let rel = Path::new("maps").join(format!("{id}.original-elf.zst"));
+            Retained::SelectedWithoutCoverageSections {
+                present_coverage_sections: original_sections,
+                raw_profiles: 0,
+                compressed: compress(path, &stage.join(&rel))?,
+                original_elf_zstd: rel,
+            }
+        } else {
+            ensure!(
+                sections.len() == COVERAGE_SECTIONS.len(),
+                "incomplete coverage sections in Cargo object {id}: {sections:?}"
+            );
+            let map_sha256 = FileDigest::read(&map)?.sha256;
+            let rel = Path::new("maps").join(format!("{id}.covmap.zst"));
+            let compressed = compress(&map, &stage.join(&rel))?;
+            let profiles = modules
+                .get(id)
+                .map(|m| dest.join(&m.profile))
+                .into_iter()
+                .collect();
+            objects.push(Object {
+                build_id: id.clone(),
+                elf: dest.join(&rel),
+                elf_sha256: map_sha256.clone(),
+                profiles,
+            });
+            Retained::CoverageMap {
+                map_sha256,
+                compressed,
+            }
+        };
         fs::remove_file(&map)?;
         for (p, v) in &hashes {
             v.check(p)?;
         }
-        let profiles = modules
-            .get(id)
-            .map(|m| dest.join(&m.profile))
-            .into_iter()
-            .collect();
-        objects.push(Object {
-            build_id: id.clone(),
-            elf: dest.join(&rel),
-            elf_sha256: map_hash.clone(),
-            profiles,
-        });
         origins.insert(
             id.clone(),
             Origin {
-                selected: paths.into_iter().filter(|p| selected.contains(p)).collect(),
+                selected: selected_paths,
                 cargo_artifacts: hashes,
-                map_sha256: map_hash,
-                compressed: FileDigest::read(&compressed)?,
+                retained,
             },
         );
     }
