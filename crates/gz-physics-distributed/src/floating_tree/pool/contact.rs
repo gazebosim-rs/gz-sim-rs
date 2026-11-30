@@ -112,6 +112,28 @@ impl TreePool<ContactTreeSpec> {
             return Err(invalid("missing native mobility sample"));
         };
         basis.check(sites.len(), self.spec.tree.links.len())?;
+        // A square, finite mobility matrix can still describe a different pad or
+        // an earlier pose. Tie its ordered sample points to the committed links
+        // before sealing the result for contact planning.
+        for (site, reported) in sites.iter().zip(&basis.world_points) {
+            let link = &self.observation().links[self.spec.tree.link_index(site.link)?];
+            let origin = glam::DVec3::from(link.position);
+            let offset = glam::DVec3::from(site.local_point);
+            let point = origin + glam::DQuat::from_array(link.orientation) * offset;
+            let scale = origin
+                .abs()
+                .max(glam::DVec3::splat(offset.abs().max_element().max(1.)));
+            if !point.is_finite()
+                || !(point - glam::DVec3::from(*reported))
+                    .abs()
+                    .cmple(scale * (128. * f64::EPSILON))
+                    .all()
+            {
+                return Err(invalid(
+                    "native contact sample differs from the requested point",
+                ));
+            }
+        }
         let seal = basis.seal(source, generation, tick, sites);
         Ok(ContactPointCertificate {
             epoch,

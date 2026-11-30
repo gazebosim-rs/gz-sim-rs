@@ -157,6 +157,10 @@ fn receiver_geometry_matches_the_committed_link_after_transfer()
     let mut pool = ContactTreePool::create(&exe, dir.path(), 2, spec.clone())?;
     let mut native = TreeWorld::new(&spec)?;
     let links = [spec.tree.links[2].id, spec.tree.links[1].id];
+    let sites = links.map(|link| ArticulatedPointSite {
+        link,
+        local_point: [0.03, -0.07, 0.02],
+    });
     let old = native.contact_spheres(&links)?;
     let bending_joint = spec.tree.joints[0].joint_id;
     pool.advance_with_effort(bending_joint, 0.17)?;
@@ -164,6 +168,10 @@ fn receiver_geometry_matches_the_committed_link_after_transfer()
     native.advance()?;
     let expected = native.contact_spheres(&links)?;
     assert_ne!(old, expected);
+    let basis = native.point_basis(&sites)?;
+    let other = native.point_basis(&[sites[1], sites[0]])?;
+    assert_ne!(basis.world_points, other.world_points);
+    let mut wrong_order = Some(other);
     pool.transfer(1)?;
     let archive = dir.path().join("barrier.gzcontacttree");
     let prior = std::fs::read(&archive)?;
@@ -194,6 +202,11 @@ fn receiver_geometry_matches_the_committed_link_after_transfer()
                     _ => {}
                 }
             }
+            if matches!(req.action, Action::SamplePoints(_))
+                && let Some(other) = wrong_order.take()
+            {
+                return Delivery::Reply(Answer::Basis(other));
+            }
             Delivery::Reply(answer)
         },
     )?;
@@ -213,6 +226,18 @@ fn receiver_geometry_matches_the_committed_link_after_transfer()
         assert_eq!(std::fs::read(&archive)?, prior);
     }
     assert_eq!(pool.geometry(&links)?, expected);
+    let tick = pool.observation().tick;
+    assert!(
+        pool.sample_contact_points_at(pool.epoch(), tick, &sites)
+            .is_err(),
+        "certified mobility for the other physical contact sites"
+    );
+    assert_eq!(std::fs::read(&archive)?, prior);
+    assert_eq!(
+        pool.sample_contact_points_at(pool.epoch(), tick, &sites)?
+            .basis(),
+        &basis
+    );
     pool.slots[owner as usize].take();
     relay.join().expect("geometry relay panicked")?;
     pool.recover()?;
