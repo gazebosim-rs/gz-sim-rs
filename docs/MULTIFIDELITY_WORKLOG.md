@@ -11,3 +11,9 @@ The package sources include the Rust installer checks, the upstream motor and pe
 ### Local port inventory review, 2026-11-30
 
 The 25ce7660 candidate passed 1,085 of the 1,087 inherited integration checks. Two distributed-adapter tests had been misclassified as local, and the original comparison correctly reported them missing. The private local verifier now binds those two to their original Rust definitions and their passing full-integration results on 6a08b9c6. The prospective local gate requires every other name, all discovered tests and the original native, GPU and production coverage checks. The physical RTX 5090 separately passed offscreen rendering and server placement. [Ownership and evidence](../planning/local-port-baseline/ownership.json)
+
+### Resuming a driven local rotor, 2026-11-30
+
+The local motor example resets the joint and PID to their initial state. A new local backend test instead saves the native solver state after 160 ms under speed feedback, reverses the command, and then brakes. Across two restores, all 200 samples per replay match the uninterrupted run exactly for measured applied torque, joint angle, joint speed and body motion. A second test checks that a corrupted image or incompatible joint limit leaves a running rotor intact. Both use the published multi-fidelity backend. The test actuator recomputes torque from shaft speed each tick and has no controller history to serialize.
+
+The two tests exercised 295 of 334 LLVM regions and 169 of 181 lines in the native rotor checkpoint implementation. Run them with `cargo test --locked -p gz-physics-multifidelity --features partition-checkpoint --test articulation_checkpoint driven_rotor::`.

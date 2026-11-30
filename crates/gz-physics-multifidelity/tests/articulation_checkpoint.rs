@@ -285,3 +285,6 @@ fn retired_native_ids_and_future_allocator_survive_fresh_arena_reconstruction() 
 #[cfg(unix)]
 #[path = "articulation_checkpoint/process.rs"]
 mod process;
+
+#[path = "articulation_checkpoint/driven_rotor.rs"]
+mod driven_rotor;
