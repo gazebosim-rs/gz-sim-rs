@@ -1017,6 +1017,7 @@ impl Cut {
                 crate::moving::crash_tests::gate("after-pair");
             }
             (1 | 2, false, Reply::Sphere(s)) => {
+                check_detached_translation(&self.spheres[role - 1], &s)?;
                 self.spheres[role - 1] = s;
                 #[cfg(test)]
                 if role == 1 {
@@ -1029,6 +1030,31 @@ impl Cut {
         }
         Ok(())
     }
+}
+
+/// A centered ball in this profile coasts awake in zero gravity. Any native
+/// speed cap applies before translation, so use the *returned* velocity.
+fn check_detached_translation(
+    before: &ArticulationLinkState,
+    after: &ArticulationLinkState,
+) -> Result<()> {
+    for axis in 0..3 {
+        let start = before.position[axis];
+        let end = after.position[axis];
+        let travel = after.velocity[axis] * 0.001;
+        let scale = start
+            .abs()
+            .max(end.abs())
+            .max(travel.abs())
+            .max(f64::MIN_POSITIVE);
+        // Four native position updates can round separately. Normalize first
+        // so differences remain representable at large world coordinates.
+        let residual = (end / scale - start / scale) - travel / scale;
+        if !residual.is_finite() || residual.abs() > 32. * f64::EPSILON {
+            return Err(invalid("free sphere translation differs from its velocity"));
+        }
+    }
+    Ok(())
 }
 
 fn spheres_may_meet(c: &Cut, spec: &MultiSphereSpec) -> bool {

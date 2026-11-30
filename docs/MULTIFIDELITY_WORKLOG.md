@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Free-flight motion before a collision
+
+A worker could move a coasting sphere sideways by 1 mm in a 1 ms step while reporting its original velocity. The isolated-sphere coordinator now checks the displacement against the endpoint velocity before publishing the step. The live native-worker regression rejected the sideways shift and a separate 0.25 m/s change to the reply, retained the preceding recording, then reproduced the next two reference frames through retry and restart. A 1,000 m/s launch correctly coasted at the native 400 m/s cap. A second rotating sphere 10⁹ m from the origin retained its submillimeter travel through the same restart.
+
 ## 2026-11-30 — Clean installs and live control of the corrected simulator
 
 The exact integration package at `5c319fb` passed on Ubuntu 24.04 and 26.04 and placed the 200 g parcel 0.0881 mm from the continuously fine run. All five physical journals reproduced 15,454 records on two CPU models with one and eight Bevy threads, and gz-web-rs verified all 145 frames plus reset. The packaged rotor controller also passed four live checks covering a lost step receipt, a failed terminal write, reconnecting, and an occupied operator seat. This build includes the fixed-deck and foot-mass checks, cable collision correction and recording integrity fixes. Full coverage, port and GPU qualification remain open. [Package and playback measurements](measurements/local-manipulation/physics-mvp-5c319fb-install.json) · [Hosted qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46463613003)

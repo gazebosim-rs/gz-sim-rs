@@ -20,6 +20,8 @@ enum Fault {
     Plan,
     LooseRole,
     LooseIdentity,
+    LoosePosition,
+    LooseVelocity,
     PairRole,
     PairIdentity,
     PairKick,
@@ -99,6 +101,14 @@ impl Fault {
                 s.id = u64::MAX;
                 Reply::Sphere(s)
             }
+            (Self::LoosePosition, Command::Step, Reply::Sphere(mut s)) => {
+                s.position[1] += 0.001;
+                Reply::Sphere(s)
+            }
+            (Self::LooseVelocity, Command::Step, Reply::Sphere(mut s)) => {
+                s.velocity[2] += 0.25;
+                Reply::Sphere(s)
+            }
             (Self::PairKick, Command::Step, Reply::Pair(mut pair)) => {
                 pair.spheres[1].velocity[2] += 0.25;
                 Reply::Pair(pair)
@@ -122,6 +132,7 @@ impl Fault {
 fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_published() -> Result<()>
 {
     let exe = PathBuf::from(std::env::var_os("GZ_MULTI_TEST_WORKER").expect("qualified worker"));
+    detached_rotating_balls_keep_their_course_across_restart(&exe)?;
     paused_torque_keeps_the_loaded_contact(&exe)?;
     a_lost_hinge_reply_must_not_hide_a_bad_pair_contact(&exe)?;
     for fault in [
@@ -135,6 +146,8 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
         Fault::Plan,
         Fault::LooseRole,
         Fault::LooseIdentity,
+        Fault::LoosePosition,
+        Fault::LooseVelocity,
         Fault::PairRole,
         Fault::PairIdentity,
         Fault::PairKick,
@@ -176,7 +189,11 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
         pool.advance()?;
         reference.advance()?;
         assert_eq!(pool.pair_image().is_some(), paired);
-        let slot = if matches!(fault, Fault::LooseRole | Fault::LooseIdentity) || paired {
+        let slot = if matches!(
+            fault,
+            Fault::LooseRole | Fault::LooseIdentity | Fault::LoosePosition | Fault::LooseVelocity
+        ) || paired
+        {
             pool.owners()[1]
         } else {
             pool.owners()[0]
@@ -250,6 +267,43 @@ fn native_role_replies_and_handoff_fences_must_match_before_the_barrier_is_publi
             worker::encode(reference.observation())?,
             "{fault:?}"
         );
+    }
+    Ok(())
+}
+
+fn detached_rotating_balls_keep_their_course_across_restart(exe: &Path) -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let mut spec = approaching_pair();
+    spec.spheres[0].position = [-120., 150., -2.];
+    spec.spheres[0].velocity = [800., -600., 0.];
+    spec.spheres[1].position = [1e9, 200., -2.];
+    spec.spheres[1].velocity = [-0.03125, 0.125, 0.75];
+    for sphere in &mut spec.spheres {
+        sphere.angular_velocity = [0.5, -0.1, 2.];
+    }
+    let mut pool = MultiSpherePool::create(exe, temp.path(), 4, spec)?;
+    for tick in 0..8 {
+        if tick == 4 {
+            let before = *pool.observation();
+            drop(pool);
+            pool = MultiSpherePool::resume(exe, temp.path())?;
+            assert!(pool.observation().same_bits(&before));
+        }
+        pool.advance()?;
+        assert!(pool.owners()[0] != pool.owners()[1] && pool.owners()[1] != pool.owners()[2]);
+        let after = &pool.observation().spheres;
+        // Native caps the 1000 m/s launch at 400 m/s. The other ball covers
+        // less than a millimeter per tick near the billion-meter coordinate.
+        assert!((after[0].velocity[0] - 320.).abs() < 1e-10);
+        assert!((after[0].velocity[1] + 240.).abs() < 1e-10);
+        for (i, sphere) in after.iter().enumerate() {
+            for axis in 0..3 {
+                let expected = spec.spheres[i].position[axis]
+                    + sphere.velocity[axis] * 0.001 * f64::from(tick + 1);
+                let tolerance = 32. * f64::EPSILON * expected.abs().max(1.);
+                assert!((sphere.position[axis] - expected).abs() <= tolerance);
+            }
+        }
     }
     Ok(())
 }
