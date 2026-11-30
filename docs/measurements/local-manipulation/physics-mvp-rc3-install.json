@@ -1,0 +1,120 @@
+{
+  "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+  "archive_sha256": "30afad97eef1d304d34621df6fffa2d6f4ddd03ccf19ee34dccda3471eb3d4cd",
+  "installed_files": 2629,
+  "installed_robot": {
+    "adaptive_and_fine_replays_match": true,
+    "final_position_error_m": 8.806714298400091e-05,
+    "gripper_outcome": "Placed",
+    "motor_records_verified": 610,
+    "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73"
+  },
+  "mirrored_contacts": {
+    "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+    "package_sha256": "30afad97eef1d304d34621df6fffa2d6f4ddd03ccf19ee34dccda3471eb3d4cd",
+    "bevy_workers": 8,
+    "mirror_lanes": 7,
+    "exact_mirror_files": 51,
+    "previous_clock_native_steps_us": [
+      200,
+      20,
+      1,
+      0.5
+    ],
+    "exact_four_clock_files": 23,
+    "independent_geometric_touch_exact": true,
+    "all_package_checksums_valid": true
+  },
+  "operator_and_replay": {
+    "source_commit": "7e5806aec446753aae9188bb1afc549dc629cb73",
+    "archive": "gz-sim-physics-mvp-linux-x86_64.tar.xz",
+    "archive_sha256": "30afad97eef1d304d34621df6fffa2d6f4ddd03ccf19ee34dccda3471eb3d4cd",
+    "environment": "Ubuntu 24.04.5 LTS",
+    "environment_image": "sha256:c1fb881cdd3c52cd77b1b390acdc723ea3f9cbc24268466427e554a498d691c2",
+    "network": "isolated loopback",
+    "payload_sha256": {
+      "./BUILD-INFO": "52d2e944d36732b142d0b1ff89f6407a194669b1c81e18b21455e744e7971a8b",
+      "./bin/gz-sim-control": "095215967b51422a871d46c1806f2ae25f3a7100557d8472c62692b4978ccee3",
+      "./bin/gz-sim-rs": "c11fbacb055d2979a840dea28e604a8c7a25b311c7869446cc827183a533d7a5",
+      "./bin/gz-sim-local-replay": "e699c1a90531994f9b79838ff4652f3bd109705893dd6a3852856d200d251a3f",
+      "./share/gz-sim/upstream_joint_force.sdf": "a25de92ae735a8b2b349a3e180928c1941153be7a787a1dcd54076c7d5e4d323"
+    },
+    "harness_sha256": {
+      "/native-harness": "4515ce86e8c2cd861eda49faa2635c8c65ef8bd6402ecb16b5e993abdf3f4ef6",
+      "/replay-harness": "290bb609bd7b2dd4630e6ca222b97e3ca32e2fe9fb83cce450401d522afe709e"
+    },
+    "test_source_sha256": {
+      "crates/gz-sim-cli/tests/private/local_robot_operator/interrupted_step.rs": "203a60642f6fb9d4e4ace609254b7954f6e42a7abb2250613e3bd9d7b334c3fa",
+      "crates/gz-sim-cli/tests/local_cpu_replay.rs": "7c7fdc73aea9da0f5973ed8037df3790498ec05f757ff84911a99fc20b9ff2bd"
+    },
+    "exact_command": "./run.sh",
+    "command_sha256": "73673dae3252c18b09c5b85b7ef5cd285ab32f40419e4364753ef69275d8a30e",
+    "completed_utc": "2026-11-30T00:04:12.077942+00:00",
+    "tests": [
+      {
+        "test": "local_robot_operator::interrupted_step::installed_rotor_retries_a_closed_upgrade_before_sending_one_step",
+        "behavior": "one incomplete WebSocket upgrade before a real accepted step advanced exactly once",
+        "archive_binaries": [
+          "gz-sim-control",
+          "gz-sim-rs"
+        ],
+        "log": "reconnect.log",
+        "log_sha256": "14a94528bcd40c1b9a9587cd9d3949aecfb9e01cb84c09af62a1a931a8122443",
+        "passed": true
+      },
+      {
+        "test": "local_robot_operator::interrupted_step::installed_rotor_keeps_an_occupied_operator_seat",
+        "behavior": "second controller could not displace the first and its command was never delivered",
+        "archive_binaries": [
+          "gz-sim-control",
+          "gz-sim-rs"
+        ],
+        "log": "occupied.log",
+        "log_sha256": "f2a7dfc4765a94e498d7febb5ab5935b704f92d9ef9424fab1f596af4b5661af",
+        "passed": true
+      },
+      {
+        "test": "local_robot_operator::interrupted_step::installed_rotor_reconciles_a_step_lost_before_delivery_or_after_commit",
+        "behavior": "lost connection before delivery or after commit; reconciled rotor clock and poses",
+        "archive_binaries": [
+          "gz-sim-control",
+          "gz-sim-rs"
+        ],
+        "log": "lost-reply.log",
+        "log_sha256": "244b6560c36648cca4813a5a6822433ec679e879a30756d5d0762e29b44e754d",
+        "passed": true
+      },
+      {
+        "test": "local_robot_operator::interrupted_step::installed_rotor_preserves_the_known_command_outcome_when_receipt_output_fills",
+        "behavior": "full stdout on accepted and refused motor steps; preserved 1 ms clock after stale retry",
+        "archive_binaries": [
+          "gz-sim-control",
+          "gz-sim-rs"
+        ],
+        "log": "full-output.log",
+        "log_sha256": "34c964779906159e69f52c7d96027568ba506b87f5de159f83fa5c159f99b3ec",
+        "passed": true
+      },
+      {
+        "test": "trailing_reference_data_keeps_the_final_recording_unpublished",
+        "behavior": "unexpected trailing replay observation refused before publishing; original reference accepted",
+        "archive_binaries": [
+          "gz-sim-local-replay"
+        ],
+        "log": "trailing-trace.log",
+        "log_sha256": "a1493dbc4648e261a8aa9292afb2d5fdd80bc443621731cb77d6ecf508f7cfe6",
+        "passed": true
+      },
+      {
+        "test": "unreadable_reference_or_full_output_keeps_the_motor_epoch_unpublished",
+        "behavior": "damaged first/trailing reference and full stdout on short/long journals refused before publishing; clean retry succeeded",
+        "archive_binaries": [
+          "gz-sim-local-replay"
+        ],
+        "log": "broken-output.log",
+        "log_sha256": "b7a30ef7765bab91c843e0fb8ee9e32734007809b6cf3359ce473c313ea79473",
+        "passed": true
+      }
+    ]
+  }
+}

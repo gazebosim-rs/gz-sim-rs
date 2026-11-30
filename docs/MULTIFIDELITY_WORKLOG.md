@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-29 — Downloadable candidate 3
+
+A full RC 2 renderer run exposed a failed reconnect before the motor command reached the server. RC 3 handles that interruption before it sends the command. On Ubuntu 24.04 the installed RC 3 controller passed all six control and recording checks, including the occupied-seat case. Its clean install verified 2,629 files, reproduced 610 motor records and placed the 200 g parcel within 0.089 mm of the fine reference. The installed example reproduced the seven mirrored drops, four earlier clocks and the independent first-contact calculation. The archive downloaded back from GitHub matched SHA-256 `30afad97eef1d304d34621df6fffa2d6f4ddd03ccf19ee34dccda3471eb3d4cd`. [Download RC 3](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.3) · [Installation and replay guide](LOCAL_CPU_MVP.md) · [Verification receipt](measurements/local-manipulation/physics-mvp-rc3-install.json)
+
+The official release is a draft pending repository-wide qualification. The exact RC 3 source is `7e5806aec446753aae9188bb1afc549dc629cb73`, based on the current Gazebo port. [Integrated pull request](https://github.com/gazebosim-rs/gz-sim-rs/pull/1) · [Hosted qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46327024920)
+
 ## 2026-11-29 — Release hardware and robot reset checks
 
 On the exact public RC 2 commit, an RTX 5090 passed all 89 GPU physics checks across 14 executables built for Ubuntu. The receipt identifies every executable by SHA-256 and lists its passed tests. The preceding integration commit ran 4,368 passing ordinary test results on GitHub before its coverage check stopped at 14,997 of 15,879 command-tool regions, matching the independent local result. [RC 2 hardware receipt](measurements/local-manipulation/physics-mvp-rc2-hardware.json) · [Hosted result on the preceding commit](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46314767753)

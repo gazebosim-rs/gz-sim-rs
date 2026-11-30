@@ -4,11 +4,11 @@ The Linux CPU package runs rigid-body robots in a local Bevy world. The source i
 
 ## Run a downloadable physics release
 
-The commands below install public release candidate 2. For another version, use the tag and full source commit printed together on its release page. These commands download the Linux x86-64 CPU tools into an empty directory, verify the archive before extraction and exercise a robot using just the installed binaries. GNU tar, xz and SHA-256 utilities are required. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
+The commands below install public release candidate 3. For another version, use the tag and full source commit printed together on its release page. These commands download the Linux x86-64 CPU tools into an empty directory, verify the archive before extraction and exercise a robot using just the installed binaries. GNU tar, xz and SHA-256 utilities are required. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
 
 ```sh
-tag=physics-mvp-v0.1.0-rc.2
-commit=355e8bb1e727039d2a1f6cc2ab71760cd5abb650
+tag=physics-mvp-v0.1.0-rc.3
+commit=7e5806aec446753aae9188bb1afc549dc629cb73
 asset=gz-sim-physics-mvp-linux-x86_64.tar.xz
 mkdir physics-install && cd physics-install
 gh release download "$tag" --repo gazebosim-rs/gz-sim-rs -p "$asset" -p "$asset.sha256"
@@ -27,7 +27,7 @@ The receipt is in `robot-check/receipt.json`. To watch the gripper that just ran
 From the directory where you keep Gazebo projects, clone the release tag to reproduce the downloaded package. The optional browser viewer builds from its own repository alongside the simulator. The recordings and physics tests live in the simulator checkout.
 
 ```sh
-git clone --branch physics-mvp-v0.1.0-rc.2 https://github.com/gazebosim-rs/gz-sim-rs.git
+git clone --branch physics-mvp-v0.1.0-rc.3 https://github.com/gazebosim-rs/gz-sim-rs.git
 git clone --branch review/physics-worker-recovery-ui https://github.com/gazebosim-rs/gzweb-rs.git
 cd gz-sim-rs
 ```
