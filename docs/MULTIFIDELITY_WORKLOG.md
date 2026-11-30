@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Recovering contact and rejecting a bad motor command
+
+The native worker tests reproduced a reversed contact impulse and a swept bound that missed a moving gripper. Replies with those errors are now rejected before the next frame is published. After recovery the contact direction and impulses matched the uninterrupted run. A failed material solve leaves its last readable recording available. Replaying a 4,096-frame rotor recording after reusing the verified clock and decoded frame reduced p95 command acknowledgement time from 26.41 to 14.53 µs in the measured run.
+
+An invalid hinge handoff previously wrote the requested motor torque to the checkpoint before reporting the invalid destination. A failed handoff now leaves the starting torque and checkpoint intact. Five hinge tests and a live socket test passed, including a full command queue while the robot was holding contact. A targeted comparison across eight command-tool suites projects 10,404 of 10,927 production regions covered (95.21%) on CPU. The exact full profiles still determine release eligibility. [Integration qualification](https://github.com/gazebosim-rs/gz-sim-rs/pull/1)
+
 ## 2026-11-30 — Free-flight motion before a collision
 
 A worker could move a coasting sphere sideways by 1 mm in a 1 ms step while reporting its original velocity. The isolated-sphere coordinator now checks the displacement against the endpoint velocity before publishing the step. The live native-worker regression rejected the sideways shift and a separate 0.25 m/s change to the reply, retained the preceding recording, then reproduced the next two reference frames through retry and restart. A 1,000 m/s launch correctly coasted at the native 400 m/s cap. A second rotating sphere 10⁹ m from the origin retained its submillimeter travel through the same restart.
