@@ -8,6 +8,30 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+impl ContactTreePool {
+    pub(in crate::floating_tree) fn relay_owner(
+        &mut self,
+        deliver: impl FnMut(u64, &Request, Answer) -> Delivery<Answer> + Send + 'static,
+    ) -> Result<std::thread::JoinHandle<std::io::Result<()>>> {
+        let owner = self.owner();
+        self.slots[owner as usize].take();
+        let (peer, relay) = stdio_relay::launch(
+            &self.executable,
+            self.profile.flag(),
+            self.profile.magic(),
+            owner,
+            &self.ledger.slot(owner),
+            &self.spec,
+            deliver,
+        )?;
+        self.slots[owner as usize] = Some(peer);
+        let cut = self.cut.clone();
+        self.stage(owner, &cut, cut.generation)?;
+        self.activate(owner, &cut, cut.generation)?;
+        Ok(relay)
+    }
+}
+
 fn cloth_contact_tree() -> std::result::Result<ContactTreeSpec, Box<dyn std::error::Error>> {
     let external =
         gz_sim_scene::deformable::articulated_impact::distributed_material_contact_tree_spec(
@@ -89,40 +113,26 @@ fn multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_rec
         assert_ne!(uncommanded.state.joints, direct.capture()?.state.joints);
         for fault in ["work", "velocity", "effort"] {
             let uncommanded = uncommanded.clone();
-            let owner = p.owner();
-            p.slots[owner as usize].take();
             let fired = Arc::new(AtomicBool::new(false));
             let used = Arc::clone(&fired);
-            let (peer, relay) = stdio_relay::launch(
-                &exe,
-                p.profile.flag(),
-                p.profile.magic(),
-                owner,
-                &p.ledger.slot(owner),
-                &spec,
-                move |_, request: &Request, mut answer| {
-                    if matches!(request.action, Action::CommitPoints { .. })
-                        && let Answer::Applied(snapshot, report) = &mut answer
-                    {
-                        used.store(true, Ordering::Release);
-                        if fault == "effort" {
-                            **snapshot = uncommanded.clone();
-                        } else if fault == "velocity" {
-                            // The two equal-and-opposite impulses do zero combined
-                            // work against this common velocity offset.
-                            report.after_velocities[0][0] += 0.05;
-                            report.after_velocities[2][0] += 0.05;
-                        } else {
-                            report.kinetic_energy_change += scale;
-                        }
+            let relay = p.relay_owner(move |_, request: &Request, mut answer| {
+                if matches!(request.action, Action::CommitPoints { .. })
+                    && let Answer::Applied(snapshot, report) = &mut answer
+                {
+                    used.store(true, Ordering::Release);
+                    if fault == "effort" {
+                        **snapshot = uncommanded.clone();
+                    } else if fault == "velocity" {
+                        // The two equal-and-opposite impulses do zero combined
+                        // work against this common velocity offset.
+                        report.after_velocities[0][0] += 0.05;
+                        report.after_velocities[2][0] += 0.05;
+                    } else {
+                        report.kinetic_energy_change += scale;
                     }
-                    Delivery::Reply(answer)
-                },
-            )?;
-            p.slots[owner as usize] = Some(peer);
-            let cut = p.cut.clone();
-            p.stage(owner, &cut, cut.generation)?;
-            p.activate(owner, &cut, cut.generation)?;
+                }
+                Delivery::Reply(answer)
+            })?;
             let result = p.accept_points(&cert, &impulses, advance);
             assert!(fired.load(Ordering::Acquire));
             let error = result.expect_err("published a false native impulse receipt");
@@ -204,44 +214,31 @@ fn receiver_geometry_matches_the_committed_link_after_transfer()
     let archive = dir.path().join("barrier.gzcontacttree");
     let prior = std::fs::read(&archive)?;
     let owner = pool.owner();
-    pool.slots[owner as usize].take();
     let mut replies = 0;
-    let (peer, relay) = stdio_relay::launch(
-        &exe,
-        pool.profile.flag(),
-        pool.profile.magic(),
-        owner,
-        &pool.ledger.slot(owner),
-        &spec,
-        move |_, req: &Request, mut answer| {
-            if matches!(req.action, Action::SphereGeometry(_))
-                && let Answer::Geometry(ref mut rows) = answer
-            {
-                replies += 1;
-                match replies - 1 {
-                    0 => rows[0].1 *= 1.1,
-                    1 => rows[0].0[1] += 0.002,
-                    2 => rows.swap(0, 1),
-                    3 => rows.clone_from(&old),
-                    4 => {
-                        rows.pop();
-                    }
-                    5 => return Delivery::Reply(Answer::Acknowledged),
-                    _ => {}
+    let relay = pool.relay_owner(move |_, req: &Request, mut answer| {
+        if matches!(req.action, Action::SphereGeometry(_))
+            && let Answer::Geometry(ref mut rows) = answer
+        {
+            replies += 1;
+            match replies - 1 {
+                0 => rows[0].1 *= 1.1,
+                1 => rows[0].0[1] += 0.002,
+                2 => rows.swap(0, 1),
+                3 => rows.clone_from(&old),
+                4 => {
+                    rows.pop();
                 }
+                5 => return Delivery::Reply(Answer::Acknowledged),
+                _ => {}
             }
-            if matches!(req.action, Action::SamplePoints(_))
-                && let Some(other) = other_samples.next()
-            {
-                return Delivery::Reply(Answer::Basis(other));
-            }
-            Delivery::Reply(answer)
-        },
-    )?;
-    pool.slots[owner as usize] = Some(peer);
-    let cut = pool.cut.clone();
-    pool.stage(owner, &cut, cut.generation)?;
-    pool.activate(owner, &cut, cut.generation)?;
+        }
+        if matches!(req.action, Action::SamplePoints(_))
+            && let Some(other) = other_samples.next()
+        {
+            return Delivery::Reply(Answer::Basis(other));
+        }
+        Delivery::Reply(answer)
+    })?;
     for change in [
         "radius",
         "center",

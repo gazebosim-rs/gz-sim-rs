@@ -309,3 +309,7 @@ fn native_loss_between_private_step_and_signed_response_retries_both_solvers() -
     }
     Ok(())
 }
+
+#[cfg(unix)]
+#[path = "../../../tests/private/gripper_sample_recovery.rs"]
+mod gripper_sample_recovery;

@@ -16,6 +16,7 @@
     "floating_tree::crash_tests::motorized_tree_controller_kills_preserve_persistent_set_clear_and_actuation",
     "floating_tree::crash_tests::payload_controller_kills_restore_two_simultaneous_warm_contacts_and_exact_release",
     "floating_tree::crash_tests::stopped_tree_controller_kills_retain_loaded_stop_and_continue_through_release",
+    "floating_tree::material::crash_tests::gripper_sample_recovery::lost_contact_sample_preserves_the_first_finger_pad_reaction",
     "floating_tree::material::crash_tests::altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume",
     "floating_tree::material::crash_tests::native_loss_between_private_step_and_signed_response_retries_both_solvers",
     "floating_tree::material::crash_tests::recovered_material_controller_applies_both_physical_impulses_exactly_once",
