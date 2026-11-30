@@ -111,6 +111,7 @@
   ],
   "gz-sim-cli/src/lib.rs": [
     "live::capsule::tests::running_writer_capture_exact_input_noclobber_and_pinned_offline_read",
+    "web::fenced_delivery::losing_a_loaded_worker_refuses_an_inflight_reset_and_reconnects_at_the_same_cut",
     "web::lifecycle::contract_tests::reopening_a_retired_parcel_keeps_its_web_template_and_physical_shape"
   ],
   "gz-sim-cli/tests/native.rs": [

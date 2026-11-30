@@ -747,3 +747,7 @@ pub fn primitive_frame(
 #[cfg(test)]
 #[path = "../tests/private/web_operator_step.rs"]
 mod operator_step_tests;
+
+#[cfg(all(test, target_os = "linux", feature = "distributed-physics"))]
+#[path = "../tests/private/web_fenced_delivery.rs"]
+mod fenced_delivery;
