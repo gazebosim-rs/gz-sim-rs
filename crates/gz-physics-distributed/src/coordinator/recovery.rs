@@ -234,7 +234,10 @@ impl RecoveryPlan {
         for action in self.actions {
             match &action {
                 RecordedAction::Compact => {
-                    c.compact()?;
+                    // An empty window cannot produce a recorded compaction.
+                    if c.compact()?.released_entries == [0, 0] {
+                        return Err(RecoveryError::Divergence);
+                    }
                     continue;
                 }
                 RecordedAction::Advance => c.advance()?,

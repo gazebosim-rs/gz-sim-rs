@@ -369,3 +369,6 @@ fn erased_highest_runtime_id_remains_fenced_after_both_durable_restart_formats()
         }
     }
 }
+
+#[path = "private/coordinator_barrier_admission.rs"]
+mod barrier_admission;
