@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Full profiles and a closed supervisor connection
+
+The hosted CPU run on `24e3f6f` passed 4,508 ordinary tests and merged 17,259 raw profiles. Production coverage reached 207,295 of 218,565 regions, leaving 342 across the workspace, down from 669 on RC 5. The worker crate needed 517 production regions and 1,123 on its separate whole-file gate. The independent renderer profile passed 4,011 tests and needed 75 workspace production regions. [Counts, crate gates and input digests](measurements/local-manipulation/physics-mvp-24e3f6f-full-profiles.json) · [Complete CPU run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46447080101)
+
+A second CPU run stopped when its worker coverage file ended after 327,680 of 582,864 bytes. The supervisor launched a solver after its client had already gone away, then immediately killed it. Reproducing the same cutoff confirmed the cause. The supervisor now checks the connection before starting the solver. All 12 managed transport and SSH tests passed and all 73 process profiles from those suites merged under the strict verifier. Buffered commands on a half-closed connection still reached the solver. [Original failed run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46447098838)
+
 ## 2026-11-30 — Native port and both physical GPU checks on RC 6
 
 The published RC 6 revision passed all 1,086 Gazebo port checks on 13 targets. The same 16 hardware test executables passed all 92 checks on each of the RTX 2070 and RTX 5090. Per-target hashes and test names are available with the release. [Platform qualification](https://github.com/gazebosim-rs/gz-sim-rs/releases/download/physics-mvp-v0.1.0-rc.6/exact-platform-qualification.json)
