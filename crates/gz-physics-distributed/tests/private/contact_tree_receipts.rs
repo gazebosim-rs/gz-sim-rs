@@ -46,6 +46,9 @@ fn multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_rec
         let mut direct = TreeWorld::new(&spec)?;
         p.advance()?;
         direct.advance()?;
+        let joint = spec.tree.joints[0].joint_id;
+        p.queue_effort(joint, 0.013 * scale)?;
+        direct.effort(joint, 0.013 * scale)?;
         let a = ArticulatedPointSite {
             link: spec.tree.links[1].id,
             local_point: [0.027, -0.05, 0.083],
@@ -78,7 +81,14 @@ fn multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_rec
         if advance {
             direct.advance()?;
         }
-        for fault in ["work", "velocity"] {
+        // A second native world can return exactly the same contact work and
+        // body motion while carrying a different command for the next solve.
+        let mut other = TreeWorld::restore(&spec, &direct.capture()?)?;
+        other.effort(joint, -0.019 * scale)?;
+        let uncommanded = other.capture()?;
+        assert_ne!(uncommanded.state.joints, direct.capture()?.state.joints);
+        for fault in ["work", "velocity", "effort"] {
+            let uncommanded = uncommanded.clone();
             let owner = p.owner();
             p.slots[owner as usize].take();
             let fired = Arc::new(AtomicBool::new(false));
@@ -92,10 +102,12 @@ fn multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_rec
                 &spec,
                 move |_, request: &Request, mut answer| {
                     if matches!(request.action, Action::CommitPoints { .. })
-                        && let Answer::Applied(_, report) = &mut answer
+                        && let Answer::Applied(snapshot, report) = &mut answer
                     {
                         used.store(true, Ordering::Release);
-                        if fault == "velocity" {
+                        if fault == "effort" {
+                            **snapshot = uncommanded.clone();
+                        } else if fault == "velocity" {
                             // The two equal-and-opposite impulses do zero combined
                             // work against this common velocity offset.
                             report.after_velocities[0][0] += 0.05;
