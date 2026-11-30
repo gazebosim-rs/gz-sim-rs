@@ -38,7 +38,7 @@ class SelectedNativeGate(unittest.TestCase):
         worlds = sorted(str(path.relative_to(ROOT)) for path in (ROOT / 'examples').rglob('*.sdf'))
         for name in dict.fromkeys(['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo',
                                    'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
-                                   'crates', 'tests/support', *worlds, *verify.local_scene_courses.FIXTURES]):
+                                   'crates', 'tools/coverage-audit', 'tests/support', *worlds, *verify.local_scene_courses.FIXTURES]):
             source, target = ROOT / name, root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
@@ -78,6 +78,12 @@ class SelectedNativeGate(unittest.TestCase):
         def run(command, **kwargs):
             if command[:2] == ['cargo', 'metadata']:
                 return SimpleNamespace(stdout=json.dumps(metadata))
+            if command[:2] in (['cargo', 'test'], ['cargo', 'build']):
+                self.assertEqual(command[2:], [
+                    '--locked', '--release', '--manifest-path', str(root / 'tools/coverage-audit/Cargo.toml'),
+                    '--target-dir', str(root / 'target/production-coverage-audit'),
+                ])
+                return SimpleNamespace(returncode=0)
             if command == ['rustc', '--print', 'sysroot']:
                 return SimpleNamespace(stdout='/not-executed/toolchain\n')
             if command == ['rustc', '-vV']:
@@ -86,7 +92,8 @@ class SelectedNativeGate(unittest.TestCase):
 
         profiles = []
 
-        def instrumentation(name, crates, command, directory, *args):
+        def instrumentation(name, crates, command, directory, *args, production_auditor):
+            self.assertEqual(production_auditor, root / 'target/production-coverage-audit/release/gz-production-coverage-audit')
             profiles.append(name)
             directory.mkdir(parents=True)
             for filename in ['test-output.log', 'evidence.json', 'summary.json']:

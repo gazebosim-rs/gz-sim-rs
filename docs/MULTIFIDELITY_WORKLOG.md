@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Running the hosted release checks on the installed gripper source
+
+The CPU workflow stopped before simulation while constructing its own temporary test workspace. That fixture now includes the Rust tool it uses to check production coverage and verifies that both profiles receive the tool. A separate platform check previously mistook a wrong package version for a wrong protobuf compiler and relied on the host operating system for its positive case. The test now supplies an explicit Ubuntu identity and exercises both refusals independently. All 492 verifier tests passed locally, including all 26 native-selection controls on Ubuntu 24.04.
+
+The physics source is unchanged from `769e7896`. Its 129 native integration targets passed 514 tests, and its ordinary library suite and 81 registered recovery groups passed another 271. All 25,327 process profiles were recovered and attributed to 133 exact executable build IDs. [Installed robot and browser checks](measurements/local-manipulation/physics-mvp-769e789-install.json) · [Original hosted fixture failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46481379021)
+
 ## 2026-11-30 — Installing the corrected gripper on both platforms
 
 Build `769e789` passed clean offline installs on Ubuntu 24.04 and 26.04. Both processors reproduced 15,454 motion records with one and eight Bevy threads. The 200 g parcel came to rest 0.0881 mm from the continuously fine result, and the packaged rotor recovered correctly when its command response was lost. gz-web-rs verified all 145 gripper frames, 870 body poses and shapes, and the reset. The loaded six-joint chain passed with four extra solver iterations. Its default iteration count still exceeds the weld tolerance. [Installed measurements](measurements/local-manipulation/physics-mvp-769e789-install.json) · [Integration checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46481393575)
