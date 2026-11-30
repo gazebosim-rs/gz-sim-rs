@@ -301,3 +301,59 @@ fn zero_volume_gates_keep_the_link_identity_across_both_fidelity_switches() {
         }
     }
 }
+
+#[test]
+fn mounted_screw_speed_stop_survives_reverse_load_and_reset() {
+    use gz_physics_multifidelity::RobotJoint;
+
+    let mut world = MultiFidelityBackend::new([0.; 3]).unwrap();
+    let root = world
+        .spawn_articulation_link(link(0., 0.), RotationSpec::default(), None)
+        .unwrap();
+    let screw = world
+        .add_robot_joint(
+            None,
+            root,
+            [0.; 3],
+            RobotJoint::Screw {
+                axis: [0., 0., 1.],
+                pitch: 0.2,
+                effort_limit: 2.,
+                limits: None,
+            },
+        )
+        .unwrap();
+    let cap = 0.6;
+    world
+        .set_world_joint_speed_limits(screw, [Some(cap), None])
+        .unwrap();
+    let mut first_run = Vec::new();
+    for replay in [false, true] {
+        if replay {
+            world.reset().unwrap();
+        }
+        world.step(DT).unwrap();
+        world.switch_articulation(root, Prescribed, DT).unwrap();
+        for (direction, torque) in [2., -2.].into_iter().enumerate() {
+            for tick in 0..200 {
+                world.add_joint_effort(screw, torque).unwrap();
+                world.step(DT).unwrap();
+                let joint = world.joint_state(screw).unwrap();
+                let body = world.state(root).unwrap();
+                assert!(joint.velocity.abs() <= cap + 1e-5, "{joint:?}");
+                if tick == 199 {
+                    assert!(
+                        (joint.velocity - cap.copysign(torque)).abs() < 1e-5,
+                        "{joint:?}"
+                    );
+                }
+                if replay {
+                    assert_eq!((joint, body), first_run[direction * 200 + tick]);
+                } else {
+                    first_run.push((joint, body));
+                }
+            }
+            assert_eq!(world.articulation_tier(root).unwrap(), Dynamic);
+        }
+    }
+}
