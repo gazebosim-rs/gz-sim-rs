@@ -200,3 +200,121 @@ mod contact_cohort;
 
 #[path = "recorded_parcel_state.rs"]
 mod recorded_parcel_state;
+
+#[test]
+fn a_mesh_recording_owns_all_referenced_surfaces_and_fails_before_running_on_an_unusable_resource_set()
+ {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("robot #1");
+    let mesh = directory.join("assets/m2");
+    fs::create_dir_all(&mesh).unwrap();
+    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let sdf = directory.join("robot.sdf");
+    fs::copy(original.join("mvp_local_mesh.sdf"), &sdf).unwrap();
+    let document = mesh.join("pyramid.gltf");
+    let good = fs::read(original.join("assets/m2/pyramid.gltf")).unwrap();
+    let run = |name: &str| {
+        let path = root.path().join(name);
+        for _ in 0..4 {
+            let mut network = Network::new();
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
+            cmd.arg(&sdf)
+                .args([
+                    "--server",
+                    "--run",
+                    "--iterations",
+                    "2",
+                    "--web-lifecycle",
+                    "--web-viewer",
+                    &candidate_port().to_string(),
+                    "--record-scene",
+                ])
+                .arg(&path);
+            let output = Process(Some(network.spawn_server(&mut cmd))).wait(TIMEOUT);
+            if !output.status.success()
+                && String::from_utf8_lossy(&output.stderr).contains("Address already in use")
+            {
+                continue;
+            }
+            return (output, path);
+        }
+        panic!("could not assign a viewer port")
+    };
+    let refuse = |name: &str, why: &str| {
+        let (output, path) = run(name);
+        assert!(
+            !output.status.success() && output.stdout.is_empty(),
+            "{name}: {output:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(why),
+            "{name}: {output:?}"
+        );
+        assert!(!path.join("manifest.json").exists());
+    };
+    // The source document, binary buffer and texture are separate required resources.
+    fs::create_dir(&document).unwrap();
+    refuse("document-directory", "regular file");
+    fs::remove_dir(&document).unwrap();
+    fs::write(&document, &good).unwrap();
+    refuse("missing-buffer", "pyramid.bin");
+    fs::copy(
+        original.join("assets/m2/pyramid.bin"),
+        mesh.join("pyramid.bin"),
+    )
+    .unwrap();
+    fs::create_dir(mesh.join("pixel.png")).unwrap();
+    refuse("texture-directory", "regular file");
+    fs::remove_dir(mesh.join("pixel.png")).unwrap();
+    fs::copy(original.join("assets/m2/pixel.png"), mesh.join("pixel.png")).unwrap();
+    for i in 0..129 {
+        fs::write(mesh.join(format!("part-{i}.bin")), [0]).unwrap();
+    }
+    for count in [128, 129] {
+        let buffers = (0..count)
+            .map(|i| json!({"uri":format!("part-{i}.bin"),"byteLength":1}))
+            .collect::<Vec<_>>();
+        let oversized =
+            json!({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[]}],"buffers":buffers});
+        fs::write(&document, oversized.to_string()).unwrap();
+        refuse(&format!("too-many-{count}"), "128 declared resources");
+    }
+    fs::write(&document, &good).unwrap();
+    let (output, archive) = run("intact");
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        output
+            .stdout
+            .starts_with(b"simulation_ns=10000000 iterations=2")
+    );
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(archive.join("manifest.json")).unwrap()).unwrap();
+    let rows = manifest["assets"].as_array().unwrap();
+    for name in ["pyramid.gltf", "pyramid.bin", "pixel.png"] {
+        let route = rows
+            .iter()
+            .filter_map(|r| r["route"].as_str())
+            .find(|r| r.ends_with(&format!("/{name}")))
+            .unwrap();
+        assert_eq!(
+            fs::read(archive.join(&route[1..])).unwrap(),
+            fs::read(mesh.join(name)).unwrap()
+        );
+    }
+    fs::remove_dir_all(&mesh).unwrap();
+    let (mut process, mut socket) = player(&archive);
+    let tuple = read_tuple(&mut socket, "publication_credit");
+    assert!(tuple[0]["visuals"].as_array().unwrap().iter().any(|v| {
+        v["shape"]["uri"]
+            .as_str()
+            .is_some_and(|s| s.ends_with("/pyramid.gltf"))
+    }));
+    drop(socket);
+    rustix::process::kill_process(
+        rustix::process::Pid::from_child(process.0.as_ref().unwrap()),
+        rustix::process::Signal::TERM,
+    )
+    .unwrap();
+    assert!(process.wait(TIMEOUT).status.success());
+}

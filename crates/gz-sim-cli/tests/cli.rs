@@ -794,3 +794,31 @@ fn recording_and_playback_refuse_unrecorded_worlds_and_solver_selections_before_
             .contains("recording needs a local directory")
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_server_with_an_unusable_partition_cannot_advertise_or_publish_a_capture() {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+    let temp = tempfile::tempdir().unwrap();
+    let capture = temp.path().join("never-started");
+    let result = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"))
+        .args([
+            fixture(),
+            "--server",
+            "--web-viewer",
+            "9011",
+            "--web-lifecycle",
+            "--record-scene",
+        ])
+        .arg(&capture)
+        .env("GZ_PARTITION", OsString::from_vec(vec![0xff]))
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("GZ_PARTITION is not UTF-8"),
+        "{result:?}"
+    );
+    assert!(!capture.exists());
+}

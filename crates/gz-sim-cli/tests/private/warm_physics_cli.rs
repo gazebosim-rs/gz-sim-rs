@@ -84,6 +84,45 @@ fn authored_worlds_resume_from_offline_and_operator_selected_warm_cuts() {
         let original = fs::read(&initial).unwrap();
         assert!(!original.is_empty());
 
+        // Saving to an occupied file, warming an impossible interval, or selecting a
+        // world absent from the SDF must never make the original cut unrecoverable.
+        let empty = dir.path().join("refused.cut");
+        let empty = empty.to_str().unwrap();
+        for args in [
+            vec![
+                "--checkpoint-at",
+                "1",
+                "--save-pool-checkpoint",
+                file,
+                "--iterations",
+                "0",
+            ],
+            vec![
+                "--checkpoint-at",
+                "18446744073709551615",
+                "--step-ns",
+                "18446744073709551615",
+                "--save-pool-checkpoint",
+                empty,
+                "--iterations",
+                "0",
+            ],
+            vec![
+                "--checkpoint-at",
+                "0",
+                "--save-pool-checkpoint",
+                empty,
+                "--world",
+                "absent",
+                "--iterations",
+                "0",
+            ],
+        ] {
+            assert!(!run(&base, &args, false).is_empty(), "{engine} {args:?}");
+            assert!(!Path::new(empty).exists());
+            assert_eq!(fs::read(&initial).unwrap(), original);
+        }
+
         let mut network = Network::new();
         let mut service = base();
         service

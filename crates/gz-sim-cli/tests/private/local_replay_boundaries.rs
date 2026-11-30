@@ -123,3 +123,54 @@ fn invalid_world_wrench_and_overflowing_point_moment_stop_after_the_committed_ro
         assert_eq!(last["step"], 1);
     }
 }
+
+#[test]
+fn frame_budget_applies_to_periodic_final_and_pre_reset_robot_samples() {
+    let root = tempfile::tempdir().unwrap();
+    // One contact-only body keeps a full 4096-frame epoch inexpensive to reproduce.
+    let world = file(
+        root.path(),
+        "drop.sdf",
+        r#"<sdf version="1.12"><world name="default"><physics name="p" type="ode"><max_step_size>0.001</max_step_size></physics><model name="ball"><link name="body"><inertial><mass>1</mass><inertia><ixx>.1</ixx><iyy>.1</iyy><izz>.1</izz></inertia></inertial><collision name="collision"><geometry><sphere><radius>.1</radius></sphere></geometry></collision><visual name="ball"><geometry><sphere><radius>.1</radius></sphere></geometry></visual></link></model></world></sdf>"#,
+    );
+    for (name, count, every, reset) in [
+        ("periodic", 4096, 1, false),
+        ("final", 8191, 2, false),
+        ("reset", 8191, 2, true),
+    ] {
+        let mut commands = vec![json!({"op":"step","count":count})];
+        if reset {
+            commands.push(json!({"op":"reset"}));
+        }
+        let journal = file(
+            root.path(),
+            "commands.json",
+            &json!({"seed":"capacity","commands":commands}).to_string(),
+        );
+        let out = root.path().join(name);
+        let trace = root.path().join(format!("{name}.jsonl"));
+        let result = run(
+            &world,
+            &journal,
+            &[
+                "--record",
+                out.to_str().unwrap(),
+                "--record-every",
+                &every.to_string(),
+                "--trace",
+                trace.to_str().unwrap(),
+            ],
+        );
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr)
+                .contains("one epoch exceeds 4096 display frames"),
+            "{name}: {result:?}"
+        );
+        assert!(!out.join("epoch-0/manifest.json").exists());
+        assert!(!out.join("epoch-1").exists());
+        let trace = fs::read_to_string(trace).unwrap();
+        let final_row: Value = serde_json::from_str(trace.lines().last().unwrap()).unwrap();
+        assert_eq!(final_row["step"], count);
+    }
+}
