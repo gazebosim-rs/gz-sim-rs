@@ -167,8 +167,12 @@ impl FloatingTreeSpec {
 
     /// Validate the directed spanning tree and find its floating root.
     fn root(&self) -> std::result::Result<usize, NativeError> {
+        Ok(self.topology()?.root)
+    }
+
+    fn topology(&self) -> std::result::Result<ResolvedTree, NativeError> {
         use gz_physics_multifidelity::MAX_FLOATING_TREE_LINKS;
-        directed_root(
+        directed_topology(
             self.model_id,
             &self.links.iter().map(|l| l.id).collect::<Vec<_>>(),
             &self.joints,
@@ -177,12 +181,27 @@ impl FloatingTreeSpec {
     }
 }
 
+/// Link indices in solver insertion order, checked against the same directed graph as the root.
+struct ResolvedTree {
+    root: usize,
+    joints: Vec<[usize; 2]>,
+}
+
 pub(crate) fn directed_root(
     model_id: u64,
     links: &[u64],
     joints: &[FloatingTreeJointSpec],
     limit: usize,
 ) -> std::result::Result<usize, NativeError> {
+    Ok(directed_topology(model_id, links, joints, limit)?.root)
+}
+
+fn directed_topology(
+    model_id: u64,
+    links: &[u64],
+    joints: &[FloatingTreeJointSpec],
+    limit: usize,
+) -> std::result::Result<ResolvedTree, NativeError> {
     let index = |id| {
         links
             .binary_search(&id)
@@ -199,29 +218,35 @@ pub(crate) fn directed_root(
     if !ids.insert(model_id) {
         return Err(NativeError::Invalid("duplicate floating tree model ID"));
     }
-    let mut parent = vec![None; n];
+    let mut visited = vec![false; n];
+    let mut endpoints = Vec::with_capacity(joints.len());
     for joint in joints {
         let p = index(joint.parent_id)?;
         let c = index(joint.child_id)?;
-        if !ids.insert(joint.joint_id) || p == c || parent[c].replace(p).is_some() {
+        if !ids.insert(joint.joint_id) || p == c || std::mem::replace(&mut visited[c], true) {
             return Err(NativeError::Invalid(
                 "duplicate floating tree joint or parent",
             ));
         }
+        endpoints.push([p, c]);
     }
-    let root = parent
+    let root = visited
         .iter()
-        .position(Option::is_none)
+        .position(|has_parent| !has_parent)
         .ok_or(NativeError::Invalid("floating tree has no root"))?;
-    let mut connected = BTreeSet::from([links[root]]);
-    for joint in joints {
-        if !connected.contains(&joint.parent_id) || !connected.insert(joint.child_id) {
+    visited.fill(false);
+    visited[root] = true;
+    for &[parent, child] in &endpoints {
+        if !visited[parent] || std::mem::replace(&mut visited[child], true) {
             return Err(NativeError::Invalid(
                 "disconnected, cyclic or unordered floating tree",
             ));
         }
     }
-    Ok(root)
+    Ok(ResolvedTree {
+        root,
+        joints: endpoints,
+    })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

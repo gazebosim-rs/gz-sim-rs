@@ -42,9 +42,9 @@ impl TreeWorld {
         tick: u64,
         image: Option<&Image>,
     ) -> std::result::Result<Self, NativeError> {
-        setup.validate_configuration()?;
+        let topology = profile::construction_topology(setup)?;
         let spec = setup.base();
-        let root = spec.root()?;
+        let root = topology.root;
         let floor = setup.ground();
         let mut backend = MultiFidelityBackend::new([0., 0., floor.map_or(0., |g| g.gravity_z)])?;
         let mut ground = floor
@@ -72,9 +72,9 @@ impl TreeWorld {
             links.push((spec_link.id, body));
         }
         let mut joints = Vec::with_capacity(spec.joints.len());
-        for joint in &spec.joints {
-            let p = links[spec.link_index(joint.parent_id)?].1;
-            let c = links[spec.link_index(joint.child_id)?].1;
+        for (joint, [parent, child]) in spec.joints.iter().zip(topology.joints) {
+            let p = links[parent].1;
+            let c = links[child].1;
             let limits = setup.limits();
             let id = match limits.binary_search_by_key(&joint.joint_id, |s| s.joint_id) {
                 Ok(i) => backend.add_limited_revolute(
@@ -382,3 +382,7 @@ impl TreeWorld {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/native_tree_construction.rs"]
+mod construction_tests;

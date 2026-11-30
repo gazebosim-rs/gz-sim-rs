@@ -57,26 +57,29 @@ impl GroundedTreeSpec {
     pub fn validate(&self) -> std::result::Result<(), NativeError> {
         native::TreeWorld::new(self).map(|_| ())
     }
-    fn validate_ground(&self) -> std::result::Result<(), NativeError> {
-        validate_stops(&self.tree, &self.limits, false)?;
-        self.tree.root()?;
-        let g = self.ground;
-        if self.tree.links.len() > gz_physics_multifidelity::MAX_GROUNDED_TREE_LINKS
-            || g.link_id == self.tree.model_id
-            || self.tree.joints.iter().any(|j| j.joint_id == g.link_id)
-            || (self.tree.links[0].id..=self.tree.links[self.tree.links.len() - 1].id)
-                .contains(&g.link_id)
-            || !g.height.is_finite()
-            || !g.size.iter().all(|s| s.is_finite() && *s > 0.)
-            || !g.gravity_z.is_finite()
-            || g.gravity_z >= 0.
-        {
-            return Err(NativeError::Invalid(
-                "invalid grounded tree support identity, geometry or gravity",
-            ));
-        }
-        Ok(())
+}
+
+fn ground_topology(
+    tree: &FloatingTreeSpec,
+    limits: &[FloatingTreeJointLimit],
+    g: crate::articulation::ArticulationGroundSpec,
+) -> std::result::Result<ResolvedTree, NativeError> {
+    validate_stops(tree, limits, false)?;
+    let topology = tree.topology()?;
+    if tree.links.len() > gz_physics_multifidelity::MAX_GROUNDED_TREE_LINKS
+        || g.link_id == tree.model_id
+        || tree.joints.iter().any(|j| j.joint_id == g.link_id)
+        || (tree.links[0].id..=tree.links[tree.links.len() - 1].id).contains(&g.link_id)
+        || !g.height.is_finite()
+        || !g.size.iter().all(|s| s.is_finite() && *s > 0.)
+        || !g.gravity_z.is_finite()
+        || g.gravity_z >= 0.
+    {
+        return Err(NativeError::Invalid(
+            "invalid grounded tree support identity, geometry or gravity",
+        ));
     }
+    Ok(topology)
 }
 /// A capped-motor gripper acting on one independently massed spherical part.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -177,22 +180,41 @@ impl PayloadTreeSpec {
     pub fn validate(&self) -> std::result::Result<(), NativeError> {
         native::TreeWorld::new(self).map(|_| ())
     }
-    fn validate_payload(&self) -> std::result::Result<(), NativeError> {
-        validate_stops(&self.tree, &self.limits, false)?;
-        self.tree.root()?;
-        let id = self.payload.id;
-        if self.tree.links.len() > gz_physics_multifidelity::MAX_PAYLOAD_TREE_LINKS
-            || id == self.tree.model_id
-            || self.tree.joints.iter().any(|j| j.joint_id == id)
-            || (self.tree.links[0].id..=self.tree.links[self.tree.links.len() - 1].id).contains(&id)
-        {
-            return Err(NativeError::Invalid(
-                "invalid payload identity, size or construction order",
-            ));
-        }
-        Ok(())
-    }
 }
+
+fn payload_topology(
+    tree: &FloatingTreeSpec,
+    limits: &[FloatingTreeJointLimit],
+    id: u64,
+) -> std::result::Result<ResolvedTree, NativeError> {
+    validate_stops(tree, limits, false)?;
+    let topology = tree.topology()?;
+    if tree.links.len() > gz_physics_multifidelity::MAX_PAYLOAD_TREE_LINKS
+        || id == tree.model_id
+        || tree.joints.iter().any(|j| j.joint_id == id)
+        || (tree.links[0].id..=tree.links[tree.links.len() - 1].id).contains(&id)
+    {
+        return Err(NativeError::Invalid(
+            "invalid payload identity, size or construction order",
+        ));
+    }
+    Ok(topology)
+}
+/// Preserve each profile's validation order and retain the indices it already resolved.
+pub(super) fn construction_topology(
+    setup: &impl TreeConstruction,
+) -> std::result::Result<ResolvedTree, NativeError> {
+    let tree = setup.base();
+    if let Some(ground) = setup.ground() {
+        return ground_topology(tree, setup.limits(), ground);
+    }
+    if let Some(payload) = setup.payload() {
+        return payload_topology(tree, setup.limits(), payload.id);
+    }
+    setup.validate_configuration()?;
+    tree.topology()
+}
+
 fn validate_stops(
     tree: &FloatingTreeSpec,
     limits: &[FloatingTreeJointLimit],
@@ -389,7 +411,7 @@ pub(super) mod sealed {
             &self.limits
         }
         fn validate_configuration(&self) -> std::result::Result<(), NativeError> {
-            self.validate_ground()
+            ground_topology(&self.tree, &self.limits, self.ground).map(drop)
         }
         fn digest(&self) -> [u8; 32] {
             let mut hash = Sha256::new();
@@ -437,7 +459,7 @@ pub(super) mod sealed {
             &self.limits
         }
         fn validate_configuration(&self) -> std::result::Result<(), NativeError> {
-            self.validate_payload()
+            payload_topology(&self.tree, &self.limits, self.payload.id).map(drop)
         }
         fn digest(&self) -> [u8; 32] {
             let mut hash = Sha256::new();
@@ -472,7 +494,12 @@ pub(super) mod sealed {
             &self.payload.limits
         }
         fn validate_configuration(&self) -> std::result::Result<(), NativeError> {
-            self.payload.validate_payload()
+            payload_topology(
+                &self.payload.tree,
+                &self.payload.limits,
+                self.payload.payload.id,
+            )
+            .map(drop)
         }
         fn digest(&self) -> [u8; 32] {
             let mut hash = Sha256::new();
