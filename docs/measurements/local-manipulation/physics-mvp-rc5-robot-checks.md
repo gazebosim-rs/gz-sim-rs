@@ -7,6 +7,7 @@ A half-kilogram tool loads six joints under gravity. The shoulder, slide, univer
 Install the Linux release in an empty directory. Download and extract the measured replay below in the same directory. The archive contains the input journal and a gz-web-rs recording. The first command measures both joint solver settings over 8,000 steps each. The next two reproduce the recorded run from the installed SDF and verify the physics trace with eight Bevy threads. [Install RC 5](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.5) · [Download the journal and recording](physics-mvp-rc5-joints.tar.xz)
 
 ```sh
+gh release download physics-mvp-v0.1.0-rc.5 --repo gazebosim-rs/gz-sim-rs -p physics-mvp-rc5-joints.tar.xz
 mkdir six-joints
 echo '2980e21c7fca780d24bdf3ebe4ebf9ba13de1d0d9a7a7c3583a6bb8e01f6c9ff  physics-mvp-rc5-joints.tar.xz' | sha256sum -c -
 tar -xJf physics-mvp-rc5-joints.tar.xz -C six-joints

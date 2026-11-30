@@ -26,6 +26,8 @@ The installed gripper lost its hold, caught the 200 g parcel at about 0.41 s and
 
 ![The installed gripper catching the parcel in gz-web-rs at 410 ms](https://github.com/gazebosim-rs/gz-sim-rs/releases/download/physics-mvp-v0.1.0-rc.5/catch.jpg)
 
+To exercise all six joint types in the same robot, download the joint journal and run the installed solver for 8,000 steps. The instructions include the input, the measured constraint errors and a portable viewer recording. [Run the loaded six-joint robot](measurements/local-manipulation/physics-mvp-rc5-robot-checks.md)
+
 ## Get the simulator source
 
 From the directory where you keep Gazebo projects, clone the release tag to reproduce the downloaded package. The optional browser viewer builds from its own repository alongside the simulator. The recordings and physics tests live in the simulator checkout.
