@@ -133,7 +133,7 @@ fn playback_session_preserves_the_worker_io_error_after_its_receiver_has_closed(
         .unwrap();
     let (sender, receiver) = mpsc::sync_channel(8);
     let worker =
-        thread::spawn(move || run(&path, &mut stream, receiver, String::new(), Vec::new()));
+        thread::spawn(move || run(&path, &mut stream, &[], receiver, String::new(), Vec::new()));
     let mut recorder = Recorder {
         sender: Some(sender),
         worker: Some(worker),
@@ -263,7 +263,30 @@ fn finalizing_a_real_rotor_capture_checks_the_visual_resources_in_the_published_
     let files = visuals.files();
     let route = files.keys().next().expect("rotor surface resource");
     let dir = tempfile::tempdir().unwrap();
-    for scenario in ["removed", "overwritten", "intact"] {
+    sim.step_exact(1).unwrap();
+    let alternate = dir.path().join("two-milliseconds");
+    crate::export_archive(
+        &alternate,
+        files.clone(),
+        [
+            frames[0].clone(),
+            visuals.frame(&sim, &sdf, "default", 2).unwrap(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        Archive::open(&alternate).unwrap().stamps[1].nanoseconds,
+        2_000_000
+    );
+    for scenario in [
+        "removed",
+        "overwritten",
+        "swapped-trajectory",
+        "missing-stream",
+        "manifest-pending",
+        "manifest-directory",
+        "intact",
+    ] {
         let path = dir.path().join(scenario);
         let mut writer = Recorder::from_files(
             &path,
@@ -285,6 +308,15 @@ fn finalizing_a_real_rotor_capture_checks_the_visual_resources_in_the_published_
                 data[0] ^= 1;
                 fs::write(asset, data).unwrap();
             }
+            "swapped-trajectory" => {
+                fs::rename(path.join("frames.jsonl"), path.join("original.jsonl")).unwrap();
+                fs::copy(alternate.join("frames.jsonl"), path.join("frames.jsonl")).unwrap();
+            }
+            "missing-stream" => fs::remove_file(path.join("frames.jsonl")).unwrap(),
+            "manifest-pending" => {
+                fs::write(path.join("manifest.pending"), b"prior operation").unwrap()
+            }
+            "manifest-directory" => fs::create_dir(path.join("manifest.json")).unwrap(),
             _ => {}
         }
         if scenario == "intact" {
@@ -296,8 +328,22 @@ fn finalizing_a_real_rotor_capture_checks_the_visual_resources_in_the_published_
             let error = writer
                 .finish()
                 .expect_err("a completed archive must contain its recorded surfaces");
-            assert!(error.to_string().contains(&route[1..]), "{error}");
-            assert!(!path.join("manifest.json").exists());
+            match scenario {
+                "removed" | "overwritten" => {
+                    assert!(error.to_string().contains(&route[1..]), "{error}")
+                }
+                "swapped-trajectory" | "missing-stream" => {
+                    assert!(error.to_string().contains("frames.jsonl"), "{error}")
+                }
+                "manifest-pending" => assert_eq!(
+                    fs::read(path.join("manifest.pending")).unwrap(),
+                    b"prior operation"
+                ),
+                "manifest-directory" => assert!(path.join("manifest.json").is_dir()),
+                _ => unreachable!(),
+            }
+            assert!(!path.join("manifest.json").is_file());
+            assert!(Archive::open(&path).is_err());
         }
     }
 }

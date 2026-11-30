@@ -318,7 +318,12 @@ fn file(root: &Path, name: &str, limit: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn verified_file(root: &Path, name: &str, size: u64, sha256: [u8; 32]) -> io::Result<Vec<u8>> {
+pub(super) fn verified_file(
+    root: &Path,
+    name: &str,
+    size: u64,
+    sha256: [u8; 32],
+) -> io::Result<Vec<u8>> {
     let bytes = file(root, name, size)?;
     if bytes.len() as u64 != size {
         return Err(invalid(format!(

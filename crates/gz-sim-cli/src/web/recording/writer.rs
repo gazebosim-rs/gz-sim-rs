@@ -7,10 +7,11 @@ use super::{
 };
 use crate::web::assets::CapturedAssets;
 use bytes::Bytes;
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::{self, File, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Write},
     path::Path,
     sync::mpsc::{self, SyncSender},
     thread::{self, JoinHandle},
@@ -74,7 +75,7 @@ impl Recorder {
                 drop(files);
                 stream.write_all(&header)?;
                 let _ = ready.send(());
-                run(&path, &mut stream, receiver, prefix, assets)
+                run(&path, &mut stream, &header, receiver, prefix, assets)
             })?;
         let mut recorder = Self {
             sender: Some(sender),
@@ -249,37 +250,39 @@ fn prepare(path: &Path, files: &BTreeMap<String, Bytes>) -> io::Result<(File, Ve
 fn run(
     path: &Path,
     stream: &mut File,
+    header: &[u8],
     receiver: mpsc::Receiver<Message>,
     prefix: String,
     assets: Vec<Asset>,
 ) -> io::Result<()> {
     let mut frames = 0;
+    let mut stream_bytes = header.len() as u64;
+    let mut digest = Sha256::new();
+    digest.update(header);
     loop {
         match receiver.recv() {
             Ok(Message::Frame(bytes)) => {
                 stream.write_all(&bytes)?;
+                digest.update(&bytes);
+                stream_bytes += bytes.len() as u64;
                 frames += 1;
             }
             Ok(Message::Finish) => break,
             Err(_) => return Err(invalid("recording interrupted without finalization")),
         }
     }
-    stream.write_all(&lines::encode(
-        &Record::Footer { frames },
-        lines::LINE_BYTES,
-    )?)?;
+    let footer = lines::encode(&Record::Footer { frames }, lines::LINE_BYTES)?;
+    stream.write_all(&footer)?;
     stream.sync_all()?;
-    let mut bytes = Vec::new();
-    File::open(path.join("frames.jsonl"))?
-        .take(lines::FILE_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > lines::FILE_BYTES {
-        return Err(invalid("recording stream exceeds bound at finalization"));
-    }
-    let stream_bytes = bytes.len() as u64;
-    let stream_sha256 = archive::digest(&bytes);
-    // Refuse inconsistent native capture before marking any archive complete.
-    let files = archive::read_assets(&path.canonicalize()?, &assets)?;
+    digest.update(&footer);
+    stream_bytes += footer.len() as u64;
+    let stream_sha256 = digest.finalize().into();
+
+    // The manifest attests to the bytes submitted by this recorder. A different
+    // well-formed recording at the destination must not become this operation's output.
+    let root = path.canonicalize()?;
+    let bytes = archive::verified_file(&root, "frames.jsonl", stream_bytes, stream_sha256)?;
+    let files = archive::read_assets(&root, &assets)?;
     let archive = Archive::admit(bytes.into(), frames, prefix.clone(), files)?;
     let manifest = Manifest {
         version: archive.origin.version(),
