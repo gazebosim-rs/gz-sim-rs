@@ -43,6 +43,12 @@ Applying a point impulse can change a link's velocity before the next actuator t
 
 The release checks now include 200 landings, 50 lost acknowledgments, ten worker replacements and two disk restores. A separate humanoid course matched 7,000 intervals and 31 contact reactions per interval against continuous physics in each of a normal step and an early landing after a sideways push. Both runs included four owner losses. A standing robot also retained its combined torque and chest force across three failed saves and kept both feet in contact. [Previous installed build and playback](measurements/local-manipulation/physics-mvp-1f7627b-install.json)
 
+## 2026-11-30 — Faster saves and restores for a loaded humanoid
+
+The worker now writes the opaque native robot image as one byte buffer. The existing reader preserves its truncation diagnostic. A 31-link humanoid with staged torque and an external push advanced through 48 real checkpoints in balanced and passive stances. The old and new builds wrote identical archives for every step in both stances. Both controller versions exchanged robot images with the other version’s worker and reached the same subsequent eight states. Tests also check the cold and warm layouts and the exact serialization size limit.
+
+In 12 alternating trials of 48 steps per build and stance, the median time to reopen a checkpoint on NVMe fell from 1.26 to 1.16 ms for the balanced robot and from 1.33 to 1.19 ms for the passive robot. Median saves on tmpfs fell from 1.05 to 0.96 ms and from 1.10 to 1.00 ms respectively. NVMe median saves also fell for both stances, while the passive robot’s p95 save increased from 9.86 to 11.26 ms.
+
 ## 2026-11-30 — Verifying the candidate after the release-check repair
 
 Both clean Ubuntu installs of `1f7627bf` reproduced the 200 g placement within 0.0881 mm of continuous fine stepping. All four installed controller checks passed. Two physical processors reproduced the same 15,454 motion records, and gz-web-rs played 145 frames and reset to the initial state. Across 24,576 nominal and sixfold-load queries on the identical physics source, validating incoming contact velocities never invoked the slower replay. At nominal load the contact query's p95 went from 7.87 to 8.14 µs, and at sixfold load from 8.45 to 7.70 µs. The strict workspace and per-crate coverage gates still apply. [Installed evidence](measurements/local-manipulation/physics-mvp-1f7627b-install.json) · [Full candidate verification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46484865789)

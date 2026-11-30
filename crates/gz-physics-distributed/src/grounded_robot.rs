@@ -126,6 +126,8 @@ struct Snapshot {
     /// In public link order. Includes previous impulses for native warm starting.
     reactions: Vec<GroundReaction>,
     patches: Vec<RobotGroundPatch>,
+    // Bulk writes keep the v1 byte layout. The sequence reader retains its truncation diagnostic.
+    #[serde(serialize_with = "serde_bytes::serialize")]
     image: Option<Vec<u8>>,
 }
 impl Snapshot {
