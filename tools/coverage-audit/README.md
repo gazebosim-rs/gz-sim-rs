@@ -31,6 +31,19 @@ that run. This form works against a Git-free staged tree and uses its recorded
 diff. The archive form independently reconstructs the diff from Git and
 reconciles registered summaries. Use it to reproduce completed release receipts.
 
+## Collect Linux counters for each executable
+
+After Cargo exits, collect the raw process counters and the exact binaries reported by Cargo. The Linux collector reads their ELF notes and coverage sections. It uses the LLVM tools distributed with the same Rust compiler as the coverage run, plus `zstd`.
+
+```bash
+cargo run --release --locked --manifest-path tools/coverage-audit/Cargo.toml \
+  --bin gz-coverage-collect -- request.json evidence
+```
+
+Supply absolute paths in the JSON request. `llvm_bin` is the verified LLVM tools directory. `selected` is the ordered list of executables used for the original export. `cargo_filenames` contains the output filenames from the original compiler-artifact messages, including each custom-build target. `raw_inputs` names the newline-delimited raw profile list used by LLVM for the merged profile. `source`, `selection`, `full_json`, `owned_lcov` and `merged_profile` identify the original qualification inputs. Include `source_commit` when checking an exact Git checkout.
+
+The new output directory contains `manifest.json`, compressed ELF coverage maps, one sparse indexed profile per observed build ID, and `provenance.json` with SHA-256 hashes of the original objects and counters. Selected executables with zero observations contribute their maps. Other declared Cargo executables enter the evidence when LLVM reports their build IDs in process counters. The collector rejects ambiguous inputs before publishing the directory.
+
 ## Ownership and reconciliation
 
 - The Rust syntax tree identifies functions, methods, impls and inline modules that require `cfg(test)`, and functions with `#[test]`. An `all` predicate requires testing if one operand does, and an `any` predicate requires testing only when every alternative does. A test-only external module can own its entire file. The audit follows module paths and literal Rust source includes from workspace library, binary and build-script targets under all feature configurations. A file reachable in that graph retains production ownership. The one recognized generated include is the registered `gz-sim-proto` Cargo output facade.
