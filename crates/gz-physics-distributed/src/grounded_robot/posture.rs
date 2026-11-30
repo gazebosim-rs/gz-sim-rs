@@ -142,14 +142,22 @@ impl RobotPostureReceipt {
         }
         for (i, (f, input)) in self.intervals.iter().zip(&p.intervals).enumerate() {
             let passive = input.targets.mode == PostureMode::Passive;
+            let correction = f.center_of_mass.map_or([0.; 2], |(position, velocity)| {
+                p.law
+                    .balance
+                    .correction(position, velocity, input.targets.balance_offset)
+            });
             if f.tick != start + i as u64
                 || f.torques.len() != if passive { 0 } else { p.law.axes.len() }
                 || f.center_of_mass.is_some() != (input.targets.mode == PostureMode::Balance)
                 || f.center_of_mass
                     .is_some_and(|(p, v)| !p.iter().chain(&v).all(|x| x.is_finite()))
                 || f.torques.iter().zip(&p.law.axes).any(|(t, a)| {
+                    let setting = input.targets.axes.iter().find(|s| s.joint_id == a.joint_id);
+                    let (target, direct) = a.prescribed(correction, setting);
                     t.joint_id != a.joint_id
-                        || !(a.limits[0]..=a.limits[1]).contains(&t.target_rad)
+                        || t.target_rad.to_bits() != target.to_bits()
+                        || direct.is_some_and(|effort| t.effort_nm.to_bits() != effort.to_bits())
                         || !t.effort_nm.is_finite()
                         || t.effort_nm.abs() > a.max_effort_nm
                 })

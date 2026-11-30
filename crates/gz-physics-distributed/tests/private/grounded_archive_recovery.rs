@@ -1,0 +1,102 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+
+use super::*;
+use gz_physics::posture::{PostureMode, PostureSetpoint};
+use std::{error::Error, fs};
+
+type Test = std::result::Result<(), Box<dyn Error>>;
+
+fn envelope<T: Serialize>(magic: &[u8; 8], value: &T) -> Vec<u8> {
+    let body = codec(FILE_LIMIT).serialize(value).unwrap();
+    [magic.as_slice(), &Sha256::digest(&body), &body].concat()
+}
+
+#[test]
+#[ignore = "uses the qualified loaded humanoid and its physical worker"]
+fn archived_feedback_must_match_the_command_that_drove_the_loaded_robot() -> Test {
+    let worker = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let reference = tempfile::tempdir()?;
+    let session = tempfile::tempdir()?;
+    let reference_file = reference.path().join(FILE);
+    let file = session.path().join(FILE);
+    fs::copy(std::env::var("GZ_ROBOT_LOADED_CUT")?, &reference_file)?;
+    let mut control = GroundedRobotPool::resume(&worker, reference.path())?;
+    assert!(
+        control
+            .ground_reactions()
+            .iter()
+            .any(|r| r.normal_impulse > 0.)
+    );
+    let mut program = super::super::crash_tests::batch_program()?;
+    program.intervals.truncate(3);
+    let axis = program.law.axes[0];
+    for (i, frame) in program.intervals.iter_mut().enumerate() {
+        frame.targets.mode = [
+            PostureMode::Balance,
+            PostureMode::Posture,
+            PostureMode::Passive,
+        ][i];
+        frame.targets.axes = vec![PostureSetpoint {
+            joint_id: axis.joint_id,
+            target_rad: axis.reference_rad,
+            feedforward_nm: 0.125,
+            direct_effort_nm: Some(if i == 0 {
+                0.25
+            } else {
+                -2. * axis.max_effort_nm
+            }),
+        }];
+    }
+    let start = control.tick();
+    let record = control
+        .advance_posture_batch_at(control.epoch(), start, &program)?
+        .clone();
+    assert_eq!(record.receipt.intervals[0].torques[0].effort_nm, 0.25);
+    assert_eq!(
+        record.receipt.intervals[1].torques[0].effort_nm,
+        -axis.max_effort_nm
+    );
+    assert!(record.receipt.intervals[2].torques.is_empty());
+    let accepted = fs::read(&reference_file)?;
+    let (spec, cut, _): (GroundedRobotSpec, Cut, RobotPostureRecord) =
+        codec(FILE_LIMIT).deserialize(&accepted[40..])?;
+    for (reason, alter) in [
+        (
+            "explicit torque",
+            (|r| r.receipt.intervals[0].torques[0].effort_nm = 0.125)
+                as fn(&mut RobotPostureRecord),
+        ),
+        ("saturated torque", |r| {
+            r.receipt.intervals[1].torques[0].effort_nm *= 0.5
+        }),
+        ("target angle", |r| {
+            r.receipt.intervals[0].torques[0].target_rad += 0.000001
+        }),
+        ("passive sample", |r| {
+            r.receipt.intervals[2].center_of_mass = Some(([0.; 3], [0.; 3]))
+        }),
+        ("epoch", |r| r.epoch += 1),
+        ("end tick", |r| r.receipt.end -= 1),
+        ("input digest", |r| r.receipt.input_digest[0] ^= 1),
+    ] {
+        let mut different = record.clone();
+        alter(&mut different);
+        let bytes = envelope(&CONTROL_ARCHIVE, &(&spec, &cut, different));
+        fs::write(&file, &bytes)?;
+        assert!(
+            GroundedRobotPool::resume(&worker, session.path()).is_err(),
+            "accepted different {reason}"
+        );
+        assert_eq!(fs::read(&file)?, bytes);
+    }
+    fs::write(&file, &accepted)?;
+    let mut recovered = GroundedRobotPool::resume(&worker, session.path())?;
+    assert_eq!(recovered.last_posture_batch(), Some(&record));
+    for _ in 0..4 {
+        recovered.advance()?;
+        control.advance()?;
+        assert_eq!(fs::read(&file)?, fs::read(&reference_file)?);
+    }
+    Ok(())
+}

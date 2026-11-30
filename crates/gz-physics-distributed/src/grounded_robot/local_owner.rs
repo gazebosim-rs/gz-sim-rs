@@ -419,3 +419,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/grounded_local_ownership.rs"]
+mod archive_recovery;

@@ -13,6 +13,10 @@ Closing the only reply reader while leaving the command pipe open reproduced an 
 
 A loaded foot rejected a checkpoint from the wrong tick, time step, worker count, contact solver, terrain height or body mass. After reopening the matching file, its point-by-point ground reaction and its body state agreed exactly with the continuously simulated foot for eight steps under force and torque. Failed clone staging preserved the next body ID. A separate two-worker test rejected incorrect receipts for a velocity, impulse, pose, insertion and removal. Every accepted retry could be reopened and advanced four steps against the uninterrupted control. Four original November 18–19 checkpoints now exercise the earlier refinement formats in ordinary tests.
 
+A failed replacement worker or failed checkpoint write now fences the gripper's next step. The pending effort survived reopening in all four independent/coupled owner scenarios. Humanoid recovery rejected a checksummed file claiming 0.125 Nm for an explicit 0.25 Nm input. The hinge rejected nonzero-time installation without a saved native state and refused a warm merge with exchanged companion IDs.
+
+The focused release measurements added 67 CLI regions in each build. The reconstructed CPU and renderer reports both put CLI and scene integration above 95% for lines, regions and changed lines; CPU scene reached 49,773/52,325 regions. The full hosted run on the preceding revision measured 53,917/59,246 worker regions, 2,367 short of the required minimum. The new worker cases exercise more recovery paths. Their full qualifying count is pending. [Previous hosted run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46337374229)
+
 The official release still requires a fresh CPU and renderer run of the complete candidate and publication from the qualified revision. The downloadable package remains RC 3.
 
 ## 2026-11-29 — Downloadable candidate 3

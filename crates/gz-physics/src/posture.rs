@@ -91,12 +91,13 @@ impl MassCenterFeedback {
     }
 }
 impl PostureAxisLaw {
-    pub fn command(
+    /// Target angle and any explicitly commanded torque, with the axis limits applied.
+    /// These are determined by the command and balance feedback before reading the joint.
+    pub fn prescribed(
         &self,
-        state: JointState,
         correction: [f64; 2],
         setting: Option<&PostureSetpoint>,
-    ) -> [f64; 2] {
+    ) -> (f64, Option<f64>) {
         let offset = match self.feedback {
             PostureFeedback::None => 0.,
             PostureFeedback::X => correction[0],
@@ -104,13 +105,24 @@ impl PostureAxisLaw {
         };
         let goal = setting.map_or(self.reference_rad, |s| s.target_rad);
         let target = (goal + offset).clamp(self.limits[0], self.limits[1]);
-        let ff = setting.map_or(0., |s| s.feedforward_nm);
-        let effort = setting
+        let direct = setting
             .and_then(|s| s.direct_effort_nm)
-            .unwrap_or(
-                self.stiffness * (target - state.position) - self.damping * state.velocity + ff,
-            )
-            .clamp(-self.max_effort_nm, self.max_effort_nm);
+            .map(|effort| effort.clamp(-self.max_effort_nm, self.max_effort_nm));
+        (target, direct)
+    }
+
+    pub fn command(
+        &self,
+        state: JointState,
+        correction: [f64; 2],
+        setting: Option<&PostureSetpoint>,
+    ) -> [f64; 2] {
+        let (target, direct) = self.prescribed(correction, setting);
+        let effort = direct.unwrap_or_else(|| {
+            let ff = setting.map_or(0., |s| s.feedforward_nm);
+            (self.stiffness * (target - state.position) - self.damping * state.velocity + ff)
+                .clamp(-self.max_effort_nm, self.max_effort_nm)
+        });
         [target, effort]
     }
 }

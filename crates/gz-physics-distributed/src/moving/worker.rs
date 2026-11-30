@@ -587,3 +587,7 @@ impl Drop for Peer {
 #[cfg(test)]
 #[path = "../../tests/private/moving_worker.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/private/worker_lease_streams.rs"]
+mod lease_streams;

@@ -606,5 +606,9 @@ impl GroundedRobotPool {
 }
 
 #[cfg(test)]
+#[path = "../../tests/private/grounded_archive_recovery.rs"]
+mod archive_recovery;
+
+#[cfg(test)]
 #[path = "../../tests/private/grounded_page_state.rs"]
 mod page_state;

@@ -682,6 +682,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if name == "headless" and "gz-physics-distributed" in crates:
         for variable, folder in (("GZ_DISTRIBUTED_MATERIAL_WITNESS", "articulated"),
                                  ("GZ_AUTOMATIC_WITNESS", "automatic"),
+                                 ("GZ_ROTOR_WITNESS", "rotor-cable"),
                                  ("GZ_ROTOR_CLOTH_WITNESS", "rotor"), ("GZ_ROBOT_WITNESS", "grounded")):
             env[variable] = str(directory / "worker-inputs" / folder)
     for key in ("GZ_RENDER_CLI_PATH", "GZ_RENDER_WORKER_PATH", "GZ_RENDER_EXECUTABLES_JSON"):

@@ -137,7 +137,7 @@ fn published_high_dof_pressure_holds_through_partial_pages_source_fence_and_rena
 }
 
 const BATCH_PROBE: &str = "grounded_robot::crash_tests::loaded_robot_batch_child";
-fn batch_program() -> std::result::Result<RobotPostureProgram, Box<dyn Error>> {
+pub(super) fn batch_program() -> std::result::Result<RobotPostureProgram, Box<dyn Error>> {
     let xml = include_str!("../../../../examples/humanoid_stand.sdf");
     let spec = gz_sim_scene::distributed_hinge::distributed_grounded_robot_spec(
         xml,

@@ -263,3 +263,6 @@ fn ground_profile_frames_are_bounded_distinct_and_exact() -> Result<(), Box<dyn 
     assert!(isolated.verify_image(1, &image).is_err());
     Ok(())
 }
+
+#[path = "../../../tests/private/hinge_admission_streams.rs"]
+mod admission_streams;

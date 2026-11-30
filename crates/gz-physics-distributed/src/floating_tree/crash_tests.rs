@@ -288,8 +288,30 @@ fn vector_controller_process() -> TestResult {
 fn vector_controller_and_legacy_partial_owner_kills_recover_exactly() -> TestResult {
     let current = std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?;
     let old = std::env::var("GZ_FLOATING_TREE_SCALAR_WORKER")?;
+    verify_vector_controller_loss(&current, &current, FloatingTreeWorkerProfile::VectorV2, &[])?;
+    verify_vector_controller_loss(
+        &current,
+        &old,
+        FloatingTreeWorkerProfile::ScalarV1,
+        &["tree-vector-partial", "legacy-owner-died"],
+    )
+}
+
+#[test]
+#[ignore = "requires the stock vector-capable floating tree worker"]
+fn vector_controller_loss_preserves_one_saved_effort_per_joint() -> TestResult {
+    let current = std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?;
+    verify_vector_controller_loss(&current, &current, FloatingTreeWorkerProfile::VectorV2, &[])
+}
+
+fn verify_vector_controller_loss(
+    current: &str,
+    exe: &str,
+    profile: FloatingTreeWorkerProfile,
+    extra: &[&str],
+) -> TestResult {
     let seed = tempfile::tempdir()?;
-    let mut base = FloatingTreePool::create(Path::new(&current), seed.path(), 3, example())?;
+    let mut base = FloatingTreePool::create(Path::new(current), seed.path(), 3, example())?;
     for _ in 0..9 {
         base.advance_with_effort(OTHER, 0.009)?;
     }
@@ -300,77 +322,71 @@ fn vector_controller_and_legacy_partial_owner_kills_recover_exactly() -> TestRes
     drop(base);
     let reference = tempfile::tempdir()?;
     fs::write(reference.path().join(ARCHIVE), &bytes)?;
-    let mut control = FloatingTreePool::resume(Path::new(&current), reference.path())?;
+    let mut control = FloatingTreePool::resume(Path::new(current), reference.path())?;
     apply_separately(&mut control)?;
     let advanced = fs::read(reference.path().join(ARCHIVE))?;
     control.advance_with_effort(OTHER, -0.002)?;
     let continued = fs::read(reference.path().join(ARCHIVE))?;
-    let legacy_extra = ["tree-vector-partial", "legacy-owner-died"];
-    for (exe, profile, extra) in [
-        (&current, FloatingTreeWorkerProfile::VectorV2, &[][..]),
-        (&old, FloatingTreeWorkerProfile::ScalarV1, &legacy_extra[..]),
-    ] {
-        for &edge in [
-            "tree-worker-prepared",
-            "before-rename",
-            "after-rename",
-            "after-sync",
-        ]
-        .iter()
-        .chain(extra)
-        {
-            let dir = tempfile::tempdir()?;
-            fs::write(dir.path().join(ARCHIVE), &bytes)?;
-            let marker = dir.path().join("fault-marker");
-            let worker_death = edge == "legacy-owner-died";
-            let mut launch = Command::new(std::env::current_exe()?);
-            launch
-                .args([
-                    "--exact",
-                    "--ignored",
-                    "floating_tree::crash_tests::vector_controller_process",
-                ])
-                .env("GZ_FLOATING_TREE_TEST_WORKER", exe)
-                .env("GZ_FLOATING_TREE_TEST_SESSION", dir.path());
-            if worker_death {
-                assert!(
-                    launch
-                        .env("GZ_TREE_VECTOR_KILL_ONCE", &marker)
-                        .status()?
-                        .success()
-                );
-                assert!(marker.is_file());
-            } else {
-                let mut child = launch
-                    .env("GZ_MOVING_TEST_GATE", edge)
-                    .env("GZ_MOVING_TEST_MARKER", &marker)
-                    .spawn()?;
-                await_boundary(&mut child, &marker, edge)?;
-                child.kill()?;
-                child.wait()?;
-            }
-            let published = worker_death || matches!(edge, "after-rename" | "after-sync");
-            let mut recovered = FloatingTreePool::resume(Path::new(exe), dir.path())?;
-            assert_eq!(recovered.worker_profile(), profile);
-            assert_eq!(
-                fs::read(dir.path().join(ARCHIVE))?,
-                if published { &advanced } else { &bytes }.as_slice()
+    for &edge in [
+        "tree-worker-prepared",
+        "before-rename",
+        "after-rename",
+        "after-sync",
+    ]
+    .iter()
+    .chain(extra)
+    {
+        let dir = tempfile::tempdir()?;
+        fs::write(dir.path().join(ARCHIVE), &bytes)?;
+        let marker = dir.path().join("fault-marker");
+        let worker_death = edge == "legacy-owner-died";
+        let mut launch = Command::new(std::env::current_exe()?);
+        launch
+            .args([
+                "--exact",
+                "--ignored",
+                "floating_tree::crash_tests::vector_controller_process",
+            ])
+            .env("GZ_FLOATING_TREE_TEST_WORKER", exe)
+            .env("GZ_FLOATING_TREE_TEST_SESSION", dir.path());
+        if worker_death {
+            assert!(
+                launch
+                    .env("GZ_TREE_VECTOR_KILL_ONCE", &marker)
+                    .status()?
+                    .success()
             );
-            if published {
-                assert!(matches!(
-                    apply_vector(&mut recovered),
-                    Err(ArticulationError::StaleInterval { .. })
-                ));
-            } else {
-                apply_vector(&mut recovered)?;
-            }
-            assert_eq!(fs::read(dir.path().join(ARCHIVE))?, advanced);
-            recovered.advance_with_effort(OTHER, -0.002)?;
-            assert_eq!(fs::read(dir.path().join(ARCHIVE))?, continued);
-            eprintln!(
-                "recovered profile={profile:?} edge={edge} worker_kill={worker_death} committed={published}"
-            );
+            assert!(marker.is_file());
+        } else {
+            let mut child = launch
+                .env("GZ_MOVING_TEST_GATE", edge)
+                .env("GZ_MOVING_TEST_MARKER", &marker)
+                .spawn()?;
+            await_boundary(&mut child, &marker, edge)?;
+            child.kill()?;
+            child.wait()?;
         }
+        let published = worker_death || matches!(edge, "after-rename" | "after-sync");
+        let mut recovered = FloatingTreePool::resume(Path::new(exe), dir.path())?;
+        assert_eq!(recovered.worker_profile(), profile);
+        assert_eq!(
+            fs::read(dir.path().join(ARCHIVE))?,
+            if published { &advanced } else { &bytes }.as_slice()
+        );
+        if published {
+            assert!(matches!(
+                apply_vector(&mut recovered),
+                Err(ArticulationError::StaleInterval { .. })
+            ));
+        } else {
+            apply_vector(&mut recovered)?;
+        }
+        assert_eq!(fs::read(dir.path().join(ARCHIVE))?, advanced);
+        recovered.advance_with_effort(OTHER, -0.002)?;
+        assert_eq!(fs::read(dir.path().join(ARCHIVE))?, continued);
+        eprintln!(
+            "recovered profile={profile:?} edge={edge} worker_kill={worker_death} committed={published}"
+        );
     }
     Ok(())
 }

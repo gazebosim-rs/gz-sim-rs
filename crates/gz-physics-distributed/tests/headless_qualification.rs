@@ -149,6 +149,8 @@ fn initial_witnesses(directory: &Path) -> Result<BTreeMap<String, String>> {
     }
     files.extend(
         [
+            "rotor-cable/prior.gzrotmaterial",
+            "rotor-cable/accepted.gzrotmaterial",
             "rotor/prior.gzrotmaterial",
             "rotor/accepted.gzrotmaterial",
             "grounded/push.gzgroundedrobot",
@@ -186,6 +188,7 @@ fn run_cases(
         .env("GZ_MATERIAL_WITNESSES", inputs.join("articulated"))
         .env("GZ_AUTOMATIC_WITNESS", inputs.join("automatic"))
         .env("GZ_ROTOR_CLOTH_WITNESS", inputs.join("rotor"))
+        .env("GZ_ROTOR_WITNESS", inputs.join("rotor-cable"))
         .env(
             "GZ_ROBOT_LOADED_CUT",
             inputs.join("grounded/push.gzgroundedrobot"),
@@ -233,7 +236,9 @@ fn qualify_worker_suites(scene_operators_only: bool) -> Result<()> {
     let mut suites: BTreeMap<String, Vec<String>> = serde_json::from_str(CASES)?;
     let mut receipt = json!({"worker_sha256": sha256(&worker)?, "suites": {}});
     if scene_operators_only {
-        suites.retain(|source, _| source.starts_with("gz-sim-cli/"));
+        suites.retain(|source, _| {
+            source.starts_with("gz-sim-cli/") || source.starts_with("gz-sim-scene/")
+        });
         if suites.is_empty() {
             return Err("no renderer scene operators selected".into());
         }

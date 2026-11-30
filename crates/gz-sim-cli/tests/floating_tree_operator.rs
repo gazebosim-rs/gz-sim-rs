@@ -31,16 +31,27 @@ fn rejects_nonfinite_invalid_commands_before_session_creation() {
         vec!["step", "--expect-tick", "0"],
         vec!["step", "--expect-epoch", "0"],
         vec!["step", "--effort", "bad"],
+        vec!["step", "--effort", "x=.01"],
+        vec!["step", "--effort", "9=no-torque"],
+        vec!["motor", "9", "1", "NaN"],
+        vec!["step", "--load", "3"],
+        vec!["step", "--load", "parcel=1,0,0"],
+        vec!["step", "--load", "3=0,1"],
+        vec!["step", "--load", "3=1,2,3,4"],
+        vec!["step", "--load", "3=0,0,inf"],
     ] {
-        assert!(
-            !Command::new(CLI)
-                .arg(&session)
-                .args(args)
-                .output()
-                .unwrap()
-                .status
-                .success()
+        let output = Command::new(CLI)
+            .arg(&session)
+            .args(&args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
         );
+        assert!(output.stdout.is_empty());
         assert!(!session.exists());
     }
 }

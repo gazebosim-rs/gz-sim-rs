@@ -242,6 +242,9 @@ impl Hinge {
         mask: u8,
         spheres: [ArticulationLinkState; 2],
     ) -> Result<Reply> {
+        if spheres.map(|s| s.id) != spec.spheres.map(|s| s.id) {
+            return Err(invalid("plan companion identities differ from the recipe"));
+        }
         let before = self.mask()?;
         let image = self.image()?.to_vec();
         if before == mask {
@@ -410,6 +413,9 @@ enum World {
 }
 impl World {
     fn load(spec: &MultiSphereSpec, t: u64, seed: Seed) -> Result<Self> {
+        if t != 0 && matches!(seed, Seed::Hinge(None)) {
+            return Err(invalid("nonzero hinge tick requires a native checkpoint"));
+        }
         Ok(match seed {
             Seed::Hinge(image) => Self::Hinge(Hinge::load(spec, image.as_deref())?),
             Seed::Pair { image, spheres } => {
@@ -544,3 +550,7 @@ mod legacy_pair_tests;
 #[cfg(test)]
 #[path = "../../tests/private/multi_sphere_contact.rs"]
 mod contact_tests;
+
+#[cfg(test)]
+#[path = "../../tests/private/worker_admission_streams.rs"]
+mod worker_admission_streams;

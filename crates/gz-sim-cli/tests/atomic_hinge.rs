@@ -173,3 +173,161 @@ fn compare_operator(source: &str, archive: &str) -> Result<(), Box<dyn Error>> {
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "requires the stock hinge and two-sphere worker via GZ_MULTI_TEST_WORKER"]
+fn simulator_and_hinge_operator_preserve_the_paired_contact_across_reopen_and_transfer()
+-> Result<(), Box<dyn Error>> {
+    let stock = std::env::var_os("GZ_MULTI_TEST_WORKER").ok_or("missing GZ_MULTI_TEST_WORKER")?;
+    let root = tempfile::tempdir_in("/dev/shm").or_else(|_| tempfile::tempdir())?;
+    let moved = root.path().join("moved");
+    let reference = root.path().join("reference");
+    let world = scene("distributed_sphere_pair_island.sdf");
+    let installation = tempfile::tempdir()?;
+    let simulator = installation.path().join("gz-sim-rs");
+    for (source, destination) in [
+        (
+            Path::new(env!("CARGO_BIN_EXE_gz-sim-rs")),
+            simulator.clone(),
+        ),
+        (
+            Path::new(&stock),
+            installation.path().join("physics_worker"),
+        ),
+    ] {
+        if fs::hard_link(source, &destination).is_err() {
+            fs::copy(source, destination)?;
+        }
+    }
+    let inspect = |dir: &Path, args: &[&str]| -> Result<Value, Box<dyn Error>> {
+        let output = Command::new(OPERATOR)
+            .arg(dir)
+            .arg("--worker")
+            .arg(&stock)
+            .args(args)
+            .output()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+
+    // Compare reopening the simulator before impact with uninterrupted operator steps.
+    for (ticks, explicit_worker) in [(1, true), (149, false)] {
+        let mut command = Command::new(&simulator);
+        if explicit_worker {
+            command.arg("--physics-worker").arg(&stock);
+        }
+        let output = command
+            .arg(&world)
+            .args(["--physics-engine", "distributed", "--hinge-session"])
+            .arg(&moved)
+            .arg("--iterations")
+            .arg(ticks.to_string())
+            .output()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let uninterrupted = inspect(
+        &reference,
+        &["--create", world.to_str().unwrap(), "--steps=150"],
+    )?;
+    let before = inspect(&moved, &[])?;
+    assert_eq!(before, uninterrupted);
+    assert_eq!(before["state"]["hinge"]["tick"], 150);
+    assert_eq!(before["sphere_pair_owner"], 1);
+    let impact = &before["state"]["sphere_reaction"];
+    assert!(impact["normal_impulse"].as_f64().unwrap() > 0.4);
+    assert!(impact["warmstart_normal_impulse"].as_f64().unwrap() > 0.);
+
+    let barrier = moved.join("barrier.gzmultisphere");
+    let cut = fs::read(&barrier)?;
+    for slot in ["1", "3"] {
+        let refused = Command::new(OPERATOR)
+            .arg(&moved)
+            .arg("--worker")
+            .arg(&stock)
+            .args(["--effort=.1", "--transfer-pair-to", slot])
+            .output()?;
+        assert!(!refused.status.success());
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("different valid destination"));
+        assert_eq!(fs::read(&barrier)?, cut);
+    }
+    let transfer = inspect(&moved, &["--transfer-pair-to=0"])?;
+    assert_eq!(transfer["state"], before["state"]);
+    assert_eq!(transfer["sphere_pair_owner"], 0);
+    let hinge = inspect(&moved, &["--transfer-to=2"])?;
+    assert_eq!(hinge["state"], before["state"]);
+    assert_eq!(hinge["owners"], serde_json::json!([2, 0, 0]));
+
+    let advanced = inspect(&moved, &["--step-with-effort=-.025"])?;
+    let expected = inspect(&reference, &["--effort=-.025", "--steps=1"])?;
+    assert_eq!(advanced["state"], expected["state"]);
+    assert_eq!(advanced["state"]["hinge"]["tick"], 151);
+    assert!(advanced["pending_effort_nm"].is_null());
+    Ok(())
+}
+
+#[test]
+fn reopening_a_truncated_robot_checkpoint_preserves_the_file_and_reports_the_format()
+-> Result<(), Box<dyn Error>> {
+    let temporary = tempfile::tempdir()?;
+    let check =
+        |program: &str, args: &[&str], formats: &[(&str, &str)]| -> Result<(), Box<dyn Error>> {
+            for &(file, expected) in formats {
+                let dir = temporary.path().join(file);
+                fs::create_dir(&dir)?;
+                let checkpoint = dir.join(file);
+                let truncated = b"GZ";
+                fs::write(&checkpoint, truncated)?;
+                // The saved filename selects the reader before worker processes start.
+                let output = Command::new(program)
+                    .arg(&dir)
+                    .arg("--worker")
+                    .arg(temporary.path().join("missing-worker"))
+                    .args(args)
+                    .output()?;
+                let diagnostic = String::from_utf8(output.stderr)?;
+                assert!(
+                    !output.status.success() && output.stdout.is_empty(),
+                    "{file}"
+                );
+                assert!(diagnostic.contains(expected), "{file}: {diagnostic}");
+                assert_eq!(fs::read(checkpoint)?, truncated, "{file}");
+            }
+            Ok(())
+        };
+    check(
+        OPERATOR,
+        &[],
+        &[
+            ("barrier.gzhinge", "hinge checksum"),
+            ("barrier.gzmoving", "moving barrier checksum"),
+            ("barrier.gzmultisphere", "multi-sphere archive checksum"),
+        ],
+    )?;
+    check(
+        env!("CARGO_BIN_EXE_gz-sim-tree"),
+        &["inspect"],
+        &[
+            ("barrier.gzfloatingtree", "floating tree barrier"),
+            ("barrier.gzstoppedtree", "floating tree barrier"),
+            ("barrier.gzmotorizedtree", "floating tree barrier"),
+            ("barrier.gzgroundedtree", "floating tree barrier"),
+            ("barrier.gzpayloadtree", "floating tree barrier"),
+            ("barrier.gzgrasptree", "floating tree barrier"),
+            ("barrier.gzsplitgrasp", "selective grasp barrier"),
+            ("barrier.gzgraspfleet", "grasp fleet archive"),
+            ("barrier.gzgraspcluster", "coupled grasp fleet archive"),
+            (
+                "barrier.gzadaptivegraspfleet",
+                "adaptive grasp fleet archive",
+            ),
+        ],
+    )
+}

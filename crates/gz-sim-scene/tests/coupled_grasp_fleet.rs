@@ -667,3 +667,6 @@ fn loaded_merge(clear: Option<usize>) -> Result<()> {
     println!("continued through {count} warm contacts between independently loaded grippers");
     Ok(())
 }
+
+#[path = "support/managed_inputs.rs"]
+mod managed_inputs;

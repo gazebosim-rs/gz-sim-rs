@@ -558,3 +558,7 @@ impl MovingPool {
 
 #[cfg(test)]
 pub(crate) mod crash_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/moving_admission_streams.rs"]
+mod admission_streams;

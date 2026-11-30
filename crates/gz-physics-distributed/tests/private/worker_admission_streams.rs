@@ -1,0 +1,276 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use super::*;
+
+fn approaching_pair() -> MultiSphereSpec {
+    let scene = gz_sim_scene::distributed_hinge::distributed_multi_sphere_spec(
+        include_str!("../../../../examples/distributed_hinge_two_spheres.sdf"),
+        "distributed_hinge_two_spheres.sdf",
+        "default",
+    )
+    .unwrap();
+    let mut spec: MultiSphereSpec =
+        serde_json::from_value(serde_json::to_value(scene).unwrap()).unwrap();
+    let diameter = spec.spheres[0].radius + spec.spheres[1].radius;
+    for (i, sphere) in spec.spheres.iter_mut().enumerate() {
+        sphere.position = [5. + i as f64 * (diameter + 0.001), 2., 0.];
+        sphere.velocity = [if i == 0 { 2. } else { -2. }, 0., 0.];
+    }
+    spec
+}
+
+fn call(peer: &mut Peer, tick: u64, cmd: Command) -> Result<Reply> {
+    peer.call_typed(tick, cmd)
+}
+
+fn rejected(peer: &mut Peer, tick: u64, cmd: Command, reason: &str) {
+    let Err(error) = call(peer, tick, cmd) else {
+        panic!("worker accepted command at tick {tick}, expected {reason}");
+    };
+    assert!(error.to_string().contains(reason), "{error}");
+}
+
+fn pair(reply: Reply) -> PairPart {
+    let Reply::Pair(pair) = reply else {
+        panic!("expected independent sphere-pair receipt")
+    };
+    *pair
+}
+
+fn hinge(reply: Reply) -> HingePart {
+    let Reply::Hinge(hinge) = reply else {
+        panic!("expected articulated island receipt")
+    };
+    *hinge
+}
+
+fn worker(spec: &MultiSphereSpec, path: &Path, slot: u8) -> Result<Peer> {
+    let executable = std::env::var_os("GZ_MULTI_TEST_WORKER").expect("qualified native worker");
+    Peer::new_profile(Path::new(&executable), slot, path, spec, WORKER_FLAG, MAGIC)
+}
+
+#[test]
+#[ignore = "requires GZ_MULTI_TEST_WORKER pointing to the native physics worker"]
+fn staged_pair_impact_recovers_after_role_clock_and_checkpoint_rejections() -> Result<()> {
+    let spec = approaching_pair();
+    let spheres = [
+        spec.single(0).initial_sphere(),
+        spec.single(1).initial_sphere(),
+    ];
+    let dir = tempfile::tempdir()?;
+    let mut peer = worker(&spec, &dir.path().join("pair.lease"), 0)?;
+    let cold = || {
+        Command::Install(Seed::Pair {
+            image: None,
+            spheres,
+        })
+    };
+    let mut shifted = spheres;
+    shifted[1].position[0] += 0.005;
+    for (seed, reason) in [
+        (
+            Seed::Sphere(2, spheres[0]),
+            "unexpected independent sphere identity",
+        ),
+        (
+            Seed::Sphere(0, spheres[1]),
+            "unexpected independent sphere identity",
+        ),
+        (Seed::Sphere(1, shifted[1]), "wrong cold sphere pose"),
+        (
+            Seed::Pair {
+                image: None,
+                spheres: shifted,
+            },
+            "invalid initial pair state",
+        ),
+    ] {
+        rejected(&mut peer, 0, Command::Install(seed), reason);
+        rejected(&mut peer, 0, Command::Step, "incompatible");
+    }
+    let initial = pair(call(&mut peer, 0, cold())?);
+    assert_eq!(initial.spheres, spheres);
+    rejected(&mut peer, 0, cold(), "requires fencing");
+    let prior = pair(call(&mut peer, 0, cold())?);
+    assert_eq!(prior.image, initial.image);
+    rejected(&mut peer, 1, Command::Step, "clock mismatch");
+    assert_eq!(peer.steps, 0);
+
+    let mut hinge_owner = Hinge::load(&spec, None)?;
+    let mut reference = PairIsland::load(&spec, 0, None, spheres)?;
+    let mut saved = initial;
+    for tick in 0..5 {
+        let restore = || {
+            Command::Install(Seed::Pair {
+                image: Some(saved.image.clone()),
+                spheres: saved.spheres,
+            })
+        };
+        let reloaded = pair(call(&mut peer, tick, restore())?);
+        assert_eq!(worker::encode(&reloaded)?, worker::encode(&saved)?);
+        let Reply::PairEndpoint(end) = call(&mut peer, tick, Command::PreviewPair)? else {
+            panic!("missing preview");
+        };
+        if tick == 0 {
+            rejected(&mut peer, tick, Command::PreviewPair, "incompatible");
+            assert_eq!(peer.steps, 0);
+            call(&mut peer, tick, restore())?;
+            let Reply::PairEndpoint(retried) = call(&mut peer, tick, Command::PreviewPair)? else {
+                panic!("missing recovered preview");
+            };
+            assert_eq!(retried, end);
+        }
+        hinge_owner.step()?;
+        reference.step()?;
+        let expected = reference.state(&spec)?;
+        peer.withhold = true;
+        saved = pair(call(&mut peer, tick, Command::Step)?);
+        assert_eq!(peer.steps, tick + 1);
+        assert_eq!(saved.spheres.map(|s| s.position), end);
+        assert_eq!(worker::encode(&saved)?, worker::encode(&expected)?);
+        call(&mut peer, tick + 1, Command::Fence)?;
+        let mut stale = saved.spheres;
+        stale[0].position[0] += 0.001;
+        rejected(
+            &mut peer,
+            tick + 1,
+            Command::Install(Seed::Pair {
+                image: Some(saved.image.clone()),
+                spheres: stale,
+            }),
+            "restored pair bodies differ",
+        );
+        if saved.reaction.normal_impulse > 0. {
+            let mut destination = worker(&spec, &dir.path().join("hinge.lease"), 1)?;
+            rejected(
+                &mut destination,
+                tick + 1,
+                Command::Install(Seed::Hinge(None)),
+                "requires a native checkpoint",
+            );
+            let hinge_image = hinge_owner.image()?;
+            let install_hinge = || Command::Install(Seed::Hinge(Some(hinge_image.to_vec())));
+            let mut stale_reaction = saved.clone();
+            stale_reaction.reaction.normal_impulse += 0.125;
+            for mismatch in [
+                stale_reaction,
+                PairPart {
+                    spheres: stale,
+                    ..saved.clone()
+                },
+            ] {
+                call(&mut destination, tick + 1, install_hinge())?;
+                rejected(
+                    &mut destination,
+                    tick + 1,
+                    Command::MergePair(Box::new(mismatch)),
+                    "sphere pair receipt differs after merge",
+                );
+            }
+            call(&mut destination, tick + 1, install_hinge())?;
+            let merged = hinge(call(
+                &mut destination,
+                tick + 1,
+                Command::MergePair(Box::new(saved.clone())),
+            )?);
+            assert_eq!(merged.sample.spheres, saved.spheres);
+            assert_eq!(merged.sample.sphere_reaction, saved.reaction);
+            call(&mut destination, tick + 1, Command::Fence)?;
+            call(
+                &mut destination,
+                tick + 1,
+                Command::Install(Seed::Hinge(Some(merged.image))),
+            )?;
+            let resumed = hinge(call(&mut destination, tick + 1, Command::Step)?);
+            reference.step()?;
+            let expected = reference.state(&spec)?;
+            assert_eq!(resumed.sample.spheres, expected.spheres);
+            assert_eq!(resumed.sample.sphere_reaction, expected.reaction);
+            return Ok(());
+        }
+    }
+    panic!("approaching spheres never exchanged a normal impulse");
+}
+
+#[test]
+#[ignore = "requires GZ_MULTI_TEST_WORKER pointing to the native physics worker"]
+fn a_fenced_speculative_hinge_and_a_clock_exhausted_sphere_restore_the_previous_barrier()
+-> Result<()> {
+    let spec = approaching_pair();
+    let dir = tempfile::tempdir()?;
+    let mut owner = worker(&spec, &dir.path().join("hinge.lease"), 0)?;
+    let original = hinge(call(&mut owner, 0, Command::Install(Seed::Hinge(None)))?);
+    let spheres = [
+        spec.single(0).initial_sphere(),
+        spec.single(1).initial_sphere(),
+    ];
+    let reload = || Command::Install(Seed::Hinge(Some(original.image.clone())));
+    rejected(
+        &mut owner,
+        0,
+        Command::Plan {
+            mask: 3,
+            spheres: [spheres[1], spheres[0]],
+        },
+        "plan companion identities differ",
+    );
+    call(&mut owner, 0, reload())?;
+    rejected(
+        &mut owner,
+        0,
+        Command::Plan { mask: 4, spheres },
+        "incompatible",
+    );
+    call(&mut owner, 0, reload())?;
+    rejected(&mut owner, 0, Command::Torque(f64::NAN), "invalid numeric");
+    call(&mut owner, 0, reload())?;
+    // Both distant spheres remain joined to this proposed owner. Plan tests that state
+    // against the complete solve and stages the next tick for a single Step receipt.
+    let proposed = hinge(call(&mut owner, 0, Command::Plan { mask: 3, spheres })?);
+    call(&mut owner, 0, Command::Fence)?;
+    let restore_joined = || Command::Install(Seed::Hinge(Some(proposed.image.clone())));
+    call(&mut owner, 0, restore_joined())?;
+    assert!(matches!(
+        call(&mut owner, 0, Command::Plan { mask: 3, spheres })?,
+        Reply::Empty
+    ));
+    rejected(&mut owner, 0, Command::Torque(0.125), "incompatible");
+    call(&mut owner, 0, restore_joined())?;
+    call(&mut owner, 0, Command::Torque(0.125))?;
+    let mut reference = Hinge::load(&spec, Some(&proposed.image))?;
+    let joint = reference.joint;
+    reference.edit(|b| b.add_joint_effort(joint, 0.125))?;
+    reference.step()?;
+    let resumed = hinge(call(&mut owner, 0, Command::Step)?);
+    assert_eq!(
+        worker::encode(&resumed)?,
+        worker::encode(&reference.state(&spec)?)?
+    );
+    call(&mut owner, 1, Command::Fence)?;
+
+    // The last representable tick may be inspected or installed, but cannot advance.
+    let install_sphere = || Command::Install(Seed::Sphere(0, spheres[0]));
+    call(&mut owner, u64::MAX, install_sphere())?;
+    rejected(&mut owner, u64::MAX, Command::Step, "tick exhausted");
+    assert_eq!(owner.steps, 1);
+    let Reply::Sphere(restored) = call(&mut owner, 1, install_sphere())? else {
+        panic!("expected sphere receipt");
+    };
+    assert_eq!(restored, spheres[0]);
+    let Reply::Sphere(resumed) = call(&mut owner, 1, Command::Step)? else {
+        panic!("missing resumed sphere");
+    };
+    let mut reference = Sphere::load(&spec, 0, 1, spheres[0])?;
+    reference.step()?;
+    assert_eq!(resumed, reference.state(&spec)?);
+    Ok(())
+}
+
+#[test]
+fn reinstalling_a_hinge_after_tick_zero_requires_its_native_image() {
+    let spec = approaching_pair();
+    let Err(error) = World::load(&spec, 1, Seed::Hinge(None)) else {
+        panic!("worker reconstructed a warm hinge from the cold recipe");
+    };
+    assert!(error.to_string().contains("requires a native checkpoint"));
+}

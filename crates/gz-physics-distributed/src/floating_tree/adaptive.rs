@@ -19,6 +19,9 @@ use std::{
 };
 #[cfg(test)]
 mod crash_tests;
+#[cfg(test)]
+#[path = "../../tests/private/adaptive_recovery.rs"]
+mod recovery_tests;
 mod replay;
 use replay::{Event, Replay};
 pub use replay::{GraspReplayBudget, GraspReplayTiming};
@@ -796,13 +799,11 @@ impl AdaptiveGraspFleetPool {
         self.joint(id)?.0.pending_effort
     }
     pub fn check_interval(&self, epoch: u64, tick: u64) -> Result<()> {
-        crate::articulation::check_interval(
-            self.active.is_some(),
-            epoch,
-            tick,
-            self.epoch(),
-            self.tick(),
-        )
+        match self.active.as_ref() {
+            Some(Active::Separate(pool)) => pool.check_interval(epoch, tick),
+            Some(Active::Coupled { pool, .. }) => pool.check_interval(epoch, tick),
+            None => Err(invalid("reopen the fenced session")),
+        }
     }
     pub fn worker_pid(&self, slot: u8) -> Option<u32> {
         match self.active.as_ref()? {
