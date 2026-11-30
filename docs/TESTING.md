@@ -21,6 +21,12 @@ complete upstream parity or phase acceptance. Never treat an empty workspace as
 
 The instrumented headless and renderer test profiles use Rust optimization level 1 with debug assertions and overflow checks enabled. A three-case instrumented contact and recovery suite took 399 seconds at level 0 and 46 seconds at level 1 on the local qualification machine. Each profile measures its own compiled objects and records the settings with its evidence.
 
+To run the local walking and recovery regressions on their own, use the following command. The scene tests enable native checkpoint inspection to compare the loaded foot’s impulse and the complete solver state after reset.
+
+```sh
+cargo test --locked --no-default-features -p gz-sim-scene --test walk_heading
+```
+
 Both profiles run the support edge, rocking foot, two-support foot, humanoid landing,
 gripper catch and wheel traction examples. Headless also runs six foot-contact cases.
 The Rust checker compares measured face and edge reactions, reconstructs impulses

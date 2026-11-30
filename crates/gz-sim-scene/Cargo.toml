@@ -34,6 +34,8 @@ gz-sensors = { path = "../gz-sensors" }
 gz-assets = { path = "../gz-assets" }
 
 [dev-dependencies]
+# Walking regressions compare full native snapshots and ground impulses after reset.
+gz-physics-multifidelity = { path = "../gz-physics-multifidelity", features = ["partition-checkpoint"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 rapier3d-f64.workspace = true
 gz-fuel-tools.workspace = true

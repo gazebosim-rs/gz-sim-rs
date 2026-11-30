@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Running the local robot tests independently
+
+A clean build of the twelve crates used by the installed CPU simulator caught a dependency missing from the walking tests. Previously these tests compiled only when another workspace member enabled native checkpoint inspection. The scene tests now request that facility directly. All 11 standalone walking tests passed, including full-state and ground-reaction comparisons after a missed step. The twelve-crate run passed 3,247 tests in 383 harnesses with 22 ignored. The installed simulator's normal Cargo dependency and feature graph remained identical. [Qualification record](measurements/local-manipulation/physics-mvp-local-test-build.json) · [Run the walking tests](TESTING.md) · [Watch the installed gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11657%2F)
+
 ## 2026-11-30 — Measuring what still blocks the full integration
 
 The local CPU run on `216a6e11` passed 4,579 ordinary tests and failed the native IMU test described below. Running the standard supplemental courses separately passed all 117 registered cases in 15 suites. Combining the genuine counters on that same source gave the worker runtime 46,840 of 49,490 production regions (94.65%) and 57,273 of 61,128 whole-file regions (93.69%). Its gaps are 176 and 799 regions, respectively. The released local CPU tool does not load this optional worker. The full integration still includes it, and the corrected candidate is in hosted CI. [Worker diagnosis and limits](measurements/local-manipulation/physics-mvp-216a6e1-worker-diagnostic.json) · [Current CI](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46505629820)

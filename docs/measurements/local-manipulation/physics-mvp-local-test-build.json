@@ -1,0 +1,60 @@
+{
+  "source_parent": "6a08b9c630bb39d379a288cc7b7191020714af09",
+  "source_change": "Enable partition-checkpoint only on the scene test dependency.",
+  "original_build": {
+    "exit_code": 101,
+    "unavailable_methods": [
+      "ground_reaction",
+      "checkpoint_grounded_robot_tree"
+    ]
+  },
+  "local_packages": [
+    "gz-assets",
+    "gz-physics",
+    "gz-physics-multifidelity",
+    "gz-physics-rapier",
+    "gz-physics-tpe",
+    "gz-physics-xpbd",
+    "gz-sensors",
+    "gz-sim-cli",
+    "gz-sim-core",
+    "gz-sim-proto",
+    "gz-sim-scene",
+    "gz-sim-server"
+  ],
+  "full_test_flags": [
+    "--locked",
+    "--offline",
+    "--no-fail-fast",
+    "--no-default-features",
+    "--lib",
+    "--bins",
+    "--tests"
+  ],
+  "local_test_result": {
+    "harnesses": 383,
+    "passed": 3247,
+    "failed": 0,
+    "ignored": 22,
+    "stdout_sha256": "cbefbb1dde1c81670aa2afddcf969d21918d4e261ca877f6ccb29a468a2bc9f4"
+  },
+  "standalone_walk_result": {
+    "harnesses": 1,
+    "passed": 11,
+    "failed": 0,
+    "ignored": 0,
+    "stdout_sha256": "318efb4d2bbca885e1f326109eab395630c316ccfeffdb7f8e96fda451ed3835"
+  },
+  "cli_normal_features": {
+    "stable-release-checks": {
+      "normal_graph_sha256": "1b719adcabff6f48155e9eee442c28a06055d4e0887eeaed68e718026c185eee",
+      "distributed_worker_present": false,
+      "checkpoint_feature_present": false
+    },
+    "stable-local-qualification": {
+      "normal_graph_sha256": "1b719adcabff6f48155e9eee442c28a06055d4e0887eeaed68e718026c185eee",
+      "distributed_worker_present": false,
+      "checkpoint_feature_present": false
+    }
+  }
+}
