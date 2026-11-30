@@ -56,17 +56,26 @@ impl Event {
                 .collect(),
         }
     }
-    fn valid(&self) -> bool {
+    fn valid(&self, spec: &GraspFleetSpec) -> bool {
         match self {
-            Self::Queue(_, e) => f64::from_bits(*e).is_finite(),
-            Self::Motor(_, setting) => setting.is_none_or(MotorSetting::valid),
+            Self::Queue(id, e) => spec.joint(*id).is_some() && f64::from_bits(*e).is_finite(),
+            Self::Motor(id, setting) => {
+                spec.joint(*id).is_some() && setting.is_none_or(MotorSetting::valid)
+            }
             Self::Step { efforts, forces } => {
+                let mut seen = BTreeSet::new();
                 efforts.len() <= 14
                     && forces.len() <= 2
-                    && efforts.iter().all(|(_, e)| f64::from_bits(*e).is_finite())
-                    && forces
-                        .iter()
-                        .all(|(_, f)| f.iter().all(|&x| f64::from_bits(x).is_finite()))
+                    && efforts.iter().all(|(id, e)| {
+                        seen.insert(id)
+                            && spec.joint(*id).is_some()
+                            && f64::from_bits(*e).is_finite()
+                    })
+                    && forces.iter().all(|(id, f)| {
+                        seen.insert(id)
+                            && spec.part(*id).is_some()
+                            && f.iter().all(|&x| f64::from_bits(x).is_finite())
+                    })
             }
         }
     }
@@ -153,7 +162,7 @@ impl Replay {
         };
         Ok(Self { budget, history })
     }
-    pub fn validate(&self, c: &Saved) -> Result<()> {
+    pub fn validate(&self, spec: &GraspFleetSpec, c: &Saved) -> Result<()> {
         self.budget.validate()?;
         match (&self.history, c) {
             (History::Coupled, Saved::Coupled { .. }) => Ok(()),
@@ -180,7 +189,7 @@ impl Replay {
                     || ticks != u64::from(j.steps)
                     || ticks != c.tick()
                     || j.steps > self.budget.max_intervals
-                    || j.runs.iter().any(|r| r.count == 0 || !r.event.valid())
+                    || j.runs.iter().any(|r| r.count == 0 || !r.event.valid(spec))
                 {
                     return Err(invalid("invalid bounded grasp replay history"));
                 }

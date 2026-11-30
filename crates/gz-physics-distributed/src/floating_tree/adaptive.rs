@@ -317,7 +317,7 @@ impl AdaptiveGraspFleetPool {
         cluster::admissible(&spec)?;
         let exe = exe.canonicalize()?;
         if let Some(r) = &replay {
-            r.validate(&committed)?;
+            r.validate(&spec, &committed)?;
         }
         let state = Active::restore(&exe, l.clone(), &spec, &committed, warm)?;
         Ok(Self {

@@ -103,12 +103,12 @@ impl GraspFleetSpec {
             .binary_search_by_key(&model, |g| g.payload.tree.model_id)
             .ok()
     }
-    fn joint(&self, id: u64) -> Option<usize> {
+    pub(in crate::floating_tree) fn joint(&self, id: u64) -> Option<usize> {
         self.assemblies
             .iter()
             .position(|g| g.payload.tree.joints.iter().any(|j| j.joint_id == id))
     }
-    fn part(&self, id: u64) -> Option<usize> {
+    pub(in crate::floating_tree) fn part(&self, id: u64) -> Option<usize> {
         self.assemblies
             .iter()
             .position(|g| g.payload.payload.id == id)
