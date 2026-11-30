@@ -1,0 +1,232 @@
+[
+  {
+    "source": "gz-sim-scene/tests/camera_metadata.rs",
+    "features": [
+      "distributed-physics",
+      "gpu-batch"
+    ],
+    "source_sha256": "c0e3af8e8ae3800ea689429d3973d1ad80f72528007652b468882ec1cc905ae5",
+    "target_sha256": "9260dc2e99a3344e9251a04045d079dd1e599ee7247a0cf9c66fdf13a2547fc6",
+    "file": "gz-sim-scene-tests-camera_metadata.rs.log",
+    "log_sha256": "68863da4641f764a9d110f8959bbeb684673fa2a539696ea73edd539df5bc603",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/camera_metadata-1c93098dad40b950",
+      "--test-threads=4"
+    ],
+    "passed": 20,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "3eac94a52efcce2333fccfe79b23025049b56aaf00e291ffa6e036f9563608c4"
+  },
+  {
+    "source": "gz-render-scene/tests/camera_extraction.rs",
+    "features": [],
+    "source_sha256": "0169c66d1c02f0c8d5af9c20be43e8908650b4d8509cc79eae76d9f4ac7e8498",
+    "target_sha256": "a11f38202871f8fd5ab27c484a7e211b5e6f707f62d7cb8e117884f8f4f7657e",
+    "file": "gz-render-scene-tests-camera_extraction.rs.log",
+    "log_sha256": "65e63a9942d5a1d7c265f7ad12efbe743d12c019529e04b5122f0e4b1e4b0a66",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/camera_extraction-4d5c972876034464",
+      "--test-threads=4"
+    ],
+    "passed": 25,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "137f01d3daf4ec84138197df57884b8629695e5c15ca46466d937fd8e9d5e0c5"
+  },
+  {
+    "source": "gz-render-worker/tests/explicit_intrinsics.rs",
+    "features": [],
+    "source_sha256": "2b9d3b444aa8d3c90fb4b1abcaeef5dd8f4d59ca28673f052523174d5347ac3f",
+    "target_sha256": "1fab24d75b7757596cfc891581ac9549e63042ecff54a6c4a479337cdc446881",
+    "file": "gz-render-worker-tests-explicit_intrinsics.rs.log",
+    "log_sha256": "f53cac57d3fbbff419ad532c94fa9b82d2654cfed9db1645058d6d9f570b3dcf",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/explicit_intrinsics-48120e96d51aca84",
+      "projection_offsets::",
+      "--test-threads=4"
+    ],
+    "passed": 6,
+    "ignored": 0,
+    "filtered": 12,
+    "passed_names_sha256": "130311d3cb65a5b363e9e8bd762b050937d0dbbf18d8115acebc16df06021797"
+  },
+  {
+    "source": "gz-sim-cli/tests/rgb_camera.rs",
+    "features": [
+      "default",
+      "distributed-physics",
+      "gpu-batch",
+      "rgb-camera"
+    ],
+    "source_sha256": "d80777519695c35ee5ad80cad253058026255e0486482187d2334b1224daa0ea",
+    "target_sha256": "209c87b49d3da9532170f1a5594d31fd28846fd80414b2fd54d7a0ff0467abec",
+    "file": "gz-sim-cli-tests-rgb_camera.rs.log",
+    "log_sha256": "8925170116e8d3e3dedc9214ddf2467c544ad3015bff0eb79bb31812fed6d534",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/rgb_camera-c74ecaa605a9330b",
+      "projection_offsets",
+      "--test-threads=4"
+    ],
+    "passed": 1,
+    "ignored": 0,
+    "filtered": 20,
+    "passed_names_sha256": "03aad679fbd7c002d7d5cb0b8d5d3ea90289c82fea246f0c9b49a4e4e9ba1fda"
+  },
+  {
+    "source": "gz-sim-server/tests/mvp_imu.rs",
+    "features": [
+      "distributed-physics",
+      "gpu-batch"
+    ],
+    "source_sha256": "8ba28e6f75009b3a1b8fe682ac849df6c70535fb09718bff3a930d833374459c",
+    "target_sha256": "63b80b1cb74fb519645df54bbde11bf9246615498c3a4947ec3c7fece3254b58",
+    "file": "gz-sim-server-tests-mvp_imu.rs.log",
+    "log_sha256": "b69e07f6d586b9597bc325e0f5d7532e33d2b272e22adae42c6fc8f470961a4f",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/mvp_imu-f09e2d7032ebbeb4",
+      "--test-threads=4"
+    ],
+    "passed": 4,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "af34c0e1139938efa2273718a6736e370aebad37f29630a227a58421e49f21df"
+  },
+  {
+    "source": "gz-sim-server/tests/native.rs",
+    "features": [
+      "distributed-physics",
+      "gpu-batch"
+    ],
+    "source_sha256": "99958df3841499fa350003f563ab5a7340837192a05aff3080c2fb88c74f2d90",
+    "target_sha256": "e16e718e15e6837d34b62dff3eab750f906cf56dae2365c21a92a6cd1b18c727",
+    "file": "gz-sim-server-tests-native.rs.log",
+    "log_sha256": "9164a605d5aa21ecc0b3313cc0b3dd952ee88cd996105d9b350886aa53c4f717",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/native-ab433acb12779c01",
+      "--test-threads=4"
+    ],
+    "passed": 5,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "c7de27701b973f2dbb5caa72ef36a1a5ffaa533ddb903dc7c308592dc00af90f"
+  },
+  {
+    "source": "gz-sim-proto/tests/native_wire.rs",
+    "features": [],
+    "source_sha256": "5e868393077f9d2b140ec805e7f2ccf68c845f8cf7a1cf9f53df8b086b8dd1a4",
+    "target_sha256": "f459c7527a9f3f5566f425de5282b922f712d8155767326b0787d4f24b7fd771",
+    "file": "gz-sim-proto-tests-native_wire.rs.log",
+    "log_sha256": "c24986dbb4523656da38c069185b66fbe4610a50132a4b22ef0c99e4dd5b12d9",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/native_wire-4bb5da040a7cb318",
+      "--test-threads=4"
+    ],
+    "passed": 4,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "bc5609d23a5fb6a4cbf468e9f4e6518d16629c178a4d09ee478b768a573e1937"
+  },
+  {
+    "source": "gz-sim-core/tests/schedule.rs",
+    "features": [],
+    "source_sha256": "1076ffded71779bbde40b7e7e55883e3d356aa9f585f6b05a721e713f4333f73",
+    "target_sha256": "990cb5284fdea615fc391b5d5e2b398e54d3d3367ca68395b4ed31ec3d679910",
+    "file": "gz-sim-core-tests-schedule.rs.log",
+    "log_sha256": "c335e7ae61c1ee6fc5dbd7deb7b131bd6be0ca6731207b191ce6b1ebaf06f440",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/schedule-af11ec74d7e727e5",
+      "--test-threads=4"
+    ],
+    "passed": 5,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "775846e0742969f1cfa807866ae1e9423960c10af6846df51ffe819a85516b89"
+  },
+  {
+    "source": "gz-sim-core/tests/clock_restore.rs",
+    "features": [],
+    "source_sha256": "fc274511dd41e8e0920f85229d83f88402c8a9c9711284598f21e9a7b5cd4f69",
+    "target_sha256": "81cc68490f5837d27039a5cc645dbd0b2e2daa68ec0357da992a302cd2d2237c",
+    "file": "gz-sim-core-tests-clock_restore.rs.log",
+    "log_sha256": "8800445d85c7e91a1259f98891c0b74280daa9e2dc498d1661a3ef60187fdb2d",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/clock_restore-8946e858ebc4af71",
+      "--test-threads=4"
+    ],
+    "passed": 2,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "9cc1d79b1ada74dff86e6c9471a1f8ca6e73c58679c9fb238cae8909760eea7e"
+  },
+  {
+    "source": "gz-sim-core/src/lib.rs",
+    "features": [],
+    "source_sha256": "6497aed1bf7a1d7ea96e7d90e2e6c2f6cb76d11cd64d8f44f6c2c5162fd32f45",
+    "target_sha256": "f245a36c1d01162ee2d80fc7e94aa1da31decc5e62be73bc6add95f96951e0d6",
+    "file": "gz-sim-core-src-lib.rs.log",
+    "log_sha256": "e5ea21c89bf3fbfe848dbca5417dddc9a58d3a218bf64e993ca33fe8ffb9d59b",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/gz_sim_core-cb57afef649aab40",
+      "--test-threads=4"
+    ],
+    "passed": 9,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "feafb932e4ae73909f61bc7b15e58197253d5aaaba93615f82d61cb232a78858"
+  },
+  {
+    "source": "gz-camera-output/src/lib.rs",
+    "features": [],
+    "source_sha256": "cc3512a0f1fc32a79ba57a3527a11a455bcf0bb5340f1918cb7b1062b8b78f97",
+    "target_sha256": "e4510a859f8e346c07349449c821ed61abded214cb8af88bb6f080727b6a4ab6",
+    "file": "gz-camera-output-src-lib.rs.log",
+    "log_sha256": "bdffe47ccf50437f0cd966d1babd61b3c646e1bca8947460f33a2715160af596",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/gz_camera_output-d6e689d43d48fd6d",
+      "--test-threads=4"
+    ],
+    "passed": 116,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "23ebd287927aeb1bc99b353df3972458f817506fef8ba727035343ac0b71d670"
+  },
+  {
+    "source": "gz-sim-server/src/lib.rs",
+    "features": [
+      "distributed-physics",
+      "gpu-batch"
+    ],
+    "source_sha256": "1e8c33adcc9ff9490acce41a50e3ec4fee7a126cc4d5c433e1f4d5373e9162a9",
+    "target_sha256": "50097399e98085df40b8de4de4272c1553591cc26b4fca012363c63f20959572",
+    "file": "gz-sim-server-src-lib.rs.log",
+    "log_sha256": "99fc12980cb39a06f5383bf2f6e784f8da8affe76dcbb8c37952dcc82e429baa",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/gz_sim_server-dce09e98c01ca14b",
+      "--test-threads=4"
+    ],
+    "passed": 496,
+    "ignored": 1,
+    "filtered": 0,
+    "passed_names_sha256": "b4de29a30f0ade14f79f911bef7cb939d007f1ad26be0b57261f8f2c0fb4a6ac"
+  },
+  {
+    "source": "gz-sim-scene/src/lib.rs",
+    "features": [
+      "distributed-physics",
+      "gpu-batch"
+    ],
+    "source_sha256": "382e521de13c2406486838696935d466c9c50dcf4db160d57b53062079909097",
+    "target_sha256": "823f0f2d38cd7bcc8c3af3424cb143a810a3a6a5fa7f83e9a94f340fb41fcca7",
+    "file": "gz-sim-scene-src-lib.rs.log",
+    "log_sha256": "a101f5fa3bc9e621474be0d012017ba7635448e832651bbd33f682f678e53fa1",
+    "command": [
+      "/home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port-build-cache/debug/deps/gz_sim_scene-ed47036d269200b6",
+      "--test-threads=4"
+    ],
+    "passed": 394,
+    "ignored": 0,
+    "filtered": 0,
+    "passed_names_sha256": "95b298140da0ad1ab3feed6062d095bd8e957cd87d4fff7895eaceffd62341b0"
+  }
+]

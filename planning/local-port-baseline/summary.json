@@ -1,0 +1,39 @@
+{
+  "source_commit": "6a08b9c630bb39d379a288cc7b7191020714af09",
+  "source_tree": "d9895568412017b6afd80f9649532353291b2b83",
+  "upstream_port_ancestor": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "reused_test_inventory_from": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+  "source_changes_since_reference": [
+    "crates/gz-sim-server/src/lib.rs",
+    "crates/gz-sim-server/tests/native.rs",
+    "crates/gz-sim-server/tests/private/interest.rs",
+    "crates/gz-sim-server/tests/private/server.rs"
+  ],
+  "binary_provenance": "All thirteen test programs freshly compiled from the clean frozen checkout; Cargo-selected Rust features match the 216 renderer profile for every program.",
+  "build_host": "origin",
+  "environment_image": "sha256:c1fb881cdd3c52cd77b1b390acdc723ea3f9cbc24268466427e554a498d691c2",
+  "compiler": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.97.1\nLLVM version: 22.1.6",
+  "cargo_lock_sha256": "0ab50949211f513f6845b6f11eff97323fe121e5ce75198b00c35a5f6cdaaa88",
+  "physical_gpu": "NVIDIA GeForce RTX 5090",
+  "tests": {
+    "upstream_inventory_passed": 1087,
+    "failed": 0,
+    "unrun": 0,
+    "additional_physical_gpu_passed": 1,
+    "total_passed": 1088
+  },
+  "qualification_commands": [
+    "docker exec gz-mvp-finish-validation bash /home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port/build.sh",
+    "docker exec gz-mvp-finish-validation python3 /home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port/ports.py normal",
+    "bash /home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port/hardware.sh",
+    "python3 /home/nkoenig/work/gazebo/rust/gz-sim-rs-mvp-release-integration/artifacts/official-local-physics/mvp-finish/release-checks/port/ports.py finish"
+  ],
+  "cargo_receipt_sha256": "9d01cf33fd654134152e66660a060bc1ee0ee02144c38a68ea62f65ba53a3472",
+  "source_manifest_sha256": "f058cfbe8b955964d0882b44f1959f37411b86a3f97c93d1d180d52ad7c7dcbe",
+  "features_reference_sha256": "f795134cb730615856ebfd9ba7710c1f503ce5ab5e54350ca31f972fab7fefe8",
+  "detail_receipts": {
+    "software.json": "8872ee3e5f404e4510e111110862fd8c87d7fe4fbc143a5e31463f9640cb4ae1",
+    "hardware.json": "2fdf1dab3e4c643e22c138e1e2da34615bb1834862a2de968b61e140da414bb9"
+  },
+  "finished_utc": "2026-11-30T21:19:58.262961+00:00"
+}

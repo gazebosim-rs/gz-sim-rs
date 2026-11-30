@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -85,6 +86,35 @@ class LocalReleaseScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "identity"):
             gate.require_cases("test other ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;",
                                gate.PRESSURE)
+
+    def test_local_inventory_requires_every_retained_case_and_the_immutable_worker_results(self):
+        baseline = json.loads((ROOT / gate.CASE_FILE).read_text())["ports"]
+        original = {source: names[:] for source, names in baseline.items()}
+        retained = gate.retained_port_cases(ROOT, baseline)
+        self.assertEqual(original, baseline)
+        self.assertEqual(set(original), set(retained))
+        self.assertEqual(sum(map(len, retained.values())), 1085)
+        for source, names in original.items():
+            self.assertEqual(set(names) - set(retained[source]),
+                             set(gate.DISTRIBUTED_CASES) if source == gate.SCENE_LIB else set())
+        missing = retained[gate.SCENE_LIB][0]
+        baseline[gate.SCENE_LIB].remove(missing)
+        with self.assertRaisesRegex(ValueError, "integration scene cases differ"):
+            gate.retained_port_cases(ROOT, baseline)
+        baseline[gate.SCENE_LIB].append(missing)
+        proof = self.root / gate.PORT_PROOF
+        shutil.copytree(ROOT / gate.PORT_PROOF, proof)
+        with (proof / "scene.stdout").open("a") as log:
+            log.write("test invented ... ok\n")
+        with self.assertRaisesRegex(ValueError, "integration scene output differs"):
+            gate.retained_port_cases(self.root, baseline)
+
+    def test_distributed_case_cannot_return_in_a_local_crate(self):
+        source = self.root / "crates/gz-sim-core/moved.rs"
+        name = gate.DISTRIBUTED_CASES[0].rsplit("::", 1)[1]
+        source.write_text("mod moved { fn " + name + "() {} }")
+        with self.assertRaisesRegex(ValueError, "definition returned"):
+            self.check()
 
     def test_all_published_vulkan_cases_are_required_and_new_cases_are_allowed(self):
         reference = json.loads((ROOT / gate.GPU_REFERENCE).read_text())["hardware_targets"]

@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 import tomllib
 
 import profile_process
@@ -33,6 +34,7 @@ def check_inventory(root, metadata, covered_packages):
     """Refuse to treat Cargo filters or default features as a source distribution."""
     root = root.resolve()
     source = root / "crates"
+    check_distributed_definitions(root)
     require(not (source / WORKER).exists() and not (source / WORKER).is_symlink(),
             "distributed physics source is present")
     ids = set(metadata["workspace_members"])
@@ -127,6 +129,83 @@ CASE_FILE = "planning/local-physics-cases.json"
 CASE_SHA256 = "a8780777979e4afd9530ffbfab4569d2f6a769a4b4afec160dbe0e2462e251f5"
 
 
+PORT_PROOF = "planning/local-port-baseline"
+PORT_INPUTS = tuple(f"{PORT_PROOF}/{name}" for name in
+                    ("ownership.json", "summary.json", "software.json", "scene.stdout"))
+OWNERSHIP_SHA256 = "b0ed2096105591d045794847439798aad0737f7d23bf2a3e91d6e303d77582d6"
+INTEGRATION_RECEIPT_SHA256 = "eeab4a808f45f66dd47bd9361fb1b56b250114e44849bd2ee091848ccb9ebd84"
+SCENE_LIB = "crates/gz-sim-scene/src/lib.rs"
+DISTRIBUTED_CASES = (
+    "deformable::plane_readout::tests::worker_cannot_accept_local_only_sensor_and_publish_zero",
+    "distributed_hinge::backend::tree::dispatch_tests::neighboring_worlds_cannot_select_a_different_physics_profile",
+)
+
+
+def check_distributed_definitions(root):
+    names = [name.rsplit("::", 1)[1].encode() for name in DISTRIBUTED_CASES]
+    for source in (root / "crates").rglob("*.rs"):
+        data = source.read_bytes()
+        require(not any(name in data for name in names),
+                f"distributed case definition returned to the local source: {source}")
+
+
+def check_upstream_port_history(root):
+    """Inspect the pinned upstream commit before verification or an index export."""
+    proof = port_ownership(root)
+    base = proof["upstream"]
+    tree = subprocess.check_output(["git", "rev-parse", "--verify", base + "^{tree}"],
+                                   cwd=root, text=True).strip()
+    require(tree == proof["upstream_tree"], "upstream port tree differs")
+    definitions = [name.rsplit("::", 1)[1] for name in DISTRIBUTED_CASES]
+    args = [argument for name in definitions for argument in ("-e", name)]
+    result = subprocess.run(["git", "grep", "-F", *args, base, "--", "*.rs"],
+                            cwd=root, capture_output=True)
+    require(result.returncode == 1, "distributed definition present or upstream search failed")
+
+
+def port_ownership(root):
+    path = root / PORT_PROOF / "ownership.json"
+    require(digest(path) == OWNERSHIP_SHA256, "distributed case ownership record differs")
+    proof = json.loads(path.read_text())
+    require(proof["target"] == SCENE_LIB and set(proof["cases"]) == set(DISTRIBUTED_CASES),
+            "invalid distributed case disposition")
+    for name, method in proof["cases"].items():
+        require(hashlib.sha256(method["definition"].encode()).hexdigest() == method["method_sha256"]
+                and f'fn {name.rsplit("::", 1)[1]}(' in method["definition"],
+                "distributed method definition differs")
+    return proof
+
+
+def retained_port_cases(root, ports):
+    """Partition the intact integrated inventory using immutable, named execution evidence."""
+    proof = port_ownership(root)
+    original = root / PORT_PROOF
+    summary = original / "summary.json"
+    require(digest(summary) == INTEGRATION_RECEIPT_SHA256, "full integration receipt differs")
+    receipt = json.loads(summary.read_text())
+    require(receipt["source_commit"] == proof["integration_confirmed"]
+            and receipt["upstream_port_ancestor"] == proof["upstream"]
+            and receipt["reused_test_inventory_from"] == proof["integration_baseline"]
+            and receipt["tests"]["upstream_inventory_passed"] == 1087,
+            "full integration source or inventory differs")
+    software = original / "software.json"
+    require(digest(software) == receipt["detail_receipts"]["software.json"],
+            "full integration software receipt differs")
+    rows = json.loads(software.read_text())
+    scene = next(row for row in rows if "crates/" + row["source"] == SCENE_LIB)
+    log = original / "scene.stdout"
+    require(digest(log) == scene["log_sha256"], "full integration scene output differs")
+    successes = re.findall(r"^test (.+) \.\.\. ok$", log.read_text(), re.MULTILINE)
+    require(len(successes) == scene["passed"] and set(successes) == set(ports[SCENE_LIB]),
+            "full integration scene cases differ")
+    retained = dict(ports)
+    require(all(ports[SCENE_LIB].count(name) == 1 for name in DISTRIBUTED_CASES),
+            "distributed case missing or duplicated in integration inventory")
+    retained[SCENE_LIB] = [name for name in ports[SCENE_LIB] if name not in DISTRIBUTED_CASES]
+    require(sum(map(len, retained.values())) == 1085, "local port case inventory differs")
+    return retained
+
+
 def case_roster(root, profile):
     require(profile in {"headless", "renderer"}, "invalid local execution profile")
     source = root / CASE_FILE
@@ -137,13 +216,13 @@ def case_roster(root, profile):
     selection = cases["local"].copy()
     if profile == "renderer":
         require(selection.keys().isdisjoint(cases["ports"]), "duplicate registered suite")
-        selection.update(cases["ports"])
+        selection.update(retained_port_cases(root, cases["ports"]))
     return selection
 
 
 def inputs(root):
     """Bind the ordinary programs, physical fixture data and checks to the candidate snapshot."""
-    mandatory = [CASE_FILE, GPU_REFERENCE, "scripts/local_release_scope.py", SERIAL,
+    mandatory = [CASE_FILE, GPU_REFERENCE, *PORT_INPUTS, "scripts/local_release_scope.py", SERIAL,
                  *case_roster(root, "renderer")]
     directories = [root / "examples", root / "tests/support",
                    *sorted((root / "crates").glob("*/examples")),
@@ -190,6 +269,16 @@ def registered_cases(root, directory, env, artifacts, profile):
         rows[source] = {"cases": names, "target_sha256": before,
                         "stdout_sha256": digest(directory / (label + ".stdout"))}
     (directory / "registered-local-cases.json").write_text(json.dumps(rows, indent=2) + "\n")
+    if profile == "renderer":
+        (directory / "port-case-accounting.json").write_text(json.dumps(port_accounting(root), indent=2) + "\n")
+
+
+def port_accounting(root):
+    proof = port_ownership(root)
+    return {"full_integration_registered": 1087, "local_registered_passed": 1085,
+            "distributed_only": list(DISTRIBUTED_CASES),
+            "distributed_confirmed_on": proof["integration_confirmed"],
+            "full_execution_receipt_sha256": INTEGRATION_RECEIPT_SHA256}
 
 
 def receipt_files(root, directory, profile):
@@ -206,7 +295,7 @@ def receipt_files(root, directory, profile):
         label = suite_label(source)
         files.extend([label + ".stdout", label + ".stderr"])
     if profile == "renderer":
-        files.append("gpu-software.json")
+        files.extend(["port-case-accounting.json", "gpu-software.json"])
         if (directory / "gpu-hardware.json").exists():
             files.append("gpu-hardware.json")
     # A failed staged run can stop before producing these files. Return the
@@ -235,6 +324,8 @@ def receipt_files(root, directory, profile):
                 f"staged registered local cases differ: {source}")
         require_cases(stdout.read_text(), names)
     if profile == "renderer":
+        require(json.loads((directory / "port-case-accounting.json").read_text()) == port_accounting(root),
+                "staged local and distributed case accounting differs")
         check_gpu_roster(root, json.loads((directory / "gpu-software.json").read_text()))
         hardware = directory / "gpu-hardware.json"
         if hardware.is_file():

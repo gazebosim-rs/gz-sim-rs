@@ -1,0 +1,23 @@
+{
+  "integration_baseline": "216a6e11fb9ba4c670fa10f06e98bfc545ef9e85",
+  "integration_confirmed": "6a08b9c630bb39d379a288cc7b7191020714af09",
+  "upstream": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "upstream_tree": "1bb91f06f162e4657ed084ce0408254a84de9f92",
+  "target": "crates/gz-sim-scene/src/lib.rs",
+  "cases": {
+    "deformable::plane_readout::tests::worker_cannot_accept_local_only_sensor_and_publish_zero": {
+      "path": "crates/gz-sim-scene/tests/private/plane_impulse_readout.rs",
+      "git_blob": "cbf1a96b454a3824664ff5c3294054f79ad59016",
+      "source_sha256": "7904ce8586e9399c8a9bf7e606dd4137c9975dc24f5f190537bce3daa108941b",
+      "method_sha256": "c74e2f1a18b89fee30fe688c1c11ded1ff9d660788b1a6f573f8dc4fb14baee6",
+      "definition": "fn worker_cannot_accept_local_only_sensor_and_publish_zero() {\n    let xml = include_str!(\"../../../../examples/worlds/local_floor_impulses.sdf\");\n    let sim = crate::load_world_with_sdf_step(\n        xml,\n        \"floor.sdf\",\n        \"default\",\n        &sdformat::NoResources,\n        crate::PhysicsEngine::MultiFidelity,\n    )\n    .unwrap();\n    let material = sim.world().resource::<crate::deformable::Deformables>();\n    assert!(\n        material\n            .managed_recipe()\n            .err()\n            .unwrap()\n            .to_string()\n            .contains(\"per-particle plane impulses require local material ownership\")\n    );\n}\n"
+    },
+    "distributed_hinge::backend::tree::dispatch_tests::neighboring_worlds_cannot_select_a_different_physics_profile": {
+      "path": "crates/gz-sim-scene/src/distributed_hinge/backend/tree.rs",
+      "git_blob": "0c8ff81528bfa8b3d77acdf579a4661170398589",
+      "source_sha256": "612baa89bfa80faa3a2c7aaf7efd1bb18825d47e44ed4de63c721a6eda188f73",
+      "method_sha256": "c47886ba3ddb04979a52d0dbe2f53675319057e29df43f568b44b76e0bc40418",
+      "definition": "    fn neighboring_worlds_cannot_select_a_different_physics_profile() {\n        let xml = r#\"<sdf><world name=\"material\"><plugin><articulated_impact detection=\"first_impact\"/></plugin></world>\n            <world name=\"hinge\"><model><joint/></model></world><world name=\"tree\"><model><joint/><joint/></model></world></sdf>\"#;\n        let doc = roxmltree::Document::parse(xml).unwrap();\n        let profiles: Vec<_> = doc\n            .root_element()\n            .children()\n            .filter(|n| n.has_tag_name(\"world\"))\n            .map(profile_for_world)\n            .collect();\n        assert_eq!(\n            profiles,\n            [\n                ManagedProfile::Material,\n                ManagedProfile::Hinge,\n                ManagedProfile::Tree\n            ]\n        );\n    }\n"
+    }
+  }
+}

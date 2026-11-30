@@ -1245,7 +1245,7 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                 or contract.get("source_distribution") != "local-physics"):
             raise ValueError("staged local source distribution or its index differs")
         for filename in ["scripts/local_release_scope.py", local_release_scope.CASE_FILE,
-                         local_release_scope.GPU_REFERENCE]:
+                         local_release_scope.GPU_REFERENCE, *local_release_scope.PORT_INPUTS]:
             if data.get("inputs", {}).get(filename) != local_release_scope.digest(candidate / filename):
                 raise ValueError(f"staged local input differs: {filename}")
     for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs", "scripts/local_scene_courses.py"):
@@ -1472,6 +1472,9 @@ def main():
                         help="run the complete independent renderer profile on a second runner")
     parser.add_argument("--changed-lines", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    # A staged child is a plain source export. Its Git parent checks upstream before export.
+    if not args.changed_lines or (ROOT / ".git").exists():
+        local_release_scope.check_upstream_port_history(ROOT)
     if args.renderer_companion:
         if args.staged:
             parser.error("a staged release check requires both profiles")

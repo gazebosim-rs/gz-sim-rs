@@ -288,3 +288,9 @@ For the cloth, humanoid and warehouse preview checks, pass the extracted package
 RUSTC_WRAPPER= cargo run --release --locked --manifest-path tools/physics-audit/numerics/Cargo.toml \
   --bin local_preview_check -- /absolute/path/to/extracted/package target/installed-local-courses
 ```
+
+## Local release verification
+
+The integrated physics inventory has 1,087 named cases. This local distribution retains 1,085. Its ordinary Cargo runs still execute every discovered test in the selected package graphs, and its coverage runs still require the native Gazebo clients, all 92 Vulkan cases and the registered local courses. The full integration continues to require all 1,087 names.
+
+Two cases exercise the separately maintained distributed adapter. One checks that the worker rejects a request for local-only per-particle plane impulses. The other checks that the worker selects the material, hinge or tree solver using only the requested SDF world. Both passed in the full integration at `6a08b9c630bb39d379a288cc7b7191020714af09`. The verifier checks the original definitions and execution receipts, verifies that the names were absent from the pinned upstream main commit, and rejects a returned distributed crate or test definition. The original inventory, retained results and two distributed cases can be audited separately. [Case ownership and full integration receipts](../planning/local-port-baseline/ownership.json)
