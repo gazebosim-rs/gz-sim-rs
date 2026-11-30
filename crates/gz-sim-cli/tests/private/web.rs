@@ -349,7 +349,7 @@ fn competing_controls_never_acknowledge_an_uncommitted_requested_state() {
 }
 
 #[test]
-fn admitted_recovery_pause_survives_disconnect_and_owns_one_boundary() {
+fn disconnect_drops_a_queued_resume_before_a_replacement_operator_pauses() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let mut server = Server::with_zenoh_config(
         simulation(),
@@ -385,27 +385,25 @@ fn admitted_recovery_pause_survives_disconnect_and_owns_one_boundary() {
         );
         receiver
     };
-    drop(send(Action::Pause, Admission::RecoveryPause, false));
-    let replacement = send(Action::Resume, Admission::AppliedResume, true);
+    assert!(server.apply_local_control(WorldControl {
+        pause: true,
+        ..Default::default()
+    }));
+    let stale = send(Action::Resume, Admission::Boundary, false);
+    let replacement = send(Action::Pause, Admission::Boundary, true);
     let controls = bridge.controls(&mut server);
     assert_eq!(controls.len(), 1);
     assert!(server.simulation().is_paused());
     assert!(matches!(
-        replacement.try_recv(),
-        Err(mpsc::TryRecvError::Empty)
+        stale.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
     ));
     bridge
         .publish(server.simulation(), "default", controls)
         .unwrap();
-    let mut controls = bridge.controls(&mut server);
-    assert_eq!(controls.len(), 1);
-    bridge
-        .publish_applied_resume(server.simulation(), "default", &mut controls)
-        .unwrap();
     let ack: Value = serde_json::from_str(&replacement.try_recv().unwrap()).unwrap();
-    assert!(controls.is_empty());
     assert_eq!(ack["ok"], true);
-    assert_eq!(ack["paused"], false);
+    assert_eq!(ack["paused"], true);
     assert_eq!(ack["nanoseconds"], 0);
     assert_eq!(server.simulation().elapsed(), Duration::ZERO);
 }

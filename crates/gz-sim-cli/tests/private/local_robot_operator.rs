@@ -314,3 +314,51 @@ fn upstream_motor_on_a_free_base_responds_to_transport_across_reset() {
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
     assert!(process.wait(TIMEOUT).status.success());
 }
+
+#[test]
+fn parked_robot_controller_preserves_the_cut_until_exact_recovery_is_requested() {
+    let xml = include_str!("../../../../examples/worlds/local_robot_serial_transfer.sdf");
+    let sdf = sdformat::load_str(xml, SDF, &sdformat::NoResources).unwrap();
+    let mut robot = load_world_with_sdf_step(
+        xml,
+        SDF,
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::MultiFidelity,
+    )
+    .unwrap();
+    robot.step_exact(3).unwrap();
+    robot.set_paused(true);
+    let (scene, _) = gz_sim_cli::primitive_frame(&robot, &sdf, "default", 0).unwrap();
+    let mut fence =
+        gz_sim_cli::ParkedFence::bind(0, &scene, robot.epoch(), 3, true, "local checkpoint")
+            .unwrap();
+    let port = fence.local_port().unwrap();
+    let deadline = Instant::now() + TIMEOUT;
+    let owner = std::thread::spawn(move || fence.wait(|| Instant::now() >= deadline).unwrap());
+
+    let before = operator(port, &["status"], true);
+    let token = before["operator_fence"]["token"].as_str().unwrap();
+    assert_eq!(before["scene"]["nanoseconds"], 3_000_000);
+    assert!(!before["scene"]["visuals"].as_array().unwrap().is_empty());
+    let executable = Path::new(env!("CARGO_BIN_EXE_gz-sim-control"));
+    for (args, message) in [
+        (vec!["step", "0", "3"], "cannot advance"),
+        (vec!["recover", "0", "2", token], "does not authorize"),
+        (vec!["recover", "0", "3", "expired"], "does not authorize"),
+    ] {
+        let result = run_operator(executable, port, &args);
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains(message));
+    }
+    let after = operator(port, &["status"], true);
+    assert_eq!(after["operator_fence"], before["operator_fence"]);
+    assert_eq!(
+        after["scene"]["nanoseconds"],
+        before["scene"]["nanoseconds"]
+    );
+    assert_eq!(after["scene"]["visuals"], before["scene"]["visuals"]);
+    let reply = operator(port, &["recover", "0", "3", token], true);
+    assert_eq!(reply["accepted"], true);
+    assert!(owner.join().unwrap());
+}

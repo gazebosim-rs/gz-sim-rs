@@ -47,35 +47,6 @@ pub(super) struct Scene {
     visuals: Vec<Visual>,
 }
 
-/// Last healthy presentation of a managed convoy. Geometry and stable entity
-/// IDs are fixed for this profile. Only the committed transforms and clock
-/// change between ticks. Serialization is deferred until a fence is observed.
-pub(crate) struct ConvoyView(Scene);
-
-impl ConvoyView {
-    pub(crate) fn refresh(&mut self, sim: &Simulation) -> io::Result<()> {
-        let elapsed = sim.elapsed();
-        let scene = &mut self.0;
-        scene.paused = sim.is_paused();
-        if (scene.epoch, scene.seconds, scene.nanoseconds)
-            == (sim.epoch(), elapsed.as_secs(), elapsed.subsec_nanos())
-        {
-            return Ok(());
-        }
-        for visual in &mut scene.visuals {
-            let pose = entity_by_id(sim.world(), visual.id)
-                .and_then(|entity| sim.world().get::<WorldPose>(entity))
-                .ok_or_else(|| invalid("missing committed convoy visual"))?;
-            visual.translation = pose.translation;
-            visual.rotation = pose.rotation;
-        }
-        scene.epoch = sim.epoch();
-        scene.seconds = elapsed.as_secs();
-        scene.nanoseconds = elapsed.subsec_nanos();
-        Ok(())
-    }
-}
-
 fn scene_kind<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<&'static str, D::Error> {
     let kind = String::deserialize(deserializer)?;
     if kind == "scene" {

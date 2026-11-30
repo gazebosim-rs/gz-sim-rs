@@ -17,7 +17,6 @@ fn real_native_browser_mutations_motion_reset_and_raw_outcomes_are_recorded_befo
         listener,
         Some(&fixture.sdf),
         Some(&path),
-        None,
     )
     .unwrap();
     drop(std::mem::replace(&mut fixture.bridge, bridge));
@@ -218,7 +217,6 @@ fn failed_preflight_keeps_the_spawn_queued_and_its_publication_replayable() {
         listener,
         Some(&fixture.sdf),
         Some(&archive),
-        None,
     )
     .unwrap();
 
@@ -320,8 +318,7 @@ fn recording_admission_errors_leave_the_output_and_existing_listener_usable() {
                 world,
                 listener,
                 sdf,
-                Some(&path),
-                None
+                Some(&path)
             )
             .is_err()
         );
@@ -349,7 +346,6 @@ fn recording_admission_errors_leave_the_output_and_existing_listener_usable() {
         reserved,
         Some(&fixture.sdf),
         Some(&path),
-        None,
     )
     .unwrap();
     drop(endpoint);

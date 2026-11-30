@@ -4,7 +4,6 @@ use super::*;
 fn admit(query: &str, replay_enabled: bool) -> bool {
     let callback = LocalViewer {
         operator: None,
-        recovery: Arc::new(AtomicBool::new(false)),
         scan: Arc::new(AtomicBool::new(false)),
         lifecycle: Arc::new(AtomicBool::new(false)),
         lifecycle_enabled: true,

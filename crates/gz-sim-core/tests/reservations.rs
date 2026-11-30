@@ -1,7 +1,10 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use bevy_ecs::prelude::*;
-use gz_sim_core::{EntityId, IdentityError, assign_id, entity_by_id, reserve_id, restore_id};
+use gz_sim_core::{
+    EntityId, IdentityError, advance_entity_id_floor, assign_id, entity_by_id, next_entity_id,
+    reserve_id, restore_id,
+};
 
 #[test]
 fn restoration_revives_only_the_reserved_logical_id_and_keeps_allocation_monotonic() {
@@ -119,4 +122,28 @@ fn clearing_allocator_resources_invalidates_old_reservations() {
         reserved.validate(&world),
         Err(IdentityError::InvalidReservation)
     );
+}
+
+#[test]
+fn rebuilding_a_sparse_world_preserves_reserved_and_retired_ids() {
+    let mut world = World::new();
+    let retired = world.spawn_empty().id();
+    let first = assign_id(&mut world, retired).unwrap();
+    let reservation = reserve_id(&world, retired).unwrap();
+    world.despawn(retired);
+
+    let saved_next = 1_000_000;
+    advance_entity_id_floor(&mut world, saved_next).unwrap();
+    let robot = world.spawn_empty().id();
+    assert_eq!(restore_id(&mut world, robot, &reservation).unwrap(), first);
+    let sensor = world.spawn_empty().id();
+    assert_eq!(assign_id(&mut world, sensor).unwrap(), saved_next);
+    assert_eq!(
+        advance_entity_id_floor(&mut world, first),
+        Err(IdentityError::InvalidReservation)
+    );
+    assert_eq!(entity_by_id(&world, first), Some(robot));
+    assert_eq!(entity_by_id(&world, saved_next), Some(sensor));
+    assert_eq!(entity_by_id(&world, saved_next - 1), None);
+    assert_eq!(next_entity_id(&world).unwrap(), saved_next + 1);
 }

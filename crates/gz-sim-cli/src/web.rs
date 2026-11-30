@@ -5,8 +5,6 @@ mod assets;
 mod lifecycle;
 pub(crate) mod parked;
 pub(crate) mod recording;
-pub(crate) mod recovery;
-use recovery::Recovery;
 mod scan;
 mod snapshot;
 mod socket;
@@ -80,8 +78,6 @@ impl Control {
 enum Admission {
     CheckedStep { epoch: u64, tick: u64 },
     Boundary,
-    AppliedResume,
-    RecoveryPause,
 }
 
 #[derive(Deserialize)]
@@ -147,8 +143,6 @@ struct Ack {
     error: Option<&'static str>,
 }
 
-pub(crate) use snapshot::ConvoyView;
-
 // Compare every wire-visible field except the per-publication sequence.
 #[derive(PartialEq)]
 struct PausedView {
@@ -158,7 +152,6 @@ struct PausedView {
 }
 
 pub(super) struct Bridge {
-    recovery: Option<Arc<Recovery>>,
     paused_view: Option<PausedView>,
     last_network_publication: Instant,
     credit_connected: Arc<AtomicBool>,
@@ -183,19 +176,13 @@ fn next_scene_sequence(current: u64) -> io::Result<u64> {
 }
 
 impl Bridge {
-    pub(super) fn new(
-        sim: &Simulation,
-        world: &str,
-        port: u16,
-        recovery: Option<Arc<Recovery>>,
-    ) -> io::Result<Self> {
+    pub(super) fn new(sim: &Simulation, world: &str, port: u16) -> io::Result<Self> {
         Self::with_recording_options(
             sim,
             world,
             TcpListener::bind((Ipv4Addr::LOCALHOST, port))?,
             None,
             None,
-            recovery,
         )
     }
 
@@ -226,7 +213,6 @@ impl Bridge {
             TcpListener::bind((Ipv4Addr::LOCALHOST, port))?,
             Some(sdf),
             Some(path),
-            None,
         )
     }
 
@@ -241,7 +227,7 @@ impl Bridge {
         listener: TcpListener,
         sdf: Option<&sdformat::Sdf>,
     ) -> io::Result<Self> {
-        Self::with_recording_options(sim, world, listener, sdf, None, None)
+        Self::with_recording_options(sim, world, listener, sdf, None)
     }
 
     fn with_recording_options(
@@ -250,7 +236,6 @@ impl Bridge {
         listener: TcpListener,
         sdf: Option<&sdformat::Sdf>,
         recording_path: Option<&std::path::Path>,
-        recovery: Option<Arc<Recovery>>,
     ) -> io::Result<Self> {
         if recording_path.is_some() && (sdf.is_none() || world != "default") {
             return Err(io::Error::other(
@@ -300,7 +285,6 @@ impl Bridge {
             let (latest, stop, connected) = (latest.clone(), stop.clone(), connected.clone());
             let scan_connected = scan_connected.clone();
             let credit_connected = credit_connected.clone();
-            let recovery = recovery.clone();
             thread::Builder::new()
                 .name("gzweb-local".into())
                 .spawn(move || {
@@ -312,7 +296,6 @@ impl Bridge {
                         &scan_connected,
                         &sender,
                         socket::Modes {
-                            recovery,
                             lifecycle: lifecycle_enabled,
                             recording: recording_enabled,
                             credit_connected,
@@ -324,7 +307,6 @@ impl Bridge {
             "gzweb-rs WebSocket: ws://127.0.0.1:{port}/ (viewer HTTP origin port 8080, 8081 or 8082)"
         );
         Ok(Self {
-            recovery,
             paused_view: None,
             last_network_publication: Instant::now(),
             credit_connected,
@@ -369,9 +351,7 @@ impl Bridge {
     pub(super) fn controls(&mut self, server: &mut Server) -> Vec<(Pending, bool, u64)> {
         let mut controls = Vec::new();
         for command in self.commands.try_iter().take(8) {
-            let sticky =
-                matches!(&command, Queued::Control(p) if p.admission == Admission::RecoveryPause);
-            if !sticky && !command.alive().load(Ordering::Acquire) {
+            if !command.alive().load(Ordering::Acquire) {
                 continue;
             }
             match command {
@@ -394,13 +374,8 @@ impl Bridge {
                         _ => true,
                     };
                     let accepted = admitted && server.apply_local_control(control);
-                    if sticky && let Some(recovery) = &self.recovery {
-                        recovery.pause_pending.store(false, Ordering::Release);
-                    }
                     controls.push((pending, accepted, before));
-                    // Apply an admitted Pause at its own boundary even if a
-                    // reconnect enqueued another control before this drain.
-                    if sticky || checked_step {
+                    if checked_step {
                         break;
                     }
                 }
@@ -415,48 +390,7 @@ impl Bridge {
                 }
             }
         }
-        // Resets may enter worker recovery from prepare_io while paused.
-        // Rejected commands carry this actual mode, including at a terminal fence.
-        if let Some(recovery) = &self.recovery {
-            recovery
-                .step_paused
-                .store(server.simulation().is_paused(), Ordering::Release);
-        }
         controls
-    }
-
-    /// Resume has already changed the server pause flag. Publish its actual
-    /// clock now so this connection can queue Pause during the first long step.
-    pub(super) fn publish_applied_resume(
-        &mut self,
-        sim: &Simulation,
-        world: &str,
-        controls: &mut Vec<(Pending, bool, u64)>,
-    ) -> io::Result<()> {
-        if matches!(controls.as_slice(), [(p, true, _)] if p.admission == Admission::AppliedResume)
-        {
-            self.publish(sim, world, std::mem::take(controls))?;
-        }
-        Ok(())
-    }
-
-    pub(super) fn flush_terminal_recovery(&self) {
-        let Some(recovery) = &self.recovery else {
-            return;
-        };
-        let generation = self.connected.load(Ordering::Acquire);
-        if generation == 0 || !recovery.status().is_some_and(|s| s.phase == "fenced") {
-            return;
-        }
-        // Preserve the runtime error. Allow the independent socket worker to
-        // deliver the terminal state and any pending refusal before teardown.
-        let start = Instant::now();
-        while recovery.terminal_sent.load(Ordering::Acquire) != generation
-            && self.connected.load(Ordering::Acquire) == generation
-            && start.elapsed() < Duration::from_millis(300)
-        {
-            thread::sleep(Duration::from_millis(2));
-        }
     }
 
     pub(super) fn apply_lifecycle(&mut self, server: &mut Server, world: &str) -> io::Result<()> {

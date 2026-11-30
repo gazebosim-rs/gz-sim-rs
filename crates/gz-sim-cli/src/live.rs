@@ -252,7 +252,7 @@ pub fn run(
 }
 
 pub fn run_with_camera(
-    simulation: Simulation,
+    mut simulation: Simulation,
     world: &str,
     running: bool,
     iterations: u64,
@@ -260,43 +260,6 @@ pub fn run_with_camera(
     viewer: ViewerOptions,
 ) -> Result<(Simulation, u64), Box<dyn Error>> {
     let termination = Termination::install()?;
-    run_session(
-        simulation,
-        world,
-        &termination,
-        RunOptions {
-            running,
-            iterations,
-            camera,
-            viewer,
-            restored: None,
-        },
-        None,
-    )
-}
-
-struct RunOptions {
-    restored: Option<String>,
-    running: bool,
-    iterations: u64,
-    camera: CameraOptions,
-    viewer: ViewerOptions,
-}
-
-fn run_session(
-    mut simulation: Simulation,
-    world: &str,
-    termination: &Termination,
-    options: RunOptions,
-    mut convoy_view: Option<&mut crate::web::ConvoyView>,
-) -> Result<(Simulation, u64), Box<dyn Error>> {
-    let RunOptions {
-        restored,
-        running,
-        iterations,
-        camera,
-        viewer,
-    } = options;
     let ViewerOptions {
         port: web_viewer,
         lifecycle_sdf,
@@ -313,11 +276,6 @@ fn run_session(
         .checked_add(period)
         .ok_or_else(|| io::Error::other("real-time update period exceeds wall-clock range"))?;
     simulation.set_paused(!running);
-    let recovery = if web_viewer.is_some() && lifecycle_sdf.is_none() && recording_path.is_none() {
-        super::web::recovery::Recovery::subscribe(&mut simulation, convoy_view.is_some(), restored)
-    } else {
-        None
-    };
     let mut runtime = Runtime::new(simulation, world, camera.worker, camera.mixed_pair)?;
     runtime.server_mut().prepare_run(Duration::from_secs(5))?;
     let mut viewer = web_viewer
@@ -337,13 +295,13 @@ fn run_session(
                     sdf,
                 ),
             },
-            None => super::web::Bridge::new(runtime.server().simulation(), world, port, recovery),
+            None => super::web::Bridge::new(runtime.server().simulation(), world, port),
         })
         .transpose()?;
     let mut completed = 0_u64;
     while !termination.requested() && (iterations == 0 || completed < iterations) {
         let started = Instant::now();
-        let mut controls = viewer
+        let controls = viewer
             .as_mut()
             .map(|viewer| viewer.controls(runtime.server_mut()))
             .unwrap_or_default();
@@ -352,23 +310,7 @@ fn run_session(
                 .as_ref()
                 .is_some_and(|viewer| viewer.scan_interested()),
         );
-        if !controls.is_empty()
-            && let Some(viewer) = &mut viewer
-        {
-            viewer.publish_applied_resume(runtime.server().simulation(), world, &mut controls)?;
-        }
-        if let Some(view) = &mut convoy_view {
-            view.refresh(runtime.server().simulation())?;
-        }
-        let info = match runtime.tick() {
-            Ok(info) => info,
-            Err(err) => {
-                if let Some(viewer) = &viewer {
-                    viewer.flush_terminal_recovery();
-                }
-                return Err(err);
-            }
-        };
+        let info = runtime.tick()?;
 
         if let Some(viewer) = &mut viewer {
             viewer.apply_lifecycle(runtime.server_mut(), world)?;
