@@ -31,7 +31,7 @@ struct Args {
     #[arg(long)]
     worker: Option<PathBuf>,
     /// Queue signed torque contributions, in occurrence order, before transfer or stepping.
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(long, allow_hyphen_values = true, value_parser = finite_torque)]
     effort: Vec<f64>,
     /// Transfer the complete tree to this zero-based slot before stepping.
     #[arg(long)]

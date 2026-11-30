@@ -33,6 +33,10 @@ fn conflicting_and_nonfinite_atomic_commands_fail_before_session_creation() {
         ],
         vec!["--step-with-effort=NaN"],
         vec!["--step-with-effort=-inf"],
+        vec!["--effort=0.05", "--effort=NaN"],
+        vec!["--effort=inf", "--effort=-0.05"],
+        vec!["--effort=-inf"],
+        vec!["--effort=not-a-number"],
         vec!["--step-with-effort=.01", "--effort=-.02"],
         vec!["--step-with-effort=.01", "--steps=0"],
         vec!["--step-with-effort=.01", "--transfer-to=0"],
@@ -111,6 +115,16 @@ fn compare_operator(source: &str, archive: &str) -> Result<(), Box<dyn Error>> {
         assert_eq!(staged["pending_effort_nm"], 0.02);
     }
     let before = fs::read(atomic.join(archive))?;
+    let malformed = Command::new(OPERATOR)
+        .arg(&atomic)
+        .arg("--worker")
+        .arg(&worker)
+        .args(["--effort=0.05", "--effort=NaN", "--steps=1"])
+        .output()?;
+    assert!(!malformed.status.success());
+    assert!(String::from_utf8_lossy(&malformed.stderr).contains("torque must be finite"));
+    assert_eq!(fs::read(atomic.join(archive))?, before);
+    assert_eq!(invoke(&atomic, &[])?["pending_effort_nm"], 0.02);
     let refused = Command::new(OPERATOR)
         .arg(&atomic)
         .arg("--worker")

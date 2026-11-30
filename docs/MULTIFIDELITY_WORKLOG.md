@@ -13,9 +13,15 @@ A full RC 2 renderer run exposed a failed reconnect before the motor command rea
 
 The official release is a draft pending repository-wide qualification. The exact RC 3 source is `7e5806aec446753aae9188bb1afc549dc629cb73`, based on the current Gazebo port. [Integrated pull request](https://github.com/gazebosim-rs/gz-sim-rs/pull/1) · [Hosted qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46327024920)
 
+The downloaded simulator served the fresh install's 145-frame parcel recording to gz-web-rs. All 870 body poses and shapes and all 145 lifecycle catalogues matched. The browser returned to time zero on reset. [Catch at 410 ms](measurements/local-manipulation/physics-mvp-rc3-catch.jpg) · [Browser measurements](measurements/local-manipulation/physics-mvp-rc3-browser.json)
+
+## 2026-11-29 — Reject a malformed hinge command before saving torque
+
+The optional hinge operator accepted a 0.05 N·m contribution before it noticed that the next contribution in the same command was invalid. Inspection after the failure found that torque still queued. The command now validates every torque before opening a session. Four stock hinge scenes verified that a rejected command preserves an existing 0.02 N·m load and its exact checkpoint. A new session remained absent for each invalid input, and the next valid step matched a separately driven reference. The fix is on the qualification branch. The downloadable local CPU package uses the separate rotor controller.
+
 ## 2026-11-29 — Full CPU qualification on release candidate 2
 
-The complete local CPU run passed 4,394 ordinary test results and merged 14,874 process counters. All local physics backends exceeded 95% for lines and regions. Workspace region coverage reached 94.28%. To cross the existing per-crate threshold on this build, the command tools need 78 more covered regions, scene loading and integration need 696, and the worker crate needs 2,354. The command tools also need one more changed line and scene integration needs 133. GitHub independently stopped at the same command-tool gate, with 15,017 of 15,885 regions covered versus 15,013 locally. Release candidate 3 has a separate hosted run. [Counts, changed lines and report hashes](measurements/local-manipulation/physics-mvp-rc2-headless-coverage.json) · [Hosted RC 2 run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46320791196)
+The complete local CPU run passed 4,394 ordinary test results and merged 14,874 process counters. All local physics backends exceeded 95% for lines and regions. Workspace region coverage reached 94.28%. To cross the existing per-crate threshold on this build, the command tools need 78 more covered regions, scene loading and integration need 696, and the worker crate needs 2,354. The command tools also need one more changed line and scene integration needs 133. GitHub independently stopped at the same command-tool gate, with 15,017 of 15,885 regions covered versus 15,013 locally. Release candidate 3 has a separate hosted run. [Counts, changed lines and report hashes](measurements/local-manipulation/physics-mvp-rc2-headless-coverage.json) · [Hosted RC 2 run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46320791196) · [Hosted CPU counts](measurements/local-manipulation/physics-mvp-rc2-hosted-cpu.json)
 
 ## 2026-11-29 — Release hardware and robot reset checks
 

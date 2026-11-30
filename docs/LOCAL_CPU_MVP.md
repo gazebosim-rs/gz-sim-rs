@@ -22,6 +22,10 @@ The receipt is in `robot-check/receipt.json`. To watch the gripper that just ran
 ./bin/gz-sim-rs robot-check/catch/adaptive/replay --server --replay --web-viewer 9002
 ```
 
+The installed gripper lost its hold, caught the 200 g parcel at about 0.41 s and placed it on the receiver at about 1.08 s. Browser playback checked the poses and shapes of all six bodies across 145 frames and returned to time zero on reset. [Playback receipt](measurements/local-manipulation/physics-mvp-rc3-browser.json)
+
+![The installed gripper catching the parcel in gz-web-rs at 410 ms](measurements/local-manipulation/physics-mvp-rc3-catch.jpg)
+
 ## Get the simulator source
 
 From the directory where you keep Gazebo projects, clone the release tag to reproduce the downloaded package. The optional browser viewer builds from its own repository alongside the simulator. The recordings and physics tests live in the simulator checkout.
