@@ -21,6 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 use zenoh::Wait;
+#[path = "support/odometry_routes.rs"]
+mod odometry_routes;
 #[path = "../../../tests/support/zenoh_peer.rs"]
 mod zenoh_peer;
 const XML: &str = include_str!("../../../examples/m46_odometry_rotation_offsets.sdf");
@@ -278,7 +280,7 @@ fn capture<R: Read + Send + 'static>(
     })
 }
 struct Peer {
-    output_routes: [zenoh::pubsub::Publisher<'static>; 3],
+    output_routes: odometry_routes::OutputRoutes,
     child: Child,
     lines: mpsc::Receiver<String>,
     readers: Vec<std::thread::JoinHandle<()>>,
@@ -290,24 +292,9 @@ struct Peer {
     reported: bool,
 }
 impl Peer {
-    // Gazebo discovery reports the canonical schemas. Check that the peer's
-    // three data subscriptions have also reached the relay before advancing.
     fn wait_for_output_routes(&mut self, connected: bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            let routes = self
-                .output_routes
-                .each_ref()
-                .map(|publisher| publisher.matching_status().wait().unwrap().matching());
-            if routes == [connected; 3] {
-                return;
-            }
-            if Instant::now() >= deadline {
-                self.fail(format!(
-                    "odometry, covariance and transform routes {routes:?}, expected {connected}"
-                ));
-            }
-            std::thread::sleep(Duration::from_millis(1));
+        if let Err(message) = self.output_routes.wait(connected) {
+            self.fail(message);
         }
     }
 
@@ -601,17 +588,10 @@ fn advance(server: &mut Server, peer: &mut Peer, steps: u32, observing: bool) {
             "exact 50 Hz acquisition, including while disconnected"
         );
         if acquired {
-            let now = server.counters();
-            assert_eq!(
-                (
-                    now.ground_truth_odometry_queued - published.ground_truth_odometry_queued,
-                    now.ground_truth_odometry_covariance_queued
-                        - published.ground_truth_odometry_covariance_queued,
-                    now.ground_truth_odometry_tf_queued - published.ground_truth_odometry_tf_queued
-                ),
-                (1, 1, 1),
-                "incomplete odometry publication at {:?}",
-                server.simulation().elapsed()
+            odometry_routes::assert_published(
+                &published,
+                &server.counters(),
+                server.simulation().elapsed(),
             );
             let current = after.unwrap();
             assert_eq!(
@@ -709,24 +689,14 @@ fn reset_loaded(server: &mut Server, mode: GroundTruthOdometryDimensions) {
     assert_eq!(motion(server), ([0.0; 3], [0.0; 3]));
 }
 fn start_peer(network: &Network, options: &ServerOptions, body: u64) -> Peer {
-    let output_routes = [
-        "/m46/odometry",
-        "/m46/odometry_covariance",
-        "/m46/transform",
-    ]
-    .map(|topic| {
-        network
-            .observer
-            .declare_publisher(options.topic_key(topic).unwrap())
-            .wait()
-            .unwrap()
-    });
-    assert!(
-        output_routes.iter().all(|publisher| !publisher
-            .matching_status()
-            .wait()
-            .unwrap()
-            .matching())
+    let output_routes = odometry_routes::OutputRoutes::new(
+        &network.observer,
+        options,
+        [
+            "/m46/odometry",
+            "/m46/odometry_covariance",
+            "/m46/transform",
+        ],
     );
     let mut command = Command::new(&peer().binary);
     peer().configure_runtime(&mut command);

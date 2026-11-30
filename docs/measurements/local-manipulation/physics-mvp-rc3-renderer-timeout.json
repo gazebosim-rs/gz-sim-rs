@@ -32,6 +32,28 @@
     "full_direct_worker_runs": 3,
     "passed_per_run": 28,
     "pipe_control": "one retained parent reader received a second reply; after the last reader closed, the worker exited with failure",
-    "original_timeout_seconds": 10
+    "original_timeout_seconds": 10,
+    "hardware_control": {
+      "adapter": "NVIDIA GeForce RTX 5090",
+      "vulkan_icd": "nvidia_icd.json",
+      "passed_runs": {
+        "disconnect": 10,
+        "pipe": 10
+      }
+    }
+  },
+  "ordinary_results": {
+    "passed": 3912,
+    "failed": 2
+  },
+  "native_odometry": {
+    "test": "actual_cpp_translated_two_and_three_streams_survive_motion_reset_and_retirement",
+    "failure": "Peer reported READY and DRAINED 0, then timed out at the first three-channel callback.",
+    "followup": "Check the actual relay subscriptions at startup, disconnect and reattach; assert all three queue counts on each publication step.",
+    "native_repeated_runs_passed": {
+      "rotation": 8,
+      "translation": 12
+    },
+    "proven_cause": false
   }
 }
