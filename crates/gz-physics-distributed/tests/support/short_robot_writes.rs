@@ -27,6 +27,23 @@ fn names(dir: &Path) -> io::Result<BTreeSet<std::ffi::OsString>> {
     fs::read_dir(dir)?.map(|e| Ok(e?.file_name())).collect()
 }
 
+fn with_writer_limit<T>(bytes: u64, work: impl FnOnce() -> T) -> io::Result<T> {
+    let original = getrlimit(Resource::Fsize);
+    setrlimit(
+        Resource::Fsize,
+        Rlimit {
+            current: Some(bytes),
+            ..original
+        },
+    )?;
+    let result = work();
+    setrlimit(Resource::Fsize, original)?;
+    Ok(result)
+}
+
+#[path = "short_grounded_owner.rs"]
+mod grounded_owner;
+
 // The three limits end the write inside the tag, digest and native payload.
 // The last cut is large enough to contain real solver warmstart data.
 fn exercise_loaded<P: SessionBackend>(
@@ -45,16 +62,7 @@ fn exercise_loaded<P: SessionBackend>(
     fs::write(reference.path().join(archive), seed)?;
     // Copying a saved robot into a new directory creates its first session
     // claim on reopen. An interrupted claim must leave the archive reusable.
-    let original_limit = getrlimit(Resource::Fsize);
-    setrlimit(
-        Resource::Fsize,
-        Rlimit {
-            current: Some(4),
-            ..original_limit
-        },
-    )?;
-    let refused = open(exe, trial.path());
-    setrlimit(Resource::Fsize, original_limit)?;
+    let refused = with_writer_limit(4, || open(exe, trial.path()))?;
     assert!(
         matches!(refused, Err(ArticulationError::Io(ref e)) if e.kind() == io::ErrorKind::FileTooLarge)
     );
@@ -81,20 +89,12 @@ fn exercise_loaded<P: SessionBackend>(
         let mut robot = open(exe, trial.path())?;
         let before = names(trial.path())?;
         let old_pids = layout(&robot).pids;
-        setrlimit(
-            Resource::Fsize,
-            Rlimit {
-                current: Some(bytes),
-                ..original_limit
-            },
-        )?;
-        let result = match op {
+        let result = with_writer_limit(bytes, || match op {
             "torque" => robot.queue_effort(joint, 0.375),
             "transfer" => transfer(&mut robot, (authority.owners[0] + 1) % authority.width),
             "reset" => robot.reset(),
             _ => robot.advance(),
-        };
-        setrlimit(Resource::Fsize, original_limit)?;
+        })?;
         assert!(
             matches!(result,Err(ArticulationError::Publication(ref e)) if e.kind()==io::ErrorKind::FileTooLarge),
             "{archive} {op} at {bytes} bytes: {result:?}"
@@ -242,5 +242,6 @@ fn failed_in_place_robot_writes_reopen_the_original_contact_and_owner() -> Resul
         |p| p.observation().sphere_reaction.normal_impulse,
         MultiSpherePool::transfer,
     )?;
+    grounded_owner::standing_robot(exe)?;
     Ok(())
 }
