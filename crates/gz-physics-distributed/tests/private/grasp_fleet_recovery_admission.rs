@@ -209,3 +209,98 @@ fn packed_and_separate_fleets_reject_incomplete_batches_and_stale_paused_control
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires GZ_FLOATING_TREE_TEST_WORKER pointing to the native worker"]
+fn a_displaced_swept_box_cannot_hide_two_approaching_payloads()
+-> std::result::Result<(), Box<dyn Error>> {
+    use crate::moving::worker::stdio_relay::{self, Delivery};
+    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let rows = gz_sim_scene::distributed_hinge::distributed_grasp_fleet_specs(
+        include_str!("../../../../examples/distributed_grasp_fleet.sdf"),
+        "fleet.sdf",
+        "default",
+    )?;
+    let mut spec = GraspFleetSpec {
+        assemblies: serde_json::from_value(serde_json::to_value(rows)?)?,
+    };
+    for (i, grasp) in spec.assemblies.iter_mut().enumerate() {
+        let sign = if i == 0 { -1. } else { 1. };
+        grasp.payload.payload.position = [2., sign * 0.6, 0.58];
+        grasp.payload.payload.velocity = [0., -sign * 50., 0.];
+    }
+    let dir = tempfile::tempdir()?;
+    let reference = tempfile::tempdir()?;
+    let path = dir.path().join(FILE);
+    let mut fleet = GraspFleetPool::create(
+        &exe,
+        dir.path(),
+        2,
+        spec.clone(),
+        GraspFleetPlacement::RoundRobin,
+    )?;
+    let mut native = CoupledGraspFleetPool::create(&exe, reference.path(), 2, spec.clone())?;
+    let joint = spec.assemblies[0].payload.tree.joints[0].joint_id;
+    fleet.queue_effort(joint, 0.001)?;
+    native.queue_effort(joint, 0.001)?;
+    let protected = loop {
+        assert!(fleet.tick() < 24);
+        let prior = fs::read(&path)?;
+        let outcome = fleet.advance();
+        if matches!(
+            outcome,
+            Err(ArticulationError::PossibleCrossAssemblyContact { .. })
+        ) {
+            break prior;
+        }
+        outcome?;
+        native.advance()?;
+    };
+    let source = fleet.cut.owners[0];
+    drop(fleet.peers[source as usize].take());
+    let (peer, relay) = stdio_relay::launch(
+        &exe,
+        fleet.lane.flag(),
+        fleet.lane.wire(),
+        source,
+        &fleet.ledger.slot(source),
+        &fleet.spec,
+        move |_, _: &Job, mut reply: Answer| {
+            if let Answer::Inline(rows) = &mut reply {
+                for (_, row) in rows {
+                    if let Reply::Advanced(_, _, bounds) = row {
+                        let b = bounds.part.as_mut().unwrap();
+                        b.lo[0] += 10.;
+                        b.hi[0] += 10.;
+                    }
+                }
+            }
+            Delivery::Reply(reply)
+        },
+    )?;
+    fleet.peers[source as usize] = Some(peer);
+    fleet.restore_member(0)?;
+    assert!(
+        fleet.advance().is_err(),
+        "separate owners advanced through the disputed bounds"
+    );
+    assert_eq!(fs::read(&path)?, protected);
+    drop(fleet);
+    relay.join().expect("collision relay panicked")?;
+    let mut fleet = GraspFleetPool::resume(&exe, dir.path())?;
+    assert!(matches!(
+        fleet.advance(),
+        Err(ArticulationError::PossibleCrossAssemblyContact { .. })
+    ));
+    for _ in 0..20 {
+        native.advance()?;
+        if native
+            .cross_reactions()
+            .iter()
+            .any(|r| r.reaction.active && r.reaction.normal_impulse > 0.)
+        {
+            return Ok(());
+        }
+    }
+    panic!("the continuous two-gripper solver saw no payload impact");
+}

@@ -216,3 +216,82 @@ fn loaded_and_separated_grasps_reject_incorrect_native_receipts_and_replay_exact
     assert!(!p.cut.mode.joined());
     Ok(())
 }
+
+#[test]
+#[ignore = "requires GZ_FLOATING_TREE_TEST_WORKER pointing to the native worker"]
+fn stale_boxes_on_separate_owners_replay_the_interval_in_the_combined_solver() -> Test {
+    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    for role in [0, 1] {
+        let mut spec = fixture()?;
+        spec.payload.payload.position[0] += 2.;
+        spec.payload.payload.velocity = [0.25, -0.125, 0.05];
+        let joint = spec.payload.tree.joints[0].joint_id;
+        let d = tempfile::tempdir()?;
+        let oracle = tempfile::tempdir()?;
+        let mut p = SplitGraspPool::create(
+            &exe,
+            d.path(),
+            2,
+            spec.clone(),
+            GraspPlacement::Adaptive { release_dwell: 1 },
+        )?;
+        let mut control =
+            SplitGraspPool::create(&exe, oracle.path(), 2, spec, GraspPlacement::KeepTogether)?;
+        for pool in [&mut p, &mut control] {
+            pool.advance()?;
+            pool.queue_effort(joint, 0.025)?;
+        }
+        assert!(!p.cut.mode.joined());
+        let owner = p.owners()[role];
+        p.slots[owner as usize].take();
+        let (peer, relay) = stdio_relay::launch(
+            &exe,
+            FLAG,
+            WIRE,
+            owner,
+            &p.ledger.slot(owner),
+            &p.spec,
+            move |_, _: &Request, mut answer: Reply| {
+                if let Reply::Advanced(_, _, bounds) = &mut answer {
+                    for b in bounds.tree.iter_mut().chain(bounds.part.iter_mut()) {
+                        b.lo[0] += 8.;
+                        b.hi[0] += 8.;
+                    }
+                }
+                Delivery::Reply(answer)
+            },
+        )?;
+        p.slots[owner as usize] = Some(peer);
+        let (_, piece) = p
+            .cut
+            .mode
+            .pieces(p.owners())
+            .into_iter()
+            .find(|(slot, _)| *slot == owner)
+            .unwrap();
+        let digest = piece.digest();
+        p.state_call(
+            owner,
+            p.tick(),
+            p.generation(),
+            Op::Stage(Seed::Install(piece)),
+        )?;
+        p.ack(owner, p.tick(), p.generation(), Op::Activate(digest))?;
+        let force = [0.2, -0.1, 0.03];
+        p.advance_with_payload_force(&[], force)?;
+        control.advance_with_payload_force(&[], force)?;
+        assert_eq!(p.stats().rejected_previews, 1);
+        assert_eq!(p.stats().joins, 1);
+        assert_eq!(p.observation(), control.observation());
+        assert_eq!(p.payload_state(), control.payload_state());
+        assert_eq!(p.payload_reactions(), control.payload_reactions());
+        drop(p);
+        relay.join().expect("split collision relay panicked")?;
+        let mut p = SplitGraspPool::resume(&exe, d.path())?;
+        p.advance()?;
+        control.advance()?;
+        assert_eq!(p.observation(), control.observation());
+        assert_eq!(p.payload_state(), control.payload_state());
+    }
+    Ok(())
+}

@@ -11,7 +11,7 @@ pub(super) use partition::as_body;
 use std::time::Duration;
 pub(super) use timed::TimedWorld;
 
-const DT: Duration = Duration::from_millis(1);
+pub(super) const DT: Duration = Duration::from_millis(1);
 
 pub(super) struct TreeWorld {
     sim: Simulation,

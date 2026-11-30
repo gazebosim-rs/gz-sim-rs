@@ -43,12 +43,16 @@ pub(super) struct Bounds {
     pub part: Option<Box3>,
 }
 impl Bounds {
+    fn force_padding(force: [f64; 3], mass: f64) -> [f64; 3] {
+        let dt = super::super::native::DT.as_secs_f64();
+        force.map(|f| (f * (dt * dt) / mass).abs())
+    }
     fn swept(self, end: Self, extra: [f64; 3]) -> Self {
         let part = self.part.zip(end.part).map(|(a, b)| {
             let mut b = a.union(b);
             for (i, m) in extra.iter().enumerate() {
-                b.lo[i] -= m.abs();
-                b.hi[i] += m.abs();
+                b.lo[i] -= m;
+                b.hi[i] += m;
             }
             b
         });
@@ -62,6 +66,79 @@ impl Bounds {
             Vec::new()
         };
         Self { tree, part }
+    }
+    /// Each worker may report a larger native broad-phase envelope. At minimum it
+    /// must enclose the authored sphere at both accepted endpoints, the velocity
+    /// sweep of each endpoint, and the supplied payload-force padding.
+    fn covers_body(
+        bound: Box3,
+        spec: &ArticulationLinkSpec,
+        before: &ArticulationLinkState,
+        after: &ArticulationLinkState,
+        padding: [f64; 3],
+    ) -> bool {
+        [before, after].into_iter().all(|state| {
+            state.id == spec.id
+                && (0..3).all(|axis| {
+                    let center = state.position[axis];
+                    let predicted =
+                        center + super::super::native::DT.as_secs_f64() * state.velocity[axis];
+                    let extent = spec.radius + padding[axis];
+                    bound.lo[axis] <= center.min(predicted) - extent
+                        && bound.hi[axis] >= center.max(predicted) + extent
+                })
+        })
+    }
+    pub(super) fn covers_tree(
+        &self,
+        spec: &FloatingTreeSpec,
+        before: &FloatingTreeObservation,
+        after: &FloatingTreeObservation,
+    ) -> bool {
+        let count = spec.links.len();
+        self.tree.len() == count
+            && before.links.len() == count
+            && after.links.len() == count
+            && self
+                .tree
+                .iter()
+                .zip(&spec.links)
+                .zip(&before.links)
+                .zip(&after.links)
+                .all(|(((&b, link), prior), next)| Self::covers_body(b, link, prior, next, [0.; 3]))
+    }
+    pub(super) fn covers_part(
+        &self,
+        spec: &ArticulationLinkSpec,
+        before: &ArticulationLinkState,
+        after: &ArticulationLinkState,
+        force: [f64; 3],
+    ) -> bool {
+        self.part.is_some_and(|b| {
+            Self::covers_body(
+                b,
+                spec,
+                before,
+                after,
+                Self::force_padding(force, spec.mass),
+            )
+        })
+    }
+    pub(super) fn covers_coupled(
+        &self,
+        spec: &GraspTreeSpec,
+        before: &Snapshot,
+        after: &Snapshot,
+        force: [f64; 3],
+    ) -> bool {
+        self.covers_tree(&spec.payload.tree, &before.state, &after.state)
+            && before
+                .image
+                .payload()
+                .zip(after.image.payload())
+                .is_some_and(|(a, b)| {
+                    self.covers_part(&spec.payload.payload, &a.body, &b.body, force)
+                })
     }
     pub fn clear(&self, part: &Self, count: usize) -> bool {
         self.tree.len() == count
@@ -270,7 +347,7 @@ impl World {
         Ok(start.map_or_else(Bounds::default, |box0| {
             box0.swept(
                 self.bounds(),
-                force.map(|x| x * 1e-6 / s.payload.payload.mass),
+                Bounds::force_padding(force, s.payload.payload.mass),
             )
         }))
     }

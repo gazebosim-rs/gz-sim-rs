@@ -508,8 +508,19 @@ impl GraspFleetPool {
                 if clock != next || snapshot.state.tick != next {
                     return Err(invalid("grasp fleet member advanced an incorrect interval"));
                 }
-                c.groups[id as usize] = snapshot;
-                checks[id as usize] = bounds;
+                let i = usize::from(id);
+                if !bounds.covers_coupled(
+                    &self.spec.assemblies[i],
+                    &c.groups[i],
+                    &snapshot,
+                    forces[i],
+                ) {
+                    return Err(invalid(
+                        "fleet swept collision bounds exclude the physical assembly",
+                    ));
+                }
+                c.groups[i] = snapshot;
+                checks[i] = bounds;
             }
             boundary("grasp-fleet-worker-prepared");
         }
