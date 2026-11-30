@@ -208,3 +208,80 @@ fn installed_rotor_preserves_the_known_command_outcome_when_receipt_output_fills
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
     assert!(server.wait(TIMEOUT).status.success());
 }
+
+#[test]
+fn installed_rotor_retries_a_closed_upgrade_before_sending_one_step() {
+    use std::io::{BufRead, BufReader};
+    let (world, server, client) = rotor_paths();
+    let (_network, _process, port) = start_server(&world, &server);
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let proxy_port = listener.local_addr().unwrap().port();
+    let proxy = thread::spawn(move || {
+        // Read the first HTTP upgrade and close it before accepting a WebSocket.
+        let (first, _) = listener.accept().unwrap();
+        first.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let mut http = BufReader::new(first);
+        let mut line = String::new();
+        http.read_line(&mut line).unwrap();
+        assert!(line.starts_with("GET /?operator=1&recovery=1 HTTP/1.1"));
+        loop {
+            line.clear();
+            assert!(http.read_line(&mut line).unwrap() > 0);
+            if line == "\r\n" {
+                break;
+            }
+        }
+        drop(http);
+
+        let (next, _) = listener.accept().unwrap();
+        next.set_read_timeout(Some(TIMEOUT)).unwrap();
+        next.set_write_timeout(Some(TIMEOUT)).unwrap();
+        let mut client = tungstenite::accept(next).unwrap();
+        let (mut server, _) =
+            tungstenite::client(format!("ws://127.0.0.1:{port}/?operator=1"), connect(port))
+                .unwrap();
+        client.send(read_kind(&mut server, "scene")).unwrap();
+        let step = read_kind(&mut client, "operator_step");
+        assert_eq!(json(&step)["tick"], 0);
+        server.send(step).unwrap();
+        client.send(read_kind(&mut server, "ack")).unwrap();
+    });
+    let result = run_operator(&client, proxy_port, &["step", "0", "0"]);
+    assert!(result.status.success(), "{result:?}");
+    let receipt: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(receipt["ok"], true);
+    assert_eq!(receipt["nanoseconds"], 1_000_000);
+    proxy.join().unwrap();
+
+    let status = run_operator(&client, port, &["status"]);
+    assert!(status.status.success(), "{status:?}");
+    let state: Value = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(state["scene"]["nanoseconds"], 1_000_000);
+    assert_eq!(state["scene"]["paused"], true);
+}
+
+#[test]
+fn installed_rotor_keeps_an_occupied_operator_seat() {
+    let (world, server, client) = rotor_paths();
+    let (_network, _process, port) = start_server(&world, &server);
+    let (mut owner, _) =
+        tungstenite::client(format!("ws://127.0.0.1:{port}/?operator=1"), connect(port)).unwrap();
+    assert_eq!(json(&read_kind(&mut owner, "scene"))["nanoseconds"], 0);
+    let start = std::time::Instant::now();
+    let result = run_operator(&client, port, &["step", "0", "0"]);
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&result.stderr).contains("Command outcome unknown"));
+    assert!(start.elapsed() < std::time::Duration::from_secs(6));
+
+    // The original client still owns the paused tick and can advance it once.
+    let request =
+        serde_json::json!({"version":1,"kind":"operator_step","request_id":2,"epoch":0,"tick":0});
+    owner
+        .send(Message::Text(request.to_string().into()))
+        .unwrap();
+    let ack = json(&read_kind(&mut owner, "ack"));
+    assert_eq!(ack["request_id"], 2);
+    assert_eq!(ack["ok"], true);
+    assert_eq!(ack["nanoseconds"], 1_000_000);
+}

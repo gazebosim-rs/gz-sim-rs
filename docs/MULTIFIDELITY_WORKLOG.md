@@ -2678,3 +2678,9 @@ The hosted headless run completed 4,342 passing test results before its one-hour
 The supported compliant ankle took a 0.5 ms step with identical reported poses in the offline and live CLI runs. When its sole moved into the side of the deck, both rejected the first step before printing a pose. The public Rust live loop reported the same physical fault as the direct solver, whose clock stayed at zero. The two-case platform integration harness passed twice on Ubuntu 24.04.
 
 An unreadable reference row and a full output device now have regression coverage on the shipped motor replay path. Both a short run and a longer run refused to publish a completed recording after a write failure. Restoring the original two-tick input produced a valid recording. The six-invocation regression passed twice on the Ubuntu release-candidate binary.
+
+## 2026-11-29 — Reconnect the rotor controller before its first command
+
+The packaged controller sometimes failed to reconnect just after another operator left. The server could still be retiring the previous connection when the new WebSocket opened. The controller now retries a closed upgrade up to four times within its five-second connection budget. It sends the motor command only after a successful upgrade and continues to report an unknown outcome if the reply to a sent command is lost.
+
+An injected close reproduced the renderer failure with the original controller from package `f05f58ee`. On Ubuntu 24.04, swapping only the controller and keeping the same packaged server and rotor world advanced the clock exactly once to 1 ms. A busy operator retained control of its paused rotor, an HTTP refusal ended immediately, and a silent server timed out. The reconnect, busy-seat, lost-reply and full-output tests passed together in twelve consecutive runs.

@@ -80,13 +80,49 @@ fn send_and_receive(
     }
 }
 
+fn connect_operator(port: u16) -> Result<WebSocket<TcpStream>> {
+    let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+    let url = format!("ws://{addr}/?operator=1&recovery=1");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let remaining = || {
+        deadline
+            .checked_duration_since(Instant::now())
+            .filter(|t| !t.is_zero())
+            .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut))
+    };
+    let mut delays = [20, 40, 80, 160].into_iter().map(Duration::from_millis);
+    loop {
+        let stream = TcpStream::connect_timeout(&addr.into(), remaining()?)?;
+        stream.set_read_timeout(Some(remaining()?))?;
+        stream.set_write_timeout(Some(remaining()?))?;
+        let error = match tungstenite::client(url.as_str(), stream) {
+            Ok((socket, _)) => return Ok(socket),
+            Err(error) => error,
+        };
+        // The listener closes a newcomer while the old peer's disconnect is
+        // waiting to be polled. At this point no operator command has been sent.
+        use tungstenite::{Error, HandshakeError::Failure, error::ProtocolError};
+        let closed = match &error {
+            Failure(Error::Protocol(ProtocolError::HandshakeIncomplete)) => true,
+            Failure(Error::Io(error)) => matches!(
+                error.kind(),
+                io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionAborted
+                    | io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::BrokenPipe
+            ),
+            _ => false,
+        };
+        let Some(delay) = delays.next().filter(|_| closed) else {
+            return Err(error.into());
+        };
+        std::thread::sleep(delay.min(remaining()?));
+    }
+}
+
 pub(crate) fn main() -> Result<()> {
     let a = Args::parse();
-    let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, a.port);
-    let stream = TcpStream::connect_timeout(&addr.into(), Duration::from_secs(5))?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    let (mut ws, _) = tungstenite::client(format!("ws://{addr}/?operator=1&recovery=1"), stream)?;
+    let mut ws = connect_operator(a.port)?;
     let until = Instant::now() + Duration::from_secs(60);
     let mut fence = None;
     let mut handoff = None;
