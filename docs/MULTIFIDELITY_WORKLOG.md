@@ -1,5 +1,11 @@
 # Local physics worklog
 
+## 2026-11-30 — Resuming a loaded robot locally
+
+Restoring two loaded grippers used to panic on the first physics step. The repair preserves each gripper’s contact rows in its own native island. Both grippers now match the uninterrupted simulation on all four first finger impulses and on the following 200 steps through release. A separate loaded rotor ran through drive reversal and braking twice from a saved mid-drive state, matching angular motion and measured applied torque for 200 steps each time.
+
+The CPU qualification now enables the public XPBD moving-support checkpoint feature. The local viewer also no longer builds the unreachable live-worker recovery loop. Its socket still accepts the original operator URL, advances the robot exactly once and refuses a stale retry. The public parked-controller interface still reports a robot’s actual joint scene and clock and accepts the single matching request. The command, public ID restoration and viewer checks passed along with 500 release-verifier tests. The stable tag awaits complete coverage on the final source. [Review the local solver](https://github.com/gazebosim-rs/gz-sim-rs/pull/2)
+
 ## 2026-11-30 — Building the local release candidate
 
 The local source retains all upstream port crates, the XPBD solver and the GPU backend. The standalone walking tests retain their ground-contact and native-state comparisons. All five humanoid regressions passed and every Cargo target compiled with all features. The tests’ checkpoint feature also affects the two installed scene examples. Their dependency report includes `bincode` and `serde_arrays`. The Rust packager now copies bincode’s original `LICENSE.md` and verifies the accompanying texts against the actual Cargo inputs. The main simulator and control tools retain their runtime dependencies. [Notice file hashes](measurements/local-manipulation/local-split-notices.json)
