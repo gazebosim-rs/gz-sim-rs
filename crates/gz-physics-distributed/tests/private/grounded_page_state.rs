@@ -14,6 +14,12 @@ fn an_interrupted_handoff_cannot_replace_the_loaded_source_or_replay_a_step()
     let (spec, cut) = GroundedRobotPool::read(&ledger)?;
     let tick = cut.snapshot.state.tick;
     let generation = cut.generation + 1;
+    assert!(
+        cut.snapshot
+            .reactions
+            .iter()
+            .any(|r| r.active && r.warmstart_normal_impulse > 0.)
+    );
     let source = codec(SNAP_LIMIT).serialize(&cut.snapshot)?;
     assert!(source.len() > 2 * PAGE);
     let source_hash: [u8; 32] = Sha256::digest(&source).into();
@@ -39,6 +45,9 @@ fn an_interrupted_handoff_cannot_replace_the_loaded_source_or_replay_a_step()
 
     // A controller lost after the first page can neither publish its prefix nor
     // activate the graph with the next owner's credentials.
+    let packed =
+        paged_native::PackedGraph::pack(&source, source_hash).expect("compressible loaded robot");
+    assert!(call(tick, generation, Op::StagePacked(packed)).is_err());
     paged_native::acknowledge(call(tick, generation, start())?)?;
     paged_native::acknowledge(call(tick, generation, first())?)?;
     assert!(call(tick, generation, first()).is_err());
@@ -114,6 +123,85 @@ fn an_interrupted_handoff_cannot_replace_the_loaded_source_or_replay_a_step()
         || (),
     )?;
     assert_eq!(future, reference.capture_bytes(tick + 2)?);
+
+    // A new, packed-capable recipient can fall back to full pages after a damaged
+    // compressed receipt. Late requests from the discarded attempt must leave
+    // the prefix and the sender's immutable, load-bearing graph intact.
+    let next_tick = tick + 2;
+    let generation = new_generation + 1;
+    let mut recipient =
+        Peer::new_profile(&worker, 1, &ledger.slot(1), &spec, PACKED_FLAG, PACKED_WIRE)?;
+    let mut submit = |tick, generation, op| -> Result<Answer> {
+        recipient.call_typed(tick, Req { generation, op })
+    };
+    let digest: [u8; 32] = Sha256::digest(&future).into();
+    let packed = || paged_native::PackedGraph::pack(&future, digest).unwrap();
+    let corrupt = paged_native::PackedGraph::pack(&future, [0; 32]).unwrap();
+    assert!(submit(next_tick, generation, Op::StagePacked(corrupt)).is_err());
+    assert!(
+        submit(
+            next_tick,
+            generation,
+            Op::Begin {
+                len: PAGE as u32,
+                digest
+            }
+        )
+        .is_err()
+    );
+    let staged = paged_native::stage(
+        future.clone(),
+        SNAP_LIMIT,
+        |op| {
+            if matches!(op, Op::Append {offset, ..} if offset as usize == PAGE) {
+                assert!(
+                    submit(
+                        next_tick,
+                        generation,
+                        Op::Begin {
+                            len: future.len() as u32,
+                            digest
+                        }
+                    )
+                    .is_err()
+                );
+                assert!(submit(next_tick, generation, Op::Stage(future[..PAGE].to_vec())).is_err());
+                assert!(submit(next_tick, generation, Op::StagePacked(packed())).is_err());
+                let delayed = || Op::Append {
+                    offset: PAGE as u32,
+                    bytes: future[PAGE..2 * PAGE].to_vec(),
+                };
+                assert!(submit(next_tick - 1, generation, delayed()).is_err());
+                assert!(submit(next_tick, generation - 1, delayed()).is_err());
+            }
+            submit(next_tick, generation, op)
+        },
+        || (),
+    )?;
+    assert_eq!(staged, digest);
+    assert!(submit(next_tick, generation, Op::StagePacked(packed())).is_err());
+    paged_native::acknowledge(call(next_tick, new_generation, Op::Fence(staged))?)?;
+    assert!(call(next_tick, new_generation, step()).is_err());
+    paged_native::acknowledge(submit(next_tick, generation, Op::Activate(staged))?)?;
+    assert!(submit(next_tick, generation, Op::Fetch { digest, offset: 0 }).is_err());
+    let response = submit(next_tick, generation, step())?;
+    assert!(matches!(&response, Answer::Packed(_)));
+    let resumed = paged_native::receive_encoded(
+        response,
+        SNAP_LIMIT,
+        true,
+        |op| submit(next_tick + 1, generation, op),
+        |_| (),
+    )?;
+    reference.advance(&[], &[])?;
+    assert_eq!(resumed, reference.capture_bytes(next_tick + 1)?);
+    assert!(
+        reference
+            .capture()?
+            .reactions
+            .iter()
+            .any(|r| r.active && r.normal_impulse > 0.)
+    );
     Ok(())
 }
 

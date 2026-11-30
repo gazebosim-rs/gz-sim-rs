@@ -325,10 +325,44 @@ fn an_interrupted_standing_robot_keeps_its_floor_contacts_and_actuator_receipt()
         for p in [&mut pool, &mut control] {
             p.queue_effort(joint, -0.03125)?;
         }
+        // The destination has accepted the complete native image, but acknowledges
+        // a different digest. The loaded feet and the queued motor input still
+        // belong to the source until the handoff is retried.
+        let destination = (owner + 1) % pool.width();
+        drop(pool.slots.remove(destination as usize));
+        let (peer, relay) = stdio_relay::launch(
+            &exe,
+            flag,
+            wire,
+            destination,
+            &pool.owned_ledger().slot(destination),
+            &pool.spec,
+            |_, req: &Req, mut answer: Answer| {
+                if let Answer::Staged(digest) = &mut answer {
+                    assert!(matches!(req.op, Op::Finish | Op::StagePacked(_)));
+                    digest[0] ^= 1;
+                }
+                Delivery::Reply(answer)
+            },
+        )?;
+        pool.slots.insert(destination as usize, peer);
+        let before = fs::read(&path)?;
+        let clock = (pool.owner(), pool.generation(), pool.tick());
+        assert!(matches!(
+            pool.transfer(destination),
+            Err(ArticulationError::Invalid(
+                "native graph upload returned different digest"
+            ))
+        ));
+        assert_eq!((pool.owner(), pool.generation(), pool.tick()), clock);
+        assert_eq!(fs::read(&path)?, before);
+        relay.join().expect("robot handoff relay panicked")?;
         drop(pool);
         let mut reopened = GroundedRobotPool::resume(&exe, d.path())?;
-        reopened.advance()?;
-        control.advance()?;
+        for p in [&mut reopened, &mut control] {
+            p.transfer(destination)?;
+            p.advance()?;
+        }
         assert_eq!(fs::read(&path)?, fs::read(c.path().join(FILE))?);
         assert_eq!(reopened.ground_patches(), control.ground_patches());
     }
