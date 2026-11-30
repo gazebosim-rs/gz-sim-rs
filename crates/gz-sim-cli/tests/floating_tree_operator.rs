@@ -19,6 +19,9 @@ use std::{
 const CLI: &str = env!("CARGO_BIN_EXE_gz-sim-tree");
 const ARCHIVE: &str = "barrier.gzfloatingtree";
 const XML: &str = include_str!("../../../examples/distributed_branched_tree.sdf");
+#[path = "private/session_operator_admission.rs"]
+mod session_admission;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 #[test]
@@ -89,6 +92,7 @@ fn command_line_and_staged_vectors_consume_each_saved_joint_once() -> Result<()>
     ];
     let initial = good(&a, &create)?;
     assert_eq!(initial, good(&b, &create)?);
+    session_admission::ambiguous_cut(&worker, &a, &initial)?;
     let ids: Vec<u64> = initial["state"]["joints"]
         .as_array()
         .unwrap()
@@ -110,6 +114,16 @@ fn command_line_and_staged_vectors_consume_each_saved_joint_once() -> Result<()>
         good(dir, &["queue".into(), ids[2].to_string(), ".09".into()])?;
     }
     let before = cut(&a)?;
+    for args in [
+        vec!["queue", "99999", "0.001"],
+        vec!["motor-off", "99999"],
+        vec!["transfer", "255"],
+        vec!["recover", "255"],
+    ] {
+        let refused = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
+        assert!(!raw(&a, &refused)?.status.success());
+        assert_eq!(cut(&a)?, before);
+    }
     for refused in [
         vec![
             "step".into(),
@@ -651,6 +665,15 @@ fn fleet_cli_routes_atomic_inputs_and_preserves_the_clock_through_owner_changes(
             .unwrap()
             .to_string();
         let force = format!("{part}=0,.3,0");
+        for invalid in [
+            vec!["queue", "99999", "0.1"],
+            vec!["motor", "99999", "0.3", "0.2"],
+            vec!["motor-off", "99999"],
+            vec!["recover", "255"],
+        ] {
+            assert!(call(&invalid).is_err());
+            assert_eq!(call(&["inspect"])?, born);
+        }
         let enabled = call(&["motor", &joint, "-0.25", "0.12"])?;
         assert_eq!(enabled["tick"], 0);
         let motors = &enabled["assemblies"][0]["velocity_motors"];

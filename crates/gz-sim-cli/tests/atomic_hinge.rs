@@ -331,3 +331,58 @@ fn reopening_a_truncated_robot_checkpoint_preserves_the_file_and_reports_the_for
         ],
     )
 }
+
+#[test]
+fn session_tools_refuse_truncated_world_inputs_before_creating_any_state() {
+    const LIMIT: usize = 1024 * 1024;
+    let tmp = tempfile::tempdir().unwrap();
+    let sdf = tmp.path().join("large.sdf");
+    let session = tmp.path().join("session");
+    let capture = tmp.path().join("capture.gzcap");
+    for (tool, fixture) in [
+        (OPERATOR, "distributed_grounded_hinge.sdf"),
+        (
+            env!("CARGO_BIN_EXE_gz-sim-tree"),
+            "distributed_branched_tree.sdf",
+        ),
+        (
+            env!("CARGO_BIN_EXE_gz-sim-convoy-checkpoint"),
+            "distributed_sphere_pair_island.sdf",
+        ),
+    ] {
+        let mut xml = fs::read(scene(fixture)).unwrap();
+        xml.resize(LIMIT + 1, b' ');
+        xml.extend_from_slice(b"non-XML trailing input");
+        fs::write(&sdf, &xml).unwrap();
+        let mut command = Command::new(tool);
+        if tool == OPERATOR {
+            command.arg(&session).arg("--create").arg(&sdf);
+        } else if tool == env!("CARGO_BIN_EXE_gz-sim-tree") {
+            command.arg(&session).arg("create").arg(&sdf);
+        } else {
+            command
+                .arg("create")
+                .arg("--session")
+                .arg(&session)
+                .arg("--sdf")
+                .arg(&sdf)
+                .args(["--torque-nm", "0", "--output"])
+                .arg(&capture);
+        }
+        let out = command.output().unwrap();
+        assert!(!out.status.success());
+        assert!(
+            std::str::from_utf8(&out.stderr).unwrap().contains(
+                if tool == env!("CARGO_BIN_EXE_gz-sim-convoy-checkpoint") {
+                    "invalid restart SDF or world name size"
+                } else {
+                    "SDF exceeds 1 MiB"
+                }
+            ),
+            "{tool}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!session.exists());
+        assert!(!capture.exists());
+    }
+}
