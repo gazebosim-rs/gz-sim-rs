@@ -554,7 +554,7 @@ fn rejected_fingertip_crossing_keeps_accepted_time_before_the_material_impulse()
     world.add_reduced_revolute(Some(palm), tip, [0.15, 0., 0.], [0., 0., 1.])?;
     let mut material = world.begin_articulated_material_interval(&[tip])?;
     let boundary = 0.30075 + 0.1;
-    let mut inspect = |sites: &[([f64; 3], f64)]| -> Result<ControlFlow<(), ()>> {
+    let inspect = |sites: &[([f64; 3], f64)]| -> Result<ControlFlow<(), ()>> {
         let (center, radius) = sites[0];
         Ok(if center[0] + radius >= boundary {
             ControlFlow::Break(())
@@ -562,10 +562,10 @@ fn rejected_fingertip_crossing_keeps_accepted_time_before_the_material_impulse()
             ControlFlow::Continue(())
         })
     };
-    assert!(material.inspect_step(DT / 2, &mut inspect)?.is_continue());
+    assert!(material.inspect_step(DT / 2, inspect)?.is_continue());
     let accepted = material.state(tip).unwrap();
     assert!((accepted.position[0] - 0.3005).abs() < 1e-12);
-    assert!(material.inspect_step(DT / 2, &mut inspect)?.is_break());
+    assert!(material.inspect_step(DT / 2, inspect)?.is_break());
     assert_eq!(material.state(tip), Some(accepted));
     {
         let mut trial = material.branch()?;
