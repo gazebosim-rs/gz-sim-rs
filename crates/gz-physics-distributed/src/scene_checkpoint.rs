@@ -184,7 +184,7 @@ impl SceneBackend {
     ) -> Result<bool, RecoveryError> {
         if self.pool.is_some()
             || self.live.is_some()
-            || self.loading.len() != self.initial.len()
+            || self.loading != self.initial
             || (population == ScenePopulation::Loaded
                 && (plan.population_high_water().is_some()
                     || self.next != self.initial.len() as u64))

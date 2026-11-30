@@ -814,3 +814,82 @@ fn physics_previews_sampling_and_checkpoints_require_their_own_receipt() {
     peer.shutdown().unwrap();
     server.join().unwrap();
 }
+
+#[test]
+fn reordered_pool_images_resume_the_loaded_ground_manifold_and_queued_input() {
+    use crate::physics::{StepField, fixture};
+    let profile = NativeSolverProfile::Standard32;
+    let mut body = fixture()[0].promoted();
+    body.position = [0., 0., body.size[2] * 0.5];
+    body.linear = [0.; 3];
+    body.friction = 0.6;
+    let ground = GroundPlane::with_friction(0., 0.6).unwrap();
+    let seed = encode(&(3, SimulationStep::Ms10, ground, [body])).unwrap();
+    let mut live = worker_from_seed(33, 2, &seed, profile).unwrap();
+    let request = |sequence, command| Request {
+        run_id: 33,
+        worker_id: 2,
+        sequence,
+        command,
+    };
+    let solve = |tick| {
+        request(
+            tick + 1,
+            WorkerCommand::StepInField {
+                tick,
+                field: StepField {
+                    gravity: [0., 0., -9.81],
+                    wrenches: vec![],
+                },
+            },
+        )
+    };
+    for tick in 0..8 {
+        live.handle(solve(tick)).unwrap();
+    }
+    let patch = live.ground_contact_patches();
+    assert!(
+        patch
+            .iter()
+            .any(|p| p.points.iter().any(|point| point.normal_impulse > 0.))
+    );
+    live.handle(request(
+        9,
+        WorkerCommand::QueueImpulse {
+            tick: 8,
+            id: 1,
+            impulse: [0.01, 0., 0.],
+        },
+    ))
+    .unwrap();
+    let image = live.recovery_image(9, 8).unwrap();
+    let canonical = WorkerProcess::encode_pool_image(3, &image).unwrap();
+    let image_json = serde_json::to_string(&image).unwrap();
+    let reordered = format!(" {{ \"image\" : {image_json}, \"pool_width\" : 3 }}");
+    let escaped = format!("{{\"pool\\u005fwidth\" : 3, \"image\" : {image_json}}}");
+    let mut copies: Vec<_> = [
+        canonical.as_slice(),
+        reordered.as_bytes(),
+        escaped.as_bytes(),
+    ]
+    .into_iter()
+    .map(|bytes| worker_from_image_seed(33, 2, bytes, profile).unwrap())
+    .collect();
+    for tick in 8..12 {
+        let mut next = solve(tick);
+        next.sequence += 1;
+        let reference = live.handle(next.clone()).unwrap();
+        for copy in &mut copies {
+            assert_eq!(copy.handle(next.clone()).unwrap(), reference);
+            assert_eq!(copy.ground_contact_patches(), live.ground_contact_patches());
+        }
+    }
+    for invalid in [
+        format!("{{\"image\":{image_json},\"pool_width\":4}}"),
+        format!("{{\"image\":{image_json},\"pool_width\":2}}"),
+        format!("{{\"image\":{image_json},\"pool_width\":3,\"pool_width\":3}}"),
+        format!("{{\"image\":{image_json},\"pool_width\":3,\"extra\":true}}"),
+    ] {
+        assert!(worker_from_image_seed(33, 2, invalid.as_bytes(), profile).is_err());
+    }
+}

@@ -220,6 +220,17 @@ impl RecoveryPlan {
                 "replacement workers use a different solver interval",
             ));
         }
+        // A replacement may be attached to a cached assembly. The journal proof
+        // covers the observed seed, so bind the header to that observation
+        // before issuing the first physical command.
+        if c.frame
+            .workers
+            .iter()
+            .zip(&h.seeds)
+            .any(|(worker, seed)| worker.snapshot.bodies != *seed)
+        {
+            return Err(RecoveryError::Divergence);
+        }
         for action in self.actions {
             match &action {
                 RecordedAction::Compact => {
@@ -446,6 +457,9 @@ pub(crate) fn write_immutable(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    // Pin the temporary file's parent for the durability barrier before
+    // publishing an immutable name that a corrected retry would need.
+    let parent = File::open(dir)?;
     tmp.write_all(magic)?;
     tmp.write_all(&[0; 32])?;
     let digest = {
@@ -468,7 +482,7 @@ pub(crate) fn write_immutable(
     tmp.write_all(&digest)?;
     tmp.as_file().sync_all()?;
     tmp.persist_noclobber(path).map_err(|e| e.error)?;
-    File::open(dir)?.sync_all()?;
+    parent.sync_all()?;
     Ok(())
 }
 

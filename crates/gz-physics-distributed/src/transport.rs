@@ -455,29 +455,37 @@ fn worker_from_image_seed(
     seed: &[u8],
     expected: NativeSolverProfile,
 ) -> Result<Worker, TransportError> {
-    let worker = if seed.starts_with(b"{\"pool_width\":") {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct PoolSeed {
-            pool_width: u8,
-            image: WorkerImage,
-        }
-        let pool: PoolSeed = serde_json::from_slice(seed).map_err(wire)?;
-        if !(3..=8).contains(&pool.pool_width) {
-            return Err(wire("invalid pool image width"));
-        }
-        if pool.image.native_solver_profile() != expected {
-            return Err(wire("native image profile differs from startup offer"));
-        }
-        Worker::from_scoped_image(run_id, worker_id, &pool.image, pool.pool_width)?
-    } else {
-        let image: WorkerImage = serde_json::from_slice(seed).map_err(wire)?;
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct PoolSeed {
+        pool_width: u8,
+        image: WorkerImage,
+    }
+
+    // Both formats are strict objects with disjoint field names. The usual
+    // managed pool packet takes one parse. Allow equivalent JSON from other
+    // producers, including an image-first envelope or an escaped member name.
+    if !seed.starts_with(b"{\"pool_width\":")
+        && let Ok(image) = serde_json::from_slice::<WorkerImage>(seed)
+    {
         if !expected.is_standard() || !image.native_solver_profile().is_standard() {
             return Err(wire("two-process images use the standard native profile"));
         }
-        Worker::from_trusted_image(run_id, worker_id, &image)?
-    };
-    Ok(worker)
+        return Ok(Worker::from_trusted_image(run_id, worker_id, &image)?);
+    }
+    let pool: PoolSeed = serde_json::from_slice(seed).map_err(wire)?;
+    if !(3..=8).contains(&pool.pool_width) {
+        return Err(wire("invalid pool image width"));
+    }
+    if pool.image.native_solver_profile() != expected {
+        return Err(wire("native image profile differs from startup offer"));
+    }
+    Ok(Worker::from_scoped_image(
+        run_id,
+        worker_id,
+        &pool.image,
+        pool.pool_width,
+    )?)
 }
 
 /// Serve the worker until a coordinator shutdown. The seed is one JSON array of

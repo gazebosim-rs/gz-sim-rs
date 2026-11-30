@@ -357,3 +357,70 @@ fn failure_to_start_a_replacement_scene_preserves_the_live_workers_and_the_pendi
     }
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn restoring_a_loaded_foot_preserves_staged_edits_and_can_retry_worker_start()
+-> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let saved = dir.path().join("loaded");
+    let (mut control, body) = foot(3, DT, STANDARD, 0., 1.)?;
+    control.initialize()?;
+    for _ in 0..40 {
+        control.step(DT)?;
+    }
+    control.add_world_wrench(body, [0.6, 0., 0.], [0., 0.01, 0.])?;
+    let held = control.held_scene_wrenches().to_vec();
+    control.save_population_checkpoint_with_wrenches(
+        &saved,
+        40,
+        META,
+        ScenePopulation::Loaded,
+        &held,
+    )?;
+    assert!(open(&saved).ground_contact_patches()?.iter().flatten().any(|p| p.body == body.raw() && p.points.iter().any(|point| point.normal_impulse > 0.)));
+
+    let executable = dir.path().join("physics_worker");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_physics_worker"), &executable)?;
+    let world = SceneBackend::new(&executable, [0., 0., -9.81], DT)?.with_worker_count(3)?;
+    let (mut staging, id) = load_foot(world, 0., 1.)?;
+    let original = staging.state(id).unwrap();
+    staging.set_world_velocity(id, [0.03, 0., 0.], [0., 0., 0.02])?;
+    let edited = staging.state(id);
+    let restore = |staging: &mut SceneBackend| {
+        staging.restore_population_checkpoint_with_wrenches(
+            open(&saved),
+            40,
+            ScenePopulation::Loaded,
+            held.clone(),
+        )
+    };
+    assert!(restore(&mut staging).is_err());
+    assert_eq!(staging.state(id), edited);
+    assert!(staging.pool_frame().is_none());
+
+    staging.set_body_state(id, original)?;
+    std::fs::remove_file(&executable)?;
+    assert!(restore(&mut staging).is_err());
+    assert_eq!(staging.state(id), Some(original));
+    assert!(staging.pool_frame().is_none());
+    assert!(staging.held_scene_wrenches().is_empty());
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_physics_worker"), &executable)?;
+    assert!(!restore(&mut staging)?);
+    assert_eq!(staging.held_scene_wrenches(), held);
+    for tick in 41..=44 {
+        control.step(DT)?;
+        staging.step(DT)?;
+        assert_eq!(staging.pool_frame(), control.pool_frame());
+        let capture = |scene: &mut SceneBackend, name: &str| -> Result<_, Box<dyn Error>> {
+            let path = dir.path().join(format!("{name}-{tick}"));
+            scene.save_loaded_pool_checkpoint(&path, tick, META)?;
+            Ok(open(&path).ground_contact_patches()?)
+        };
+        assert_eq!(
+            capture(&mut staging, "restored")?,
+            capture(&mut control, "control")?
+        );
+    }
+    Ok(())
+}

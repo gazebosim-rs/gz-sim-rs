@@ -384,3 +384,164 @@ fn lost_replies_during_journal_replay_never_expose_a_partly_restored_robot() {
         assert_eq!(recovered.advance().unwrap(), live.advance().unwrap());
     }
 }
+
+#[test]
+fn recovery_binds_the_declared_seed_before_replaying_a_loaded_robot() {
+    use gz_physics_distributed::protocol::Command;
+    use sha2::{Digest, Sha256};
+
+    let original_seeds = initial();
+    let (workers, _) = peers(original_seeds.clone());
+    let mut live = Coordinator::new_recorded(RUN, workers, 512).unwrap();
+    live.transfer(1, true).unwrap();
+    while live.frame().workers[1].snapshot.contacts == 0 {
+        assert!(live.frame().tick < 140);
+        live.advance().unwrap();
+    }
+    live.queue_impulse(1, [0.003, 0., 0.]).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let good = dir.path().join("loaded");
+    live.save_recovery(&good).unwrap();
+    let bytes = fs::read(&good).unwrap();
+    let (header, actions) = std::str::from_utf8(&bytes[40..])
+        .unwrap()
+        .split_once('\n')
+        .unwrap();
+    let mut header: serde_json::Value = serde_json::from_str(header).unwrap();
+    let wrong = dir.path().join("wrong-assembly");
+    // The saved run used the original assembly. A supervisor that returns its
+    // cached original worker must not validate an archive declaring a heavier body.
+    header["seeds"][1][0]["mass"] = 5.25.into();
+    let payload = format!("{header}\n{actions}");
+    let mut envelope = bytes[..8].to_vec();
+    envelope.extend_from_slice(&Sha256::digest(payload.as_bytes()));
+    envelope.extend_from_slice(payload.as_bytes());
+    fs::write(&wrong, envelope).unwrap();
+    let observed = Rc::new(Link::default());
+    let plan = RecoveryPlan::open(&wrong).unwrap();
+    assert_eq!(plan.step(), live.frame().step());
+    assert_eq!(plan.ground(), live.frame().ground());
+    let result = plan.resume(|run, id, _| {
+        let mut cached = fresh(run, id, &original_seeds[usize::from(id)])?;
+        cached.link = observed.clone();
+        Ok(cached)
+    });
+    assert!(matches!(result, Err(RecoveryError::Divergence)));
+    assert!(
+        observed
+            .requests
+            .borrow()
+            .iter()
+            .all(|r| matches!(r.command, Command::Observe))
+    );
+    let mut restored = resume(&good);
+    for _ in 0..8 {
+        assert_eq!(restored.advance().unwrap(), live.advance().unwrap());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_to_an_unreadable_directory_can_retry_the_same_immutable_name() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (workers, _) = peers(initial());
+    let mut live = Coordinator::new_recorded(RUN, workers, 512).unwrap();
+    live.transfer(1, true).unwrap();
+    while live.frame().workers[1].snapshot.contacts == 0 {
+        assert!(live.frame().tick < 140);
+        live.advance().unwrap();
+    }
+    live.queue_impulse(1, [0., 0.003, 0.]).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let target = root.path().join("checkpoints");
+    fs::create_dir(&target).unwrap();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o300)).unwrap();
+    // Superusers can open the directory despite its permission bits.
+    if fs::File::open(&target).is_ok() {
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o700)).unwrap();
+        return;
+    }
+    let path = target.join("loaded");
+    let failed = live.save_recovery(&path);
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(
+        matches!(failed, Err(RecoveryError::Io(e)) if e.kind() == io::ErrorKind::PermissionDenied)
+    );
+    assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+    live.save_recovery(&path).unwrap();
+    let mut restored = resume(&path);
+    assert_eq!(restored.frame(), live.frame());
+    for _ in 0..8 {
+        assert_eq!(restored.advance().unwrap(), live.advance().unwrap());
+    }
+}
+
+#[test]
+fn a_lost_refined_impact_reply_leaves_the_saved_landing_replayable() {
+    let dir = tempfile::tempdir().unwrap();
+    for scope in ["uniform", "separation", "islands"] {
+        let seeds = [1, 2].map(|id| {
+            vec![Body {
+                id,
+                position: [(id - 1) as f64 * 0.6, 0., 0.],
+                linear: [0.; 3],
+                size: [0.5; 3],
+                mass: 1.,
+                ..fixture()[0].promoted()
+            }]
+        });
+        let (workers, trace) = peers(seeds);
+        let mut live = Coordinator::new_recorded(RUN, workers, 128).unwrap();
+        live.queue_impulse_routed(1, [20., 0., 0.]).unwrap();
+        match scope {
+            "uniform" => live.advance_adaptive_in_field([0.; 3], &[]),
+            "separation" => live.advance_adaptive_with_separation([0.; 3], &[]),
+            _ => live.advance_islands_in_field([0.; 3], &[]),
+        }
+        .unwrap();
+        assert_eq!(live.last_substeps(), Some(10));
+        let (owner, _) = live.frame().body(1).unwrap();
+        assert_eq!(owner, live.frame().body(2).unwrap().0);
+        assert!(
+            live.frame().workers[usize::from(owner)]
+                .snapshot
+                .impulses
+                .iter()
+                .any(|contact| contact.normal_impulse > 0.)
+        );
+        let sequence = trace[usize::from(owner)]
+            .requests
+            .borrow()
+            .last()
+            .unwrap()
+            .sequence;
+        let path = dir.path().join(scope);
+        live.save_recovery(&path).unwrap();
+        let link = Rc::new(Link::default());
+        link.next_fault.set(Some((sequence, Fault::LoseReply)));
+        let result = RecoveryPlan::open(&path)
+            .unwrap()
+            .resume(|run, worker, seed| {
+                let mut peer = fresh(run, worker, seed)?;
+                if worker == owner {
+                    peer.link = Rc::clone(&link);
+                }
+                Ok(peer)
+            });
+        assert!(link.next_fault.get().is_none());
+        assert!(matches!(
+            result,
+            Err(RecoveryError::Coordinator(Error::Transport(_)))
+        ));
+        let mut recovered = resume(&path);
+        assert_eq!(recovered.frame(), live.frame());
+        assert_eq!(
+            recovered.last_island_refined_bodies(),
+            live.last_island_refined_bodies()
+        );
+        for _ in 0..4 {
+            assert_eq!(recovered.advance().unwrap(), live.advance().unwrap());
+        }
+    }
+}
