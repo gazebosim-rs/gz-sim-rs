@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Native and hardware qualification for the contact-input candidate
+
+Revision `56c09bd2` passed all 1,087 native port cases and all 92 physics cases on each of the RTX 2070 and RTX 5090. Both cards ran the same 16 binary hashes. The native course passed 786 tests and recovered all 25,362 process profiles. It exercised all 19 measured regions of the new contact-clock check. The narrower worker-only measurement reached 94.34% of production regions. Full hosted CPU and renderer qualification remain open. [Hardware and port results](measurements/local-manipulation/physics-mvp-56c09bd-platform.json) · [Native measurements](measurements/local-manipulation/physics-mvp-56c09bd-native.json) · [Full candidate checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46489461403)
+
+Paired release-binary trials applied two point impulses and one queued joint torque on every step. Both revisions produced the same reaction and checkpoint hashes at nominal and sixfold load. Across 12 runs per load and revision, median run p95 was 63.60 µs before and 64.45 µs after at nominal load. At sixfold load it was 68.48 and 63.93 µs. These wall times include receipt verification and checkpoint publication to a memory-backed filesystem.
+
 ## 2026-11-30 — Running the installed candidate and measuring the remaining release gap
 
 The `56c09bd2` package passed both offline Ubuntu installs, all four controller checks and 15,454 motion comparisons on two processors. The screw gripper caught its 200 g parcel at 410 ms and placed it at 1,080 ms, within 0.0881 mm of continuous fine physics. A browser verified all 145 frames and 870 body poses and shapes. The preceding build, `1f7627bf`, passed 1,087 native Gazebo port checks and 92 tests on each of the two physical GPUs. [Installed candidate](measurements/local-manipulation/physics-mvp-56c09bd-install.json) · [Preceding hardware checks](measurements/local-manipulation/physics-mvp-1f7627b-platform.json)

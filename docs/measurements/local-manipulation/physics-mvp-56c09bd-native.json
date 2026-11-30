@@ -1,0 +1,220 @@
+{
+  "source_commit": "56c09bd28ba34da75bc558d43ec282fc008811c5",
+  "native": {
+    "raw_profiles": 25362,
+    "integrations": 129,
+    "integration_passes": 514,
+    "groups": 82,
+    "group_passes": 271,
+    "extra_native_cases": 1,
+    "executables": 133,
+    "independent_group_merges": 212,
+    "original_counter_bytes_hashed": 15570364448
+  },
+  "targeted_worker_coverage": {
+    "original": {
+      "production": {
+        "regions": [
+          46759,
+          49585
+        ],
+        "lines": [
+          30239,
+          31258
+        ],
+        "changed_lines": [
+          29308,
+          30019
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          9951,
+          11314
+        ],
+        "lines": [
+          5688,
+          5889
+        ],
+        "changed_lines": [
+          5610,
+          5804
+        ]
+      },
+      "registered": {
+        "regions": [
+          56710,
+          60899
+        ],
+        "lines": [
+          35927,
+          37147
+        ],
+        "changed_lines": [
+          34918,
+          35823
+        ]
+      }
+    },
+    "observed": {
+      "production": {
+        "regions": [
+          46780,
+          49585
+        ],
+        "lines": [
+          30260,
+          31258
+        ],
+        "changed_lines": [
+          29329,
+          30019
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          9951,
+          11314
+        ],
+        "lines": [
+          5688,
+          5889
+        ],
+        "changed_lines": [
+          5610,
+          5804
+        ]
+      },
+      "registered": {
+        "regions": [
+          56731,
+          60899
+        ],
+        "lines": [
+          35948,
+          37147
+        ],
+        "changed_lines": [
+          34939,
+          35823
+        ]
+      }
+    }
+  },
+  "contact_source_measurement": {
+    "source": "56c09bd28ba34da75bc558d43ec282fc008811c5",
+    "course": {
+      "case": "floating_tree::pool::contact::receipt_tests::multi_site_commits_match_native_work_under_cancellation_and_recover_wrong_receipts",
+      "success": true,
+      "source": "56c09bd28ba34da75bc558d43ec282fc008811c5",
+      "elapsed_seconds": 0.35,
+      "counter_files": 49,
+      "summary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 296 filtered out; finished in 0.10s"
+    },
+    "changed_anchor_scope": "contact.rs newly added source lines 228..245 inclusive; exact LLVM coordinates deduplicated over generic symbols/roles; separate diagnostic",
+    "roles": {
+      "unit": {
+        "build_id": "48e4f8ff31ef7815a8090382ebe8a7ef295aae58",
+        "anchored_regions": 19,
+        "hit": 19,
+        "rejected_receipts_at_line_243": {
+          "(243, 28, 243, 90)": 1
+        }
+      },
+      "worker": {
+        "build_id": "99dcb5ffeb13e112b57cc291353748159f21a686",
+        "anchored_regions": 19,
+        "hit": 0,
+        "rejected_receipts_at_line_243": {
+          "(243, 28, 243, 90)": 0
+        }
+      }
+    },
+    "unique_anchors": {
+      "(228, 16, 228, 23)": 20,
+      "(229, 17, 229, 25)": 16,
+      "(229, 26, 229, 45)": 16,
+      "(229, 46, 229, 57)": 16,
+      "(229, 58, 229, 59)": 3,
+      "(233, 21, 233, 28)": 4,
+      "(233, 64, 233, 65)": 14,
+      "(234, 21, 234, 77)": 14,
+      "(234, 22, 234, 36)": 14,
+      "(235, 17, 235, 18)": 14,
+      "(236, 20, 236, 48)": 4,
+      "(236, 49, 236, 52)": 4,
+      "(236, 53, 236, 60)": 4,
+      "(236, 62, 236, 64)": 4,
+      "(236, 65, 240, 28)": 4,
+      "(241, 22, 241, 25)": 4,
+      "(241, 26, 241, 33)": 4,
+      "(243, 28, 243, 90)": 1,
+      "(244, 17, 244, 18)": 3
+    },
+    "observed": 19,
+    "total": 19
+  },
+  "timing": {
+    "revisions": {
+      "1f7627b": "1f7627bfa59a535ed5c6d92c667841fc935c2a41",
+      "56c09bd": "56c09bd28ba34da75bc558d43ec282fc008811c5"
+    },
+    "cpu_affinity": [
+      22,
+      23
+    ],
+    "units": "microseconds",
+    "operations_per_run": 256,
+    "runs_per_revision_and_load": 12,
+    "state_and_work_sha256": {
+      "1": "7f9d41acb6dc81c3374bfa66a71ab436a0e1b8eddffbaff6cbd7479a80fb4edd",
+      "6": "75c52f3cc4be95f3affa8c5fdc13ac24733820d9f8b8c6eb7ecf6cecc33e0f1f"
+    },
+    "results": [
+      {
+        "revision": "1f7627b",
+        "load": 1,
+        "median_run_quantiles": {
+          "50": 33.375,
+          "95": 63.5955,
+          "99": 91.425
+        }
+      },
+      {
+        "revision": "56c09bd",
+        "load": 1,
+        "median_run_quantiles": {
+          "50": 33.615,
+          "95": 64.4505,
+          "99": 95.78
+        }
+      },
+      {
+        "revision": "1f7627b",
+        "load": 6,
+        "median_run_quantiles": {
+          "50": 34.730000000000004,
+          "95": 68.48,
+          "99": 95.685
+        }
+      },
+      {
+        "revision": "56c09bd",
+        "load": 6,
+        "median_run_quantiles": {
+          "50": 33.870000000000005,
+          "95": 63.925,
+          "99": 93.845
+        }
+      }
+    ],
+    "measured_operation": "Two point impulses and one queued joint torque per 1 ms step. Wall clock from dispatch through receipt and durable step publication on tmpfs. Pairs alternated on CPU cores 22 and 23. All 256 per-run reaction and checkpoint records contributed to the SHA-256."
+  },
+  "timing_programs_sha256": {
+    "driver-1f7627b": "458dcb9343bb535baf347354ee5bcee9b2e163740626c5527963ebb84e38075f",
+    "worker-1f7627b": "0451b14670654ee10e8e0bc0c26f64dff92ceea1edf1f56f402053a353bce988",
+    "driver-56c09bd": "493c38989dab96cb883dbca9f3fa8e63d9e9262c027eec7efc44bfab07c1353e",
+    "worker-56c09bd": "abf112bacf1edc016ed95bfff9e605c8730c608d2d7c16a63e6693ad0dfe2278",
+    "driver.rs": "90fd37b7f5014561ff54657d8d17e3024c51a42f8a828fa9bc2c3132f5dc4d08"
+  }
+}
