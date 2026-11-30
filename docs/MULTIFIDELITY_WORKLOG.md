@@ -1,5 +1,11 @@
 # Local physics worklog
 
+## 2026-11-30 — Final local contact and actuator checks
+
+A torque command queued while two bodies were in contact preserved the saved poses and contact reaction. It changed the driven joint on the next solve, and the resumed robot agreed with an uninterrupted run. When two separately saved grippers would introduce a new payload collision, restoration rejected that combination and successfully loaded an earlier compatible save. A free box matched the predicted residual velocity under large opposing forces and the native speed limit in both horizontal axes. On a spring-driven slider the force reported at the start of each 100 µs step stayed within 0.02 N of the force measured from the following momentum change over 4,000 steps.
+
+The preceding package on `07d87636` passed both offline Ubuntu installs, repeated 15,454 robot records on two CPUs and passed 92 cases on each physical GPU. The complete workspace and per-crate CPU and renderer coverage measurements determine stable release eligibility. [Installed and hardware qualification](https://github.com/gazebosim-rs/gz-sim-rs/blob/560dec9d/docs/measurements/local-manipulation/physics-mvp-07d8763-local-robots.json) · [Reproduce and watch the saved contact](measurements/local-manipulation/two-loaded-grippers.md)
+
 ## 2026-11-30 — Restoring local contact through impact and release
 
 A gripper that releases its sphere can now be reunited with one that still holds its load. Both gripper orderings matched the uninterrupted solver through 700 steps and a later 2.165 N·s collision between their payloads. The restored oblique hinge hit with 0.161477 N·s and returned to contact six milliseconds after re-placement. The moving-deck and driven-hinge tests also check that stale time, incompatible geometry and a queued torque have the correct effect on the next solve. All of these scenarios use the local Rust solver. [Watch the two loaded grippers and reproduce the comparison](measurements/local-manipulation/two-loaded-grippers.md)
