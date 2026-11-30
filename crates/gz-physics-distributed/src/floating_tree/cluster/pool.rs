@@ -329,6 +329,18 @@ impl CoupledGraspFleetPool {
             let a = &prior.members[g];
             let b = &snap.members[g];
             edit.check(&a.tree, &b.tree, Some(&a.motors), Some(&b.motors))?;
+        } else if snap
+            .members
+            .iter()
+            .zip(&c.snapshot.members)
+            .any(|(next, prior)| {
+                next.motors != prior.motors
+                    || next.tree.joints.iter().any(|j| j.pending_effort.is_some())
+            })
+        {
+            return Err(invalid(
+                "coupled grasp step changed a persistent motor or retained a one-shot effort",
+            ));
         }
         Ok(snap)
     }

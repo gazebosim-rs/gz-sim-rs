@@ -237,6 +237,22 @@ fn coupled_cross_contacts_and_paged_graphs_recover_after_controller_sigkill() ->
     let tick = p.tick();
     let img = fs::read(d.path().join(FILE))?;
     drop(p);
+    // Use an actuated joint for the stale-motor case. The original cage
+    // deliberately locks every joint and keeps exercising that path below.
+    let actuated = tempfile::tempdir_in(scratch.path())?;
+    let mut spec = two_cages();
+    spec.assemblies[1].payload.limits[0].lower = -0.25;
+    spec.assemblies[1].payload.limits[0].upper = 0.25;
+    let mut cage = CoupledGraspFleetPool::create(exe, actuated.path(), 3, spec)?;
+    for _ in 0..10 {
+        cage.advance()?;
+    }
+    drop(cage);
+    pool::recovery_admission::worker_control_at_impact(
+        exe,
+        &fs::read(actuated.path().join(FILE))?,
+        true,
+    )?;
     matrix(
         exe,
         scratch.path(),

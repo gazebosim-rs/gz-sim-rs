@@ -15,6 +15,7 @@ pub(in crate::floating_tree::cluster) fn partial_inputs_at_a_loaded_contact(
     fs::write(&accepted, held)?;
     let mut direct = CoupledGraspFleetPool::resume(worker, reference.path())?;
     reject_mismatched_contacts(worker, trial.path(), &direct)?;
+    worker_control_at_impact(worker, held, false)?;
     let tick = direct.tick();
     let owner = direct.owner();
     let generation = direct.generation();
@@ -248,5 +249,133 @@ fn one_gripper_command_cannot_rewind_the_motor_or_move_its_neighbor()
         fs::read(a.path().join(FILE))?,
         fs::read(b.path().join(FILE))?
     );
+    Ok(())
+}
+
+/// A real solver can be correctly authenticated yet carry controls from a
+/// later paused command. Its next graph must still respect the accepted motor.
+pub(in crate::floating_tree::cluster) fn worker_control_at_impact(
+    worker: &Path,
+    held: &[u8],
+    pages: bool,
+) -> std::result::Result<(), Box<dyn Error>> {
+    use crate::moving::worker::stdio_relay::{self, Delivery};
+    let a = tempfile::tempdir()?;
+    let b = tempfile::tempdir()?;
+    for dir in [&a, &b] {
+        fs::write(dir.path().join(FILE), held)?;
+    }
+    let mut pool = CoupledGraspFleetPool::resume(worker, a.path())?;
+    let mut control = CoupledGraspFleetPool::resume(worker, b.path())?;
+    let slot = pool.owner();
+    let joint = pool.spec().assemblies[1].payload.tree.joints[0].joint_id;
+    let motor = JointVelocityMotor {
+        target_velocity: 0.3125,
+        max_force: 0.75,
+    };
+    assert_ne!(pool.velocity_motor(joint), Some(motor));
+    let receipt = pool.call(
+        slot,
+        pool.tick(),
+        pool.generation(),
+        Op::Motor(joint, Some(motor.into())),
+    )?;
+    assert_eq!(matches!(receipt, Answer::Paged { .. }), pages);
+    let prior = pool.tick();
+    let wrong = pool.advance().expect_err("published an uncommanded motor");
+    assert!(
+        wrong
+            .to_string()
+            .contains("changed a persistent motor or retained a one-shot effort"),
+        "{wrong}"
+    );
+    assert_eq!(pool.tick(), prior);
+    assert_eq!(fs::read(a.path().join(FILE))?, held);
+    if !pages {
+        // A second real solver advances normally, then queues next-tick effort.
+        // Replay its complete native snapshot as the preceding step response.
+        let donor = tempfile::tempdir()?;
+        fs::write(donor.path().join(FILE), held)?;
+        let mut later = CoupledGraspFleetPool::resume(worker, donor.path())?;
+        later.advance()?;
+        later.queue_effort(joint, 0.25)?;
+        let bytes = CoupledGraspFleetPool::encoded(&later.cut.snapshot)?;
+        assert!(bytes.len() <= crate::paged_native::PAGE);
+        pool.slots[usize::from(slot)].take();
+        let (peer, relay) = stdio_relay::launch(
+            worker,
+            pool.version.flag(),
+            pool.version.wire(),
+            slot,
+            &pool.ledger.slot(slot),
+            &pool.spec,
+            move |_, req: &Req, answer: Answer| {
+                if matches!(req.op, Op::Step { .. }) {
+                    assert!(matches!(answer, Answer::Inline(_)));
+                    Delivery::Reply(Answer::Inline(bytes.clone()))
+                } else {
+                    Delivery::Reply(answer)
+                }
+            },
+        )?;
+        pool.slots[usize::from(slot)] = Some(peer);
+        let cut = pool.cut.clone();
+        pool.install(&cut)?;
+        let wrong = pool
+            .advance()
+            .expect_err("published a future pending effort");
+        assert!(
+            wrong
+                .to_string()
+                .contains("changed a persistent motor or retained a one-shot effort"),
+            "{wrong}"
+        );
+        assert_eq!(fs::read(a.path().join(FILE))?, held);
+        relay.join().expect("paused torque relay panicked")?;
+    } else {
+        // Cut the new graph after accepting one actual page. Recovery must
+        // repeat this physical interval from the complete saved graph.
+        pool.slots[usize::from(slot)].take();
+        let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = Arc::clone(&fired);
+        let (peer, relay) = stdio_relay::launch(
+            worker,
+            pool.version.flag(),
+            pool.version.wire(),
+            slot,
+            &pool.ledger.slot(slot),
+            &pool.spec,
+            move |_, req: &Req, answer: Answer| {
+                if matches!(req.op, Op::Fetch { offset, .. } if offset as usize == crate::paged_native::PAGE)
+                {
+                    assert!(matches!(answer, Answer::Page(_)));
+                    seen.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Delivery::Close
+                } else {
+                    Delivery::Reply(answer)
+                }
+            },
+        )?;
+        pool.slots[usize::from(slot)] = Some(peer);
+        let cut = pool.cut.clone();
+        pool.install(&cut)?;
+        pool.advance()?;
+        control.advance()?;
+        relay.join().expect("cluster page relay panicked")?;
+        assert!(fired.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(
+            fs::read(a.path().join(FILE))?,
+            fs::read(b.path().join(FILE))?
+        );
+    }
+    for _ in 0..4 {
+        pool.advance()?;
+        control.advance()?;
+        assert_eq!(pool.cross_reactions(), control.cross_reactions());
+        assert_eq!(
+            fs::read(a.path().join(FILE))?,
+            fs::read(b.path().join(FILE))?
+        );
+    }
     Ok(())
 }
