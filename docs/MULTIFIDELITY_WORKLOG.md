@@ -15,6 +15,10 @@ The official release is a draft pending repository-wide qualification. The exact
 
 The downloaded simulator served the fresh install's 145-frame parcel recording to gz-web-rs. All 870 body poses and shapes and all 145 lifecycle catalogues matched. The browser returned to time zero on reset. [Catch at 410 ms](measurements/local-manipulation/physics-mvp-rc3-catch.jpg) · [Browser measurements](measurements/local-manipulation/physics-mvp-rc3-browser.json)
 
+## 2026-11-29 — Candidate 3 CPU release check
+
+The complete RC 3 CPU run passed all 4,414 ordinary test results and merged 14,939 process profiles. Workspace line coverage reached 95.84% and region coverage reached 94.36%. Each local physics backend exceeded 95% for lines and regions. The command tools reached 94.77% of regions (37 more needed), scene integration reached 94.04% (502 more), and workers reached 91.00% (2,373 more). Scene integration also needs 73 changed lines and workers need 31 lines on this exact build. [CPU coverage by crate, source and report hashes](measurements/local-manipulation/physics-mvp-rc3-headless-coverage.json)
+
 ## 2026-11-29 — Verify the integrated candidate on both Ubuntu releases and the physical GPU
 
 The archive downloaded from GitHub installed offline on Ubuntu 26.04.1. All 2,629 files passed checksum verification. Its 610 motor records and both the adaptive and fine gripper trajectories and browser recordings matched the Ubuntu 24.04 install byte for byte. On exact candidate 3, 1,086 Gazebo port checks passed across 13 programs. The physical RTX 5090 passed 91 GPU cases across 16 freshly built executables, including the live two-joint tool and split-placement server. [Two Linux installations](measurements/local-manipulation/physics-mvp-rc3-portability.json) · [Port checks](measurements/local-manipulation/physics-mvp-rc3-port.json) · [Physical GPU and executable hashes](measurements/local-manipulation/physics-mvp-rc3-hardware.json)
