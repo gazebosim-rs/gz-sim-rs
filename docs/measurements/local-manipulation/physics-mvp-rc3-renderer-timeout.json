@@ -1,0 +1,37 @@
+{
+  "candidate": "7e5806aec446753aae9188bb1afc549dc629cb73",
+  "profile": "Ubuntu 24.04 renderer, software Vulkan",
+  "ordinary_failure": {
+    "case": "disconnected_output_reports_failure_and_worker_exits",
+    "observed": "worker shutdown timed out after 10 s",
+    "source": "crates/gz-render-worker/tests/direct_worker.rs:80",
+    "sibling_cases_passed": 26
+  },
+  "repetitions_with_unchanged_executables": {
+    "isolated": {
+      "runs": 25,
+      "total_passed": 25,
+      "min_seconds": 0.03,
+      "max_seconds": 0.06
+    },
+    "complete_direct_worker_suite": {
+      "runs": 8,
+      "total_passed": 216,
+      "min_seconds": 8.11,
+      "max_seconds": 8.34
+    }
+  },
+  "executables_sha256": {
+    "gz-render-worker": "410d841fd0171f82305b5cf63cbddfbb61c21aa63930a7695df2afa3cae19e13",
+    "direct_worker-48f8c31047b4560e": "9a2b2f4d2c81d768a73d2cc33b0a991a687376a5f4361ec105d3617d75ec0c97"
+  },
+  "conclusion": "The full-profile failure is retained. The targeted repetitions did not reproduce the timeout and do not establish its cause.",
+  "followup_test": {
+    "ubuntu": "24.04",
+    "software_vulkan": true,
+    "full_direct_worker_runs": 3,
+    "passed_per_run": 28,
+    "pipe_control": "one retained parent reader received a second reply; after the last reader closed, the worker exited with failure",
+    "original_timeout_seconds": 10
+  }
+}

@@ -77,10 +77,47 @@ impl Worker {
             match self.child.try_wait().unwrap() {
                 Some(status) => return status,
                 None if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
-                None => panic!("worker shutdown timed out"),
+                None => panic!(
+                    "worker shutdown timed out for PID {}: {}",
+                    self.child.id(),
+                    shutdown_observation(self.child.id())
+                ),
             }
         }
     }
+}
+// Sample before Drop kills and reaps the child. On a busy runner any individual
+// proc entry may already be gone when the timeout is reported.
+fn shutdown_observation(pid: u32) -> String {
+    use std::{fs, path::PathBuf};
+    let process = PathBuf::from(format!("/proc/{pid}"));
+    let output = fs::read_link(process.join("fd/1")).ok();
+    let peers = output.as_ref().and_then(|pipe| {
+        Some(
+            fs::read_dir("/proc/self/fd")
+                .ok()?
+                .flatten()
+                .filter(|fd| fs::read_link(fd.path()).as_ref().ok() == Some(pipe))
+                .count(),
+        )
+    });
+    let mut threads = Vec::new();
+    if let Ok(entries) = fs::read_dir(process.join("task")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = fs::read_to_string(path.join("comm")).unwrap_or_default();
+            let name = name.trim();
+            if entry.file_name().to_str() == Some(&pid.to_string())
+                || name.starts_with("render-input")
+                || name.starts_with("render-exit")
+            {
+                let wait = fs::read_to_string(path.join("wchan")).unwrap_or_default();
+                threads.push(format!("{name}={}", wait.trim()));
+            }
+        }
+    }
+    threads.sort();
+    format!("stdout={output:?}, matching parent descriptors={peers:?}, thread waits={threads:?}")
 }
 impl Drop for Worker {
     fn drop(&mut self) {
@@ -377,6 +414,51 @@ fn disconnected_output_reports_failure_and_worker_exits() {
     drop(worker.replies.take());
     worker.send(Request::Cancel { request_id: 99 });
     worker.reader.take().unwrap().join().unwrap();
+    worker.send(Request::Cancel { request_id: 100 });
+    assert!(!worker.wait_exit().success());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_last_reply_pipe_reader_controls_when_the_worker_observes_disconnect() {
+    use std::os::fd::AsFd;
+    let mut child = worker_command()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = child.stdout.take().unwrap();
+    let mut last_reader = std::fs::File::from(output.as_fd().try_clone_to_owned().unwrap());
+    let mut worker = Worker {
+        child,
+        replies: None,
+        reader: None,
+    };
+    assert!(matches!(
+        read_reply(&mut output).unwrap(),
+        Some(Reply::Ready { .. })
+    ));
+    drop(output);
+    worker.send(Request::Cancel { request_id: 99 });
+    assert!(matches!(
+        read_reply(&mut last_reader).unwrap(),
+        Some(Reply::Error {
+            request_id: Some(99),
+            kind: FailureKind::UnknownCapture,
+            ..
+        })
+    ));
+    let held = shutdown_observation(worker.child.id());
+    assert!(
+        held.contains("matching parent descriptors=Some(1)"),
+        "{held}"
+    );
+    drop(last_reader);
+    let released = shutdown_observation(worker.child.id());
+    assert!(
+        released.contains("matching parent descriptors=Some(0)"),
+        "{released}"
+    );
     worker.send(Request::Cancel { request_id: 100 });
     assert!(!worker.wait_exit().success());
 }
