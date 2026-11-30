@@ -55,3 +55,31 @@ production regions and 244,923 of 257,541 whole-file regions. The renderer
 workspace had 99,007 of 104,296 production regions. The production check exposed
 CPU region shortfalls in Rapier, scene and CLI that their whole-file percentages
 hid. [Exact CPU and renderer counts](../../docs/measurements/local-manipulation/physics-mvp-24e3f6f-full-profiles.json)
+
+## Reconcile coverage by executable
+
+A merged LLVM export can report a function as uncovered when a different executable exercised its body. The object-evidence audit reads each ELF alongside its own counters. It checks the original and observed totals independently.
+
+```bash
+cargo run --release --locked --manifest-path tools/coverage-audit/Cargo.toml -- \
+  --check --object-evidence /absolute/path/to/manifest.json > object-evidence.json
+```
+
+Omitting `--check` lets a completed measurement below 95% return successfully. Missing inputs, incompatible mappings and incomplete counter evidence always stop the audit. With `--check`, all original and observed per-crate and workspace measurements must pass the existing line, region and changed-line requirements.
+
+Supply these manifest fields:
+
+| Field | Input |
+| --- | --- |
+| `source` | Root of the exact checked source tree. |
+| `source_commit` | Optional full Git commit. When supplied, the audit checks it and the tracked production sources before and after measurement. The surrounding verifier binds the contents of a Git-free staged export. |
+| `selection` | The profile's registered file owners and changed-line selection. |
+| `full_json`, `owned_lcov` | Original full function-level LLVM JSON and the registered LCOV records. |
+| `merged_profile` | Complete independently merged indexed counters from the original processes. |
+| `objects` | Array of objects with `elf`, GNU `build_id` and a `profiles` array of indexed-counter file paths. A zstd-compressed ELF may be supplied. Optional `elf_sha256` checks the uncompressed ELF bytes. Retain the original executable, or its hash and the provenance of the extracted coverage sections. |
+
+Use absolute paths. Every executing object must have exactly its own build ID in each of its supplied counter files. An unexecuted object in the original graph receives an explicitly empty profile. The complete build-ID set and the entire function/hash/counter record multiset must reconcile with the independent merged profile. Every positive sparse function record must have a positive mapping in its own ELF.
+
+A region hit is credited only when an identified executable's own profile reports it for the same symbol and ordered source coordinates. Distinct generic instances retain their independent observations and LLVM source-group maximum. The line and region denominators are checked per file, including source-identified test code. The changed-line executable domain must also match the original LCOV. Cargo custom-build targets can appear under both the real build script's symbol and a test harness's symbol for the same source. Each extra build-script symbol requires an identical, registered, same-file layout. The two symbol identities are kept separate until calculating the source-group totals.
+
+On the native worker campaign at `769e7896`, both object orders reproduced all 155 file denominators and increased the measured production hits by 18, to 46,760 of 49,566 regions. The two region gates remained below target. This course covers the worker crate within one CPU configuration. [Native campaign measurements and input hashes](validation/object-evidence-769.json)

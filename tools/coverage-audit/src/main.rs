@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 mod lines;
+mod object_evidence;
 mod scope;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -606,6 +607,13 @@ fn failed_metrics(scope: &str, m: &Metrics) -> Vec<String> {
 fn main() -> Result<()> {
     let mut args = env::args().skip(1).peekable();
     let check = args.next_if(|arg| arg == "--check").is_some();
+    if args.next_if(|arg| arg == "--object-evidence").is_some() {
+        let [manifest] = args
+            .collect::<Vec<_>>()
+            .try_into()
+            .map_err(|_: Vec<String>| anyhow::anyhow!("expected one object-evidence manifest"))?;
+        return object_evidence::run(Path::new(&manifest), check);
+    }
     let current = args.next_if(|arg| arg == "--current").is_some();
     let args = args.collect::<Vec<_>>();
     let report = if current {

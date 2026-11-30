@@ -1,0 +1,133 @@
+{
+  "source_commit": "769e7896c3ff4a76dea651d7325723b6e7016bc7",
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "profile": "native worker course, Linux x86-64, rustc 1.97.1 / LLVM 22.1.6",
+  "inputs_sha256": {
+    "sealed_object_and_counter_inventory": "31ce91303e27575f77f022352bb932a27dd13671a53f377846922be2e89d0e9a",
+    "canonical_llvm_json": "355b819c037af922d0ac7d2020c4a2b468f8923a654ea55baa2ea50ace635fc7",
+    "canonical_llvm_lcov": "159fff883af3359e12dee0436454fcd8c890c13ce466e0fdf96acfdabdee98ab",
+    "independently_merged_211_suite_profiles": "aba45fc2cf47c878615aecea9302d1ddec74e580c77eaa444980306549c613ad",
+    "registered_file_and_changed_line_selection": "bdacc720fa349c047ae46c9a434c3982980cb815fee7887929eece03f006d89a"
+  },
+  "raw_profiles": 25327,
+  "integrations": 129,
+  "integration_tests_passed": 514,
+  "groups": 82,
+  "library_tests_passed": 271,
+  "verified_objects": 133,
+  "owned_files": 155,
+  "functions": 12131,
+  "workspace": {
+    "original": {
+      "production": {
+        "regions": [
+          46742,
+          49566
+        ],
+        "lines": [
+          30225,
+          31244
+        ],
+        "changed_lines": [
+          29295,
+          30006
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          9951,
+          11314
+        ],
+        "lines": [
+          5688,
+          5889
+        ],
+        "changed_lines": [
+          5610,
+          5804
+        ]
+      },
+      "registered": {
+        "regions": [
+          56693,
+          60880
+        ],
+        "lines": [
+          35913,
+          37133
+        ],
+        "changed_lines": [
+          34905,
+          35810
+        ]
+      }
+    },
+    "observed": {
+      "production": {
+        "regions": [
+          46760,
+          49566
+        ],
+        "lines": [
+          30243,
+          31244
+        ],
+        "changed_lines": [
+          29313,
+          30006
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          9951,
+          11314
+        ],
+        "lines": [
+          5688,
+          5889
+        ],
+        "changed_lines": [
+          5610,
+          5804
+        ]
+      },
+      "registered": {
+        "regions": [
+          56711,
+          60880
+        ],
+        "lines": [
+          35931,
+          37133
+        ],
+        "changed_lines": [
+          34923,
+          35810
+        ]
+      }
+    }
+  },
+  "benchmarks": {
+    "original_json": {
+      "wall_seconds": 6.06,
+      "user_seconds": 5.93,
+      "system_seconds": 0.22,
+      "peak_rss_kib": 750168
+    },
+    "original_lcov": {
+      "wall_seconds": 5.6,
+      "user_seconds": 5.56,
+      "system_seconds": 0.05,
+      "peak_rss_kib": 106096
+    },
+    "reconciliation": {
+      "wall_seconds": 80.36,
+      "user_seconds": 62.79,
+      "system_seconds": 19.26,
+      "peak_rss_kib": 675140,
+      "scratch_peak_bytes": 60672870
+    },
+    "canonical_uncompressed_object_bytes": 3881838600,
+    "compressed_elf_bytes": 141230026
+  }
+}
