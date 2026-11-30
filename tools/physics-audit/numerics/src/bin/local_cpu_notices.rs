@@ -98,6 +98,12 @@ fn main() -> Result<()> {
                 (id, files)
             } else if row["source"] == "registry+https://github.com/rust-lang/crates.io-index" {
                 let names: &[&str] = match field(row, "license")? {
+                    "MIT"
+                        if !manifest.with_file_name("LICENSE").is_file()
+                            && manifest.with_file_name("LICENSE.md").is_file() =>
+                    {
+                        &["LICENSE.md"]
+                    }
                     "MIT" => &["LICENSE"],
                     "MIT OR Apache-2.0" | "Apache-2.0 OR MIT" => &["LICENSE-MIT", "LICENSE-APACHE"],
                     other => {
@@ -111,7 +117,9 @@ fn main() -> Result<()> {
                         .filter(|n| manifest.with_file_name(n).is_file()),
                 ) {
                     let relative = format!("notices/{crate_name}-{version}-{name}");
-                    let text = fs::read(manifest.with_file_name(name))?;
+                    let path = manifest.with_file_name(name);
+                    let text = fs::read(&path)
+                        .map_err(|error| format!("reading {} for {id}: {error}", path.display()))?;
                     if text.is_empty() {
                         return Err(format!("empty {name} for {id}").into());
                     }
