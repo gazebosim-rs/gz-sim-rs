@@ -256,37 +256,47 @@ fn a_displaced_swept_box_cannot_hide_two_approaching_payloads()
         outcome?;
         native.advance()?;
     };
-    let source = fleet.cut.owners[0];
-    drop(fleet.peers[source as usize].take());
-    let (peer, relay) = stdio_relay::launch(
-        &exe,
-        fleet.lane.flag(),
-        fleet.lane.wire(),
-        source,
-        &fleet.ledger.slot(source),
-        &fleet.spec,
-        move |_, _: &Job, mut reply: Answer| {
-            if let Answer::Inline(rows) = &mut reply {
-                for (_, row) in rows {
-                    if let Reply::Advanced(_, _, bounds) = row {
-                        let b = bounds.part.as_mut().unwrap();
-                        b.lo[0] += 10.;
-                        b.hi[0] += 10.;
+    for omit_skin in [false, true] {
+        let source = fleet.cut.owners[0];
+        drop(fleet.peers[source as usize].take());
+        let (peer, relay) = stdio_relay::launch(
+            &exe,
+            fleet.lane.flag(),
+            fleet.lane.wire(),
+            source,
+            &fleet.ledger.slot(source),
+            &fleet.spec,
+            move |_, _: &Job, mut reply: Answer| {
+                if let Answer::Inline(rows) = &mut reply {
+                    for (_, row) in rows {
+                        if let Reply::Advanced(_, _, bounds) = row {
+                            let b = bounds.part.as_mut().unwrap();
+                            if omit_skin {
+                                // Keep the sphere, travel and both endpoints inside the
+                                // reported envelope, but omit part of Rapier's leaf skin.
+                                b.lo[1] += 0.079;
+                                b.hi[1] -= 0.079;
+                            } else {
+                                b.lo[0] += 10.;
+                                b.hi[0] += 10.;
+                            }
+                        }
                     }
                 }
-            }
-            Delivery::Reply(reply)
-        },
-    )?;
-    fleet.peers[source as usize] = Some(peer);
-    fleet.restore_member(0)?;
-    assert!(
-        fleet.advance().is_err(),
-        "separate owners advanced through the disputed bounds"
-    );
-    assert_eq!(fs::read(&path)?, protected);
+                Delivery::Reply(reply)
+            },
+        )?;
+        fleet.peers[source as usize] = Some(peer);
+        fleet.restore_member(0)?;
+        assert!(
+            fleet.advance().is_err(),
+            "separate owners advanced through the disputed bounds"
+        );
+        assert_eq!(fs::read(&path)?, protected);
+        drop(fleet.peers[source as usize].take());
+        relay.join().expect("collision relay panicked")?;
+    }
     drop(fleet);
-    relay.join().expect("collision relay panicked")?;
     let mut fleet = GraspFleetPool::resume(&exe, dir.path())?;
     assert!(matches!(
         fleet.advance(),

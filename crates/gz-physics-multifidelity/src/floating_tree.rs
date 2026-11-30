@@ -89,6 +89,16 @@ impl MultiFidelityBackend {
     ) -> Result<([f64; 3], [f64; 3]), PhysicsError> {
         self.solver.grasp_collision_bounds(id, dt)
     }
+    /// Minimum padding required around the physical sphere in a managed grasp sweep.
+    pub fn minimum_grasp_sweep_padding(
+        inertia_center: [f64; 3],
+        angular_velocity: [f64; 3],
+    ) -> f64 {
+        gz_physics_rapier::RapierBackend::minimum_grasp_sweep_padding(
+            inertia_center,
+            angular_velocity,
+        )
+    }
     /// Release an awake payload and export the contact-free motorized tree's compact image.
     pub fn detached_grasp_tree_image(
         &self,

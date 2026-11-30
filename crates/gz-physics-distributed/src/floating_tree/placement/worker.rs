@@ -69,7 +69,7 @@ impl Bounds {
     }
     /// Each worker may report a larger native broad-phase envelope. At minimum it
     /// must enclose the authored sphere at both accepted endpoints, the velocity
-    /// sweep of each endpoint, and the supplied payload-force padding.
+    /// sweep of each endpoint, the native broad-phase skin and the applied force.
     fn covers_body(
         bound: Box3,
         spec: &ArticulationLinkSpec,
@@ -78,12 +78,16 @@ impl Bounds {
         padding: [f64; 3],
     ) -> bool {
         [before, after].into_iter().all(|state| {
+            let margin = MultiFidelityBackend::minimum_grasp_sweep_padding(
+                spec.inertia_center,
+                state.angular_velocity,
+            );
             state.id == spec.id
                 && (0..3).all(|axis| {
                     let center = state.position[axis];
                     let predicted =
                         center + super::super::native::DT.as_secs_f64() * state.velocity[axis];
-                    let extent = spec.radius + padding[axis];
+                    let extent = spec.radius + margin + padding[axis];
                     bound.lo[axis] <= center.min(predicted) - extent
                         && bound.hi[axis] >= center.max(predicted) + extent
                 })

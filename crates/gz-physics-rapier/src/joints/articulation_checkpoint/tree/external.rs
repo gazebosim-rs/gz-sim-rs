@@ -10,6 +10,13 @@ pub const MAX_PAYLOAD_TREE_LINKS: usize = MAX_GROUNDED_TREE_LINKS;
 pub const PAYLOAD_TREE_IMAGE_LIMIT: usize = GROUNDED_TREE_IMAGE_LIMIT;
 pub const GRASP_TREE_IMAGE_LIMIT: usize = PAYLOAD_TREE_IMAGE_LIMIT;
 
+// Rapier 0.36.1 keeps each leaf within this minimum fraction of a length unit.
+const MIN_LEAF_SKIN: f64 = 0.04;
+
+fn grasp_sweep_expansion(skin: f64, arm: f64, angular_speed: f64, dt: f64) -> f64 {
+    2. * skin + arm * (dt * angular_speed).min(2.)
+}
+
 fn external_graph_codec(profile: TreeExternal) -> impl Options {
     bincode::DefaultOptions::new()
         .with_fixint_encoding()
@@ -239,6 +246,23 @@ impl RapierBackend {
     pub fn checkpoint_payload_revolute_tree(&self) -> Result<Vec<u8>, PhysicsError> {
         self.checkpoint_external_tree(TreeExternal::Payload(self.payload_of_tree()?))
     }
+    /// Padding beyond the spherical collider in the default managed grasp profile.
+    /// A released sphere must enclose the prediction margin, both possible BVH
+    /// leaf margins and rotation about an offset center of mass.
+    pub fn minimum_grasp_sweep_padding(
+        inertia_center: [f64; 3],
+        angular_velocity: [f64; 3],
+    ) -> f64 {
+        let params = IntegrationParameters::default();
+        params.prediction_distance() * 0.5
+            + grasp_sweep_expansion(
+                MIN_LEAF_SKIN * params.length_unit,
+                Vector::from_array(inertia_center).length(),
+                Vector::from_array(angular_velocity).length(),
+                STEP.as_secs_f64(),
+            )
+    }
+
     /// Expanded native broad-phase box for a released gripper link or its free sphere.
     /// A coordinator can union boxes at the start and end of a privately prepared step
     /// and discard that step if any cross-owner envelopes intersect.
@@ -289,13 +313,12 @@ impl RapierBackend {
         // A round collider with soft CCD off has constant broad-phase extents.
         let unit = params.length_unit;
         let skin = if self.world.broad_phase.adaptive_change_detection_margin {
-            (0.125 * native.extents().min_element()).clamp(0.04 * unit, 0.25 * unit)
+            (0.125 * native.extents().min_element()).clamp(MIN_LEAF_SKIN * unit, 0.25 * unit)
         } else {
-            0.04 * unit
+            MIN_LEAF_SKIN * unit
         };
         let displacement = rb.linvel() * params.dt;
         let arm = pose.translation.distance(rb.center_of_mass());
-        let rotation = arm * (params.dt * rb.angvel().length()).min(2.);
         let scale = native
             .mins
             .abs()
@@ -303,7 +326,8 @@ impl RapierBackend {
             .max(displacement.abs())
             .max_element()
             .max(1.);
-        let expansion = 2. * skin + rotation + 64. * f64::EPSILON * scale;
+        let expansion = grasp_sweep_expansion(skin, arm, rb.angvel().length(), params.dt)
+            + 64. * f64::EPSILON * scale;
         let lo = native.mins + displacement.min(Vector::ZERO) - Vector::splat(expansion);
         let hi = native.maxs + displacement.max(Vector::ZERO) + Vector::splat(expansion);
         if !lo.is_finite() || !hi.is_finite() || !expansion.is_finite() {
