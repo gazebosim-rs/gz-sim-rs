@@ -3,6 +3,7 @@
     "articulation::crash_tests::real_controller_loss_keeps_one_tree_and_consumes_pending_effort_once",
     "articulation::crash_tests::real_controller_loss_preserves_ground_contact_history_and_effort",
     "floating_tree::adaptive::crash_tests::adaptive_grasp_controller_kills_preserve_one_join_and_upcoming_impact",
+    "floating_tree::adaptive::crash_tests::extract_grasp_promotion_inputs_at_captured_boundary",
     "floating_tree::adaptive::crash_tests::native_warm_member_controller_kills_preserve_contact_and_graph",
     "floating_tree::adaptive::crash_tests::verified_warm_replay_controller_kills_preserve_history_and_first_cross_contact",
     "floating_tree::automatic::crash_tests::rotating_membrane_keeps_the_three_weighted_impulses_and_elastic_tail_exactly_once",

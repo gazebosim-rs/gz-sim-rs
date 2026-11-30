@@ -162,8 +162,15 @@ fn adaptive_grasp_controller_kills_preserve_one_join_and_upcoming_impact() -> Te
 #[test]
 #[ignore = "extract the first managed promotion's native inputs for an independent physics audit"]
 fn extract_grasp_promotion_inputs_at_captured_boundary() -> Test {
-    let path = std::env::var("GZ_ADAPTIVE_GRASP_WITNESS")?;
-    let root = Path::new(&path);
+    let scratch = tempfile::tempdir()?;
+    let supplied = std::env::var_os("GZ_ADAPTIVE_GRASP_WITNESS");
+    let root = supplied.as_deref().map(Path::new).unwrap_or(scratch.path());
+    if supplied.is_none() {
+        fs::write(
+            root.join("prior.gzadaptivegraspfleet"),
+            promotion_inputs::archived_prior()?,
+        )?;
+    }
     let dir = tempfile::tempdir()?;
     fs::copy(
         root.join("prior.gzadaptivegraspfleet"),
@@ -188,9 +195,24 @@ fn extract_grasp_promotion_inputs_at_captured_boundary() -> Test {
         p.tick(),
         bytes.each_ref().map(Vec::len)
     );
+    let Saved::Separate(prior) = p.committed.clone() else {
+        panic!("expected a separate archived cut")
+    };
     command(&mut p, "join", 500).map_err(|e| format!("repeating promotion: {e:?}"))?;
-    Ok(())
+    assert_eq!(p.joined_at(), Some(500));
+    let Saved::Coupled { cut, .. } = &p.committed else {
+        panic!("expected both grippers in the shared native world")
+    };
+    promotion_inputs::check_continuation(
+        &p.spec,
+        &prior,
+        bytes.each_ref().map(Vec::as_slice),
+        Some(&cut.snapshot),
+    )
 }
+
+#[path = "../../../tests/private/grasp_promotion_inputs.rs"]
+mod promotion_inputs;
 
 #[test]
 #[ignore = "requires real worker and controller SIGKILL, including a history at sustained bilateral load"]
