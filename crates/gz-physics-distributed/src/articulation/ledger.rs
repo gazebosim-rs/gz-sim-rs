@@ -132,16 +132,20 @@ impl Ledger {
         let mut options = OpenOptions::new();
         options.read(true).write(true).create(!require_claimed);
         #[cfg(unix)]
-        if require_claimed {
+        {
             use rustix::fs::OFlags;
             use std::os::unix::fs::OpenOptionsExt;
-            options.custom_flags((OFlags::NONBLOCK | OFlags::NOFOLLOW).bits() as i32);
+            let mut flags = OFlags::NONBLOCK;
+            if require_claimed {
+                flags |= OFlags::NOFOLLOW;
+            }
+            options.custom_flags(flags.bits() as i32);
         }
         let mut file = options.open(directory.join("controller.lock"))?;
-        if require_claimed && !file.metadata()?.is_file() {
+        if !file.metadata()?.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "expected an existing regular controller lock",
+                "expected a regular controller lock",
             ));
         }
         file.try_lock().map_err(|e| match e {
@@ -291,7 +295,7 @@ impl Ledger {
 
     pub(super) fn read(&self) -> Result<Cut> {
         let mut data = Vec::new();
-        File::open(self.path())?
+        crate::archive::open_archive(&self.path(), false)?
             .take((GROUND_FILE_LIMIT + 1) as u64)
             .read_to_end(&mut data)?;
         if data.len() > GROUND_FILE_LIMIT

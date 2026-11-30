@@ -12,7 +12,6 @@ use bincode::Options;
 use gz_physics::JointVelocityMotor;
 use gz_physics_multifidelity::MovingReaction;
 use std::{
-    fs::File,
     io::{self, Read},
     path::{Path, PathBuf},
     sync::Arc,
@@ -230,7 +229,7 @@ impl AdaptiveGraspFleetPool {
     }
     fn read(l: &Ledger) -> Result<(GraspFleetSpec, Saved, Option<Replay>, bool)> {
         let mut b = Vec::new();
-        File::open(l.archive_path(FILE))?
+        crate::archive::open_archive(&l.archive_path(FILE), false)?
             .take((REPLAY_LIMIT + 41) as u64)
             .read_to_end(&mut b)?;
         if !(40..=REPLAY_LIMIT + 40).contains(&b.len()) || Sha256::digest(&b[40..])[..] != b[8..40]

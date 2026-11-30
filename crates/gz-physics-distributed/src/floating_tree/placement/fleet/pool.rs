@@ -13,7 +13,6 @@ use bincode::Options;
 use gz_physics::JointVelocityMotor;
 use std::sync::Arc;
 use std::{
-    fs::File,
     io::{self, Read},
     path::{Path, PathBuf},
 };
@@ -185,7 +184,7 @@ impl GraspFleetPool {
     }
     fn read(l: &Ledger) -> Result<(GraspFleetSpec, FleetCut)> {
         let mut b = Vec::new();
-        File::open(l.archive_path(FILE))?
+        crate::archive::open_archive(&l.archive_path(FILE), false)?
             .take((FLEET_LIMIT + 41) as u64)
             .read_to_end(&mut b)?;
         if !(40..=FLEET_LIMIT + 40).contains(&b.len())

@@ -10,7 +10,6 @@ use crate::{articulation::ledger::Ledger, moving::worker::Peer};
 use gz_physics::JointVelocityMotor;
 use std::sync::Arc;
 use std::{
-    fs::File,
     io::{self, Read},
     path::{Path, PathBuf},
 };
@@ -120,7 +119,7 @@ impl CoupledGraspFleetPool {
     }
     fn read(l: &Ledger) -> Result<(GraspFleetSpec, Cut, Version)> {
         let mut b = Vec::new();
-        File::open(l.archive_path(FILE))?
+        crate::archive::open_archive(&l.archive_path(FILE), false)?
             .take((FILE_LIMIT + 41) as u64)
             .read_to_end(&mut b)?;
         if !(40..=FILE_LIMIT + 40).contains(&b.len()) || Sha256::digest(&b[40..])[..] != b[8..40] {

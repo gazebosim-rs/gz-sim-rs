@@ -11,7 +11,6 @@ use crate::{
 use bincode::Options;
 use gz_physics::JointVelocityMotor;
 use std::{
-    fs::File,
     io::{self, Read},
     path::{Path, PathBuf},
 };
@@ -37,7 +36,7 @@ impl SplitGraspPool {
     }
     fn read(l: &Ledger) -> Result<(GraspTreeSpec, Cut)> {
         let mut buf = Vec::new();
-        File::open(l.archive_path(FILE))?
+        crate::archive::open_archive(&l.archive_path(FILE), false)?
             .take((LIMIT + 41) as u64)
             .read_to_end(&mut buf)?;
         if !(40..=LIMIT + 40).contains(&buf.len())

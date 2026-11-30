@@ -9,7 +9,6 @@ use glam::{DQuat, DVec3};
 use gz_physics_xpbd::{Particle, SoftBody, articulated_impact::ImpactSphere};
 use gz_sim_core::{Phase, Simulation, StepFault, UpdateInfo};
 use std::{
-    fs::File,
     io::{self, Read},
     path::{Path, PathBuf},
     sync::Arc,
@@ -163,7 +162,7 @@ impl ArticulatedMaterialPool {
     }
     fn read(l: &Ledger) -> Result<(ArticulatedMaterialSpec, [u8; 32], Saved)> {
         let mut v = Vec::new();
-        File::open(l.archive_path(FILE))?
+        crate::archive::open_archive(&l.archive_path(FILE), false)?
             .take((LIMIT + 41) as u64)
             .read_to_end(&mut v)?;
         if !(40..=LIMIT + 40).contains(&v.len())

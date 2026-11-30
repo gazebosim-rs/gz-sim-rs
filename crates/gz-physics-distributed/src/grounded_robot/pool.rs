@@ -5,7 +5,6 @@ use crate::articulation::ledger::Ledger;
 use crate::moving::worker::Peer;
 use crate::paged_native::{self, Answer, Op, Req};
 use std::{
-    fs::File,
     io::{self, Read},
     path::PathBuf,
 };
@@ -73,7 +72,7 @@ impl GroundedRobotPool {
     }
     fn read(l: &Ledger) -> Result<(GroundedRobotSpec, Cut)> {
         let mut bytes = Vec::new();
-        File::open(l.archive_path(FILE))?
+        crate::archive::open_archive(&l.archive_path(FILE), false)?
             .take((FILE_LIMIT + 41) as u64)
             .read_to_end(&mut bytes)?;
         if !(40..=FILE_LIMIT + 40).contains(&bytes.len())

@@ -12,7 +12,6 @@ use crate::{
 };
 use bincode::Options;
 use std::{
-    fs::File,
     io::{self, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -59,7 +58,7 @@ fn session<S: TreeConstruction>(dir: &Path, create: bool) -> Result<Ledger> {
 }
 fn read<S: TreeConstruction>(ledger: &Ledger) -> Result<(S, Cut)> {
     let mut bytes = Vec::new();
-    File::open(ledger.archive_path(S::FILE))?
+    crate::archive::open_archive(&ledger.archive_path(S::FILE), false)?
         .take((LIMIT + 41) as u64)
         .read_to_end(&mut bytes)?;
     if bytes.len() < 40

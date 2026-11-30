@@ -5,6 +5,9 @@ use gz_sim_scene::distributed_hinge::distributed_moving_hinge_spec;
 #[cfg(unix)]
 use sha2::{Digest, Sha256};
 use std::{error::Error, fs, path::Path};
+#[cfg(unix)]
+#[path = "support/bounded_child.rs"]
+mod bounded_child;
 
 const SDF: &str = include_str!("../../../examples/distributed_hinge_impact.sdf");
 const ARCHIVE: &str = "barrier.gzmoving";
@@ -179,12 +182,7 @@ fn fifo_readers_return_without_a_writer_and_release_the_controller_lease() -> Te
         trajectory::{read_scene_cut, save_scene_cut},
     };
     use rustix::fs::{CWD, Mode, mkfifoat};
-    use std::{
-        os::unix::fs::symlink,
-        process::Command,
-        thread,
-        time::{Duration, Instant},
-    };
+    use std::{os::unix::fs::symlink, process::Command};
     const NAME: &str = "fifo_readers_return_without_a_writer_and_release_the_controller_lease";
     const MODE: &str = "GZ_TEST_MOVING_FIFO_READER";
     let worker = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
@@ -226,24 +224,14 @@ fn fifo_readers_return_without_a_writer_and_release_the_controller_lease() -> Te
         let retained = dir.path().join(format!("{mode}.retained"));
         fs::rename(&path, &retained)?;
         symlink(&fifo, &path)?;
-        let mut child = Command::new(std::env::current_exe()?)
+        let child = Command::new(std::env::current_exe()?)
             .args(["--exact", NAME])
             .env(MODE, mode)
             .env("GZ_TEST_MOVING_FIFO_DIRECTORY", dir.path())
             .spawn()?;
-        let deadline = Instant::now() + Duration::from_secs(3);
-        loop {
-            if let Some(status) = child.try_wait()? {
-                assert!(status.success());
-                break;
-            }
-            if Instant::now() >= deadline {
-                child.kill()?;
-                child.wait()?;
-                blocked.push(mode);
-                break;
-            }
-            thread::sleep(Duration::from_millis(10));
+        match bounded_child::wait(child)? {
+            Some(status) => assert!(status.success()),
+            None => blocked.push(mode),
         }
         fs::remove_file(&path)?;
         // Existing operator aliases to a regular generation remain readable.

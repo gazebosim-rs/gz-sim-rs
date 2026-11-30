@@ -10,6 +10,9 @@ use gz_sim_scene::{
 };
 use std::{error::Error, fs, path::Path, process::Command};
 #[cfg(unix)]
+#[path = "support/bounded_child.rs"]
+mod bounded_child;
+#[cfg(unix)]
 #[path = "support/checkpoint_permission.rs"]
 mod checkpoint_permission;
 const HUMAN: &str = include_str!("../../../examples/humanoid_stand.sdf");

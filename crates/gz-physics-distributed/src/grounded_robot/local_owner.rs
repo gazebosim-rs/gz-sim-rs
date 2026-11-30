@@ -161,7 +161,7 @@ impl ReturnedGroundedRobot {
     pub fn resume(directory: &Path) -> Result<Self> {
         let ledger = GroundedRobotPool::ledger(directory, false)?;
         let mut bytes = Vec::new();
-        File::open(ledger.archive_path(FILE))?
+        crate::archive::open_archive(&ledger.archive_path(FILE), false)?
             .take((FILE_LIMIT + 41) as u64)
             .read_to_end(&mut bytes)?;
         if !(40..=FILE_LIMIT + 40).contains(&bytes.len())

@@ -321,3 +321,77 @@ fn an_unreadable_session_never_substitutes_an_empty_or_foreign_robot() -> Result
     }
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn robot_readers_and_controller_locks_reject_pipes_on_open() -> Result<()> {
+    use rustix::fs::{CWD, Mode, mkfifoat};
+    use std::{io::ErrorKind, os::unix::fs::symlink};
+    const MODE: &str = "GZ_ROBOT_TEST_FIFO_MODE";
+    const DIR: &str = "GZ_ROBOT_TEST_FIFO_DIR";
+    const NAME: &str =
+        "managed_archive_admission::robot_readers_and_controller_locks_reject_pipes_on_open";
+    if let Some(mode) = std::env::var_os(MODE) {
+        let directory = std::env::var_os(DIR).unwrap();
+        let dir = Path::new(&directory);
+        let result = match mode.to_str().unwrap() {
+            "hinge" => ArticulationPool::resume(worker(), dir).map(drop),
+            "returned" => ReturnedGroundedRobot::resume(dir).map(drop),
+            "managed" | "lock" => GroundedRobotPool::resume(worker(), dir).map(drop),
+            mode => panic!("unknown pipe test {mode}"),
+        };
+        assert!(
+            matches!(result, Err(ArticulationError::Io(e)) if e.kind() == ErrorKind::InvalidInput)
+        );
+        if mode != "lock" {
+            fs::File::options()
+                .read(true)
+                .write(true)
+                .open(dir.join("controller.lock"))?
+                .try_lock()?;
+        }
+        return Ok(());
+    }
+    let reference = tempfile::tempdir()?;
+    let saved = reference.path().join(FILE);
+    fs::write(&saved, standing()?)?;
+    let mut control = GroundedRobotPool::resume(worker(), reference.path())?;
+    let mut blocked = Vec::new();
+    for (mode, entry) in [
+        ("hinge", "barrier.gzhinge"),
+        ("returned", FILE),
+        ("managed", FILE),
+        ("lock", "controller.lock"),
+    ] {
+        let session = tempfile::tempdir()?;
+        let dir = session.path();
+        let pipe = dir.join("pipe");
+        mkfifoat(CWD, &pipe, Mode::RUSR | Mode::WUSR)?;
+        symlink(&pipe, dir.join(entry))?;
+        if mode == "lock" {
+            symlink(&saved, dir.join(FILE))?;
+        }
+        let child = Command::new(std::env::current_exe()?)
+            .args(["--exact", NAME])
+            .env(MODE, mode)
+            .env(DIR, dir)
+            .spawn()?;
+        match bounded_child::wait(child)? {
+            Some(status) => assert!(status.success(), "{mode}"),
+            None => blocked.push(mode),
+        }
+        if mode == "lock" {
+            fs::remove_file(dir.join(entry))?;
+            let mut restored = GroundedRobotPool::resume(worker(), dir)?;
+            assert_eq!(restored.native_image(), control.native_image());
+            for _ in 0..4 {
+                restored.advance()?;
+                control.advance()?;
+                assert_eq!(restored.native_image(), control.native_image());
+                assert_eq!(restored.ground_reactions(), control.ground_reactions());
+            }
+        }
+    }
+    assert!(blocked.is_empty(), "reader waited on a pipe: {blocked:?}");
+    Ok(())
+}

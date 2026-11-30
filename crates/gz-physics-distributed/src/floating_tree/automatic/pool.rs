@@ -7,7 +7,7 @@ use crate::paged_native::{self, Answer, Op, Req};
 use glam::{DQuat, DVec3};
 use gz_physics_xpbd::{Particle, articulated_impact::ImpactSphere};
 use soft::MaterialWorld;
-use std::{fs::File, io::Read, path::PathBuf};
+use std::{io::Read, path::PathBuf};
 #[derive(Clone, Serialize, Deserialize)]
 struct Cut {
     width: u8,
@@ -336,7 +336,7 @@ impl<S: AutomaticConstruction> AutomaticPool<S> {
     pub fn resume(exe: &Path, dir: &Path, cold: SoftBody) -> Result<Self> {
         let l = Self::ledger(dir, false)?;
         let mut b = Vec::new();
-        File::open(l.archive_path(S::FILE))?
+        crate::archive::open_archive(&l.archive_path(S::FILE), false)?
             .take((FILE_LIMIT + 41) as u64)
             .read_to_end(&mut b)?;
         if !(40..=FILE_LIMIT + 40).contains(&b.len())
