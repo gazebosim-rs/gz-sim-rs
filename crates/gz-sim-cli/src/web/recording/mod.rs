@@ -7,6 +7,9 @@ mod clock;
 mod endpoint;
 mod lines;
 #[cfg(test)]
+#[path = "../../../tests/private/local_archive_recovery.rs"]
+mod local_archive_recovery;
+#[cfg(test)]
 #[path = "../../../tests/private/local_scene_courses.rs"]
 mod local_scene_courses;
 mod playback;

@@ -306,3 +306,58 @@ fn real_opt_in_socket_gets_scene_before_measured_scan_and_invalid_opt_ins_fail()
     drop(bridge);
     server.shutdown();
 }
+
+#[test]
+fn sampled_lidar_rejects_ambiguous_ownership_and_unrepresentable_rays() {
+    use gz_sim_core::EntityId;
+    use gz_sim_scene::EntityKind;
+
+    let mut sim = simulation();
+    sim.step_exact(1).unwrap();
+    let expected = frame(&sim);
+    let sensor = sim
+        .world()
+        .iter_entities()
+        .find(|entity| entity.contains::<LidarSample>())
+        .unwrap()
+        .id();
+    let duplicate = sim.world_mut().spawn(EntityKind::World).id();
+    assert!(scan::encode(&sim).is_err());
+    sim.world_mut().despawn(duplicate);
+    let publication = sim.world().get::<LidarPublication>(sensor).unwrap().clone();
+    let duplicate = sim.world_mut().spawn(publication.clone()).id();
+    assert!(scan::encode(&sim).is_err());
+    sim.world_mut().despawn(duplicate);
+
+    sim.world_mut()
+        .get_mut::<LidarPublication>(sensor)
+        .unwrap()
+        .angle_step *= 1.1;
+    assert!(scan::encode(&sim).is_err());
+    sim.world_mut()
+        .entity_mut(sensor)
+        .insert(publication.clone());
+    {
+        let mut config = sim.world_mut().get_mut::<LidarPublication>(sensor).unwrap();
+        // Three bearings separated by half a ULP produce a repeated angle.
+        config.config.angle_min = 1.;
+        config.config.angle_max = 1. + f64::EPSILON;
+        config.angle_step = f64::EPSILON / 2.;
+    }
+    assert!(scan::encode(&sim).is_err());
+    sim.world_mut().entity_mut(sensor).insert(publication);
+    assert_eq!(frame(&sim), expected);
+    for kind in [EntityKind::Sensor, EntityKind::World] {
+        let mut sim = simulation();
+        sim.step_exact(1).unwrap();
+        assert_eq!(frame(&sim), expected);
+        let entity = sim
+            .world()
+            .iter_entities()
+            .find(|entity| entity.get::<EntityKind>() == Some(&kind))
+            .unwrap()
+            .id();
+        sim.world_mut().entity_mut(entity).remove::<EntityId>();
+        assert!(scan::encode(&sim).is_err());
+    }
+}

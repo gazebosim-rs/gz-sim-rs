@@ -586,8 +586,8 @@ impl Lifecycle {
         if !self.pending.is_empty() {
             // One active socket owns one pending command. Retain this bound for
             // internal callers too: every ACK describes its own committed frame.
-            let pending = self.pending.remove(0);
-            if !pending.alive.load(Ordering::Acquire) {
+            if !self.pending[0].alive.load(Ordering::Acquire) {
+                self.pending.remove(0);
                 return Ok(());
             }
             let scene = snapshot::extract_with_assets(
@@ -599,6 +599,7 @@ impl Lifecycle {
             if let Some(assets) = assets {
                 assets.retain_aliases(&scene.visual_ids().collect());
             }
+            let pending = self.pending.remove(0);
             let result = self.perform(server, &pending.request, scene.clone(), assets);
             if server.simulation().is_faulted() {
                 return Err(io::Error::other(

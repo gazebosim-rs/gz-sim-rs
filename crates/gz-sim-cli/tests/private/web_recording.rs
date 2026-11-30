@@ -204,3 +204,105 @@ fn a_failed_final_snapshot_or_catalog_never_seals_an_earlier_cut() {
         );
     }
 }
+
+#[test]
+fn failed_preflight_keeps_the_spawn_queued_and_its_publication_replayable() {
+    let mut fixture = Fixture::new(true);
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("retry");
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    fixture.address = listener.local_addr().unwrap();
+    fixture.bridge = Bridge::with_recording_options(
+        fixture.server.simulation(),
+        "default",
+        listener,
+        Some(&fixture.sdf),
+        Some(&archive),
+        None,
+    )
+    .unwrap();
+
+    let mut socket = fixture.connect("/?lifecycle=1");
+    let (initial, catalog) = fixture.bootstrap(&mut socket);
+    let first_id = next_entity_id(fixture.server.simulation().world()).unwrap();
+    let edit = spawn(
+        1,
+        initial["world_id"].as_u64().unwrap(),
+        0,
+        template(&catalog, "box"),
+        [2.0, 1.0, 3.0],
+    );
+    socket.send(Message::Text(edit.to_string().into())).unwrap();
+    wait("spawn did not reach live bridge", || {
+        assert!(fixture.bridge.controls(&mut fixture.server).is_empty());
+        !fixture
+            .bridge
+            .lifecycle
+            .as_ref()
+            .unwrap()
+            .pending
+            .is_empty()
+    });
+    let invalid_name = "x".repeat(257);
+    assert!(
+        fixture
+            .bridge
+            .apply_lifecycle(&mut fixture.server, &invalid_name)
+            .is_err()
+    );
+    assert_eq!(
+        first_id,
+        next_entity_id(fixture.server.simulation().world()).unwrap()
+    );
+    fixture
+        .bridge
+        .apply_lifecycle(&mut fixture.server, "default")
+        .unwrap();
+    assert_eq!(
+        model_state(fixture.server.simulation(), first_id)
+            .unwrap()
+            .translation,
+        [2.0, 1.0, 3.0]
+    );
+
+    let last_sequence = fixture.bridge.sequence;
+    assert!(
+        fixture
+            .bridge
+            .publish(fixture.server.simulation(), &invalid_name, vec![])
+            .is_err()
+    );
+    assert_eq!(fixture.bridge.sequence, last_sequence);
+    fixture
+        .bridge
+        .publish(fixture.server.simulation(), "default", vec![])
+        .unwrap();
+    let (scene, catalog) = fixture.bootstrap(&mut socket);
+    let ack = read(&mut socket);
+    assert_eq!(ack["model_id"], first_id);
+    assert_eq!(ack["scene_sequence"], scene["sequence"]);
+    assert_eq!(catalog["scene_sequence"], last_sequence + 1);
+    assert_eq!(ack["ok"], true);
+
+    assert!(
+        fixture
+            .bridge
+            .finish_recording(fixture.server.simulation(), &invalid_name)
+            .is_err()
+    );
+    assert!(!archive.join("manifest.json").exists());
+    fixture
+        .bridge
+        .finish_recording(fixture.server.simulation(), "default")
+        .unwrap();
+    let frames = recording::admitted_frames(&archive).unwrap();
+    let last = frames.last().unwrap();
+    assert_eq!(last["scene"]["visuals"], scene["visuals"]);
+    let outcomes = last["outcomes"].as_array().unwrap();
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0]["model_id"], first_id);
+    assert_eq!(
+        serde_json::from_str::<Value>(outcomes[0]["result"].as_str().unwrap()).unwrap(),
+        ack
+    );
+}

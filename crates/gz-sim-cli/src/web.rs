@@ -344,7 +344,7 @@ impl Bridge {
     }
 
     pub(super) fn finish_recording(&mut self, sim: &Simulation, world: &str) -> io::Result<()> {
-        if let Some(recording) = self.recording.take() {
+        if self.recording.is_some() {
             // Display updates are throttled; the final committed state may be newer.
             let sequence = next_scene_sequence(self.sequence)?;
             let scene = snapshot::extract_with_assets(sim, world, sequence, self.assets.as_ref())?;
@@ -353,7 +353,11 @@ impl Bridge {
                 .as_ref()
                 .expect("recording requires lifecycle")
                 .catalog(sim, &scene)?;
-            return recording.finish(&scene, &catalog);
+            return self
+                .recording
+                .take()
+                .expect("active recording")
+                .finish(&scene, &catalog);
         }
         Ok(())
     }
@@ -492,16 +496,11 @@ impl Bridge {
         {
             return Ok(());
         }
-        self.sequence = next_scene_sequence(self.sequence)?;
+        let sequence = next_scene_sequence(self.sequence)?;
         let scene = match &self.assets {
-            Some(assets) => snapshot::extract_with_assets(sim, world, self.sequence, Some(assets))?,
-            None => snapshot::extract(sim, world, self.sequence)?,
+            Some(assets) => snapshot::extract_with_assets(sim, world, sequence, Some(assets))?,
+            None => snapshot::extract(sim, world, sequence)?,
         };
-        if self.lifecycle.is_some()
-            && let Some(assets) = &mut self.assets
-        {
-            assets.retain_aliases(&scene.visual_ids().collect());
-        }
         let encoded = Arc::new(snapshot::encode(&scene)?);
         let measured_scan = if self.scan_interested() {
             Some(Arc::new(scan::encode(sim)?))
@@ -601,6 +600,11 @@ impl Bridge {
                 outcomes.expect("enabled capture outcomes"),
             )?;
         }
+        if self.lifecycle.is_some()
+            && let Some(assets) = &mut self.assets
+        {
+            assets.retain_aliases(&scene.visual_ids().collect());
+        }
         // An uncredited viewer can be busy initializing its renderer for seconds.
         // Keep recordings and acknowledgements on their original cadence. On this
         // socket, send visible changes and a two-second heartbeat so the viewer
@@ -632,6 +636,9 @@ impl Bridge {
                 catalog.clone(),
             );
         }
+        // Lifecycle acknowledgements already refer to this sequence. Consume it only
+        // after the full frame has passed capture and publication.
+        self.sequence = sequence;
         self.paused_view = paused_view;
         self.published = Instant::now();
         self.published_generation = generation;
