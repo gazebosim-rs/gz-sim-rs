@@ -7,6 +7,14 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Release candidate 6 is available
+
+The published Linux package at `646327c` includes support removal, committed contact reports and the web operator fixes. An independent download matched the packaged SHA-256 `ceb9b9f85b1917019933c0ff873b17414c9e35ffa9f9c7a1d2ef3680d22c338a`. Ubuntu 24.04 and 26.04 each verified 2,629 files and placed the 200 g parcel 0.0881 mm from the fine trajectory. Two processors reproduced 15,454 motion records with one and eight Bevy threads. The browser replay matched all 145 frames and reset to time zero. [Download and run RC 6](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.6) · [Installation, motion and viewer measurements](measurements/local-manipulation/physics-mvp-rc6-install.json)
+
+The preceding integration build, `97e2598`, passed all 1,086 Gazebo port tests and 92 physical GPU tests on each of an RTX 2070 and an RTX 5090. The installed RC 6 now has its own hosted qualification and a separate physical renderer run queued on the second machine. [Port and GPU results](measurements/local-manipulation/physics-mvp-97e2598-platform.json) · [RC 6 hosted qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46455215008)
+
+A standalone Rust audit now separates production functions from test-only definitions and checks the result against LLVM file totals and the registered crate and workspace totals. All seven auditor tests passed. Two independent counts of the hosted CPU run at `513c1bb` agreed on 206,701 of 218,290 production regions (94.69%), 675 short for the workspace. All 4,458 ordinary tests passed. The production crate gaps on that revision were 64 regions for Rapier, 123 for scenes, 183 for command tools and 832 for workers. Later targeted results require confirmation by the full profiles on the final revision. [Production measurements](measurements/local-manipulation/physics-mvp-513c1bb-production.json) · [Reproduce the audit](../tools/coverage-audit/README.md)
+
 ## 2026-11-30 — Installed simulator and reset of a sensor-equipped robot
 
 On integration revision `97e2598`, both clean Ubuntu installs placed the 200 g parcel 0.0881 mm from the continuously fine result. The packaged robot used all six joint types with a 0.5 kg load. The two physical CPUs matched all 15,454 records from the five motion journals and gz-web-rs verified all 870 poses and shapes in the gripper's 145 frames. [Installed build and processor results](measurements/local-manipulation/physics-mvp-97e2598-install.json)

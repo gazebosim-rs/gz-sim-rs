@@ -1,0 +1,771 @@
+{
+  "profile": "headless",
+  "source_commit": "513c1bb70ca3321f9ba85d408ecdb156e5f82747",
+  "base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "official_run_or_source": "46432427900",
+  "checked_owned_files": 640,
+  "workspace": {
+    "registered": {
+      "regions": [
+        244244,
+        257231
+      ],
+      "lines": [
+        152456,
+        158153
+      ],
+      "changed_lines": [
+        116041,
+        120060
+      ]
+    },
+    "production": {
+      "regions": [
+        206701,
+        218290
+      ],
+      "lines": [
+        131485,
+        136977
+      ],
+      "changed_lines": [
+        99264,
+        103110
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        37543,
+        38941
+      ],
+      "lines": [
+        20971,
+        21176
+      ],
+      "changed_lines": [
+        16777,
+        16950
+      ]
+    },
+    "additional_production_hits_for_95_percent": {
+      "regions": 675,
+      "lines": 0,
+      "changed_lines": 0
+    }
+  },
+  "crates": {
+    "gz-assets": {
+      "registered": {
+        "regions": [
+          1987,
+          2064
+        ],
+        "lines": [
+          1109,
+          1145
+        ],
+        "changed_lines": [
+          218,
+          218
+        ]
+      },
+      "production": {
+        "regions": [
+          1781,
+          1858
+        ],
+        "lines": [
+          1026,
+          1062
+        ],
+        "changed_lines": [
+          140,
+          140
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          206,
+          206
+        ],
+        "lines": [
+          83,
+          83
+        ],
+        "changed_lines": [
+          78,
+          78
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-physics": {
+      "registered": {
+        "regions": [
+          27812,
+          28720
+        ],
+        "lines": [
+          16323,
+          16904
+        ],
+        "changed_lines": [
+          15514,
+          16062
+        ]
+      },
+      "production": {
+        "regions": [
+          19679,
+          20550
+        ],
+        "lines": [
+          11232,
+          11799
+        ],
+        "changed_lines": [
+          10531,
+          11065
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          8133,
+          8170
+        ],
+        "lines": [
+          5091,
+          5105
+        ],
+        "changed_lines": [
+          4983,
+          4997
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-physics-distributed": {
+      "registered": {
+        "regions": [
+          55487,
+          59975
+        ],
+        "lines": [
+          35225,
+          36575
+        ],
+        "changed_lines": [
+          34237,
+          35260
+        ]
+      },
+      "production": {
+        "regions": [
+          45240,
+          48496
+        ],
+        "lines": [
+          29389,
+          30586
+        ],
+        "changed_lines": [
+          28484,
+          29360
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          10247,
+          11479
+        ],
+        "lines": [
+          5836,
+          5989
+        ],
+        "changed_lines": [
+          5753,
+          5900
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 832,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-physics-multifidelity": {
+      "registered": {
+        "regions": [
+          2108,
+          2169
+        ],
+        "lines": [
+          2057,
+          2124
+        ],
+        "changed_lines": [
+          2051,
+          2118
+        ]
+      },
+      "production": {
+        "regions": [
+          1967,
+          2028
+        ],
+        "lines": [
+          1969,
+          2036
+        ],
+        "changed_lines": [
+          1966,
+          2033
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          141,
+          141
+        ],
+        "lines": [
+          88,
+          88
+        ],
+        "changed_lines": [
+          85,
+          85
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-physics-rapier": {
+      "registered": {
+        "regions": [
+          51062,
+          53500
+        ],
+        "lines": [
+          30886,
+          32168
+        ],
+        "changed_lines": [
+          28373,
+          29446
+        ]
+      },
+      "production": {
+        "regions": [
+          44486,
+          46894
+        ],
+        "lines": [
+          27568,
+          28842
+        ],
+        "changed_lines": [
+          25154,
+          26222
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          6576,
+          6606
+        ],
+        "lines": [
+          3318,
+          3326
+        ],
+        "changed_lines": [
+          3219,
+          3224
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 64,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-physics-tpe": {
+      "registered": {
+        "regions": [
+          310,
+          312
+        ],
+        "lines": [
+          220,
+          221
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "production": {
+        "regions": [
+          310,
+          312
+        ],
+        "lines": [
+          220,
+          221
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          0,
+          0
+        ],
+        "lines": [
+          0,
+          0
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0
+      }
+    },
+    "gz-physics-xpbd": {
+      "registered": {
+        "regions": [
+          20401,
+          21163
+        ],
+        "lines": [
+          11699,
+          12141
+        ],
+        "changed_lines": [
+          11230,
+          11615
+        ]
+      },
+      "production": {
+        "regions": [
+          19166,
+          19913
+        ],
+        "lines": [
+          10991,
+          11428
+        ],
+        "changed_lines": [
+          10551,
+          10933
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          1235,
+          1250
+        ],
+        "lines": [
+          708,
+          713
+        ],
+        "changed_lines": [
+          679,
+          682
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-sensors": {
+      "registered": {
+        "regions": [
+          738,
+          745
+        ],
+        "lines": [
+          549,
+          554
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "production": {
+        "regions": [
+          633,
+          639
+        ],
+        "lines": [
+          435,
+          440
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          105,
+          106
+        ],
+        "lines": [
+          114,
+          114
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0
+      }
+    },
+    "gz-sim-cli": {
+      "registered": {
+        "regions": [
+          15186,
+          15956
+        ],
+        "lines": [
+          8855,
+          9185
+        ],
+        "changed_lines": [
+          4011,
+          4162
+        ]
+      },
+      "production": {
+        "regions": [
+          10059,
+          10781
+        ],
+        "lines": [
+          6554,
+          6880
+        ],
+        "changed_lines": [
+          3084,
+          3233
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          5127,
+          5175
+        ],
+        "lines": [
+          2301,
+          2305
+        ],
+        "changed_lines": [
+          927,
+          929
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 183,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-sim-core": {
+      "registered": {
+        "regions": [
+          604,
+          627
+        ],
+        "lines": [
+          417,
+          431
+        ],
+        "changed_lines": [
+          138,
+          143
+        ]
+      },
+      "production": {
+        "regions": [
+          604,
+          627
+        ],
+        "lines": [
+          417,
+          431
+        ],
+        "changed_lines": [
+          138,
+          143
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          0,
+          0
+        ],
+        "lines": [
+          0,
+          0
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-sim-proto": {
+      "registered": {
+        "regions": [
+          329,
+          340
+        ],
+        "lines": [
+          189,
+          190
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "production": {
+        "regions": [
+          329,
+          340
+        ],
+        "lines": [
+          189,
+          190
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          0,
+          0
+        ],
+        "lines": [
+          0,
+          0
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0
+      }
+    },
+    "gz-sim-scene": {
+      "registered": {
+        "regions": [
+          49786,
+          52325
+        ],
+        "lines": [
+          32481,
+          33672
+        ],
+        "changed_lines": [
+          20172,
+          20939
+        ]
+      },
+      "production": {
+        "regions": [
+          45510,
+          48034
+        ],
+        "lines": [
+          30036,
+          31217
+        ],
+        "changed_lines": [
+          19119,
+          19884
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          4276,
+          4291
+        ],
+        "lines": [
+          2445,
+          2455
+        ],
+        "changed_lines": [
+          1053,
+          1055
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 123,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    },
+    "gz-sim-server": {
+      "registered": {
+        "regions": [
+          18434,
+          19335
+        ],
+        "lines": [
+          12446,
+          12843
+        ],
+        "changed_lines": [
+          97,
+          97
+        ]
+      },
+      "production": {
+        "regions": [
+          16937,
+          17818
+        ],
+        "lines": [
+          11459,
+          11845
+        ],
+        "changed_lines": [
+          97,
+          97
+        ]
+      },
+      "source_identified_test_only": {
+        "regions": [
+          1497,
+          1517
+        ],
+        "lines": [
+          987,
+          998
+        ],
+        "changed_lines": [
+          0,
+          0
+        ]
+      },
+      "additional_production_hits_for_95_percent": {
+        "regions": 0,
+        "lines": 0,
+        "changed_lines": 0
+      }
+    }
+  },
+  "validation": {
+    "all_original_file_region_and_line_counts_reproduced": true,
+    "all_registered_crate_and_workspace_metrics_matched_original": true,
+    "mixed_test_production_function_groups": 0,
+    "ambiguously_resolved_test_files": [],
+    "external_test_modules_under_owned_roots": [
+      "gz-physics-distributed/src/articulation/crash_tests.rs",
+      "gz-physics-distributed/src/floating_tree/adaptive/crash_tests.rs",
+      "gz-physics-distributed/src/floating_tree/automatic/crash_tests.rs",
+      "gz-physics-distributed/src/floating_tree/cluster/crash_tests.rs",
+      "gz-physics-distributed/src/floating_tree/crash_tests.rs",
+      "gz-physics-distributed/src/floating_tree/material/crash_tests.rs",
+      "gz-physics-distributed/src/floating_tree/placement/crash_tests.rs",
+      "gz-physics-distributed/src/floating_tree/placement/fleet/crash_tests.rs",
+      "gz-physics-distributed/src/grounded_robot/crash_tests.rs",
+      "gz-physics-distributed/src/moving/crash_tests.rs",
+      "gz-physics-distributed/src/moving/worker/network/tests.rs",
+      "gz-physics-distributed/src/multi_sphere/crash_tests.rs",
+      "gz-physics-distributed/src/multi_sphere/legacy_pair_tests.rs",
+      "gz-physics-distributed/src/physics/partition/friction_identity.rs",
+      "gz-physics-distributed/src/trajectory/partitions/tests.rs",
+      "gz-physics-distributed/src/transport/hinge/tests.rs",
+      "gz-physics-rapier/src/axial_cap/tests.rs",
+      "gz-physics-rapier/src/box_features/separated/tests.rs",
+      "gz-physics-rapier/src/contact_prediction/pair_tests.rs",
+      "gz-physics-rapier/src/joints/reduced_contact/locked_tests.rs",
+      "gz-physics-xpbd/src/capsule_material/oracle.rs",
+      "gz-physics-xpbd/src/capsule_trace_tests.rs",
+      "gz-physics-xpbd/src/collision/spatial/tests.rs",
+      "gz-physics/src/edge_impact/tests.rs",
+      "gz-physics/src/frictionless_edge_arc/tests.rs",
+      "gz-physics/src/frictionless_face_support/tests.rs",
+      "gz-physics/src/frictionless_sole_arc/tests.rs",
+      "gz-physics/src/line_closure_controls.rs",
+      "gz-physics/src/mixed_edge/tests.rs",
+      "gz-physics/src/opening_edge/tests.rs",
+      "gz-physics/src/planar_sole_rocking/tests.rs",
+      "gz-physics/src/point_impact/conditioning_tests.rs",
+      "gz-physics/src/rectangular_normals/tests.rs",
+      "gz-physics/src/sole_contact/tests.rs",
+      "gz-physics/src/sole_supports/adaptive/tests.rs",
+      "gz-physics/src/sole_turntable/tests.rs",
+      "gz-sim-cli/src/live/capsule/tests.rs",
+      "gz-sim-cli/src/web/parked/tests.rs",
+      "gz-sim-cli/src/web/recording/archive_admission_tests.rs",
+      "gz-sim-cli/src/web/recording/archive_tests.rs",
+      "gz-sim-cli/src/web/recording/capture_tests.rs",
+      "gz-sim-cli/src/web/recording/clock_tests.rs",
+      "gz-sim-cli/src/web/recording/endpoint_tests.rs",
+      "gz-sim-cli/src/web/recording/lines_tests.rs",
+      "gz-sim-cli/src/web/recording/playback_tests.rs",
+      "gz-sim-cli/src/web/recording/writer_tests.rs",
+      "gz-sim-scene/src/deformable/config/cloth_laws_tests.rs",
+      "gz-sim-scene/src/deformable/exchange/tests.rs",
+      "gz-sim-scene/src/deformable/forcing_tests.rs"
+    ],
+    "external_test_modules_also_reachable_in_normal_module_graph": [],
+    "nonliteral_include_sites_in_possibly_production_modules": [
+      [
+        "crates/gz-sim-proto/src/lib.rs",
+        6,
+        "concat!(env!(\"OUT_DIR\""
+      ]
+    ],
+    "test_module_included_by_literal_in_normal_module_graph": [],
+    "normal_reachability": {
+      "cargo_target_roots": 24,
+      "files_reached": 612,
+      "unresolved_module_paths": [],
+      "cfg_attr_module_uses": []
+    }
+  },
+  "input_sha256": {
+    "unfiltered_llvm_export": "96470767ceebb5b404df381c7e543d711f07725eda8571a679ee4ab261a3447b",
+    "official_owned_export": "8f6609b74ae65a345eaeb27dfa1eeac4386e3346a6bd4a33f5da864573cec84e",
+    "official_lcov": "bee18bd5599351321ac22c640f7b6a2ab79c01c817839b0ac82b2548d8e935fb",
+    "canonical_summary": "e10536e7a0748cc4500217c442e8c630a33606853841fadd92f4221679a60080",
+    "rust_source_scope_scanner": "b708c373e8400b3b0ec4ecc78d1b519e0b1531f27189515121dab02c91cfa380"
+  }
+}

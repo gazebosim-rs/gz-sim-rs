@@ -7,6 +7,8 @@ Start with the local Rust/Bevy simulator. A user can already apply torque to an 
 
 ## Official local CPU release
 
+Release candidate 6 is available for Linux x86-64. Its installed gripper, six-joint robot, clean Ubuntu checks and gz-web-rs playback are reproducible from the release page. The remaining stable work is to clear the full CPU and renderer coverage gates and the exact-revision port and GPU checks, merge with the port, and publish the signed-off stable release. The latest audited full CPU profile, at `513c1bb`, exercised 94.69% of production regions. [Run RC 6](LOCAL_CPU_MVP.md) · [Production measurements](measurements/local-manipulation/physics-mvp-513c1bb-production.json) · [RC 6 qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46455215008)
+
 RC 5 is available for Linux x86-64 and passed both clean Ubuntu installs and browser playback. [Install RC 5](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.5) · [Install and replay receipts](measurements/local-manipulation/physics-mvp-rc5-install.json)
 
 The RC 5 binary also ran all six joint types in one loaded chain, reproduced 15,454 physics records on two processor models and passed both physical GPU suites and the Gazebo port checks. The integration branch now includes additional fixes for contact impulses, placement replay and restarting a loaded robot. Repeat the full checks and installation on the source selected for stable release. [Run the six-joint example](measurements/local-manipulation/physics-mvp-rc5-robot-checks.md)
