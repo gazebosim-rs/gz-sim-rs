@@ -26,9 +26,14 @@ pub(super) struct DeviceIo {
     pub(super) info: GpuInfo,
 }
 pub(super) fn adapter(selector: &str) -> Result<wgpu::Adapter, GpuError> {
-    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = wgpu::Backends::VULKAN;
-    let instance = wgpu::Instance::new(descriptor);
+    // Keep the Vulkan loader resident across worlds. Repeatedly unloading an
+    // ICD can exhaust the driver's static thread-local storage on Linux.
+    static INSTANCE: OnceLock<wgpu::Instance> = OnceLock::new();
+    let instance = INSTANCE.get_or_init(|| {
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+        descriptor.backends = wgpu::Backends::VULKAN;
+        wgpu::Instance::new(descriptor)
+    });
     let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
     #[cfg(gz_physics_coverage_vulkan)]
     if selector == "llvmpipe" && std::env::var("GZ_GPU_TEST_SOFTWARE").as_deref() == Ok("llvmpipe")

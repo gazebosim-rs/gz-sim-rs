@@ -337,3 +337,20 @@ fn split_submission_preserves_optional_timestamp_layouts_and_dense_physics_bytes
         }
     }
 }
+
+#[test]
+#[ignore = "requires an explicitly selected f64 Vulkan adapter"]
+fn reopening_independent_gpu_worlds_reproduces_the_same_physical_step() {
+    let selector = std::env::var("GZ_GPU_ADAPTER").unwrap();
+    let start = sample();
+    let mut reference = None;
+    for iteration in 0..64 {
+        let mut batch = GpuBatch::new(&selector, vec![start]).unwrap();
+        assert_eq!(batch.tick(), 0);
+        batch.step().unwrap();
+        assert_eq!(batch.tick(), 1);
+        let state = batch.lanes()[0];
+        assert_ne!(state, start);
+        assert_eq!(state, *reference.get_or_insert(state), "world {iteration}");
+    }
+}

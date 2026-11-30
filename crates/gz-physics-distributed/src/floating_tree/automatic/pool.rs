@@ -49,14 +49,16 @@ impl Cut {
                 || r.rounding_distance < 0.
                 || (r.continuous_seconds * 1e9 - r.head_ns as f64).abs() > 0.50001
                 || r.features.is_empty()
-                || !r.features.iter().all(|(i, ids)| {
-                    s.receivers().get(*i).is_some_and(|id| {
-                        r.contact
-                            .loads
-                            .iter()
-                            .any(|l| l.link == *id && l.feature == *ids)
+                || r.features.len() != r.contact.loads.len()
+                // Detection orders by receiver, then native vertex/segment/face and its indices.
+                || !r.features.iter().map(|(receiver, nodes)| (*receiver, nodes.len(), nodes.as_slice())).is_sorted_by(|a,b| a < b)
+                || !r
+                    .features
+                    .iter()
+                    .zip(&r.contact.loads)
+                    .all(|((index, feature), load)| {
+                        s.receivers().get(*index) == Some(&load.link) && *feature == load.feature
                     })
-                })
             {
                 return Err(invalid(
                     "invalid material time bracket or contact witnesses",
@@ -139,8 +141,10 @@ impl AutomaticImpactReceipt {
                 + DVec3::from(link.angular_velocity)
                     .cross(point - center - q * DVec3::from(shape.inertia_center));
             let (native_delta, native_work) = receipt.native_response(k, velocity)?;
-            let geometry_tolerance = 1e-9 * (1. + center.length() + shape.radius);
-            let velocity_tolerance = 1e-9 * (1. + velocity.length() + native_delta.length());
+            let magnitude = |v: DVec3| v.x.hypot(v.y).hypot(v.z);
+            let geometry_tolerance = 1e-9 + magnitude(center * 1e-9) + shape.radius * 1e-9;
+            let velocity_tolerance =
+                1e-9 + magnitude(velocity * 1e-9) + magnitude(native_delta * 1e-9);
             let mut material_position = DVec3::ZERO;
             let mut material_velocity = DVec3::ZERO;
             let mut material_delta = DVec3::ZERO;
@@ -150,10 +154,11 @@ impl AutomaticImpactReceipt {
                 material_delta += nodal[node] * (body.particles()[node].inverse_mass * weight);
             }
             let separation = body.config().particle_radius + row.clearance;
-            if point.distance(DVec3::from(row.point)) > geometry_tolerance
-                || (point - center - normal * shape.radius).length() > geometry_tolerance
-                || (material_position - point - normal * separation).length() > geometry_tolerance
-                || velocity.distance(DVec3::from(receipt.basis.velocities[k])) > velocity_tolerance
+            if magnitude(point - DVec3::from(row.point)) > geometry_tolerance
+                || magnitude(point - center - normal * shape.radius) > geometry_tolerance
+                || magnitude(material_position - point - normal * separation) > geometry_tolerance
+                || magnitude(velocity - DVec3::from(receipt.basis.velocities[k]))
+                    > velocity_tolerance
                 || ((material_velocity - velocity).dot(normal) - row.initial_normal_velocity).abs()
                     > velocity_tolerance
                 || ((material_velocity + material_delta - velocity - native_delta).dot(normal)
@@ -687,7 +692,7 @@ mod admission_tests {
             let cold = super::super::crash_tests::cold(label)?;
             let dir = tempfile::tempdir()?;
             let file = dir.path().join(FILE);
-            for change in 0..10 {
+            for change in 0..13 {
                 let (s, hash, mut cut): (AutomaticMaterialSpec, [u8; 32], Cut) =
                     decode(&original[40..], FILE_LIMIT)?;
                 let event = cut.last.as_mut().unwrap();
@@ -704,23 +709,47 @@ mod admission_tests {
                         event.head_ns += 1;
                         event.tail_ns -= 1;
                     }
-                    _ => cut.native.last_ns += 1,
+                    9 => cut.native.last_ns += 1,
+                    10 => event.features.push(event.features[0].clone()),
+                    11 => {
+                        event.features.insert(0, event.features[0].clone());
+                        event
+                            .contact
+                            .loads
+                            .insert(0, event.contact.loads[0].clone());
+                    }
+                    _ => {
+                        let link = event.contact.loads[0].link;
+                        event
+                            .head_links
+                            .iter_mut()
+                            .find(|row| row.id == link)
+                            .unwrap()
+                            .position[0] = 1e200;
+                    }
                 }
                 let data = encode(&(s, hash, cut), FILE_LIMIT)?;
                 let b = [MAGIC.as_slice(), Sha256::digest(&data).as_slice(), &data].concat();
                 fs::write(&file, &b)?;
-                assert!(
-                    AutomaticMaterialPool::resume(exe, dir.path(), cold.clone()).is_err(),
-                    "accepted altered event {label}/{change}"
-                );
+                let error = AutomaticMaterialPool::resume(exe, dir.path(), cold.clone())
+                    .err()
+                    .unwrap_or_else(|| panic!("accepted altered event {label}/{change}"));
+                if change == 11 {
+                    assert!(error.to_string().contains("contact witnesses"));
+                }
                 assert_eq!(fs::read(&file)?, b);
             }
             fs::write(&file, &original)?;
-            assert!(
-                AutomaticMaterialPool::resume(exe, dir.path(), cold)?
-                    .last_impact()
-                    .is_some()
-            );
+            let control = tempfile::tempdir()?;
+            fs::write(control.path().join(FILE), &original)?;
+            let mut reference = AutomaticMaterialPool::resume(exe, control.path(), cold.clone())?;
+            let mut resumed = AutomaticMaterialPool::resume(exe, dir.path(), cold)?;
+            for _ in 0..2 {
+                reference.advance()?;
+                resumed.advance()?;
+                assert_eq!(reference.last_impact(), resumed.last_impact());
+                assert_eq!(fs::read(&file)?, fs::read(control.path().join(FILE))?);
+            }
         }
         Ok(())
     }

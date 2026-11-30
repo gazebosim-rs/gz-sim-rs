@@ -193,7 +193,10 @@ impl FleetCut {
             || self.owners.len() != n
             || self.leases.len() != n
             || self.owners.iter().any(|x| *x >= self.width)
-            || self.leases.iter().any(|&g| g > self.generation)
+            // A reset reissues every lease. Each later transfer gives the
+            // transferred member the next global generation.
+            || self.leases.iter().any(|&g| g < self.epoch)
+            || self.leases.iter().max() != Some(&self.generation)
         {
             return Err(invalid("invalid grasp fleet ownership cut"));
         }

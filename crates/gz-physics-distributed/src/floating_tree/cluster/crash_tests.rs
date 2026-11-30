@@ -174,6 +174,7 @@ fn coupled_cross_contacts_and_paged_graphs_recover_after_controller_sigkill() ->
     let tick = p.tick();
     let old = fs::read(dir.path().join(FILE))?;
     drop(p);
+    pool::recovery_admission::partial_inputs_at_a_loaded_contact(exe, &old)?;
     for (op, edges) in [
         (
             "step",

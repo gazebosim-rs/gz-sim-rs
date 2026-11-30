@@ -222,3 +222,165 @@ fn actions_from_another_robot_cannot_resume_against_the_wrong_body_ledger() {
     assert_eq!(actions, 7);
     assert_eq!(resume(&accepted).frame(), recipient.frame());
 }
+
+#[test]
+fn saved_state_edits_and_contact_handoffs_cannot_be_relabelled_on_replay() {
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+
+    let (workers, _) = peers(initial());
+    let mut live = Coordinator::new_recorded(RUN, workers, 512).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("original");
+    let wrong = dir.path().join("mismatched");
+    let body = live.frame().body(2).unwrap().1.clone();
+    live.replace_state(
+        2,
+        gz_physics::BodyState {
+            position: body.position,
+            orientation: body.orientation,
+            velocity: body.linear,
+            angular_velocity: [0., 0., 0.01],
+        },
+    )
+    .unwrap();
+    live.transfer(1, true).unwrap();
+    while live.frame().workers[1].snapshot.contacts == 0 {
+        assert!(live.frame().tick < 140);
+        live.advance().unwrap();
+    }
+    live.transfer_island(1).unwrap();
+    live.transfer_component(2).unwrap();
+    live.save_recovery(&original).unwrap();
+    let bytes = fs::read(&original).unwrap();
+    let records: Vec<_> = std::str::from_utf8(&bytes[40..]).unwrap().lines().collect();
+    for (kind, field, value) in [
+        ("replace", "mass", json!(5.25)),
+        ("replace", "size", json!([0.8, 0.7, 0.6])),
+        ("replace", "friction", json!(0.4)),
+        ("replace", "tier", json!("Fixed")),
+        ("replace", "primitive", json!("sphere")),
+        ("group", "member", json!(2)),
+        ("solver", "member", json!(2)),
+    ] {
+        let mut lines = records.clone();
+        let index = lines
+            .iter()
+            .position(|line| line.starts_with(&format!("{{\"{kind}\":")))
+            .unwrap();
+        let mut entry: Value = serde_json::from_str(lines[index]).unwrap();
+        assert_ne!(entry[kind][field], value);
+        entry[kind][field] = value;
+        let encoded = entry.to_string();
+        lines[index] = &encoded;
+        let payload = lines.join("\n") + "\n";
+        let mut envelope = bytes[..8].to_vec();
+        envelope.extend_from_slice(&Sha256::digest(payload.as_bytes()));
+        envelope.extend_from_slice(payload.as_bytes());
+        fs::write(&wrong, envelope).unwrap();
+        assert!(
+            matches!(
+                RecoveryPlan::open(&wrong).unwrap().resume(fresh),
+                Err(RecoveryError::Divergence)
+            ),
+            "{kind}.{field}"
+        );
+    }
+    let mut restored = resume(&original);
+    assert_eq!(restored.frame(), live.frame());
+    for _ in 0..8 {
+        assert_eq!(restored.advance().unwrap(), live.advance().unwrap());
+    }
+}
+
+#[test]
+fn lost_replies_during_journal_replay_never_expose_a_partly_restored_robot() {
+    use gz_physics_distributed::{physics::BodyWrench, protocol::Command};
+    use std::mem::{Discriminant, discriminant};
+
+    let (workers, _) = peers(initial());
+    let mut live = Coordinator::new_recorded(RUN, workers, 512).unwrap();
+    let mut staged = live.frame().body(2).unwrap().1.clone();
+    staged.id = 3;
+    staged.position = [0., 8., 0.];
+    live.insert_body(staged).unwrap();
+    live.set_velocity(3, [0.1, 0.02, 0.], [0., 0., 0.1])
+        .unwrap();
+    live.impulse_now(3, [0., 0.01, 0.], [0., 0., 0.002])
+        .unwrap();
+    let wrench = BodyWrench {
+        id: 3,
+        force: [0., 0.06, 0.],
+        torque: [0., 0., 0.001],
+    };
+    live.advance_routed_with_wrenches(std::slice::from_ref(&wrench))
+        .unwrap();
+    live.advance_in_field([0., 0., -0.01], &[wrench]).unwrap();
+    live.retire(3).unwrap();
+    live.transfer(1, true).unwrap();
+    while live.frame().workers[1].snapshot.contacts == 0 {
+        assert!(live.frame().tick < 140);
+        live.advance().unwrap();
+    }
+    live.queue_impulse(1, [0.003, 0., 0.]).unwrap();
+    live.transfer_island(1).unwrap();
+    live.advance().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("loaded");
+    live.save_recovery(&file).unwrap();
+    let original = fs::read(&file).unwrap();
+
+    let observer = [Rc::new(Link::default()), Rc::new(Link::default())];
+    let restored = RecoveryPlan::open(&file)
+        .unwrap()
+        .resume(|run, id, bodies| {
+            let mut p = fresh(run, id, bodies)?;
+            p.link = Rc::clone(&observer[usize::from(id)]);
+            Ok(p)
+        })
+        .unwrap();
+    assert_eq!(restored.frame(), live.frame());
+    drop(restored);
+    let mut injected = 0;
+    for (slot, link) in observer.iter().enumerate() {
+        let mut stages: Vec<(Discriminant<Command>, u64, u64)> = Vec::new();
+        for request in link.requests.borrow().iter() {
+            let kind = discriminant(&request.command);
+            if let Some(row) = stages.iter_mut().find(|row| row.0 == kind) {
+                row.2 = request.sequence;
+            } else {
+                stages.push((kind, request.sequence, request.sequence));
+            }
+        }
+        for (_, first, last) in stages {
+            for sequence in std::iter::once(first).chain((last != first).then_some(last)) {
+                let interrupted = Rc::new(Link::default());
+                interrupted
+                    .next_fault
+                    .set(Some((sequence, Fault::LoseReply)));
+                let replay = RecoveryPlan::open(&file)
+                    .unwrap()
+                    .resume(|run, id, bodies| {
+                        let mut p = fresh(run, id, bodies)?;
+                        if usize::from(id) == slot {
+                            p.link = Rc::clone(&interrupted);
+                        }
+                        Ok(p)
+                    });
+                assert!(interrupted.next_fault.get().is_none());
+                assert!(
+                    matches!(replay, Err(RecoveryError::Coordinator(Error::Transport(_)))),
+                    "worker {slot}, sequence {sequence}"
+                );
+                injected += 1;
+            }
+        }
+    }
+    assert!(injected >= 20, "{injected} replay boundaries");
+    eprintln!("Reopened an intact contact journal after {injected} interrupted reply boundaries");
+    assert_eq!(fs::read(&file).unwrap(), original);
+    let mut recovered = resume(&file);
+    for _ in 0..8 {
+        assert_eq!(recovered.advance().unwrap(), live.advance().unwrap());
+    }
+}

@@ -262,10 +262,21 @@ fn held_faults(policy: GraspFleetMerge) -> Test {
     let queue = fs::read(seed.path().join(FILE))?;
     command(&mut p, "queue", 999)?;
     let prior = fs::read(seed.path().join(FILE))?;
+    let resumed_join = if matches!(policy, GraspFleetMerge::VerifiedReplay(_)) {
+        Some(archive_checks::prior_replay_at_same_tick(
+            exe, &queue, &prior,
+        )?)
+    } else {
+        None
+    };
     assert!(!p.is_coupled());
     command(&mut p, "warm_join", 999)?;
     assert_eq!(p.joined_at(), Some(999));
     let joined = fs::read(seed.path().join(FILE))?;
+    if let Some(recovered) = resumed_join {
+        assert_eq!(recovered, joined);
+        archive_checks::loaded_joint_after_reopen(exe, &joined)?;
+    }
     drop(p);
     let warm_members = policy == GraspFleetMerge::WarmMembers;
     let prepared = if warm_members {
@@ -440,3 +451,6 @@ fn killed_speculative_grasp_owner_recovers_retained_prior_without_double_applyin
     }
     Ok(())
 }
+
+#[path = "../../../tests/private/adaptive_grasp_archive.rs"]
+mod archive_checks;

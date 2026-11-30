@@ -255,14 +255,32 @@ impl ClusterWorld {
         Ok(())
     }
     pub fn advance(&mut self, efforts: &[(u64, f64)], forces: &[(u64, [f64; 3])]) -> Result<()> {
+        // Resolve the whole interval before touching pending native inputs. A
+        // refused command leaves this owner available for an immediate retry.
+        let mut torques = [None; 14];
+        let mut loads = [None; 2];
+        if efforts.len() > torques.len() || forces.len() > loads.len() {
+            return Err(invalid("too many coupled fleet inputs"));
+        }
         let mut seen = BTreeSet::new();
-        for &(id, e) in efforts {
-            if !seen.insert(id) || !e.is_finite() {
+        let solver = self
+            .sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .downcast_ref::<MultiFidelityBackend>()
+            .expect("owned coupled backend");
+        for (&(id, e), slot) in efforts.iter().zip(&mut torques) {
+            if !seen.insert(id) {
                 return Err(invalid("invalid or duplicate coupled fleet torque"));
             }
-            self.queue(id, e)?;
+            let joint = self.joint(id)?;
+            solver.validate_joint_effort(
+                joint,
+                solver.pending_joint_effort(joint).unwrap_or(0.) + e,
+            )?;
+            *slot = Some((joint, e));
         }
-        for &(id, force) in forces {
+        for (&(id, force), slot) in forces.iter().zip(&mut loads) {
             let part = self
                 .handles
                 .iter()
@@ -273,10 +291,16 @@ impl ClusterWorld {
                 return Err(invalid("invalid or duplicate coupled fleet force"));
             }
             if force != [0.; 3] {
-                self.sim
-                    .world_mut()
-                    .resource_mut::<PhysicsBackend>()
-                    .add_world_wrench(part, force, [0.; 3])?;
+                *slot = Some((part, force));
+            }
+        }
+        {
+            let mut backend = self.sim.world_mut().resource_mut::<PhysicsBackend>();
+            for (joint, torque) in torques.into_iter().take(efforts.len()).flatten() {
+                backend.add_joint_effort(joint, torque)?;
+            }
+            for (part, force) in loads.into_iter().take(forces.len()).flatten() {
+                backend.add_world_wrench(part, force, [0.; 3])?;
             }
         }
         self.sim.step_exact(1).map_err(NativeError::from)?;

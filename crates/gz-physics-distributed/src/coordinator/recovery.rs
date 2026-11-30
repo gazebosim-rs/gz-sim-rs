@@ -16,7 +16,7 @@ const LEGACY_MAGIC: &[u8; 8] = b"GZRECP01";
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 pub(super) const MAX_ACTIONS: usize = 1_000_000;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum RecordedAction {
     Advance,
@@ -221,7 +221,7 @@ impl RecoveryPlan {
             ));
         }
         for action in self.actions {
-            match action {
+            match &action {
                 RecordedAction::Compact => {
                     c.compact()?;
                     continue;
@@ -230,11 +230,11 @@ impl RecoveryPlan {
                 RecordedAction::ImpulseNow(j) => c.impulse_now(j.id, j.linear, j.angular)?,
                 RecordedAction::Velocity(e) => c.set_velocity(e.id, e.linear, e.angular)?,
                 RecordedAction::Replace(body) => c.replace_state(body.id, body.state())?,
-                RecordedAction::Insert(body) => c.insert_body(body)?,
-                RecordedAction::Retire(id) => c.retire(id)?,
-                RecordedAction::Forced(w) => c.advance_routed_with_wrenches(&w)?,
+                RecordedAction::Insert(body) => c.insert_body(body.clone())?,
+                RecordedAction::Retire(id) => c.retire(*id)?,
+                RecordedAction::Forced(w) => c.advance_routed_with_wrenches(w)?,
                 RecordedAction::Queue(p) => c.queue_impulse(p.id, p.impulse)?,
-                RecordedAction::Transfer { id, promote } => c.transfer(id, promote)?,
+                RecordedAction::Transfer { id, promote } => c.transfer(*id, *promote)?,
                 RecordedAction::Field(f) => c.advance_in_field(f.gravity, &f.wrenches)?,
                 RecordedAction::Refined(f) => {
                     let (end, cursor, commands) =
@@ -245,7 +245,7 @@ impl RecoveryPlan {
                     let (end, cursor, commands) = c.begin_uniform_field(
                         f.gravity,
                         &f.wrenches,
-                        crate::adaptive::Resolution::SceneWithSeparation { fine },
+                        crate::adaptive::Resolution::SceneWithSeparation { fine: *fine },
                     )?;
                     c.complete_step(end, cursor, commands)?
                 }
@@ -260,26 +260,32 @@ impl RecoveryPlan {
                     let (end, cursor, commands) = c.begin_resolved_field(
                         f.gravity,
                         &f.wrenches,
-                        crate::adaptive::Resolution::Islands(ids),
+                        crate::adaptive::Resolution::Islands(ids.clone()),
                     )?;
                     c.complete_step(end, cursor, commands)?
                 }
-                RecordedAction::Split { member } => c.split_component(member)?,
-                RecordedAction::Solver { member } => c.transfer_component(member)?,
+                RecordedAction::Split { member } => c.split_component(*member)?,
+                RecordedAction::Solver { member } => c.transfer_component(*member)?,
                 RecordedAction::Group { member } => {
                     let (w, _) = c
                         .frame
-                        .body(member)
+                        .body(*member)
                         .ok_or(RecoveryError::Format("unknown member"))?;
                     if c.frame.workers[w as usize].snapshot.bodies.len() == 2
                         && c.frame.workers[1 - w as usize].generations.is_empty()
                     {
                         c.transfer_island(w)?
                     } else {
-                        c.transfer_group(member)?
+                        c.transfer_group(*member)?
                     }
                 }
             };
+            // A helper can normalize a replacement's definition or a group's
+            // member ID yet produce the same native journal. Verify the input
+            // against the action actually recorded before admitting that state.
+            if c.recording.as_ref().and_then(|log| log.actions.last()) != Some(&action) {
+                return Err(RecoveryError::Divergence);
+            }
         }
         if c.journal_proof(self.legacy)? != h.proof {
             return Err(RecoveryError::Divergence);

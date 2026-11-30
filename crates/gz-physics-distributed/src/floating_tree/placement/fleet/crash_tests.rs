@@ -126,6 +126,7 @@ fn fleet_controller_deaths_retain_both_grasps_and_one_clock() -> Test {
     let tick = p.tick();
     let base = fs::read(seed.path().join(FILE))?;
     drop(p);
+    pool::recovery_admission::held_grasps_and_owner_generations(exe, &base)?;
     for (op, edges) in [
         (
             "step",

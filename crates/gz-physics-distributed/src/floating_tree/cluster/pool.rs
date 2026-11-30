@@ -568,3 +568,7 @@ impl CoupledGraspFleetPool {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/private/coupled_grasp_recovery_admission.rs"]
+pub(super) mod recovery_admission;

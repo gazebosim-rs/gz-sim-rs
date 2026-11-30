@@ -158,7 +158,8 @@ impl Replay {
         match (&self.history, c) {
             (History::Coupled, Saved::Coupled { .. }) => Ok(()),
             (History::Expired { intervals, events }, Saved::Separate(_))
-                if *intervals <= self.budget.max_intervals
+                if *intervals <= *events
+                    && *intervals <= self.budget.max_intervals
                     && *events <= self.budget.max_events
                     && u64::from(*intervals) <= c.tick()
                     && (*intervals == self.budget.max_intervals
@@ -182,6 +183,22 @@ impl Replay {
                     || j.runs.iter().any(|r| r.count == 0 || !r.event.valid())
                 {
                     return Err(invalid("invalid bounded grasp replay history"));
+                }
+                let rows = saved_rows(c)?;
+                let matches_cut = match (j.expected.split_last(), j.runs.last()) {
+                    (Some((head, prior)), Some(run)) => {
+                        *head
+                            == chain(
+                                prior.last().copied().unwrap_or(j.initial),
+                                Some(&run.event),
+                                rows,
+                            )?
+                    }
+                    (None, None) => j.initial == chain([0; 32], None, rows)?,
+                    _ => false,
+                };
+                if !matches_cut {
+                    return Err(invalid("grasp replay ends at a different physical receipt"));
                 }
                 Ok(())
             }

@@ -149,7 +149,17 @@ impl Cut {
     }
     fn validate(&self, s: &GraspTreeSpec) -> Result<()> {
         let counts = self.stats;
-        if counts.splits.checked_sub(counts.joins) != Some(u64::from(!self.mode.joined()))
+        let release_enabled = self.policy.threshold().is_some() && s.partitionable();
+        if (!release_enabled && (counts != PlacementStats::default() || self.streak != 0))
+            || (counts.split_steps != 0 && counts.splits == 0)
+            || u64::from(self.streak) > self.tick()
+            || (self.streak != 0
+                && self.mode.tree().image.payload().is_some_and(|part| {
+                    part.reactions
+                        .iter()
+                        .any(|r| *r != MovingReaction::default())
+                }))
+            || counts.splits.checked_sub(counts.joins) != Some(u64::from(!self.mode.joined()))
             || counts.joins != counts.rejected_previews
             || counts
                 .split_steps

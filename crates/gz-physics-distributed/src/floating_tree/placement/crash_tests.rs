@@ -62,6 +62,7 @@ fn controller_kills_at_split_and_rejoin_publish_one_physical_interval() -> TestR
         },
         GraspPlacement::Adaptive { release_dwell: 6 },
     )?;
+    let initial = fs::read(seed.path().join(FILE))?;
     let mut seeds = BTreeMap::new();
     for tick in 0..2400 {
         if matches!(tick, 0 | 600 | 1450) {
@@ -78,6 +79,13 @@ fn controller_kills_at_split_and_rejoin_publish_one_physical_interval() -> TestR
             }
         }
         let before = fs::read(seed.path().join(FILE))?;
+        if !seeds.contains_key("loaded")
+            && p.payload_reactions()
+                .iter()
+                .any(|r| *r != MovingReaction::default())
+        {
+            seeds.insert("loaded", (tick, before.clone()));
+        }
         let owners = p.owners();
         let old_split = owners[0] != owners[1];
         p.advance_with_payload_force_at(0, tick, &[], force(tick))?;
@@ -90,16 +98,17 @@ fn controller_kills_at_split_and_rejoin_publish_one_physical_interval() -> TestR
         } else if split {
             seeds.entry("split-step").or_insert((tick, before));
         }
-        if seeds.len() == 3 {
+        if seeds.len() == 4 {
             break;
         }
     }
     assert_eq!(
         seeds.len(),
-        3,
+        4,
         "no physical release, separate motion or contact approach"
     );
     drop(p);
+    archive_checks::placement_history(exe, &initial, &seeds["loaded"].1)?;
     for (op, edges) in [
         (
             "release",
@@ -220,3 +229,6 @@ fn controller_kills_at_split_and_rejoin_publish_one_physical_interval() -> TestR
     }
     Ok(())
 }
+
+#[path = "../../../tests/private/grasp_placement_archive.rs"]
+mod archive_checks;

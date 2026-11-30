@@ -7,6 +7,16 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Reopening independently created GPU worlds and saved robot runs
+
+The second machine's RTX 2070 lost the Vulkan driver after repeated world creation. The driver reported exhaustion of static thread-local storage. The previous build passed 8 of 27 GPU library tests in a single process. The first failing test passed on its own. Keeping the Vulkan instance alive across worlds preserves independent physics devices, queues and state. The regression creates 64 worlds in one process and compares each first step with the same reference. All 28 GPU library tests now pass on the RTX 2070, RTX 5090 and Mesa llvmpipe.
+
+The preceding revision, `495bac0`, passed all 91 tests in the 16-program RTX 5090 suite and 1,086 port integration checks. Its clean Ubuntu 24.04 and 26.04 installs reproduced the 610-command motor trace, 200 g parcel placement and all 145 browser frames. On the prior integrated renderer run, 3,924 tests passed and the motor reconnection check timed out once. The exact follow-up renderer and hosted CPU runs retain the original repository-wide thresholds. [Machine and installation receipts](measurements/local-manipulation/physics-mvp-495bac0-qualification.json) · [Hosted verification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46421369402)
+
+A saved pose edit could describe a different mass, shape or material and still produce a valid replay. Recovery now compares each input action with the one the simulator actually committed. Seven altered edit and transfer records were refused. Interrupted replies at 26 points in a loaded contact journal left the original file intact and reproduced the next eight steps. All 53 coordinator tests and four historical native archive tests passed.
+
+A malformed group command could also apply a partial torque, and a saved fleet could name an owner generation no gripper held. Corrected runs reproduced nine coupled and 16 independent continuation states against restored native controls. Adaptive replay also now rejects stale queued effort, unsupported release history, and repeated material contacts. The follow-up passed 170 ordinary worker tests and the focused controller-failure cases. Public RC 4 remains available during qualification. [Download the local simulator](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.4)
+
 ## 2026-11-30 — Recovery of loaded joints, contact geometry and motor control
 
 Four archived moving-hinge runs reproduced 64 subsequent states against a native world started from the same torque, motion and contact history. The two archives containing complete native joint state also reproduced 32 states byte-for-byte against the original November worker. Changing one bit in the saved inverse inertia made restoration fail. Boxes, spheres, capsules and cylinders kept the same loaded contact reactions through recovery. The cases also reject shape dimensions that would lose information in native storage.
