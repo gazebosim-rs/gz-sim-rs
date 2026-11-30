@@ -77,12 +77,22 @@ fn supervisor(root: &Path, reopen_attempts: u8) -> Result<()> {
             )?;
             if call == 1 {
                 Ok(())
+            } else if root.join("run-during-install").exists() {
+                sim.set_paused(false);
+                Ok(())
             } else {
                 Err("test scene setup refused guarded reinstall".into())
             }
         },
     )?;
-    assert_eq!(calls.get(), if reopen_attempts == 0 { 2 } else { 1 });
+    assert_eq!(
+        calls.get(),
+        if reopen_attempts == 0 && !root.join("archive-changed").exists() {
+            2
+        } else {
+            1
+        }
+    );
     Ok(())
 }
 
@@ -206,8 +216,16 @@ fn refused_scene_reinstall_parks_without_reissuing_authority() -> Result<()> {
     if let Some(dir) = env::var_os(CHILD) {
         return supervisor(Path::new(&dir), 0);
     }
+    for failure in ["setup-refusal", "run-during-install", "archive-changed"] {
+        assert_parked_reinstall(failure)?;
+    }
+    Ok(())
+}
+
+fn assert_parked_reinstall(failure: &str) -> Result<()> {
     let temp = tempfile::tempdir()?;
     let root = temp.path();
+    fs::write(root.join(failure), b"")?;
     let session = root.join("session");
     let archive = session.join("barrier.gzmultisphere");
     let (mut child, addr) = start_supervisor(root, TEST)?;
@@ -286,29 +304,45 @@ fn refused_scene_reinstall_parks_without_reissuing_authority() -> Result<()> {
     assert!(!root.join("install-2.json").exists());
     send(&mut retry, recover(&offer, 1))?;
     assert_eq!(receive(&mut retry, "operator_reply")?["accepted"], false);
+    if failure == "archive-changed" {
+        // The selected file no longer describes the offered cut when installation takes its lease.
+        fs::write(&archive, b"interrupted checkpoint replacement")?;
+    }
     drop(controller);
     send(&mut retry, recover(&retried, 2))?;
     assert_eq!(receive(&mut retry, "operator_reply")?["accepted"], true);
 
     let (mut parked, status) = connect_at(addr, "operator_fence")?;
     let cached = receive(&mut parked, "scene")?;
-    let reinstalled: Value = serde_json::from_slice(&fs::read(root.join("install-2.json"))?)?;
-    for key in ["epoch", "elapsed_ms", "state", "pending", "owner"] {
-        assert_eq!(installed[key], reinstalled[key], "restored {key}");
+    if failure == "archive-changed" {
+        assert!(!root.join("install-2.json").exists());
+        assert!(
+            status["reason"]
+                .as_str()
+                .unwrap()
+                .contains("Checkpoint changed")
+        );
+        // Restoring the good bytes cannot retroactively authorize the retired fence.
+        fs::write(&archive, &original)?;
+    } else {
+        let reinstalled: Value = serde_json::from_slice(&fs::read(root.join("install-2.json"))?)?;
+        for key in ["epoch", "elapsed_ms", "state", "pending", "owner"] {
+            assert_eq!(installed[key], reinstalled[key], "restored {key}");
+        }
+        assert_ne!(installed["pid"], reinstalled["pid"]);
+        assert!(
+            status["reason"]
+                .as_str()
+                .unwrap()
+                .contains("Scene installation failed")
+        );
     }
-    assert_ne!(installed["pid"], reinstalled["pid"]);
     assert_eq!(cached, fenced_scene);
     assert_eq!(cached["visuals"], initial["visuals"]);
     assert_eq!(status["eligible"], false);
     assert_eq!(status["tick"], TICK);
     assert_eq!(status["epoch"], offer["epoch"]);
     assert_ne!(status["token"], offer["token"]);
-    assert!(
-        status["reason"]
-            .as_str()
-            .unwrap()
-            .contains("Scene installation failed")
-    );
     for (id, token) in [(1, &offer), (2, &status)] {
         send(&mut parked, recover(token, id))?;
         let reply = receive(&mut parked, "operator_reply")?;

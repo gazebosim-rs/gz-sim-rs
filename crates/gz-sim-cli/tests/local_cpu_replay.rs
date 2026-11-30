@@ -2018,3 +2018,6 @@ fn packaged_support_loss_course_resumes_against_continuous_dynamics() {
     assert!(reference > 0.);
     assert!((reaction(resumed, left).unwrap() - reference).abs() <= 0.05 * reference);
 }
+
+#[path = "private/local_replay_boundaries.rs"]
+mod replay_boundaries;
