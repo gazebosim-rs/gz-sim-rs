@@ -328,6 +328,10 @@ impl GroundedRobotPool {
         let next = t
             .checked_add(u64::from(advance))
             .ok_or(invalid("robot clock exhausted"))?;
+        let queued = match &op {
+            Op::Queue(id, effort) => Some(crate::floating_tree::JointEdit::Effort(*id, *effort)),
+            _ => None,
+        };
         let a = self.call(c.owner, t, c.generation, op)?;
         let mut count = 0;
         let mut packed = 0;
@@ -367,6 +371,12 @@ impl GroundedRobotPool {
             return Err(invalid("robot receipt clock differs"));
         }
         snap.check(&self.spec)?;
+        if let Some(edit) = queued {
+            edit.check(&c.snapshot.state, &snap.state, None, None)?;
+            if c.snapshot.reactions != snap.reactions || c.snapshot.patches != snap.patches {
+                return Err(invalid("paused joint command changed robot floor support"));
+            }
+        }
         c.snapshot = snap;
         if advance > 0 {
             c.posture = None;

@@ -31,6 +31,7 @@
     "grounded_robot::crash_tests::actual_seventh_native_substep_and_publication_expose_an_entire_batch_or_the_original",
     "grounded_robot::crash_tests::published_high_dof_pressure_holds_through_partial_pages_source_fence_and_rename",
     "grounded_robot::pool::import::tests::initial_robot_handoff_crash_preserves_the_warm_source_or_full_new_cut",
+    "grounded_robot::pool::archive_recovery::an_interrupted_standing_robot_keeps_its_floor_contacts_and_actuator_receipt",
     "grounded_robot::pool::archive_recovery::archived_feedback_must_match_the_command_that_drove_the_loaded_robot",
     "grounded_robot::pool::archive_recovery::rejected_actuator_loads_preserve_the_pending_torque_and_floor_for_the_next_solve",
     "grounded_robot::pool::local_owner::archive_recovery::rejected_local_archives_and_failed_publications_preserve_one_loaded_owner",

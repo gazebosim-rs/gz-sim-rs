@@ -274,7 +274,7 @@ impl MotorSetting {
 }
 /// Changes allowed in a same-tick reply to a single actuator command.
 #[derive(Clone, Copy)]
-enum JointEdit {
+pub(crate) enum JointEdit {
     Effort(u64, f64),
     Motor(u64, Option<MotorSetting>),
 }
@@ -285,7 +285,7 @@ impl JointEdit {
         }
     }
 
-    fn check(
+    pub(crate) fn check(
         self,
         prior: &FloatingTreeObservation,
         next: &FloatingTreeObservation,
