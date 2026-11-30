@@ -1,0 +1,115 @@
+{
+  "source": "25ce7660ceee4f0b661c33151d2683212e49fa3a",
+  "status": "Candidate with two integration-baseline tests absent. Complete release checks pending.",
+  "package": {
+    "source": "25ce7660ceee4f0b661c33151d2683212e49fa3a",
+    "archive": "1f464b329386c6d415a4cb6213b1367e117149016ae0f5ebc204d0059a28b7c0",
+    "24.04": {
+      "files": 2633,
+      "matched_rc7_physical_outputs": 12,
+      "smoke": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "25ce7660ceee4f0b661c33151d2683212e49fa3a"
+      }
+    },
+    "26.04": {
+      "files": 2633,
+      "matched_rc7_physical_outputs": 12,
+      "smoke": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "25ce7660ceee4f0b661c33151d2683212e49fa3a"
+      }
+    },
+    "second": {
+      "processor": "AMD Ryzen 9 5950X 16-Core Processor",
+      "trace_state_digests": {
+        "obstacle-states.sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912",
+        "position-states.sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+        "edge-states.sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+        "paused-states.sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+        "drive-states.sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9"
+      },
+      "records": 15454
+    },
+    "local": {
+      "processor": "AMD Ryzen 9 9950X3D 16-Core Processor",
+      "trace_state_digests": {
+        "obstacle-states.sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912",
+        "position-states.sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+        "edge-states.sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+        "paused-states.sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+        "drive-states.sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9"
+      },
+      "records": 15454
+    }
+  },
+  "installed_reset_and_commands": {
+    "source": "25ce7660ceee4f0b661c33151d2683212e49fa3a",
+    "test_binary_sha256": "cca69dcd721a4ef961e7cf15d622dd70cae1d8d4f7c6b2ebe60537c71913e0b9",
+    "runs": {
+      "24.04": {
+        "installed_operator_tests_passed": 4,
+        "rc7_rotor_states_reproduced": 3764,
+        "state_sha256": "128f8a1c948c77f9938f047409df609156ba5adca425889c4d2c487396142829"
+      },
+      "26.04": {
+        "installed_operator_tests_passed": 4,
+        "rc7_rotor_states_reproduced": 3764,
+        "state_sha256": "128f8a1c948c77f9938f047409df609156ba5adca425889c4d2c487396142829"
+      }
+    }
+  },
+  "gpus": [
+    {
+      "model": "NVIDIA GeForce RTX 5090",
+      "backend": "Vulkan",
+      "passed": 92,
+      "failed": 0,
+      "targets": 16
+    },
+    {
+      "model": "NVIDIA GeForce RTX 2070",
+      "backend": "Vulkan",
+      "passed": 92,
+      "failed": 0,
+      "targets": 16
+    }
+  ],
+  "gpu_binary_manifest_sha256": "b2a90f7995aa0f08924a4cc6726a91a2ed27f01bd94bc2c4a26ab1134f464382",
+  "port_reference": {
+    "original_inventory_count": 1087,
+    "observed_upstream_passed": 1085,
+    "missing": {
+      "gz-sim-scene/src/lib.rs": [
+        "deformable::plane_readout::tests::worker_cannot_accept_local_only_sensor_and_publish_zero",
+        "distributed_hinge::backend::tree::dispatch_tests::neighboring_worlds_cannot_select_a_different_physics_profile"
+      ]
+    }
+  },
+  "distributed_only_tests_absent": [
+    "deformable::plane_readout::tests::worker_cannot_accept_local_only_sensor_and_publish_zero",
+    "distributed_hinge::backend::tree::dispatch_tests::neighboring_worlds_cannot_select_a_different_physics_profile"
+  ],
+  "browser": {
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11658%2F",
+    "frames": 145,
+    "poses_and_shapes": 870,
+    "rewind_ms": 0.0
+  }
+}
