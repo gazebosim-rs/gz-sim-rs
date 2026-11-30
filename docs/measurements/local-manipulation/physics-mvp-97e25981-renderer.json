@@ -1,0 +1,93 @@
+{
+  "source_commit": "97e25981575ae18ee53a3588ed57bfe2be158dfd",
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "profile": "renderer",
+  "ordinary_tests": {
+    "passed": 4031,
+    "failed": 0
+  },
+  "raw_profiles": 9445,
+  "audited_files": 274,
+  "workspace": {
+    "production": {
+      "regions": [
+        99078,
+        104368
+      ],
+      "lines": [
+        64775,
+        67165
+      ],
+      "changed_lines": [
+        33646,
+        34882
+      ]
+    },
+    "source_identified_test_only": {
+      "regions": [
+        10900,
+        10983
+      ],
+      "lines": [
+        5733,
+        5758
+      ],
+      "changed_lines": [
+        1980,
+        1984
+      ]
+    },
+    "registered": {
+      "regions": [
+        109978,
+        115351
+      ],
+      "lines": [
+        70508,
+        72923
+      ],
+      "changed_lines": [
+        35626,
+        36866
+      ]
+    }
+  },
+  "below_target": {
+    "production": {
+      "workspace": {
+        "regions": {
+          "covered": 99078,
+          "measured": 104368,
+          "hits_needed": 72
+        }
+      },
+      "gz-sim-cli": {
+        "regions": {
+          "covered": 10079,
+          "measured": 10789,
+          "hits_needed": 171
+        }
+      },
+      "gz-sim-scene": {
+        "regions": {
+          "covered": 51074,
+          "measured": 53901,
+          "hits_needed": 132
+        }
+      },
+      "gz-sim-server": {
+        "regions": {
+          "covered": 17275,
+          "measured": 18204,
+          "hits_needed": 19
+        }
+      }
+    }
+  },
+  "sha256": {
+    "proto-coverage.json": "ac05e77e3071f6ec49521bfd7559200778c4758a935c44a0fff0e764e9efbbd6",
+    "coverage.json": "c1e276969b5a3c726da41d5088395a2079221110569e4f3041f717efa40bb226",
+    "coverage.lcov": "820a53572c199c3d673ba6e3c4826199ca38e20cc568cba7ea146b759782bf63",
+    "summary.json": "9792f24c49a7c7f2cf756d62496424ab0bac37b49bd240cf1c71b7d809e17ae6"
+  }
+}

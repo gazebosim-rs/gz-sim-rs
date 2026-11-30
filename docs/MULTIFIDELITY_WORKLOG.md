@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Interrupted checkpoint writes and a complete renderer run
+
+A real Linux file-size limit interrupted eight saves of a loaded two-body contact with a pending impulse. Both checkpoint formats reported the short write, removed their temporary files and preserved the original state. Once storage was available, both reopened the saved contact and matched eight subsequent steps of the live run. The 15 native recovery tests passed. A second regression found that changing the position and velocity together could make a detached sphere accelerate without a force. The coordinator now checks both against the native speed cap and the incoming motion, including the 1,000 m/s launch.
+
+The independent renderer run at `97e25981` passed 4,031 ordinary tests and emitted 9,445 profiles. Across those crates it covered 99,078 of 104,368 production regions. Command tools, scene loading and the server still needed 171, 132 and 19 regions respectively on that revision. Newer targeted courses exercise those paths. [Complete renderer counts and input digests](measurements/local-manipulation/physics-mvp-97e25981-renderer.json)
+
 ## 2026-11-30 — Recovering contact and rejecting a bad motor command
 
 The native worker tests reproduced a reversed contact impulse and a swept bound that missed a moving gripper. Replies with those errors are now rejected before the next frame is published. After recovery the contact direction and impulses matched the uninterrupted run. A failed material solve leaves its last readable recording available. Replaying a 4,096-frame rotor recording after reusing the verified clock and decoded frame reduced p95 command acknowledgement time from 26.41 to 14.53 µs in the measured run.
