@@ -1,0 +1,312 @@
+{
+  "source_commit": "513c1bb70ca3321f9ba85d408ecdb156e5f82747",
+  "package_sha256": "fc986c2feb1535c6ece58fb89f683ac5565a31a6765ebfee64a88add0442f268",
+  "clean_installs": [
+    "Ubuntu 24.04",
+    "Ubuntu 26.04"
+  ],
+  "installed_robot": {
+    "adaptive_and_fine_replays_match": true,
+    "final_position_error_m": 8.806714298400091e-05,
+    "gripper_outcome": "Placed",
+    "motor_records_verified": 610,
+    "native_motor": {
+      "max_angle_error_rad": 0.003751261478484036,
+      "max_speed_error_rad_s": 2.4000928149497947e-06,
+      "samples": 8
+    },
+    "source_commit": "513c1bb70ca3321f9ba85d408ecdb156e5f82747"
+  },
+  "native_hinge_run": {
+    "double_impact_tick": 226,
+    "events": [
+      {
+        "kind": "worker_kill",
+        "pid": 192795,
+        "slot": 2,
+        "tick": 4
+      },
+      {
+        "after": [
+          192793,
+          192794,
+          192797,
+          192796
+        ],
+        "before": [
+          192793,
+          192794,
+          192795,
+          192796
+        ],
+        "kind": "replaced",
+        "slot": 2,
+        "tick": 5
+      },
+      {
+        "from": [
+          0,
+          1,
+          2
+        ],
+        "kind": "placement",
+        "tick": 189,
+        "to": [
+          0,
+          0,
+          2
+        ]
+      },
+      {
+        "from": [
+          0,
+          0,
+          2
+        ],
+        "kind": "placement",
+        "tick": 204,
+        "to": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "from": [
+          0,
+          0,
+          0
+        ],
+        "image_bytes": 14971,
+        "image_sha256": "00a90780aaaff57dbbe876c83c198f21f2f27801f2573538cabc4f2ebaaee474",
+        "kind": "loaded_handoff",
+        "normal_impulses_ns": [
+          0.1303899503671022,
+          0.009497882773581084
+        ],
+        "tick": 226,
+        "to": [
+          1,
+          1,
+          1
+        ],
+        "warmstart_impulses_ns": [
+          0.09890854662979684,
+          0.009497882773581084
+        ]
+      },
+      {
+        "kind": "worker_kill",
+        "pid": 192799,
+        "slot": 1,
+        "tick": 226
+      },
+      {
+        "after": [
+          192798,
+          192802,
+          192800,
+          192801
+        ],
+        "before": [
+          192798,
+          192799,
+          192800,
+          192801
+        ],
+        "kind": "replaced",
+        "slot": 1,
+        "tick": 227
+      },
+      {
+        "from": [
+          1,
+          1,
+          1
+        ],
+        "kind": "placement",
+        "tick": 466,
+        "to": [
+          1,
+          0,
+          1
+        ]
+      },
+      {
+        "from": [
+          1,
+          0,
+          1
+        ],
+        "kind": "placement",
+        "tick": 564,
+        "to": [
+          1,
+          0,
+          2
+        ]
+      },
+      {
+        "from": [
+          1,
+          0,
+          2
+        ],
+        "kind": "placement",
+        "tick": 1261,
+        "to": [
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "kind": "sphere_collision",
+        "owners": [
+          1,
+          0,
+          0
+        ],
+        "reaction": {
+          "active": true,
+          "normal": [
+            0.9989370649778175,
+            0.04603059690507079,
+            0.0024340012462764193
+          ],
+          "normal_impulse": 0.39334917690952526,
+          "tangent_impulse": [
+            -0.0014414862264226502,
+            0.03131169164565069,
+            -0.0005512882667650786
+          ],
+          "warmstart_normal_impulse": 0.12968780526034224
+        },
+        "tick": 1292
+      }
+    ],
+    "first_hinge_impacts": [
+      205,
+      218
+    ],
+    "first_hinge_with_sphere_a_tick": 189,
+    "independent_again_tick": 564,
+    "intervals_by_hinge_membership": [
+      1425,
+      15,
+      98,
+      262
+    ],
+    "last_active_hinge_contacts": [
+      338,
+      392
+    ],
+    "max_sphere_impulse_residual_ns": 2.2205741592878903e-16,
+    "omitted_command_delta_rad_s": 0.00027989007403927957,
+    "partial_release_tick": 466,
+    "physical_digest": "0e3a13c6066bd28a763ef8855cb51356c688be53f8ac5aa971baf3f0e5db3e6c",
+    "queued_commands": 1800,
+    "restarts": [
+      {
+        "kind": "loaded",
+        "receipt": {
+          "after": [
+            192798,
+            192799,
+            192800,
+            192801
+          ],
+          "archive_bytes": 17271,
+          "archive_sha256": "eb8e4f9a41fbdff4c5c0700fc49a43200b3d8b4eb79cb55186d8df7b18a376eb",
+          "before": [
+            192793,
+            192794,
+            192797,
+            192796
+          ],
+          "native_bytes": 14971,
+          "owners": [
+            1,
+            1,
+            1
+          ],
+          "pair_bytes": null,
+          "pending_torque_nm": 0.01
+        },
+        "tick": 226
+      },
+      {
+        "kind": "partial_release",
+        "receipt": {
+          "after": [
+            192803,
+            192804,
+            192805,
+            192806
+          ],
+          "archive_bytes": 16211,
+          "archive_sha256": "64b74db02ade6859772e37104bc5272dee8ce3cd2bb5e37ab41353d18ccc423b",
+          "before": [
+            192798,
+            192802,
+            192800,
+            192801
+          ],
+          "native_bytes": 13911,
+          "owners": [
+            1,
+            0,
+            1
+          ],
+          "pair_bytes": null,
+          "pending_torque_nm": 0.01
+        },
+        "tick": 466
+      },
+      {
+        "kind": "sphere_collision",
+        "receipt": {
+          "after": [
+            193037,
+            193038,
+            193039,
+            193040
+          ],
+          "archive_bytes": 23597,
+          "archive_sha256": "a8d78ff9b4858534bdfd3d0ef6c27c4151d501ae3f97ae5f45c18dc5a374d13c",
+          "before": [
+            192803,
+            192804,
+            192805,
+            192806
+          ],
+          "native_bytes": 13467,
+          "owners": [
+            1,
+            0,
+            0
+          ],
+          "pair_bytes": 7532,
+          "pending_torque_nm": 0.01
+        },
+        "tick": 1292
+      }
+    ],
+    "sphere_impact_tick": 1292,
+    "states_compared": 1801,
+    "torque_nm": 0.01,
+    "worker_step_counts_verified": 1798,
+    "workers": 4
+  },
+  "browser": {
+    "body_poses_and_shapes_checked": 4880,
+    "captured_ms": {
+      "hinge_impact": 226.0,
+      "sphere_impact": 1292.0
+    },
+    "frames": 244,
+    "renderer": "WebGPU",
+    "reset_ms": 0.0
+  },
+  "hinge_impact_screenshot_sha256": "dbb5e767272e434677770037dbf8b3a418522f02d4bc41c7bb7b6256ec712f2c"
+}

@@ -27,14 +27,19 @@ struct Network {
 }
 impl Network {
     fn new() -> Self {
-        Self::from_reservation(TcpListener::bind("127.0.0.1:0").unwrap())
-    }
-    fn from_reservation(reservation: TcpListener) -> Self {
-        let address = reservation.local_addr().unwrap();
-        let endpoint = format!("tcp/{address}");
         let scouting =
             serde_json::json!({"multicast":{"enabled":false},"gossip":{"enabled":false}});
-        let router = serde_json::json!({"mode":"router","listen":{"endpoints":[endpoint]},"scouting":scouting});
+        let config = serde_json::json!({"mode":"router","listen":{"endpoints":["tcp/127.0.0.1:0"]},"scouting":scouting});
+        let router = zenoh::open(zenoh::Config::from_json5(&config.to_string()).unwrap())
+            .wait()
+            .unwrap();
+        let locators = router.info().locators().wait();
+        let [locator] = locators.as_slice() else {
+            panic!("expected one loopback TCP listener, got {locators:?}");
+        };
+        let endpoint = locator.to_string();
+        let address: SocketAddr = endpoint.strip_prefix("tcp/").unwrap().parse().unwrap();
+        assert!(address.ip().is_loopback() && address.port() != 0);
         let client = serde_json::json!({
             "mode":"client","listen":{"endpoints":[]},
             "connect":{"endpoints":[endpoint],"timeout_ms":2000},"scouting":scouting,
@@ -47,12 +52,6 @@ impl Network {
             serde_json::to_vec(&client).unwrap(),
         )
         .unwrap();
-        // Zenoh cannot inherit this socket. A stolen port fails the bind;
-        // neither side falls back to multicast or a default endpoint.
-        drop(reservation);
-        let router = zenoh::open(zenoh::Config::from_json5(&router.to_string()).unwrap())
-            .wait()
-            .unwrap();
         Self {
             directory,
             clients,
@@ -516,10 +515,9 @@ fn run_native_schedule_case(engine: PhysicsEngine, noisy: bool, orientation: boo
     server.shutdown();
 }
 
-// D28 retires reusable UDP discovery sockets. TCP listener ownership remains
-// explicit: reserve, hand off without fallback, reject theft, then release.
+// D28 uses an exclusive loopback TCP listener with multicast discovery disabled.
 #[test]
-fn tcp_reservation_handoff_keeps_the_listener_exclusive_until_shutdown() {
+fn the_router_owns_its_bound_tcp_port_until_shutdown() {
     fn listener(address: SocketAddr) -> std::io::Result<TcpListener> {
         let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None)?;
         // Permit normal TCP TIME_WAIT after close, without SO_REUSEPORT.
@@ -528,14 +526,14 @@ fn tcp_reservation_handoff_keeps_the_listener_exclusive_until_shutdown() {
         socket.listen(128)?;
         Ok(socket.into())
     }
-    let reservation = listener("127.0.0.1:0".parse().unwrap()).unwrap();
-    let address = reservation.local_addr().unwrap();
+    let occupied = listener("127.0.0.1:0".parse().unwrap()).unwrap();
+    let network = Network::new();
+    let address = network.address;
+    assert_ne!(address, occupied.local_addr().unwrap());
     assert_eq!(
         listener(address).unwrap_err().kind(),
         std::io::ErrorKind::AddrInUse
     );
-    let network = Network::from_reservation(reservation);
-    assert_eq!(network.address, address);
     let config = ServerOptions {
         partition: format!("reserved-tcp-{}", std::process::id()),
         ..ServerOptions::default()

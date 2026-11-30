@@ -7,6 +7,16 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Measured contact through a handoff and a loaded foot restart
+
+At integration revision `513c1bb`, two incoming spheres struck a driven hinge together at 226 ms and struck each other at 1,292 ms. All 1,801 recorded states matched the uninterrupted native solver. The installed player and gz-web-rs reproduced 244 frames and 4,880 poses and shapes. On Ubuntu 24.04 and 26.04 the installed gripper again placed the 200 g parcel within 0.089 mm of continuous fine simulation. [Watch the hinge and reproduce the run](measurements/local-manipulation/physics-mvp-513c1bb-hinge.md)
+
+A humanoid authored before its floor now has a regression through its first warm load. Restoring the wrong floor height or body inertia was refused and preserved the checkpoint. Restoring the original model matched the independently loaded native robot's full state and ground reactions through eight further loaded steps. This exercised five previously untested source regions against the hosted run and the frozen local worker suite.
+
+The first GPU-independent gripper promotion from a saved 500 ms cut reproduced the native pair of robot images. At 533 ms, both paths measured 0.394941 N·s at first contact. For ordinary articulated point impulses, the simulator now checks the reported change in velocity and energy against the measured cross-link mobility. Eight altered replies were rejected with the native snapshot intact. Valid three-site loads matched independent native controls across eight orders of inertia, including large opposing impulses with small net work.
+
+Another hosted run hit a TCP bind race in the native clock fixture. The Zenoh router now binds its own ephemeral port and gives both clients its actual bound address. The occupied-port and shutdown checks and the native Gazebo fixtures passed 50 times in ten full test runs across the CPU and renderer dependency profiles. [Original failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46420590023)
+
 ## 2026-11-30 — Saved foot contact and hinge torque through ownership changes
 
 A cached worker could accept a saved scene declaring the wrong body mass. A failed checkpoint save could also occupy its destination and prevent retry. The restored scene now verifies the original bodies before applying commands and preserves a velocity edit made while paused. After a failed worker launch, the loaded foot reproduced the uninterrupted ground impulses through four resumed steps. All 171 ordinary worker-library, 56 coordinator and six scene-barrier tests passed on that change.

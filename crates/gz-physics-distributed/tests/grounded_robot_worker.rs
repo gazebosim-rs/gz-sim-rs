@@ -994,3 +994,98 @@ fn historical_balanced_and_passive_batches_reopen_and_follow_the_recorded_physic
     }
     Ok(())
 }
+
+#[test]
+fn a_floor_authored_after_the_robot_preserves_loaded_motion_on_reopen() -> Result<()> {
+    let mut scene = HUMAN.to_owned();
+    let start = scene.find("<model name=\"floor\">").unwrap();
+    let end = start + scene[start..].find("</model>").unwrap() + "</model>".len();
+    let floor_model: String = scene.drain(start..end).collect();
+    let world_end = scene.find("</world>").unwrap();
+    scene.insert_str(world_end, &floor_model);
+    let spec = distributed_grounded_robot_spec(&scene, "floor-last.sdf", "default")?;
+    assert!(spec.links.iter().all(|link| link.id < spec.ground.link_id));
+    let mut direct = load_world_with_sdf_step(
+        &scene,
+        "floor-last.sdf",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::MultiFidelity,
+    )?;
+    let root = named(&direct, "default::humanoid::pelvis").1;
+    let ground = named(&direct, "default::floor::ground").1;
+    let bodies: Vec<_> = spec
+        .links
+        .iter()
+        .map(|link| {
+            direct
+                .world()
+                .get::<BodyHandle>(entity_by_id(direct.world(), link.id).unwrap())
+                .unwrap()
+                .id()
+        })
+        .collect();
+    let dir = tempfile::tempdir()?;
+    let exe = Path::new(env!("CARGO_BIN_EXE_physics_worker"));
+    let mut managed = GroundedRobotPool::create(exe, dir.path(), 3, spec.clone())?;
+    let mut reopened = false;
+    let mut resumed_loaded_steps = 0;
+    for tick in 0..160 {
+        direct.step_exact(1)?;
+        let controller = direct
+            .world()
+            .resource::<JointPostures>()
+            .get(spec.model_id)
+            .unwrap();
+        let efforts: Vec<_> = controller
+            .axes()
+            .iter()
+            .zip(controller.last_commands())
+            .map(|(axis, command)| (axis.entity_id, command.effort_nm))
+            .collect();
+        managed.advance_with_inputs_at(0, tick, &efforts, &[])?;
+        let native = direct
+            .world()
+            .resource::<PhysicsBackend>()
+            .downcast_ref::<MultiFidelityBackend>()
+            .unwrap();
+        assert!(
+            managed.native_image().unwrap()
+                == native.checkpoint_grounded_robot_tree(root, ground)?,
+            "native robot state differs at tick {}",
+            tick + 1
+        );
+        let mut loaded = false;
+        for (&body, reaction) in bodies.iter().zip(managed.ground_reactions()) {
+            let expected = native.ground_reaction(body, ground)?;
+            assert_eq!(
+                bincode::serialize(reaction)?,
+                bincode::serialize(&expected)?
+            );
+            loaded |= expected.normal_impulse > 0. && expected.warmstart_normal_impulse > 0.;
+        }
+        if loaded && !reopened {
+            drop(managed);
+            let archive = dir.path().join("barrier.gzgroundedrobot");
+            let committed = fs::read(&archive)?;
+            let mut changed_floor = spec.clone();
+            changed_floor.ground.height += 0.005;
+            let mut changed_inertia = spec.clone();
+            changed_inertia.links[0].inertia_tensor[0] *= 1.001;
+            for changed in [changed_floor, changed_inertia] {
+                changed.validate()?;
+                assert!(GroundedRobotPool::open_scene(exe, dir.path(), Some(3), changed).is_err());
+                assert_eq!(fs::read(&archive)?, committed);
+            }
+            managed = GroundedRobotPool::open_scene(exe, dir.path(), Some(3), spec.clone())?;
+            reopened = true;
+        } else if reopened && loaded {
+            resumed_loaded_steps += 1;
+            if resumed_loaded_steps == 8 {
+                break;
+            }
+        }
+    }
+    assert_eq!(resumed_loaded_steps, 8);
+    Ok(())
+}
