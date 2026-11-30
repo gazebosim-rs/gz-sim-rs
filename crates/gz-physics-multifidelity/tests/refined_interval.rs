@@ -36,7 +36,14 @@ fn public_wrench_covers_each_native_interval_and_impulse_occurs_once() {
         let x = body(&mut a, 0.);
         let y = body(&mut b, 0.);
         for (w, id) in [(&mut a, x), (&mut b, y)] {
+            let before = w.state(id).unwrap();
+            let predicted = w
+                .velocity_after_impulse(id, [0.8, 0., 0.], [0.; 3])
+                .unwrap();
+            assert_eq!(w.state(id), Some(before));
             w.apply_impulse(id, [0.8, 0., 0.], [0.; 3]).unwrap();
+            let after = w.state(id).unwrap();
+            assert_eq!(predicted, (after.velocity, after.angular_velocity));
         }
         push(&mut a, x);
         let before = a.state(x).unwrap();
@@ -465,4 +472,43 @@ fn prescribed_spinning_link_observations_use_the_endpoint_tangent() {
         }
     })
     .unwrap();
+}
+
+#[test]
+fn a_retimed_flat_landing_delivers_the_measured_change_in_momentum() -> Result<(), PhysicsError> {
+    use gz_physics::Inertia;
+    let mut world = world();
+    let mut cuboid = |z, half, mass, downward| {
+        world.spawn_link(
+            BodySpec {
+                shape: Shape::Box { half_extents: half },
+                position: [0., 0., z],
+                velocity: [0., 0., downward],
+                mass,
+            },
+            Default::default(),
+            mass.map(|_| Inertia {
+                center: [0.; 3],
+                orientation: [0., 0., 0., 1.],
+                tensor: [0.1, 0.1, 0.1, 0., 0., 0.],
+            }),
+        )
+    };
+    let foot = cuboid(0.05019, [0.1, 0.06, 0.05], Some(1.), -1.)?;
+    let deck = cuboid(-0.05, [1., 1., 0.05], None, 0.)?;
+    let incoming = world.state(foot).unwrap().velocity[2];
+    let dt = Duration::from_nanos(500_003);
+    let pair = [(foot, deck)];
+    let (receipt, _, timing) = world.step_prospective_box_interval(dt, 8, 4, &pair, &pair)?;
+    assert_eq!(timing.decline, None);
+    assert!(timing.retimed > 0);
+    assert_eq!(timing.durations.iter().sum::<Duration>(), dt);
+    assert_eq!(receipt.native_steps, 8);
+    assert_eq!(receipt.pairs.len(), 1);
+    let hit = receipt.pairs[0];
+    assert_eq!((hit.a, hit.b), (foot, deck));
+    let delivered = world.state(foot).unwrap().velocity[2] - incoming;
+    assert!(delivered > 0.9);
+    assert!((delivered - hit.normal_impulse_on_a[2]).abs() < 1e-10);
+    Ok(())
 }

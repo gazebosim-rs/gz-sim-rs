@@ -185,6 +185,33 @@ fn native_warm_trajectory_preserves_pending_work_edits_and_future_contact_graph(
         cuts.push(b.checkpoint_trajectory().unwrap());
         b.step(dt).unwrap();
     }
+    // An owner receives consecutive native solutions while the parcel rides the deck.
+    // Reject a stale or skipped interval before it can replace the contact graph.
+    let mut owner = MultiFidelityBackend::from_trajectory_construction(&cold).unwrap();
+    owner.prepare_trajectory_owner().unwrap();
+    owner.install_trajectory(&cuts[40]).unwrap();
+    let mut continuous = make(false).0;
+    continuous.restore_trajectory(&cuts[40]).unwrap();
+    for i in 40..60 {
+        let prior = owner.checkpoint_trajectory().unwrap();
+        for invalid in [&cuts[i], &cuts[i + 2]] {
+            assert!(owner.install_trajectory_successor(invalid, dt).is_err());
+            assert_eq!(owner.checkpoint_trajectory().unwrap(), prior);
+        }
+        continuous.step(dt).unwrap();
+        owner
+            .install_trajectory_successor(&cuts[i + 1], dt)
+            .unwrap();
+        for id in [d, c] {
+            assert_eq!(owner.state(id), continuous.state(id));
+        }
+    }
+    owner.step(dt).unwrap();
+    continuous.step(dt).unwrap();
+    let resumed = owner.normal_reaction_on(c, d).unwrap().unwrap();
+    assert_eq!(Some(resumed), continuous.normal_reaction_on(c, d).unwrap());
+    assert_eq!(owner.state(c), continuous.state(c));
+    assert!(resumed.loaded_at_end && resumed.magnitude > 0.);
     for start in [0, 5, 6, 31, 32, 63, 70, 87, 119] {
         let bytes = &cuts[start];
         let mut restored = MultiFidelityBackend::from_trajectory_construction(&cold).unwrap();
