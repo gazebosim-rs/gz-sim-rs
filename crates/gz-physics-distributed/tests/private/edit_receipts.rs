@@ -132,3 +132,54 @@ fn a_spatial_impulse_receipt_must_preserve_the_uncommanded_motion() {
         assert_eq!(c.advance().unwrap(), reference.advance().unwrap());
     }
 }
+
+#[test]
+fn a_translation_impulse_changes_momentum_by_the_commanded_amount() {
+    use gz_physics_distributed::physics::Primitive;
+    let push = [0.031, -0.0125, 0.0];
+    for (primitive, mass) in [
+        (Primitive::Box, 0.003),
+        (Primitive::Sphere, 0.2),
+        (Primitive::Capsule, 7.1),
+        (Primitive::Cylinder, 12_345.67),
+    ] {
+        let mut seeds = separated();
+        let body = &mut seeds[0][0];
+        body.primitive = primitive;
+        body.mass = mass;
+        body.linear = [-0.002, 0.008, -0.0];
+        let before_velocity = body.linear;
+        let (workers, links) = peers(seeds);
+        let mut subject = Coordinator::new(RUN, workers, 64).unwrap();
+        let prior = subject.frame().clone();
+        links[0].next_fault.set(Some((
+            2,
+            Fault::Corrupt(|reply| {
+                state(reply).snapshot.bodies[0].linear[0] += 0.125;
+            }),
+        )));
+        assert!(
+            matches!(
+                subject.impulse_now(1, push, [0.; 3]),
+                Err(Error::Invalid(_))
+            ),
+            "{primitive:?}"
+        );
+        assert_eq!(subject.frame(), &prior);
+        subject.abort_pending().unwrap();
+        let actual = subject
+            .impulse_now(1, push, [0.; 3])
+            .unwrap()
+            .body(1)
+            .unwrap()
+            .1
+            .linear;
+        let expected =
+            std::array::from_fn(|axis| before_velocity[axis] + push[axis] * mass.recip());
+        assert_eq!(
+            actual.map(f64::to_bits),
+            expected.map(f64::to_bits),
+            "{primitive:?}"
+        );
+    }
+}

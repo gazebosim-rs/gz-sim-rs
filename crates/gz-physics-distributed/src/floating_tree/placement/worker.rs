@@ -283,6 +283,60 @@ struct Slot {
     piece: Piece,
     prior: Option<Box<Snapshot>>,
 }
+impl Slot {
+    fn mutate(
+        &mut self,
+        spec: &GraspTreeSpec,
+        op: Op,
+        steps: &mut u64,
+        retain_prior: bool,
+    ) -> Result<Reply> {
+        let advance = match op {
+            Op::Queue(id, effort) => {
+                self.world.tree()?.effort(id, effort)?;
+                None
+            }
+            Op::Motor(id, motor) => {
+                if motor.is_some_and(|m| !m.valid()) {
+                    return Err(invalid("invalid grasp motor target"));
+                }
+                self.world.tree()?.set_motor(id, motor)?;
+                None
+            }
+            Op::Step {
+                efforts,
+                force,
+                bounds,
+            } => {
+                let next = self
+                    .tick
+                    .checked_add(1)
+                    .ok_or(invalid("grasp worker clock exhausted"))?;
+                let total = steps
+                    .checked_add(1)
+                    .ok_or(invalid("grasp worker step counter exhausted"))?;
+                let boxes = self.world.advance(spec, &efforts, force, bounds)?;
+                Some((next, total, boxes))
+            }
+            _ => return Err(invalid("invalid grasp role command")),
+        };
+        let next = self.world.capture()?;
+        self.digest = next.digest();
+        let old = std::mem::replace(&mut self.piece, next);
+        if let Some((tick, total, boxes)) = advance {
+            self.tick = tick;
+            *steps = total;
+            self.prior = match old {
+                Piece::Coupled(s) if retain_prior => Some(s),
+                _ => None,
+            };
+            Ok(Reply::Advanced(tick, self.piece.clone(), boxes))
+        } else {
+            self.prior = None;
+            Ok(Reply::State(self.piece.clone()))
+        }
+    }
+}
 #[derive(Default)]
 pub(super) struct RoleWorker {
     active: Option<Slot>,
@@ -384,44 +438,20 @@ impl RoleWorker {
                         }
                         _ => Err(invalid("detachment requires a coupled role")),
                     },
-                    Op::Queue(id, effort) => {
-                        r.prior = None;
-                        r.world.tree()?.effort(id, effort)?;
-                        r.piece = r.world.capture()?;
-                        r.digest = r.piece.digest();
-                        Ok(Reply::State(r.piece.clone()))
-                    }
-                    Op::Motor(id, motor) => {
-                        r.prior = None;
-                        if motor.is_some_and(|m| !m.valid()) {
-                            return Err(invalid("invalid grasp motor target"));
+                    op @ (Op::Queue(..) | Op::Motor(..) | Op::Step { .. }) => {
+                        let result = r.mutate(spec, op, steps, retain_prior);
+                        if result.is_err() {
+                            // A failed solve or capture can leave private native state changed.
+                            // Restore the last accepted image without discarding its warm proof.
+                            match World::stage(spec, r.tick, Seed::Install(r.piece.clone())) {
+                                Ok((world, _)) => r.world = world,
+                                Err(error) => {
+                                    self.active = None;
+                                    return Err(error);
+                                }
+                            }
                         }
-                        r.world.tree()?.set_motor(id, motor)?;
-                        r.piece = r.world.capture()?;
-                        r.digest = r.piece.digest();
-                        Ok(Reply::State(r.piece.clone()))
-                    }
-                    Op::Step {
-                        efforts,
-                        force,
-                        bounds,
-                    } => {
-                        let boxes = r.world.advance(spec, &efforts, force, bounds)?;
-                        r.tick = r
-                            .tick
-                            .checked_add(1)
-                            .ok_or(invalid("grasp worker clock exhausted"))?;
-                        *steps = steps
-                            .checked_add(1)
-                            .ok_or(invalid("grasp worker step counter exhausted"))?;
-                        let next = r.world.capture()?;
-                        let old = std::mem::replace(&mut r.piece, next);
-                        r.prior = match old {
-                            Piece::Coupled(s) if retain_prior => Some(s),
-                            _ => None,
-                        };
-                        r.digest = r.piece.digest();
-                        Ok(Reply::Advanced(r.tick, r.piece.clone(), boxes))
+                        result
                     }
                     _ => Err(invalid("invalid grasp role command")),
                 }

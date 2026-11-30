@@ -7,6 +7,7 @@ mod reference;
 use gz_physics_distributed::moving::{MovingObservation, MovingPool, MovingSpec};
 use gz_sim_scene::distributed_hinge::distributed_moving_hinge_spec;
 use reference::Reference;
+use sha2::{Digest, Sha256};
 use std::{error::Error, fs, path::Path};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -20,76 +21,44 @@ fn spec() -> Result<MovingSpec> {
 }
 
 #[test]
-#[ignore = "requires GZ_MOVING_LEGACY_ARTIFACTS pointing to the retained artifacts directory"]
-fn previous_moving_archives_preserve_ownership_and_pending_torque_on_reopen() -> Result<()> {
-    let root = std::env::var_os("GZ_MOVING_LEGACY_ARTIFACTS").ok_or("missing archive location")?;
-    let spec = spec()?;
-    for (tick, archive, owners, next_separate) in [
-        (
-            4,
-            "multifidelity-hinge-release/legacy/split-effort-4.gzmoving",
-            [0, 1],
-            // The saved −1125 N·m exceeds the driven speed certificate on the next tick.
-            false,
-        ),
+fn historical_joined_hinge_retains_the_loaded_contact_and_the_release_trajectory() -> Result<()> {
+    // The original November 19 physics_worker (SHA-256 39d5efbe…b6cd5eab) produced
+    // these digests over the serialized observations of the next sixteen accepted steps.
+    for (tick, source, expected) in [
         (
             205,
-            "multifidelity-moving-hinge/four-forward/cuts/tick-205/barrier.gzmoving",
-            [1, 1],
-            false,
+            include_bytes!("fixtures/moving-hinge-v1/loaded-205.gzmoving").as_slice(),
+            "201284bff5b791681cc4efa67924194c2123774c3659c060a6cb30b05852790e",
         ),
         (
             700,
-            "multifidelity-hinge-release/legacy/still-joined-700.gzmoving",
-            [1, 1],
-            true,
-        ),
-        (
-            1271,
-            "multifidelity-moving-hinge/four-forward/cuts/tick-1271/barrier.gzmoving",
-            [1, 2],
-            true,
+            include_bytes!("fixtures/moving-hinge-v1/releasing-700.gzmoving").as_slice(),
+            "fbe129b39ba53babb1859c40dd1c4f8e89bcc99ee1d97fdfedda35aa53604d13",
         ),
     ] {
-        let directory = tempfile::tempdir()?;
-        let before = fs::read(Path::new(&root).join(archive))?;
-        let path = directory.path().join(ARCHIVE);
-        fs::write(&path, &before)?;
-        let mut pool = MovingPool::open_scene(Path::new(WORKER), directory.path(), None, spec)?;
-        let mut native = Reference::load(&spec)?;
-        for t in 1..=tick {
-            native.advance()?;
-            if t == 205 {
-                native.queue(spec.hinge.joint_id, 2.25)?;
-            }
-        }
-        if tick == 4 {
-            native.queue(spec.hinge.joint_id, -1125.)?;
-        }
-        assert_eq!(fs::read(path)?, before, "opening mutated the legacy file");
-        assert_eq!(*pool.observation(), native.observe(&spec, tick)?);
-        assert_eq!(pool.owners(), owners);
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(ARCHIVE);
+        fs::write(&file, source)?;
+        let mut pool = MovingPool::resume(Path::new(WORKER), dir.path())?;
+        assert_eq!(fs::read(&file)?, source);
+        assert_eq!(pool.observation().hinge.tick, tick);
+        assert_eq!(pool.owners(), [1, 1]);
+        assert_eq!(pool.pending_joint_effort(), (tick == 205).then_some(2.25));
         assert_eq!(
-            pool.pending_joint_effort(),
-            match tick {
-                4 => Some(-1125.),
-                205 => Some(2.25),
-                _ => None,
-            }
+            pool.observation()
+                .reactions
+                .iter()
+                .any(|r| r.normal_impulse > 0.),
+            tick == 205
         );
-        for step in 1..=16 {
+        let mut history = Sha256::new();
+        for _ in 0..16 {
             pool.advance()?;
-            native.advance()?;
-            assert_eq!(*pool.observation(), native.observe(&spec, tick + step)?);
-            if step == 1 {
-                assert_eq!(pool.pending_joint_effort(), None);
-                let [hinge, sphere] = pool.owners();
-                println!(
-                    "legacy tick {tick}, owners {owners:?} -> [{hinge}, {sphere}], exact first step"
-                );
-                assert_eq!(hinge != sphere, next_separate);
-            }
+            assert_eq!(pool.pending_joint_effort(), None);
+            assert_eq!(pool.owners()[0] != pool.owners()[1], tick == 700);
+            history.update(bincode::serialize(pool.observation())?);
         }
+        assert_eq!(format!("{:x}", history.finalize()), expected);
     }
     Ok(())
 }

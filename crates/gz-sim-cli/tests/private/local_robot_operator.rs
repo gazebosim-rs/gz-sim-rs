@@ -186,8 +186,9 @@ fn upstream_motor_on_a_free_base_responds_to_transport_across_reset() {
         .join("../../examples/worlds/upstream_joint_force.sdf");
     let (network, mut process, port) = start(&path);
     let session = network.session();
+    let topic = "/model/joint_force_test/joint/j1/cmd_force";
     let publisher = session
-        .declare_publisher(network.key("/model/joint_force_test/joint/j1/cmd_force"))
+        .declare_publisher(network.key(topic))
         .wait()
         .unwrap();
     let scene = || {
@@ -233,6 +234,14 @@ fn upstream_motor_on_a_free_base_responds_to_transport_across_reset() {
         let q = &rotor["rotation"];
         2.0 * q[2].as_f64().unwrap().atan2(q[3].as_f64().unwrap())
     };
+    // Reset replaces the command subscription. The old and new subscribers have
+    // the same topic but distinct Gazebo discovery tokens.
+    let motor_presence = format!(
+        "@gz/%{}/*/*/*/MS/%/%/%/{}/gz.msgs.Double/%/%",
+        network.partition,
+        topic.replace('/', "%")
+    );
+    let mut previous_generation = None;
     for (epoch, torque) in [(0, 0.012_f64), (1, -0.012)] {
         if epoch != 0 {
             network.control(
@@ -249,13 +258,30 @@ fn upstream_motor_on_a_free_base_responds_to_transport_across_reset() {
             );
         }
         assert!(rotor_angle(&wait_for(epoch, 0)).abs() < 1e-9);
-        let changes = publisher.matching_listener().wait().unwrap();
         let until = Instant::now() + TIMEOUT;
-        while !publisher.matching_status().wait().unwrap().matching() {
-            changes
-                .recv_timeout(until.saturating_duration_since(Instant::now()))
+        loop {
+            let registered: Vec<_> = session
+                .liveliness()
+                .get(&motor_presence[..])
+                .timeout(Duration::from_millis(100))
+                .wait()
                 .unwrap()
-                .expect("motor subscriber");
+                .into_iter()
+                .map(|reply| reply.into_result().unwrap().key_expr().to_string())
+                .collect();
+            let matched = publisher.matching_status().wait().unwrap().matching();
+            if let [current] = registered.as_slice()
+                && Some(current) != previous_generation.as_ref()
+                && matched
+            {
+                previous_generation = Some(current.clone());
+                break;
+            }
+            assert!(
+                Instant::now() < until,
+                "motor unavailable at epoch {epoch}: matched={matched}, registrations={registered:?}, previous={previous_generation:?}"
+            );
+            std::thread::sleep(Duration::from_millis(1));
         }
         publisher
             .put(

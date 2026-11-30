@@ -414,7 +414,7 @@ pub fn partitions_may_interact(
     right_components: &[ComponentInfo],
     pending: &[PendingImpulse],
 ) -> bool {
-    if left.ground != right.ground || left.step != right.step {
+    if left.tick != right.tick || left.ground != right.ground || left.step != right.step {
         return true;
     }
     let Some((mut a, _)) = motions(left, left_components, pending, &[]) else {

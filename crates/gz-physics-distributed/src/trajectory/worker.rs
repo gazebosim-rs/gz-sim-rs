@@ -181,6 +181,9 @@ fn serve_graph(slot: u8, lease: &Path, material: bool) -> io::Result<()> {
                 Operation::Step { source, dt_ns }
                 | Operation::ProfiledStep { source, dt_ns }
                 | Operation::PackedStep { source, dt_ns, .. } => {
+                    if dt_ns == 0 {
+                        return Err(invalid("curve worker needs a positive interval"));
+                    }
                     if latest.as_ref().is_none_or(|(digest, _)| *digest != source) {
                         return Ok(Reply::NeedState);
                     }

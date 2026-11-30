@@ -527,32 +527,55 @@ fn barrier_discovery_rejects_partial_ownership_on_either_side_of_a_clear_gap() {
 }
 
 #[test]
-fn terrain_wire_rejects_truncated_records_and_preserves_the_next_field() {
-    let terrain = [
-        GroundPlane::new(-0.).unwrap(),
-        GroundPlane::with_friction(0.25, 0.7).unwrap(),
-        GroundPlane::oriented([1., -2., 3.], [0., -0.6, 0.8], 0.7).unwrap(),
-    ];
-    for g in terrain {
-        let plane = bincode::serialize(&g).unwrap();
-        for prefix in 0..plane.len() {
-            assert!(bincode::deserialize::<GroundPlane>(&plane[..prefix]).is_err());
-        }
-        let sentinel = 0x91_ba_d0_00_87_u64;
-        let record = bincode::serialize(&(g, sentinel)).unwrap();
-        assert_eq!(
-            bincode::deserialize::<(GroundPlane, u64)>(&record).unwrap(),
-            (g, sentinel)
-        );
+fn a_lagging_shard_cannot_certify_separation_after_a_missed_collision() {
+    let moving = Body {
+        id: 1,
+        position: [0., 0., 0.],
+        linear: [10., 0., 0.],
+        size: [0.2; 3],
+        primitive: Primitive::Sphere,
+        angular: [0.; 3],
+        ..fixture()[0].promoted()
+    };
+    let target = Body {
+        id: 2,
+        position: [0.6, 0., 0.],
+        linear: [0.; 3],
+        ..moving.clone()
+    };
+    let seed = Snapshot {
+        step: SimulationStep::Ms10,
+        bodies: vec![moving.clone(), target.clone()],
+        ..Default::default()
+    };
+    let mut oracle = Island::restore(&seed).unwrap();
+    let mut leading = Partition::restore(&Snapshot {
+        bodies: vec![target],
+        ..seed.clone()
+    })
+    .unwrap();
+    let lagging = Partition::restore(&Snapshot {
+        bodies: vec![moving],
+        ..seed
+    })
+    .unwrap();
+    assert!(!partitions_may_interact(
+        &lagging.snapshot(),
+        &lagging.topology(),
+        &leading.snapshot(),
+        &leading.topology(),
+        &[]
+    ));
+    for _ in 0..8 {
+        oracle.step().unwrap();
+        leading.step().unwrap();
     }
-    for (point, normal, mu) in [
-        ([f64::INFINITY, 0., 0.], [0., 0., 1.], 0.3),
-        ([0.; 3], [0., 0., 0.999], 0.3),
-        ([0.; 3], [0., 0., 1.], f64::NAN),
-    ] {
-        let invalid =
-            bincode::serialize(&(f64::from_bits(0x7ff8_0000_0000_0001), point, normal, mu))
-                .unwrap();
-        assert!(bincode::deserialize::<GroundPlane>(&invalid).is_err());
-    }
+    assert!(oracle.snapshot().contact_history);
+    assert!(partitions_may_interact(
+        &lagging.snapshot(),
+        &lagging.topology(),
+        &leading.snapshot(),
+        &leading.topology(),
+        &[]
+    ));
 }

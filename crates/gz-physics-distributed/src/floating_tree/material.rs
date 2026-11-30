@@ -600,10 +600,10 @@ impl MaterialContactReceipt {
                 sum + DVec3::from(block.map(|axis| DVec3::from(axis).dot(DVec3::from(row.on_link))))
             });
         let outgoing = incoming + delta;
-        let tolerance = 1e-9 * (1. + incoming.length() + delta.length());
-        if !outgoing.is_finite()
-            || outgoing.distance(DVec3::from(self.native.after_velocities[site])) > tolerance
-        {
+        let magnitude = |v: DVec3| v.x.hypot(v.y).hypot(v.z);
+        let tolerance = 1e-9 + magnitude(incoming * 1e-9) + magnitude(delta * 1e-9);
+        let residual = outgoing - DVec3::from(self.native.after_velocities[site]);
+        if !outgoing.is_finite() || magnitude(residual) > tolerance {
             return Err(invalid(
                 "archived native velocity differs from its contact impulses",
             ));
@@ -653,7 +653,11 @@ impl MaterialContactReceipt {
                 "invalid archived material impulse energy or restitution",
             ));
         }
-        let close = |a: f64, b: f64| (a - b).abs() <= 1e-10 * (1. + a.abs() + b.abs());
+        let close = |a: f64, b: f64| {
+            a.is_finite()
+                && b.is_finite()
+                && (a - b).abs() <= 1e-10 + 1e-10 * a.abs() + 1e-10 * b.abs()
+        };
         if count == 0
             || self.loads.iter().all(|l| l.on_link == [0.; 3])
             || !close(

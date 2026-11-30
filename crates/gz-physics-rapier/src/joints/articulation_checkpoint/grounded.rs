@@ -38,11 +38,11 @@ pub struct MovingReaction {
     pub tangent_impulse: [f64; 3],
 }
 
-// Early two-sphere images used a zero-density offset collider on each hinge
+// Early moving sphere images used a zero-density offset collider on each hinge
 // link. Rapier transformed its zero-mass frame into the body frame and added
 // the authored inertia, which can re-diagonalize the same physical tensor.
 // Match that exact construction while retaining the original native solver state.
-fn legacy_pair_link_mass(
+fn legacy_moving_link_mass(
     body: &RigidBody,
     collider: &rapier3d_f64::geometry::Collider,
     expected_body: &RigidBody,
@@ -285,8 +285,9 @@ impl RapierBackend {
                 // with the authoritative hinge body before reenabling the collider.
                 || ((!sphere_island || independent)
                     && rb.mass_properties().local_mprops != expected_rb.mass_properties().local_mprops
-                    && !(matches!(companion, Companion::Pair(_)) && !independent
-                        && legacy_pair_link_mass(rb, c, expected_rb, expected_c)))
+                    && !(matches!(companion, Companion::Pair(_) | Companion::Sphere(_))
+                        && construction.articulation.is_some()
+                        && legacy_moving_link_mass(rb, c, expected_rb, expected_c)))
                 || rb.mass_properties().additional_local_mprops
                     != expected_rb.mass_properties().additional_local_mprops
                 || rb.activation().normalized_linear_threshold

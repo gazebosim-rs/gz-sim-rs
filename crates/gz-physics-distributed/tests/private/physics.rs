@@ -535,3 +535,66 @@ fn warm_glancing_contact_retains_solver_impulses_and_rotational_state() {
     );
     assert!(migrations >= 1 && peak_warm > 0. && peak_spin > 0.1);
 }
+
+#[test]
+fn portable_shape_dimensions_match_native_geometry_or_refuse_lossy_half_extents() {
+    let smallest = f64::from_bits(1);
+    let odd = f64::from_bits(3);
+    for (primitive, valid, invalid) in [
+        (Primitive::Box, [0.25, 0.5, 0.75], [0.25, odd, 0.75]),
+        (Primitive::Sphere, [0.25; 3], [smallest; 3]),
+        (Primitive::Cylinder, [0.25, 0.25, 0.75], [0.25, 0.25, odd]),
+        (Primitive::Capsule, [0.25, 0.25, 0.75], [odd, odd, 0.75]),
+    ] {
+        let mut b = Body {
+            primitive,
+            size: valid,
+            ..fixture()[0].promoted()
+        };
+        b.size = [f64::from_bits(2); 3];
+        let tiny = b.shape().unwrap();
+        assert_eq!(Primitive::from_shape(tiny).unwrap(), (primitive, b.size));
+        b.size = valid;
+        let native = b.shape().unwrap();
+        assert_eq!(Primitive::from_shape(native).unwrap(), (primitive, valid));
+        for scale in [invalid, [0.; 3], [f64::NAN; 3], [f64::INFINITY; 3]] {
+            b.size = scale;
+            assert!(b.shape().is_err(), "{primitive:?} accepted {scale:?}");
+            assert!(b.bounds().is_err());
+        }
+    }
+    let prototypes = fixture();
+    let mut left = prototypes[0].promoted();
+    let mut right = prototypes[1].promoted();
+    left.position = [0., 0., 0.];
+    right.position = [0.79, 0., 0.];
+    left.linear = [20., 0., 0.];
+    right.linear = [0.; 3];
+    for (step, contact) in [(SimulationStep::Ms1, false), (SimulationStep::Ms10, true)] {
+        assert_eq!(left.predicts_box_contact(&right, step).unwrap(), contact);
+        assert_eq!(right.predicts_box_contact(&left, step).unwrap(), contact);
+    }
+    let mut lossy = right.clone();
+    lossy.size[2] = odd;
+    assert!(
+        left.predicts_box_contact(&lossy, SimulationStep::Ms10)
+            .is_err()
+    );
+    assert!(
+        lossy
+            .predicts_box_contact(&left, SimulationStep::Ms10)
+            .is_err()
+    );
+    for p in [Primitive::Sphere, Primitive::Cylinder, Primitive::Capsule] {
+        right.primitive = p;
+        assert!(
+            left.predicts_box_contact(&right, SimulationStep::Ms10)
+                .is_err()
+        );
+        assert!(
+            right
+                .predicts_box_contact(&left, SimulationStep::Ms10)
+                .is_err()
+        );
+    }
+}

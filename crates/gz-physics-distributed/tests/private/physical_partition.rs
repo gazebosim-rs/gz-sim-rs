@@ -1106,3 +1106,113 @@ fn refused_barrier_edits_preserve_queued_impulses_and_the_next_native_state() {
     oracle.step().unwrap();
     assert_eq!(w.snapshot(), oracle.snapshot());
 }
+
+#[test]
+fn failed_secondary_solver_fences_edits_and_transfers_until_the_complete_image_is_restored() {
+    let scene = seed(vec![body(1, 0., 0., 1.), body(2, 0., 10., -1.)]);
+    let mut part = Partition::restore(&scene).unwrap();
+    let mut control = Partition::restore(&scene).unwrap();
+    for owner in [&mut part, &mut control] {
+        owner.queue_impulse(1, [0.2, 0.1, 0.]).unwrap();
+    }
+    let image = part.image().unwrap();
+    let frame = part.snapshot();
+    let replacement = frame.bodies[0].clone();
+    let incoming =
+        Island::restore(&seed(vec![body(4, 0., 30., 0.), body(7, 0., 60., 0.)])).unwrap();
+    part.solvers[1].inject_commit_fault();
+    assert!(matches!(part.step(), Err(WorldError::Fault(_))));
+    let j = [0.; 3];
+    for result in [
+        part.check_step(),
+        part.set_velocity(1, j, j),
+        part.preview_impulse(1, j, j).map(drop),
+        part.impulse_now(1, j, j),
+        part.replace_state(&replacement),
+        part.retire(1),
+        part.remove(1),
+        part.validate_import(&replacement),
+        part.import(replacement),
+        part.check_insert(&incoming),
+        part.check_insert_component(&incoming),
+        part.checkpoint_component(&[1]).map(drop),
+        part.release_component(&[1]),
+        part.checkpoint_pair([1, 2]).map(drop),
+        part.release_pair([1, 2]),
+        part.image().map(drop),
+    ] {
+        assert!(matches!(result, Err(WorldError::Fault(_))));
+    }
+    assert_eq!(part.snapshot(), frame);
+    let mut recovered = Partition::from_image(&image).unwrap();
+    for _ in 0..5 {
+        recovered.step().unwrap();
+        control.step().unwrap();
+        assert_eq!(recovered.snapshot(), control.snapshot());
+    }
+}
+
+#[test]
+fn sparse_loaded_partition_rejects_cross_wired_solver_metadata_and_replays_ordered_inputs() {
+    let plane = GroundPlane::with_friction(0.25, 0.4).unwrap();
+    let mut scene = seed(
+        [3, u64::MAX]
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let mut b = body(id, 20. * i as f64, 0., 0.);
+                b.position[2] = 0.57;
+                b
+            })
+            .collect(),
+    );
+    scene.ground = Some(plane);
+    let mut p = Partition::restore(&scene).unwrap();
+    let gravity = [0., 0., -9.81];
+    for _ in 0..45 {
+        p.step_in_field(gravity, &[]).unwrap();
+    }
+    assert_eq!(p.committed.supports.len(), 2);
+    for (id, impulse) in [
+        (u64::MAX, [0.05, 0., 0.]),
+        (3, [0., 0.03, 0.]),
+        (u64::MAX, [0.02, 0.01, 0.]),
+    ] {
+        p.queue_impulse(id, impulse).unwrap();
+    }
+    let image = p.image().unwrap();
+    let original = serde_json::to_value(&image).unwrap();
+    assert_eq!(original["solvers"].as_array().unwrap().len(), 2);
+    for variant in 0..9 {
+        let mut corrupt = original.clone();
+        let first = corrupt["solvers"][0].clone();
+        let command = corrupt["pending"][0].clone();
+        match variant {
+            0 => corrupt["solvers"][1] = first,
+            1 => corrupt["solvers"] = vec![first; MAX_PARTITION_BODIES + 1].into(),
+            2 => corrupt["pending"] = vec![command; MAX_PENDING_IMPULSES + 1].into(),
+            3 => corrupt["solvers"][1]["pending"] = vec![command].into(),
+            4 => corrupt["ground"] = 0.3.into(),
+            5 => corrupt["step"] = "2ms".into(),
+            6 => corrupt["tick"] = 44.into(),
+            7 => corrupt["pending"][0]["id"] = 8.into(),
+            _ => corrupt["solvers"][0]["native"] = Vec::<u8>::new().into(),
+        }
+        let candidate = serde_json::from_value(corrupt).unwrap();
+        assert!(
+            Partition::from_image(&candidate).is_err(),
+            "mutation {variant}"
+        );
+    }
+    let mut recovered = Partition::from_image(&serde_json::from_value(original).unwrap()).unwrap();
+    assert_eq!(recovered.pending, p.pending);
+    for _ in 0..5 {
+        p.step_in_field(gravity, &[]).unwrap();
+        recovered.step_in_field(gravity, &[]).unwrap();
+        assert_eq!(recovered.snapshot(), p.snapshot());
+        assert_eq!(
+            recovered.ground_contact_patches(),
+            p.ground_contact_patches()
+        );
+    }
+}

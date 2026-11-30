@@ -198,10 +198,10 @@ fn resealed_changes_to_the_plane_mass_material_or_contact_are_rejected_atomicall
 }
 
 #[test]
-fn legacy_pair_link_requires_authored_inertia_and_an_attached_collider() {
+fn legacy_moving_link_requires_authored_inertia_and_an_attached_collider() {
     let collider = ColliderBuilder::ball(0.1).density(0.).build();
     let unconfigured = RigidBodyBuilder::dynamic().build();
-    assert!(!legacy_pair_link_mass(
+    assert!(!legacy_moving_link_mass(
         &unconfigured,
         &collider,
         &unconfigured,
@@ -210,7 +210,7 @@ fn legacy_pair_link_requires_authored_inertia_and_an_attached_collider() {
     let authored = RigidBodyBuilder::dynamic()
         .additional_mass_properties(MassProperties::new(Vector::ZERO, 1., Vector::ONE))
         .build();
-    assert!(!legacy_pair_link_mass(
+    assert!(!legacy_moving_link_mass(
         &authored, &collider, &authored, &collider
     ));
 }

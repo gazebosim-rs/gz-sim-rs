@@ -168,11 +168,17 @@ pub struct SpatialImpulse {
     pub angular: [f64; 3],
 }
 impl SpatialImpulse {
-    /// The native solver skips each zero impulse vector and preserves the corresponding twist bits.
+    /// A centered primitive has an unlocked, scalar inverse mass. Rapier skips
+    /// the velocity update entirely for a zero impulse, preserving signed zeros.
     pub(crate) fn admits_twist(&self, prior: &Body, linear: [f64; 3], angular: [f64; 3]) -> bool {
+        let expected_linear = if self.linear == [0.; 3] {
+            prior.linear
+        } else {
+            let inverse_mass = prior.mass.recip();
+            std::array::from_fn(|axis| prior.linear[axis] + self.linear[axis] * inverse_mass)
+        };
         linear.into_iter().chain(angular).all(f64::is_finite)
-            && (self.linear != [0.; 3]
-                || linear.map(f64::to_bits) == prior.linear.map(f64::to_bits))
+            && linear.map(f64::to_bits) == expected_linear.map(f64::to_bits)
             && (self.angular != [0.; 3]
                 || angular.map(f64::to_bits) == prior.angular.map(f64::to_bits))
     }

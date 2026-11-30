@@ -177,7 +177,7 @@ pub(super) fn install(
     materials: &mut [&mut SoftBody],
     image: &[u8],
     surfaces: usize,
-    allow_cold: bool,
+    interval: Option<Duration>,
 ) -> Result<()> {
     let c: Cut = decode(image)?;
     if c.soft.len() != materials.len() {
@@ -185,7 +185,7 @@ pub(super) fn install(
     }
     for (b, state) in materials.iter().zip(&c.soft) {
         if state.reactions.len() != surfaces
-            && !(allow_cold && state.reactions.is_empty() && state.path_substeps == 0)
+            && !(interval.is_none() && state.reactions.is_empty() && state.path_substeps == 0)
         {
             return Err(invalid(
                 "material reaction count differs from its construction",
@@ -193,7 +193,10 @@ pub(super) fn install(
         }
         b.validate_one_way_state(state)?;
     }
-    native.install_trajectory(&c.native)?;
+    match interval {
+        Some(dt) => native.install_trajectory_successor(&c.native, dt)?,
+        None => native.install_trajectory(&c.native)?,
+    }
     for (b, state) in materials.iter_mut().zip(c.soft) {
         b.install_one_way_state(state)
             .expect("validated without mutating the material");
@@ -246,7 +249,7 @@ impl World {
             &mut self.soft.iter_mut().collect::<Vec<_>>(),
             image,
             self.shapes.len(),
-            true,
+            None,
         )
     }
     pub fn step(&mut self, dt: Duration) -> Result<()> {

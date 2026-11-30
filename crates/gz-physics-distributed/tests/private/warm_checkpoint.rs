@@ -238,3 +238,92 @@ fn refined_checkpoint_rejects_invalid_or_mismatched_earlier_impulses() {
         assert!(Island::restore_warm(&bad).is_err());
     }
 }
+
+#[test]
+fn sparse_mixed_primitives_recover_loaded_terrain_only_from_matching_portable_metadata() {
+    let plane = GroundPlane::with_friction(-0.125, 0.65).unwrap();
+    let gravity = [0., 0., -9.81];
+    let bodies = [
+        (u64::MAX, Primitive::Cylinder, [0.4, 0.4, 0.6], 0.3),
+        (7, Primitive::Sphere, [0.4; 3], 0.2),
+        (1 << 53, Primitive::Capsule, [0.4, 0.4, 0.6], 0.5),
+        (0, Primitive::Box, [0.4, 0.6, 0.5], 0.25),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (id, primitive, size, extent))| Body {
+        id,
+        primitive,
+        size,
+        position: [3. * i as f64, 0., plane.height() + extent + 0.01],
+        orientation: [0., 0., 0., 1.],
+        linear: [0.; 3],
+        angular: [0.; 3],
+        mass: 1. + i as f64,
+        friction: 0.45,
+        ..fixture()[0].promoted()
+    })
+    .collect();
+    let mut live = Island::restore(&Snapshot {
+        ground: Some(plane),
+        bodies,
+        ..Default::default()
+    })
+    .unwrap();
+    for _ in 0..60 {
+        live.step_refined_in_field(gravity, &[], 10).unwrap();
+    }
+    let ids = [0, 7, 1 << 53, u64::MAX];
+    let image = live.checkpoint().unwrap();
+    let supported = |rows: &[GroundSupport]| rows.iter().map(|s| s.body).collect::<Vec<_>>();
+    assert_eq!(supported(&image.snapshot.supports), ids);
+    assert_eq!(supported(&image.prefix.supports), ids);
+    assert!(image.prefix.supports.iter().all(|s| s.normal_impulse > 0.));
+    for (i, b) in image.snapshot.bodies.iter().enumerate() {
+        assert_eq!(
+            Primitive::from_shape(b.shape().unwrap()).unwrap(),
+            (b.primitive, b.size)
+        );
+        for mutate in 0..10 {
+            let mut bad = image.clone();
+            match mutate {
+                0 => {
+                    bad.snapshot.bodies[i].primitive = if b.primitive == Primitive::Cylinder {
+                        Primitive::Capsule
+                    } else {
+                        Primitive::Cylinder
+                    }
+                }
+                1 => bad.snapshot.bodies[i].size[2] *= 1.125,
+                2 => bad.snapshot.bodies[i].friction = 0.,
+                3 => bad.snapshot.bodies[i].mass *= 2.,
+                4 => bad.snapshot.supports[i].normal_impulse = f64::NAN,
+                5 => bad.prefix.supports[i].normal_impulse = -1.,
+                6 => bad.prefix.supports[i].body = 9,
+                7 => bad.prefix.supports[i].normal_impulse *= 0.5,
+                8 => bad.snapshot.supports[i].body = 9,
+                _ => {
+                    bad.snapshot.ground =
+                        Some(GroundPlane::with_friction(plane.height(), 0.5).unwrap())
+                }
+            }
+            bad.digest = bad.checksum().unwrap();
+            assert!(
+                Island::restore_warm(&bad).is_err(),
+                "{:?} mutation {mutate}",
+                b.primitive
+            );
+        }
+    }
+    let wire = serde_json::to_vec(&image).unwrap();
+    let mut resumed = Island::restore_warm(&serde_json::from_slice(&wire).unwrap()).unwrap();
+    for w in [&mut resumed, &mut live] {
+        w.queue_impulse(u64::MAX, [0.04, 0.03, 0.]).unwrap();
+    }
+    for _ in 0..5 {
+        live.step_refined_in_field(gravity, &[], 10).unwrap();
+        resumed.step_refined_in_field(gravity, &[], 10).unwrap();
+        assert_eq!(resumed.snapshot(), live.snapshot());
+        assert_eq!(resumed.checkpoint().unwrap(), live.checkpoint().unwrap());
+    }
+}

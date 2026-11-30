@@ -203,6 +203,55 @@ fn every_member_lane_preserves_the_loaded_gripper_after_rejected_requests() -> T
             trial_digest: trial_hash,
         };
         if lane == MemberLane::RetainedPrior {
+            // A first-member refusal retains the last accepted before/after pair.
+            for (op, reason) in [
+                (Op::Queue(u64::MAX, 1.), "unknown floating tree joint"),
+                (
+                    Op::Motor(u64::MAX, None),
+                    "unknown floating tree motor joint",
+                ),
+            ] {
+                rejects(&mut peer, end, request(0, 4, op), reason);
+                assert!(
+                    matches!(apply(&mut peer, end, proof())?, Reply::PriorWarm { prior_digest, trial_digest, .. }
+                    if prior_digest == prior_hash && trial_digest == trial_hash)
+                );
+            }
+            // Exhausted accounting must be detected before native integration.
+            let mut role = RoleWorker::default();
+            let mut steps = u64::MAX;
+            let piece = Piece::Coupled(Box::new(prior.clone()));
+            for op in [
+                Op::Stage(Seed::Install(piece.clone())),
+                Op::Activate(piece.digest()),
+            ] {
+                role.handle(
+                    gripper,
+                    start,
+                    Request { generation: 4, op },
+                    &mut steps,
+                    true,
+                )?;
+            }
+            let step = || Request {
+                generation: 4,
+                op: Op::Step {
+                    efforts: vec![],
+                    force,
+                    bounds: true,
+                },
+            };
+            assert!(
+                role.handle(gripper, start, step(), &mut steps, true)
+                    .is_err()
+            );
+            assert_eq!(steps, u64::MAX);
+            steps = 0;
+            assert!(
+                matches!(role.handle(gripper, start, step(), &mut steps, true)?,
+                Reply::Advanced(_, Piece::Coupled(s), _) if *s == expected)
+            );
+            assert_eq!(steps, 1);
             let prior_world = TreeWorld::restore(gripper, &prior)?;
             let expected_packet = prior_world.member_packet(gripper, true)?;
             assert!(

@@ -19,6 +19,8 @@ fn worker() -> PathBuf {
 #[derive(Clone, Copy, Debug)]
 enum Fault {
     LostSolve,
+    PreviousInterval,
+    FutureInterval,
     WrongKind,
     ShortFirstPage,
     StaleDigest,
@@ -97,8 +99,12 @@ fn a_lost_or_inconsistent_curved_lane_receipt_replays_only_the_last_public_inter
     oracle.step(dt)?;
     let expected = oracle.checkpoint_trajectory()?;
     assert_ne!(warm, expected);
+    oracle.step(dt)?;
+    let future = oracle.checkpoint_trajectory()?;
 
     for fault in [
+        Fault::PreviousInterval,
+        Fault::FutureInterval,
         Fault::LostSolve,
         Fault::WrongKind,
         Fault::ShortFirstPage,
@@ -116,6 +122,11 @@ fn a_lost_or_inconsistent_curved_lane_receipt_replays_only_the_last_public_inter
         let armed = Arc::new(AtomicBool::new(false));
         let fired = Arc::new(AtomicBool::new(false));
         let (enabled, seen) = (Arc::clone(&armed), Arc::clone(&fired));
+        let archived = match fault {
+            Fault::PreviousInterval => Some(warm.clone()),
+            Fault::FutureInterval => Some(future.clone()),
+            _ => None,
+        };
         let (mut peer, relay) = stdio_relay::launch(
             &exe,
             FLAG,
@@ -125,6 +136,18 @@ fn a_lost_or_inconsistent_curved_lane_receipt_replays_only_the_last_public_inter
             &pool.identity,
             move |_, command, answer| {
                 if enabled.load(Ordering::Acquire) && !seen.load(Ordering::Acquire) {
+                    if let Some(image) = &archived
+                        && matches!(command, Operation::Step { .. })
+                        && matches!(answer, Reply::Success { .. })
+                    {
+                        assert!(image.len() <= PAGE);
+                        seen.store(true, Ordering::Release);
+                        return Delivery::Reply(Reply::Success {
+                            bytes: image.len() as u32,
+                            digest: hash(image),
+                            first: image.clone(),
+                        });
+                    }
                     let (answer, changed) = fault.corrupt(command, answer);
                     seen.store(changed, Ordering::Release);
                     return answer;
@@ -265,6 +288,24 @@ fn rejected_curve_uploads_leave_the_last_complete_recipe_and_state_resumable() -
     ));
     assert_eq!(owner.steps, 0);
     let source = reference.checkpoint_trajectory()?;
+    for request in [
+        Operation::Step {
+            source: hash(&source),
+            dt_ns: 0,
+        },
+        Operation::ProfiledStep {
+            source: hash(&source),
+            dt_ns: 0,
+        },
+        Operation::PackedStep {
+            source: hash(&source),
+            dt_ns: 0,
+            profile: true,
+        },
+    ] {
+        refusal(&mut owner, request, "positive interval");
+    }
+    assert_eq!(owner.steps, 0);
     let mut damaged = source.clone();
     damaged[0] ^= 1;
     assert!(send_blob(&mut owner, 0, Blob::State, &damaged, hash(&damaged)).is_err());
@@ -297,6 +338,8 @@ enum PageFault {
     PackedMode,
     PackedDigest,
     SinglePagePacked,
+    PackedPreviousInterval,
+    PackedFutureInterval,
 }
 
 #[test]
@@ -326,12 +369,16 @@ fn paged_material_receipts_cannot_publish_a_partial_cable_or_advance_the_carrier
     let warm = material::capture(&reference, [&expected_cable])?;
     uninterrupted.advance_with_material(&mut reference, &mut [&mut expected_cable], 2, dt)?;
     let expected = material::capture(&reference, [&expected_cable])?;
+    uninterrupted.advance_with_material(&mut reference, &mut [&mut expected_cable], 3, dt)?;
+    let future = material::capture(&reference, [&expected_cable])?;
     assert_ne!(warm, expected);
 
     for fault in [
         PageFault::LostTail,
         PageFault::MissingTail,
         PageFault::ShortTail,
+        PageFault::PackedPreviousInterval,
+        PageFault::PackedFutureInterval,
         PageFault::PackedMode,
         PageFault::PackedDigest,
         PageFault::SinglePagePacked,
@@ -343,11 +390,20 @@ fn paged_material_receipts_cannot_publish_a_partial_cable_or_advance_the_carrier
         pool.workers[0].take();
         let packed = matches!(
             fault,
-            PageFault::PackedMode | PageFault::PackedDigest | PageFault::SinglePagePacked
+            PageFault::PackedMode
+                | PageFault::PackedDigest
+                | PageFault::SinglePagePacked
+                | PageFault::PackedPreviousInterval
+                | PageFault::PackedFutureInterval
         );
         pool.set_packed_replies(packed);
         let fired = Arc::new(AtomicBool::new(false));
         let seen = Arc::clone(&fired);
+        let archived = match fault {
+            PageFault::PackedPreviousInterval => Some(warm.clone()),
+            PageFault::PackedFutureInterval => Some(future.clone()),
+            _ => None,
+        };
         let (mut peer, relay) = stdio_relay::launch(
             &exe,
             MATERIAL_FLAG,
@@ -360,6 +416,18 @@ fn paged_material_receipts_cannot_publish_a_partial_cable_or_advance_the_carrier
                     return Delivery::Reply(reply);
                 }
                 let altered = match (fault, cmd, reply) {
+                    (
+                        PageFault::PackedPreviousInterval | PageFault::PackedFutureInterval,
+                        Operation::PackedStep { .. },
+                        Reply::Packed { stages, .. },
+                    ) => {
+                        let image = archived.as_deref().unwrap();
+                        Delivery::Reply(Reply::Packed {
+                            block: crate::paged_native::PackedGraph::pack(image, hash(image))
+                                .unwrap(),
+                            stages,
+                        })
+                    }
                     (PageFault::LostTail, Operation::Read(_), Reply::Page(_)) => Delivery::Close,
                     (PageFault::MissingTail, Operation::Read(_), Reply::Page(_)) => {
                         Delivery::Reply(Reply::Ok)

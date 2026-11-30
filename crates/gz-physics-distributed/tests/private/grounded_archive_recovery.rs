@@ -100,3 +100,79 @@ fn archived_feedback_must_match_the_command_that_drove_the_loaded_robot() -> Tes
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "runs the loaded humanoid through both full-page and packed physical workers"]
+fn rejected_actuator_loads_preserve_the_pending_torque_and_floor_for_the_next_solve() -> Test {
+    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let source = fs::read(std::env::var("GZ_ROBOT_LOADED_CUT")?)?;
+    let first = tempfile::tempdir()?;
+    let second = tempfile::tempdir()?;
+    let file = first.path().join(FILE);
+    let other = second.path().join(FILE);
+    fs::write(&file, &source)?;
+    fs::write(&other, source)?;
+    let mut p =
+        GroundedRobotPool::resume_with_encoding(&exe, first.path(), RobotGraphEncoding::FullPages)?;
+    let mut control =
+        GroundedRobotPool::resume_with_encoding(&exe, second.path(), RobotGraphEncoding::Packed)?;
+    assert_eq!(p.encoding(), RobotGraphEncoding::FullPages);
+    assert_eq!(control.encoding(), RobotGraphEncoding::Packed);
+    let tick = p.tick();
+    let epoch = p.epoch();
+    let joint = p.spec().joints[0].joint_id;
+    let link = p.spec().links[0].id;
+    p.queue_effort(joint, f64::MAX)?;
+    let held = fs::read(&file)?;
+    assert!(
+        p.advance_posture_batch_at(epoch, tick, &super::super::crash_tests::batch_program()?)
+            .is_err()
+    );
+    for (id, effort) in [
+        (u64::MAX, 1.),
+        (joint, f64::MAX),
+        (joint, f64::INFINITY),
+        (joint, f64::NAN),
+    ] {
+        assert!(p.queue_effort(id, effort).is_err());
+    }
+    for (efforts, forces) in [
+        (vec![(joint, 0.); p.spec().joints.len() + 1], vec![]),
+        (vec![], vec![(link, [0.; 3]); p.spec().links.len() + 1]),
+        (vec![(joint, 0.), (joint, 0.)], vec![]),
+        (vec![(joint, f64::MAX)], vec![]),
+        (vec![], vec![(link, [0.; 3]), (link, [0.; 3])]),
+        (vec![], vec![(u64::MAX, [0.; 3])]),
+        (vec![], vec![(link, [0., 0., f64::NAN])]),
+    ] {
+        assert!(
+            p.advance_with_inputs_at(epoch, tick, &efforts, &forces)
+                .is_err()
+        );
+    }
+    assert_eq!(fs::read(&file)?, held);
+    drop(p);
+    let mut p =
+        GroundedRobotPool::resume_with_encoding(&exe, first.path(), RobotGraphEncoding::FullPages)?;
+    assert_eq!(
+        p.observation()
+            .joints
+            .iter()
+            .find(|j| j.joint_id == joint)
+            .unwrap()
+            .pending_effort,
+        Some(f64::MAX)
+    );
+    p.queue_effort(joint, -f64::MAX)?;
+    control.queue_effort(joint, 0.)?;
+    assert_eq!(fs::read(&file)?, fs::read(&other)?);
+    for dt in 0..8 {
+        let efforts = [(joint, 0.25)];
+        let forces = [(link, [0., 0.125, 0.])];
+        p.advance_with_inputs_at(epoch, tick + dt, &efforts, &forces)?;
+        control.advance_with_inputs_at(epoch, tick + dt, &efforts, &forces)?;
+        assert_eq!(p.ground_patches(), control.ground_patches());
+        assert_eq!(fs::read(&file)?, fs::read(&other)?);
+    }
+    Ok(())
+}

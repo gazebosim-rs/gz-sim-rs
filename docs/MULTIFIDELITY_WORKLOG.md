@@ -7,6 +7,20 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Recovery of loaded joints, contact geometry and motor control
+
+Four archived moving-hinge runs reproduced 64 subsequent states against a native world started from the same torque, motion and contact history. The two archives containing complete native joint state also reproduced 32 states byte-for-byte against the original November worker. Changing one bit in the saved inverse inertia made restoration fail. Boxes, spheres, capsules and cylinders kept the same loaded contact reactions through recovery. The cases also reject shape dimensions that would lose information in native storage.
+
+A worker previously accepted a complete curved-motion checkpoint from 1 ms as the new result at 2 ms. The rigid, cable and partitioned paths now check the native clock before publishing. An impulse reply that overstated a body's change in linear momentum also passed the previous checks. Four masses from 0.003 kg to 12,345.67 kg now reproduce the native result after the incorrect reply is refused. All 51 coordinator tests and five direct scene recovery tests passed.
+
+The integrated renderer run reported one timeout waiting for the rotor's motor subscription. The isolated original passed 48 stress repeats. The revised check waits for the new subscription's identity and its route after reset. It passed 32 repeats and the full 16-test native CLI suite. The public RC 4 archive downloaded from GitHub matched the SHA-256 measured by both clean installations, and the integration pull request now contains its exact source. Repository-wide CPU and renderer qualification remains open. [Integration pull request](https://github.com/gazebosim-rs/gz-sim-rs/pull/1) · [Download RC 4](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.4)
+
+## 2026-11-30 — Installed local physics release candidate 4
+
+Public release candidate 4 packages revision `a29bd9684cf992a616fe0f777bb5e7bc49dde2f3`. Offline installations on Ubuntu 24.04 and 26.04 independently verified 2,629 files and produced identical robot receipts. Both placed the 200 g parcel within 0.0881 mm of the always-fine run and reproduced all 610 motor records. Browser playback checked six bodies across all 145 frames and reset to zero. [Download RC 4](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.4) · [Install and watch](LOCAL_CPU_MVP.md) · [Qualification receipt](measurements/local-manipulation/physics-mvp-rc4-install.json)
+
+Both Ubuntu package stages now pass in hosted CI after the original signed snapshot's six missing downloads were restored. The Linux package is available for users while the repository-wide qualification continues. The worker crate is the largest remaining coverage gap. [Exact-source hosted run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46418060010)
+
 ## 2026-11-30 — Release qualification after candidate 3
 
 Closing the only reply reader while leaving the command pipe open reproduced an idle renderer hang in the published candidate. The fixed worker exited within the ten-second test bound on llvmpipe and an RTX 5090. The software run passed all 29 direct-worker cases and all 17 worker unit tests. The native odometry tests now wait for the three subscriptions at the server that publishes them. Sixteen independent runs of each rotation and translation test passed, covering both 2D and 3D output. A staggered-subscription test observed each of the three routes separately.

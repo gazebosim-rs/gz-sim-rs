@@ -567,6 +567,17 @@ impl MultiFidelityBackend {
     pub fn install_trajectory(&mut self, image: &[u8]) -> Result<(), PhysicsError> {
         self.solver.install_trajectory(image).map_err(engine_error)
     }
+    /// Install a worker successor whose curve clock matches the requested physical interval.
+    #[cfg(feature = "partition-checkpoint")]
+    pub fn install_trajectory_successor(
+        &mut self,
+        image: &[u8],
+        dt: Duration,
+    ) -> Result<(), PhysicsError> {
+        self.solver
+            .install_trajectory_successor(image, dt)
+            .map_err(engine_error)
+    }
     /// Capture the isolated two-link moving native hinge in its bounded dynamic profile.
     #[cfg(feature = "partition-checkpoint")]
     pub fn checkpoint_floating_revolute(&self) -> Result<Vec<u8>, PhysicsError> {

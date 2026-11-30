@@ -383,10 +383,10 @@ impl TrajectoryWorkers {
                 soft,
                 &received.bytes,
                 self.material_surfaces,
-                false,
+                Some(dt),
             )?;
         } else {
-            backend.install_trajectory(&received.bytes)?;
+            backend.install_trajectory_successor(&received.bytes, dt)?;
         }
         let installed = Instant::now();
         let profile = received

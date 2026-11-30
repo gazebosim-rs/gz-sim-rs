@@ -183,3 +183,103 @@ fn moving_reopen_checks_observations_and_survives_an_unavailable_replacement() -
     assert_eq!(resumed.observation(), reference.observation());
     Ok(())
 }
+
+#[test]
+fn a_neighboring_inertia_in_the_historical_joined_hinge_cannot_resume() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let original = include_bytes!("../fixtures/moving-hinge-v1/loaded-205.gzmoving");
+    std::fs::write(dir.path().join("barrier.gzmoving"), original)?;
+    let disk = Disk::lock(dir.path(), false)?;
+    let mut cut = disk.read()?;
+    let Motion::Warm(image) = &mut cut.motion else {
+        panic!("expected a warm hinge with a loaded companion");
+    };
+    // Locate the historic principal inverse moments, without depending on their
+    // position inside the native graph. Only the middle moment changes by one ULP.
+    let moments: Vec<_> = [8.333333333333334_f64, 8.33333333333333, 8.33333333333333]
+        .into_iter()
+        .flat_map(f64::to_le_bytes)
+        .collect();
+    let offsets: Vec<_> = image
+        .windows(moments.len())
+        .enumerate()
+        .filter_map(|(offset, data)| (data == moments).then_some(offset))
+        .collect();
+    assert_eq!(offsets.len(), 1);
+    let start = offsets[0] + 8;
+    image[start..start + 8].copy_from_slice(&8.33333333333333_f64.next_up().to_le_bytes());
+    let digest = Sha256::digest(&image[40..]);
+    image[8..40].copy_from_slice(&digest);
+    assert!(Resident::load(&cut.spec, cut.tick, &Seed::Joined(cut.motion)).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "compares four original moving-hinge checkpoints with a live native worker"]
+fn previous_moving_archives_preserve_ownership_and_pending_torque_on_reopen()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let worker = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    for (tick, source, owners, torque, released) in [
+        (
+            4,
+            include_bytes!("../fixtures/moving-hinge-v1/split-4.gzmoving").as_slice(),
+            [0, 1],
+            Some(-1125.),
+            false,
+        ),
+        (
+            205,
+            include_bytes!("../fixtures/moving-hinge-v1/loaded-205.gzmoving").as_slice(),
+            [1, 1],
+            Some(2.25),
+            false,
+        ),
+        (
+            700,
+            include_bytes!("../fixtures/moving-hinge-v1/releasing-700.gzmoving").as_slice(),
+            [1, 1],
+            None,
+            true,
+        ),
+        (
+            1271,
+            include_bytes!("../fixtures/moving-hinge-v1/released-1271.gzmoving").as_slice(),
+            [1, 2],
+            None,
+            true,
+        ),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("barrier.gzmoving");
+        std::fs::write(&file, source)?;
+        let mut cut = Disk::lock(dir.path(), false)?.read()?;
+        let seed = if cut.joined() {
+            Seed::Joined(cut.motion.clone())
+        } else {
+            Seed::Combine(cut.motion.clone(), cut.sphere)
+        };
+        let mut reference = Resident::load(&cut.spec, tick, &seed)?;
+        let mut pool = MovingPool::open_scene(&worker, dir.path(), None, cut.spec)?;
+        assert_eq!(std::fs::read(&file)?, source);
+        assert_eq!(pool.owners(), owners);
+        assert_eq!(pool.pending_joint_effort(), torque);
+        // The independent solver keeps the original three bodies together. Both
+        // implementations start with the exact accepted motion, effort and warm cache.
+        cut.owners = [0, 0];
+        for step in 0..=16 {
+            if step > 0 {
+                pool.advance()?;
+                reference.advance()?;
+                cut.tick += 1;
+                assert_eq!(pool.pending_joint_effort(), None);
+                if step == 1 {
+                    let [hinge, sphere] = pool.owners();
+                    assert_eq!(hinge != sphere, released);
+                }
+            }
+            cut.accept(0, reference.capture(&cut.spec)?)?;
+            assert_eq!(*pool.observation(), cut.state(), "cut {tick}, step {step}");
+        }
+    }
+    Ok(())
+}

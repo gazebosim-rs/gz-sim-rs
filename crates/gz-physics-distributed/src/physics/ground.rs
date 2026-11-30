@@ -197,4 +197,35 @@ mod tests {
         assert!(bincode::deserialize::<GroundPlane>(&f64::NAN.to_le_bytes()).is_err());
         assert!(bincode::deserialize::<GroundPlane>(&f64::INFINITY.to_le_bytes()).is_err());
     }
+
+    #[test]
+    fn terrain_wire_rejects_truncated_records_and_preserves_the_next_field() {
+        let terrain = [
+            GroundPlane::new(-0.).unwrap(),
+            GroundPlane::with_friction(0.25, 0.7).unwrap(),
+            GroundPlane::oriented([1., -2., 3.], [0., -0.6, 0.8], 0.7).unwrap(),
+        ];
+        for g in terrain {
+            let plane = bincode::serialize(&g).unwrap();
+            for prefix in 0..plane.len() {
+                assert!(bincode::deserialize::<GroundPlane>(&plane[..prefix]).is_err());
+            }
+            let sentinel = 0x91_ba_d0_00_87_u64;
+            let record = bincode::serialize(&(g, sentinel)).unwrap();
+            assert_eq!(
+                bincode::deserialize::<(GroundPlane, u64)>(&record).unwrap(),
+                (g, sentinel)
+            );
+        }
+        for (point, normal, mu) in [
+            ([f64::INFINITY, 0., 0.], [0., 0., 1.], 0.3),
+            ([0.; 3], [0., 0., 0.999], 0.3),
+            ([0.; 3], [0., 0., 1.], f64::NAN),
+        ] {
+            let invalid =
+                bincode::serialize(&(f64::from_bits(0x7ff8_0000_0000_0001), point, normal, mu))
+                    .unwrap();
+            assert!(bincode::deserialize::<GroundPlane>(&invalid).is_err());
+        }
+    }
 }

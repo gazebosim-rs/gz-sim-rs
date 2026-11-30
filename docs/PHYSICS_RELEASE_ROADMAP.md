@@ -25,6 +25,8 @@ GitHub independently blocked promotion of RC 3 after 4,414 passing ordinary test
 
 The November 30 follow-up fixed idle renderer shutdown, recovery of a loaded humanoid and gripper, and native hinge startup from saved state. The focused CPU and renderer measurements clear the command-tool and scene-integration thresholds. The remaining qualification work is to close the worker coverage gap, pass the full profiles on the same revision, merge the qualified source, and publish the verified Linux package. [Worklog](MULTIFIDELITY_WORKLOG.md)
 
+Release candidate 4 is available on Linux x86-64. Both supported Ubuntu installations ran the same motor and gripper checks. The next release decision depends on the complete CPU and renderer reports at one source revision. [Download RC 4](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.4) · [Verified installation](measurements/local-manipulation/physics-mvp-rc4-install.json)
+
 ## Local releases in order
 
 | Iteration | What the user can run | Evidence required to ship it |

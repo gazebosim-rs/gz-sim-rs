@@ -210,6 +210,26 @@ impl RapierBackend {
     }
     /// Replace a same-construction graph at a validated application barrier, retaining public IDs.
     pub fn install_trajectory(&mut self, bytes: &[u8]) -> Result<(), PhysicsError> {
+        self.install_curve_image(bytes, None)
+    }
+
+    /// Install the result of a solver interval only if its curve clock advanced exactly once.
+    pub fn install_trajectory_successor(
+        &mut self,
+        bytes: &[u8],
+        dt: Duration,
+    ) -> Result<(), PhysicsError> {
+        if dt.is_zero() {
+            return Err(invalid());
+        }
+        self.install_curve_image(bytes, Some(self.curves.next_time(dt)?))
+    }
+
+    fn install_curve_image(
+        &mut self,
+        bytes: &[u8],
+        expected_time: Option<Duration>,
+    ) -> Result<(), PhysicsError> {
         if !(72..=TRAJECTORY_IMAGE_LIMIT).contains(&bytes.len())
             || &bytes[..8] != MAGIC
             || bytes[8..40] != Sha256::digest(&bytes[40..])[..]
@@ -221,7 +241,8 @@ impl RapierBackend {
         let (time, open, active, pending, steps, count): (Duration, bool, u64, u64, u32, u32) =
             read(&mut input)?;
         let n = self.bodies.len();
-        if steps as usize > MAX_INTERVALS
+        if expected_time.is_some_and(|expected| time != expected)
+            || steps as usize > MAX_INTERVALS
             || count as usize > n * (n - 1) / 2
             || (n < 64 && (active | pending) >> n != 0)
             || (open

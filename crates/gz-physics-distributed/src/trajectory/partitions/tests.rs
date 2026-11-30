@@ -110,7 +110,7 @@ fn atomic_native_consensus_checks_every_material_before_publishing() {
             (0, report, valid.clone(), vec![want_a.clone()]),
         ]
     };
-    for kind in 0..7 {
+    for kind in 0..9 {
         let mut r = ready();
         match kind {
             0 => r[0].2 = late.clone(),
@@ -126,6 +126,16 @@ fn atomic_native_consensus_checks_every_material_before_publishing() {
                     v.2[50] ^= 8;
                 }
             }
+            7 | 8 => {
+                // Agreement between shards cannot make an archived or future rigid state current.
+                for shard in &mut r {
+                    shard.2 = if kind == 7 {
+                        original.clone()
+                    } else {
+                        late.clone()
+                    };
+                }
+            }
             _ => unreachable!(),
         }
         assert!(
@@ -133,6 +143,7 @@ fn atomic_native_consensus_checks_every_material_before_publishing() {
                 &mut backend,
                 &mut [&mut a, &mut b],
                 1,
+                Duration::from_millis(2),
                 rows.iter().map(<[_; 1]>::as_slice),
                 r
             )
@@ -146,10 +157,18 @@ fn atomic_native_consensus_checks_every_material_before_publishing() {
         &mut backend,
         &mut [&mut a, &mut b],
         1,
+        Duration::from_millis(2),
         rows.iter().map(<[_; 1]>::as_slice),
         ready(),
     )
     .unwrap();
+    for invalid_interval in [Duration::ZERO, Duration::MAX] {
+        assert!(
+            backend
+                .install_trajectory_successor(&valid, invalid_interval)
+                .is_err()
+        );
+    }
     assert_eq!(valid, backend.checkpoint_trajectory().unwrap());
     assert_eq!(want_a, a.one_way_state().unwrap());
     assert_eq!(want_b, b.one_way_state().unwrap());

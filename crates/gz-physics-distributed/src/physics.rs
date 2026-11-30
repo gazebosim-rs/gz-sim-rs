@@ -136,7 +136,12 @@ impl Primitive {
         Ok((kind, size))
     }
     pub(crate) fn shape(self, size: [f64; 3]) -> Result<Shape, PhysicsError> {
-        if !size.into_iter().all(|s| s > 0. && s.is_finite()) {
+        // A native checkpoint stores half-extents. Its reconstructed full dimensions
+        // must retain the portable body definition, including near underflow.
+        if !size
+            .into_iter()
+            .all(|s| s > 0. && s.is_finite() && (s * 0.5) * 2. == s)
+        {
             return Err(PhysicsError::InvalidValue);
         }
         match self {
@@ -227,6 +232,8 @@ impl Body {
                 capability: "box contact forecast requires two cuboids",
             });
         }
+        self.shape()?;
+        other.shape()?;
         gz_physics_multifidelity::predicts_box_contact(
             [self.size, other.size],
             [self.state(), other.state()],

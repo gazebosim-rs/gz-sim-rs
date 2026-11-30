@@ -188,7 +188,7 @@ fn altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume(
                 .is_err()
         );
         assert!(!wrong.path().join(FILE).exists());
-        for variant in 0..8 {
+        for variant in 0..10 {
             let (s, hash, mut saved): (ArticulatedMaterialSpec, [u8; 32], Saved) =
                 codec().deserialize(&source[40..])?;
             let r = saved.last.as_mut().unwrap();
@@ -200,6 +200,22 @@ fn altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume(
                 4 => r.loads[0].normal = [0.; 3],
                 5 => r.native.after_velocities[0][0] += 0.125,
                 6 => r.native.kinetic_energy_change += 0.25,
+                7 => {
+                    let impulse = DVec3::from(r.loads[0].on_link);
+                    let before = DVec3::from(r.basis.velocities[0]);
+                    let (delta, old_work) = r.native_response(0, before)?;
+                    let tangent = DVec3::new(impulse.y, -impulse.x, 0.) * 2_f64.powi(700);
+                    assert!(tangent.abs().max_element() > 1e155);
+                    let incoming = before + tangent;
+                    r.native.kinetic_energy_change +=
+                        impulse.dot(incoming + 0.5 * delta) - old_work;
+                    r.basis.velocities[0] = incoming.to_array();
+                    r.native.after_velocities[0] = (before - tangent + delta).to_array();
+                }
+                8 => {
+                    r.kinetic_energy_change = f64::MAX;
+                    r.dissipated_energy = f64::MAX;
+                }
                 _ => saved.last = None,
             }
             let blob = codec().serialize(&(s, hash, saved))?;
@@ -208,7 +224,7 @@ fn altered_portable_impulses_and_wrong_cold_material_are_rejected_before_resume(
             let error = ArticulatedMaterialPool::resume(exe, dir.path(), cold.clone())
                 .err()
                 .expect("invalid contact receipt reopened");
-            if variant == 5 {
+            if matches!(variant, 5 | 7) {
                 assert!(error.to_string().contains("native velocity"));
             } else if variant == 6 {
                 assert!(error.to_string().contains("native contact work"));

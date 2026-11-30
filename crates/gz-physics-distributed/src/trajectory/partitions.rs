@@ -226,6 +226,7 @@ impl MaterialPartitions {
             native,
             bodies,
             self.surfaces,
+            dt,
             self.shards.iter().map(|s| s.rows.as_slice()),
             results,
         )?;
@@ -270,6 +271,7 @@ fn publish<'a>(
     native: &mut MultiFidelityBackend,
     bodies: &mut [&mut SoftBody],
     surfaces: usize,
+    dt: Duration,
     placements: impl ExactSizeIterator<Item = &'a [usize]>,
     mut results: Vec<ShardResult>,
 ) -> Result<Vec<TrajectoryWorkerStep>> {
@@ -312,10 +314,11 @@ fn publish<'a>(
     if merged.iter().any(Option::is_none) {
         return Err(invalid("incomplete material barrier"));
     }
-    native.install_trajectory(
+    native.install_trajectory_successor(
         common
             .as_deref()
             .ok_or(invalid("missing native material result"))?,
+        dt,
     )?;
     for (b, state) in bodies.iter_mut().zip(merged) {
         b.install_one_way_state(state.unwrap())
