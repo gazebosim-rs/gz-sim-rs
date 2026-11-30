@@ -7,13 +7,19 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Loaded contacts and production coverage
+
+A failed native solve could expose new contact forces while the clock and body poses still showed the preceding tick. The simulator now suppresses those uncommitted contacts. A loaded sphere and cylinder on different surfaces joined at tick 22, separated at tick 58 and rejoined at tick 70. Both friction models matched the direct solver and the restored world through 80 ticks. Six new tests and 41 neighboring tests passed. A separate cable touched 2.37125 ms into a 10 ms step. Its remaining 7.62875 ms and three subsequent states matched the coupled solver through handoff.
+
+The registered coverage jobs count in-source test modules. Applying the testing policy to the same complete CPU profile on `4d92c72` gave 206,493 of 218,155 production regions (94.65%). The strict workspace gap was 755 regions. The separate crate gaps were 65 for Rapier, 123 for the scene loader, 183 for the CLI and 906 for workers. The independent renderer profile on `495bac0` reached 94.91% across production regions, 91 short for the workspace. Earlier entries report the registered whole-file results. Qualification requires both profiles on the chosen release revision. [Production measurements and method](measurements/local-manipulation/physics-mvp-production-coverage-audit.json) · [Testing policy](TESTING.md)
+
 ## 2026-11-30 — Exact-build installation and a second separation request
 
 Integration revision `24e3f6f` installed offline on Ubuntu 24.04 and 26.04. Each install verified 2,629 files, reproduced 610 motor records, and placed the 200 g parcel 0.0881 mm from the fine run. The browser matched all 870 poses and shapes through 145 frames and reset to time zero. All 492 verifier tests passed. [Installation and WebGPU measurements](measurements/local-manipulation/physics-mvp-24e3f6f-install.json) · [Hosted qualification](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46447098838)
 
 On the follow-up branch, the standing foot received a 24 N·s upward impulse and separated from its support. A second request at the same tick correctly left the save unchanged. Recovery now requires each recorded separation to correspond to a new physical split. The regression failed on the preceding runtime, accepted the original recording after the fix, and matched four subsequent uninterrupted steps. The remaining native restore checks covered reversed hinge axes, mixed joint limits, root insertion order and different payload sleep settings.
 
-The full hosted CPU run on `4d92c72` passed all 4,453 ordinary tests with 16,630 process profiles. The worker runtime covered 55,340 of 59,898 regions (92.39%), 1,564 short of the strict threshold on that revision. The workspace covered 94.92% of regions, 205 short. All other production crates passed on that run. [Coverage by crate](measurements/local-manipulation/physics-mvp-4d92-hosted-cpu.json)
+The full hosted CPU run on `4d92c72` passed all 4,453 ordinary tests with 16,630 process profiles. The worker runtime covered 55,340 of 59,898 regions (92.39%), 1,564 short of the strict threshold on that revision. The workspace covered 94.92% of regions, 205 short. Other crates passed the whole-file check on that run. [Coverage by crate](measurements/local-manipulation/physics-mvp-4d92-hosted-cpu.json)
 
 ## 2026-11-30 — Loaded joints, contact impulses and restart checks
 
