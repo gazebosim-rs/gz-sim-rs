@@ -1,0 +1,41 @@
+{
+  "combined_source": "7c9f7a34",
+  "host": "Ubuntu 24.04 x86_64 Linux",
+  "runs": {
+    "combined-recovery": {
+      "passed": 206,
+      "failed": 0,
+      "ignored_in_invocation": 109,
+      "output_sha256": "ade919c494c3360835bcf72739fe1c217c88686f6ae8cd17fb2036248a2b6597"
+    },
+    "combined-controller": {
+      "passed": 1,
+      "failed": 0,
+      "ignored_in_invocation": 0,
+      "output_sha256": "26baad29d334c66a294bb3962f6202b9894cb017e04edd9327634a2ecb6f4815"
+    },
+    "combined-sync": {
+      "passed": 1,
+      "failed": 0,
+      "ignored_in_invocation": 0,
+      "output_sha256": "f47079f0e32900b11ed1e6a2a3d18dcb5e819aa4de35342f140996899d22ec4a"
+    },
+    "combined-gripper": {
+      "passed": 1,
+      "failed": 0,
+      "ignored_in_invocation": 0,
+      "output_sha256": "4c2fe37b3054c2f0e3f9ac45bf9ae8baa67885dacb5e620357e01c9b542fdccc"
+    }
+  },
+  "coverage_scope": "Only the focused, source-matched Unix publication changes and newly observed existing worker regions were measured independently. The combined tree still needs full CI.",
+  "publication_changed_lines": [
+    74,
+    74
+  ],
+  "publication_changed_regions": [
+    134,
+    140
+  ],
+  "first_gripper_contact_new_regions": 4,
+  "normal_local_cli_dependency_graph_change": false
+}

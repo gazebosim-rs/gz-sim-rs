@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Preserving robot state when saving or measuring is interrupted
+
+Moving a session directory during a checkpoint could make the save fail partway. On Unix the publisher now completes the active save through its open directory handle. Reopening the moved directory restored the held joint torque exactly once. A gripper on its first two-finger contact also recovered the same impulses, motion and saved state as the continuously running robot after losing a measurement reply. The combined source passed 206 ordinary tests and three explicitly selected recovery cases. Independent focused measurements covered all 74 changed publication lines and 134 of 140 changed regions, and the gripper case exercised four previously unobserved existing regions. The open full-release coverage measurement still applies. [Recovery verification](measurements/local-manipulation/physics-mvp-followup-recovery.json)
+
 ## 2026-11-30 — Running the local robot tests independently
 
 A clean build of the twelve crates used by the installed CPU simulator caught a dependency missing from the walking tests. Previously these tests compiled only when another workspace member enabled native checkpoint inspection. The scene tests now request that facility directly. All 11 standalone walking tests passed, including full-state and ground-reaction comparisons after a missed step. The twelve-crate run passed 3,247 tests in 383 harnesses with 22 ignored. The installed simulator's normal Cargo dependency and feature graph remained identical. [Qualification record](measurements/local-manipulation/physics-mvp-local-test-build.json) · [Run the walking tests](TESTING.md) · [Watch the installed gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11657%2F)
