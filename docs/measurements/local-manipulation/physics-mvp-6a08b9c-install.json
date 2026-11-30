@@ -1,0 +1,105 @@
+{
+  "source_commit": "6a08b9c630bb39d379a288cc7b7191020714af09",
+  "archive": {
+    "name": "gz-sim-physics-mvp-linux-x86_64.tar.xz",
+    "bytes": 103865848,
+    "sha256": "80c03ad7d7f2207adaea18d249518613b24497649442c5e93eb5c4c75c2eedb2"
+  },
+  "installations": {
+    "24.04": {
+      "verified_files": 2629,
+      "installed_operator_tests_passed": 4,
+      "simulator_smoke": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "6a08b9c630bb39d379a288cc7b7191020714af09"
+      }
+    },
+    "26.04": {
+      "verified_files": 2629,
+      "installed_operator_tests_passed": 4,
+      "simulator_smoke": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "6a08b9c630bb39d379a288cc7b7191020714af09"
+      }
+    }
+  },
+  "fresh_first_party_libraries": [
+    "crates/gz-assets/src/lib.rs",
+    "crates/gz-physics-multifidelity/src/lib.rs",
+    "crates/gz-physics-rapier/src/lib.rs",
+    "crates/gz-physics-tpe/src/lib.rs",
+    "crates/gz-physics-xpbd/src/lib.rs",
+    "crates/gz-physics/src/lib.rs",
+    "crates/gz-sensors/src/lib.rs",
+    "crates/gz-sim-cli/src/lib.rs",
+    "crates/gz-sim-core/src/lib.rs",
+    "crates/gz-sim-proto/src/lib.rs",
+    "crates/gz-sim-scene/src/lib.rs",
+    "crates/gz-sim-server/src/lib.rs"
+  ],
+  "packaged_executables": 15,
+  "motion_after_each_reset": {
+    "pending_effort_after_reset_nm": [
+      null,
+      null
+    ],
+    "epoch_state_sha256_excluding_epoch_command": [
+      "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765",
+      "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765",
+      "4435515cd2f69820f97a72bc8f51e4158ea0e470a1b18aba64a9a73dfb5b9765"
+    ]
+  },
+  "identical_samples_per_epoch": 1254,
+  "machines": {
+    "local": {
+      "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+      "ubuntu24_image": "sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8"
+    },
+    "second": {
+      "cpu": "AMD Ryzen 9 5950X 16-Core Processor",
+      "ubuntu24_image": "sha256:d9b8c34d61a9b9a3c44cab883d7d2f2619d674966ab520186f799cf32e3e0377"
+    }
+  },
+  "motion_records": 15454,
+  "loaded_robot": {
+    "default_iterations": {
+      "steps": 8000,
+      "passed": false,
+      "weld_peak_error_mm": 0.9586178064454988,
+      "weld_peak_rotation_rad": 0.010820948308925495
+    },
+    "four_extra_iterations": {
+      "steps": 8000,
+      "passed": true,
+      "weld_peak_error_mm": 0.41353080072906506,
+      "weld_peak_rotation_rad": 0.004692165785361811
+    }
+  },
+  "browser": {
+    "renderer": "WebGPU",
+    "frames": 145,
+    "body_poses_and_shapes_checked": 870,
+    "reset_ms": 0.0,
+    "url": "http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11657%2F"
+  },
+  "pendulum": {
+    "iterations": 6000,
+    "matches_second_769_and_d785": true
+  }
+}

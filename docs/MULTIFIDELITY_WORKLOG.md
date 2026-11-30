@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Installing the native client correction
+
+The package built from `6a08b9c6` passed both offline Ubuntu installs and the four operator tests on each. Two processors reproduced the same 15,454 motion records with one and eight Bevy threads. The six-joint robot met its weld tolerance with four extra solver iterations, and the gripper placed its 200 g parcel within 0.089 mm of continuous fine physics. Chromium played all 145 frames in gz-web-rs and rewound to time zero. [Install, joint and browser results](measurements/local-manipulation/physics-mvp-6a08b9c-install.json) · [Watch the gripper on the development machine](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11657%2F)
+
 ## 2026-11-30 — Synchronizing the native client’s first sensor reading
 
 The full local CPU run on `216a6e11` caught a race at startup. The C++ client had requested a falling robot’s IMU data, but the first physics step could finish before the sensor received its subscription notification. Delaying that notification by 68 ms reproduced the failure with the unchanged client. The Rust fixture now waits at simulation time zero until the IMU publisher itself sees the subscription. All 499 server tests and 198 real client runs passed, including delayed discovery and reset. [Failure and regression measurements](measurements/local-manipulation/physics-mvp-imu-discovery.json)
