@@ -15,6 +15,14 @@ const FILE: &str = SPLIT_GRASP_FILE;
 const ARCHIVE: [u8; 8] = *b"GZSPCU01";
 const WIRE: [u8; 8] = *b"GZSPWK01";
 const FLAG: &str = "--managed-split-grasp-v1";
+impl From<JointEdit> for worker::Op {
+    fn from(edit: JointEdit) -> Self {
+        match edit {
+            JointEdit::Effort(id, torque) => Self::Queue(id, torque),
+            JointEdit::Motor(id, setting) => Self::Motor(id, setting),
+        }
+    }
+}
 
 /// Keep a warm native world resident, or split it after consecutive eligible intervals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

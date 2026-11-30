@@ -584,17 +584,19 @@ impl GraspFleetPool {
     pub fn advance(&mut self) -> Result<()> {
         self.advance_with_inputs(&[], &[])
     }
-    fn command(&mut self, id: u64, make: impl Fn() -> Op) -> Result<()> {
+    fn command(&mut self, edit: JointEdit) -> Result<()> {
+        let id = edit.id();
         let i = self.spec.joint(id).ok_or(invalid("unknown fleet joint"))?;
         self.transact(false, |p, c| {
             let Reply::State(Piece::Coupled(snap)) =
-                p.one(i, c.owners[i], c.tick, c.leases[i], make())?
+                p.one(i, c.owners[i], c.tick, c.leases[i], edit.into())?
             else {
                 return Err(invalid("invalid fleet joint command receipt"));
             };
             if snap.state.tick != c.tick {
                 return Err(invalid("fleet joint command changed time"));
             }
+            edit.check_snapshot(&c.groups[i], &snap)?;
             c.groups[i] = snap;
             boundary("grasp-fleet-command-prepared");
             Ok(())
@@ -604,7 +606,7 @@ impl GraspFleetPool {
         if !(self.pending_joint_effort(id).unwrap_or(0.) + effort).is_finite() {
             return Err(invalid("invalid accumulated fleet effort"));
         }
-        self.command(id, || Op::Queue(id, effort))
+        self.command(JointEdit::Effort(id, effort))
     }
     pub fn set_velocity_motor(&mut self, id: u64, input: Option<JointVelocityMotor>) -> Result<()> {
         let m = input.map(MotorSetting::from);
@@ -622,7 +624,7 @@ impl GraspFleetPool {
         {
             return Err(invalid("fleet motor on an exact lock"));
         }
-        self.command(id, || Op::Motor(id, m))
+        self.command(JointEdit::Motor(id, m))
     }
     pub fn transfer(&mut self, model: u64, destination: u8) -> Result<()> {
         let i = self

@@ -157,3 +157,96 @@ fn reject_mismatched_contacts(
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires GZ_FLOATING_TREE_TEST_WORKER pointing to the native worker"]
+fn one_gripper_command_cannot_rewind_the_motor_or_move_its_neighbor()
+-> std::result::Result<(), Box<dyn Error>> {
+    use crate::moving::worker::stdio_relay::{self, Delivery};
+    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let rows = gz_sim_scene::distributed_hinge::distributed_grasp_fleet_specs(
+        include_str!("../../../../examples/distributed_grasp_fleet.sdf"),
+        "fleet.sdf",
+        "default",
+    )?;
+    let spec = GraspFleetSpec {
+        assemblies: serde_json::from_value(serde_json::to_value(rows)?)?,
+    };
+    let a = tempfile::tempdir()?;
+    let b = tempfile::tempdir()?;
+    let mut pool = CoupledGraspFleetPool::create(&exe, a.path(), 2, spec.clone())?;
+    let mut direct = CoupledGraspFleetPool::create(&exe, b.path(), 2, spec)?;
+    for target in 0..2 {
+        let joint = pool.spec().assemblies[target].payload.tree.joints[0].joint_id;
+        let motor = Some(JointVelocityMotor {
+            target_velocity: 0.375,
+            max_force: 0.75,
+        });
+        for fault in [
+            "old effort",
+            "old motor",
+            "neighbor",
+            "motion",
+            "contact",
+            "clock",
+            "wrong kind",
+        ] {
+            let slot = pool.owner();
+            pool.slots[slot as usize].take();
+            let prior = pool.cut.snapshot.clone();
+            let (peer, relay) = stdio_relay::launch(
+                &exe,
+                pool.version.flag(),
+                pool.version.wire(),
+                slot,
+                &pool.ledger.slot(slot),
+                &pool.spec,
+                move |_, r: &Req, answer: Answer| {
+                    if !matches!(r.op, Op::Queue(..) | Op::Motor(..)) {
+                        return Delivery::Reply(answer);
+                    }
+                    let bytes = match answer {
+                        Answer::Inline(b) => b,
+                        _ => panic!("expected inline cold actuator snapshot"),
+                    };
+                    let mut next: ClusterSnapshot = codec(SNAP_LIMIT).deserialize(&bytes).unwrap();
+                    match fault {
+                        "old effort" | "old motor" => next = prior.clone(),
+                        "neighbor" => next.members[1 - target].tree.links[0].velocity[0] += 0.125,
+                        "motion" => next.members[target].tree.links[0].position[1] += 0.01,
+                        "contact" => next.members[target].part.body.velocity[2] -= 0.0625,
+                        "clock" => next.tick += 1,
+                        "wrong kind" => return Delivery::Reply(Answer::Ack),
+                        _ => unreachable!(),
+                    }
+                    Delivery::Reply(Answer::Inline(codec(SNAP_LIMIT).serialize(&next).unwrap()))
+                },
+            )?;
+            pool.slots[slot as usize] = Some(peer);
+            let cut = pool.cut.clone();
+            pool.install(&cut)?;
+            let before = fs::read(a.path().join(FILE))?;
+            let result = if fault == "old motor" {
+                pool.set_velocity_motor(joint, motor)
+            } else {
+                pool.queue_effort(joint, 0.03125)
+            };
+            assert!(result.is_err(), "published {fault}");
+            assert_eq!(fs::read(a.path().join(FILE))?, before);
+            relay.join().expect("cluster reply relay panicked")?;
+        }
+        for p in [&mut pool, &mut direct] {
+            p.queue_effort(joint, 0.03125)?;
+            p.set_velocity_motor(joint, motor)?;
+        }
+    }
+    drop(pool);
+    let mut resumed = CoupledGraspFleetPool::resume(&exe, a.path())?;
+    resumed.advance()?;
+    direct.advance()?;
+    assert_eq!(
+        fs::read(a.path().join(FILE))?,
+        fs::read(b.path().join(FILE))?
+    );
+    Ok(())
+}

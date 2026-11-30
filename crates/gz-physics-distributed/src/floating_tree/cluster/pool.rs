@@ -287,6 +287,11 @@ impl CoupledGraspFleetPool {
     fn next_snapshot(&mut self, c: &Cut, op: Op, tick: u64) -> Result<ClusterSnapshot> {
         let slot = c.owners[0];
         let generation = c.generation;
+        let edit = match &op {
+            Op::Queue(id, torque) => Some(JointEdit::Effort(*id, *torque)),
+            Op::Motor(id, setting) => Some(JointEdit::Motor(*id, *setting)),
+            _ => None,
+        };
         let answer = self.call(slot, c.snapshot.tick, generation, op)?;
         let mut pages = 0;
         let bytes = crate::paged_native::receive(
@@ -305,6 +310,25 @@ impl CoupledGraspFleetPool {
             .map_err(io::Error::other)?;
         if snap.tick != tick {
             return Err(invalid("incorrect coupled fleet worker clock"));
+        }
+        if let Some(edit) = edit {
+            let (g, _) = self
+                .joint(edit.id())
+                .ok_or(invalid("unknown coupled fleet joint"))?;
+            let prior = &c.snapshot;
+            if snap.members.len() != prior.members.len()
+                || snap.pairs != prior.pairs
+                || snap.members[..g] != prior.members[..g]
+                || snap.members[g + 1..] != prior.members[g + 1..]
+                || snap.members[g].part != prior.members[g].part
+            {
+                return Err(invalid(
+                    "paused actuator command changed fleet contact or another assembly",
+                ));
+            }
+            let a = &prior.members[g];
+            let b = &snap.members[g];
+            edit.check(&a.tree, &b.tree, Some(&a.motors), Some(&b.motors))?;
         }
         Ok(snap)
     }

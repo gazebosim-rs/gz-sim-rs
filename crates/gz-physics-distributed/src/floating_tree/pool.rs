@@ -333,6 +333,11 @@ impl<S: TreeConstruction> TreePool<S> {
         })
     }
     fn prepare(&mut self, c: &mut Cut, action: Action, next_tick: u64) -> Result<()> {
+        let edit = match &action {
+            Action::Queue { joint, effort } => Some(JointEdit::Effort(*joint, *effort)),
+            Action::SetMotor { joint, setting } => Some(JointEdit::Motor(*joint, *setting)),
+            _ => None,
+        };
         let answer: Answer = self.peer(c.owner)?.call_typed(
             c.tick(),
             Request {
@@ -345,6 +350,9 @@ impl<S: TreeConstruction> TreePool<S> {
         };
         if next.state.tick != next_tick {
             return Err(invalid("incorrect floating tree step clock"));
+        }
+        if let Some(edit) = edit {
+            edit.check_snapshot(&c.snapshot, &next)?;
         }
         c.snapshot = *next;
         Ok(())

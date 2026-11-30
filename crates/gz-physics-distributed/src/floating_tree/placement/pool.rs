@@ -504,14 +504,15 @@ impl SplitGraspPool {
     pub fn check_interval(&self, epoch: u64, tick: u64) -> Result<()> {
         crate::articulation::check_interval(self.healthy, epoch, tick, self.epoch(), self.tick())
     }
-    fn change(&mut self, op: impl Fn() -> Op) -> Result<()> {
+    fn change(&mut self, edit: JointEdit) -> Result<()> {
         self.transact(|p, c| {
-            let reply = p.state_call(c.owners[0], c.tick(), c.generation, op())?;
+            let reply = p.state_call(c.owners[0], c.tick(), c.generation, edit.into())?;
             match (&mut c.mode, reply) {
                 (Mode::Coupled(old), Piece::Coupled(new))
                 | (Mode::Split { tree: old, .. }, Piece::Tree(new))
                     if old.state.tick == new.state.tick =>
                 {
+                    edit.check_snapshot(old, &new)?;
                     *old = new
                 }
                 _ => return Err(invalid("incorrect selective grasp command receipt")),
@@ -522,7 +523,7 @@ impl SplitGraspPool {
     }
     pub fn queue_effort(&mut self, joint: u64, effort: f64) -> Result<()> {
         self.validate_inputs(&[(joint, effort)])?;
-        self.change(|| Op::Queue(joint, effort))
+        self.change(JointEdit::Effort(joint, effort))
     }
     pub fn set_velocity_motor(
         &mut self,
@@ -541,7 +542,7 @@ impl SplitGraspPool {
         {
             return Err(invalid("invalid selective grasp motor target"));
         }
-        self.change(|| Op::Motor(joint, motor))
+        self.change(JointEdit::Motor(joint, motor))
     }
     pub fn advance_with_payload_force(
         &mut self,
@@ -674,3 +675,7 @@ impl SplitGraspPool {
         })
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../../tests/private/grasp_controller_receipts.rs"]
+mod controller_receipts;

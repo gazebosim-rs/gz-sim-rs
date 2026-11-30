@@ -78,3 +78,134 @@ pub(in crate::floating_tree::placement::fleet) fn held_grasps_and_owner_generati
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires GZ_FLOATING_TREE_TEST_WORKER pointing to the native worker"]
+fn packed_and_separate_fleets_reject_incomplete_batches_and_stale_paused_controls()
+-> std::result::Result<(), Box<dyn Error>> {
+    use crate::moving::worker::stdio_relay::{self, Delivery};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let exe = PathBuf::from(std::env::var("GZ_FLOATING_TREE_TEST_WORKER")?);
+    let rows = gz_sim_scene::distributed_hinge::distributed_grasp_fleet_specs(
+        include_str!("../../../../examples/distributed_grasp_fleet.sdf"),
+        "fleet.sdf",
+        "default",
+    )?;
+    let spec = GraspFleetSpec {
+        assemblies: serde_json::from_value(serde_json::to_value(rows)?)?,
+    };
+    for placement in [GraspFleetPlacement::Packed, GraspFleetPlacement::RoundRobin] {
+        let a = tempfile::tempdir()?;
+        let b = tempfile::tempdir()?;
+        let mut pool = GraspFleetPool::create(&exe, a.path(), 3, spec.clone(), placement)?;
+        let mut control = GraspFleetPool::create(&exe, b.path(), 3, spec.clone(), placement)?;
+        for p in [&mut pool, &mut control] {
+            p.advance()?;
+        }
+        for (member, grasp) in spec.assemblies.iter().enumerate() {
+            let slot = pool.cut.owners[member];
+            let joint = grasp.payload.tree.joints[0].joint_id;
+            let model = grasp.payload.tree.model_id;
+            let motor = Some(JointVelocityMotor {
+                target_velocity: 0.5,
+                max_force: 1.5,
+            });
+            for fault in [
+                "torque",
+                "motor",
+                "wrong member",
+                "command kind",
+                "clock",
+                "partial batch",
+                "bad page list",
+                "step kind",
+                "step clock",
+                "fence",
+            ] {
+                let prior = pool.cut.groups[member].clone();
+                let fired = Arc::new(AtomicBool::new(false));
+                let hit = Arc::clone(&fired);
+                pool.peers[slot as usize].take();
+                let (peer, relay) = stdio_relay::launch(
+                    &exe,
+                    pool.lane.flag(),
+                    pool.lane.wire(),
+                    slot,
+                    &pool.ledger.slot(slot),
+                    &pool.spec,
+                    move |_, job: &Job, mut answer: Answer| {
+                        let Job::Batch(jobs) = job else {
+                            return Delivery::Reply(answer);
+                        };
+                        let Answer::Inline(rows) = &mut answer else {
+                            return Delivery::Reply(answer);
+                        };
+                        if let Some((idx, (_, cmd))) = jobs
+                            .iter()
+                            .enumerate()
+                            .find(|(_, (id, _))| usize::from(*id) == member)
+                        {
+                            match (fault, &cmd.op, &mut rows[idx].1) {
+                                ("torque", Op::Queue(..), reply)
+                                | ("motor", Op::Motor(..), reply) => {
+                                    *reply = Reply::State(Piece::Coupled(prior.clone()))
+                                }
+                                ("wrong member", Op::Queue(..), _) => {
+                                    rows[idx].0 = 1 - member as u8
+                                }
+                                ("command kind", Op::Queue(..), reply)
+                                | ("step kind", Op::Step { .. }, reply) => *reply = Reply::Ack,
+                                ("clock", Op::Queue(..), Reply::State(Piece::Coupled(s))) => {
+                                    s.state.tick += 1
+                                }
+                                ("partial batch", Op::Step { .. }, _) => {
+                                    rows.remove(idx);
+                                }
+                                ("bad page list", Op::Step { .. }, _) => {
+                                    answer = Answer::Paged(vec![7])
+                                }
+                                ("step clock", Op::Step { .. }, Reply::Advanced(t, ..)) => *t += 1,
+                                ("fence", Op::Fence(_), reply) => *reply = Reply::Detached(None),
+                                _ => return Delivery::Reply(answer),
+                            }
+                            hit.store(true, Ordering::Release);
+                        }
+                        Delivery::Reply(answer)
+                    },
+                )?;
+                pool.peers[slot as usize] = Some(peer);
+                for i in 0..pool.cut.owners.len() {
+                    if pool.cut.owners[i] == slot {
+                        pool.restore_member(i)?;
+                    }
+                }
+                let before = fs::read(a.path().join(FILE))?;
+                let result = match fault {
+                    "partial batch" | "bad page list" | "step kind" | "step clock" => {
+                        pool.advance()
+                    }
+                    "motor" => pool.set_velocity_motor(joint, motor),
+                    "fence" => pool.transfer(model, 2),
+                    _ => pool.queue_effort(joint, 0.0625),
+                };
+                assert!(fired.load(Ordering::Acquire), "did not exercise {fault}");
+                assert!(result.is_err(), "published {fault}");
+                assert_eq!(fs::read(a.path().join(FILE))?, before);
+                relay.join().expect("fleet relay panicked")?;
+            }
+            for p in [&mut pool, &mut control] {
+                p.queue_effort(joint, 0.0625)?;
+                p.set_velocity_motor(joint, motor)?;
+            }
+        }
+        drop(pool);
+        let mut pool = GraspFleetPool::resume(&exe, a.path())?;
+        pool.advance()?;
+        control.advance()?;
+        assert_eq!(
+            fs::read(a.path().join(FILE))?,
+            fs::read(b.path().join(FILE))?
+        );
+    }
+    Ok(())
+}

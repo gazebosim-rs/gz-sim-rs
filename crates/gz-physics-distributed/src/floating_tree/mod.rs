@@ -272,6 +272,79 @@ impl MotorSetting {
         motor.target_velocity.is_finite() && motor.max_force.is_finite() && motor.max_force >= 0.
     }
 }
+/// Changes allowed in a same-tick reply to a single actuator command.
+#[derive(Clone, Copy)]
+enum JointEdit {
+    Effort(u64, f64),
+    Motor(u64, Option<MotorSetting>),
+}
+impl JointEdit {
+    fn id(self) -> u64 {
+        match self {
+            Self::Effort(id, _) | Self::Motor(id, _) => id,
+        }
+    }
+
+    fn check(
+        self,
+        prior: &FloatingTreeObservation,
+        next: &FloatingTreeObservation,
+        prior_motors: Option<&[Option<MotorSetting>]>,
+        next_motors: Option<&[Option<MotorSetting>]>,
+    ) -> Result<()> {
+        let i = prior
+            .joints
+            .binary_search_by_key(&self.id(), |j| j.joint_id)
+            .map_err(|_| invalid("missing joint in actuator receipt"))?;
+        if prior.tick != next.tick
+            || prior.links != next.links
+            || prior.joints.len() != next.joints.len()
+        {
+            return Err(invalid("paused actuator command changed tree motion"));
+        }
+        let mut expected = prior.joints[i].clone();
+        if let Self::Effort(_, torque) = self {
+            expected.pending_effort = Some(expected.pending_effort.unwrap_or(0.) + torque);
+        }
+        if next.joints[..i] != prior.joints[..i]
+            || next.joints[i] != expected
+            || next.joints[i + 1..] != prior.joints[i + 1..]
+        {
+            return Err(invalid("incorrect paused joint effort or motion receipt"));
+        }
+        match self {
+            Self::Effort(_, _) if prior_motors == next_motors => Ok(()),
+            Self::Motor(_, setting)
+                if prior_motors.zip(next_motors).is_some_and(|(a, b)| {
+                    a.len() == prior.joints.len()
+                        && b.len() == a.len()
+                        && a[..i] == b[..i]
+                        && b[i] == setting
+                        && a[i + 1..] == b[i + 1..]
+                }) =>
+            {
+                Ok(())
+            }
+            _ => Err(invalid("incorrect paused velocity motor receipt")),
+        }
+    }
+
+    fn check_snapshot(self, prior: &Snapshot, next: &Snapshot) -> Result<()> {
+        self.check(
+            &prior.state,
+            &next.state,
+            prior.image.motors(),
+            next.image.motors(),
+        )?;
+        if prior.image.payload() != next.image.payload()
+            || prior.image.reactions() != next.image.reactions()
+        {
+            return Err(invalid("paused actuator command changed contact state"));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct GroundReceipts(Vec<gz_physics_multifidelity::GroundReaction>);
 impl PartialEq for GroundReceipts {
