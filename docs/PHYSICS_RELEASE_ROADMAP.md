@@ -21,6 +21,8 @@ The complete RC 2 CPU report puts the remaining per-crate region gaps at 78 for 
 
 The complete RC 3 CPU run reduced the command-tool region gap to 37 and the scene region gap to 502. Worker handling still needs 2,373 regions. The existing local solvers passed their individual thresholds. The initial full renderer run also had two timeouts, one on worker shutdown and one receiving native odometry. Both remain on the release record. [RC 3 headless coverage](measurements/local-manipulation/physics-mvp-rc3-headless-coverage.json) · [Renderer failures and independent repeats](measurements/local-manipulation/physics-mvp-rc3-renderer-timeout.json)
 
+GitHub independently blocked promotion of RC 3 after 4,414 passing ordinary tests. The renderer retry completed its 3,914 ordinary tests and software GPU courses, and still needs 38 command-tool regions and 512 scene regions. [Exact hosted CPU check](measurements/local-manipulation/physics-mvp-rc3-hosted-cpu.json) · [CPU and renderer counts on RC 3](measurements/local-manipulation/physics-mvp-rc3-coverage.json)
+
 ## Local releases in order
 
 | Iteration | What the user can run | Evidence required to ship it |
