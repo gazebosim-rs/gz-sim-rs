@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — A cable strike, paired gripper pads and the recording on disk
+
+A child solver reported a receiving link 12 m from its committed position, making a real cable strike appear to miss. The corrected solver checks receiver geometry and motion against the robot before accepting the sweep. Translating and rotating receivers reproduced the control collision even after a lost acknowledgement. The gripper's two working pads also reproduced the original two-pad cloth result with two additional pads parked. A separate rotor check matched Rapier and multi-fidelity motion under torque. The complete scene test runs added 146 previously uncovered regions on both baseline profiles. The projected scene production scores are 95.05% on CPU and 95.02% with the renderer. Confirmation on the exact release build is pending.
+
+A captured rotor could previously report success after losing a surface file or after a different valid trajectory replaced its frame file. Finalization now verifies both against the bytes recorded by the worker. All 178 ordinary CLI library tests passed.
+
 ## 2026-11-30 — Installed robot run and protection for a loaded foot
 
 The package at `788a60e` installed on clean Ubuntu 24.04 and 26.04. Each installation placed the 200 g parcel within 0.0881 mm of the continuously fine run. Both CPU models reproduced 15,454 motion records with one and eight threads. The gz-web-rs replay matched all 870 body poses and shapes across 145 frames. The integrated source also required a rustfmt correction to the standing robot test before hosted qualification. [Build and robot results](measurements/local-manipulation/physics-mvp-788a60e-install.json)
