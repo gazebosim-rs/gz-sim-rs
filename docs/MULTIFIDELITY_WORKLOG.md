@@ -1,5 +1,9 @@
 # Local physics worklog
 
+## 2026-11-30 — Restoring local contact through impact and release
+
+A gripper that releases its sphere can now be reunited with one that still holds its load. Both gripper orderings matched the uninterrupted solver through 700 steps and a later 2.165 N·s collision between their payloads. The restored oblique hinge hit with 0.161477 N·s and returned to contact six milliseconds after re-placement. The moving-deck and driven-hinge tests also check that stale time, incompatible geometry and a queued torque have the correct effect on the next solve. All of these scenarios use the local Rust solver. [Watch the two loaded grippers and reproduce the comparison](measurements/local-manipulation/two-loaded-grippers.md)
+
 ## 2026-11-30 — Resuming a loaded robot locally
 
 Restoring two loaded grippers used to panic on the first physics step. The repair preserves each gripper’s contact rows in its own native island. Both grippers now match the uninterrupted simulation on all four first finger impulses and on the following 200 steps through release. A separate loaded rotor ran through drive reversal and braking twice from a saved mid-drive state, matching angular motion and measured applied torque for 200 steps each time.
