@@ -1,0 +1,223 @@
+{
+  "source_commit": "495bac0c7ad07254ab8e657ec8f7ba9881c25c9a",
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "profile": "renderer",
+  "ordinary_tests": {
+    "passed": 3953,
+    "failed": 0
+  },
+  "workspace": {
+    "lines": [
+      70472,
+      72895
+    ],
+    "regions": [
+      109887,
+      115275
+    ],
+    "changed_lines": [
+      35586,
+      36822
+    ]
+  },
+  "crates": {
+    "gz-camera-output": {
+      "lines": [
+        1674,
+        1698
+      ],
+      "regions": [
+        2315,
+        2398
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "gz-physics-gpu": {
+      "lines": [
+        7972,
+        8280
+      ],
+      "regions": [
+        13810,
+        14449
+      ],
+      "changed_lines": [
+        7628,
+        7854
+      ]
+    },
+    "gz-render-client": {
+      "lines": [
+        423,
+        431
+      ],
+      "regions": [
+        655,
+        670
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "gz-render-frame": {
+      "lines": [
+        209,
+        213
+      ],
+      "regions": [
+        292,
+        296
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "gz-render-protocol": {
+      "lines": [
+        182,
+        185
+      ],
+      "regions": [
+        274,
+        280
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "gz-render-scene": {
+      "lines": [
+        346,
+        347
+      ],
+      "regions": [
+        425,
+        426
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "gz-render-worker": {
+      "lines": [
+        585,
+        590
+      ],
+      "regions": [
+        724,
+        733
+      ],
+      "changed_lines": [
+        23,
+        24
+      ]
+    },
+    "gz-renderer": {
+      "lines": [
+        973,
+        993
+      ],
+      "regions": [
+        1207,
+        1251
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "gz-sim-cli": {
+      "lines": [
+        8854,
+        9185
+      ],
+      "regions": [
+        15187,
+        15957
+      ],
+      "changed_lines": [
+        4013,
+        4162
+      ]
+    },
+    "gz-sim-core": {
+      "lines": [
+        430,
+        431
+      ],
+      "regions": [
+        617,
+        627
+      ],
+      "changed_lines": [
+        142,
+        143
+      ]
+    },
+    "gz-sim-proto": {
+      "lines": [
+        189,
+        190
+      ],
+      "regions": [
+        329,
+        340
+      ],
+      "changed_lines": [
+        0,
+        0
+      ]
+    },
+    "gz-sim-scene": {
+      "lines": [
+        35951,
+        37241
+      ],
+      "regions": [
+        55287,
+        58127
+      ],
+      "changed_lines": [
+        23439,
+        24284
+      ]
+    },
+    "gz-sim-server": {
+      "lines": [
+        12684,
+        13111
+      ],
+      "regions": [
+        18765,
+        19721
+      ],
+      "changed_lines": [
+        341,
+        355
+      ]
+    }
+  },
+  "raw_profiles": 9119,
+  "sha256": {
+    "coverage.json": "d54c4f776a33d54cf8c4b52acc138d13339a84a0933fd923812dbb0b01691aae",
+    "coverage.lcov": "72acd86438b91ec1afb0cc6218fa9a7c9a982f6e60569a30f12da7f2bbc51dfa",
+    "tests.stdout": "eb28d6b4bd61ae071d9fd61ac96ae0e6f6f26acbe6b08330454609b1d0e37ccc",
+    "facade-audit.json": "804c5ed6e53aac6f92e8cb53ceec3dd96f8b314b0e0721c84c5a11fab18ebe41",
+    "proto-facade-audit.json": "1216259ec2bd83776a9deae1cd3c1cd99f6be3ff0bf2e828085a2c82f85dbe0f",
+    "raw-inputs.txt": "dcb14820c961a33bb6123b02d74c657f42bf3a2e60c6eefd4d515d6d42dbaa9a"
+  },
+  "native_report_sha256": "e92dc4967696dd9b5bcf3bcd3e63ba6f6d1f20a0d5ec7dc7acfeb90d22eaf9ee",
+  "zero_executable_sources": [
+    "crates/gz-renderer/src/lib.rs",
+    "crates/gz-sim-proto/src/lib.rs"
+  ],
+  "renderer_device": "Mesa llvmpipe on the second Ubuntu 24.04 machine",
+  "declared_comparison": "published port main"
+}

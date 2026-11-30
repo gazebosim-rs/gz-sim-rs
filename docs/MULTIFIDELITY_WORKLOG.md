@@ -7,6 +7,14 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Renderer qualification and gripper recovery
+
+The second machine's complete `495bac0` renderer profile passed 3,953 ordinary tests and merged 9,119 process profiles. All required renderer crates exceeded the strict 95% thresholds. The complete workspace profile reached 96.68% line, 95.33% region and 96.64% changed-line coverage. This run also exercised the corrected native motor reset case. [Exact renderer results](measurements/local-manipulation/physics-mvp-495bac0-renderer.json)
+
+GitHub completed headless qualification on the public RC 4 source. All 4,443 ordinary tests passed. Worker region coverage reached 54,899 of 59,493 (92.28%). The remaining deficit on that commit is 1,620 worker regions and 258 across the workspace. The other headless crates passed their thresholds. Two separate attempts on RC 4 exposed intermittent pressure discovery and a contested test TCP port. Both fixtures were corrected and exercised with real native peers in the follow-up. [CPU report and hashes](measurements/local-manipulation/physics-mvp-rc4-hosted-cpu.json) · [Hosted run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46418060010)
+
+Reopening a saved gripper previously accepted a supposedly detached payload inside the palm, or an earlier motor command addressed to the payload. The restored scene now checks native link clearance and validates each recorded input against the joint and body roster. The corrected gripper refused six altered command histories and reproduced contact and motion after reopening the pristine cut. Permission failure when saving a humanoid or moving hinge also preserves its previous recovery point.
+
 ## 2026-11-30 — Measured contact through a handoff and a loaded foot restart
 
 At integration revision `513c1bb`, two incoming spheres struck a driven hinge together at 226 ms and struck each other at 1,292 ms. All 1,801 recorded states matched the uninterrupted native solver. The installed player and gz-web-rs reproduced 244 frames and 4,880 poses and shapes. On Ubuntu 24.04 and 26.04 the installed gripper again placed the 200 g parcel within 0.089 mm of continuous fine simulation. [Watch the hinge and reproduce the run](measurements/local-manipulation/physics-mvp-513c1bb-hinge.md)
