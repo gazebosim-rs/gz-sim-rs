@@ -7,6 +7,14 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Installed simulator and reset of a sensor-equipped robot
+
+On integration revision `97e2598`, both clean Ubuntu installs placed the 200 g parcel 0.0881 mm from the continuously fine result. The packaged robot used all six joint types with a 0.5 kg load. The two physical CPUs matched all 15,454 records from the five motion journals and gz-web-rs verified all 870 poses and shapes in the gripper's 145 frames. [Installed build and processor results](measurements/local-manipulation/physics-mvp-97e2598-install.json)
+
+The follow-up binds visible robot geometry in the live viewer to the same model ownership required by replay. The falling parcel's measured pose survived a heartbeat and reconnect, and all 180 command-line checks passed. After removing and restoring sensors over Gazebo transport, the logical camera saw its target again at 5 m, the IMU recovered its stationary reading and the center lidar beam hit the near face between 3.41 and 3.46 m. Dropping the transport prevented a partial reset. All 19 camera and transport checks passed.
+
+The first hosted attempt at `97e2598` stopped before building because a recovery condition needed rustfmt. The follow-up applies the formatter and passes the complete workspace formatting check. CPU and renderer qualification remain required on the selected stable build. [Initial hosted result](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46453293997)
+
 ## 2026-11-30 — Removing a loaded support and retaining web commands
 
 Removing a floor after its Bevy body handle went missing previously deleted its visible nodes and left an invisible collision body. Removal now checks the authored link or runtime clone and its native owner before changing either world. The regression settles a 2 kg sphere on a floor, tests missing and exchanged handles, then removes the repaired floor. Both Rapier and multi-fidelity reproduce the uninterrupted state and subsequently let the sphere fall. All 31 cases in the five removal, spawn, edit, articulation and ground handoff suites passed, including strict Clippy.

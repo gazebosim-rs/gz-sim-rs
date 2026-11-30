@@ -293,7 +293,9 @@ impl RecoveryPlan {
             };
             // An operation may be a no-op or normalize its input. Each saved
             // action must add exactly its own entry at this point in the replay.
-            if c.recording.as_ref().and_then(|log| log.actions.get(index..))
+            if c.recording
+                .as_ref()
+                .and_then(|log| log.actions.get(index..))
                 != Some(std::slice::from_ref(&action))
             {
                 return Err(RecoveryError::Divergence);

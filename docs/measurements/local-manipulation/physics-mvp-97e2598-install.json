@@ -1,0 +1,214 @@
+{
+  "source_commit": "97e25981575ae18ee53a3588ed57bfe2be158dfd",
+  "archive_sha256": "d4824790bc146ff2a8ede0defc85b42664b16a05da28cefda7ee3f31fd0543df",
+  "bytes": 103792540,
+  "installations": {
+    "Ubuntu 24.04": {
+      "files_verified": 2629,
+      "network": "none",
+      "filesystem": "read-only",
+      "user": "unprivileged",
+      "receipt": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "97e25981575ae18ee53a3588ed57bfe2be158dfd"
+      }
+    },
+    "Ubuntu 26.04": {
+      "files_verified": 2629,
+      "network": "none",
+      "filesystem": "read-only",
+      "user": "unprivileged",
+      "receipt": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "97e25981575ae18ee53a3588ed57bfe2be158dfd"
+      }
+    }
+  },
+  "viewer": {
+    "renderer": "WebGPU",
+    "frames": 145,
+    "body_poses_and_shapes_checked": 870,
+    "coordinate_tolerance": 1e-12,
+    "captured_ms": {
+      "catch": 410.0,
+      "placed": 1080.0,
+      "slip": 370.0
+    },
+    "reset_ms": 0.0,
+    "lifecycle_catalogs_checked": 145
+  },
+  "processor_trial": {
+    "processors": [
+      "AMD Ryzen 9 9950X3D 16-Core Processor",
+      "AMD Ryzen 9 5950X 16-Core Processor"
+    ],
+    "threads": [
+      1,
+      8
+    ],
+    "records_except_headers": 15454,
+    "state_hashes": {
+      "drive": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9",
+      "position": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5",
+      "edge": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61",
+      "paused": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325",
+      "obstacle": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912"
+    },
+    "joint_result": {
+      "default_iterations": {
+        "driven_coordinates": [
+          "shoulder_rad",
+          "slide_m",
+          "wrist_x_rad",
+          "wrist_y_rad",
+          "spindle_rad"
+        ],
+        "joints": [
+          "shoulder",
+          "weld",
+          "slide",
+          "socket",
+          "wrist",
+          "spindle"
+        ],
+        "passed": false,
+        "peak_abs_coordinate": [
+          0.5502429158458626,
+          0.060131433178258364,
+          0.4662756500251297,
+          0.35115152463369403,
+          7.003969221936603
+        ],
+        "peak_abs_rate_per_s": [
+          22.465983012610575,
+          8.358852817561898,
+          52.81433645670194,
+          60.525686096809814,
+          134.02936071698832
+        ],
+        "peak_anchor_or_travel_error_m": [
+          5.731017448784794e-10,
+          0.0009586178064454987,
+          1.5040202506184684e-07,
+          0.0002907910993408852,
+          0.00015693274403890943,
+          0.00044522676345201055
+        ],
+        "peak_ball_swing_rad": 3.1412832202530128,
+        "peak_constrained_rotation_error_rad": [
+          4.2146848510894035e-08,
+          0.010820948308925495,
+          1.6049041769309358e-07,
+          null,
+          0.001987632194585245,
+          0.002094297476930212
+        ],
+        "shoulder_slide_spindle_after_each_leg": [
+          [
+            0.5500000014986219,
+            -0.01550434450942179,
+            6.999565502366435
+          ],
+          [
+            -0.5500000016008006,
+            0.0152544231783069,
+            -6.933968135038867
+          ]
+        ],
+        "step_s": 0.00025,
+        "steps": 8000,
+        "total_moving_mass_kg": 1.5
+      },
+      "four_extra_iterations": {
+        "driven_coordinates": [
+          "shoulder_rad",
+          "slide_m",
+          "wrist_x_rad",
+          "wrist_y_rad",
+          "spindle_rad"
+        ],
+        "joints": [
+          "shoulder",
+          "weld",
+          "slide",
+          "socket",
+          "wrist",
+          "spindle"
+        ],
+        "passed": true,
+        "peak_abs_coordinate": [
+          0.5501557139113347,
+          0.06004432939110231,
+          0.45299134364452165,
+          0.3506326871374399,
+          7.003189525543127
+        ],
+        "peak_abs_rate_per_s": [
+          22.467630316318168,
+          8.359947038972484,
+          52.002305604183995,
+          55.16775976125885,
+          134.77066425986297
+        ],
+        "peak_anchor_or_travel_error_m": [
+          1.5548084054101389e-09,
+          0.00041353080072906504,
+          1.5045361890134843e-07,
+          0.0001281022093585134,
+          6.01946651714845e-05,
+          0.00018700237846078414
+        ],
+        "peak_ball_swing_rad": 3.1415546052190426,
+        "peak_constrained_rotation_error_rad": [
+          7.300048299977715e-08,
+          0.004692165785361811,
+          3.4240261593687747e-07,
+          null,
+          0.002484639886130932,
+          0.000852386118652939
+        ],
+        "shoulder_slide_spindle_after_each_leg": [
+          [
+            0.550000001556969,
+            -0.026078665575497015,
+            6.944863719957295
+          ],
+          [
+            -0.5500000016105284,
+            0.018835680213039906,
+            -6.999999886102837
+          ]
+        ],
+        "step_s": 0.00025,
+        "steps": 8000,
+        "total_moving_mass_kg": 1.5
+      }
+    },
+    "pendulum": [
+      "simulation_ns=6000000000 iterations=6000",
+      "default::double_pendulum_with_base0::base -0.000012264626847164248 0.0000016676384837470296 -0.00040675023664156907",
+      "default::double_pendulum_with_base0::lower_link 0.24980961577362118 0.5453400791317209 1.2614195759315403",
+      "default::double_pendulum_with_base0::upper_link -0.0003165008977759072 -0.000007249949412757584 2.0995920290104584",
+      "default::double_pendulum_with_base1::base 4.999987735373071 0.000001667638488663272 -0.0004067502366386451",
+      "default::double_pendulum_with_base1::lower_link 5.249809615773528 0.5453400791313875 1.2614195759311375",
+      "default::double_pendulum_with_base1::upper_link 4.99968349910213 -0.0000072499491219901735 2.099592029010461",
+      "default::ground_plane::link 0 0 0"
+    ]
+  }
+}
