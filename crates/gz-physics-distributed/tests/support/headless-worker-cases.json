@@ -138,6 +138,9 @@
     "managed_inputs::material_placement_changes_preserve_the_loaded_local_scene",
     "managed_inputs::rejected_gripper_commands_preserve_the_next_loaded_solve"
   ],
+  "gz-physics-distributed/tests/recurrent_finite_contact.rs": [
+    "recovered_loaded_pairs_continue_through_a_second_durable_checkpoint"
+  ],
   "gz-physics-distributed/tests/multi_sphere_reopen.rs": [
     "directory_sync_open_denial_after_rename_leaves_successor_inspect_only"
   ]
