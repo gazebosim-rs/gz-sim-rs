@@ -292,6 +292,26 @@ pub(super) fn is_packed(bytes: &[u8]) -> bool {
         .iter()
         .any(|&prefix| bytes.starts_with(prefix))
 }
+/// Check both wire encodings before publishing the observation to the caller.
+pub(super) fn validate_reactions(outcome: &Outcome) -> Result<(), TransportError> {
+    let (Outcome::State(state) | Outcome::Activated(state) | Outcome::WarmActivated(state)) =
+        outcome
+    else {
+        return Ok(());
+    };
+    let snapshot = &state.snapshot;
+    if snapshot
+        .impulses
+        .iter()
+        .map(|p| p.normal_impulse)
+        .chain(snapshot.supports.iter().map(|p| p.normal_impulse))
+        .any(|impulse| !impulse.is_finite() || impulse < 0.)
+    {
+        return Err(wire("invalid normal impulse in worker observation"));
+    }
+    Ok(())
+}
+
 pub(super) fn decode_with_profile(
     bytes: &[u8],
     profile: NativeSolverProfile,

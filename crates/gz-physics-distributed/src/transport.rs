@@ -1518,6 +1518,7 @@ impl WorkerProcess {
                 if !request.command.admits_outcome(&reply.outcome) {
                     return Err(wire("worker receipt differs from the requested command"));
                 }
+                observation::validate_reactions(&reply.outcome)?;
                 Ok(reply)
             }
             Response::Answer(Err(error)) => Err(TransportError::Protocol(error)),

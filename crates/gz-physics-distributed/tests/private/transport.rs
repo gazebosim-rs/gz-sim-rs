@@ -905,3 +905,6 @@ fn reordered_pool_images_resume_the_loaded_ground_manifold_and_queued_input() {
 
 #[path = "transport_recovery_receipts.rs"]
 mod recovery_receipts;
+
+#[path = "transport_contact_handoff.rs"]
+mod contact_handoff;
