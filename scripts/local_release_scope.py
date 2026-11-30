@@ -195,8 +195,29 @@ def registered_cases(root, directory, env, artifacts, profile):
 def receipt_files(root, directory, profile):
     """Recheck named runs and their input-bound stdout before retaining staged evidence."""
     files = ["local-pressure.json", "local-pressure.stdout", "local-pressure.stderr",
-             "registered-local-cases.json"]
+             "registered-local-cases.json", "production-selection.json", "production-coverage.json",
+             "production-check.log", "local-scene-build.stdout", "local-scene-build.stderr",
+             "local-scene-results.stdout", "local-scene-results.stderr",
+             "local-scene-courses/verified-replays.json"]
+    if profile == "headless":
+        files.append("local-scene-courses/verified-foot-contacts.json")
     selection = case_roster(root, profile)
+    for source in selection:
+        label = suite_label(source)
+        files.extend([label + ".stdout", label + ".stderr"])
+    if profile == "renderer":
+        files.append("gpu-software.json")
+        if (directory / "gpu-hardware.json").exists():
+            files.append("gpu-hardware.json")
+    # A failed staged run can stop before producing these files. Return the
+    # complete expectation to the normal retention path, which preserves what
+    # exists and refuses to mark a successful stage complete with anything missing.
+    for name in files:
+        path = directory / name
+        if path.is_symlink() or not path.resolve().is_relative_to(directory.resolve()):
+            raise ValueError(f"unsafe staged local result {name}")
+    if any(not (directory / name).is_file() for name in files):
+        return files
     rows = json.loads((directory / "registered-local-cases.json").read_text())
     require(rows.keys() == selection.keys(), "staged local qualification suite inventory changed")
     pressure = json.loads((directory / "local-pressure.json").read_text())
@@ -213,7 +234,6 @@ def receipt_files(root, directory, profile):
         require(row["cases"] == names and digest(stdout) == row["stdout_sha256"],
                 f"staged registered local cases differ: {source}")
         require_cases(stdout.read_text(), names)
-        files.extend([label + ".stdout", label + ".stderr"])
     if profile == "renderer":
         check_gpu_roster(root, json.loads((directory / "gpu-software.json").read_text()))
         hardware = directory / "gpu-hardware.json"

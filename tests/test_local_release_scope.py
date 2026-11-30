@@ -94,3 +94,13 @@ class LocalReleaseScopeTests(unittest.TestCase):
         receipt["targets"][0]["passed"].pop(0)
         with self.assertRaisesRegex(ValueError, "missing Vulkan cases"):
             gate.check_gpu_roster(ROOT, receipt)
+
+    def test_incomplete_stage_keeps_expected_files_and_refuses_external_local_results(self):
+        required = gate.receipt_files(ROOT, self.root, "headless")
+        for name in ("local-pressure.stdout", "production-coverage.json", "production-selection.json",
+                     "local-scene-courses/verified-foot-contacts.json", "registered-local-cases.json",
+                     "registered-gz-sim-cli-examples-humanoid_stand.stdout"):
+            self.assertIn(name, required)
+        (self.root / "local-pressure.stdout").symlink_to(ROOT / "Cargo.toml")
+        with self.assertRaisesRegex(ValueError, "unsafe staged local result"):
+            gate.receipt_files(ROOT, self.root, "headless")
