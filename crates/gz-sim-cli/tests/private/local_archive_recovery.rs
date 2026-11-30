@@ -146,3 +146,137 @@ fn finalization_io_failures_do_not_seal_a_partial_motion_capture() {
     export_archive(&path, Default::default(), frames).unwrap();
     assert_eq!(archive::Archive::open(&path).unwrap().stamps.len(), 2);
 }
+
+#[test]
+fn rejected_capture_cuts_do_not_replace_the_last_measured_frame() {
+    use crate::web::{lifecycle::Catalog, snapshot::Scene};
+    let [(first_scene, first_catalog), (last_scene, last_catalog)] = falling_box();
+    let first = Scene::decode(&first_scene, |_| false).unwrap();
+    let last = Scene::decode(&last_scene, |_| false).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("cuts");
+    assert!(Capture::start(&path, None, &first, &last_catalog).is_err());
+    assert!(!path.exists());
+    let mut capture = Capture::start(&path, None, &first, &first_catalog).unwrap();
+    let outcome = world_outcome(&web::Action::Pause, String::new(), String::new(), false);
+    assert!(
+        capture
+            .record(&last, &last_catalog, vec![outcome; 9])
+            .is_err()
+    );
+    assert!(capture.record(&last, &first_catalog, vec![]).is_err());
+    capture
+        .finish(&last, &Catalog::decode(&last_catalog, &last).unwrap())
+        .unwrap();
+    let archive = archive::Archive::open(&path).unwrap();
+    assert_eq!(archive.stamps.len(), 2);
+    assert_eq!(archive.stamps[1].sequence, last.sequence());
+    assert!(archive.frame(1).unwrap().outcomes.is_empty());
+}
+
+#[test]
+fn paused_replay_heartbeats_and_reconnection_preserve_the_recorded_fall() {
+    use std::{
+        net::{Ipv4Addr, TcpListener, TcpStream},
+        sync::atomic::{AtomicBool, Ordering},
+        thread,
+    };
+    use tungstenite::{Message, WebSocket};
+
+    fn tuple(socket: &mut WebSocket<TcpStream>, last: &str) -> [Value; 4] {
+        let values = std::array::from_fn(|_| {
+            let Message::Text(text) = socket.read().unwrap() else {
+                panic!("expected playback text frame")
+            };
+            serde_json::from_str::<Value>(&text).unwrap()
+        });
+        for (value, kind) in
+            values
+                .iter()
+                .zip(["scene", "lifecycle_catalog", "replay_status", last])
+        {
+            assert_eq!(value["kind"], kind);
+        }
+        assert_eq!(values[0]["sequence"], values[1]["scene_sequence"]);
+        assert_eq!(values[0]["sequence"], values[2]["scene_sequence"]);
+        values
+    }
+    fn send(socket: &mut WebSocket<TcpStream>, frame: Value) {
+        socket
+            .send(Message::Text(frame.to_string().into()))
+            .unwrap();
+    }
+
+    let frames = falling_box();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("socket");
+    export_archive(&path, Default::default(), frames.clone()).unwrap();
+    let mut player = playback::Player::open(&path, Instant::now()).unwrap();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        // Signal the serving thread even if a socket assertion unwinds.
+        struct Stop<'a>(&'a AtomicBool);
+        impl Drop for Stop<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Release);
+            }
+        }
+        scope.spawn(|| endpoint::serve(listener, &stop, &mut player).unwrap());
+        let _stop = Stop(&stop);
+        let connect = || {
+            let stream = TcpStream::connect(addr).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(4)))
+                .unwrap();
+            tungstenite::client(
+                format!("ws://{addr}/?replay=1&lifecycle=1&lifecycle_credit=1"),
+                stream,
+            )
+            .unwrap()
+            .0
+        };
+        let mut socket = connect();
+        let first = tuple(&mut socket, "publication_credit");
+        send(
+            &mut socket,
+            json!({"version":1,"kind":"publication_ready","token":first[3]["token"]}),
+        );
+        let beat = tuple(&mut socket, "publication_credit");
+        assert_eq!(beat[2]["recorded_sequence"], first[2]["recorded_sequence"]);
+        assert_eq!(beat[0]["visuals"], first[0]["visuals"]);
+        assert!(beat[0]["sequence"].as_u64() > first[0]["sequence"].as_u64());
+        send(
+            &mut socket,
+            json!({"version":1,"kind":"lifecycle","request_id":1,"action":"get_state"}),
+        );
+        assert!(socket.read().is_err());
+        let mut socket = connect();
+        let current = tuple(&mut socket, "publication_credit");
+        assert_eq!(current[0]["visuals"], first[0]["visuals"]);
+        send(
+            &mut socket,
+            json!({"version":1,"kind":"control","request_id":1,"action":"resume"}),
+        );
+        assert_eq!(tuple(&mut socket, "ack")[3]["ok"], true);
+        send(
+            &mut socket,
+            json!({"version":1,"kind":"publication_ready","token":current[3]["token"]}),
+        );
+        // A Resume refresh can again publish the first frame before its physical delay expires.
+        let mut next = tuple(&mut socket, "publication_credit");
+        if next[2]["frame"] == 1 {
+            send(
+                &mut socket,
+                json!({"version":1,"kind":"publication_ready","token":next[3]["token"]}),
+            );
+            next = tuple(&mut socket, "publication_credit");
+        }
+        assert_eq!(next[2]["frame"], 2);
+        assert_eq!(next[2]["finished"], true);
+        let last: Value = serde_json::from_str(&frames[1].0).unwrap();
+        assert_eq!(next[0]["nanoseconds"], last["nanoseconds"]);
+        assert_eq!(next[0]["visuals"], last["visuals"]);
+    });
+}

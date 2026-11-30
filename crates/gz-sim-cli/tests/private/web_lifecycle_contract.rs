@@ -836,3 +836,31 @@ fn web_template_count_and_label_limits_apply_to_loaded_robots() {
     check(fleet + &robot("robot_128", 128), None);
     check(robot(&"r".repeat(257), 0), None);
 }
+
+#[test]
+fn detached_models_cannot_publish_visuals_without_a_catalog_owner() {
+    let (mut sim, sdf, scene) = loaded();
+    let lifecycle = Lifecycle::new(&sim, &sdf, "w", &scene).unwrap();
+    let expected = lifecycle.encode_catalog(&sim, &scene).unwrap();
+    let model = sim
+        .world()
+        .iter_entities()
+        .find(|entity| entity.get::<Name>().is_some_and(|name| name.0 == "w::a"))
+        .unwrap()
+        .id();
+    let parent = sim.world().get::<ChildOf>(model).unwrap().parent();
+    sim.world_mut().entity_mut(model).remove::<ChildOf>();
+    let detached = snapshot::extract(&sim, "w", 4).unwrap();
+    assert_eq!(
+        detached.visual_ids().collect::<Vec<_>>(),
+        scene.visual_ids().collect::<Vec<_>>()
+    );
+    assert!(lifecycle.encode_catalog(&sim, &detached).is_err());
+    let foreign = sim.world_mut().spawn_empty().id();
+    sim.world_mut().entity_mut(model).insert(ChildOf(foreign));
+    assert!(lifecycle.encode_catalog(&sim, &detached).is_err());
+
+    sim.world_mut().entity_mut(model).insert(ChildOf(parent));
+    assert_eq!(lifecycle.encode_catalog(&sim, &scene).unwrap(), expected);
+    Catalog::decode(&expected, &scene).unwrap();
+}

@@ -306,3 +306,52 @@ fn failed_preflight_keeps_the_spawn_queued_and_its_publication_replayable() {
         ack
     );
 }
+
+#[test]
+fn recording_admission_errors_leave_the_output_and_existing_listener_usable() {
+    let fixture = Fixture::new(true);
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("capture");
+    for (world, sdf) in [("default", None), ("wrong-world", Some(&fixture.sdf))] {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        assert!(
+            Bridge::with_recording_options(
+                fixture.server.simulation(),
+                world,
+                listener,
+                sdf,
+                Some(&path),
+                None
+            )
+            .is_err()
+        );
+        assert!(!path.exists());
+    }
+    let reserved = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = reserved.local_addr().unwrap().port();
+    assert_eq!(
+        Bridge::new_recording(
+            fixture.server.simulation(),
+            "default",
+            port,
+            &fixture.sdf,
+            &path
+        )
+        .err()
+        .unwrap()
+        .kind(),
+        io::ErrorKind::AddrInUse
+    );
+    assert!(!path.exists());
+    let endpoint = Bridge::with_recording_options(
+        fixture.server.simulation(),
+        "default",
+        reserved,
+        Some(&fixture.sdf),
+        Some(&path),
+        None,
+    )
+    .unwrap();
+    drop(endpoint);
+    assert!(!path.join("manifest.json").exists());
+}

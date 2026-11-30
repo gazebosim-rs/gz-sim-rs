@@ -476,7 +476,7 @@ impl Lifecycle {
 
     pub(super) fn catalog(&self, sim: &Simulation, scene: &snapshot::Scene) -> io::Result<Catalog> {
         let world = sim.world();
-        let visible: BTreeSet<_> = scene.visual_ids().collect();
+        let mut unclaimed: BTreeSet<_> = scene.visual_ids().collect();
         let mut models = Vec::new();
         for root in world
             .iter_entities()
@@ -498,7 +498,7 @@ impl Lifecycle {
                 }
                 if world.get::<EntityKind>(entity) == Some(&EntityKind::Visual) {
                     let id = world.get::<EntityId>(entity).ok_or_else(invalid)?.get();
-                    if !visible.contains(&id) {
+                    if !unclaimed.remove(&id) {
                         return Err(invalid());
                     }
                     visuals.push(id);
@@ -519,6 +519,9 @@ impl Lifecycle {
                 can_remove: admitted && !self.fixed_population,
                 can_set_state: admitted,
             });
+        }
+        if !unclaimed.is_empty() {
+            return Err(invalid());
         }
         models.sort_unstable_by_key(|model| model.model_id);
         Ok(Catalog {
