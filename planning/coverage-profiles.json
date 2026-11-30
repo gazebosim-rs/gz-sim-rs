@@ -4,6 +4,7 @@
     "headless": {
       "exclude_packages": [
         "gz-camera-output",
+        "gz-physics-gpu",
         "gz-render-client",
         "gz-render-frame",
         "gz-render-protocol",
@@ -14,12 +15,14 @@
       ],
       "runner": "cpu",
       "features": [
-        "gz-sim-cli/rgb-camera"
+        "gz-sim-cli/rgb-camera",
+        "gz-sim-cli/landing-audit"
       ]
     },
     "renderer": {
       "packages": [
         "gz-camera-output",
+        "gz-physics-gpu",
         "gz-render-client",
         "gz-render-frame",
         "gz-render-protocol",
@@ -29,18 +32,26 @@
         "gz-sim-cli",
         "gz-sim-core",
         "gz-sim-proto",
-        "gz-sim-scene"
+        "gz-sim-scene",
+        "gz-sim-server"
       ],
       "features": [
         "gz-renderer/gpu",
-        "gz-sim-cli/rgb-camera"
+        "gz-sim-cli/rgb-camera",
+        "gz-sim-cli/gpu-batch"
       ],
-      "runner": "vulkan"
+      "runner": "vulkan",
+      "consumer_packages": []
     }
   },
   "excluded_sources": [],
   "test_support_packages": [
     "gz-render-test-support"
   ],
-  "native_reference": "gazebo-zenoh-client-v1"
+  "native_reference": "gazebo-zenoh-client-v1",
+  "gpu_module_roots": {
+    "gz-sim-scene": "gpu_scene",
+    "gz-sim-server": "gpu_control"
+  },
+  "source_distribution": "local-physics"
 }

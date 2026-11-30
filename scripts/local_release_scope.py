@@ -1,0 +1,222 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""Additional release checks for a checkout that physically ships local physics."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import tomllib
+
+import profile_process
+
+UPSTREAM = frozenset("""
+gz-assets gz-camera-output gz-physics gz-physics-rapier gz-physics-tpe
+gz-render-client gz-render-frame gz-render-protocol gz-render-scene gz-render-worker
+gz-renderer gz-sensors gz-sim-cli gz-sim-core gz-sim-proto gz-sim-scene gz-sim-server
+""".split())
+LOCAL = frozenset({"gz-physics-multifidelity", "gz-physics-xpbd", "gz-physics-gpu"})
+TEST_SUPPORT = "gz-render-test-support"
+WORKER = "gz-physics-distributed"
+GPU_REFERENCE = "docs/measurements/local-manipulation/physics-mvp-216a6e1-platform.json"
+GPU_REFERENCE_SHA256 = "f058cfbe8b955964d0882b44f1959f37411b86a3f97c93d1d180d52ad7c7dcbe"
+SERIAL = "crates/gz-sim-cli/examples/serial_transfer.rs"
+PRESSURE = tuple("carry::tests::pressure_tests::serial_pressure_matrix_" + course
+                 for course in ("half_ms", "historical"))
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def check_inventory(root, metadata, covered_packages):
+    """Refuse to treat Cargo filters or default features as a source distribution."""
+    root = root.resolve()
+    source = root / "crates"
+    require(not (source / WORKER).exists() and not (source / WORKER).is_symlink(),
+            "distributed physics source is present")
+    ids = set(metadata["workspace_members"])
+    workspace = [p for p in metadata["packages"] if p["id"] in ids]
+    names = {p["name"] for p in workspace}
+    require(len(names) == len(workspace) == len(ids), "duplicate or absent Cargo workspace member")
+    require((UPSTREAM | LOCAL | {TEST_SUPPORT}) <= names,
+            f"missing required packages: {sorted((UPSTREAM | LOCAL | {TEST_SUPPORT}) - names)}")
+    registered = {Path(p["manifest_path"]).resolve() for p in workspace}
+    for manifest in source.rglob("Cargo.toml"):
+        require(manifest.resolve() in registered, f"unregistered physical crate {manifest}")
+    locked = tomllib.loads((root / "Cargo.lock").read_text())
+    require(not any(p["name"] == WORKER for p in locked["package"]), "worker in Cargo.lock")
+    for package in workspace:
+        manifest = Path(package["manifest_path"])
+        require(manifest == manifest.resolve() and manifest.is_relative_to(root),
+                f"manifest outside the local checkout: {manifest}")
+        require(package["name"] != WORKER and
+                not any(d["name"] == WORKER for d in package["dependencies"]) and
+                "distributed-physics" not in package["features"] and
+                not any(t["name"] == "physics_worker" for t in package["targets"]),
+                f"worker target, feature or dependency in {manifest}")
+    gpu = next(p for p in workspace if p["name"] == "gz-physics-gpu")
+    child = source / "gz-physics-gpu/src/bin/gz_pair_worker.rs"
+    require(child.is_file() and child == child.resolve()
+            and any(t["name"] == "gz_pair_worker" and t["kind"] == ["bin"]
+                    and Path(t["src_path"]) == child for t in gpu["targets"]),
+            "local GPU subprocess is missing from the shipped Cargo graph")
+    require(set(covered_packages) == names - {TEST_SUPPORT},
+            "profile production package union differs from the shipped Cargo workspace")
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def require_cases(stdout, names):
+    summaries = [line for line in stdout.splitlines() if line.startswith("test result:")]
+    require(summaries and summaries[-1].startswith(
+        f"test result: ok. {len(names)} passed; 0 failed; 0 ignored;"),
+        "local case summary is incomplete")
+    passes = re.findall(r"^test (.+) \.\.\. ok$", stdout, re.MULTILINE)
+    require(sorted(passes) == sorted(names), "local case identity differs from the required names")
+
+
+def pressure_cases(root, directory, env, artifacts):
+    """Run both previously worker-hosted, fully local pressure courses in this graph."""
+    source = root / SERIAL
+    target = Path(env["CARGO_TARGET_DIR"]).resolve()
+    matches = [a for a in artifacts if a["profile"]["test"] is True and
+               a["target"]["src_path"] == str(source) and a["target"]["kind"] == ["example"]]
+    require(len(matches) == 1, "missing or ambiguous serial-transfer example test program")
+    exe = Path(matches[0]["executable"])
+    require(exe == exe.resolve() and exe.is_file() and exe.is_relative_to(target)
+            and str(exe) in matches[0]["filenames"], "unbound serial-transfer test executable")
+    before = digest(exe)
+    raw = Path(env["LLVM_PROFILE_FILE"])
+    local_env = dict(env, LLVM_PROFILE_FILE=str(raw.with_name("local-pressure-" + raw.name)))
+    result = profile_process.run([str(exe), "--ignored", "--exact", "--test-threads=1", *PRESSURE],
+                                 cwd=root, env=local_env, directory=directory, label="local-pressure")
+    result.check_returncode()
+    require_cases(result.stdout, PRESSURE)
+    require(before == digest(exe), "serial-transfer test executable changed")
+    require(any(p.stat().st_size for p in raw.parent.glob("local-pressure-*.profraw")),
+            "local pressure tests produced no counters")
+    receipt = {"source": SERIAL, "cases": list(PRESSURE), "source_sha256": digest(source),
+               "target_sha256": before, "stdout_sha256": digest(directory / "local-pressure.stdout")}
+    (directory / "local-pressure.json").write_text(json.dumps(receipt, indent=2) + "\n")
+
+def check_gpu_roster(root, receipt):
+    """Prevent a shrinking ignored-test list from passing a software or hardware run."""
+    reference = root / GPU_REFERENCE
+    require(digest(reference) == GPU_REFERENCE_SHA256, "GPU baseline differs")
+    required = {r["source"]: set(r["tests"])
+                for r in json.loads(reference.read_text())["hardware_targets"]}
+    require(len(required) == 16 and sum(map(len, required.values())) == 92,
+            "invalid GPU baseline inventory")
+    observed = {}
+    for row in receipt["targets"]:
+        names = row["passed"]
+        require(isinstance(names, list) and all(isinstance(n, str) for n in names)
+                and len(set(names)) == len(names) and row["source"] not in observed,
+                "duplicate or invalid GPU result")
+        observed[row["source"]] = set(names)
+    for target, names in required.items():
+        missing = names - observed.get(target, set())
+        require(not missing, f"{target}: missing Vulkan cases {sorted(missing)}")
+
+
+CASE_FILE = "planning/local-physics-cases.json"
+CASE_SHA256 = "a8780777979e4afd9530ffbfab4569d2f6a769a4b4afec160dbe0e2462e251f5"
+
+
+def case_roster(root, profile):
+    require(profile in {"headless", "renderer"}, "invalid local execution profile")
+    source = root / CASE_FILE
+    require(digest(source) == CASE_SHA256, "local and upstream case inventory differs")
+    cases = json.loads(source.read_text())
+    require(cases["version"] == 1 and sum(map(len, cases["ports"].values())) == 1087,
+            "invalid upstream port case inventory")
+    selection = cases["local"].copy()
+    if profile == "renderer":
+        require(selection.keys().isdisjoint(cases["ports"]), "duplicate registered suite")
+        selection.update(cases["ports"])
+    return selection
+
+
+def inputs(root):
+    """Bind the ordinary programs, physical fixture data and checks to the candidate snapshot."""
+    mandatory = [CASE_FILE, GPU_REFERENCE, "scripts/local_release_scope.py", SERIAL,
+                 *case_roster(root, "renderer")]
+    directories = [root / "examples", root / "tests/support",
+                   *sorted((root / "crates").glob("*/examples")),
+                   *sorted((root / "crates").glob("*/tests"))]
+    # The isolated staging export has no .git directory. Walk the shipped
+    # sources directly and include helpers, shaders and authored model data.
+    paths = [root / name for name in mandatory]
+    for directory in directories:
+        paths.extend(path for path in sorted(directory.rglob("*"))
+                     if path.is_file() and "__pycache__" not in path.parts)
+    for path in dict.fromkeys(paths):
+        require(path.is_file() and path == path.resolve() and path.is_relative_to(root),
+                f"missing or external physical qualification input {path}")
+        yield path
+
+
+def suite_label(source):
+    return "registered-" + source.removeprefix("crates/").removesuffix(".rs").replace("/", "-")
+
+
+def registered_cases(root, directory, env, artifacts, profile):
+    raw = Path(env["LLVM_PROFILE_FILE"])
+    owned = Path(env["CARGO_TARGET_DIR"]).resolve()
+    rows = {}
+    for source, names in case_roster(root, profile).items():
+        matches = [a for a in artifacts if a["profile"]["test"] is True
+                   and a["target"]["src_path"] == str(root / source)]
+        require(len(matches) == 1, f"missing or ambiguous registered test harness {source}")
+        exe = Path(matches[0]["executable"])
+        require(exe == exe.resolve() and exe.is_file() and exe.is_relative_to(owned)
+                and str(exe) in matches[0]["filenames"], f"unbound registered harness {source}")
+        before = digest(exe)
+        label = suite_label(source)
+        # Native helpers resolve resources relative to their Cargo package directory.
+        cwd = root / "crates" / Path(source).parts[1]
+        case_env = dict(env, LLVM_PROFILE_FILE=str(raw.with_name(label + "-" + raw.name)))
+        run = profile_process.run([str(exe), "--exact", "--test-threads=4", *names], cwd=cwd,
+                                  env=case_env, directory=directory, label=label)
+        run.check_returncode()
+        require_cases(run.stdout, names)
+        require(before == digest(exe), f"registered harness changed {source}")
+        require(any(p.stat().st_size for p in raw.parent.glob(label + "-*.profraw")),
+                f"registered physical cases emitted no counters: {source}")
+        rows[source] = {"cases": names, "target_sha256": before,
+                        "stdout_sha256": digest(directory / (label + ".stdout"))}
+    (directory / "registered-local-cases.json").write_text(json.dumps(rows, indent=2) + "\n")
+
+
+def receipt_files(root, directory, profile):
+    """Recheck named runs and their input-bound stdout before retaining staged evidence."""
+    files = ["local-pressure.json", "local-pressure.stdout", "local-pressure.stderr",
+             "registered-local-cases.json"]
+    selection = case_roster(root, profile)
+    rows = json.loads((directory / "registered-local-cases.json").read_text())
+    require(rows.keys() == selection.keys(), "staged local qualification suite inventory changed")
+    pressure = json.loads((directory / "local-pressure.json").read_text())
+    require(pressure["cases"] == list(PRESSURE) and pressure["source"] == SERIAL
+            and pressure["source_sha256"] == digest(root / SERIAL),
+            "staged pressure qualification differs")
+    require(digest(directory / "local-pressure.stdout") == pressure["stdout_sha256"],
+            "staged pressure output changed")
+    require_cases((directory / "local-pressure.stdout").read_text(), PRESSURE)
+    for source, names in selection.items():
+        row = rows[source]
+        label = suite_label(source)
+        stdout = directory / (label + ".stdout")
+        require(row["cases"] == names and digest(stdout) == row["stdout_sha256"],
+                f"staged registered local cases differ: {source}")
+        require_cases(stdout.read_text(), names)
+        files.extend([label + ".stdout", label + ".stderr"])
+    if profile == "renderer":
+        check_gpu_roster(root, json.loads((directory / "gpu-software.json").read_text()))
+        hardware = directory / "gpu-hardware.json"
+        if hardware.is_file():
+            check_gpu_roster(root, json.loads(hardware.read_text()))
+    return files

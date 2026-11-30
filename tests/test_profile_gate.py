@@ -23,7 +23,7 @@ def report(crates, covered=100):
 
 def sources():
     return {name: [Path("/virtual") / name / "src/lib.rs"]
-            for name in verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto"}}
+            for name in verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto", "gz-sim-server"}}
 
 
 class FeatureProfiles(unittest.TestCase):
@@ -138,8 +138,8 @@ class FeatureProfiles(unittest.TestCase):
         crates = sources()
         plan = verify.profile_plan(crates)
         self.assertEqual(set(plan), {"headless", "renderer"})
-        self.assertEqual(set(plan["headless"][0]), {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto"})
-        self.assertEqual(set(plan["renderer"][0]), verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto"})
+        self.assertEqual(set(plan["headless"][0]), {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto", "gz-sim-server"})
+        self.assertEqual(set(plan["renderer"][0]), verify.RENDER_PACKAGES | {"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-proto", "gz-sim-server"})
         self.assertEqual(set(plan["headless"][0]) | set(plan["renderer"][0]), set(crates))
         for profile in ("headless", "renderer"):
             command = plan[profile][1]
@@ -147,9 +147,46 @@ class FeatureProfiles(unittest.TestCase):
             self.assertIn("gz-sim-cli/rgb-camera", command[command.index("--features") + 1].split(","))
             self.assertIn("gz-sim-cli", plan[profile][0])
         self.assertIn("gz-renderer/gpu", plan["renderer"][1][plan["renderer"][1].index("--features") + 1].split(","))
+        headless = plan["headless"][1]
+        self.assertIn("gz-sim-cli/landing-audit", headless[headless.index("--features") + 1].split(","))
         self.assertNotIn("gz-sim-cli", verify.RENDER_PACKAGES)
         self.assertEqual(plan["headless"][1].count("--exclude"), len(verify.RENDER_PACKAGES) + 1)
         self.assertIn(verify.TEST_SUPPORT_PACKAGE, plan["renderer"][1])
+        self.assertNotIn("gz-physics-distributed", plan["renderer"][1])
+        self.assertNotIn("gz-physics-distributed", plan["renderer"][0])
+
+    def test_gpu_module_files_require_the_owning_compiler_feature_graph(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "crates/gz-sim-scene/src"
+            (src / "gpu_scene").mkdir(parents=True)
+            paths = [src / name for name in ("lib.rs", "gpu_scene.rs", "gpu_scene/nested.rs", "other.rs")]
+            for path in paths:
+                path.touch()
+            crates = dict(sources(), **{"gz-sim-scene": paths})
+            library = root / "target/libgz_sim_scene-bead.rlib"
+            library.parent.mkdir()
+            library.touch()
+            library.with_suffix(".rmeta").touch()
+            deps = library.with_name("gz_sim_scene-bead.d")
+            item = {"target": {"kind": ["lib"], "src_path": str(paths[0])},
+                    "profile": {"test": False}, "filenames": [str(library), str(library.with_suffix(".rmeta"))], "features": []}
+            with patch.object(verify, "ROOT", root):
+                plan = verify.profile_plan(crates)
+                self.assertEqual(set(plan["headless"][0]["gz-sim-scene"]), {paths[0], paths[3]})
+                self.assertEqual(plan["renderer"][0]["gz-sim-scene"], paths)
+                for profile, expected in [("headless", [paths[0], paths[3]]), ("renderer", paths)]:
+                    with self.subTest(profile=profile):
+                        item["features"] = ["gpu-batch"] if profile == "renderer" else []
+                        deps.write_text("".join(f"{p.relative_to(root)}:\n" for p in expected))
+                        proof = verify.check_gpu_module_dependencies(profile, [item], library.parent)
+                        self.assertEqual(len(proof["gz-sim-scene"]["modules"]), 2)
+                        bad = [paths[0]] if profile == "renderer" else paths
+                        deps.write_text("".join(f"{p.relative_to(root)}:\n" for p in bad))
+                        with self.assertRaisesRegex(ValueError, "compiled modules"):
+                            verify.check_gpu_module_dependencies(profile, [item], library.parent)
+                        with self.assertRaisesRegex(ValueError, "wrong GPU module feature"):
+                            verify.check_gpu_module_dependencies(profile, [], library.parent)
 
     def test_missing_package_empty_source_and_duplicate_ownership_fail(self):
         crates = sources()
@@ -313,9 +350,98 @@ class FeatureProfiles(unittest.TestCase):
             env = run.call_args_list[1].kwargs["env"]
             self.assertEqual(env["GZ_RENDER_CLI_PATH"], artifacts[0]["executable"])
             self.assertEqual(env["GZ_RENDER_WORKER_PATH"], artifacts[1]["executable"])
+            self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "1")
+            self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
+            self.assertEqual(env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
             self.assertEqual(json.loads(env["GZ_RENDER_EXECUTABLES_JSON"])["gz-sim-rs"]["cargo_artifact"], artifacts[0])
             self.assertTrue((root / "profile/renderer-build-output.log").is_file())
             self.assertEqual((root / "profile/test-output.log").read_text(), "actual test failure")
+
+    def test_headless_cold_build_preserves_test_selection_and_propagates_failures(self):
+        import subprocess
+        command = ["cargo", "test", "--locked", "--workspace", "--all-targets", "--no-fail-fast",
+                   "--features", "gz-sim-cli/landing-audit", "--exclude", "gz-renderer"]
+        for build_status in (0, 1):
+            with self.subTest(build_status=build_status), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                source = root / "main.rs"
+                source.write_text("fn main() {}")
+                built = SimpleNamespace(returncode=build_status, stdout="build log", stderr="", args=command)
+                failed = SimpleNamespace(returncode=2, stdout="test log", stderr="", args=command)
+                with patch.object(verify, "ROOT", root), patch.object(
+                        verify.profile_process, "run", side_effect=[built, failed]) as execute:
+                    with self.assertRaises(subprocess.CalledProcessError) as error:
+                        verify.profile_coverage("headless", {"gz-sim-cli": [source]}, command,
+                                                root / "out", {}, root / "wrapper", root, "rustc")
+                build = execute.call_args_list[0]
+                self.assertEqual(build.args[0], [*command, "--no-run", "--message-format=json"])
+                self.assertEqual(build.kwargs["label"], "headless-build")
+                self.assertEqual((root / "out/headless-build-output.log").read_text(), "build log")
+                if build_status:
+                    self.assertEqual(execute.call_count, 1)
+                    self.assertEqual(error.exception.returncode, build_status)
+                    self.assertFalse((root / "out/test-output.log").exists())
+                else:
+                    self.assertEqual(execute.call_count, 2)
+                    test = execute.call_args_list[1]
+                    self.assertEqual(test.args[0], [*command, "--message-format=json"])
+                    self.assertEqual(test.kwargs["label"], "tests")
+                    self.assertEqual(test.kwargs["env"], build.kwargs["env"])
+                    self.assertEqual(error.exception.returncode, 2)
+                    self.assertEqual((root / "out/test-output.log").read_text(), "test log")
+
+    def test_headless_groups_run_each_real_cargo_target_once_and_retain_failures(self):
+        import os
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "Cargo.toml").write_text('[workspace]\nmembers=["gz-sim-cli","gz-sim-scene"]\nresolver="3"\n')
+            for package, test in (("gz-sim-cli", "floating_tree_operator"), ("gz-sim-scene", "camera_metadata")):
+                base = root / package
+                for folder in ("src", "tests", "examples"):
+                    (base / folder).mkdir(parents=True)
+                (base / "Cargo.toml").write_text(
+                    f'[package]\nname="{package}"\nversion="0.1.0"\nedition="2024"\n'
+                    '[features]\noptional=[]\n[[example]]\nname="off"\nrequired-features=["optional"]\n')
+                (base / "src/lib.rs").write_text("#[test] fn library() {}")
+                (base / "tests" / (test + ".rs")).write_text("#[test] fn integration() {}")
+                for example in ("shared", package.replace("-", "_"), "off"):
+                    (base / "examples" / (example + ".rs")).write_text("fn main() {}\n#[test] fn example() {}")
+            command = ["cargo", "test", "--workspace", "--all-targets", "--no-fail-fast", "--message-format=json"]
+            env = dict(os.environ, RUSTC_WRAPPER="", CARGO_TARGET_DIR=str(root / "target"),
+                       CARGO_INCREMENTAL="0", CARGO_NET_OFFLINE="true")
+            for failing in (False, True):
+                if failing:
+                    (root / "gz-sim-cli/src/lib.rs").write_text('#[test] fn library() { panic!("expected failure"); }')
+                prepare = subprocess.run([*command, "--no-run"], cwd=root, env=env, capture_output=True,
+                                         text=True, check=True, timeout=90)
+                output = root / str(failing)
+                output.mkdir()
+                with patch.object(verify, "ROOT", root):
+                    observed = verify.headless_test_execution(command, prepare.stdout, output, env)
+                self.assertEqual(bool(observed.returncode), failing)
+                groups = json.loads((output / "headless-test-groups.json").read_text())
+                roots = [exe for group in groups for exe in group["test_executables"]]
+                self.assertEqual((len(roots), len(set(roots))), (8, 8))
+                self.assertEqual(observed.stdout.count("test result:"), 8)
+                for group in groups:
+                    self.assertNotIn("off", group["command"])
+                    self.assertNotIn("--all-targets", group["command"])
+                    self.assertIn("--no-fail-fast", group["command"])
+                    self.assertTrue((output / ("tests-" + group["name"] + ".stderr")).is_file())
+                if failing:
+                    self.assertIn("expected failure", observed.stdout)
+                else:
+                    altered = root / "altered"
+                    altered.mkdir()
+                    rows = verify.cargo_build_rows((output / "tests-primary.stdout").read_text())
+                    rows[0]["features"] = ["unexpected-feature"]
+                    drift = subprocess.CompletedProcess(command, 0, "\n".join(map(json.dumps, rows)), "")
+                    with patch.object(verify, "ROOT", root), patch.object(
+                            verify.profile_process, "run", return_value=drift):
+                        with self.assertRaisesRegex(ValueError, "changed the prepared Cargo graph"):
+                            verify.headless_test_execution(command, prepare.stdout, altered, env)
 
     def test_failed_renderer_preparation_preserves_diagnostics_without_running_tests(self):
         import subprocess
@@ -645,7 +771,9 @@ class FeatureProfiles(unittest.TestCase):
             source = root / "src/lib.rs"
             source.parent.mkdir()
             source.write_text("original")
-            result = SimpleNamespace(returncode=0, stdout=json.dumps({"reason": "compiler-artifact", "executable": "/tmp/probe"}), stderr="", args=["cargo"])
+            artifact = json.dumps({"reason": "compiler-artifact", "executable": "/tmp/probe"})
+            stdout = "\n".join(["    0.0001763786210852254", "[1, 2]", "null", artifact])
+            result = SimpleNamespace(returncode=0, stdout=stdout, stderr="", args=["cargo"])
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", return_value=result), patch.object(verify, "run", return_value=SimpleNamespace(stdout="changed rustc")):
                 with self.assertRaisesRegex(ValueError, "compiler changed"):
                     verify.profile_coverage("headless", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc")
@@ -688,6 +816,24 @@ class FeatureProfiles(unittest.TestCase):
             self.assertEqual(missing, [])
             self.assertEqual((output / "profiles-test/headless/raw/one.profraw").read_text(), "headless")
             self.assertEqual((output / "profiles-test/renderer/raw/one.profraw").read_text(), "renderer")
+            index_path = coverage / "profile-index.json"
+            index = json.loads(index_path.read_text())
+            index["headless_test_groups"] = list(verify.HEADLESS_TEST_GROUPS)
+            index_path.write_text(json.dumps(index))
+            grouped = coverage / "profiles-test/headless"
+            (grouped / "headless-test-groups.json").write_text("[]")
+            for name in verify.HEADLESS_TEST_GROUPS:
+                for stream in ("stdout", "stderr"):
+                    (grouped / f"tests-{name}.{stream}").write_text(name + stream)
+            absent = grouped / "tests-cli.stderr"
+            absent.unlink()
+            partial = Path(tmp) / "group-partial"
+            partial.mkdir()
+            group_hashes, group_missing = {}, []
+            verify.retain_profile_evidence(candidate, partial, group_hashes, group_missing)
+            self.assertEqual(group_missing, ["profiles-test/headless/tests-cli.stderr"])
+            self.assertEqual((partial / "profiles-test/headless/tests-cli.stdout").read_text(), "clistdout")
+            absent.write_text("clistderr")
             for profile in ("headless", "renderer"):
                 for channel in ("stdout", "stderr"):
                     relative = f"profiles-test/{profile}/tests.{channel}"

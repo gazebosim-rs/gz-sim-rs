@@ -1,0 +1,96 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import local_release_scope as gate
+
+
+class LocalReleaseScopeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        (self.root / "Cargo.lock").write_text("package=[]\n")
+        self.covered = gate.UPSTREAM | gate.LOCAL | {"additional-local-physics"}
+        self.packages = []
+        for name in sorted(self.covered | {gate.TEST_SUPPORT}):
+            path = self.root / "crates" / name / "Cargo.toml"
+            path.parent.mkdir(parents=True)
+            path.touch()
+            self.packages.append(dict(name=name, id=name, manifest_path=str(path),
+                                      dependencies=[], targets=[], features={}))
+        gpu = next(p for p in self.packages if p["name"] == "gz-physics-gpu")
+        path = self.root / "crates/gz-physics-gpu/src/bin/gz_pair_worker.rs"
+        path.parent.mkdir(parents=True)
+        path.touch()
+        gpu["targets"].append(dict(name="gz_pair_worker", kind=["bin"], src_path=str(path)))
+        self.data = {"workspace_members": [p["id"] for p in self.packages],
+                     "packages": self.packages}
+
+    def check(self):
+        gate.check_inventory(self.root, self.data, self.covered)
+
+    def test_all_shipped_crates_stay_in_the_inventory(self):
+        self.check()
+        with self.assertRaisesRegex(ValueError, "union"):
+            gate.check_inventory(self.root, self.data, self.covered - {"additional-local-physics"})
+        self.data["workspace_members"].remove("gz-physics-gpu")
+        with self.assertRaisesRegex(ValueError, "missing required"):
+            self.check()
+
+    def test_unregistered_source_and_worker_behind_optional_feature_are_rejected(self):
+        path = self.root / "crates" / "forgotten" / "Cargo.toml"
+        path.parent.mkdir()
+        path.touch()
+        with self.assertRaisesRegex(ValueError, "unregistered"):
+            self.check()
+        path.unlink()
+        (self.root / "crates" / gate.WORKER).mkdir()
+        with self.assertRaisesRegex(ValueError, "source is present"):
+            self.check()
+        (self.root / "crates" / gate.WORKER).rmdir()
+        self.packages[0]["dependencies"].append(dict(name=gate.WORKER, optional=True))
+        with self.assertRaisesRegex(ValueError, "dependency"):
+            self.check()
+
+    def test_registered_pressure_cases_are_bound_to_a_real_harness(self):
+        source = self.root / gate.SERIAL
+        source.parent.mkdir(parents=True, exist_ok=True)
+        functions = ["#[test] #[ignore] fn " + name.split("::")[-1] + "() {}"
+                     for name in gate.PRESSURE]
+        source.write_text("mod carry {mod tests {mod pressure_tests {\n" +
+                          "\n".join(functions) + "\n}}}")
+        target = self.root / "target"
+        target.mkdir()
+        exe = target / "fixture"
+        raw = self.root / "raw"
+        raw.mkdir()
+        subprocess.run(["rustc", "--test", "-C", "instrument-coverage", source, "-o", exe], check=True)
+        env = dict(os.environ, CARGO_TARGET_DIR=str(target), LLVM_PROFILE_FILE=str(raw / "%p-%m.profraw"))
+        items = [dict(profile={"test": True}, target={"src_path": str(source), "kind": ["example"]},
+                      executable=str(exe), filenames=[str(exe)])]
+        gate.pressure_cases(self.root, self.root, env, items)
+        self.assertEqual(json.loads((self.root / "local-pressure.json").read_text())["cases"],
+                         list(gate.PRESSURE))
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            gate.pressure_cases(self.root, self.root, env, items * 2)
+        with self.assertRaisesRegex(ValueError, "identity"):
+            gate.require_cases("test other ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;",
+                               gate.PRESSURE)
+
+    def test_all_published_vulkan_cases_are_required_and_new_cases_are_allowed(self):
+        reference = json.loads((ROOT / gate.GPU_REFERENCE).read_text())["hardware_targets"]
+        receipt = {"targets": [dict(source=r["source"], passed=r["tests"][:]) for r in reference]}
+        receipt["targets"][0]["passed"].append("new_local_case")
+        gate.check_gpu_roster(ROOT, receipt)
+        receipt["targets"][0]["passed"].pop(0)
+        with self.assertRaisesRegex(ValueError, "missing Vulkan cases"):
+            gate.check_gpu_roster(ROOT, receipt)

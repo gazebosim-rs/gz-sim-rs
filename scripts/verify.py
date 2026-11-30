@@ -16,6 +16,8 @@ import tempfile
 
 # Keep the source-bound proto proof independent of renderer test support.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local_release_scope
+import local_scene_courses
 import proto_inputs
 import profile_process
 import zenoh_peer
@@ -268,15 +270,78 @@ def check_changed_coverage(lcov, changed, crates, executable_counts=None, zero_e
     return totals
 
 
-# Renderer-only ownership stays separate from shared CPU production crates.
+# Vulkan-only crates run on the renderer runner, including the optional physics accelerator.
 RENDER_PACKAGES = frozenset({
-    "gz-camera-output",
+    "gz-camera-output", "gz-physics-gpu",
     "gz-render-frame", "gz-renderer", "gz-render-protocol",
     "gz-render-client", "gz-render-worker", "gz-render-scene",
 })
-RENDER_SHARED_PACKAGES = frozenset({"gz-sim-core", "gz-sim-scene", "gz-sim-cli", proto_inputs.PACKAGE})
+RENDER_SHARED_PACKAGES = frozenset({"gz-sim-core", "gz-sim-scene", "gz-sim-cli", "gz-sim-server", proto_inputs.PACKAGE})
+# These two complete module trees are owned by the GPU-enabled build. Shared
+# source files, including their conditional branches, remain in both reports.
+GPU_MODULES = {"gz-sim-scene": "gpu_scene", "gz-sim-server": "gpu_control"}
+
+
+def gpu_module_files(crate, sources):
+    if crate not in GPU_MODULES:
+        return set()
+    module = ROOT / "crates" / crate / "src" / GPU_MODULES[crate]
+    return {path for path in sources if path == module.with_suffix(".rs") or path.is_relative_to(module)}
+
+
+def required_native_clients(profile, contract):
+    servers = set(zenoh_peer.CLIENTS) - {"camera"}
+    if profile == "headless":
+        return servers
+    if "gz-sim-server" in contract["profiles"]["renderer"].get("packages", []):
+        return servers | {"camera"}
+    return {"camera"}
+
+
+def check_gpu_module_dependencies(profile, artifacts, target_dir):
+    """Bind each conditional module to the exact package lib compiled by Cargo."""
+    proof = {}
+    for crate, name in GPU_MODULES.items():
+        src = ROOT / "crates" / crate / "src"
+        if not src.is_dir():
+            continue
+        expected = gpu_module_files(crate, src.rglob("*.rs"))
+        if src / (name + ".rs") not in expected:
+            raise ValueError(f"{crate}: missing declared GPU module root")
+        active = profile == "renderer"
+        builds = [item for item in artifacts
+                  if item["target"]["kind"] == ["lib"]
+                  and Path(item["target"]["src_path"]) == src / "lib.rs"
+                  and not item["profile"]["test"]]
+        outputs = {Path(file) for item in builds for file in item["filenames"]}
+        metadata = [path for path in outputs if path.suffix == ".rmeta"]
+        libraries = [path for path in outputs if path.suffix == ".rlib"]
+        if (len(metadata) != 1 or len(libraries) != 1
+                or any(("gpu-batch" in item["features"]) != active for item in builds)):
+            raise ValueError(f"{crate}: wrong GPU module feature graph for {profile}")
+        rmeta, library = metadata[0], libraries[0]
+        dep_info = rmeta.with_name(rmeta.stem.removeprefix("lib") + ".d")
+        if (not rmeta.name.startswith("lib" + crate.replace("-", "_") + "-")
+                or any(path.is_symlink() or not path.is_file()
+                       or not path.resolve().is_relative_to(target_dir.resolve())
+                       for path in (library, rmeta, dep_info))):
+            raise ValueError(f"{crate}: invalid Cargo library dependency file")
+        data = dep_info.read_bytes()
+        # rustc emits one stand-alone make target per source file as well as
+        # the combined output rules. Resolve the former relative to Cargo's cwd.
+        used = {(ROOT / line[:-1].replace("\\ ", " ")).resolve()
+                for line in data.decode().splitlines() if line.endswith(".rs:")}
+        if src / "lib.rs" not in used or (expected & used) != (expected if active else set()):
+            raise ValueError(f"{crate}: compiled modules disagree with {profile} ownership")
+        proof[crate] = {"feature": "gpu-batch", "enabled": active,
+                        "dep_info_sha256": hashlib.sha256(data).hexdigest(),
+                        "modules": sorted(str(p.relative_to(ROOT)) for p in expected)}
+    return proof
+
+
 RGB_FEATURE = "gz-sim-cli/rgb-camera"
-RENDER_FEATURES = ["gz-renderer/gpu", RGB_FEATURE]
+HEADLESS_FEATURES = [RGB_FEATURE, "gz-sim-cli/landing-audit"]
+RENDER_FEATURES = ["gz-renderer/gpu", RGB_FEATURE, "gz-sim-cli/gpu-batch"]
 
 
 def load_profile_contract():
@@ -286,13 +351,16 @@ def load_profile_contract():
     contract = json.loads(path.read_text())
     expected = {
         "version": 2,
+        "source_distribution": "local-physics",
         "native_reference": "gazebo-zenoh-client-v1",
         "profiles": {
             "headless": {"exclude_packages": sorted(RENDER_PACKAGES | {TEST_SUPPORT_PACKAGE}),
-                         "runner": "cpu", "features": [RGB_FEATURE]},
+                         "runner": "cpu", "features": HEADLESS_FEATURES},
             "renderer": {"packages": sorted(RENDER_PACKAGES | RENDER_SHARED_PACKAGES),
+                         "consumer_packages": [],
                          "features": RENDER_FEATURES, "runner": "vulkan"},
         },
+        "gpu_module_roots": GPU_MODULES,
         "excluded_sources": [],
         "test_support_packages": [TEST_SUPPORT_PACKAGE],
     }
@@ -303,13 +371,19 @@ def load_profile_contract():
 
 def profile_plan(sources):
     """Measure every source and exercise the shared CLI camera path in both runs."""
+    if local_release_scope.WORKER in sources:
+        raise ValueError("local physics profile received distributed sources")
     missing = (RENDER_PACKAGES | RENDER_SHARED_PACKAGES) - sources.keys()
     if missing:
         raise ValueError(f"required renderer profile packages missing: {sorted(missing)}")
     unexpected = {name for name in sources if name.startswith("gz-render") and name not in RENDER_PACKAGES}
     if unexpected:
         raise ValueError(f"undeclared renderer packages: {sorted(unexpected)}")
-    headless = {name: files for name, files in sources.items() if name not in RENDER_PACKAGES}
+    headless = {}
+    for name, files in sources.items():
+        if name not in RENDER_PACKAGES:
+            gpu_only = gpu_module_files(name, files)
+            headless[name] = [path for path in files if path not in gpu_only]
     render = {name: sources[name] for name in sorted(RENDER_PACKAGES | RENDER_SHARED_PACKAGES)}
     if not headless or any(not files for files in sources.values()):
         raise ValueError("empty production crate or headless profile")
@@ -320,7 +394,7 @@ def profile_plan(sources):
             if path in owners:
                 raise ValueError(f"production source has multiple owners: {path}")
             owners[path] = name
-    headless_command = ["cargo", "test", "--locked", "--no-fail-fast", "--workspace", "--all-targets", "--features", RGB_FEATURE]
+    headless_command = ["cargo", "test", "--locked", "--no-fail-fast", "--workspace", "--all-targets", "--features", ",".join(HEADLESS_FEATURES)]
     for name in sorted(RENDER_PACKAGES | {TEST_SUPPORT_PACKAGE}):
         headless_command += ["--exclude", name]
     render_command = ["cargo", "test", "--locked", "--no-fail-fast", "--all-targets"]
@@ -479,7 +553,104 @@ def same_renderer_executables(prepared, actual):
         raise ValueError("renderer executable changed between preparation and execution")
 
 
-def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None):
+def cargo_build_rows(output):
+    """Read Cargo's machine records alongside ordinary libtest output."""
+    rows = []
+    for line in output.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(item, dict) and item.get("reason") == "compiler-artifact":
+            rows.append(item)
+    return rows
+
+
+HEADLESS_TEST_GROUPS = ("primary", "cli", "scene")
+
+
+def headless_test_groups(prepared):
+    """Split only Cargo targets that the full feature-aware cold build selected."""
+    roots = [row for row in prepared if row["profile"]["test"] and row.get("executable")]
+    groups = {name: [] for name in HEADLESS_TEST_GROUPS}
+    flags = {name: set() for name in groups}
+    # Cargo selects a target name across packages. Keep collisions in one
+    # group, and keep one integration target with each example family so Cargo
+    # unifies its binary/dev dependency graph exactly as in --all-targets.
+    families = {"cli": "gz-sim-cli", "scene": "gz-sim-scene"}
+    owners = {}
+    for row in roots:
+        kind, = row["target"]["kind"]
+        package = Path(row["manifest_path"]).parent.name
+        owners.setdefault((kind, row["target"]["name"]), set()).add(package)
+    anchors = {}
+    for group, package in families.items():
+        candidates = sorted(name for (kind, name), packages in owners.items()
+                            if kind == "test" and packages == {package})
+        if not candidates:
+            raise ValueError(f"no integration companion for headless {package} examples")
+        anchors[candidates[0]] = group
+    for row in roots:
+        kind, = row["target"]["kind"]
+        name = row["target"]["name"]
+        group = "primary"
+        if kind == "example":
+            group = next((g for g, package in families.items() if package in owners[(kind, name)]), group)
+        elif kind == "test":
+            group = anchors.get(name, group)
+        elif kind not in ("lib", "proc-macro", "bin", "bench"):
+            raise ValueError(f"unsupported headless Cargo test target: {kind} {name}")
+        selector = {"lib": ("--lib",), "proc-macro": ("--lib",), "bin": ("--bins",)}.get(kind, ("--" + kind, name))
+        flags[group].add(selector)
+        groups[group].append(row["executable"])
+    if len({row["executable"] for row in roots}) != len(roots):
+        raise ValueError("duplicate prepared headless test executable")
+    return [(group, [arg for selector in sorted(flags[group]) for arg in selector], sorted(roots))
+            for group, roots in groups.items()]
+
+
+def headless_test_execution(command, prepared_output, directory, env):
+    if command.count("--all-targets") != 1 or "--" in command:
+        raise ValueError("unexpected headless Cargo target selection")
+    prepared = cargo_build_rows(prepared_output)
+    groups = headless_test_groups(prepared)
+    # The exact output filenames bind Cargo's dependency fingerprints. Verify
+    # all library/build and execution records, allowing only Cargo's fresh bit
+    # to vary between preparation and execution.
+    def identity(row):
+        return json.dumps({k: v for k, v in row.items() if k != "fresh"}, sort_keys=True)
+
+    expected = {identity(row) for row in prepared}
+    seen = set()
+    results = []
+    plan = []
+    for group, selectors, roots in groups:
+        args = [arg for arg in command if arg != "--all-targets"] + selectors
+        plan.append({"name": group, "command": args, "test_executables": roots})
+    (directory / "headless-test-groups.json").write_text(json.dumps(plan, indent=2) + "\n")
+    for item in plan:
+        result = profile_process.run(item["command"], cwd=ROOT, env=env, directory=directory,
+                                     label="tests-" + item["name"])
+        results.append(result)
+        if result.returncode:
+            # --no-fail-fast applies across these Cargo commands as well.
+            continue
+        rows = cargo_build_rows(result.stdout)
+        roots = sorted(row["executable"] for row in rows if row["profile"]["test"] and row.get("executable"))
+        actual = {identity(row) for row in rows}
+        if roots != item["test_executables"] or not actual <= expected:
+            raise ValueError(f"headless group {item['name']} changed the prepared Cargo graph")
+        seen.update(actual)
+    status = next((result.returncode for result in results if result.returncode), 0)
+    if not status and seen != expected:
+        raise ValueError("headless test groups omitted prepared Cargo artifacts")
+    return subprocess.CompletedProcess(command, status, "".join(r.stdout for r in results),
+                                      "".join(r.stderr for r in results))
+
+
+def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None):
     directory.mkdir(parents=True)
     raw_dir = directory / "raw"
     raw_dir.mkdir()
@@ -492,37 +663,56 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                           if proto_inputs.PACKAGE in crates else None)
     env = os.environ.copy()
     env["CARGO_TARGET_DIR"] = str(target or ROOT / "target/coverage")
+    # Keep full numerical workloads inside the bounded coverage command.
+    env["CARGO_PROFILE_TEST_OPT_LEVEL"] = "1"
+    env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"] = "true"
+    env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"] = "true"
     env["RUSTFLAGS"] = ""
     env.pop("CARGO_ENCODED_RUSTFLAGS", None)
     env["RUSTC_WORKSPACE_WRAPPER"] = str(wrapper)
-    env["LLVM_PROFILE_FILE"] = str(raw_dir / "%p-%m.profraw")
+    # An individual mapping per PID keeps counters from workers killed during
+    # recovery. The paired relocation flag lives in rustc-coverage.py.
+    profile_name = "%p-%m%c.profraw" if sys.platform == "linux" else "%p-%m.profraw"
+    env["LLVM_PROFILE_FILE"] = str(raw_dir / profile_name)
     env["GZ_ZENOH_PEER_EVIDENCE_DIR"] = str(directory / "native-peers")
     for key in ("GZ_RENDER_CLI_PATH", "GZ_RENDER_WORKER_PATH", "GZ_RENDER_EXECUTABLES_JSON"):
         env.pop(key, None)
     prepared_executables = None
     if name == "renderer":
         # Worker integration tests pass this exact path as the child's LLVM_PROFILE_FILE.
-        env["GZ_RENDER_WORKER_PROFILE"] = str(raw_dir / "worker-%p-%m.profraw")
-        if "gz-sim-cli" in crates:
-            # Build-only preparation supplies actual cross-package paths before
-            # tests run. It executes no test, CLI, renderer or network probe.
-            preparation = profile_process.run([*command, "--no-run", "--message-format=json"],
-                                              cwd=ROOT, env=env, directory=directory,
-                                              label="renderer-build")
-            (directory / "renderer-build-output.log").write_text(preparation.stdout + preparation.stderr)
-            if preparation.returncode:
-                raise subprocess.CalledProcessError(preparation.returncode, preparation.args,
-                                                    preparation.stdout, preparation.stderr)
+        env["GZ_RENDER_WORKER_PROFILE"] = str(raw_dir / f"worker-{profile_name}")
+    if "gz-sim-cli" in crates:
+        # Build the complete, identically instrumented target set before the
+        # bounded execution. A cold workspace build took 13m22s on hosted CI.
+        label = f"{name}-build"
+        preparation = profile_process.run([*command, "--no-run", "--message-format=json"],
+                                          cwd=ROOT, env=env, directory=directory, label=label)
+        (directory / f"{label}-output.log").write_text(preparation.stdout + preparation.stderr)
+        if preparation.returncode:
+            raise subprocess.CalledProcessError(preparation.returncode, preparation.args,
+                                                preparation.stdout, preparation.stderr)
+        if name == "renderer":
             prepared_executables = renderer_executables(preparation.stdout, env["CARGO_TARGET_DIR"])
             env["GZ_RENDER_CLI_PATH"] = prepared_executables["gz-sim-rs"]["cargo_artifact"]["executable"]
             env["GZ_RENDER_WORKER_PATH"] = prepared_executables["gz-render-worker"]["cargo_artifact"]["executable"]
             env["GZ_RENDER_EXECUTABLES_JSON"] = json.dumps(prepared_executables)
     test_command = [*command, "--message-format=json"]
+    host = next((line[6:] for line in version.splitlines() if line.startswith("host: ")), "")
+    if name in ("headless", "renderer") and "gz-sim-cli" in crates and "-linux-" in host:
+        # Isolate LLVM counters for the long robot example. Cargo supplies every
+        # executable and its arguments; the runner execs other targets unchanged.
+        runner = (directory / "coverage-test-runner").resolve()
+        run(["rustc", "--edition=2024", "-O", str(ROOT / "scripts/coverage-test-runner.rs"),
+             "-o", str(runner)])
+        test_command += ["--config", f"target.{host}.runner=" + json.dumps([str(runner)])]
     if name == "renderer":
         # Preserve adapter identity in evidence, including for successful tests.
         test_command += ["--", "--nocapture"]
-    result = profile_process.run(test_command, cwd=ROOT, env=env,
-                                 directory=directory, label="tests")
+    grouped = name == "headless" and {"gz-sim-cli", "gz-sim-scene"} <= crates.keys()
+    if grouped:
+        result = headless_test_execution(test_command, preparation.stdout, directory, env)
+    else:
+        result = profile_process.run(test_command, cwd=ROOT, env=env, directory=directory, label="tests")
     (directory / "test-output.log").write_text(result.stdout + result.stderr)
     if result.returncode:
         raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
@@ -531,23 +721,30 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                                   renderer_executables(result.stdout, env["CARGO_TARGET_DIR"]))
     contract_path = ROOT / "planning/coverage-profiles.json"
     if contract_path.is_file() and json.loads(contract_path.read_text()).get("version") == 2:
-        expected = {"camera"} if name == "renderer" else {"clock", "rate", "force", "robot_sensors", "odometry_publisher", "apply_link_wrench", "wrench_odometry", "odometry_3d", "odometry_translation_offsets", "odometry_rotation_offsets", "odometry_noise", "air_speed_wind", "joint_force_feedback", "imu_reference_frames", "imu_custom_world", "imu_world_heading", "multiple_altimeters", "multiple_air_pressures", "multiple_air_speeds", "multiple_magnetometers", "multiple_logical_cameras", "multiple_lidars", "multiple_pose_publishers", "multiple_odometry_publishers", "multiple_joint_states", "multiple_joint_controllers", "multiple_diff_drives"}
+        expected = required_native_clients(name, json.loads(contract_path.read_text()))
         peers = check_native_peer_evidence(directory / "native-peers", expected)
         (directory / "native-peers.json").write_text(json.dumps(peers, indent=2) + "\n")
     objects = []
     artifacts = []
     worker_objects = []
+    library_builds = []
     audit_objects = []
     proto_auditors, proto_ids, build_events = [], set(), []
-    for line in result.stdout.splitlines():
+    cargo_output = preparation.stdout if grouped else result.stdout
+    for line in cargo_output.splitlines():
         try:
             item = json.loads(line)
         except json.JSONDecodeError:
+            continue
+        # With --nocapture, test output may also be a JSON number or array.
+        if not isinstance(item, dict):
             continue
         if item.get("reason") == "build-script-executed":
             build_events.append(item)
         if item.get("reason") == "compiler-artifact":
             target = item.get("target", {})
+            if target.get("kind") == ["lib"]:
+                library_builds.append(item)
             source = Path(target.get("src_path", "")).resolve()
             if source == (ROOT / proto_inputs.BUILD).resolve() and "custom-build" in target.get("kind", []):
                 proto_ids.add(item["package_id"])
@@ -567,8 +764,41 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     and source == (ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs").resolve()
                     and not item.get("profile", {}).get("test", False)):
                 audit_objects.append(item["executable"])
+    if "gz-sim-cli" in crates and "gz-sim-scene" in crates:
+        courses = local_scene_courses.qualify(ROOT, directory, env, command, artifacts, name)
+        artifacts.extend(courses)
+        objects.extend(item["executable"] for item in courses)
+    module_proof = check_gpu_module_dependencies(name, library_builds, Path(env["CARGO_TARGET_DIR"]))
+    if module_proof:
+        (directory / "gpu-module-ownership.json").write_text(json.dumps(module_proof, indent=2) + "\n")
     if not objects:
         raise ValueError(f"{name}: no instrumented test binaries")
+    if name == "renderer" and "gz-physics-gpu" in crates:
+        source = ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs"
+        harnesses = {Path(a["executable"]) for a in artifacts
+                     if a["profile"]["test"] and Path(a["target"]["src_path"]) == source}
+        target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
+        if len(harnesses) != 1:
+            raise ValueError("missing or ambiguous renderer hardware qualification harness")
+        harness = harnesses.pop()
+        if harness.is_symlink() or not harness.is_file() or not harness.resolve().is_relative_to(target_root):
+            raise ValueError("renderer hardware qualification harness is outside the owned target")
+        profiles = ["software", "hardware"] if env.get("GZ_GPU_ADAPTER") else ["software"]
+        for profile in profiles:
+            label = f"gpu-{profile}"
+            (directory / f"{label}-artifacts.json").write_text(json.dumps(artifacts))
+            raw_pattern = Path(env["LLVM_PROFILE_FILE"])
+            selected = dict(env, GZ_GPU_PROFILE_EVIDENCE=str(directory),
+                            LLVM_PROFILE_FILE=str(raw_pattern.with_name(label + "-" + raw_pattern.name)))
+            result = profile_process.run([str(harness), "--ignored", "--exact", f"selected_{profile}_physics"],
+                                         cwd=ROOT, env=selected, directory=directory, label=label + "-qualification")
+            if (result.returncode or not (directory / f"{label}.json").is_file()
+                    or not any(path.stat().st_size for path in raw_dir.glob(label + "-*.profraw"))):
+                raise ValueError(f"{label} qualification failed: {result.stdout}{result.stderr}")
+            local_release_scope.check_gpu_roster(ROOT, json.loads((directory / f"{label}.json").read_text()))
+    if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
+        local_release_scope.pressure_cases(ROOT, directory, env, artifacts)
+        local_release_scope.registered_cases(ROOT, directory, env, artifacts, name)
     if name == "renderer":
         target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
         if (len(worker_objects) != 1 or not Path(worker_objects[0]).is_file()
@@ -622,18 +852,31 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if name == "renderer" and not list(raw_dir.glob("worker-*.profraw")):
         raise ValueError("renderer worker emitted no raw profile")
     merged = directory / "merged.profdata"
-    run([str(llvm / "llvm-profdata"), "merge", "-sparse", *map(str, raw), "-o", str(merged)])
+    # Workers each own a profile. Large suites and long checkout paths exceed
+    # the kernel argument limit even though LLVM can merge the complete set.
+    raw_inputs = directory / "raw-inputs.txt"
+    if any("\n" in str(path) or "\r" in str(path) for path in raw):
+        raise ValueError(f"{name}: coverage input path cannot be represented in an LLVM file list")
+    raw_inputs.write_text("".join(f"{path}\n" for path in raw))
+    run([str(llvm / "llvm-profdata"), "merge", "-sparse", "--failure-mode=any",
+         "--input-files=" + str(raw_inputs), "-o", str(merged)])
     export = [str(llvm / "llvm-cov"), "export", "--fatal-warnings", "-instr-profile=" + str(merged)]
     for binary in dict.fromkeys(objects):
         export += ["-object", binary]
     with (directory / "proto-coverage.json").open("w") as output:
         run(export, stdout=output)
     unfiltered = json.loads((directory / "proto-coverage.json").read_text())
+    if name == "headless":
+        claimed_gpu = {ROOT / module for proof in module_proof.values() for module in proof["modules"]}
+        measured = {Path(file["filename"]).resolve() for data in unfiltered["data"] for file in data["files"]}
+        if overlap := claimed_gpu & measured:
+            raise ValueError(f"headless binary instruments renderer-owned modules: {sorted(overlap)}")
     if proto_proof is not None:
         proto_inputs.generated_report(unfiltered, proto_evidence)
     lcov = run([*export, "-format=lcov"], capture_output=True).stdout.decode("utf-8")
     (directory / "coverage-unfiltered.lcov").write_text(lcov)
     report, lcov = owned_coverage(unfiltered, lcov, crates)
+    del unfiltered
     (directory / "coverage.json").write_text(json.dumps(report) + "\n")
     (directory / "coverage.lcov").write_text(lcov)
     zero_executable = frozenset()
@@ -658,6 +901,25 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         (directory / "facade-audit.json").write_text(json.dumps(audit_evidence, indent=2) + "\n")
     if proto_inputs.PACKAGE in crates:
         zero_executable |= proto_inputs.zero_facade(ROOT, report, lcov, crates, proto_proof)
+    production_check = None
+    if production_auditor is not None:
+        # Submit exactly the files claimed by this profile and the staged/CI diff
+        # already selected above. The Rust auditor reconstructs the LLVM counts.
+        present = {Path(f["filename"]).resolve() for data in report["data"] for f in data["files"]}
+        files = {str(source.relative_to(ROOT)): crate for crate, sources in crates.items()
+                 for source in sources if source not in zero_executable or source in present}
+        selection = {"profile": name, "files": files,
+                     "changed": {path: sorted(changed[path]) for path in files if path in changed}}
+        selection_file = directory / "production-selection.json"
+        selection_file.write_text(json.dumps(selection) + "\n")
+        with (directory / "production-coverage.json").open("w") as output, (directory / "production-check.log").open("w") as errors:
+            production_check = subprocess.run([
+                str(production_auditor), "--check", "--current", str(ROOT), name,
+                str(directory / "proto-coverage.json"), str(directory / "coverage.json"),
+                str(directory / "coverage.lcov"), str(selection_file),
+            ], cwd=ROOT, stdout=output, stderr=errors)
+        if production_check.returncode:
+            print((directory / "production-check.log").read_text(), file=sys.stderr)
     summary = check_coverage(report, crates, zero_executable)
     counts = {Path(file["filename"]).resolve(): file["summary"]["lines"]["count"]
               for data in report["data"] for file in data["files"]}
@@ -678,10 +940,17 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     "source_sha256": source_hashes[str(path.relative_to(ROOT))],
                     "auditor": str(proto_audit if path == (ROOT / proto_inputs.FACADE).resolve() else facade_audit)} for path in zero_executable},
                 "objects": object_evidence}
+    evidence["gpu_module_ownership"] = module_proof
+    evidence["test_profile"] = {"opt_level": 1, "debug_assertions": True, "overflow_checks": True}
+    if grouped:
+        evidence["headless_test_groups_sha256"] = hashlib.sha256(
+            (directory / "headless-test-groups.json").read_bytes()).hexdigest()
     if prepared_executables is not None:
         evidence["prepared_executables"] = prepared_executables
     (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (directory / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
+    if production_check is not None:
+        production_check.check_returncode()
     return report, zero_executable
 
 
@@ -723,7 +992,7 @@ def capture_runtime_probe(selection, directory):
     return captured
 
 
-def coverage(changed_file=None):
+def coverage(changed_file=None, *, renderer_companion=False):
     native_root, native_selection = selected_native_reference()
     native_bytes = (native_root / "environment.json").read_bytes()
     if native_selection["base_environment"] != {
@@ -738,6 +1007,8 @@ def coverage(changed_file=None):
     validate_test_support(metadata)
     sources = production_sources()
     plan = profile_plan(sources)
+    local_release_scope.check_inventory(ROOT, metadata, set().union(*(group[0] for group in plan.values())))
+    selected = {"renderer": plan["renderer"]} if renderer_companion else plan
     check_headless_dependencies()
     changed = json.loads(Path(changed_file).read_text()) if changed_file else changed_sources(sources)
     wrapper = ROOT / "scripts/rustc-coverage.py"
@@ -755,7 +1026,10 @@ def coverage(changed_file=None):
     members = set(metadata["workspace_members"])
     manifests = [Path(package["manifest_path"]) for package in metadata["packages"]
                  if package["id"] in members]
-    inputs = list(dict.fromkeys([ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml",
+    audit_root = ROOT / "tools/coverage-audit"
+    audit_sources = [audit_root / "Cargo.toml", audit_root / "Cargo.lock",
+                     *sorted((audit_root / "src").rglob("*.rs")), *sorted((audit_root / "tests").rglob("*.rs"))]
+    inputs = list(dict.fromkeys([*audit_sources, ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml",
                                  ROOT / ".cargo/config.toml",
                                  ROOT / "scripts/zenoh_peer.py", ROOT / "scripts/native-peer.py",
                                  ROOT / "scripts/zenoh_runtime_probe.py",
@@ -763,6 +1037,13 @@ def coverage(changed_file=None):
                                  *[ROOT / name for name in zenoh_peer.bootstrap.INPUTS],
                                  *native_peer_inputs(),
                                  wrapper, ROOT / "scripts/verify.py", ROOT / "scripts/profile_process.py",
+                                 ROOT / "scripts/coverage-test-runner.rs", ROOT / "scripts/local_scene_courses.py",
+                                 *local_scene_courses.sources(ROOT),
+                                 ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs",
+                                 ROOT / "crates/gz-sim-server/tests/gpu_commanded_tool.rs",
+                                 ROOT / "crates/gz-sim-server/tests/private/gpu_control.rs",
+                                 ROOT / "examples/gpu_commanded_tool_world.sdf",
+                                 *local_release_scope.inputs(ROOT),
                                  ROOT / "planning/coverage-profiles.json", ROOT / "scripts/proto_inputs.py",
                                  ROOT / proto_inputs.AUDITOR,
                                  ROOT / "crates/gz-sim-proto/schema-source.json",
@@ -770,6 +1051,9 @@ def coverage(changed_file=None):
                                  ROOT / "third_party/prost-derive-0.14.4/Cargo.toml",
                                  ROOT / "third_party/prost-derive-0.14.4/LICENSE",
                                  *sorted((ROOT / "third_party/prost-derive-0.14.4/src").rglob("*.rs")),
+                                 ROOT / "third_party/rapier3d-f64-0.36.1/Cargo.toml",
+                                 ROOT / "third_party/rapier3d-f64-0.36.1/LICENSE",
+                                 *sorted((ROOT / "third_party/rapier3d-f64-0.36.1/src").rglob("*.rs")),
                                  *sorted((ROOT / "crates/gz-sim-proto/schemas").rglob("*.proto")),
                                  ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs", *manifests]))
     input_hashes = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -780,22 +1064,35 @@ def coverage(changed_file=None):
     runtime_files = capture_runtime_probe(native_selection, run_dir)
     if native_selection["helper_source"]["sha256"] != input_hashes["scripts/zenoh_runtime_probe.py"]:
         raise ValueError("runtime probe selector source differs")
-    index = {"run": run_dir.name, "profiles": sorted(plan), "rustc": version,
+    index = {"run": run_dir.name, "profiles": sorted(selected), "rustc": version,
+             "source_distribution": "local-physics",
              "sources": hashes, "inputs": input_hashes,
+             "physics_hardware_adapter": os.environ.get("GZ_GPU_ADAPTER") or None,
              "zenoh_reference": {"root": str(native_root),
                                   "environment_sha256": hashlib.sha256(native_bytes).hexdigest(),
                                   "runtime_probe": native_selection["runtime_probe"],
                                   "runtime_probe_helper_sha256": native_selection["helper_source"]["sha256"],
                                   "runtime_probe_files": runtime_files}}
+    if "headless" in selected and {"gz-sim-cli", "gz-sim-scene"} <= selected["headless"][0].keys():
+        index["headless_test_groups"] = list(HEADLESS_TEST_GROUPS)
     (out / "profile-index.json").write_text(json.dumps(index, indent=2) + "\n")
     (run_dir / "zenoh-native-reference.json").write_bytes(native_bytes)
+    audit_target = ROOT / "target/production-coverage-audit"
+    audit_args = ["--locked", "--release", "--manifest-path", str(audit_root / "Cargo.toml"), "--target-dir", str(audit_target)]
+    run(["cargo", "test", *audit_args])
+    run(["cargo", "build", *audit_args])
+    auditor = audit_target / "release/gz-production-coverage-audit"
     reports, zero_sources = {}, {}
-    for name, (crates, command) in plan.items():
+    for name, (crates, command) in selected.items():
         reports[name], proof = profile_coverage(name, crates, command, run_dir / name,
-                                                changed, executable, llvm, version)
+                                                changed, executable, llvm, version, production_auditor=auditor)
         if proof:
             zero_sources[name] = proof
-    summaries = check_profile_reports(plan, reports, zero_sources)
+    if renderer_companion:
+        summaries = {"renderer": check_coverage(reports["renderer"], plan["renderer"][0],
+                                                 zero_sources.get("renderer", frozenset()))}
+    else:
+        summaries = check_profile_reports(plan, reports, zero_sources)
     if (selected_native_reference() != (native_root, native_selection)
             or (native_root / "environment.json").read_bytes() != native_bytes):
         raise ValueError("selected Zenoh reference changed between profiles")
@@ -819,8 +1116,9 @@ def coverage(changed_file=None):
     if hashes != final_hashes or input_hashes != final_inputs:
         raise ValueError("workspace sources or verification inputs changed between profiles")
     # Keep legacy headless evidence paths intact for existing staged consumers.
-    for filename in ("test-output.log", "evidence.json", "summary.json"):
-        (out / filename).write_bytes((run_dir / "headless" / filename).read_bytes())
+    if "headless" in selected:
+        for filename in ("test-output.log", "evidence.json", "summary.json"):
+            (out / filename).write_bytes((run_dir / "headless" / filename).read_bytes())
     print(json.dumps(summaries, indent=2))
 
 
@@ -941,15 +1239,24 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         contract = json.loads(contract_path.read_text())
         if contract.get("version") == 2 and "zenoh_reference" not in data:
             missing.append("zenoh_reference")
-    process_helper = candidate / "scripts/profile_process.py"
-    if "scripts/profile_process.py" in data.get("inputs", {}) or os.path.lexists(process_helper):
-        if (process_helper.is_symlink() or not process_helper.is_file()
-                or not process_helper.resolve().is_relative_to(candidate.resolve())):
-            missing.append("profile_process source input")
-        else:
-            helper_digest = hashlib.sha256(process_helper.read_bytes()).hexdigest()
-            if data.get("inputs", {}).get("scripts/profile_process.py") != helper_digest:
-                missing.append("profile_process input binding")
+    local_product = (candidate / "scripts/local_release_scope.py").is_file() or data.get("source_distribution") is not None
+    if local_product:
+        if (data.get("source_distribution") != "local-physics" or not contract_path.is_file()
+                or contract.get("source_distribution") != "local-physics"):
+            raise ValueError("staged local source distribution or its index differs")
+        for filename in ["scripts/local_release_scope.py", local_release_scope.CASE_FILE,
+                         local_release_scope.GPU_REFERENCE]:
+            if data.get("inputs", {}).get(filename) != local_release_scope.digest(candidate / filename):
+                raise ValueError(f"staged local input differs: {filename}")
+    for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs", "scripts/local_scene_courses.py"):
+        helper = candidate / source
+        if source not in data.get("inputs", {}) and not os.path.lexists(helper):
+            continue
+        if (helper.is_symlink() or not helper.is_file()
+                or not helper.resolve().is_relative_to(candidate.resolve())):
+            missing.append(f"{helper.stem} source input")
+        elif data.get("inputs", {}).get(source) != hashlib.sha256(helper.read_bytes()).hexdigest():
+            missing.append(f"{helper.stem} input binding")
     if "zenoh_reference" in data:
         name = "zenoh-native-reference.json"
         source = coverage / run_name / name
@@ -969,12 +1276,28 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         required = ["test-output.log", "coverage.json", "coverage.lcov", "summary.json",
                     "evidence.json", "merged.profdata", "proto-generated.json",
                     "proto-facade-audit.json", "proto-facade-audit-output.log", "proto-generated.rs", "proto-descriptor.pb", "proto-coverage.json", "coverage-unfiltered.lcov"]
-        # Partial child transcripts survive an interrupted profile even when
-        # no final test-output/evidence file was produced.
-        for diagnostic in ("tests.stdout", "tests.stderr", "renderer-build.stdout", "renderer-build.stderr"):
+        if local_product:
+            required.extend(local_release_scope.receipt_files(candidate, base, profile))
+        if profile == "headless" and "headless_test_groups" in data:
+            if data["headless_test_groups"] != list(HEADLESS_TEST_GROUPS):
+                raise ValueError("unexpected staged headless test groups")
+            required.append("headless-test-groups.json")
+            required.extend(f"tests-{name}.{stream}" for name in HEADLESS_TEST_GROUPS
+                            for stream in ("stdout", "stderr"))
+        for diagnostic in ("tests.stdout", "tests.stderr", f"{profile}-build.stdout", f"{profile}-build.stderr"):
             if (base / diagnostic).is_file():
                 required.append(diagnostic)
+        if (contract_path.is_file() and contract.get("gpu_module_roots")
+                and any(path.startswith("crates/gz-sim-scene/src/gpu_scene") for path in data.get("sources", {}))):
+            required.append("gpu-module-ownership.json")
+        if profile == "headless" and (base / "headless-build-output.log").is_file():
+            required.append("headless-build-output.log")
         if profile == "renderer":
+            if "crates/gz-physics-gpu/tests/hardware_qualification.rs" in data.get("inputs", {}):
+                required.extend(["gpu-software.json", "gpu-software-artifacts.json"])
+                if data.get("physics_hardware_adapter"):
+                    required.extend(["gpu-hardware.json", "gpu-hardware-artifacts.json"])
+                required.extend(path.name for path in sorted(base.glob("gpu-*.std*")))
             required.append("facade-audit.json")
             if contract_path.is_file() and RGB_FEATURE in contract["profiles"]["renderer"].get("features", []):
                 required.append("renderer-build-output.log")
@@ -986,7 +1309,7 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             else:
                 peer_index = base / "native-peers.json"
                 if peer_index.is_file() and not peer_index.is_symlink():
-                    expected = {"camera"} if profile == "renderer" else {"clock", "rate", "force", "robot_sensors", "odometry_publisher", "apply_link_wrench", "wrench_odometry", "odometry_3d", "odometry_translation_offsets", "odometry_rotation_offsets", "odometry_noise", "air_speed_wind", "joint_force_feedback", "imu_reference_frames", "imu_custom_world", "imu_world_heading", "multiple_altimeters", "multiple_air_pressures", "multiple_air_speeds", "multiple_magnetometers", "multiple_logical_cameras", "multiple_lidars", "multiple_pose_publishers", "multiple_odometry_publishers", "multiple_joint_states", "multiple_joint_controllers", "multiple_diff_drives"}
+                    expected = required_native_clients(profile, contract)
                     try:
                         actual = check_native_peer_evidence(peers, expected, {
                             "reference_sha256": data["zenoh_reference"]["environment_sha256"],
@@ -1145,8 +1468,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--staged", action="store_true")
     parser.add_argument("--coverage-only", action="store_true")
+    parser.add_argument("--renderer-companion", action="store_true",
+                        help="run the complete independent renderer profile on a second runner")
     parser.add_argument("--changed-lines", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.renderer_companion:
+        if args.staged:
+            parser.error("a staged release check requires both profiles")
+        coverage(args.changed_lines, renderer_companion=True)
+        return
     if args.staged:
         staged()
         return
@@ -1162,6 +1492,11 @@ def main():
         run(["cargo", "test", "--locked", "--doc", *doc_selected, "--features", "gz-renderer/gpu"])
         run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"])
         run(["cargo", "test", "--locked", "--workspace", "--doc"])
+        # Check the independent ordinary Cargo library, with the same explicit
+        # test selector that will subsequently work only in the coverage graph.
+        run(["cargo", "test", "--locked", "-p", "gz-physics-gpu", "--test", "hardware_qualification",
+             "--", "--ignored", "--exact", "ordinary_build_rejects_the_software_qualification_selector"],
+            env=dict(os.environ, GZ_GPU_TEST_SOFTWARE="llvmpipe", RUSTC_WORKSPACE_WRAPPER=""))
     run([sys.executable, "scripts/qualify-rapier-runtime.py"])
     coverage(args.changed_lines)
 

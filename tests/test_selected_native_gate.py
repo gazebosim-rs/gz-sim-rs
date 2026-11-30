@@ -34,9 +34,11 @@ class SelectedNativeGate(unittest.TestCase):
         root = Path(temporary.name) / 'workspace'
         root.mkdir()
         ignore = shutil.ignore_patterns('artifacts', 'target', '__pycache__', '.git')
-        for name in ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo',
-                     'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
-                     'crates', 'tests/support']:
+        # Mirror the simulator's SDF inputs so the fixture also covers new qualification worlds.
+        worlds = sorted(str(path.relative_to(ROOT)) for path in (ROOT / 'examples').rglob('*.sdf'))
+        for name in dict.fromkeys(['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo',
+                                   'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
+                                   'crates', 'tools/coverage-audit', 'tests/support', verify.local_release_scope.GPU_REFERENCE, *worlds, *verify.local_scene_courses.FIXTURES]):
             source, target = ROOT / name, root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
@@ -76,6 +78,12 @@ class SelectedNativeGate(unittest.TestCase):
         def run(command, **kwargs):
             if command[:2] == ['cargo', 'metadata']:
                 return SimpleNamespace(stdout=json.dumps(metadata))
+            if command[:2] in (['cargo', 'test'], ['cargo', 'build']):
+                self.assertEqual(command[2:], [
+                    '--locked', '--release', '--manifest-path', str(root / 'tools/coverage-audit/Cargo.toml'),
+                    '--target-dir', str(root / 'target/production-coverage-audit'),
+                ])
+                return SimpleNamespace(returncode=0)
             if command == ['rustc', '--print', 'sysroot']:
                 return SimpleNamespace(stdout='/not-executed/toolchain\n')
             if command == ['rustc', '-vV']:
@@ -84,7 +92,8 @@ class SelectedNativeGate(unittest.TestCase):
 
         profiles = []
 
-        def instrumentation(name, crates, command, directory, *args):
+        def instrumentation(name, crates, command, directory, *args, production_auditor):
+            self.assertEqual(production_auditor, root / 'target/production-coverage-audit/release/gz-production-coverage-audit')
             profiles.append(name)
             directory.mkdir(parents=True)
             for filename in ['test-output.log', 'evidence.json', 'summary.json']:
@@ -106,6 +115,8 @@ class SelectedNativeGate(unittest.TestCase):
                 stack.enter_context(patch.object(verify, 'ROOT', root))
                 stack.enter_context(patch.object(verify, 'run', side_effect=run))
                 stack.enter_context(patch.object(verify, 'production_sources', return_value=sources))
+                # The native selector fixture supplies synthetic Cargo metadata.
+                stack.enter_context(patch.object(verify.local_release_scope, 'check_inventory'))
                 stack.enter_context(patch.object(verify, 'validate_test_support'))
                 stack.enter_context(patch.object(verify, 'check_headless_dependencies'))
                 stack.enter_context(patch.object(verify, 'changed_sources', return_value={}))
@@ -124,10 +135,16 @@ class SelectedNativeGate(unittest.TestCase):
         execute()
         self.assertEqual(profiles, ['headless', 'renderer'])
         index = json.loads((root / 'artifacts/coverage/profile-index.json').read_text())
+        for name in ('gpu_commanded_tool_world.sdf', 'worlds/local_robot_serial_transfer.sdf',
+                     'distributed_stack.sdf'):
+            key = 'examples/' + name
+            self.assertEqual(index['inputs'][key], digest((root / key).read_bytes()))
         for path in verify.zenoh_peer.CLIENTS.values():
             self.assertEqual(index['inputs'][path], digest((root / path).read_bytes()))
         self.assertEqual(index['inputs']['scripts/profile_process.py'],
                          digest((root / 'scripts/profile_process.py').read_bytes()))
+        self.assertEqual(index['inputs']['scripts/coverage-test-runner.rs'],
+                         digest((root / 'scripts/coverage-test-runner.rs').read_bytes()))
         self.assertEqual(index['inputs']['scripts/zenoh_runtime_probe.py'],
                          digest((root / 'scripts/zenoh_runtime_probe.py').read_bytes()))
         self.assertIsNone(index['zenoh_reference']['runtime_probe'])
@@ -143,6 +160,12 @@ class SelectedNativeGate(unittest.TestCase):
 
     def test_process_helper_drift_fails_integrated_coverage(self):
         _, _, profiles, execute = self.coverage_fixture(mutate='scripts/profile_process.py')
+        with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
+            execute()
+        self.assertEqual(profiles, ['headless', 'renderer'])
+
+    def test_runner_source_drift_fails_integrated_coverage(self):
+        _, _, profiles, execute = self.coverage_fixture(mutate='scripts/coverage-test-runner.rs')
         with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
             execute()
         self.assertEqual(profiles, ['headless', 'renderer'])
@@ -260,7 +283,7 @@ class SelectedNativeGate(unittest.TestCase):
             (base / 'raw/control.profraw').write_text('not an LLVM profile')
             peers = base / 'native-peers'
             peers.mkdir()
-            expected = {'camera'} if profile == 'renderer' else {'clock', 'rate', 'force', 'robot_sensors', 'odometry_publisher', 'apply_link_wrench', 'wrench_odometry', 'odometry_3d', 'odometry_translation_offsets', 'odometry_rotation_offsets', 'odometry_noise', 'air_speed_wind', 'joint_force_feedback', 'imu_reference_frames', 'imu_custom_world', 'imu_world_heading', 'multiple_altimeters', 'multiple_air_pressures', 'multiple_air_speeds', 'multiple_magnetometers', 'multiple_logical_cameras', 'multiple_lidars', 'multiple_pose_publishers', 'multiple_odometry_publishers', 'multiple_joint_states', 'multiple_joint_controllers', 'multiple_diff_drives'}
+            expected = set(verify.zenoh_peer.CLIENTS) if profile == 'renderer' else {'clock', 'rate', 'force', 'robot_sensors', 'odometry_publisher', 'apply_link_wrench', 'wrench_odometry', 'odometry_3d', 'odometry_translation_offsets', 'odometry_rotation_offsets', 'odometry_noise', 'air_speed_wind', 'joint_force_feedback', 'imu_reference_frames', 'imu_custom_world', 'imu_world_heading', 'multiple_altimeters', 'multiple_air_pressures', 'multiple_air_speeds', 'multiple_magnetometers', 'multiple_logical_cameras', 'multiple_lidars', 'multiple_pose_publishers', 'multiple_odometry_publishers', 'multiple_joint_states', 'multiple_joint_controllers', 'multiple_diff_drives'}
             for client in sorted(expected):
                 output = peers / (client + '-control')
                 output.mkdir()
@@ -295,6 +318,16 @@ class SelectedNativeGate(unittest.TestCase):
             with self.subTest(alteration=alteration), patch.object(verify, 'ROOT', root), redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(ValueError, 'missing retained profile evidence'):
                     verify.retain_staged_evidence('a' * 40, candidate, 'passed')
+
+    def test_current_candidate_requires_the_recorded_runner_source(self):
+        root, candidate, coverage, _, index = self.staged_fixture()
+        source = 'scripts/coverage-test-runner.rs'
+        (candidate / source).write_text('// synthetic runner source identity\n')
+        index['inputs'][source] = '0' * 64
+        (coverage / 'profile-index.json').write_text(json.dumps(index))
+        with patch.object(verify, 'ROOT', root), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, 'coverage-test-runner input binding'):
+                verify.retain_staged_evidence('a' * 40, candidate, 'passed')
 
     def test_runtime_selector_input_and_complete_selected_bundle_are_required(self):
         for alteration in ('missing_input', 'changed_helper', 'missing_helper', 'dangling_helper',
@@ -368,7 +401,7 @@ class SelectedNativeGate(unittest.TestCase):
             self.assertEqual((output / 'zenoh-native-reference.json').read_bytes(), (run / 'zenoh-native-reference.json').read_bytes())
             preparation = Path(run.name) / 'renderer/renderer-build-output.log'
             self.assertEqual((output / preparation).read_bytes(), (coverage / preparation).read_bytes())
-            for profile, clients in [('headless', ['clock', 'rate', 'force', 'robot_sensors', 'odometry_publisher', 'apply_link_wrench', 'wrench_odometry', 'odometry_3d', 'odometry_translation_offsets', 'odometry_rotation_offsets', 'odometry_noise', 'air_speed_wind', 'joint_force_feedback', 'imu_reference_frames', 'imu_custom_world', 'imu_world_heading', 'multiple_altimeters', 'multiple_air_pressures', 'multiple_air_speeds', 'multiple_magnetometers', 'multiple_logical_cameras', 'multiple_lidars', 'multiple_pose_publishers', 'multiple_odometry_publishers', 'multiple_joint_states', 'multiple_joint_controllers', 'multiple_diff_drives']), ('renderer', ['camera'])]:
+            for profile, clients in [('headless', ['clock', 'rate', 'force', 'robot_sensors', 'odometry_publisher', 'apply_link_wrench', 'wrench_odometry', 'odometry_3d', 'odometry_translation_offsets', 'odometry_rotation_offsets', 'odometry_noise', 'air_speed_wind', 'joint_force_feedback', 'imu_reference_frames', 'imu_custom_world', 'imu_world_heading', 'multiple_altimeters', 'multiple_air_pressures', 'multiple_air_speeds', 'multiple_magnetometers', 'multiple_logical_cameras', 'multiple_lidars', 'multiple_pose_publishers', 'multiple_odometry_publishers', 'multiple_joint_states', 'multiple_joint_controllers', 'multiple_diff_drives']), ('renderer', sorted(verify.zenoh_peer.CLIENTS))]:
                 for client in clients:
                     relative = Path(run.name) / profile / 'native-peers' / (client + '-control')
                     for filename in ['source.cc', client + '-client', 'provenance.json']:

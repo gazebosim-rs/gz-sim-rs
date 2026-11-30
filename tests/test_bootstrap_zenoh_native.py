@@ -229,12 +229,21 @@ class BootstrapZenohTests(unittest.TestCase):
 
     def test_wrong_host_package_or_protobuf_is_not_accepted(self):
         versions = self.lock['packages']
+        release = self.root / 'os-release'
+        release.write_text('ID=ubuntu\nVERSION_ID="24.04"\n')
         def output(command, env):
             return versions[command[-1]] if command[0] == 'dpkg-query' else 'libprotoc 3.21.12'
-        with patch.object(bootstrap.platform, 'machine', return_value='x86_64'), patch.object(bootstrap.builder, 'output', side_effect=output):
-            self.assertEqual(bootstrap.verify_host(self.lock, {}), versions)
-        for value in ['wrong package version', 'libprotoc 36.2']:
-            with patch.object(bootstrap.builder, 'output', return_value=value), self.assertRaises(ValueError):
+        with patch.object(bootstrap, 'Path', return_value=release), patch.object(bootstrap.platform, 'machine', return_value='x86_64'):
+            with patch.object(bootstrap.builder, 'output', side_effect=output):
+                self.assertEqual(bootstrap.verify_host(self.lock, {}), versions)
+            with patch.object(bootstrap.builder, 'output', return_value='wrong package version'), self.assertRaisesRegex(ValueError, 'host package differs'):
+                bootstrap.verify_host(self.lock, {})
+            def wrong_protoc(command, env):
+                return output(command, env) if command[0] == 'dpkg-query' else 'libprotoc 36.2'
+            with patch.object(bootstrap.builder, 'output', side_effect=wrong_protoc), self.assertRaisesRegex(ValueError, 'native protobuf compiler differs'):
+                bootstrap.verify_host(self.lock, {})
+            release.write_text('ID=ubuntu\nVERSION_ID="26.04"\n')
+            with self.assertRaisesRegex(ValueError, 'Ubuntu 24.04'):
                 bootstrap.verify_host(self.lock, {})
 
     def test_input_mutation_and_legacy_manifest_fail_without_builds(self):

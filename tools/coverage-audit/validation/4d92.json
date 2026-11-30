@@ -1,0 +1,65 @@
+{
+  "source_commit": "4d92c72d02602a54b86e868d690ec038e18f81d7",
+  "comparison_base": "dddf1f4284557c420e384d263a4365b2153dfde2",
+  "count_order": ["covered", "total"],
+  "profiles": {
+    "headless": {
+      "input_sha256": {
+        "unfiltered_llvm_export": "30154f24e977e97843d3cedbab189aa679c43babed628ff0a0edb901a8717fb7",
+        "official_owned_export": "2a0d2e4b35b7b412edaded75396164d690049e7b51c0c645d2163583e660e534",
+        "official_lcov": "1f71aea4e626030b66c19a9b3e4c05c97104e64b9a3256cdd4fd755e4cf3ac57",
+        "canonical_summary": "36f29131b4ed12aab5b56d6c8cccdede1c7e5245f8a6feab7515c9294c7a8d0f"
+      },
+      "workspace": {
+        "registered": {"regions": [244029, 257088], "lines": [152310, 158032], "changed_lines": [115914, 119946]},
+        "production": {"regions": [206493, 218155], "lines": [131342, 136859], "changed_lines": [99140, 102999]},
+        "source_identified_test_only": {"regions": [37536, 38933], "lines": [20968, 21173], "changed_lines": [16774, 16947]}
+      },
+      "production_by_crate": {
+        "gz-assets": {"regions": [1781, 1858], "lines": [1026, 1062], "changed_lines": [140, 140]},
+        "gz-physics": {"regions": [19679, 20550], "lines": [11232, 11799], "changed_lines": [10531, 11065]},
+        "gz-physics-distributed": {"regions": [45100, 48427], "lines": [29297, 30515], "changed_lines": [28413, 29295]},
+        "gz-physics-multifidelity": {"regions": [1955, 2022], "lines": [1956, 2029], "changed_lines": [1953, 2026]},
+        "gz-physics-rapier": {"regions": [44428, 46834], "lines": [27528, 28802], "changed_lines": [25115, 26183]},
+        "gz-physics-tpe": {"regions": [310, 312], "lines": [220, 221], "changed_lines": [0, 0]},
+        "gz-physics-xpbd": {"regions": [19166, 19913], "lines": [10991, 11428], "changed_lines": [10551, 10933]},
+        "gz-sensors": {"regions": [633, 639], "lines": [435, 440], "changed_lines": [0, 0]},
+        "gz-sim-cli": {"regions": [10059, 10781], "lines": [6554, 6880], "changed_lines": [3083, 3233]},
+        "gz-sim-core": {"regions": [604, 627], "lines": [417, 431], "changed_lines": [138, 143]},
+        "gz-sim-proto": {"regions": [329, 340], "lines": [189, 190], "changed_lines": [0, 0]},
+        "gz-sim-scene": {"regions": [45510, 48034], "lines": [30036, 31217], "changed_lines": [19119, 19884]},
+        "gz-sim-server": {"regions": [16939, 17818], "lines": [11461, 11845], "changed_lines": [97, 97]}
+      },
+      "checked_owned_files": 640
+    },
+    "renderer": {
+      "input_sha256": {
+        "unfiltered_llvm_export": "15de7afa9a2c3d75c4c5c92b8c3107f452389c9eb5bff752992724ba6620ac11",
+        "official_owned_export": "2ad2f7e38bba5c6b4c9e93cbbfe3008e1a6d1c7eecddf973ebb5ac0961f05fbc",
+        "official_lcov": "b50087da2ba889d5ae6f2e8fb85332a0b6e123e84dca73005dc5c638961bb4ca",
+        "canonical_summary": "9e89c9ffdb243c9fef11d5bfdc1a327f38b2a285f890fd26015fe6cae901522d"
+      },
+      "workspace": {
+        "registered": {"regions": [109895, 115279], "lines": [70479, 72898], "changed_lines": [35588, 36824]},
+        "production": {"regions": [98995, 104296], "lines": [64746, 67140], "changed_lines": [33608, 34840]},
+        "source_identified_test_only": {"regions": [10900, 10983], "lines": [5733, 5758], "changed_lines": [1980, 1984]}
+      },
+      "production_by_crate": {
+        "gz-camera-output": {"regions": [2315, 2398], "lines": [1674, 1698], "changed_lines": [0, 0]},
+        "gz-physics-gpu": {"regions": [13814, 14453], "lines": [7975, 8283], "changed_lines": [7630, 7856]},
+        "gz-render-client": {"regions": [655, 670], "lines": [423, 431], "changed_lines": [0, 0]},
+        "gz-render-frame": {"regions": [292, 296], "lines": [209, 213], "changed_lines": [0, 0]},
+        "gz-render-protocol": {"regions": [274, 280], "lines": [182, 185], "changed_lines": [0, 0]},
+        "gz-render-scene": {"regions": [425, 426], "lines": [346, 347], "changed_lines": [0, 0]},
+        "gz-render-worker": {"regions": [724, 733], "lines": [585, 590], "changed_lines": [23, 24]},
+        "gz-renderer": {"regions": [1207, 1251], "lines": [973, 993], "changed_lines": [0, 0]},
+        "gz-sim-cli": {"regions": [10060, 10782], "lines": [6553, 6880], "changed_lines": [3086, 3233]},
+        "gz-sim-core": {"regions": [617, 627], "lines": [430, 431], "changed_lines": [142, 143]},
+        "gz-sim-proto": {"regions": [329, 340], "lines": [189, 190], "changed_lines": [0, 0]},
+        "gz-sim-scene": {"regions": [51011, 53836], "lines": [33506, 34786], "changed_lines": [22386, 23229]},
+        "gz-sim-server": {"regions": [17272, 18204], "lines": [11701, 12113], "changed_lines": [341, 355]}
+      },
+      "checked_owned_files": 274
+    }
+  }
+}
