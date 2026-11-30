@@ -487,7 +487,7 @@ fn step_requires_state_at_target_tick_with_matching_owned_ids_and_generations() 
         |reply| {
             state(reply).generations.insert(2, 1);
         },
-        "step changed ownership",
+        "step changed ownership or immutable scene state",
     );
     let (one, _) = peers([initial()[0].clone(), vec![]]);
     assert!(matches!(
@@ -733,3 +733,59 @@ fn insert_and_pose_edit_reuse_the_exact_delivered_request_after_ack_loss() {
 
 #[path = "private/edit_receipts.rs"]
 mod edit_receipts;
+
+#[test]
+fn a_loaded_step_cannot_change_the_foot_mass_or_move_its_fixed_support() {
+    use gz_physics_distributed::physics::Tier;
+    let [mut deck, mut foot]: [Body; 2] = fixture().try_into().unwrap();
+    deck.tier = Tier::Fixed;
+    deck.mass = 0.;
+    deck.position = [0.; 3];
+    deck.size = [3., 3., 0.2];
+    deck.linear = [0.; 3];
+    foot.position = [0., 0., 0.48];
+    foot.linear = [0.; 3];
+    let seed = [vec![deck, foot], vec![]];
+    let (loaded, links) = peers(seed.clone());
+    let (control, _) = peers(seed);
+    let mut live = Coordinator::new(RUN, loaded, 512).unwrap();
+    let mut reference = Coordinator::new(RUN, control, 512).unwrap();
+    let gravity = [0., 0., -9.81];
+    for _ in 0..64 {
+        assert_eq!(
+            live.advance_in_field(gravity, &[]).unwrap(),
+            reference.advance_in_field(gravity, &[]).unwrap()
+        );
+    }
+    for edit in [
+        (|reply: &mut Outcome| state(reply).snapshot.bodies[1].mass *= 2.) as fn(&mut Outcome),
+        |reply| state(reply).snapshot.bodies[0].position[0] += 0.01,
+        |reply| state(reply).snapshot.bodies[0].size[0] += 0.02,
+        |reply| state(reply).snapshot.bodies[1].friction = 0.25,
+    ] {
+        let before = live.frame().clone();
+        let owner = usize::from(before.body(2).unwrap().0);
+        assert_eq!(usize::from(before.body(1).unwrap().0), owner);
+        assert!(
+            before.workers[owner]
+                .snapshot
+                .impulses
+                .iter()
+                .any(|p| p.normal_impulse > 0.)
+        );
+        let sequence = links[owner].requests.borrow().last().unwrap().sequence + 1;
+        links[owner]
+            .next_fault
+            .set(Some((sequence, Fault::Corrupt(edit))));
+        assert!(matches!(
+            live.advance_in_field(gravity, &[]),
+            Err(Error::Invalid(_))
+        ));
+        assert_eq!(live.frame(), &before);
+        live.abort_pending().unwrap();
+        assert_eq!(
+            live.advance_in_field(gravity, &[]).unwrap(),
+            reference.advance_in_field(gravity, &[]).unwrap()
+        );
+    }
+}

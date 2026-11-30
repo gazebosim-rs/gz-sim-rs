@@ -163,13 +163,28 @@ impl Frame {
                 .filter(|&&g| g > 0)
                 .count()
     }
+}
 
-    fn unchanged_owners(&self, next: &Self) -> bool {
-        self.workers.iter().zip(&next.workers).all(|(a, b)| {
-            a.snapshot.ground == b.snapshot.ground
-                && a.generations == b.generations
-                && a.snapshot.step == b.snapshot.step
-        })
+impl Observation {
+    /// A physical step may move dynamic and prescribed bodies. Only separate
+    /// edit barriers may change ownership, construction or a fixed body's pose.
+    pub(crate) fn preserves_scene_on_step(&self, previous: &Self) -> bool {
+        self.generations == previous.generations
+            && self.snapshot.ground == previous.snapshot.ground
+            && self.snapshot.step == previous.snapshot.step
+            && self.snapshot.bodies.len() == previous.snapshot.bodies.len()
+            && self
+                .snapshot
+                .bodies
+                .iter()
+                .zip(&previous.snapshot.bodies)
+                .all(|(next, old)| {
+                    if old.tier == crate::physics::Tier::Fixed {
+                        next == old
+                    } else {
+                        next.same_definition(old)
+                    }
+                })
     }
 }
 
@@ -490,8 +505,15 @@ impl<P: Peer> Coordinator<P> {
         let a = observation(self.call(&mut cursor, 0, left)?)?;
         let b = observation(self.call(&mut cursor, 1, right)?)?;
         let next = Frame::new(end, [a, b])?;
-        if !self.frame.unchanged_owners(&next) {
-            return Err(Error::Invalid("step changed ownership"));
+        if !next
+            .workers
+            .iter()
+            .zip(&self.frame.workers)
+            .all(|(new, old)| new.preserves_scene_on_step(old))
+        {
+            return Err(Error::Invalid(
+                "step changed ownership or immutable scene state",
+            ));
         }
         self.frame = next;
         self.last_island_ids = self.pending.as_ref().and_then(|p| match &p.action {

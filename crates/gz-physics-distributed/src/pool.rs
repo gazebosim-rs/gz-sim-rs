@@ -68,17 +68,7 @@ impl PoolFrame {
             return Err(Error::Invalid("expected pool step observation"));
         };
         let old = &self.workers[worker];
-        if next.generations != old.generations
-            || next.snapshot.ground != old.snapshot.ground
-            || next.snapshot.step != old.snapshot.step
-            || next.snapshot.bodies.len() != old.snapshot.bodies.len()
-            || next
-                .snapshot
-                .bodies
-                .iter()
-                .zip(&old.snapshot.bodies)
-                .any(|(a, b)| !a.same_definition(b))
-        {
+        if !next.preserves_scene_on_step(old) {
             return Err(Error::Invalid(
                 "pool step changed ownership or immutable scene parameters",
             ));

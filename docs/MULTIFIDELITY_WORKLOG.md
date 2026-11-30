@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Installed robot run and protection for a loaded foot
+
+The package at `788a60e` installed on clean Ubuntu 24.04 and 26.04. Each installation placed the 200 g parcel within 0.0881 mm of the continuously fine run. Both CPU models reproduced 15,454 motion records with one and eight threads. The gz-web-rs replay matched all 870 body poses and shapes across 145 frames. The integrated source also required a rustfmt correction to the standing robot test before hosted qualification. [Build and robot results](measurements/local-manipulation/physics-mvp-788a60e-install.json)
+
+On that build, a two-worker step accepted a reply that doubled the mass of a supported foot. The successor checks body definitions on each step and also requires a fixed support to retain its exact pose. The same admission rule now serves both worker layouts. Four incorrect replies changed the foot's mass, deck position, deck dimensions or friction while the foot was loaded. Each was rejected before publication, and the retried ground reaction and complete frame matched the uninterrupted simulation. All 57 coordinator tests passed.
+
 ## 2026-11-30 — Commanded rotor speed through save and replay
 
 At a 1 ms interval the kinematic rotor accepted 100 rad/s. At 10 ms it refused that speed before motion and accepted 10 rad/s. Both resumed at the saved rate and matched the live pose on each of the next eight steps. Translation matched the commanded velocity within 10⁻¹¹ m and rotation matched the four-substep calculation within 10⁻¹¹ rad. The complete native recovery suite passed all 14 tests. The operator also checks the time and epoch in a successful step receipt, and reports a committed motor command even if terminal output fails.

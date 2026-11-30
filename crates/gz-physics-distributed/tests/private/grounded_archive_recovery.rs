@@ -279,8 +279,9 @@ fn an_interrupted_standing_robot_keeps_its_floor_contacts_and_actuator_receipt()
                             bytes[0] ^= 1;
                         }
                         ("wrong kind", Op::Queue(..), _) => answer = Answer::Ack,
-                        ("fence", Op::Fence(_), _)
-                        | ("feedback", Op::ReadPosture(_), _) => answer = Answer::Inline(vec![]),
+                        ("fence", Op::Fence(_), _) | ("feedback", Op::ReadPosture(_), _) => {
+                            answer = Answer::Inline(vec![])
+                        }
                         ("feedback bytes", Op::ReadPosture(_), Answer::Posture(bytes)) => {
                             bytes.truncate(1)
                         }

@@ -1,0 +1,99 @@
+{
+  "source_commit": "788a60e042748ad6c503999e42ba6afc2799f059",
+  "archive_sha256": "a40d6765be040acc27b992a0aa19f9da806b6e8f726752185925448bc21fa98b",
+  "installs": {
+    "Ubuntu 24.04": {
+      "files_verified": 2629,
+      "robot": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "788a60e042748ad6c503999e42ba6afc2799f059"
+      }
+    },
+    "Ubuntu 26.04": {
+      "files_verified": 2629,
+      "robot": {
+        "adaptive_and_fine_replays_match": true,
+        "final_position_error_m": 8.806714298400091e-05,
+        "gripper_outcome": "Placed",
+        "motor_records_verified": 610,
+        "native_motor": {
+          "max_angle_error_rad": 0.003751261478484036,
+          "max_speed_error_rad_s": 2.4000928149497947e-06,
+          "samples": 8
+        },
+        "source_commit": "788a60e042748ad6c503999e42ba6afc2799f059"
+      }
+    }
+  },
+  "viewer": {
+    "frames": 145,
+    "body_poses_and_shapes_checked": 870,
+    "coordinate_tolerance": 1e-12,
+    "captured_ms": {
+      "catch": 410.0,
+      "placed": 1080.0,
+      "slip": 370.0
+    },
+    "reset_ms": 0.0
+  },
+  "cpu_models": [
+    "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "AMD Ryzen 9 5950X 16-Core Processor"
+  ],
+  "physics_records": {
+    "drive": {
+      "rows": 5504,
+      "motion_sha256": "cc45a837d1aec02bb2783d5ae86a04cf2d25f05be9e185df8ad26e77a3856ef9"
+    },
+    "edge": {
+      "rows": 5489,
+      "motion_sha256": "d78ddbc2eb310a81bed89a45cc8178aba1de1b2cd36a65b752b53de83fe7ba61"
+    },
+    "obstacle": {
+      "rows": 201,
+      "motion_sha256": "d2482c614b22a7223d9ea54e86a25c94dfd67becd9edf456c00d7bfd7ff95912"
+    },
+    "paused": {
+      "rows": 3006,
+      "motion_sha256": "83e138121a808a93534ffbb01532d1dd277b62be61a771af127d496cb33e9325"
+    },
+    "position": {
+      "rows": 1254,
+      "motion_sha256": "0358763fb774265a5b7710d7d0b2cc012d33b7921c297948cff7727b960c40b5"
+    }
+  },
+  "loaded_chain": {
+    "default_iterations": {
+      "joints": [
+        "shoulder",
+        "weld",
+        "slide",
+        "socket",
+        "wrist",
+        "spindle"
+      ],
+      "passed": false,
+      "steps": 8000
+    },
+    "four_extra_iterations": {
+      "joints": [
+        "shoulder",
+        "weld",
+        "slide",
+        "socket",
+        "wrist",
+        "spindle"
+      ],
+      "passed": true,
+      "steps": 8000
+    }
+  }
+}
