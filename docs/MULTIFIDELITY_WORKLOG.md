@@ -7,6 +7,12 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Native port and both physical GPU checks on RC 6
+
+The published RC 6 revision passed all 1,086 Gazebo port checks on 13 targets. The same 16 hardware test executables passed all 92 checks on each of the RTX 2070 and RTX 5090. Per-target hashes and test names are available with the release. [Platform qualification](https://github.com/gazebosim-rs/gz-sim-rs/releases/download/physics-mvp-v0.1.0-rc.6/exact-platform-qualification.json)
+
+The successor also recovers a robot directory when the first write of its controller marker stops early. Twelve short writes during motion, torque, handoff and reset retained the previous contact. Saving and restoring the native tree now reuse the validated joint endpoints. In eight alternating timing trials a 64-link robot took 204.0 µs to construct cold and 10.93 ms to restore, down from 209.1 µs and 11.28 ms. The eight cold and restored state hashes matched.
+
 ## 2026-11-30 — Interrupted checkpoint writes and a complete renderer run
 
 A real Linux file-size limit interrupted eight saves of a loaded two-body contact with a pending impulse. Both checkpoint formats reported the short write, removed their temporary files and preserved the original state. Once storage was available, both reopened the saved contact and matched eight subsequent steps of the live run. The 15 native recovery tests passed. A second regression found that changing the position and velocity together could make a detached sphere accelerate without a force. The coordinator now checks both against the native speed cap and the incoming motion, including the 1,000 m/s launch.
