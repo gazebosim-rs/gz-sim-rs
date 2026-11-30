@@ -207,13 +207,21 @@ impl Workers {
 #[test]
 fn stopped_solver_without_bootstrap_cannot_report_success_on_eof() -> Result<()> {
     let dir = tempfile::tempdir()?;
-    let (input, owner) = io::pipe()?;
+    let (input, mut owner) = io::pipe()?;
+    let offer = input.try_clone()?;
+    // The watcher never reads the bootstrap. Consumption of this first byte
+    // proves that the solver armed its parent-death signal and reached the
+    // protocol reader, while the incomplete offer still prevents any lease.
+    owner.write_all(b"G")?;
     let (mut workers, _) = Workers::launch(dir.path(), Stdio::from(input))?;
     let supervisor = workers.supervisor.id();
     let children = format!("/proc/{supervisor}/task/{supervisor}/children");
-    until("the solver to exec before bootstrap", || {
+    until("the solver to read the incomplete bootstrap", || {
         if let Some(status) = workers.supervisor.try_wait()? {
             return Err(format!("supervisor exited before spawning solver: {status}").into());
+        }
+        if rustix::io::ioctl_fionread(&offer)? != 0 {
+            return Ok(false);
         }
         for child in fs::read_to_string(&children)?.split_ascii_whitespace() {
             let cmd = fs::read(format!("/proc/{child}/cmdline"))?;
