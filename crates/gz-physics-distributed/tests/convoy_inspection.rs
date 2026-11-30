@@ -170,3 +170,94 @@ fn inspector_distinguishes_clock_recipe_and_generation_between_published_cuts()
     );
     Ok(())
 }
+
+#[test]
+fn inspector_compares_si_units_and_identifies_unmatched_bodies_and_joints()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    use gz_physics_distributed::multi_sphere::MultiSpherePool;
+    use gz_sim_scene::distributed_hinge::distributed_multi_sphere_spec;
+    use serde_json::json;
+
+    let root = tempfile::tempdir()?;
+    let spec = distributed_multi_sphere_spec(
+        include_str!("../../../examples/distributed_sphere_pair_island.sdf"),
+        "inspection.sdf",
+        "default",
+    )?;
+    let publish = |name: &str, recipe| -> Result<_, Box<dyn Error + Send + Sync>> {
+        let folder = root.path().join(name);
+        let pool = MultiSpherePool::create(
+            Path::new(env!("CARGO_BIN_EXE_physics_worker")),
+            &folder,
+            3,
+            recipe,
+        )?;
+        assert_eq!(pool.observation().hinge.tick, 0);
+        Ok(folder.join("barrier.gzmultisphere"))
+    };
+    let run = |args: &[&Path]| -> Result<Value, Box<dyn Error + Send + Sync>> {
+        let output = Command::new(env!("CARGO_BIN_EXE_convoy_inspect"))
+            .args(args)
+            .output()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+    let reference = publish("reference", spec)?;
+    let radians: f64 = 2.5e-10;
+    let mut shifted = spec;
+    let sphere = &mut shifted.spheres[0];
+    sphere.position[0] += 0.003;
+    sphere.position[1] -= 0.004;
+    sphere.velocity[1] += 0.3;
+    sphere.velocity[2] -= 0.4;
+    sphere.angular_velocity[0] -= 0.12;
+    sphere.angular_velocity[1] += 0.16;
+    assert_eq!(sphere.orientation, [0., 0., 0., 1.]);
+    sphere.orientation = [0., 0., (0.5 * radians).sin(), (0.5 * radians).cos()];
+    let candidate = publish("shifted", shifted)?;
+    let report = run(&[Path::new("--compare"), &reference, &candidate])?;
+    assert_eq!(report["classification"], "recipe_mismatch");
+    let errors = &report["physical_errors"];
+    for (field, expected) in [
+        ("max_position_m", 0.005),
+        ("max_linear_velocity_m_s", 0.5),
+        ("max_angular_velocity_rad_s", 0.2),
+        ("max_rotation_rad", radians),
+    ] {
+        let actual = errors[field].as_f64().unwrap();
+        assert!(
+            (actual - expected).abs() <= expected * 1e-12,
+            "{field}: {actual} versus {expected}"
+        );
+    }
+    let mut rows = Vec::new();
+    for name in ["body", "joint"] {
+        let mut renamed = spec;
+        if name == "body" {
+            renamed.spheres[1].id += 1000;
+        } else {
+            renamed.hinge.joint_id -= 1;
+        }
+        let path = publish(name, renamed)?;
+        let report = run(&[Path::new("--compare"), &reference, &path])?;
+        assert_eq!(report["classification"], "body_or_joint_identity_mismatch");
+        assert_eq!(report["equal"]["recipe"], false);
+        assert!(report["equal"]["physical_observations"].is_null());
+        assert!(report["physical_errors"].is_null());
+        rows.push(json!({"reference":reference,"candidate":path}));
+    }
+    let manifest = root.path().join("pairs.json");
+    fs::write(&manifest, serde_json::to_vec(&rows)?)?;
+    let report = run(&[Path::new("--series"), &manifest])?;
+    assert_eq!(report["incomparable_physical_observations"], 2);
+    assert!(report["first_physical_difference"].is_null());
+    assert_eq!(
+        report["first_logical_difference"]["comparison"]["classification"],
+        "body_or_joint_identity_mismatch"
+    );
+    Ok(())
+}

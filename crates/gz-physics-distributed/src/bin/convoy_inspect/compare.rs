@@ -230,10 +230,12 @@ impl<'a> Comparison<'a> {
             C::IdenticalArchive
         } else if !same_clock {
             C::ClockMismatch
+        } else if physical_errors.is_none() {
+            // Public entity IDs belong to the recipe. Distinguish an unmatched body
+            // or joint from a parameter change on the same physical entities.
+            C::BodyOrJointIdentityMismatch
         } else if !equal.recipe {
             C::RecipeMismatch
-        } else if physical_errors.is_none() {
-            C::BodyOrJointIdentityMismatch
         } else if equal.physical_observations == Some(false) {
             C::PhysicalDivergence
         } else if !equal.pending_input {
