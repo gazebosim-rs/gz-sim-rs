@@ -6,6 +6,8 @@ Two grippers resumed during a glancing collision between their payloads. The pea
 
 On a frictional box face, reversing the two colliders during native contact restoration preserved each body's own contact point and reversed the sign of the stored friction impulse. A separate box joined a second local world with a queued 16 N lateral force and 1.8 N·m yaw torque. Both available friction models reproduced the independent world's contact reaction and motion for 24 steps, including the first loaded solve.
 
+A foot between two moving supports received measured vertical impulses of −0.886793 N·s from above and +0.342642 N·s from below. The tests also covered a finite support passing beside the foot, two contacts arriving together, and a rejected contact request followed by the correct response to a queued 80 N force.
+
 The preceding complete CPU coverage run passed 3,808 ordinary tests and collected 1,338 profiles. The native solver covered 44,574 of 46,933 production regions, 13 short of the required minimum. Both physical GPUs passed 92 cases each and the exact package passed all 1,085 local native compatibility cases. [Package and physical measurements](https://github.com/gazebosim-rs/gz-sim-rs/blob/29547f01/docs/measurements/local-manipulation/physics-mvp-6f02041-local-robots.json) · [Watch the gripper restart](measurements/local-manipulation/two-loaded-grippers.md)
 
 ## 2026-11-30 — Final local contact and actuator checks
