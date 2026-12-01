@@ -4,7 +4,7 @@
 
 The robot reacted to sliding 94 ms after its first wheel reached ice. Its stopping distance differed from a continuous fine run by 9.03 mm and its resting heading by 0.45°. A later boundary delayed the brake, and dry ground produced no false trigger. Both wheel traces repeated after reset. The release includes a separate Rust checker for the journals, per-step timings and native recordings for gz-web-rs. Local loaded-arm qualification is next. [Measurements and runnable commands](measurements/local-manipulation/wheel-turn-stop.md)
 
-The first local renderer run passed its robot tests but missed the server's production coverage threshold by one region. The follow-up exercises a live pair of differential drives when their owning world loses its identity, and checks pending odometry on removal. The Linux package also installs the independent Rust checker alongside the simulator.
+The first local renderer run passed its robot tests but missed the server's production coverage threshold by one region. The follow-up exercises a live pair of differential drives when their owning world loses its identity, and checks pending odometry on removal. The next run cleared both numerical coverage profiles and found three valid native client records missing from the renderer index. The verifier now retains the original test records and indexes all clients after the last qualification run. The Linux package also installs the independent Rust checker alongside the simulator.
 
 ## 2026-12-01 — Published local physics MVP v0.1.0
 
