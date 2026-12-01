@@ -1,5 +1,9 @@
 # Local physics worklog
 
+## 2026-12-01 — Wheeled robot turns and brakes on unknown traction
+
+The robot reacted to sliding 94 ms after its first wheel reached ice. Its stopping distance differed from a continuous fine run by 9.03 mm and its resting heading by 0.45°. A later boundary delayed the brake, and dry ground produced no false trigger. Both wheel traces repeated after reset. The release includes a separate Rust checker for the journals, per-step timings and native recordings for gz-web-rs. Local loaded-arm qualification is next. [Measurements and runnable commands](measurements/local-manipulation/wheel-turn-stop.md)
+
 ## 2026-12-01 — Published local physics MVP v0.1.0
 
 The stable tag points to `d44ed242` on the Gazebo port. Both hosted release checks passed, with all 20 shipped crates above 95% on the required coverage metrics. The local suite passed 1,085 compatibility cases. Both physical graphics cards passed 92 cases, and two CPUs reproduced 15,454 robot states. [Stable release and coverage reports](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0) · [Hosted release checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46542202377)

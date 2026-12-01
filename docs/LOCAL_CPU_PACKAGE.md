@@ -60,6 +60,19 @@ Run the stock differential-drive robot through a straight line, a left turn and 
 
 The browser needs support for named worlds. The viewer instructions include the tested source revision, its small compatibility patch and framing controls for the vehicle. [Open the drive replay and reproduce the viewer](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/drive-view.md)
 
+## Turn and brake on changing traction
+
+From the installation directory, run the wheeled robot across a dry-to-ice boundary and brake while turning. The controller receives the same commands every millisecond in both simulations. The reference uses four physics steps per command. The packaged default scene is `share/gz-sim/local_wheel_turn_stop.sdf`.
+
+```sh
+./bin/traction_course wheel-check turn-stop
+./bin/turn_stop_trace wheel-check
+cat wheel-check/result.json
+./bin/gz-sim-rs wheel-check/replay --server --replay --web-viewer 9002
+```
+
+Use a fresh output directory for each run. The report compares stopping distance, heading, wheel slip and p95 step cost. To see the fine run, serve `wheel-check/fine-replay` on the same port after stopping the first server. To run the same maneuver on dry ground, use `./bin/traction_course wheel-dry --surface dry turn-stop`. [Open the wheel replay in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+
 ## Contact and collision course
 
 Running each journal writes the measured link poses and contact impulses to a fresh file. The first run takes a foot past a finite edge, the second removes the right pad while paused, and the third sends three fast links past thin obstacles.

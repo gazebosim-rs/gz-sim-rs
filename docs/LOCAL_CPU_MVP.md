@@ -19,6 +19,15 @@ sha256sum -c "$asset.sha256" && tar -xJf "$asset" && sha256sum --quiet -c SHA256
 ./bin/local_cpu_smoke "$commit" robot-check
 ```
 
+In v0.1.1 the installed wheeled robot can turn and brake across an unannounced change from dry ground to ice. Run the following commands in the installation directory to compare the normal solver with a continuously fine run and watch the result. Both runs use the same millisecond command schedule. Start the gz-web-rs frontend on port 8082, then open the replay. [Frontend setup](#start-the-gz-web-rs-frontend) · [Watch the turn and stop](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+
+```sh
+./bin/traction_course wheel-check turn-stop
+./bin/turn_stop_trace wheel-check
+cat wheel-check/result.json
+./bin/gz-sim-rs wheel-check/replay --server --replay --web-viewer 9002
+```
+
 The receipt is in `robot-check/receipt.json`. To watch that run, leave the replay server below running in the installation directory. Open the viewer and press Play. On a fresh machine, start the gz-web-rs frontend on port 8082 in a second terminal first. [Start the frontend](#start-the-gz-web-rs-frontend) [Open the local viewer](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
 
 ```sh
@@ -223,7 +232,7 @@ RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim
   --example loaded_joint_chain --example cable_support_reference --root "$stage/install" >"$stage/scene-build.jsonl"
 audit=tools/physics-audit/numerics
 RUSTC_WRAPPER= cargo install --locked --message-format=json --path "$audit" \
-  --bin local_cpu_smoke --root "$stage/install" >"$stage/smoke-build.jsonl"
+  --bin local_cpu_smoke --bin turn_stop_trace --root "$stage/install" >"$stage/smoke-build.jsonl"
 cp -a "$stage/install/bin" "$package/bin"
 cp LICENSE NOTICE "$package/"
 # Reuse the immutable port notice bundle for identical Cargo package identities.
@@ -246,6 +255,7 @@ cp examples/worlds/upstream_{joint_force,double_pendulum,diff_drive,joint_positi
 cp examples/multifidelity_{rocking_foot,two_support_foot}.sdf examples/worlds/local_fast_obstacle.sdf \
   examples/replay/{course_foot_edge,course_paused_support,local_fast_obstacle}.json "$package/share/gz-sim/"
 cp examples/worlds/{local_robot_serial_obstacle,loaded_joint_chain}.sdf "$package/share/gz-sim/"
+cp examples/worlds/local_wheel_turn_stop.sdf "$package/share/gz-sim/"
 cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/share/gz-sim/"
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"

@@ -24,6 +24,8 @@ mod braking;
 mod course;
 #[path = "traction_course/sensing.rs"]
 mod sensing;
+#[path = "traction_course/turn_stop.rs"]
+mod turn_stop;
 use sensing::{Rig, Sample};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const END: u64 = 6500;
