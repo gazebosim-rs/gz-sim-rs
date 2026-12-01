@@ -548,7 +548,13 @@ fn exited_group_leader_stays_pinned_until_descendant_pipe_writer_is_retired() {
                     break;
                 }
             }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => break,
+            // A task can disappear after procfs opens stat but before it reads it.
+            Err(error)
+                if error.kind() == io::ErrorKind::NotFound
+                    || error.raw_os_error() == Some(Errno::ESRCH as i32) =>
+            {
+                break;
+            }
             Err(error) => panic!("descendant identity read: {error}"),
         }
         assert!(
