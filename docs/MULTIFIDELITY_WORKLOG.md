@@ -2,7 +2,7 @@
 
 ## 2026-11-30 — Restarting an impact and a loaded joint stop
 
-Two grippers resumed during a glancing collision between their payloads. The first normal impulses were 2.165 N·s in both arrangements, and the restored friction impulse matched the uninterrupted run through separation. Restoring a saved pair onto a controller with a pending effort or an active motor also preserved the receiving controller's commands when the import was refused. On a world-mounted rotor, a 0.05 N·m command against a mechanical stop produced the expected opposing impulse at the first resumed 2 ms step. Reversing the command released the rotor, and all 32 measured positions and speeds matched the uninterrupted run.
+Two grippers resumed during a glancing collision between their payloads. The peak normal impulses were 2.165 N·s in both arrangements, and the restored friction impulse matched the uninterrupted run through separation. Restoring a saved pair onto a controller with a pending effort or an active motor also preserved the receiving controller's commands when the import was refused. On a world-mounted rotor, a 0.05 N·m command against a mechanical stop produced the expected opposing impulse at the first resumed 2 ms step. Reversing the command released the rotor, and all 32 measured positions and speeds matched the uninterrupted run.
 
 On a frictional box face, reversing the two colliders during native contact restoration preserved each body's own contact point and reversed the sign of the stored friction impulse. A separate box joined a second local world with a queued 16 N lateral force and 1.8 N·m yaw torque. Both available friction models reproduced the independent world's contact reaction and motion for 24 steps, including the first loaded solve.
 
