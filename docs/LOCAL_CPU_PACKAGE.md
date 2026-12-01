@@ -87,6 +87,15 @@ data=share/gz-sim
 
 Select `edge`, `paused` or `fast` under `share/gz-sim/contact-course-view` to serve that recording. [Watch the course in gz-web-rs](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/contact-course-view.md)
 
+## Measure loaded grip during a lift
+
+Run the moving arm across several payloads and clamp settings. The independent checker reads the resulting trace files and evaluates the friction force available at the fingers against the force needed to carry the payload.
+
+```sh
+./bin/loaded_arm_grip arm-check --verify-reset
+./bin/loaded_grip_force arm-check
+```
+
 ## Controlled arm, gripper and joint checks
 
 Run the Gazebo position-controller world through three angle targets. Run the gripper with a 1 kg parcel and repeat with a slippery 200 g parcel. Use fresh recording directories. Each gripper run writes a JSON outcome and records the motion for gz-web-rs.

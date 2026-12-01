@@ -63,6 +63,10 @@ pub struct Reading {
 }
 impl Rig {
     pub fn new(sim: &mut Simulation, mirror: bool) -> Self {
+        Self::with_offset(sim, if mirror { -0.0045 } else { 0.0045 })
+    }
+
+    pub fn with_offset(sim: &mut Simulation, offset: f64) -> Self {
         let names: BTreeMap<_, _> = sim
             .world_mut()
             .query::<(&Name, &EntityId, Option<&BodyHandle>)>()
@@ -77,7 +81,7 @@ impl Rig {
             parcel: names["default::parcel::body"].1.unwrap(),
             receiver: names["default::receiver::deck"].1.unwrap(),
             obstacle: names.get("default::obstacle::deck").and_then(|v| v.1),
-            offset: if mirror { -0.0045 } else { 0.0045 },
+            offset,
         }
     }
     pub fn drive(&self, sim: &mut Simulation, jaw: [f64; 2], lift: f64) -> Result<()> {

@@ -1,5 +1,11 @@
 # Local physics worklog
 
+## 2026-12-01 — Loaded arm and grip under acceleration
+
+The two-finger gripper carried 100, 200 and 400 g parcels. At a measured 2.24 N per finger, the 200 g parcel held at steady speed and slipped 39 mm under upward acceleration. Raising the squeeze to 2.48 N held it. All 13 trials reproduced after reset, and a separate Rust tool checked the measured forces against the change in parcel momentum. Five 200 g recordings include the commanded release and the actual receiver landing.
+
+The full jointed arm separately carried all three parcels over 462 mm. The shelf took the full 400 g load and the fingers opened. The 100 and 200 g cases retained some load in the fingers at 18 s. Reliable shelf release for those two masses is the next local phase. [Run the course](measurements/local-manipulation/loaded-arm-grip.md)
+
 ## 2026-12-01 — Wheeled robot turns and brakes on unknown traction
 
 The robot reacted to sliding 94 ms after its first wheel reached ice. Its stopping distance differed from a continuous fine run by 9.03 mm and its resting heading by 0.45°. A later boundary delayed the brake, and dry ground produced no false trigger. Both wheel traces repeated after reset. The release includes a separate Rust checker for the journals, per-step timings and native recordings for gz-web-rs. Local loaded-arm qualification is next. [Measurements and runnable commands](measurements/local-manipulation/wheel-turn-stop.md)

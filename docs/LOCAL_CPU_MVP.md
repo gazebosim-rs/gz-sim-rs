@@ -19,6 +19,13 @@ sha256sum -c "$asset.sha256" && tar -xJf "$asset" && sha256sum --quiet -c SHA256
 ./bin/local_cpu_smoke "$commit" robot-check
 ```
 
+The loaded-arm course runs a moving gripper with several payload masses and clamp settings. From the extracted package, use a fresh output directory and run the independent force check on the same observations. [Loaded-arm measurements and replays](measurements/local-manipulation/loaded-arm-grip.md)
+
+```sh
+./bin/loaded_arm_grip arm-check --verify-reset
+./bin/loaded_grip_force arm-check
+```
+
 In v0.1.1 the installed wheeled robot can turn and brake across an unannounced change from dry ground to ice. Run the following commands in the installation directory to compare the normal solver with a continuously fine run and watch the result. Both runs use the same millisecond command schedule. Start the gz-web-rs frontend on port 8082, then open the replay. [Frontend setup](#start-the-gz-web-rs-frontend) · [Watch the turn and stop](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
 
 ```sh
@@ -207,7 +214,7 @@ The CPU solver has physical regression tests for fixed, revolute, prismatic, bal
 
 Ordinary SDF support is still selective. On the earlier rotor candidate three unmodified Gazebo test worlds failed at load time. The differential-drive world requests joint-state axes for a ball caster, the double pendulum specifies an offset mass center in an unsupported inertial form, and the position-controller world requests a world plugin outside the admitted set. All three now run. The position-controller qualification covers the stock free-base hinge and the three measured angle commands. [Native Gazebo comparison](measurements/local-manipulation/upstream-joint-position.md)
 
-The public Linux package is release candidate 7. On Ubuntu 24.04 and 26.04, the installed motor reproduced its reset and the gripper placed the parcel within 0.089 mm of continuous fine physics. The published binary comes from the full integration revision. This local source split still requires independent release qualification. [Download and run RC7](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.7) · [Read the release worklog](https://github.com/gazebosim-rs/gz-sim-rs/blob/3d8c0fe2/docs/MULTIFIDELITY_WORKLOG.md)
+Release candidate 7 was an earlier Linux package. On Ubuntu 24.04 and 26.04, its installed motor reproduced its reset and its gripper placed the parcel within 0.089 mm of continuous fine physics. [Download and run RC7](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0-rc.7) · [Read the release worklog](https://github.com/gazebosim-rs/gz-sim-rs/blob/3d8c0fe2/docs/MULTIFIDELITY_WORKLOG.md)
 
 An opt-in contact schedule refines threatened weight transfers during the walk. It recovers from the 60 N shove that brings down the ordinary run. [Measured limits and cost](measurements/local-manipulation/humanoid-recovery.md) · [Watch both walks](measurements/local-manipulation/humanoid-recovery-view.md)
 
@@ -227,12 +234,12 @@ stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install" >"$stage/cli-build.jsonl"
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example loaded_arm_grip --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install" >"$stage/cli-build.jsonl"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-scene --no-default-features \
   --example loaded_joint_chain --example cable_support_reference --root "$stage/install" >"$stage/scene-build.jsonl"
 audit=tools/physics-audit/numerics
 RUSTC_WRAPPER= cargo install --locked --message-format=json --path "$audit" \
-  --bin local_cpu_smoke --bin turn_stop_trace --root "$stage/install" >"$stage/smoke-build.jsonl"
+  --bin local_cpu_smoke --bin turn_stop_trace --bin loaded_grip_force --root "$stage/install" >"$stage/smoke-build.jsonl"
 cp -a "$stage/install/bin" "$package/bin"
 cp LICENSE NOTICE "$package/"
 # Reuse the immutable port notice bundle for identical Cargo package identities.
