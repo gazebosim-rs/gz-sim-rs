@@ -191,3 +191,64 @@ fn published_partition_speed_limit_matches_native_impulse_clamping() -> Result<(
     }
     Ok(())
 }
+
+#[test]
+fn a_loaded_box_keeps_its_queued_wrench_when_joined_just_before_the_solve()
+-> Result<(), PhysicsError> {
+    for profile in [
+        NativeSolverProfile::Standard32,
+        NativeSolverProfile::Standard32PerPoint,
+    ] {
+        let source = |x| -> Result<_, PhysicsError> {
+            let mut world = MultiFidelityBackend::new_with_profile([0.; 3], profile)?;
+            world.set_partition_step(FINE)?;
+            world.set_partition_ground_material(0., 0.45)?;
+            let id =
+                world.spawn_partition_box(box_at(x, 0.101), Default::default(), false, 0.45)?;
+            world.set_partition_gravity([0., 0., -9.81])?;
+            for _ in 0..150 {
+                world.step(FINE)?;
+            }
+            world.set_partition_gravity([0.; 3])?;
+            Ok((world, id))
+        };
+        let (resident, _) = source(-2.)?;
+        let (mut donor, body) = source(2.)?;
+        let (mut idle, idle_body) = source(2.)?;
+        donor.add_world_wrench(body, [16., -1., -4.], [0., 0., 1.8])?;
+        let (mut merged, maps) = resident.join_box_solvers_with_profile(&[&donor], profile)?;
+        let moved = maps[0][&body];
+        assert_eq!(merged.state(moved), donor.state(body));
+        // The first ordinary tick has to rebind the warm contact. Refusing alternate
+        // time integration must preserve the lateral force and the queued yaw torque.
+        assert!(merged.step_contact_interval(FINE, 2, 4).is_err());
+        assert_eq!(merged.state(moved), donor.state(body));
+        for world in [&mut merged, &mut donor, &mut idle] {
+            world.set_partition_gravity([0., 0., -9.81])?;
+        }
+        for tick in 0..24 {
+            merged.step(FINE)?;
+            donor.step(FINE)?;
+            idle.step(FINE)?;
+            assert_eq!(merged.state(moved), donor.state(body));
+            let mut joined_ground = Vec::new();
+            merged.read_partition_contacts(&mut Vec::new(), Some(&mut joined_ground));
+            let ground = joined_ground
+                .iter()
+                .find(|c| c.body == moved)
+                .unwrap()
+                .normal_impulse;
+            let mut donor_ground = Vec::new();
+            donor.read_partition_contacts(&mut Vec::new(), Some(&mut donor_ground));
+            assert_eq!(ground, donor_ground[0].normal_impulse);
+            if tick == 0 {
+                let driven = merged.state(moved).unwrap();
+                let unforced = idle.state(idle_body).unwrap();
+                assert!(driven.velocity[0] > unforced.velocity[0] + 0.004);
+                assert!(driven.angular_velocity[2] > unforced.angular_velocity[2] + 0.001);
+                assert!(ground > 0.011);
+            }
+        }
+    }
+    Ok(())
+}

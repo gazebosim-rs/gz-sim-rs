@@ -142,3 +142,70 @@ fn mismatched_rotor_recipe_or_corrupt_image_preserves_the_running_drive() -> Res
     );
     Ok(())
 }
+
+#[test]
+fn rotor_holding_a_joint_stop_resumes_the_stop_reaction_and_releases_on_reverse_torque()
+-> Result<()> {
+    let limit = 0.06;
+    let mut reference = Rotor::new(limit)?;
+    let torque = 0.05;
+    let dt = SAVE_STEP.as_secs_f64();
+    for _ in 0..120 {
+        reference
+            .backend
+            .add_joint_effort(reference.joint, torque)?;
+        reference.backend.step(SAVE_STEP)?;
+    }
+    let held = reference.backend.joint_state(reference.joint).unwrap();
+    assert!(
+        (held.position - limit).abs() < 0.003 && held.velocity.abs() < 0.01,
+        "{held:?}"
+    );
+    let save = reference
+        .backend
+        .checkpoint_timed_world_revolute(SAVE_STEP)?;
+    let mut copy = Rotor::new(limit)?;
+    assert_eq!(copy.backend.restore_timed_world_revolute(&save)?, SAVE_STEP);
+    assert_eq!(copy.backend.joint_state(copy.joint), Some(held));
+    for tick in 0..32 {
+        let commanded = if tick < 2 { torque } else { -torque };
+        let prior = reference.backend.joint_state(reference.joint).unwrap();
+        for rotor in [&mut reference, &mut copy] {
+            rotor.backend.add_joint_effort(rotor.joint, commanded)?;
+            // This passive snapshot cannot carry a pending torque. Refusal
+            // must leave the command available to the next physical solve.
+            assert!(
+                rotor
+                    .backend
+                    .checkpoint_timed_world_revolute(SAVE_STEP)
+                    .is_err()
+            );
+            rotor.backend.step(SAVE_STEP)?;
+        }
+        let after = reference.backend.joint_state(reference.joint).unwrap();
+        let restored = copy.backend.joint_state(copy.joint).unwrap();
+        assert_eq!(after, restored, "tick {tick}");
+        assert_eq!(
+            reference.backend.state(reference.body),
+            copy.backend.state(copy.body)
+        );
+        let stop_impulse = AXIAL_INERTIA * (after.velocity - prior.velocity) - commanded * dt;
+        if tick == 0 {
+            assert!(
+                (stop_impulse + torque * dt).abs() < 1e-7,
+                "first stop impulse {stop_impulse}"
+            );
+        } else if tick >= 3 {
+            assert!(
+                stop_impulse.abs() < 1e-10,
+                "residual stop impulse {stop_impulse}"
+            );
+        }
+    }
+    let released = copy.backend.joint_state(copy.joint).unwrap();
+    assert!(
+        released.position < limit - 0.01 && released.velocity < -0.5,
+        "{released:?}"
+    );
+    Ok(())
+}

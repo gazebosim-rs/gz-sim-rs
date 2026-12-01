@@ -1,5 +1,13 @@
 # Local physics worklog
 
+## 2026-11-30 — Restarting an impact and a loaded joint stop
+
+Two grippers resumed during a glancing collision between their payloads. The first normal impulses were 2.165 N·s in both arrangements, and the restored friction impulse matched the uninterrupted run through separation. Restoring a saved pair onto a controller with a pending effort or an active motor also preserved the receiving controller's commands when the import was refused. On a world-mounted rotor, a 0.05 N·m command against a mechanical stop produced the expected opposing impulse at the first resumed 2 ms step. Reversing the command released the rotor, and all 32 measured positions and speeds matched the uninterrupted run.
+
+On a frictional box face, reversing the two colliders during native contact restoration preserved each body's own contact point and reversed the sign of the stored friction impulse. A separate box joined a second local world with a queued 16 N lateral force and 1.8 N·m yaw torque. Both available friction models reproduced the independent world's contact reaction and motion for 24 steps, including the first loaded solve.
+
+The preceding complete CPU coverage run passed 3,808 ordinary tests and collected 1,338 profiles. The native solver covered 44,574 of 46,933 production regions, 13 short of the required minimum. Both physical GPUs passed 92 cases each and the exact package passed all 1,085 local native compatibility cases. [Package and physical measurements](https://github.com/gazebosim-rs/gz-sim-rs/blob/29547f01/docs/measurements/local-manipulation/physics-mvp-6f02041-local-robots.json) · [Watch the gripper restart](measurements/local-manipulation/two-loaded-grippers.md)
+
 ## 2026-11-30 — Final local contact and actuator checks
 
 A torque command queued while two bodies were in contact preserved the saved poses and contact reaction. It changed the driven joint on the next solve, and the resumed robot agreed with an uninterrupted run. When two separately saved grippers would introduce a new payload collision, restoration rejected that combination and successfully loaded an earlier compatible save. A free box matched the predicted residual velocity under large opposing forces and the native speed limit in both horizontal axes. On a spring-driven slider the force reported at the start of each 100 µs step stayed within 0.02 N of the force measured from the following momentum change over 4,000 steps.

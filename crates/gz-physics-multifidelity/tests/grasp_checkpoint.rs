@@ -163,12 +163,17 @@ impl Gripper {
     }
 }
 
-fn fleet() -> Result<(MultiFidelityBackend, [Gripper; 2])> {
+fn unobserved_fleet() -> Result<(MultiFidelityBackend, [Gripper; 2])> {
     let mut world = MultiFidelityBackend::new([0.; 3])?;
     let hands = [
         Gripper::install(&mut world, 0)?,
         Gripper::install(&mut world, 1)?,
     ];
+    Ok((world, hands))
+}
+
+fn fleet() -> Result<(MultiFidelityBackend, [Gripper; 2])> {
+    let (mut world, hands) = unobserved_fleet()?;
     world.configure_grasp_payload_pair(hands.map(|hand| hand.payload))?;
     Ok((world, hands))
 }

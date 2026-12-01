@@ -105,6 +105,8 @@ fn one_loaded_one_released_continue_after_wrong_member_is_rejected_in_either_lan
         let mut payload_peak = 0.0_f64;
         let mut shear_peak = 0.0_f64;
         let mut observed_shear = false;
+        let mut impact_restart: Option<(MultiFidelityBackend, [Gripper; 2])> = None;
+        let mut resumed_steps = 0;
         // Move the free payload above the fingers, then deliver an offset impact
         // to the held payload. Each change of velocity comes from a finite impulse.
         for tick in 0..700 {
@@ -132,6 +134,18 @@ fn one_loaded_one_released_continue_after_wrong_member_is_rejected_in_either_lan
             }
             reference.step(DT)?;
             recovered.step(DT)?;
+            if let Some((restarted, copy)) = &mut impact_restart {
+                restarted.step(DT)?;
+                resumed_steps += 1;
+                for i in 0..2 {
+                    copy[i].assert_same(restarted, other[i], &reference)?;
+                }
+                let reaction =
+                    restarted.sphere_pair_reaction(copy[loose].payload, copy[held].payload)?;
+                assert!(reaction.same_bits(
+                    &reference.sphere_pair_reaction(other[loose].payload, other[held].payload)?
+                ));
+            }
             for i in 0..2 {
                 hands[i].assert_same(&recovered, other[i], &reference)?;
             }
@@ -152,6 +166,40 @@ fn one_loaded_one_released_continue_after_wrong_member_is_rejected_in_either_lan
                 );
                 if id == hands[held].payload {
                     observed_shear |= impulse.tangent_impulse != legacy.tangent_impulse;
+                    if impact_restart.is_none() && impulse.normal_impulse > 0. && observed_shear {
+                        // Capture during the payload strike. The following motion is entirely free
+                        // of new inputs, so a fresh pair can follow it through separation.
+                        assert!(tick > 350);
+                        let image = recovered.checkpoint_grasp_fleet(&groups)?;
+                        let (mut restarted, copy) = unobserved_fleet()?;
+                        let ids = copy.map(|h| (h.palm, h.payload));
+                        let initial = restarted.state(copy[loose].payload);
+                        assert!(restarted.restore_grasp_fleet(&ids, &image).is_err());
+                        assert_eq!(restarted.state(copy[loose].payload), initial);
+                        assert!(
+                            restarted
+                                .configure_grasp_payload_pair([
+                                    copy[held].payload,
+                                    copy[held].payload
+                                ])
+                                .is_err()
+                        );
+                        assert!(
+                            restarted
+                                .configure_grasp_payload_pair([
+                                    copy[held].fingers[0],
+                                    copy[loose].payload
+                                ])
+                                .is_err()
+                        );
+                        restarted
+                            .configure_grasp_payload_pair([copy[1].payload, copy[0].payload])?;
+                        restarted.restore_grasp_fleet(&ids, &image)?;
+                        let restored = restarted
+                            .sphere_pair_reaction(copy[loose].payload, copy[held].payload)?;
+                        assert!(restored.same_bits(&impulse));
+                        impact_restart = Some((restarted, copy));
+                    }
                     payload_peak = payload_peak.max(impulse.normal_impulse);
                     shear_peak = shear_peak.max(
                         impulse
@@ -168,6 +216,7 @@ fn one_loaded_one_released_continue_after_wrong_member_is_rejected_in_either_lan
             "released member {loose}, payload contact peaks {payload_peak} normal, {shear_peak} tangential N s"
         );
         assert!(payload_peak > 0. && shear_peak > 0. && observed_shear);
+        assert!(resumed_steps >= 100);
     }
     Ok(())
 }
@@ -263,5 +312,80 @@ fn independently_saved_hands_cannot_hide_a_new_contact_between_their_payloads() 
     destination.step(DT)?;
     held.step(DT)?;
     hands[0].assert_same(&destination, grip, &held)?;
+    Ok(())
+}
+
+#[test]
+fn restoring_open_grippers_respects_the_destinations_pending_motor_and_effort() -> Result<()> {
+    let mut members = [independent(0)?, independent(1)?];
+    let mut packets = Vec::new();
+    for (world, hand) in &mut members {
+        hand.drive(world, 6.)?;
+        for _ in 0..240 {
+            world.step(DT)?;
+        }
+        packets.push(
+            world
+                .checkpoint_clear_grasp_member(hand.palm, hand.payload)?
+                .unwrap(),
+        );
+    }
+    let images = [&packets[0][..], &packets[1][..]];
+    let (mut donor, donor_hands) = fleet()?;
+    let donor_groups = donor_hands.map(|h| (h.palm, h.payload));
+    donor.restore_clear_grasp_fleet(&donor_groups, images)?;
+    let full = donor.checkpoint_grasp_fleet(&donor_groups)?;
+
+    let (mut receiver, hands) = fleet()?;
+    let groups = hands.map(|h| (h.palm, h.payload));
+    hands[1].drive(&mut receiver, -1.5)?;
+    let (mut reference, other) = fleet()?;
+    other[1].drive(&mut reference, -1.5)?;
+    assert!(receiver.restore_clear_grasp_fleet(&groups, images).is_err());
+    for i in 0..2 {
+        hands[i].assert_same(&receiver, other[i], &reference)?;
+    }
+    let effort = 0.37;
+    receiver.add_joint_effort(hands[1].jaws[0], effort)?;
+    reference.add_joint_effort(other[1].jaws[0], effort)?;
+    assert!(receiver.restore_clear_grasp_fleet(&groups, images).is_err());
+    assert!(receiver.restore_grasp_fleet(&groups, &full).is_err());
+    assert_eq!(
+        receiver.pending_joint_effort(hands[1].jaws[0]),
+        Some(effort)
+    );
+    for _ in 0..20 {
+        receiver.step(DT)?;
+        reference.step(DT)?;
+        for i in 0..2 {
+            hands[i].assert_same(&receiver, other[i], &reference)?;
+        }
+    }
+    assert_eq!(receiver.pending_joint_effort(hands[1].jaws[0]), None);
+
+    let (mut replacement, spare) = fleet()?;
+    let spare_groups = spare.map(|h| (h.palm, h.payload));
+    let initial_payload = replacement.state(spare[0].payload);
+    for groups in [
+        [spare_groups[1], spare_groups[0]],
+        [spare_groups[0], spare_groups[0]],
+        [(spare[0].fingers[0], spare[0].payload), spare_groups[1]],
+    ] {
+        assert!(
+            replacement
+                .restore_clear_grasp_fleet(&groups, images)
+                .is_err()
+        );
+        assert!(replacement.restore_grasp_fleet(&groups, &full).is_err());
+        assert_eq!(replacement.state(spare[0].payload), initial_payload);
+    }
+    replacement.restore_grasp_fleet(&spare_groups, &full)?;
+    for _ in 0..32 {
+        donor.step(DT)?;
+        replacement.step(DT)?;
+        for i in 0..2 {
+            spare[i].assert_same(&replacement, donor_hands[i], &donor)?;
+        }
+    }
     Ok(())
 }

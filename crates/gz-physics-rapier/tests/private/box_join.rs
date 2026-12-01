@@ -253,3 +253,67 @@ fn warm_dispatcher_forwards_public_queries_during_first_step_of_a_join() {
     )));
     crate::query_parity::assert_native_queries(&saved);
 }
+
+#[test]
+fn reversed_native_pair_gives_each_box_its_own_contact_point_and_signed_friction() {
+    use crate::contact_dispatcher::Prepare;
+    let mut donor = RapierBackend::new_multifidelity([0.; 3]).unwrap();
+    add_material_pair(&mut donor, 0., true, false, 0.64);
+    donor.set_partition_gravity([1.7, -0.9, -9.81]).unwrap();
+    for _ in 0..55 {
+        donor.step(DT).unwrap();
+    }
+    let pair = donor
+        .world
+        .narrow_phase
+        .contact_pairs()
+        .find(|pair| pair.has_any_active_contact())
+        .unwrap();
+    let [manifold] = pair.manifolds() else {
+        panic!("one loaded box face expected")
+    };
+    assert!(manifold.points.len() >= 3);
+    assert!(
+        manifold
+            .points
+            .iter()
+            .any(|point| point.data.warmstart_tangent_world.length() > 1e-4)
+    );
+    let a = &donor.world.colliders[pair.collider1];
+    let b = &donor.world.colliders[pair.collider2];
+    let keys = (identity(a.shape()), identity(b.shape()));
+    let mut saved = manifold.clone();
+    saved.data = Default::default();
+    let restore = RestorePairs(Cache::from([(keys, saved)]).into());
+    // The graph is free to query (B,A) after import. Its pose expresses A in B.
+    let pose = b.position().inv_mul(a.position());
+    let mut restored = Vec::new();
+    restore.prepare(&pose, b.shape(), a.shape(), &mut restored);
+    let [reverse] = &restored[..] else {
+        panic!("expected one imported manifold")
+    };
+    assert_eq!(
+        (reverse.local_n1, reverse.local_n2),
+        (manifold.local_n2, manifold.local_n1)
+    );
+    assert_eq!(reverse.points.len(), manifold.points.len());
+    for (new, old) in reverse.points.iter().zip(&manifold.points) {
+        assert_eq!((new.local_p1, new.local_p2), (old.local_p2, old.local_p1));
+        assert_eq!((new.fid1, new.fid2), (old.fid2, old.fid1));
+        assert_eq!(
+            (new.data.solver_dp1, new.data.solver_dp2),
+            (old.data.solver_dp2, old.data.solver_dp1)
+        );
+        assert_eq!(
+            new.data.warmstart_tangent_world,
+            -old.data.warmstart_tangent_world
+        );
+        assert_eq!(new.data.warmstart_impulse, old.data.warmstart_impulse);
+    }
+    restored.clear();
+    restore.prepare(&pose, b.shape(), a.shape(), &mut restored);
+    assert!(
+        restored.is_empty(),
+        "an imported impulse may be applied only once"
+    );
+}
