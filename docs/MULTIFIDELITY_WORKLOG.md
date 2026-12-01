@@ -7,6 +7,10 @@ The local Rust/Bevy robot carries rigid parcels, weighs a loose cable, and place
 
 Each new development phase includes visual output from the measured simulation and directions for viewing or reproducing it.
 
+## 2026-11-30 — Restarting a payload collision on the release build
+
+On `d44ed242`, an orange sphere struck a red sphere held by a two-finger gripper. Restoring both robots preserved the 2.165 N·s collision impulse. The complete local package passed all 1,085 native compatibility cases, 92 cases on each GPU, both offline Ubuntu installs and the two-machine robot comparison. The browser verified 5,616 body poses and shapes through the collision and restart. The full CPU and renderer coverage checks are running. [Portable collision replay and instructions](measurements/local-manipulation/gripper-impact.md) · [Package and hardware](measurements/local-manipulation/physics-mvp-d44ed24-local-robots.json) · [Coverage checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46542202377)
+
 ## 2026-11-30 — Running the final local robot package on two machines
 
 Both offline Ubuntu installations of `6f020412` placed the parcel within 0.089 mm of the fine simulation. The two processors reproduced all 15,454 recorded robot states. Both graphics cards passed all 92 physics cases, and the native suite passed all 1,085 local cases with the C++ clients connected on the validation bridge. The installed gripper replay displayed 145 frames and rewound to the initial pose. The release branch now also tests opposing forces on a free box, the box’s speed limit and stored joint loads. The complete CPU and renderer coverage checks are running on this revision. [Installation and physical measurements](measurements/local-manipulation/physics-mvp-6f02041-local-robots.json) · [Watch the installed gripper](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A11661%2F) · [Release checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46533590203)
