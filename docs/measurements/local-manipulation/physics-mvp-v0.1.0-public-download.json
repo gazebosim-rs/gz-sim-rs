@@ -1,0 +1,29 @@
+{
+  "tag": "physics-mvp-v0.1.0",
+  "source": "d44ed2422b35ff1a43c35dcc547e2280e7049afc",
+  "release": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0",
+  "prerelease": false,
+  "downloaded_sha256": {
+    "catch.jpg": "0246e53641f5f02a4194fa6f07bd898dd552b0aba42c9370474eb4ebc3c24ac2",
+    "coverage-qualification.json": "866e68a4b898f35b38d25f168acfe03faed06e4cae4def045f2e3ae8a4b66fb8",
+    "exact-platform-qualification.json": "d5758af08ffa0ae5c42f74a6a556638d708102e1c6bc909c1646974aa6acefd2",
+    "gripper-impact-replay.tar.zst": "6df11d74037e7e6ec022da9d7a52f2ca5b724484c979b2c9d820ebe8d0558779",
+    "gz-sim-physics-mvp-linux-x86_64.tar.xz": "71b894fbbaf1d2216e8978f9582e65384ff5aed8b9b24cb9360932d39cf5ec2b",
+    "gz-sim-physics-mvp-linux-x86_64.tar.xz.sha256": "35c53e3135116f857a90070039f74c9c453ffd6a9be99c1249df52c1843ab4e6",
+    "installed-qualification.json": "e5e978789ea78ec5a27a1da46e69a64b1baac567a27e8d9ed45806f968bb5070"
+  },
+  "clean_install": "Ubuntu 24.04, read-only root, network disabled",
+  "verified_files": 2633,
+  "smoke": {
+    "adaptive_and_fine_replays_match": true,
+    "final_position_error_m": 8.806714298400091e-05,
+    "gripper_outcome": "Placed",
+    "motor_records_verified": 610,
+    "native_motor": {
+      "max_angle_error_rad": 0.003751261478484036,
+      "max_speed_error_rad_s": 2.4000928149497947e-06,
+      "samples": 8
+    },
+    "source_commit": "d44ed2422b35ff1a43c35dcc547e2280e7049afc"
+  }
+}

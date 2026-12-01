@@ -1,5 +1,13 @@
 # Local physics worklog
 
+## 2026-12-01 — Published local physics MVP v0.1.0
+
+The stable tag points to `d44ed242` on the Gazebo port. Both hosted release checks passed, with all 20 shipped crates above 95% on the required coverage metrics. The local suite passed 1,085 compatibility cases. Both physical graphics cards passed 92 cases, and two CPUs reproduced 15,454 robot states. [Stable release and coverage reports](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0) · [Hosted release checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46542202377)
+
+A fresh public download verified all seven assets and all 2,633 installed files. The packaged motor and gripper ran offline on Ubuntu 24.04. The gripper placed its parcel within 0.089 mm of the continuous fine run. The optional gz-web-rs recording shows a glancing collision and restart in 702 measured frames. [Public download and robot results](measurements/local-manipulation/physics-mvp-v0.1.0-public-download.json) · [Play the collision recording](https://github.com/gazebosim-rs/gz-sim-rs/blob/817bfbc5/docs/measurements/local-manipulation/gripper-impact.md)
+
+A duplicate push job encountered a Linux process-table race in the native client test after the child exited. The release verification passed the same test. [Duplicate job](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46542191224/job/142283484520)
+
 ## 2026-11-30 — Restarting an impact and a loaded joint stop
 
 Two grippers resumed during a glancing collision between their payloads. The peak normal impulses were 2.165 N·s in both arrangements, and the restored friction impulse matched the uninterrupted run through separation. Restoring a saved pair onto a controller with a pending effort or an active motor also preserved the receiving controller's commands when the import was refused. On a world-mounted rotor, a 0.05 N·m command against a mechanical stop produced the expected opposing impulse at the first resumed 2 ms step. Reversing the command released the rotor, and all 32 measured positions and speeds matched the uninterrupted run.

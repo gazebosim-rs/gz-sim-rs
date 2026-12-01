@@ -4,7 +4,7 @@ The Linux CPU package runs rigid-body robots in a local Bevy world. The source i
 
 ## Run a downloadable physics release
 
-These commands select the most recently published stable physics release. Until the first stable tag is published, they select the latest public physics candidate. The printed tag and commit identify exactly which build you are installing. The Linux x86-64 package requires GitHub CLI, GNU tar, xz and SHA-256 utilities. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
+These commands select the most recently published stable physics release. The printed tag and commit identify exactly which build you are installing. The Linux x86-64 package requires GitHub CLI, GNU tar, xz and SHA-256 utilities. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
 
 ```sh
 repo=gazebosim-rs/gz-sim-rs
