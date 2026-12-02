@@ -38,6 +38,7 @@ class BootstrapZenohTests(unittest.TestCase):
             ('transport_cmake', dict(self.lock['transport_cmake'], GZ_TRANSPORT_ENABLE_ZENOH='OFF')),
             ('platform', dict(self.lock['platform'], ubuntu_snapshot='latest')),
             ('platform', dict(self.lock['platform'], ubuntu_snapshot='20261024T000000Z')),
+            ('platform', dict(self.lock['platform'], ubuntu_snapshot='20261129T000000Z')),
             ('packages', {'--unsafe-option': '1.0'}),
             ('vendor', dict(self.lock['vendor'], sha256='unbound')),
             ('vendor', dict(self.lock['vendor'], url='https://example.invalid/decoy.deb')),
@@ -237,6 +238,31 @@ class BootstrapZenohTests(unittest.TestCase):
         for value in ['wrong package version', 'libprotoc 36.2']:
             with patch.object(bootstrap.builder, 'output', return_value=value), self.assertRaises(ValueError):
                 bootstrap.verify_host(self.lock, {})
+
+    def test_git_refresh_refuses_retired_host_version_and_historical_sdk(self):
+        self.assertEqual(self.lock['packages']['git'], '1:2.43.0-1ubuntu7.5')
+        versions = self.lock['packages']
+        def output(command, env):
+            if command[0] == 'dpkg-query':
+                return ('1:2.43.0-1ubuntu7.4' if command[-1] == 'git'
+                        else versions[command[-1]])
+            return 'libprotoc 3.21.12'
+        with patch.object(bootstrap.platform, 'machine', return_value='x86_64'), \
+                patch.object(bootstrap.builder, 'output', side_effect=output):
+            with self.assertRaisesRegex(ValueError,
+                    r'host package differs: git: expected 1:2\.43\.0-1ubuntu7\.5, got 1:2\.43\.0-1ubuntu7\.4'):
+                bootstrap.verify_host(self.lock, {})
+        historical = copy.deepcopy(self.lock)
+        historical['platform']['ubuntu_snapshot'] = '20261129T000000Z'
+        historical['packages']['git'] = '1:2.43.0-1ubuntu7.4'
+        reference = self.root/'historical-reference'
+        reference.mkdir()
+        metadata = {'profile': bootstrap.PROFILE, 'lock': historical,
+                    'inputs_sha256': bootstrap.inputs()}
+        # Even identical remaining inputs cannot relabel an older reference.
+        with patch.object(bootstrap, 'verify_host', side_effect=AssertionError('no host probe')):
+            with self.assertRaisesRegex(ValueError, 'Zenoh reference contract differs'):
+                bootstrap.validate_reference(reference, self.lock, metadata)
 
     def test_input_mutation_and_legacy_manifest_fail_without_builds(self):
         initial = bootstrap.inputs()

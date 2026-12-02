@@ -35,8 +35,8 @@ locked host packages before building. Provision them from the fixed Ubuntu
 snapshot rather than a live unpinned package repository.
 
 The 15 original direct build pins and their 12 strict equality dependencies
-are all present in the signed
-`20261129T000000Z` noble, noble-updates and noble-security main/universe indexes.
+must all be authenticated in the selected
+`20261202T090000Z` noble, noble-updates and noble-security main/universe indexes.
 `planning/zenoh-native-packages.json` records their package archive hashes and
 filenames, the signed release hashes and the six compressed index hashes/sizes.
 The Ubuntu archive signing key is
@@ -164,3 +164,26 @@ foreign Gazebo/Zenoh libraries, escaping links and stale files. Different hosts
 may produce different SDK ELF hashes; each must qualify its own source-bound
 build and run the unchanged functional fixtures. The manifest does not qualify
 an unrelated pre-existing prefix such as the author's local installation.
+
+
+## Exact Git host dependency refresh (2026-12-02)
+
+The independent Python full normal at `366483ca` failed exact host admission:
+Git was `1:2.43.0-1ubuntu7.5` while the reference required
+`1:2.43.0-1ubuntu7.4`. Its functional tests passed; its failed terminal outcome
+and partial coverage packet remain unchanged. The package change's cause is
+unknown. A complete read of all 27 installed versions found only Git differs;
+recorded compiler and library files still match historical evidence.
+
+This correction selects the fixed `20261202T090000Z` native snapshot and exact
+Git `1:2.43.0-1ubuntu7.5`. All other 26 version pins, strict equality dependency
+closure, five source commits, compiler flags and vendor archive bytes remain.
+All nine metadata members must be authenticated by the same signing key and
+hash/size checks before the new package proof is admitted. No live repository,
+version range, signature bypass or host package installation/downgrade is used.
+
+The changed lock, proof and bootstrap require a fresh client build and functional
+probe. Do not rewrite the old SDK manifest or reuse its qualification for the
+new native inputs. The Python package profile stays independently pinned to
+`20261201T150000Z`. Old snapshot inputs and failures remain historical evidence;
+the normal hook, strict coverage, exact hosted CI and audits remain mandatory.

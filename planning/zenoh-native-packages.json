@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "profile": "ubuntu-zenoh-native-packages-v1",
-  "snapshot": "20261129T000000Z",
+  "snapshot": "20261202T090000Z",
   "signing_key": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
   "releases": [
     {
       "suite": "noble",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261129T000000Z/dists/noble/InRelease",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261202T090000Z/dists/noble/InRelease",
       "sha256": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
       "signature_keys": [
         "F6ECB3762474EDA9D21B7022871920D1991BC93C"
@@ -28,8 +28,8 @@
     },
     {
       "suite": "noble-updates",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261129T000000Z/dists/noble-updates/InRelease",
-      "sha256": "9cbda1d9f46930f08664421bf29ef4b9fa79fed0e6db6fe46c4ab4b067e6b322",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261202T090000Z/dists/noble-updates/InRelease",
+      "sha256": "f80217db83633ad58949050b0891a6fc29e42b11775f3b3d26c1b797aadf91c4",
       "signature_keys": [
         "F6ECB3762474EDA9D21B7022871920D1991BC93C"
       ],
@@ -37,21 +37,21 @@
         {
           "component": "main",
           "path": "main/binary-amd64/Packages.xz",
-          "sha256": "9e6336a8322f908dbeddcd2de57f19d22756fb11f161458f04204914ba85e6ff",
-          "size": 1492208
+          "sha256": "751faede8e3e04f4bd1433e6b218a341ce9d6ba82edc6a0f18759d40144b1d53",
+          "size": 1508516
         },
         {
           "component": "universe",
           "path": "universe/binary-amd64/Packages.xz",
-          "sha256": "966c332a88bb03839f071b8cb5095bf88be315b313373322f7dba4afa0859b08",
-          "size": 1716348
+          "sha256": "efd346de82f6f3b7824b5b08b0726d32f7acec8a745b525b394cbb6a30d99fed",
+          "size": 1727004
         }
       ]
     },
     {
       "suite": "noble-security",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261129T000000Z/dists/noble-security/InRelease",
-      "sha256": "a83c54bdbd784a0914b6cc94236c0a0a991cbbf2f3463d204a6d0dd57934cedf",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261202T090000Z/dists/noble-security/InRelease",
+      "sha256": "5087f8454e062a4e3eac1f35940816e49dad242e2ac34582ab8bcfb7e1d669dc",
       "signature_keys": [
         "F6ECB3762474EDA9D21B7022871920D1991BC93C"
       ],
@@ -59,14 +59,14 @@
         {
           "component": "main",
           "path": "main/binary-amd64/Packages.xz",
-          "sha256": "5c947649225178b587da69bd15724dff4d22d17d911f60abf7213534ea494a90",
-          "size": 1230772
+          "sha256": "20816d6602783e80a259692afc7ff0cd3061765624049710f5032c3d3f785b5d",
+          "size": 1255460
         },
         {
           "component": "universe",
           "path": "universe/binary-amd64/Packages.xz",
-          "sha256": "f2677fc81238a6365af1d65d14f6efdf55c2394dc1e3bc65c490ee175590ad85",
-          "size": 1233064
+          "sha256": "a152c5454b948a9370a02cb52127b53ec69700f881e25d63cb0d65ef067014d8",
+          "size": 1255208
         }
       ]
     }
@@ -94,6 +94,18 @@
       "SHA256": "4b0a7f8c0daf27b26b46997d994ae5d1ee7a3d11dfcda9f7627bb1462c162295",
       "Size": "11190006",
       "Depends": "libarchive13t64 (>= 3.3.3), libc6 (>= 2.38), libcurl4t64 (>= 7.16.2), libexpat1 (>= 2.0.1), libgcc-s1 (>= 3.0), libjsoncpp25 (>= 1.9.5), librhash0 (>= 1.2.6), libstdc++6 (>= 13.1), libuv1t64 (>= 1.38.0), zlib1g (>= 1:1.1.4), cmake-data (= 3.28.3-1build7), procps",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble",
+      "component": "main",
+      "Package": "cmake-data",
+      "Version": "3.28.3-1build7",
+      "Architecture": "all",
+      "Filename": "pool/main/c/cmake/cmake-data_3.28.3-1build7_all.deb",
+      "SHA256": "20a3b644211ce82f35c24f1f5052199adeb0ac159978a8740fd6c0959611557f",
+      "Size": "2154936",
+      "Depends": "",
       "Pre-Depends": ""
     },
     {
@@ -135,6 +147,30 @@
     {
       "suite": "noble",
       "component": "universe",
+      "Package": "libspdlog1.12",
+      "Version": "1:1.12.0+ds-2build1",
+      "Architecture": "amd64",
+      "Filename": "pool/universe/s/spdlog/libspdlog1.12_1.12.0+ds-2build1_amd64.deb",
+      "SHA256": "e69e315e1596b6cf97a714ae797e55d42765664a739a0b30beac35164a4edaff",
+      "Size": "146610",
+      "Depends": "libc6 (>= 2.33), libfmt9 (>= 9.1.0+ds1), libgcc-s1 (>= 3.0), libstdc++6 (>= 12)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble",
+      "component": "universe",
+      "Package": "libtinyxml2-10",
+      "Version": "10.0.0+dfsg-2",
+      "Architecture": "amd64",
+      "Filename": "pool/universe/t/tinyxml2/libtinyxml2-10_10.0.0+dfsg-2_amd64.deb",
+      "SHA256": "7444576728d0886cc58cee1749dc2ab5a680c1756f0a8b49c973fa0cfb180973",
+      "Size": "32524",
+      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.0), libstdc++6 (>= 5)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble",
+      "component": "universe",
       "Package": "libtinyxml2-dev",
       "Version": "10.0.0+dfsg-2",
       "Architecture": "amd64",
@@ -157,6 +193,18 @@
       "Pre-Depends": ""
     },
     {
+      "suite": "noble",
+      "component": "universe",
+      "Package": "libzmq5",
+      "Version": "4.3.5-1build2",
+      "Architecture": "amd64",
+      "Filename": "pool/universe/z/zeromq3/libzmq5_4.3.5-1build2_amd64.deb",
+      "SHA256": "fff197d2a164e3ec83fef23afd55bad93971b3327d7353db9a305a199d55d402",
+      "Size": "260300",
+      "Depends": "libbsd0 (>= 0.0), libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libgssapi-krb5-2 (>= 1.17), libnorm1t64 (>= 1.5r6), libpgm-5.3-0 (>= 5.1.116~dfsg), libsodium23 (>= 1.0.3), libstdc++6 (>= 12)",
+      "Pre-Depends": ""
+    },
+    {
       "suite": "noble-updates",
       "component": "main",
       "Package": "binutils",
@@ -171,13 +219,49 @@
     {
       "suite": "noble-updates",
       "component": "main",
-      "Package": "git",
-      "Version": "1:2.43.0-1ubuntu7.4",
+      "Package": "binutils-common",
+      "Version": "2.42-4ubuntu2.11",
       "Architecture": "amd64",
-      "Filename": "pool/main/g/git/git_2.43.0-1ubuntu7.4_amd64.deb",
-      "SHA256": "c79b7948ef9860c97ec74293a90178676e63368a0711c95c28a55af4edf1adab",
-      "Size": "3680654",
+      "Filename": "pool/main/b/binutils/binutils-common_2.42-4ubuntu2.11_amd64.deb",
+      "SHA256": "8f1c43b47462f3afcf2d68fe444ecbe301272aac76139442204f5afd2ca48f54",
+      "Size": "241056",
+      "Depends": "",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-updates",
+      "component": "main",
+      "Package": "binutils-x86-64-linux-gnu",
+      "Version": "2.42-4ubuntu2.11",
+      "Architecture": "amd64",
+      "Filename": "pool/main/b/binutils/binutils-x86-64-linux-gnu_2.42-4ubuntu2.11_amd64.deb",
+      "SHA256": "693b6f0278e4627105579535c3ecb6d2594d7b89c25cd2946d499c575a319acb",
+      "Size": "2462858",
+      "Depends": "binutils-common (= 2.42-4ubuntu2.11), libbinutils (= 2.42-4ubuntu2.11), libc6 (>= 2.38), libctf-nobfd0 (>= 2.36), libctf0 (>= 2.36), libgcc-s1 (>= 4.2), libgprofng0 (>= 2.41), libjansson4 (>= 2.14), libsframe1 (>= 2.41), libstdc++6 (>= 13.1), libzstd1 (>= 1.5.5), zlib1g (>= 1:1.1.4)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-updates",
+      "component": "main",
+      "Package": "git",
+      "Version": "1:2.43.0-1ubuntu7.5",
+      "Architecture": "amd64",
+      "Filename": "pool/main/g/git/git_2.43.0-1ubuntu7.5_amd64.deb",
+      "SHA256": "ed3a35ddf6bc131de8153dcbb66ffacb62285504d4fbb9ee8f6ef0507b71b77e",
+      "Size": "3686538",
       "Depends": "libc6 (>= 2.38), libcurl3t64-gnutls (>= 7.63.0), libexpat1 (>= 2.0.1), libpcre2-8-0 (>= 10.34), zlib1g (>= 1:1.2.2), perl, liberror-perl, git-man (>> 1:2.43.0), git-man (<< 1:2.43.0-.)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-updates",
+      "component": "main",
+      "Package": "libbinutils",
+      "Version": "2.42-4ubuntu2.11",
+      "Architecture": "amd64",
+      "Filename": "pool/main/b/binutils/libbinutils_2.42-4ubuntu2.11_amd64.deb",
+      "SHA256": "db89b9cbe748872d98619c7b24adcf5c4ec2ea71f10e4695c2d0ffef7c52412b",
+      "Size": "577684",
+      "Depends": "libc6 (>= 2.38), libsframe1, libzstd1 (>= 1.5.5), zlib1g (>= 1:1.2.0), binutils-common (= 2.42-4ubuntu2.11)",
       "Pre-Depends": ""
     },
     {
@@ -195,6 +279,30 @@
     {
       "suite": "noble-updates",
       "component": "main",
+      "Package": "libprotobuf-lite32t64",
+      "Version": "3.21.12-8.2ubuntu0.4",
+      "Architecture": "amd64",
+      "Filename": "pool/main/p/protobuf/libprotobuf-lite32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
+      "SHA256": "231a7b9b99e58c1601cd82286f0ed7eb18eaeca24f71350cf4fb13c9d8031ecf",
+      "Size": "238890",
+      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 13.1)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-updates",
+      "component": "main",
+      "Package": "libprotobuf32t64",
+      "Version": "3.21.12-8.2ubuntu0.4",
+      "Architecture": "amd64",
+      "Filename": "pool/main/p/protobuf/libprotobuf32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
+      "SHA256": "765aec7fc6c7c14aea8d10677c17617d71acc5103ad580f0e97bff903acccdaf",
+      "Size": "922780",
+      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 13.1), zlib1g (>= 1:1.1.4)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-updates",
+      "component": "main",
       "Package": "libprotoc-dev",
       "Version": "3.21.12-8.2ubuntu0.4",
       "Architecture": "amd64",
@@ -202,6 +310,30 @@
       "SHA256": "99e219d77db02b7eae82be2660945582c29322d61092846320f7eb4ca10a24de",
       "Size": "1055416",
       "Depends": "libprotoc32t64 (= 3.21.12-8.2ubuntu0.4), libprotobuf-dev (= 3.21.12-8.2ubuntu0.4)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-updates",
+      "component": "main",
+      "Package": "libprotoc32t64",
+      "Version": "3.21.12-8.2ubuntu0.4",
+      "Architecture": "amd64",
+      "Filename": "pool/main/p/protobuf/libprotoc32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
+      "SHA256": "a135645fed6c3c766cc0cf23f49e1fdf766a5611a3c80ac6f2e62f8ed6a17e45",
+      "Size": "682946",
+      "Depends": "libc6 (>= 2.34), libgcc-s1 (>= 3.3.1), libprotobuf32t64 (>= 3.21.12), libstdc++6 (>= 13.1)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-updates",
+      "component": "main",
+      "Package": "libuuid1",
+      "Version": "2.39.3-9ubuntu6.6",
+      "Architecture": "amd64",
+      "Filename": "pool/main/u/util-linux/libuuid1_2.39.3-9ubuntu6.6_amd64.deb",
+      "SHA256": "7e2992d3a79fc05514dc5966558ee9c66a7214a47edf2a36017b9e2777528665",
+      "Size": "36596",
+      "Depends": "libc6 (>= 2.38)",
       "Pre-Depends": ""
     },
     {
@@ -255,13 +387,49 @@
     {
       "suite": "noble-security",
       "component": "main",
-      "Package": "git",
-      "Version": "1:2.43.0-1ubuntu7.4",
+      "Package": "binutils-common",
+      "Version": "2.42-4ubuntu2.11",
       "Architecture": "amd64",
-      "Filename": "pool/main/g/git/git_2.43.0-1ubuntu7.4_amd64.deb",
-      "SHA256": "c79b7948ef9860c97ec74293a90178676e63368a0711c95c28a55af4edf1adab",
-      "Size": "3680654",
+      "Filename": "pool/main/b/binutils/binutils-common_2.42-4ubuntu2.11_amd64.deb",
+      "SHA256": "8f1c43b47462f3afcf2d68fe444ecbe301272aac76139442204f5afd2ca48f54",
+      "Size": "241056",
+      "Depends": "",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-security",
+      "component": "main",
+      "Package": "binutils-x86-64-linux-gnu",
+      "Version": "2.42-4ubuntu2.11",
+      "Architecture": "amd64",
+      "Filename": "pool/main/b/binutils/binutils-x86-64-linux-gnu_2.42-4ubuntu2.11_amd64.deb",
+      "SHA256": "693b6f0278e4627105579535c3ecb6d2594d7b89c25cd2946d499c575a319acb",
+      "Size": "2462858",
+      "Depends": "binutils-common (= 2.42-4ubuntu2.11), libbinutils (= 2.42-4ubuntu2.11), libc6 (>= 2.38), libctf-nobfd0 (>= 2.36), libctf0 (>= 2.36), libgcc-s1 (>= 4.2), libgprofng0 (>= 2.41), libjansson4 (>= 2.14), libsframe1 (>= 2.41), libstdc++6 (>= 13.1), libzstd1 (>= 1.5.5), zlib1g (>= 1:1.1.4)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-security",
+      "component": "main",
+      "Package": "git",
+      "Version": "1:2.43.0-1ubuntu7.5",
+      "Architecture": "amd64",
+      "Filename": "pool/main/g/git/git_2.43.0-1ubuntu7.5_amd64.deb",
+      "SHA256": "ed3a35ddf6bc131de8153dcbb66ffacb62285504d4fbb9ee8f6ef0507b71b77e",
+      "Size": "3686538",
       "Depends": "libc6 (>= 2.38), libcurl3t64-gnutls (>= 7.63.0), libexpat1 (>= 2.0.1), libpcre2-8-0 (>= 10.34), zlib1g (>= 1:1.2.2), perl, liberror-perl, git-man (>> 1:2.43.0), git-man (<< 1:2.43.0-.)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-security",
+      "component": "main",
+      "Package": "libbinutils",
+      "Version": "2.42-4ubuntu2.11",
+      "Architecture": "amd64",
+      "Filename": "pool/main/b/binutils/libbinutils_2.42-4ubuntu2.11_amd64.deb",
+      "SHA256": "db89b9cbe748872d98619c7b24adcf5c4ec2ea71f10e4695c2d0ffef7c52412b",
+      "Size": "577684",
+      "Depends": "libc6 (>= 2.38), libsframe1, libzstd1 (>= 1.5.5), zlib1g (>= 1:1.2.0), binutils-common (= 2.42-4ubuntu2.11)",
       "Pre-Depends": ""
     },
     {
@@ -279,6 +447,30 @@
     {
       "suite": "noble-security",
       "component": "main",
+      "Package": "libprotobuf-lite32t64",
+      "Version": "3.21.12-8.2ubuntu0.4",
+      "Architecture": "amd64",
+      "Filename": "pool/main/p/protobuf/libprotobuf-lite32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
+      "SHA256": "231a7b9b99e58c1601cd82286f0ed7eb18eaeca24f71350cf4fb13c9d8031ecf",
+      "Size": "238890",
+      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 13.1)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-security",
+      "component": "main",
+      "Package": "libprotobuf32t64",
+      "Version": "3.21.12-8.2ubuntu0.4",
+      "Architecture": "amd64",
+      "Filename": "pool/main/p/protobuf/libprotobuf32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
+      "SHA256": "765aec7fc6c7c14aea8d10677c17617d71acc5103ad580f0e97bff903acccdaf",
+      "Size": "922780",
+      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 13.1), zlib1g (>= 1:1.1.4)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-security",
+      "component": "main",
       "Package": "libprotoc-dev",
       "Version": "3.21.12-8.2ubuntu0.4",
       "Architecture": "amd64",
@@ -291,6 +483,30 @@
     {
       "suite": "noble-security",
       "component": "main",
+      "Package": "libprotoc32t64",
+      "Version": "3.21.12-8.2ubuntu0.4",
+      "Architecture": "amd64",
+      "Filename": "pool/main/p/protobuf/libprotoc32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
+      "SHA256": "a135645fed6c3c766cc0cf23f49e1fdf766a5611a3c80ac6f2e62f8ed6a17e45",
+      "Size": "682946",
+      "Depends": "libc6 (>= 2.34), libgcc-s1 (>= 3.3.1), libprotobuf32t64 (>= 3.21.12), libstdc++6 (>= 13.1)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-security",
+      "component": "main",
+      "Package": "libsqlite3-0",
+      "Version": "3.45.1-1ubuntu2.8",
+      "Architecture": "amd64",
+      "Filename": "pool/main/s/sqlite3/libsqlite3-0_3.45.1-1ubuntu2.8_amd64.deb",
+      "SHA256": "b1190bb72359f5fcc47406aa46065eaf4f1ca208085c51224a52b04bedc0b4bb",
+      "Size": "701602",
+      "Depends": "libc6 (>= 2.38)",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-security",
+      "component": "main",
       "Package": "libsqlite3-dev",
       "Version": "3.45.1-1ubuntu2.8",
       "Architecture": "amd64",
@@ -298,6 +514,18 @@
       "SHA256": "61e688e7ced1c6f7c0b66721e46fd996f891489654dbf382daa98e17ee3ae192",
       "Size": "910716",
       "Depends": "libsqlite3-0 (= 3.45.1-1ubuntu2.8), libc-dev",
+      "Pre-Depends": ""
+    },
+    {
+      "suite": "noble-security",
+      "component": "main",
+      "Package": "libuuid1",
+      "Version": "2.39.3-9ubuntu6.6",
+      "Architecture": "amd64",
+      "Filename": "pool/main/u/util-linux/libuuid1_2.39.3-9ubuntu6.6_amd64.deb",
+      "SHA256": "7e2992d3a79fc05514dc5966558ee9c66a7214a47edf2a36017b9e2777528665",
+      "Size": "36596",
+      "Depends": "libc6 (>= 2.38)",
       "Pre-Depends": ""
     },
     {
@@ -322,234 +550,6 @@
       "SHA256": "10dc45fcc354dcddb50f35b73ec11ed67f55053476ddc8d3f520e2bfcfbc8016",
       "Size": "28964",
       "Depends": "libc6 (>= 2.34), libgcc-s1 (>= 3.3.1), libprotoc32t64 (= 3.21.12-8.2ubuntu0.4), libstdc++6 (>= 13.1)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble",
-      "component": "main",
-      "Package": "cmake-data",
-      "Version": "3.28.3-1build7",
-      "Architecture": "all",
-      "Filename": "pool/main/c/cmake/cmake-data_3.28.3-1build7_all.deb",
-      "SHA256": "20a3b644211ce82f35c24f1f5052199adeb0ac159978a8740fd6c0959611557f",
-      "Size": "2154936",
-      "Depends": "",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-updates",
-      "component": "main",
-      "Package": "libprotoc32t64",
-      "Version": "3.21.12-8.2ubuntu0.4",
-      "Architecture": "amd64",
-      "Filename": "pool/main/p/protobuf/libprotoc32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
-      "SHA256": "a135645fed6c3c766cc0cf23f49e1fdf766a5611a3c80ac6f2e62f8ed6a17e45",
-      "Size": "682946",
-      "Depends": "libc6 (>= 2.34), libgcc-s1 (>= 3.3.1), libprotobuf32t64 (>= 3.21.12), libstdc++6 (>= 13.1)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-security",
-      "component": "main",
-      "Package": "libprotoc32t64",
-      "Version": "3.21.12-8.2ubuntu0.4",
-      "Architecture": "amd64",
-      "Filename": "pool/main/p/protobuf/libprotoc32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
-      "SHA256": "a135645fed6c3c766cc0cf23f49e1fdf766a5611a3c80ac6f2e62f8ed6a17e45",
-      "Size": "682946",
-      "Depends": "libc6 (>= 2.34), libgcc-s1 (>= 3.3.1), libprotobuf32t64 (>= 3.21.12), libstdc++6 (>= 13.1)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-updates",
-      "component": "main",
-      "Package": "libprotobuf32t64",
-      "Version": "3.21.12-8.2ubuntu0.4",
-      "Architecture": "amd64",
-      "Filename": "pool/main/p/protobuf/libprotobuf32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
-      "SHA256": "765aec7fc6c7c14aea8d10677c17617d71acc5103ad580f0e97bff903acccdaf",
-      "Size": "922780",
-      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 13.1), zlib1g (>= 1:1.1.4)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-security",
-      "component": "main",
-      "Package": "libprotobuf32t64",
-      "Version": "3.21.12-8.2ubuntu0.4",
-      "Architecture": "amd64",
-      "Filename": "pool/main/p/protobuf/libprotobuf32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
-      "SHA256": "765aec7fc6c7c14aea8d10677c17617d71acc5103ad580f0e97bff903acccdaf",
-      "Size": "922780",
-      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 13.1), zlib1g (>= 1:1.1.4)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-updates",
-      "component": "main",
-      "Package": "libprotobuf-lite32t64",
-      "Version": "3.21.12-8.2ubuntu0.4",
-      "Architecture": "amd64",
-      "Filename": "pool/main/p/protobuf/libprotobuf-lite32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
-      "SHA256": "231a7b9b99e58c1601cd82286f0ed7eb18eaeca24f71350cf4fb13c9d8031ecf",
-      "Size": "238890",
-      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 13.1)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-security",
-      "component": "main",
-      "Package": "libprotobuf-lite32t64",
-      "Version": "3.21.12-8.2ubuntu0.4",
-      "Architecture": "amd64",
-      "Filename": "pool/main/p/protobuf/libprotobuf-lite32t64_3.21.12-8.2ubuntu0.4_amd64.deb",
-      "SHA256": "231a7b9b99e58c1601cd82286f0ed7eb18eaeca24f71350cf4fb13c9d8031ecf",
-      "Size": "238890",
-      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 13.1)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble",
-      "component": "universe",
-      "Package": "libtinyxml2-10",
-      "Version": "10.0.0+dfsg-2",
-      "Architecture": "amd64",
-      "Filename": "pool/universe/t/tinyxml2/libtinyxml2-10_10.0.0+dfsg-2_amd64.deb",
-      "SHA256": "7444576728d0886cc58cee1749dc2ab5a680c1756f0a8b49c973fa0cfb180973",
-      "Size": "32524",
-      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 3.0), libstdc++6 (>= 5)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble",
-      "component": "universe",
-      "Package": "libzmq5",
-      "Version": "4.3.5-1build2",
-      "Architecture": "amd64",
-      "Filename": "pool/universe/z/zeromq3/libzmq5_4.3.5-1build2_amd64.deb",
-      "SHA256": "fff197d2a164e3ec83fef23afd55bad93971b3327d7353db9a305a199d55d402",
-      "Size": "260300",
-      "Depends": "libbsd0 (>= 0.0), libc6 (>= 2.38), libgcc-s1 (>= 3.3.1), libgssapi-krb5-2 (>= 1.17), libnorm1t64 (>= 1.5r6), libpgm-5.3-0 (>= 5.1.116~dfsg), libsodium23 (>= 1.0.3), libstdc++6 (>= 12)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-updates",
-      "component": "main",
-      "Package": "libuuid1",
-      "Version": "2.39.3-9ubuntu6.6",
-      "Architecture": "amd64",
-      "Filename": "pool/main/u/util-linux/libuuid1_2.39.3-9ubuntu6.6_amd64.deb",
-      "SHA256": "7e2992d3a79fc05514dc5966558ee9c66a7214a47edf2a36017b9e2777528665",
-      "Size": "36596",
-      "Depends": "libc6 (>= 2.38)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-security",
-      "component": "main",
-      "Package": "libuuid1",
-      "Version": "2.39.3-9ubuntu6.6",
-      "Architecture": "amd64",
-      "Filename": "pool/main/u/util-linux/libuuid1_2.39.3-9ubuntu6.6_amd64.deb",
-      "SHA256": "7e2992d3a79fc05514dc5966558ee9c66a7214a47edf2a36017b9e2777528665",
-      "Size": "36596",
-      "Depends": "libc6 (>= 2.38)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-security",
-      "component": "main",
-      "Package": "libsqlite3-0",
-      "Version": "3.45.1-1ubuntu2.8",
-      "Architecture": "amd64",
-      "Filename": "pool/main/s/sqlite3/libsqlite3-0_3.45.1-1ubuntu2.8_amd64.deb",
-      "SHA256": "b1190bb72359f5fcc47406aa46065eaf4f1ca208085c51224a52b04bedc0b4bb",
-      "Size": "701602",
-      "Depends": "libc6 (>= 2.38)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble",
-      "component": "universe",
-      "Package": "libspdlog1.12",
-      "Version": "1:1.12.0+ds-2build1",
-      "Architecture": "amd64",
-      "Filename": "pool/universe/s/spdlog/libspdlog1.12_1.12.0+ds-2build1_amd64.deb",
-      "SHA256": "e69e315e1596b6cf97a714ae797e55d42765664a739a0b30beac35164a4edaff",
-      "Size": "146610",
-      "Depends": "libc6 (>= 2.33), libfmt9 (>= 9.1.0+ds1), libgcc-s1 (>= 3.0), libstdc++6 (>= 12)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-updates",
-      "component": "main",
-      "Package": "binutils-common",
-      "Version": "2.42-4ubuntu2.11",
-      "Architecture": "amd64",
-      "Filename": "pool/main/b/binutils/binutils-common_2.42-4ubuntu2.11_amd64.deb",
-      "SHA256": "8f1c43b47462f3afcf2d68fe444ecbe301272aac76139442204f5afd2ca48f54",
-      "Size": "241056",
-      "Depends": "",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-security",
-      "component": "main",
-      "Package": "binutils-common",
-      "Version": "2.42-4ubuntu2.11",
-      "Architecture": "amd64",
-      "Filename": "pool/main/b/binutils/binutils-common_2.42-4ubuntu2.11_amd64.deb",
-      "SHA256": "8f1c43b47462f3afcf2d68fe444ecbe301272aac76139442204f5afd2ca48f54",
-      "Size": "241056",
-      "Depends": "",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-updates",
-      "component": "main",
-      "Package": "libbinutils",
-      "Version": "2.42-4ubuntu2.11",
-      "Architecture": "amd64",
-      "Filename": "pool/main/b/binutils/libbinutils_2.42-4ubuntu2.11_amd64.deb",
-      "SHA256": "db89b9cbe748872d98619c7b24adcf5c4ec2ea71f10e4695c2d0ffef7c52412b",
-      "Size": "577684",
-      "Depends": "libc6 (>= 2.38), libsframe1, libzstd1 (>= 1.5.5), zlib1g (>= 1:1.2.0), binutils-common (= 2.42-4ubuntu2.11)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-security",
-      "component": "main",
-      "Package": "libbinutils",
-      "Version": "2.42-4ubuntu2.11",
-      "Architecture": "amd64",
-      "Filename": "pool/main/b/binutils/libbinutils_2.42-4ubuntu2.11_amd64.deb",
-      "SHA256": "db89b9cbe748872d98619c7b24adcf5c4ec2ea71f10e4695c2d0ffef7c52412b",
-      "Size": "577684",
-      "Depends": "libc6 (>= 2.38), libsframe1, libzstd1 (>= 1.5.5), zlib1g (>= 1:1.2.0), binutils-common (= 2.42-4ubuntu2.11)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-updates",
-      "component": "main",
-      "Package": "binutils-x86-64-linux-gnu",
-      "Version": "2.42-4ubuntu2.11",
-      "Architecture": "amd64",
-      "Filename": "pool/main/b/binutils/binutils-x86-64-linux-gnu_2.42-4ubuntu2.11_amd64.deb",
-      "SHA256": "693b6f0278e4627105579535c3ecb6d2594d7b89c25cd2946d499c575a319acb",
-      "Size": "2462858",
-      "Depends": "binutils-common (= 2.42-4ubuntu2.11), libbinutils (= 2.42-4ubuntu2.11), libc6 (>= 2.38), libctf-nobfd0 (>= 2.36), libctf0 (>= 2.36), libgcc-s1 (>= 4.2), libgprofng0 (>= 2.41), libjansson4 (>= 2.14), libsframe1 (>= 2.41), libstdc++6 (>= 13.1), libzstd1 (>= 1.5.5), zlib1g (>= 1:1.1.4)",
-      "Pre-Depends": ""
-    },
-    {
-      "suite": "noble-security",
-      "component": "main",
-      "Package": "binutils-x86-64-linux-gnu",
-      "Version": "2.42-4ubuntu2.11",
-      "Architecture": "amd64",
-      "Filename": "pool/main/b/binutils/binutils-x86-64-linux-gnu_2.42-4ubuntu2.11_amd64.deb",
-      "SHA256": "693b6f0278e4627105579535c3ecb6d2594d7b89c25cd2946d499c575a319acb",
-      "Size": "2462858",
-      "Depends": "binutils-common (= 2.42-4ubuntu2.11), libbinutils (= 2.42-4ubuntu2.11), libc6 (>= 2.38), libctf-nobfd0 (>= 2.36), libctf0 (>= 2.36), libgcc-s1 (>= 4.2), libgprofng0 (>= 2.41), libjansson4 (>= 2.14), libsframe1 (>= 2.41), libstdc++6 (>= 13.1), libzstd1 (>= 1.5.5), zlib1g (>= 1:1.1.4)",
       "Pre-Depends": ""
     }
   ]

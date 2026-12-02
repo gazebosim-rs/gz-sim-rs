@@ -1,4 +1,28 @@
-## Current M116 compiler and coverage correction
+## Current independent empty-world Python Source
+
+This isolated candidate adds the focused `gz.sim.ServerConfig` / `Server`
+workflow and optional installed package over accepted `ee9d92c8`. It keeps
+accepted Scene, Rapier and Server production, coverage profiles, native inputs,
+and all existing regression requirements. The separate queued simulation and
+sensor candidate and its unresolved physical obligations remain preserved.
+
+Implementation and regression Source passed independent review. One authorized
+offline lock resolution added only the Python workspace package and six registry
+packages; independent retained review confirmed all 677 old records unchanged.
+One full offline locked metadata capture reports 684 packages, 19 workspace
+members and 294 workspace targets. Its eight Python metadata children completed
+with stable input custody. These Source observations do not prove a build,
+profile, additional Python runtime or installed module. The complete staged hook,
+coverage/native gates, local and hosted/official audits, and actual package/install/lifecycle
+evidence remain required. This candidate has no runtime verification or acceptance
+result and does not complete the broader Python family or migration stages.
+See [the bounded Source scope](docs/PYTHON_INDEPENDENT_DELIVERY.md),
+[the workflow](docs/PYTHON_SDF_STRING.md), [build inputs](docs/PYTHON_BINDING_BUILD.md)
+and [optional packaging](docs/PYTHON_OPTIONAL_PACKAGE.md).
+
+Earlier checkpoints below retain their original observation times.
+
+## Earlier M116 compiler and coverage correction
 
 The third full normal failed after 4,497.041 seconds. Both primary test profiles
 reported zero failed test rows, and the quiet Python aggregate passed 503 tests.

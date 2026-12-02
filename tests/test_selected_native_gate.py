@@ -156,6 +156,18 @@ class SelectedNativeGate(unittest.TestCase):
                 shutil.copytree(source, target, ignore=ignore)
             else:
                 shutil.copyfile(source, target)
+        # Synthetic admission plumbing only: the fixture never probes a host
+        # interpreter, packages or headers. Bind all actual verification roles.
+        for name in verify.python_binding_build.INPUTS:
+            target = root / name
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+        admission = {'directory': str(root / 'artifacts/coverage/python-binding-synthetic'),
+                     'inputs': {name: digest((root / name).read_bytes())
+                                for name in verify.python_binding_build.INPUTS},
+                     'pre': {'scope': 'synthetic prerequisite only; no metadata command'}}
+        python_projection = verify.python_binding_build.projection(admission)
         crates = verify.RENDER_PACKAGES | {'gz-sim-core', 'gz-sim-scene', 'gz-sim-cli', 'gz-sim-proto', 'gz-sim-server'}
         sources = {}
         for name in crates:
@@ -197,7 +209,8 @@ class SelectedNativeGate(unittest.TestCase):
 
         profiles = []
 
-        def instrumentation(name, crates, command, directory, *args):
+        def instrumentation(name, crates, command, directory, *args, python_binding=None):
+            self.assertEqual(python_binding, python_projection)
             profiles.append(name)
             directory.mkdir(parents=True)
             (directory / 'test-output.log').write_text('mocked instrumentation; no coverage result\n')
@@ -242,6 +255,7 @@ class SelectedNativeGate(unittest.TestCase):
                 stack.enter_context(patch.object(verify, 'production_sources', return_value=sources))
                 stack.enter_context(patch.object(verify, 'validate_test_support'))
                 stack.enter_context(patch.object(verify, 'check_headless_dependencies'))
+                stack.enter_context(patch.object(verify.python_binding_build, 'recheck'))
                 stack.enter_context(patch.object(verify, 'changed_sources', return_value={}))
                 stack.enter_context(patch.object(verify, 'selected_native_reference',
                                                 side_effect=lambda: (native, json.loads(json.dumps(selection)))))
@@ -251,7 +265,7 @@ class SelectedNativeGate(unittest.TestCase):
                 stack.enter_context(patch.object(verify, 'check_profile_reports', return_value={'scope': 'mocked instrumentation'}))
                 stack.enter_context(patch.dict(verify.os.environ, {'RUSTC': '', 'CARGO_BUILD_RUSTC': '', 'RUSTC_WRAPPER': ''}))
                 stack.enter_context(redirect_stdout(io.StringIO()))
-                verify.coverage()
+                verify.coverage(python_admission=admission)
         return root, blob, profiles, execute
 
     def test_integrated_coverage_binds_all_clients_and_retains_native_metadata(self):

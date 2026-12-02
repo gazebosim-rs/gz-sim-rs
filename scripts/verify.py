@@ -18,6 +18,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_inputs
 import profile_process
+import python_binding_build
 import zenoh_peer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -607,7 +608,8 @@ def same_renderer_executables(prepared, actual):
         raise ValueError("renderer executable changed between preparation and execution")
 
 
-def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None):
+def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None,
+                     python_binding=None):
     directory.mkdir(parents=True)
     raw_dir = directory / "raw"
     raw_dir.mkdir()
@@ -808,6 +810,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                 "objects": object_evidence}
     if prepared_executables is not None:
         evidence["prepared_executables"] = prepared_executables
+    if python_binding is not None:
+        evidence["python_binding"] = python_binding
     (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (directory / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
     return report, zero_executable
@@ -851,7 +855,10 @@ def capture_runtime_probe(selection, directory):
     return captured
 
 
-def coverage(changed_file=None):
+def coverage(changed_file=None, python_admission=None):
+    if python_admission is None:
+        raise ValueError("Python binding admission must precede workspace Cargo")
+    python_binding_build.recheck(ROOT, python_admission, os.environ)
     native_root, native_selection = selected_native_reference()
     native_bytes = (native_root / "environment.json").read_bytes()
     if native_selection["base_environment"] != {
@@ -887,6 +894,7 @@ def coverage(changed_file=None):
                                  ROOT / ".cargo/config.toml",
                                  ROOT / "scripts/zenoh_peer.py", ROOT / "scripts/native-peer.py",
                                  ROOT / "scripts/zenoh_runtime_probe.py",
+                                 *[ROOT / name for name in python_binding_build.INPUTS],
                                  ROOT / "tests/support/zenoh_peer.rs",
                                  *[ROOT / name for name in zenoh_peer.bootstrap.INPUTS],
                                  *native_peer_inputs(),
@@ -914,6 +922,7 @@ def coverage(changed_file=None):
         auxiliary_target = ROOT / auxiliary_target
     index = {"run": run_dir.name, "profiles": sorted(plan), "rustc": version,
              "sources": hashes, "inputs": input_hashes,
+             "python_binding": python_binding_build.projection(python_admission),
              "cli_feature_disabled": {"directory": run_dir.name + "/cli-feature-disabled",
                                       "test": CLI_FEATURE_DISABLED_TEST,
                                       "target_directory": os.path.normpath(str(auxiliary_target))},
@@ -925,6 +934,7 @@ def coverage(changed_file=None):
     (out / "profile-index.json").write_text(json.dumps(index, indent=2) + "\n")
     (run_dir / "zenoh-native-reference.json").write_bytes(native_bytes)
     def recheck_profile_inputs():
+        python_binding_build.recheck(ROOT, python_admission, os.environ)
         # Continuation never permits a second profile on changed source, SDK,
         # selector or captured proof identities.
         if (selected_native_reference() != (native_root, native_selection)
@@ -962,7 +972,8 @@ def coverage(changed_file=None):
     for name, (crates, command) in plan.items():
         try:
             reports[name], proof = profile_coverage(name, crates, command, run_dir / name,
-                                                    changed, executable, llvm, version)
+                                                    changed, executable, llvm, version,
+                                                    python_binding=index["python_binding"])
             if proof:
                 zero_sources[name] = proof
         except (subprocess.CalledProcessError, ValueError) as error:
@@ -1122,6 +1133,85 @@ def retain_cli_feature_disabled(candidate, coverage, run_name, output, data, has
         missing.append(relative + "/valid proof: " + str(error))
 
 
+def retain_python_binding(candidate, output, hashes, missing, index=None):
+    """Retain metadata even when admission failed before the first Cargo command."""
+    coverage = candidate / "artifacts/coverage"
+    marker = coverage / "python-binding-index.json"
+    if not marker.exists():
+        if (candidate / python_binding_build.PROFILE).exists():
+            missing.append("Python binding admission")
+        return
+    if marker.is_symlink() or marker.stat().st_size > 4096:
+        raise ValueError("unsafe Python binding admission index")
+    data = json.loads(marker.read_text())
+    name = data.get("directory", "")
+    if not re.fullmatch(r"python-binding-[a-z0-9_]+", name):
+        raise ValueError("unsafe Python binding admission directory")
+    directory = coverage / name
+    report = directory / "admission.json"
+    if (directory.is_symlink() or report.is_symlink() or not report.is_file()
+            or not report.resolve().is_relative_to(coverage.resolve())
+            or report.stat().st_size > 2 * 1024**2):
+        raise ValueError("unsafe Python binding admission report")
+    blob = report.read_bytes()
+    if data["report"] != {"path": str(report), "bytes": len(blob),
+                          "sha256": hashlib.sha256(blob).hexdigest()}:
+        raise ValueError("Python binding admission report changed")
+    record = json.loads(blob)
+    if record.get("directory") != str(directory):
+        raise ValueError("Python admission directory differs")
+    if record.get("state") != "PYTHON_BINDING_BUILD_INPUT_CUSTODY_CLEAR":
+        missing.append("Python binding input custody")
+    else:
+        for phase in ("pre", "post"):
+            rows = record[phase]["commands"]
+            command_file = directory / f"{phase}-commands.json"
+            if (len(rows) != 4 or any(type(row.get("actual_exit_code")) is not int
+                    or row["actual_exit_code"] != 0 for row in rows)
+                    or command_file.is_symlink() or command_file.stat().st_size > 1024**2
+                    or json.loads(command_file.read_text()) != rows):
+                raise ValueError("Python admission command observations differ")
+            for row in rows:
+                for channel in ("stdout", "stderr"):
+                    card = row[channel]
+                    if not re.fullmatch(rf"{phase}-(sysconfig|packages|package-files|ownership)\.{channel}", card["file"]):
+                        raise ValueError("unsafe Python metadata stream role")
+                    stream = directory / card["file"]
+                    if stream.is_symlink() or stream.stat().st_size > 1024**2:
+                        raise ValueError("unsafe Python metadata stream")
+                    payload = stream.read_bytes()
+                    if len(payload) != card["bytes"] or hashlib.sha256(payload).hexdigest() != card["sha256"]:
+                        raise ValueError("Python metadata stream differs from actual capture")
+    if index is not None and (index.get("python_binding") != python_binding_build.projection(record)
+            or any(index["inputs"].get(path) != digest for path, digest in record["inputs"].items())):
+        raise ValueError("Python admission/profile Source bindings differ")
+    entries = [marker, report]
+    for prefix in ("pre", "post"):
+        for suffix in ("commands.json", "sysconfig.stdout", "sysconfig.stderr", "packages.stdout",
+                       "packages.stderr", "package-files.stdout", "package-files.stderr",
+                       "ownership.stdout", "ownership.stderr"):
+            path = directory / f"{prefix}-{suffix}"
+            if path.exists():
+                entries.append(path)
+            else:
+                missing.append(str(path.relative_to(coverage)))
+    total = 0
+    for source in entries:
+        if (source.is_symlink() or not source.is_file()
+                or not source.resolve().is_relative_to(coverage.resolve())
+                or source.stat().st_size > 2 * 1024**2):
+            raise ValueError("unsafe Python admission transcript")
+        payload = source.read_bytes()
+        total += len(payload)
+        if total > 16 * 1024**2:
+            raise ValueError("Python admission transcript total exceeds cap")
+        relative = str(source.relative_to(coverage))
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+        hashes[relative] = hashlib.sha256(payload).hexdigest()
+
+
 def retain_profile_evidence(candidate, output, hashes, missing):
     """Copy separate raw evidence, rejecting symlinks and incomplete profiles."""
     coverage = candidate / "artifacts/coverage"
@@ -1129,10 +1219,12 @@ def retain_profile_evidence(candidate, output, hashes, missing):
     if index.is_symlink():
         raise ValueError("unsafe profile index")
     if not index.exists():
+        retain_python_binding(candidate, output, hashes, missing)
         return  # Older staged callers can still retain their legacy evidence.
     if not index.resolve().is_relative_to(candidate.resolve()):
         raise ValueError("unsafe profile index")
     data = json.loads(index.read_text())
+    retain_python_binding(candidate, output, hashes, missing, data)
     run_name = data.get("run", "")
     if not re.fullmatch(r"profiles-[a-z0-9_]+", run_name) or data.get("profiles") != ["headless", "renderer"]:
         raise ValueError("invalid staged profile index")
@@ -1355,6 +1447,23 @@ def main():
     if args.staged:
         staged()
         return
+    # Metadata admission precedes even Cargo fmt/clippy/metadata. The staged
+    # parent only exports bytes; its exported child performs this admission.
+    admitted_environment = python_binding_build.normal_environment(os.environ)
+    os.environ["PYO3_PYTHON"] = admitted_environment["PYO3_PYTHON"]
+    admission = python_binding_build.admit(ROOT, os.environ)
+    try:
+        checks(args, admission)
+    except BaseException as error:
+        if isinstance(error, (KeyboardInterrupt, profile_process.CommandInterrupted)) or not isinstance(error, Exception):
+            python_binding_build.abort(admission, error)
+        raise
+    finally:
+        if admission["state"] == "PYTHON_BINDING_ADMITTED_BUILD_INPUTS":
+            python_binding_build.finish(ROOT, admission, os.environ)
+
+
+def checks(args, admission):
     if not args.coverage_only:
         run(["cargo", "fmt", "--all", "--", "--check"])
         run(["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--keep-going", "--", "-D", "warnings"])
@@ -1368,7 +1477,7 @@ def main():
         run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"])
         run(["cargo", "test", "--locked", "--workspace", "--doc"])
     run([sys.executable, "scripts/qualify-rapier-runtime.py"])
-    coverage(args.changed_lines)
+    coverage(args.changed_lines, python_admission=admission)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,19 @@
+## Current independent Python native Git refresh
+
+The frozen 366483ca Python normal failed exact native host admission because
+installed Git is 1:2.43.0-1ubuntu7.5 while the old reference pins7.4. Preserve
+its failed result and all20 reviewed Rust controls. This isolated correction
+selects fixed native snapshot20261202T090000Z and only the Git version change;
+all other26 versions, source commits, compiler flags and vendor bytes remain.
+Authenticate the complete nine-member metadata and finish source/regressions/docs
+and independent review before one fresh native reference and consolidated normal.
+The old SDK must not be rewritten or treated as qualifying the new native inputs.
+No host installation/downgrade, new Ruby, gate reduction or demo restart is allowed.
+Keep strict shipping coverage, hosted/official/install/formal acceptance gates.
+Earlier checkpoints below retain their observation-time scope.
+
+---
+
 ## Current combined scheduler-gate correction
 
 This isolated successor keeps actual parent `04b31ed5` and the complete combined

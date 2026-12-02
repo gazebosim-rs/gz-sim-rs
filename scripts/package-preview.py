@@ -195,6 +195,269 @@ def archive_prefix(prefix, destination):
         os.fsync(output.fileno())
 
 
+
+PYTHON_TARGET = 'ubuntu-24.04-x86_64-cpython3.12-gil-abi3-py312'
+PYTHON_MODULE = 'python/gz/sim/_gz_sim_rs.abi3.so'
+PYTHON_NAMESPACE = 'python/gz/sim/__init__.py'
+PYTHON_SYSTEM_LIBRARIES = frozenset(('libc.so.6', 'libm.so.6', 'libgcc_s.so.1',
+    'libpthread.so.0', 'libdl.so.2', 'librt.so.1', 'ld-linux-x86-64.so.2',
+    'libssl.so.3', 'libcrypto.so.3'))
+
+
+def python_file(record, maximum, *, system=False):
+    """Pin an ordinary canonical input; no symlink is copied into the package."""
+    if not isinstance(record, dict) or set(record) != {'path', 'sha256', 'bytes', 'mode'}:
+        raise ValueError('complete Python input file card is required')
+    path = bound_file(record['path'], record['sha256'], maximum)
+    info = path.stat()
+    if (path.resolve() != path or type(record['bytes']) is not int
+            or info.st_size != record['bytes'] or type(record['mode']) is not int
+            or stat.S_IMODE(info.st_mode) != record['mode'] or info.st_mode & 0o7000
+            or (system and not path.is_relative_to('/usr'))):
+        raise ValueError('Python input path/size/mode differs from its card')
+    return path
+
+
+def python_elf(path, expected=None):
+    """Read only bounded ELF64 tables; never load or execute the object."""
+    path = regular(path)
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        before = os.fstat(descriptor)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_FILE:
+            raise ValueError('Python ELF input is not an ordinary bounded file')
+        data = bytearray()
+        while True:
+            chunk = os.read(descriptor, min(65536, MAX_FILE + 1 - len(data)))
+            if not chunk:
+                break
+            data.extend(chunk)
+            if len(data) > MAX_FILE:
+                raise ValueError('Python ELF grew beyond its byte bound')
+        identity = lambda row: (row.st_dev, row.st_ino, row.st_mode, row.st_size,
+                                row.st_mtime_ns, row.st_ctime_ns)
+        if (len(data) != before.st_size or identity(before) != identity(os.fstat(descriptor))
+                or identity(before) != identity(path.lstat())
+                or expected is not None and hashlib.sha256(data).hexdigest() != expected):
+            raise ValueError('Python ELF bytes or file identity changed')
+    finally:
+        os.close(descriptor)
+    def span(offset, size):
+        if offset < 0 or size < 0 or offset > len(data) or size > len(data) - offset:
+            raise ValueError('Python ELF table escapes the object')
+        return data[offset:offset + size]
+    if (len(data) < 64 or data[:7] != b'\x7fELF\x02\x01\x01'
+            or data[7] not in (0, 3) or data[8] != 0):
+        raise ValueError('Python object must be ELF64 little-endian')
+    header = struct.unpack('<16sHHIQQQIHHHHHH', span(0, 64))
+    _, kind, machine, version, _, phoff, shoff, flags, ehsize, phsize, phnum, shsize, shnum, _ = header
+    if (kind != 3 or machine != 62 or version != 1 or flags != 0 or ehsize != 64
+            or phsize != 56 or not 1 <= phnum <= 128
+            or shsize != 64 or not 1 <= shnum <= 4096):
+        raise ValueError('Python object requires bounded x86_64 ET_DYN tables')
+    programs = [struct.unpack('<IIQQQQQQ', span(phoff + i * phsize, phsize)) for i in range(phnum)]
+    sections = [struct.unpack('<IIQQQQIIQQ', span(shoff + i * shsize, shsize)) for i in range(shnum)]
+    def strings(section):
+        link = section[6]
+        if link >= shnum or sections[link][1] != 3 or sections[link][5] > 16 * 1024**2:
+            raise ValueError('Python ELF string table is invalid or unbounded')
+        return span(sections[link][4], sections[link][5])
+    def name(table, offset):
+        if offset < 0 or offset >= len(table):
+            raise ValueError('Python ELF name offset is invalid')
+        end = table.find(b'\0', offset, min(len(table), offset + 4096))
+        if end < 0:
+            raise ValueError('Python ELF name is unterminated or exceeds its bound')
+        try:
+            return table[offset:end].decode('ascii')
+        except UnicodeDecodeError as error:
+            raise ValueError('Python ELF dynamic names must be ASCII') from error
+    dynamic = [section for section in sections if section[1] == 6]
+    symbols = [section for section in sections if section[1] == 11]
+    if len(dynamic) != 1 or len(symbols) != 1:
+        raise ValueError('one dynamic and dynamic-symbol table is required')
+    section = dynamic[0]
+    if section[9] != 16 or section[5] % 16 or not 1 <= section[5] // 16 <= 4096:
+        raise ValueError('Python ELF dynamic table exceeds its bound')
+    table = strings(section)
+    needed, search, sonames, terminated = [], [], [], False
+    for i in range(section[5] // 16):
+        tag, value = struct.unpack('<qQ', span(section[4] + i * 16, 16))
+        if tag == 0:
+            terminated = True
+            break
+        if tag == 1:
+            needed.append(name(table, value))
+        elif tag in (15, 29):
+            search.append(name(table, value))
+        elif tag == 14:
+            sonames.append(name(table, value))
+    if not terminated or len(needed) > 16 or len(set(needed)) != len(needed) or len(sonames) > 1:
+        raise ValueError('Python ELF needed entries are invalid or exceed their bound')
+    section = symbols[0]
+    if section[9] != 24 or section[5] % 24 or not 1 <= section[5] // 24 <= 100000:
+        raise ValueError('Python ELF symbol table exceeds its bound')
+    table = strings(section)
+    defined, undefined, initializer = set(), set(), []
+    for i in range(section[5] // 24):
+        offset, info, other, index, value, _ = struct.unpack('<IBBHQQ', span(section[4] + i * 24, 24))
+        symbol = name(table, offset)
+        if not symbol:
+            continue
+        if index == 0:
+            undefined.add(symbol)
+        else:
+            if info >> 4 in (1, 2) and other & 3 in (0, 3):
+                defined.add(symbol)
+            if symbol == 'PyInit__gz_sim_rs':
+                if (index >= shnum or sections[index][1] != 1 or not sections[index][2] & 4
+                        or not sections[index][3] <= value < sections[index][3] + sections[index][5]):
+                    raise ValueError('Python initializer is not in its executable section')
+                initializer.append((info, other, value))
+    return dict(needed=needed, search=search, soname=sonames[0] if sonames else None, interpreter=any(row[0] == 3 for row in programs),
+                defined=defined, undefined=undefined, initializer=initializer)
+
+
+def python_input(record, commit):
+    """Optional cdylib input, separate from the unchanged executable roles."""
+    try:
+        return _python_input(record, commit)
+    except (KeyError, TypeError, IndexError, struct.error) as error:
+        raise ValueError('malformed bounded Python input metadata') from error
+
+
+def _python_input(record, commit):
+    keys = {'schema_version', 'target', 'source_commit', 'module', 'namespace',
+            'cargo_messages', 'cargo_messages_sha256', 'build_environment',
+            'build_admission', 'needed_libraries'}
+    if (not isinstance(record, dict) or set(record) != keys
+            or type(record['schema_version']) is not int or record['schema_version'] != 1
+            or record['target'] != PYTHON_TARGET or record['source_commit'] != commit
+            or record['build_environment'] != {'PYO3_PYTHON': '/usr/bin/python3.12',
+                                               'PYO3_BUILD_EXTENSION_MODULE': '1'}):
+        raise ValueError('closed Python distribution input/target/environment is required')
+    module = python_file(record['module'], MAX_FILE)
+    namespace = python_file(record['namespace'], MAX_EXAMPLE)
+    if namespace != ROOT / PYTHON_NAMESPACE:
+        raise ValueError('Python namespace must be the exact packaged Source input')
+    admission = json_file(python_file(record['build_admission'], 16 * 1024**2))
+    if admission.get('state') != 'PYTHON_BINDING_BUILD_INPUT_CUSTODY_CLEAR':
+        raise ValueError('actual Python build-input custody must be clear')
+    pre, post = admission.get('pre'), admission.get('post')
+    if (not isinstance(pre, dict) or not isinstance(post, dict)
+            or any(pre.get(key) != post.get(key) for key in ('metadata', 'files', 'ownership_sha256',
+                'package_files', 'package_files_sha256', 'header_membership'))):
+        raise ValueError('Python build-input pre/post closure differs')
+    inventory = pre.get('package_files')
+    headers = pre.get('header_membership')
+    if (not isinstance(inventory, list) or not inventory or len(inventory) > 32768
+            or inventory != sorted(set(inventory))
+            or any(not isinstance(name, str) or not Path(name).is_absolute()
+                   or '..' in Path(name).parts or str(Path(name)) != name for name in inventory)
+            or not re.fullmatch('[0-9a-f]{64}', pre.get('package_files_sha256', ''))
+            or not isinstance(headers, list) or not headers or headers != sorted(set(headers))
+            or headers != sorted(row['path'] for row in pre['files'] if Path(row['path']).suffix == '.h')
+            or any(row['path'] != '/etc/os-release'
+                   and (row['path'] not in inventory or row['resolved'] not in inventory)
+                   for row in pre['files'])):
+        raise ValueError('actual selected Python package/header membership is required')
+    metadata = pre['metadata']
+    variables = metadata['variables']
+    if (metadata['implementation'] != 'cpython' or metadata['version'][:2] != [3, 12]
+            or metadata['machine'] != 'x86_64' or metadata['platform'] != 'linux'
+            or metadata['executable'] != '/usr/bin/python3.12'
+            or metadata['prefix'] != '/usr' or metadata['base_prefix'] != '/usr'
+            or variables['Py_GIL_DISABLED'] not in (None, 0) or variables['Py_ENABLE_SHARED'] != 1
+            or variables['SOABI'] != 'cpython-312-x86_64-linux-gnu'
+            or variables['LDLIBRARY'] != 'libpython3.12.so'
+            or variables['MULTIARCH'] != 'x86_64-linux-gnu'):
+        raise ValueError('actual GIL-enabled system CPython3.12 build inputs are required')
+    for phase in (pre, post):
+        if (len(phase['commands']) != 4
+                or any(type(row.get('actual_exit_code')) is not int
+                       or row['actual_exit_code'] != 0 for row in phase['commands'])):
+            raise ValueError('eight successful actual Python metadata commands are required')
+    for relative in ('planning/python-bindings-lock.json', 'scripts/python_binding_build.py',
+                     PYTHON_NAMESPACE, 'crates/gz-sim-python/Cargo.toml',
+                     'crates/gz-sim-python/tests/fixtures/server_TEST.py',
+                     'crates/gz-sim-python/tests/consumer/test_sdf_string.py'):
+        if admission['inputs'].get(relative) != digest(regular(ROOT / relative, MAX_EXAMPLE)):
+            raise ValueError('Python Source admission input changed')
+    library_name = str(Path(variables['LIBDIR']) / variables['LDLIBRARY'])
+    libraries = [row for row in pre['files'] if row['path'] == library_name]
+    if len(libraries) != 1:
+        raise ValueError('Python ABI library is missing from actual admitted inputs')
+    library = libraries[0]
+    python_library = python_file({'path': library['resolved'], 'sha256': library['sha256'],
+        'bytes': library['bytes'], 'mode': stat.S_IMODE(library['resolved_identity'][2])}, 32 * 1024**2, system=True)
+    elf = python_elf(module, record['module']['sha256'])
+    if (elf['interpreter'] or elf['search'] or len(elf['initializer']) != 1
+            or elf['initializer'][0][0] != 18 or elf['initializer'][0][1] != 0
+            or elf['initializer'][0][2] == 0 or not elf['needed']
+            or not set(elf['needed']) <= PYTHON_SYSTEM_LIBRARIES):
+        raise ValueError('Python extension ELF interpreter/search/initializer/link policy differs')
+    undefined_python = sorted(name for name in elf['undefined'] if name.startswith(('Py', '_Py')))
+    if not undefined_python or not set(undefined_python) <= python_elf(python_library, library['sha256'])['defined']:
+        raise ValueError('undefined Python symbols do not resolve in the admitted interpreter ABI')
+    closure = record['needed_libraries']
+    if not isinstance(closure, list) or not 1 <= len(closure) <= 16:
+        raise ValueError('bounded actual Python system-link closure is required')
+    by_name, total, transitive = {}, 0, set(elf['needed'])
+    for row in closure:
+        if (not isinstance(row, dict) or set(row) != {'soname', 'file', 'package', 'version'}
+                or row['soname'] not in PYTHON_SYSTEM_LIBRARIES or row['soname'] in by_name
+                or not isinstance(row['package'], str) or not row['package']
+                or not isinstance(row['version'], str) or not row['version']):
+            raise ValueError('Python system-link closure identity differs')
+        path = python_file(row['file'], 32 * 1024**2, system=True)
+        total += path.stat().st_size
+        if total > 128 * 1024**2:
+            raise ValueError('Python system-link closure exceeds byte bound')
+        system_elf = python_elf(path, row['file']['sha256'])
+        if (system_elf['search'] or system_elf['soname'] != row['soname']
+                or not set(system_elf['needed']) <= PYTHON_SYSTEM_LIBRARIES):
+            raise ValueError('Python system-link input escapes the closed distro set')
+        transitive.update(system_elf['needed'])
+        by_name[row['soname']] = row
+    if not transitive <= by_name.keys() or 'ld-linux-x86-64.so.2' not in by_name:
+        raise ValueError('Python direct/transitive loader closure is incomplete')
+    transcript = bound_file(record['cargo_messages'], record['cargo_messages_sha256'], 64 * 1024**2)
+    messages = []
+    for line in transcript.read_text().splitlines():
+        if len(messages) >= 200000:
+            raise ValueError('Python Cargo event count exceeds bound')
+        try:
+            messages.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    finished = [event for event in messages if event.get('reason') == 'build-finished']
+    artifacts = [event for event in messages if event.get('reason') == 'compiler-artifact']
+    selected = [event for event in artifacts if str(module) in event.get('filenames', [])]
+    if (len(finished) != 1 or finished[0].get('success') is not True or not messages
+            or messages[-1] is not finished[0] or len(selected) != 1):
+        raise ValueError('one terminal successful Python Cargo artifact build is required')
+    event = selected[0]
+    if (event.get('target', {}).get('name') != '_gz_sim_rs'
+            or set(event['target'].get('kind', [])) != {'cdylib', 'rlib'}
+            or set(event['target'].get('crate_types', [])) != {'cdylib', 'rlib'}
+            or event['target'].get('src_path') != str(ROOT / 'crates/gz-sim-python/src/lib.rs')
+            or event.get('executable') is not None or event.get('features') != []
+            or event.get('profile', {}).get('test') is not False
+            or event['profile'].get('opt_level') != '3'
+            or not ('#gz-sim-python@' in event['package_id'] or '/gz-sim-python#' in event['package_id'])):
+        raise ValueError('Python release cdylib target/source/features differ')
+    pyo3 = [event for event in artifacts if '#pyo3@0.30.1' in event.get('package_id', '')]
+    if (not pyo3 or any(not {'abi3-py312', 'macros'} <= set(event.get('features', []))
+            or 'auto-initialize' in event.get('features', []) for event in pyo3)):
+        raise ValueError('exact PyO3 ABI312/macros compiler feature witness is required')
+    manifest = {'target': PYTHON_TARGET, 'source_commit': commit, 'module': PYTHON_MODULE,
+        'namespace': PYTHON_NAMESPACE, 'module_sha256': record['module']['sha256'],
+        'namespace_sha256': record['namespace']['sha256'], 'needed': sorted(elf['needed']),
+        'undefined_python_symbols': undefined_python, 'libraries': [
+            {'soname': name, 'sha256': row['file']['sha256'], 'package': row['package'], 'version': row['version']}
+            for name, row in sorted(by_name.items())]}
+    return module, namespace, {event['package_id'] for event in artifacts}, manifest
+
 def assemble(spec, output, archive=None):
     output = output_path(output)
     archive = output_path(archive) if archive is not None else None
@@ -241,6 +504,9 @@ def assemble(spec, output, archive=None):
         if not isinstance(spec.get('joint_command'), dict):
             raise ValueError('a joint-command release artifact record is required')
         joint_sender, joint_ids = binary_input(spec['joint_command'], 'joint_command', 'gz-sim-server')
+    if 'python_binding' in spec and generation != 'M77':
+        raise ValueError('optional Python payload is limited to the current M77 package')
+    python = python_input(spec['python_binding'], repositories['gz-sim-rs']) if 'python_binding' in spec else None
     viewer_root = Path(spec['viewer_root'])
     if not viewer_root.is_absolute() or not viewer_root.is_dir() or viewer_root.is_symlink():
         raise ValueError('an absolute accepted viewer bundle directory is required')
@@ -262,23 +528,27 @@ def assemble(spec, output, archive=None):
             budgets[name] = size
         viewer[name] = path
     metadata = spec['cargo_metadata']
-    if not isinstance(metadata, list) or not 1 <= len(metadata) <= 4:
+    if not isinstance(metadata, list) or not 1 <= len(metadata) <= (5 if python else 4):
         raise ValueError('bounded native/helper and viewer Cargo metadata inputs are required')
     documents = []
     admitted_ids = set()
     configurations = set()
     worker_admitted_ids = set()
+    python_admitted_ids = set()
+    python_package_names = {}
     native_package_names = {}
     required_configurations = {'native', 'viewer-webgpu', 'viewer-webgl2'}
     if generation in ('M70', 'M77'):
         required_configurations.add('worker')
+    if python:
+        required_configurations.add('python')
     for record in metadata:
         document = json_file(bound_file(record['path'], record['sha256'], 64 * 1024 * 1024))
         configuration = record.get('configuration')
         if configuration not in required_configurations or configuration in configurations:
             raise ValueError('unique native and both viewer metadata configurations are required')
         configurations.add(configuration)
-        if (record.get('repository') == 'gz-sim-rs') != (configuration in {'native', 'worker'}):
+        if (record.get('repository') == 'gz-sim-rs') != (configuration in {'native', 'worker', 'python'}):
             raise ValueError('metadata configuration and repository disagree')
         if record.get('repository') not in repositories:
             raise ValueError('unknown metadata repository')
@@ -295,6 +565,9 @@ def assemble(spec, output, archive=None):
             native_package_names.update({identity: by_id[identity]['name'] for identity in selected})
         elif configuration == 'worker':
             worker_admitted_ids.update(selected)
+        elif configuration == 'python':
+            python_admitted_ids.update(selected)
+            python_package_names.update({identity: by_id[identity]['name'] for identity in selected})
         documents.append({'label': configuration, 'workspace_root': document['workspace_root'],
                           'packages': [by_id[identity] for identity in selected]})
     if configurations != required_configurations:
@@ -310,6 +583,11 @@ def assemble(spec, output, archive=None):
         if any(native_package_names[identity] in gpu_packages
                for identity in native_ids | helper_ids | joint_ids):
             raise ValueError('M70 native roles must remain GPU-free')
+    if python:
+        if not python[2] <= python_admitted_ids:
+            raise ValueError('notices omit Python compiler artifact packages')
+        if any(python_package_names[identity] in gpu_packages for identity in python[2]):
+            raise ValueError('Python module must remain GPU-free')
     extras = {name: regular(path, 1024 * 1024) for name, path in spec['extra_notices'].items()}
     if not {'licenses/Apache-2.0.txt', 'OSRF-NOTICE.txt', 'Geist-OFL.txt',
             'Rust-COPYRIGHT.html', 'Rust-LICENSE-APACHE.txt', 'Rust-LICENSE-MIT.txt',
@@ -345,6 +623,9 @@ def assemble(spec, output, archive=None):
         copy_file(mesh, prefix / 'share/examples/meshes/m16-asymmetric.obj', expected=mesh_sha)
         for name, source in examples.items():
             copy_file(source, prefix / 'share/examples' / name)
+        if python:
+            copy_file(python[0], prefix / PYTHON_MODULE, 0o644, python[3]['module_sha256'])
+            copy_file(python[1], prefix / PYTHON_NAMESPACE, 0o644, python[3]['namespace_sha256'])
         config = prefix / 'share/zenoh.json5'
         config.write_text(json.dumps({'listen': {'endpoints': ['tcp/127.0.0.1:7449']},
                                       'scouting': {'multicast': {'enabled': False}}}, indent=2) + '\n')
@@ -385,6 +666,8 @@ def assemble(spec, output, archive=None):
                 role: {key: (list(value) if isinstance(value, list) else value)
                        for key, value in definition.items()}
                 for role, definition in M70_BINARY_ROLES.items()}
+        if python:
+            manifest['python_binding'] = python[3]
         with (prefix / 'manifest.json').open('x') as stream:
             stream.write(json.dumps(manifest, indent=2) + '\n')
             stream.flush()

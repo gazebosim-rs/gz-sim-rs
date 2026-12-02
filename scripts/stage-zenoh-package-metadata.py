@@ -23,9 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / 'planning/zenoh-native-package-archive.json'
 PINS = ROOT / 'planning/zenoh-native-packages.json'
 DEFAULT_ROOT = ROOT / 'artifacts/zenoh-native-package-metadata'
-SNAPSHOT = '20261129T000000Z'
+SNAPSHOT = '20261202T090000Z'
 URL = ('https://github.com/gazebosim-rs/gz-sim-rs/releases/download/'
-       'native-build-inputs-v1/ubuntu-20261129T000000Z-zenoh-package-metadata.tar')
+       'native-build-inputs-v1/ubuntu-20261202T090000Z-zenoh-package-metadata.tar')
 ARCHIVE_CAP = 32 * 1024 * 1024
 RELEASE_CAP = 1024 * 1024
 BLOCK = 512

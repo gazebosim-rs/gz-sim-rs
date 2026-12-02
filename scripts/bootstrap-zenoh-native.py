@@ -69,7 +69,7 @@ def validate_lock(lock, baseline):
         raise ValueError('unknown Zenoh native profile')
     if lock['cmake'] != COMMON or lock['transport_cmake'] != TRANSPORT or lock['functional_implementation'] != 'zenoh':
         raise ValueError('Zenoh client build flags differ')
-    if lock['platform'] != {'os': 'ubuntu', 'version': '24.04', 'architecture': 'amd64', 'ubuntu_snapshot': '20261129T000000Z'}:
+    if lock['platform'] != {'os': 'ubuntu', 'version': '24.04', 'architecture': 'amd64', 'ubuntu_snapshot': '20261202T090000Z'}:
         raise ValueError('unsupported native platform or dependency snapshot')
     pins = {row['name']: row for row in baseline['repositories']}
     if [row['name'] for row in lock['repositories']] != list(SOURCES):

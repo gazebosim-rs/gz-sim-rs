@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "profile": "ubuntu-zenoh-native-package-metadata-archive-v1",
-  "snapshot": "20261129T000000Z",
-  "url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/download/native-build-inputs-v1/ubuntu-20261129T000000Z-zenoh-package-metadata.tar",
-  "sha256": "3023bc351436792c134f573fec53eab247a58748e994837d691444cf3adaf9a6",
-  "size": 22630400
+  "snapshot": "20261202T090000Z",
+  "url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/download/native-build-inputs-v1/ubuntu-20261202T090000Z-zenoh-package-metadata.tar",
+  "sha256": "e564d32ec221d7ae876cc34b8a54830944fc623f85c0cfc3e6d5ab4317497725",
+  "size": 22702080
 }

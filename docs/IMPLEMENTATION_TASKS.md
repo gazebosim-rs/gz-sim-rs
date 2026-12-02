@@ -1,4 +1,29 @@
-## Current combined scheduler-gate correction
+## Current independent empty-world Python delivery
+
+Prepare the bounded slice in [PYTHON_INDEPENDENT_DELIVERY.md](PYTHON_INDEPENDENT_DELIVERY.md)
+over accepted `ee9d92c8`: the focused real Server binding, exact Python build
+profile and custody, optional package payload and external installed consumer.
+Preserve every accepted regression requirement, profile and native input, with
+only the disclosed synthetic Python-admission fixture setup adaptation. Keep
+accepted Scene, Rapier and Server production byte-exact and the queued 859-row
+simulation/sensor candidate untouched in its existing worktrees.
+
+Independent Source review covered the selected code, original Python fixture,
+negative controls, shared verifier/CI/package joins and installed consumer. Root's
+one offline workspace lock update completed with exit zero; independent retained
+review confirmed all 677 old records unchanged and only the Python workspace
+record plus six registry additions. One full offline locked metadata operation
+and independent retained review derived 684 packages, 19 members and 294 workspace
+targets; eight Python metadata children retained stable SDK custody. No formatter,
+compilation, test, lint or installed import has run here. Metadata is a default
+workspace resolution, not either mandatory profile's graph or runtime proof. Retain
+all ordinary final staged/coverage/native, local DATA, exact hosted/official and
+applicable installed/lifecycle gates. No global completion or passing result is
+inferred from this independent scope.
+
+Earlier task checkpoints below retain their own history.
+
+## Earlier combined scheduler-gate correction
 
 This isolated successor keeps actual parent `04b31ed5` and the complete combined
 M116–M121 scope. The frozen `3aa4c836` check reported three existing IMU failures,

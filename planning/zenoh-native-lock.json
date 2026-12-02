@@ -5,7 +5,7 @@
     "os": "ubuntu",
     "version": "24.04",
     "architecture": "amd64",
-    "ubuntu_snapshot": "20261129T000000Z"
+    "ubuntu_snapshot": "20261202T090000Z"
   },
   "repositories": [
     {
@@ -37,7 +37,7 @@
   "packages": {
     "build-essential": "12.10ubuntu1",
     "cmake": "3.28.3-1build7",
-    "git": "1:2.43.0-1ubuntu7.4",
+    "git": "1:2.43.0-1ubuntu7.5",
     "pkg-config": "1.8.1-2build1",
     "protobuf-compiler": "3.21.12-8.2ubuntu0.4",
     "libprotobuf-dev": "3.21.12-8.2ubuntu0.4",

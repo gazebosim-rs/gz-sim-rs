@@ -1,0 +1,132 @@
+{
+  "schema_version": 2,
+  "profile": "ubuntu-cpython312-binding-v2",
+  "platform": {
+    "os": "ubuntu",
+    "version": "24.04",
+    "architecture": "amd64",
+    "ubuntu_snapshot": "20261201T150000Z"
+  },
+  "interpreter": "/usr/bin/python3.12",
+  "pyo3": "0.30.1",
+  "abi": "abi3-py312",
+  "packages": {
+    "libpython3.12-dev": "3.12.3-1ubuntu0.18",
+    "libpython3.12-minimal": "3.12.3-1ubuntu0.18",
+    "libpython3.12-stdlib": "3.12.3-1ubuntu0.18",
+    "libpython3.12t64": "3.12.3-1ubuntu0.18",
+    "python3.12": "3.12.3-1ubuntu0.18",
+    "python3.12-dev": "3.12.3-1ubuntu0.18",
+    "python3.12-minimal": "3.12.3-1ubuntu0.18"
+  },
+  "releases": [
+    {
+      "suite": "noble-security",
+      "sha256": "32bd7898047a4ad3521115391473be54bbf27c095bbeb9fbfba8ae79f9d3922c",
+      "size": 126127,
+      "index_path": "main/binary-amd64/Packages.xz",
+      "index_sha256": "4a5f147417f092e97246c648545fa62a01a3516f887c0ebd1467fdb6f263066e",
+      "index_size": 1248052
+    }
+  ],
+  "records": [
+    {
+      "suite": "noble-security",
+      "fields": {
+        "Package": "libpython3.12-dev",
+        "Version": "3.12.3-1ubuntu0.18",
+        "Architecture": "amd64",
+        "Filename": "pool/main/p/python3.12/libpython3.12-dev_3.12.3-1ubuntu0.18_amd64.deb",
+        "Size": "5683894",
+        "SHA256": "f44ecc7ae683250347921fe713e39000276c71cfb601f9c5ff285bcb28b80429",
+        "Depends": "libpython3.12-stdlib (= 3.12.3-1ubuntu0.18), libpython3.12t64 (= 3.12.3-1ubuntu0.18), libexpat1-dev, zlib1g-dev",
+        "Pre-Depends": ""
+      },
+      "stanza_sha256": "4afa67858e4a7803b0ebd16471ae1b24b7bafba2ad3eb1af20efc4b7198d3e9c"
+    },
+    {
+      "suite": "noble-security",
+      "fields": {
+        "Package": "libpython3.12-minimal",
+        "Version": "3.12.3-1ubuntu0.18",
+        "Architecture": "amd64",
+        "Filename": "pool/main/p/python3.12/libpython3.12-minimal_3.12.3-1ubuntu0.18_amd64.deb",
+        "Size": "840094",
+        "SHA256": "d79b8b27a0c92f47658ee72dd5c120063dba237c7d2e54c3748496ec867b17db",
+        "Depends": "libc6 (>= 2.14), libssl3t64 (>= 3.0.0)",
+        "Pre-Depends": ""
+      },
+      "stanza_sha256": "04b15d5761677906843d45152da36217d589915e144be3d9b0c28b9b460fa860"
+    },
+    {
+      "suite": "noble-security",
+      "fields": {
+        "Package": "libpython3.12-stdlib",
+        "Version": "3.12.3-1ubuntu0.18",
+        "Architecture": "amd64",
+        "Filename": "pool/main/p/python3.12/libpython3.12-stdlib_3.12.3-1ubuntu0.18_amd64.deb",
+        "Size": "2070686",
+        "SHA256": "25749b7d11d40a3ee0b0acb8d6def294e9cdf5910a11d10ddb9a0114bfeaa1f9",
+        "Depends": "libpython3.12-minimal (= 3.12.3-1ubuntu0.18), media-types | mime-support, netbase, tzdata, libbz2-1.0, libc6 (>= 2.38), libcrypt1 (>= 1:4.1.0), libdb5.3t64, libffi8 (>= 3.4), liblzma5 (>= 5.1.1alpha+20120614), libncursesw6 (>= 6.1), libreadline8t64 (>= 7.0~beta), libsqlite3-0 (>= 3.36.0), libtinfo6 (>= 6)",
+        "Pre-Depends": ""
+      },
+      "stanza_sha256": "a2a68d07ae13e2c213eb4396419d8ea5949936d41937befe1a94e02132bc3952"
+    },
+    {
+      "suite": "noble-security",
+      "fields": {
+        "Package": "libpython3.12t64",
+        "Version": "3.12.3-1ubuntu0.18",
+        "Architecture": "amd64",
+        "Filename": "pool/main/p/python3.12/libpython3.12t64_3.12.3-1ubuntu0.18_amd64.deb",
+        "Size": "2345894",
+        "SHA256": "583430e8632ebaa81e59f377e3aa552ce0a5bea3a5acb2197341ef2279a25a36",
+        "Depends": "libpython3.12-stdlib (= 3.12.3-1ubuntu0.18), libc6 (>= 2.38), libexpat1 (>= 2.6.1-2ubuntu0.7), zlib1g (>= 1:1.2.0)",
+        "Pre-Depends": ""
+      },
+      "stanza_sha256": "c8c5d143727b256c6bfb65ff3d20d0028dc79529a0432aa2525bd5633815bd8c"
+    },
+    {
+      "suite": "noble-security",
+      "fields": {
+        "Package": "python3.12",
+        "Version": "3.12.3-1ubuntu0.18",
+        "Architecture": "amd64",
+        "Filename": "pool/main/p/python3.12/python3.12_3.12.3-1ubuntu0.18_amd64.deb",
+        "Size": "650734",
+        "SHA256": "c5e74c035c59dfd74179f2a3490b34095728e1f5eac43c09adf50f6e5e3f2d4b",
+        "Depends": "python3.12-minimal (= 3.12.3-1ubuntu0.18), libpython3.12-stdlib (= 3.12.3-1ubuntu0.18), media-types | mime-support, tzdata",
+        "Pre-Depends": ""
+      },
+      "stanza_sha256": "708d870ad9bf2683aef4f770ac40bcf374467b66d4f0bdb59f400610f0a3fd77"
+    },
+    {
+      "suite": "noble-security",
+      "fields": {
+        "Package": "python3.12-dev",
+        "Version": "3.12.3-1ubuntu0.18",
+        "Architecture": "amd64",
+        "Filename": "pool/main/p/python3.12/python3.12-dev_3.12.3-1ubuntu0.18_amd64.deb",
+        "Size": "497930",
+        "SHA256": "eaeecc941a4e8b07528c284ce96d5385cf7de5ee890263c6f5e2d6d8a80743e2",
+        "Depends": "python3.12 (= 3.12.3-1ubuntu0.18), libpython3.12-dev (= 3.12.3-1ubuntu0.18), libpython3.12t64 (= 3.12.3-1ubuntu0.18)",
+        "Pre-Depends": ""
+      },
+      "stanza_sha256": "452f1977060145b3dbab18c5cef6541011d8acd32df0875789a2f8899a5e8c5a"
+    },
+    {
+      "suite": "noble-security",
+      "fields": {
+        "Package": "python3.12-minimal",
+        "Version": "3.12.3-1ubuntu0.18",
+        "Architecture": "amd64",
+        "Filename": "pool/main/p/python3.12/python3.12-minimal_3.12.3-1ubuntu0.18_amd64.deb",
+        "Size": "2337872",
+        "SHA256": "b39f263f2d9e91a82b118b24d3ff16ddd4d1739b9c885972d52ca01185c21d2d",
+        "Depends": "libpython3.12-minimal (= 3.12.3-1ubuntu0.18), libexpat1 (>= 2.6.1-2ubuntu0.7), zlib1g (>= 1:1.2.0)",
+        "Pre-Depends": "libc6 (>= 2.38)"
+      },
+      "stanza_sha256": "6b9dd3f70dde65e435e78212f615207a9604cb87c095aab9050e89df1eef148c"
+    }
+  ]
+}

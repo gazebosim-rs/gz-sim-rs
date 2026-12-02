@@ -71,6 +71,32 @@ def verify_prefix(prefix):
                               or manifest.get('profile') != M70_PROFILE
                               or manifest.get('binary_roles') != M70_BINARY_ROLES):
         raise ValueError(manifest['guide_generation'] + ' requires the exact four installed binary roles')
+    python_files = {name for name in files if isinstance(name, str) and name.startswith('python/')}
+    if ('python_binding' in manifest) != bool(python_files):
+        raise ValueError('Python payload and optional manifest record must appear together')
+    if 'python_binding' in manifest:
+        binding = manifest['python_binding']
+        expected = {'target', 'source_commit', 'module', 'namespace', 'module_sha256',
+                    'namespace_sha256', 'needed', 'undefined_python_symbols', 'libraries'}
+        if (manifest.get('guide_generation') != 'M77'
+                or not isinstance(binding, dict) or set(binding) != expected
+                or binding['target'] != 'ubuntu-24.04-x86_64-cpython3.12-gil-abi3-py312'
+                or binding['source_commit'] != manifest.get('repositories', {}).get('gz-sim-rs')
+                or binding['module'] != 'python/gz/sim/_gz_sim_rs.abi3.so'
+                or binding['namespace'] != 'python/gz/sim/__init__.py'
+                or not isinstance(binding['needed'], list) or not 1 <= len(binding['needed']) <= 16
+                or not isinstance(binding['undefined_python_symbols'], list)
+                or not 1 <= len(binding['undefined_python_symbols']) <= 100000
+                or not isinstance(binding['libraries'], list) or not 1 <= len(binding['libraries']) <= 16):
+            raise ValueError('invalid optional Python package identity')
+        for role, maximum in (('module', 256 * 1024**2), ('namespace', 1024 * 1024)):
+            entry = files.get(binding[role])
+            if (not isinstance(entry, dict) or entry.get('mode') != 0o644
+                    or type(entry.get('bytes')) is not int or not 0 < entry['bytes'] <= maximum
+                    or entry.get('sha256') != binding[role + '_sha256']):
+                raise ValueError('optional Python payload differs from its manifest role')
+        if python_files != {binding['module'], binding['namespace']}:
+            raise ValueError('optional Python namespace contains unlisted roles')
     if 'manifest.json' in files:
         raise ValueError('manifest cannot list itself')
     required = {'bin/gz-preview', 'bin/gz-sim-rs', 'bin/gz-drive-command', 'bin/gz-joint-command',
