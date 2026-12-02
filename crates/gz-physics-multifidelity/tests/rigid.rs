@@ -210,3 +210,129 @@ fn triangle_mesh_contact_and_collision_groups_share_the_rigid_world() {
         }
     }
 }
+
+#[test]
+fn light_payload_shelf_projects_the_true_com_onto_the_loaded_collision_child()
+-> Result<(), PhysicsError> {
+    use gz_physics::{CollisionSpec, DynamicBackend, Inertia};
+    use gz_physics_multifidelity::MaterialLinkMotion;
+    let box_at = |x, z, half, mass| BodySpec {
+        shape: Shape::Box { half_extents: half },
+        position: [x, 0., z],
+        velocity: [0.; 3],
+        mass,
+    };
+    let inertia = Inertia {
+        center: [0.; 3],
+        orientation: [0., 0., 0., 1.],
+        tensor: [0.01, 0.01, 0.01, 0., 0., 0.],
+    };
+    for offset_com in [0., -0.02] {
+        let mut world = MultiFidelityBackend::new([0., 0., -9.81])?;
+        // An upper ledge spanning x=[-0.05, 0.], and an unloaded lower plate that
+        // extends below the geometric center of the parcel at x=0.01.
+        let parts = [(-0.025, 0., 0.025), (0., -0.15, 0.10)].map(|(x, z, width)| CollisionSpec {
+            shape: Shape::Box {
+                half_extents: [width, 0.1, 0.01],
+            },
+            position: [x, 0., z],
+            orientation: [0., 0., 0., 1.],
+        });
+        let shelf = world.spawn_compound_link(
+            &parts,
+            box_at(0., 0., [0.1; 3], None),
+            Default::default(),
+            inertia,
+            MaterialLinkMotion::Ordinary,
+            None,
+        )?;
+        let parcel = world.spawn_link(
+            box_at(0.01, 0.03, [0.03, 0.03, 0.02], Some(1.)),
+            Default::default(),
+            Some(Inertia {
+                center: [offset_com, 0., 0.],
+                ..inertia
+            }),
+        )?;
+        assert!(!world.has_exclusive_support_below_com(parcel, shelf, &[])?);
+        for _ in 0..5 {
+            world.step(DT)?;
+        }
+        assert!(world.normal_reaction_on(parcel, shelf)?.unwrap().magnitude > 0.);
+        assert_eq!(
+            world.has_exclusive_support_below_com(parcel, shelf, &[])?,
+            offset_com < 0.
+        );
+        assert_eq!(
+            world.has_exclusive_support_below_com(parcel, parcel, &[]),
+            Err(PhysicsError::InvalidValue)
+        );
+        let missing = BodyId::from_raw(u64::MAX);
+        assert_eq!(
+            world.has_exclusive_support_below_com(missing, shelf, &[]),
+            Err(PhysicsError::MissingBody)
+        );
+        assert_eq!(
+            world.has_exclusive_support_below_com(parcel, missing, &[]),
+            Err(PhysicsError::MissingBody)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn light_payload_shelf_requires_a_loaded_receiver_and_excludes_unknown_contacts()
+-> Result<(), PhysicsError> {
+    use gz_physics::DynamicBackend;
+    for gravity in [[0.; 3], [0., 0., -9.81]] {
+        let mut world = MultiFidelityBackend::new(gravity)?;
+        let plate = BodySpec {
+            shape: Shape::Box {
+                half_extents: [0.1, 0.1, 0.01],
+            },
+            position: [0.; 3],
+            velocity: [0.; 3],
+            mass: None,
+        };
+        let shelf = world.spawn_link(plate, Default::default(), None)?;
+        let parcel = world.spawn_link(
+            BodySpec {
+                position: [0., 0., 0.03],
+                shape: Shape::Box {
+                    half_extents: [0.03, 0.03, 0.02],
+                },
+                mass: Some(0.2),
+                ..plate
+            },
+            Default::default(),
+            None,
+        )?;
+        let top = world.spawn_link(
+            BodySpec {
+                position: [0., 0., 0.06],
+                mass: Some(0.1),
+                ..plate
+            },
+            Default::default(),
+            None,
+        )?;
+        for _ in 0..30 {
+            world.step(DT)?;
+        }
+        assert!(!world.has_exclusive_support_below_com(parcel, shelf, &[])?);
+        assert_eq!(
+            world.has_exclusive_support_below_com(parcel, shelf, &[top])?,
+            gravity[2] < 0.
+        );
+        assert!(!world.has_exclusive_support_below_com(parcel, top, &[shelf])?);
+        assert!(world.remove(top));
+        for _ in 0..3 {
+            world.step(DT)?;
+        }
+        assert_eq!(
+            world.has_exclusive_support_below_com(parcel, shelf, &[])?,
+            gravity[2] < 0.
+        );
+    }
+    Ok(())
+}

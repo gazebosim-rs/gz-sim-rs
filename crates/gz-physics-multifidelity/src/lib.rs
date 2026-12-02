@@ -1368,6 +1368,18 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Check the actual loaded receiver shape and competing parcel contacts in the latest native solve.
+    pub fn has_exclusive_support_below_com(
+        &self,
+        parcel: BodyId,
+        receiver: BodyId,
+        gripper: &[BodyId],
+    ) -> Result<bool, PhysicsError> {
+        self.solver
+            .has_exclusive_support_below_com(parcel, receiver, gripper)
+            .map_err(engine_error)
+    }
+
     /// Contact-point geometry and per-point normal impulses from the last native rigid solve.
     pub fn rigid_contact_patches(&self) -> Vec<RigidContactPatch> {
         self.solver.rigid_contact_patches()

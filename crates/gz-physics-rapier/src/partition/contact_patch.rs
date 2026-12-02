@@ -282,6 +282,83 @@ impl RapierBackend {
         Ok(false)
     }
 
+    /// Whether an upward-loaded receiver shape lies beneath the parcel COM and
+    /// every other compressive contact belongs to an allowed gripper link.
+    /// Observes the current native solve; inactive geometric caches do not carry load.
+    pub fn has_exclusive_support_below_com(
+        &self,
+        parcel: BodyId,
+        receiver: BodyId,
+        gripper: &[BodyId],
+    ) -> Result<bool, PhysicsError> {
+        let load = self.bodies.get(&parcel).ok_or(PhysicsError::MissingBody)?.0;
+        let support = self
+            .bodies
+            .get(&receiver)
+            .ok_or(PhysicsError::MissingBody)?
+            .0;
+        if load == support {
+            return Err(PhysicsError::InvalidValue);
+        }
+        let Some(down) = self.world.gravity.try_normalize() else {
+            return Ok(false);
+        };
+        let body = &self.world.bodies[load];
+        let ray = Ray::new(body.center_of_mass(), down);
+        let lookup = self.contact_body_lookup();
+        let mut beneath = false;
+        for &collider in body.colliders() {
+            for pair in self.world.narrow_phase.contact_pairs_with(collider) {
+                let parcel_first = pair.collider1 == collider;
+                let peer = if parcel_first {
+                    pair.collider2
+                } else {
+                    pair.collider1
+                };
+                let other = &self.world.colliders[peer];
+                if other.parent() != Some(support)
+                    && lookup(peer).is_some_and(|id| gripper.contains(&id))
+                {
+                    continue;
+                }
+                for m in pair.solver_manifolds() {
+                    if !super::solved_point_indices(m).any(|i| m.points[i].data.impulse > 0.) {
+                        continue;
+                    }
+                    if other.parent() != Some(support) {
+                        return Ok(false);
+                    }
+                    let normal_on_load = if parcel_first {
+                        -m.data.normal
+                    } else {
+                        m.data.normal
+                    };
+                    if normal_on_load.dot(down) >= 0. {
+                        continue;
+                    }
+                    // A disjoint unloaded part of a compound or triangle mesh
+                    // cannot qualify the part that actually sustained the load.
+                    let pose = self.world.bodies[support].position()
+                        * other.position_wrt_parent().unwrap();
+                    if let Some(composite) = other.shape().as_composite_shape() {
+                        let child = if parcel_first {
+                            m.subshape2
+                        } else {
+                            m.subshape1
+                        };
+                        composite.map_part_at(child, &mut |local, shape, _| {
+                            let child_pose = local.map_or(pose, |p| pose * *p);
+                            beneath |= shape.intersects_ray(&child_pose, &ray, f64::MAX);
+                        });
+                    } else {
+                        beneath |= other.shape().intersects_ray(&pose, &ray, f64::MAX);
+                    }
+                }
+            }
+        }
+        Ok(beneath)
+    }
+
     /// Read solved geometric points on demand. A caller using external
     /// substepping can read each native step before advancing the solver again.
     pub fn rigid_contact_patches(&self) -> Vec<RigidContactPatch> {

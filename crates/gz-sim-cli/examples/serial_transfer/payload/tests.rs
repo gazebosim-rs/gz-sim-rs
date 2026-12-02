@@ -109,26 +109,48 @@ fn light_payload_shelf_places_only_after_the_named_receiver_takes_the_weight() -
 #[test]
 fn light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports() -> Result<()> {
     let shared = include_str!("../../../../../examples/worlds/local_robot_serial_shared_shelf.sdf");
-    let weight = 0.2 * 9.81;
-    for (trial, xml) in [
-        (Trial::ClearObstacle, shared),
-        (Trial::MissedShelf, Trial::MissedShelf.xml()),
-    ] {
-        let scene = configure(xml, Some(0.2), Some(0.5))?;
-        let held = replay_reset(&scene, trial)?;
-        assert_eq!(held.parcel_carried_on_both_pads_ticks, held.traverse_ticks);
-        assert_eq!(held.release_tick, None);
-        assert_eq!(held.dwell_ms_at_release, None);
-        assert!(held.final_pad_load_n > weight);
-        assert!(((held.final_tray_load_n + held.final_shelf_load_n) / weight) > 0.94);
-        if trial == Trial::ClearObstacle {
-            assert!((0.2..0.8).contains(&(held.final_shelf_load_n / weight)));
-            assert!((0.2..0.8).contains(&(held.final_tray_load_n / weight)));
-            assert!(held.obstacle.unwrap().abort_tick.is_none());
-        } else {
-            assert_eq!(held.final_shelf_load_n, 0.);
+    for mass in [0.1, 0.2] {
+        let weight = mass * 9.81;
+        for (trial, xml) in [
+            (Trial::ClearObstacle, shared),
+            (Trial::MissedShelf, Trial::MissedShelf.xml()),
+        ] {
+            let scene = configure(xml, Some(mass), Some(0.5))?;
+            let held = replay_reset(&scene, trial)?;
+            assert_eq!(held.parcel_carried_on_both_pads_ticks, held.traverse_ticks);
+            assert_eq!(held.release_tick, None);
+            assert_eq!(held.dwell_ms_at_release, None);
+            assert!(held.final_pad_load_n > weight);
+            assert!((held.final_tray_load_n + held.final_shelf_load_n) / weight > 0.94);
+            if trial == Trial::ClearObstacle {
+                assert!(held.final_parcel_position_m[1] < 0.462); // Inside the gap between decks.
+                if mass == 0.1 {
+                    // The receiver eventually carries enough weight by itself.
+                    // Its edge still cannot balance this parcel after opening.
+                    assert!(held.final_shelf_load_n / weight > 0.94);
+                } else {
+                    assert!((0.2..0.8).contains(&(held.final_shelf_load_n / weight)));
+                }
+                assert!(held.obstacle.unwrap().abort_tick.is_none());
+            } else {
+                assert_eq!(held.final_shelf_load_n, 0.);
+            }
         }
     }
+    // The unmonitored route and an unrelated static link must respect the same interlock.
+    let start = shared.find("<collision name=\"shared_top\"").unwrap();
+    let end = shared.find("<visual name=\"base\"").unwrap();
+    let extra = format!(
+        "<model name=\"bench\"><static>true</static><link name=\"ledge\"><pose>0 0 0.48 0 0 0</pose>{}</link></model></world>",
+        &shared[start..end]
+    );
+    let independent = shared
+        .replace(&shared[start..end], "")
+        .replace("</world>", &extra);
+    let scene = configure(&independent, Some(0.1), Some(0.5))?;
+    let held = replay_reset(&scene, Trial::Transfer)?;
+    assert_eq!(held.release_tick, None);
+    assert!(held.final_pad_load_n > 0.981 && held.final_shelf_load_n > 0.);
     Ok(())
 }
 

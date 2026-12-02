@@ -316,6 +316,8 @@ fn drive(
         cadence,
         criteria: c,
         pickup,
+        receiver_body: shelf.body(sim)?,
+        exclusive_support: Default::default(),
         receiver,
         parcel,
         car,
