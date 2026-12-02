@@ -71,7 +71,7 @@ fn advance(
         be.step(dt)?;
         if let Some(sensor) = pressure {
             sensor.begin();
-            if !dt.is_zero() {
+            if sensor.record_points && !dt.is_zero() {
                 sensor.sample_cut(be);
             }
         }

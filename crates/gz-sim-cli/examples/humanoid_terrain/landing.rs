@@ -27,7 +27,10 @@ impl std::str::FromStr for Window {
 }
 
 pub(super) fn validate(args: &Args) -> Result<()> {
-    if (args.auto_landing || args.auto_transfer || args.landing_window.is_some())
+    if (args.auto_landing
+        || args.auto_transfer
+        || args.pressure_transfer
+        || args.landing_window.is_some())
         && args.reference_substeps <= 1
     {
         return Err("landing refinement requires 2, 4, 8 or 16 native substeps".into());
@@ -107,8 +110,13 @@ impl Schedule {
         sample: &Sample,
     ) -> Result<u32> {
         let tick = sample.tick;
-        let refine = if args.auto_transfer {
-            self.transfer.refine(sample)
+        let refine = if args.auto_transfer || args.pressure_transfer {
+            let edge = args.pressure_transfer
+                && super::transfer::moving_edge_load(
+                    sample,
+                    sim.world().resource::<pressure::FootPressure>().centers(),
+                );
+            self.transfer.refine(sample, edge)
         } else if args.auto_landing {
             let physics = sim.world().resource::<PhysicsBackend>();
             let mut active = false;
@@ -162,7 +170,10 @@ pub(super) fn record_frame(
     // first load on each foot, first fall, two push boundaries, and the final tick.
     let reserve = args.ticks / PERIOD - tick / PERIOD + 6;
     cuts > 1
-        && (args.landing_window.is_some() || args.auto_landing || args.auto_transfer)
+        && (args.landing_window.is_some()
+            || args.auto_landing
+            || args.auto_transfer
+            || args.pressure_transfer)
         && (recorded as u64 + reserve < FRAME_LIMIT)
 }
 

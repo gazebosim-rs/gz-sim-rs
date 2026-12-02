@@ -56,7 +56,7 @@ fn stationary_offset_masses_load_the_projected_com_in_both_pair_orders() -> Resu
     for _ in 0..800 {
         be.step(dt)?;
     }
-    let mut sensor = FootPressure::new(feet, floor, Some(sill));
+    let mut sensor = FootPressure::new(feet, floor, Some(sill), true, false);
     for cut in 0..4 {
         be.step(dt)?;
         sensor.sample_cut(&be);
@@ -113,6 +113,8 @@ fn centers_integrate_loads_instead_of_averaging_sites_or_substeps() {
         [BodyId::from_raw(1), BodyId::from_raw(2)],
         BodyId::from_raw(0),
         None,
+        true,
+        false,
     );
     for (substep, foot, x, z, j) in [
         (0, Foot::Left, 1., 1., 1.),
@@ -199,4 +201,36 @@ fn journal_clock_and_policy_match_the_step_that_delivered_each_load() -> Result<
         );
     }
     Ok(())
+}
+
+#[test]
+fn policy_centers_match_the_journal_without_storing_its_points() {
+    for (journal, policy) in [(true, false), (true, true), (false, true)] {
+        let mut sensor = FootPressure::new(
+            [BodyId::from_raw(1), BodyId::from_raw(2)],
+            BodyId::from_raw(0),
+            None,
+            journal,
+            policy,
+        );
+        for (foot, x, impulse) in [
+            (Foot::Right, 8., 1.),
+            (Foot::Left, 2., 0.5),
+            (Foot::Right, 0., 3.),
+        ] {
+            sensor.observe_point(Point {
+                substep: 0,
+                foot,
+                surface: Surface::Floor,
+                world_m: [x, 0., 0.],
+                normal_z_on_foot: 1.,
+                normal_impulse_ns: impulse,
+            });
+        }
+        assert_eq!(sensor.centers(), [Some([2., 0., 0.]); 2]);
+        assert_eq!(sensor.points.len(), if journal { 3 } else { 0 });
+        sensor.begin();
+        assert_eq!(sensor.centers(), [None; 2]);
+        assert!(sensor.points.is_empty());
+    }
 }

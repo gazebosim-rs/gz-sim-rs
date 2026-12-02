@@ -68,6 +68,9 @@ struct Args {
     /// Refine a threatened lateral transfer from single support until both feet share the load.
     #[arg(long, conflicts_with = "auto_landing")]
     auto_transfer: bool,
+    /// Retain fine contact during a moving weight transfer while load lies near a sole edge.
+    #[arg(long, conflicts_with_all = ["auto_transfer", "auto_landing", "landing_window"])]
+    pressure_transfer: bool,
     /// Record contact-point loads and both feet's centers of pressure in pressure.jsonl and the replay.
     #[arg(long)]
     foot_pressure: bool,
@@ -208,8 +211,12 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         PhysicsEngine::MultiFidelity,
     )?;
     let robot = Robot::bind(&sim, args.height_mm > 0)?;
+    let measure_pressure = args.foot_pressure || args.pressure_transfer;
+    if measure_pressure {
+        sim.world_mut()
+            .insert_resource(robot.pressure_sensor(args.foot_pressure, args.pressure_transfer));
+    }
     let mut pressure_output = if args.foot_pressure {
-        sim.world_mut().insert_resource(robot.pressure_sensor());
         Some(BufWriter::new(File::create(dir.join("pressure.jsonl"))?))
     } else {
         None
@@ -228,7 +235,7 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         steps: args.steps,
         continuous: args.continuous,
         reference_substeps: args.reference_substeps,
-        foot_pressure_policy: args.foot_pressure.then(|| pressure::policy(args)),
+        foot_pressure_policy: measure_pressure.then(|| pressure::policy(args)),
         ..Default::default()
     };
     let mut trace = BufWriter::new(File::create(dir.join("trace.jsonl"))?);
@@ -279,7 +286,11 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
     if let Some(mut output) = pressure_output {
         output.flush()?;
     }
-    if args.auto_landing || args.auto_transfer || args.landing_window.is_some() {
+    if args.auto_landing
+        || args.auto_transfer
+        || args.pressure_transfer
+        || args.landing_window.is_some()
+    {
         serde_json::to_writer_pretty(File::create(dir.join("landing.json"))?, &schedule)?;
     }
     if args.timings {

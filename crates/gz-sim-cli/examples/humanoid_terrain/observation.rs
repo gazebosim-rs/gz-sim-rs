@@ -71,8 +71,12 @@ impl Robot {
             axes,
         })
     }
-    pub(super) fn pressure_sensor(&self) -> pressure::FootPressure {
-        pressure::FootPressure::new(self.feet, self.floor, self.sill)
+    pub(super) fn pressure_sensor(
+        &self,
+        record_points: bool,
+        for_policy: bool,
+    ) -> pressure::FootPressure {
+        pressure::FootPressure::new(self.feet, self.floor, self.sill, record_points, for_policy)
     }
 
     pub(super) fn observe(&self, sim: &Simulation, tick: u64, refined: bool) -> Result<Sample> {

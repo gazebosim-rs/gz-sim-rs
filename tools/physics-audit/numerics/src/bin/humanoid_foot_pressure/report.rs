@@ -3,28 +3,28 @@
 use super::*;
 use std::collections::BTreeSet;
 
-fn events(rows: &[Observation]) -> Result<[Option<usize>; 4]> {
+pub(super) fn events(rows: &[Observation], end: usize) -> [Option<usize>; 4] {
     let sustained = |start: usize, duration: usize, predicate: fn(&Observation) -> bool| {
-        rows[start..=STRIDE_END]
+        rows.get(start..=end)?
             .windows(duration)
             .position(|w| w.iter().all(predicate))
             .map(|i| i + start)
     };
-    let landing = sustained(PUSH + 1, 1, |r| r.feet[1].load[1] > LOADED)
-        .ok_or("right foot never loaded the platform")?;
-    let bridge = sustained(landing, 10, |r| r.feet[1].load.iter().all(|&v| v > LOADED))
-        .ok_or("no sustained shared right-foot support")?;
-    let floor = sustained(bridge, 50, |r| {
-        r.feet[1].load[0] > LOADED && r.feet[1].load[1] <= LOADED
+    let landing = sustained(PUSH + 1, 1, |r| r.feet[1].load[1] > LOADED);
+    let bridge =
+        landing.and_then(|t| sustained(t, 10, |r| r.feet[1].load.iter().all(|&v| v > LOADED)));
+    let floor = bridge.and_then(|t| {
+        sustained(t, 50, |r| {
+            r.feet[1].load[0] > LOADED && r.feet[1].load[1] <= LOADED
+        })
     });
-    let backwards = sustained(bridge, 100, |r| r.sample.velocity_m_s[0] < -0.010)
-        .ok_or("no sustained backward motion")?;
-    let forward = sustained(backwards + 100, 50, |r| r.sample.velocity_m_s[0] > 0.010)
-        .ok_or("no sustained forward recovery")?;
-    Ok([Some(landing), Some(bridge), floor, Some(forward)])
+    let backward = bridge.and_then(|t| sustained(t, 100, |r| r.sample.velocity_m_s[0] < -0.010));
+    let forward =
+        backward.and_then(|t| sustained(t + 100, 50, |r| r.sample.velocity_m_s[0] > 0.010));
+    [landing, bridge, floor, forward]
 }
 
-fn snapshot(r: &Observation) -> Value {
+pub(super) fn snapshot(r: &Observation) -> Value {
     let load = r.feet.map(|f| f.load.iter().sum::<f64>());
     let feet = r.feet.map(|f| {
         json!({
@@ -48,9 +48,9 @@ fn snapshot(r: &Observation) -> Value {
            "combined_cop_x_m":combined.map(|p|p.x),"body_com_minus_combined_cop_x_mm":combined.map(|p|1000.*(r.sample.com_m[0]-p.x))})
 }
 
-fn describe(lane: &Lane, event_ticks: [Option<usize>; 4]) -> Value {
+pub(super) fn describe(lane: &Lane, event_ticks: [Option<usize>; 4], end: usize) -> Value {
     let [landing, bridge, floor, reversal] = event_ticks;
-    let stride = &lane.samples[PUSH + 1..=STRIDE_END];
+    let stride = lane.samples.get(PUSH + 1..=end).unwrap_or_default();
     let feet = [0, 1].map(|i| {
         let mut load = DVec2::ZERO;
         let mut min = DVec2::splat(f64::INFINITY);
@@ -75,14 +75,14 @@ fn describe(lane: &Lane, event_ticks: [Option<usize>; 4]) -> Value {
             "loaded_sole_xy_min_mm":(loaded>0).then(||(min*1000.).to_array()),
             "loaded_sole_xy_max_mm":(loaded>0).then(||(max*1000.).to_array())})
     });
-    json!({"native_solves":lane.native_solves, "solver_points_checked":lane.points, "placement_ticks":lane.landings,
-           "terminal_balanced_ticks":lane.terminal_balanced_ticks, "crossed_and_recovered":true,
+    json!({"native_solves":lane.native_solves, "solver_points_checked":lane.points, "placement_ticks":lane.outcome.landings,
+           "terminal_balanced_ticks":lane.outcome.terminal_balanced_ticks, "crossed_and_recovered":lane.outcome.recovered,
            "first_stride_feet":feet,
            "right_platform_load_tick":landing, "right_shared_load_10ms_tick":bridge, "right_floor_only_50ms_tick":floor,
            "body_forward_recovery_50ms_tick":reversal})
 }
 
-fn differences(a: &[Observation], b: &[Observation], side: usize) -> Value {
+pub(super) fn differences(a: &[Observation], b: &[Observation], side: usize) -> Value {
     let mut world = Vec::new();
     let mut local = Vec::new();
     let mut single = 0;
@@ -121,9 +121,15 @@ pub(super) fn compare(a: &Lane, b: &Lane) -> Result<Value> {
     if a.world != b.world {
         return Err("world or command inputs differ".into());
     }
-    verify_world(&a.world)?;
-    let ea = events(&a.samples)?;
-    let eb = events(&b.samples)?;
+    let ea = events(&a.samples, STRIDE_END);
+    let eb = events(&b.samples, STRIDE_END);
+    for (lane, events) in [(a, ea), (b, eb)] {
+        if lane.height_mm != 5 || !lane.outcome.recovered || events[3].is_none() {
+            return Err(
+                "expected the recovered 5 mm crossing with sustained forward reversal".into(),
+            );
+        }
+    }
     let ticks = [PUSH, 5500, STRIDE_END, END]
         .into_iter()
         .chain(ea.into_iter().flatten())
@@ -137,6 +143,6 @@ pub(super) fn compare(a: &Lane, b: &Lane) -> Result<Value> {
         json!({"public_step_ms":1, "public_solves_per_lane":END,"foot_order":["left","right"],
         "stride_comparison_ticks":[PUSH+1,STRIDE_END],"comparison_load_threshold_N":1.0,
         "com_difference_at_push_onset_mm":1000.*DVec3::from(a.samples[PUSH].sample.com_m).distance(DVec3::from(b.samples[PUSH].sample.com_m)),
-        "adaptive":describe(a,ea),"continuous_fine":describe(b,eb),"first_stride_difference":differences,"snapshots":snapshots}),
+        "adaptive":describe(a,ea,STRIDE_END),"continuous_fine":describe(b,eb,STRIDE_END),"first_stride_difference":differences,"snapshots":snapshots}),
     )
 }

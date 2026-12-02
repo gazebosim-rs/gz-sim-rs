@@ -1,11 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
-const WORLD: &[u8]=br#"<world><physics><max_step_size>0.001</max_step_size></physics><plugin><force link="default::humanoid::chest" begin_tick="3380" end_tick="3460" xyz="0 -60 0"/></plugin></world>"#;
+const WORLD: &[u8]=br#"<world><physics><max_step_size>0.001</max_step_size></physics><model name="sill"><link name="top"><pose>0.76 0 0.0025 0 0 0</pose><collision><geometry><box><size>1.2 1 0.005</size></box></geometry></collision></link></model><plugin><force link="default::humanoid::chest" begin_tick="3380" end_tick="3460" xyz="0 -60 0"/></plugin></world>"#;
 
 #[test]
 fn authored_world_binds_force_and_impulse_clock_even_if_both_lanes_agree() {
-    verify_world(WORLD).unwrap();
+    verify_world(WORLD, 5).unwrap();
     let xml = std::str::from_utf8(WORLD).unwrap();
     for (from, to) in [
         ("0.001", "0.004"),
@@ -18,7 +18,7 @@ fn authored_world_binds_force_and_impulse_clock_even_if_both_lanes_agree() {
         ("<force ", "<force/> <force "),
         ("<physics>", "<max_step_size>0.001</max_step_size><physics>"),
     ] {
-        assert!(verify_world(xml.replace(from, to).as_bytes()).is_err());
+        assert!(verify_world(xml.replace(from, to).as_bytes(), 5).is_err());
     }
 }
 
@@ -61,7 +61,7 @@ fn fixture() -> (Sample, Pressure) {
 #[test]
 fn unequal_vertical_loads_on_different_native_steps_define_the_sole_center() {
     let (s, p) = fixture();
-    let [left, right] = audit_sample(&s, &p, 4, 4).unwrap();
+    let [left, right] = audit_sample(&s, &p, 4, 4, 0.005).unwrap();
     assert_eq!(left.world, None);
     assert_eq!(right.load, [1., 3.]);
     let xy = right.local_xy.unwrap();
@@ -69,15 +69,15 @@ fn unequal_vertical_loads_on_different_native_steps_define_the_sole_center() {
     for change in [0.15, 0.2] {
         let (_, mut bad) = fixture();
         bad.cop_world_m[1].as_mut().unwrap()[0] = change;
-        assert!(audit_sample(&s, &bad, 4, 4).is_err());
+        assert!(audit_sample(&s, &bad, 4, 4, 0.005).is_err());
     }
 }
 
 #[test]
 fn missing_or_stale_loads_and_mismatched_clocks_fail() {
     let (s, p) = fixture();
-    assert!(audit_sample(&s, &p, 3, 4).is_err());
-    assert!(audit_sample(&s, &p, 4, 1).is_err());
+    assert!(audit_sample(&s, &p, 3, 4, 0.005).is_err());
+    assert!(audit_sample(&s, &p, 4, 1, 0.005).is_err());
     for defect in 0..12 {
         let (mut s, mut p) = fixture();
         match defect {
@@ -94,7 +94,10 @@ fn missing_or_stale_loads_and_mismatched_clocks_fail() {
             10 => s.foot_centers_m[1][1] += 0.3,
             _ => p.tick = 3,
         }
-        assert!(audit_sample(&s, &p, 4, 4).is_err(), "defect {defect}");
+        assert!(
+            audit_sample(&s, &p, 4, 4, 0.005).is_err(),
+            "defect {defect}"
+        );
     }
 }
 
@@ -153,7 +156,7 @@ fn crossing() -> (Receipt, Lane) {
         steps: 4,
         crossed: true,
         recovered: true,
-        terminal_double_support_ticks: END - STRIDE_END,
+        terminal_double_support_ticks: END - 24500 + 1,
         first_fall: None,
         placements: landings
             .iter()
@@ -187,6 +190,15 @@ fn crossing() -> (Receipt, Lane) {
                 }
                 sample.velocity_m_s[0] = if t < 3800 { -0.02 } else { 0.02 };
             }
+            for (i, &landing) in landings.iter().enumerate() {
+                if (landing - 500..landing).contains(&t) {
+                    feet[i % 2] = Foot {
+                        load: [0.11, 0.],
+                        ..supported
+                    };
+                    feet[1 - i % 2] = Foot::default();
+                }
+            }
             Observation { sample, feet }
         })
         .collect();
@@ -197,8 +209,15 @@ fn crossing() -> (Receipt, Lane) {
             samples,
             points: 100,
             native_solves: 100,
-            landings,
-            terminal_balanced_ticks: END - STRIDE_END,
+            cuts: vec![1; END + 1],
+            height_mm: 5,
+            outcome: Outcome {
+                landings: landings.into_iter().map(Some).collect(),
+                fall: None,
+                crossed: true,
+                recovered: true,
+                terminal_balanced_ticks: END - 24500 + 1,
+            },
         },
     )
 }
@@ -206,9 +225,9 @@ fn crossing() -> (Receipt, Lane) {
 #[test]
 fn balance_receipt_requires_observed_landings_double_support_and_no_fall() {
     let (mut r, mut lane) = crossing();
-    let (ticks, balanced) = verify_outcome(&r, &lane.samples).unwrap();
-    assert_eq!(ticks, lane.landings);
-    assert_eq!(balanced, r.terminal_double_support_ticks);
+    let o = verify_outcome(&r, &lane.samples).unwrap();
+    assert_eq!(o.landings, lane.outcome.landings);
+    assert_eq!(o.terminal_balanced_ticks, r.terminal_double_support_ticks);
     r.placements[1].landing_tick = Some(100);
     assert!(verify_outcome(&r, &lane.samples).is_err());
     r.placements[1].landing_tick = Some(10500);
@@ -244,8 +263,11 @@ fn pressure_motion_comparison_excludes_flight_and_keeps_the_two_foot_frames_sepa
         10.
     );
     assert_eq!(v["first_stride_difference"][1]["only_one_loaded_ticks"], 1);
-    assert!(v["first_stride_difference"][0]["cop_sole_xy_difference_mm"].is_null());
-    assert!(v["snapshots"][0]["adaptive"]["combined_cop_x_m"].is_null());
+    assert_eq!(
+        v["first_stride_difference"][0]["cop_sole_xy_difference_mm"]["p95"],
+        0.0
+    );
+    assert_eq!(v["snapshots"][0]["adaptive"]["combined_cop_x_m"], 0.0);
     b.world.push(1);
     assert!(report::compare(&a, &b).is_err());
 }
@@ -270,4 +292,115 @@ fn missing_support_transfer_or_balance_reversal_is_refused() {
         r.feet[1].load[1] = 0.;
     }
     assert!(report::compare(&a, &b).is_err());
+}
+
+#[test]
+fn reported_terrain_height_must_match_the_collision_geometry_and_pose() {
+    let xml = std::str::from_utf8(WORLD).unwrap();
+    assert!(verify_world(WORLD, 10).is_err());
+    let high = xml
+        .replace("0.0025", "0.005")
+        .replace("1.2 1 0.005", "1.2 1 0.01");
+    verify_world(high.as_bytes(), 10).unwrap();
+    for (a, b) in [
+        ("sill", "other"),
+        ("top", "base"),
+        ("<pose>", "<poseX>"),
+        ("0.76 0", "invalid 0"),
+        ("1.2 1", "1.3 1"),
+        ("1.2 1", "one 1"),
+        ("<box>", "<boxX>"),
+        ("<collision>", "<collisionX>"),
+    ] {
+        let altered = xml
+            .replace(a, b)
+            .replace(&a.replace('<', "</"), &b.replace('<', "</"));
+        assert!(verify_world(altered.as_bytes(), 5).is_err(), "{a}");
+    }
+}
+
+#[test]
+fn comparison_measures_load_error_without_cancellation_and_separates_missing_pressure() {
+    let (_, mut base) = crossing();
+    let (_, mut selector) = crossing();
+    let (_, mut fine) = crossing();
+    fine.cuts[1..].fill(4);
+    let t = 5500;
+    selector.cuts[t..].fill(4);
+    base.samples[t].feet[1].load = [0., 0.03];
+    base.samples[t + 1].feet[1].load = [0., 0.01];
+    fine.samples[t].feet[1].load = [0., 0.02];
+    fine.samples[t + 1].feet[1].load = [0., 0.02];
+    selector.samples[t].feet[1].load = [0., 0.02];
+    selector.samples[t + 1].feet[1].load = [0., 0.02];
+    base.samples[t].feet[1].world = Some(DVec3::new(0.1, 0., 0.));
+    let result = comparison::three(&base, &selector, &fine).unwrap();
+    assert_eq!(result["baseline_pressure_last_matched_schedule_tick"], 5499);
+    assert_eq!(
+        result["baseline_minus_fine"]["last_matched_schedule_tick"],
+        0
+    );
+    assert_eq!(
+        result["pressure_minus_fine"]["standing_right_at_5500_ms"]["platform_load_error_N"],
+        0.
+    );
+    let e = &result["baseline_minus_fine"];
+    let force = &e["first_stride_feet"][1]["platform_load"];
+    assert!(force["platform_impulse_bias_Ns"].as_f64().unwrap().abs() < 1e-12);
+    assert!(
+        (force["platform_impulse_absolute_error_Ns"]
+            .as_f64()
+            .unwrap()
+            - 0.02)
+            .abs()
+            < 1e-12
+    );
+    assert!(
+        (force["platform_load_mean_absolute_error_N"]
+            .as_f64()
+            .unwrap()
+            - 20. / 3620.)
+            .abs()
+            < 1e-12
+    );
+    assert!(
+        (force["platform_load_rms_error_N"].as_f64().unwrap() - (200. / 3620_f64).sqrt()).abs()
+            < 1e-12
+    );
+    assert_eq!(e["standing_right_at_5500_ms"]["cop_world_x_error_mm"], 100.);
+    selector.samples[t].feet[1] = Foot::default();
+    assert!(comparison::three(&base,&selector,&fine).unwrap()["pressure_minus_fine"]["standing_right_at_5500_ms"]["cop_world_x_error_mm"].is_null());
+    selector.samples[t - 1].sample.tilt_rad = 0.5;
+    assert!(comparison::three(&base, &selector, &fine).is_err());
+    base.world.clear();
+    assert!(comparison::three(&base, &selector, &fine).is_err());
+}
+
+#[test]
+fn falls_end_the_common_standing_window_and_preserve_missing_recovery_events() {
+    let (mut receipt, mut base) = crossing();
+    let (_, selector) = crossing();
+    let (_, mut fine) = crossing();
+    base.cuts[3400..].fill(4);
+    fine.cuts[1..].fill(4);
+    base.samples[3600].sample.tilt_rad = 0.7;
+    receipt.first_fall = Some(3600);
+    receipt.recovered = false;
+    base.outcome = verify_outcome(&receipt, &base.samples).unwrap();
+    fine.outcome.fall = Some(5381);
+    fine.outcome.recovered = false;
+    let result = comparison::three(&base, &selector, &fine).unwrap();
+    assert_eq!(result["stride_comparison_ticks"], json!([PUSH + 1, 3599]));
+    assert_eq!(result["baseline"]["fallen_by_5500_ms"], true);
+    assert_eq!(result["baseline"]["crossed_and_recovered"], false);
+    assert!(result["baseline"]["body_forward_recovery_50ms_tick"].is_null());
+    assert!(result["baseline_minus_fine"]["standing_right_at_5500_ms"].is_null());
+    assert_eq!(result["baseline_minus_fine"]["first_fall_delay_ms"], -1781);
+    assert!(result["pressure_minus_fine"]["first_fall_delay_ms"].is_null());
+    assert!(result["baseline_minus_fine"]["forward_recovery_delay_ms"].is_null());
+    base.outcome.fall = Some(100);
+    let empty = comparison::three(&base, &selector, &fine).unwrap();
+    assert!(empty["stride_comparison_ticks"].is_null());
+    assert!(empty["baseline_minus_fine"]["first_stride_feet"][0]["platform_load"].is_null());
+    assert!(report::compare(&base, &selector).is_err());
 }

@@ -11,6 +11,8 @@ use std::{
     path::Path,
 };
 
+#[path = "humanoid_foot_pressure/comparison.rs"]
+mod comparison;
 #[path = "humanoid_foot_pressure/report.rs"]
 mod report;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -45,7 +47,7 @@ struct Placement {
     landing_tick: Option<usize>,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, PartialEq)]
 struct Sample {
     tick: usize,
     com_m: [f64; 3],
@@ -87,12 +89,13 @@ struct Pressure {
     cop_world_m: [Option<[f64; 3]>; 2],
     points: Vec<Point>,
 }
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, PartialEq)]
 struct Foot {
     load: [f64; 2], // floor, sill, in N·s
     world: Option<DVec3>,
     local_xy: Option<DVec2>,
 }
+#[derive(PartialEq)]
 struct Observation {
     sample: Sample,
     feet: [Foot; 2],
@@ -101,12 +104,26 @@ struct Lane {
     world: Vec<u8>,
     samples: Vec<Observation>,
     points: usize,
+    cuts: Vec<usize>,
     native_solves: usize,
-    landings: Vec<usize>,
+    height_mm: usize,
+    outcome: Outcome,
+}
+struct Outcome {
+    landings: Vec<Option<usize>>,
+    fall: Option<usize>,
+    crossed: bool,
+    recovered: bool,
     terminal_balanced_ticks: usize,
 }
 
-fn audit_sample(sample: &Sample, raw: &Pressure, tick: usize, cuts: usize) -> Result<[Foot; 2]> {
+fn audit_sample(
+    sample: &Sample,
+    raw: &Pressure,
+    tick: usize,
+    cuts: usize,
+    height_m: f64,
+) -> Result<[Foot; 2]> {
     if sample.tick != tick || raw.tick != tick || raw.substeps != cuts {
         return Err("trace clock or native substep schedule differs".into());
     }
@@ -132,7 +149,7 @@ fn audit_sample(sample: &Sample, raw: &Pressure, tick: usize, cuts: usize) -> Re
                 .max(x - 1.36)
                 .max(y.abs() - 0.5)
                 .max(-z)
-                .max(z - 0.005),
+                .max(z - height_m),
         };
         if up > 0. && outside_support > CONTACT_ENVELOPE_M {
             return Err("loaded contact anchor is outside its stationary support".into());
@@ -188,7 +205,7 @@ fn cuts(policy: &str, schedule: Option<Schedule>, count: usize) -> Result<Vec<us
     cuts[0] = 0;
     match (policy, schedule) {
         ("continuous_fine", None) => (),
-        ("auto_transfer", Some(s)) => {
+        ("auto_transfer" | "pressure_transfer", Some(s)) => {
             cuts[1..].fill(1);
             let mut end = 0;
             for w in s.refined_intervals {
@@ -212,7 +229,7 @@ fn cuts(policy: &str, schedule: Option<Schedule>, count: usize) -> Result<Vec<us
     Ok(cuts)
 }
 
-fn verify_outcome(receipt: &Receipt, rows: &[Observation]) -> Result<(Vec<usize>, usize)> {
+fn verify_outcome(receipt: &Receipt, rows: &[Observation]) -> Result<Outcome> {
     let fallen = rows.iter().position(|r| {
         r.sample.pelvis_height_m < 0.62
             || r.sample.tilt_rad > 0.6
@@ -230,38 +247,52 @@ fn verify_outcome(receipt: &Receipt, rows: &[Observation]) -> Result<(Vec<usize>
     let last = rows.last().ok_or("empty walk")?;
     let crossed =
         (0..2).all(|i| last.sample.rear_sole_x_m[i] > 0.160 && last.feet[i].load[1] > LOADED);
-    let landings: Vec<usize> = receipt
-        .placements
-        .iter()
-        .filter_map(|p| p.landing_tick)
-        .collect();
-    if fallen.is_some()
-        || fallen != receipt.first_fall
-        || !crossed
-        || !receipt.crossed
-        || balanced < 500
+    // Replay the stance qualification from the point loads so a missing placement
+    // cannot turn an observed crossing into a falsely reported failed run.
+    let landings = (0..4)
+        .map(|stride| {
+            let stance = stride % 2;
+            let mut unloaded = 0;
+            (2200..=5500)
+                .map(|phase| stride * 7000 + phase)
+                .find(|&tick| {
+                    let r = &rows[tick];
+                    let swing_load = r.feet[1 - stance].load.iter().sum::<f64>();
+                    let landing = unloaded >= 500 && swing_load > LOADED;
+                    if swing_load < LOADED
+                        && r.feet[stance].load.iter().sum::<f64>() > 0.1
+                        && r.sample.other_support_impulse_ns < LOADED
+                    {
+                        unloaded += 1;
+                    } else {
+                        unloaded = 0;
+                    }
+                    landing
+                })
+        })
+        .collect::<Vec<_>>();
+    let recovered =
+        fallen.is_none() && crossed && balanced >= 500 && landings.iter().all(Option::is_some);
+    if fallen != receipt.first_fall
+        || crossed != receipt.crossed
         || balanced != receipt.terminal_double_support_ticks
-        || !receipt.recovered
-        || landings.len() != 4
-        || receipt.placements.len() != 4
+        || recovered != receipt.recovered
+        || landings
+            .iter()
+            .copied()
+            .ne(receipt.placements.iter().map(|p| p.landing_tick))
     {
         return Err(
-            "expected four placements, a completed crossing and a sustained balanced recovery"
-                .into(),
+            "recorded outcome disagrees with observed landings, crossing, fall or balance".into(),
         );
     }
-    // Verify each recorded landing has real swing-foot load in its own stride.
-    for (i, &t) in landings.iter().enumerate() {
-        if t / 7000 != i
-            || !(2200..=5500).contains(&(t % 7000))
-            || rows
-                .get(t)
-                .is_none_or(|r| r.feet[1 - i % 2].load.iter().sum::<f64>() <= LOADED)
-        {
-            return Err("recorded landing lacks swing-foot load in the placement window".into());
-        }
-    }
-    Ok((landings, balanced))
+    Ok(Outcome {
+        landings,
+        fall: fallen,
+        crossed,
+        recovered,
+        terminal_balanced_ticks: balanced,
+    })
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
@@ -269,7 +300,7 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
 }
 // Check the clock and force in the authored world as well as the run receipt.
 // Both lanes could otherwise agree on a different course or mislabeled impulse units.
-fn verify_world(bytes: &[u8]) -> Result<()> {
+fn verify_world(bytes: &[u8], height_mm: usize) -> Result<()> {
     let doc = roxmltree::Document::parse(std::str::from_utf8(bytes)?)?;
     let named = |name: &'static str| {
         doc.descendants()
@@ -295,6 +326,33 @@ fn verify_world(bytes: &[u8]) -> Result<()> {
     {
         return Err("expected the 80 ms lateral chest push in the authored world".into());
     }
+    let sill = named("model")
+        .find(|m| m.attribute("name") == Some("sill"))
+        .ok_or("missing sill model")?;
+    let link = sill
+        .children()
+        .find(|n| n.has_tag_name("link") && n.attribute("name") == Some("top"))
+        .ok_or("missing sill link")?;
+    let child = |tag| link.children().find(|n| n.has_tag_name(tag));
+    let numbers = |text: &str| {
+        text.split_whitespace()
+            .map(str::parse::<f64>)
+            .collect::<std::result::Result<Vec<_>, _>>()
+    };
+    let pose = numbers(
+        child("pose")
+            .and_then(|n| n.text())
+            .ok_or("missing sill pose")?,
+    )?;
+    let size = child("collision")
+        .and_then(|c| c.descendants().find(|n| n.has_tag_name("box")))
+        .and_then(|b| b.children().find(|n| n.has_tag_name("size")))
+        .and_then(|n| n.text())
+        .ok_or("missing sill collision size")?;
+    let height = height_mm as f64 * 0.001;
+    if pose != [0.76, 0., height * 0.5, 0., 0., 0.] || numbers(size)? != [1.2, 1., height] {
+        return Err("sill pose or dimensions disagree with the reported platform height".into());
+    }
     Ok(())
 }
 impl Lane {
@@ -306,14 +364,16 @@ impl Lane {
             || r.push_at != PUSH
             || r.push_ticks != 80
             || r.push_n != -60.
-            || r.height_mm != 5
+            || !(1..=80).contains(&r.height_mm)
             || r.steps != 4
             || r.dynamic_solves != END
         {
             return Err(
-                "expected the complete 5 mm pushed walk with the requested solver policy".into(),
+                "expected the complete pushed walk with the requested solver policy".into(),
             );
         }
+        let world = fs::read(dir.join("world.sdf"))?;
+        verify_world(&world, r.height_mm)?;
         let schedule = dir.join("landing.json");
         let cuts = cuts(
             policy,
@@ -335,7 +395,7 @@ impl Lane {
                 serde_json::from_str(&trace.next().ok_or("truncated public trace")??)?;
             let raw: Pressure =
                 serde_json::from_str(&journal.next().ok_or("truncated pressure trace")??)?;
-            let feet = audit_sample(&sample, &raw, tick, count)
+            let feet = audit_sample(&sample, &raw, tick, count, r.height_mm as f64 * 0.001)
                 .map_err(|e| format!("{policy} tick {tick}: {e}"))?;
             points += raw.points.len();
             samples.push(Observation { sample, feet });
@@ -343,32 +403,42 @@ impl Lane {
         if trace.next().is_some() || journal.next().is_some() {
             return Err("unexpected extra trace rows".into());
         }
-        let (landings, terminal_balanced_ticks) = verify_outcome(&r, &samples)?;
+        let outcome = verify_outcome(&r, &samples)?;
         Ok(Self {
-            world: fs::read(dir.join("world.sdf"))?,
+            world,
             samples,
             points,
             native_solves: cuts.iter().sum(),
-            landings,
-            terminal_balanced_ticks,
+            cuts,
+            outcome,
+            height_mm: r.height_mm,
         })
     }
 }
 
 fn main() -> Result<()> {
-    let [adaptive, fine]: [String; 2] = std::env::args()
-        .skip(1)
-        .collect::<Vec<_>>()
-        .try_into()
-        .map_err(
-            |_| "usage: humanoid_foot_pressure ADAPTIVE_TRANSFER_TRIAL CONTINUOUS_FINE_TRIAL",
-        )?;
-    let adaptive = Lane::open(Path::new(&adaptive), "auto_transfer")?;
-    let fine = Lane::open(Path::new(&fine), "continuous_fine")?;
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&report::compare(&adaptive, &fine)?)?
-    );
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let (baseline, pressure, fine) = match args.as_slice() {
+        [baseline, fine] => (baseline, None, fine),
+        [baseline, pressure, fine] => (baseline, Some(pressure), fine),
+        _ => {
+            return Err(
+                "usage: humanoid_foot_pressure BASELINE [PRESSURE_TRANSFER] CONTINUOUS_FINE".into(),
+            );
+        }
+    };
+    let baseline = Lane::open(Path::new(baseline), "auto_transfer")?;
+    let fine = Lane::open(Path::new(fine), "continuous_fine")?;
+    let report = if let Some(path) = pressure {
+        comparison::three(
+            &baseline,
+            &Lane::open(Path::new(path), "pressure_transfer")?,
+            &fine,
+        )?
+    } else {
+        report::compare(&baseline, &fine)?
+    };
+    println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
 }
 

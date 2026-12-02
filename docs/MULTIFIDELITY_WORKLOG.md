@@ -1,5 +1,11 @@
 # Local physics worklog
 
+## 2026-12-02 — Pressure-guided contact refinement at two platform heights
+
+Added an opt-in transfer policy driven by the measured normal load position under either foot. The Rust audit now compares the original, pressure-guided and continuously fine walks on the same inputs, including runs that fall. It restricts the first-stride comparison to the interval when all three are still standing. The original two-run audit remains available.
+
+On the 5 mm platform the right-foot load error fell from 58.39 to 27.43 N and the forward recovery delay from 258 to 106 ms. On the 10 mm holdout all three fell. The pressure-guided policy missed the reference fall time by 26 ms versus 8 ms for the original. The next phase will bracket the crossing-to-fall transition with multiple platform heights and a finer reference. [Measurements and recordings](measurements/local-manipulation/humanoid-pressure-refinement.md)
+
 ## 2026-12-02 — Load under the humanoid feet at a platform edge
 
 The optional pressure trace and gz-web-rs markers follow the normal impulses on each foot across every native solve, including contacts that release before the end of a public millisecond. The Rust audit reconstructs both pressure centers, compares floor and platform loads, and checks the four landings and final balance. The 1 ms body and contact histories with the sensor active matched the v0.1.4 package byte for byte.

@@ -273,3 +273,10 @@ Use fresh output directories. The pressure trace contains the measured support c
 ./bin/humanoid_foot_pressure adaptive fine > comparison.json
 ./bin/gz-sim-rs adaptive/replay --server --replay --web-viewer 9002
 ```
+
+To let the measured pressure guide contact resolution, run a third walk at the same height and pass all three recordings to the installed audit. Repeat with `--height-mm 10` on each walk to check the higher platform.
+
+```sh
+./bin/humanoid_terrain pressure --continuous --reference-substeps 4 --push-n=-60 --pressure-transfer --foot-pressure
+./bin/humanoid_foot_pressure adaptive pressure fine > three-policies.json
+```

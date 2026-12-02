@@ -5,7 +5,9 @@ use super::*;
 use bevy_ecs::prelude::Resource;
 
 pub(super) fn policy(args: &Args) -> &'static str {
-    if args.auto_transfer {
+    if args.pressure_transfer {
+        "pressure_transfer"
+    } else if args.auto_transfer {
         "auto_transfer"
     } else if args.auto_landing {
         "auto_landing"
@@ -44,6 +46,9 @@ struct Point {
 
 #[derive(Resource)]
 pub(super) struct FootPressure {
+    /// Policy-only runs need measurements only after the original capture-risk trigger fires.
+    pub(super) record_points: bool,
+    policy_loads: Option<Loads>,
     feet: [BodyId; 2],
     floor: BodyId,
     sill: Option<BodyId>,
@@ -61,8 +66,16 @@ pub(super) struct PressureRecord<'a> {
 }
 
 impl FootPressure {
-    pub(super) fn new(feet: [BodyId; 2], floor: BodyId, sill: Option<BodyId>) -> Self {
+    pub(super) fn new(
+        feet: [BodyId; 2],
+        floor: BodyId,
+        sill: Option<BodyId>,
+        record_points: bool,
+        for_policy: bool,
+    ) -> Self {
         Self {
+            record_points,
+            policy_loads: for_policy.then(Loads::default),
             feet,
             floor,
             sill,
@@ -73,6 +86,9 @@ impl FootPressure {
 
     pub(super) fn begin(&mut self) {
         self.points.clear();
+        if let Some(loads) = &mut self.policy_loads {
+            *loads = Loads::default();
+        }
         self.substeps = 0;
     }
 
@@ -103,7 +119,7 @@ impl FootPressure {
                 // The floor and sill are fixed. Their solver anchors are frozen absolute
                 // world points; the opposite arm is relative to the responding body's COM.
                 // Using either the final foot pose or the last slice alone shifts the moment.
-                self.points.push(Point {
+                self.observe_point(Point {
                     substep: self.substeps,
                     foot,
                     surface,
@@ -120,24 +136,55 @@ impl FootPressure {
         self.substeps += 1;
     }
 
-    pub(super) fn record(&self, sample: &Sample) -> PressureRecord<'_> {
-        let mut impulses = [0.; 2];
-        let mut moments = [DVec3::ZERO; 2];
-        for point in &self.points {
-            let i = point.foot as usize;
-            let vertical = (point.normal_impulse_ns * point.normal_z_on_foot).max(0.);
-            impulses[i] += vertical;
-            moments[i] += DVec3::from(point.world_m) * vertical;
+    fn observe_point(&mut self, point: Point) {
+        if let Some(loads) = &mut self.policy_loads {
+            loads.add(&point);
         }
+        if self.record_points {
+            self.points.push(point);
+        }
+    }
+
+    pub(super) fn centers(&self) -> [Option<[f64; 3]>; 2] {
+        if let Some(loads) = &self.policy_loads {
+            return loads.centers();
+        }
+        let mut loads = Loads::default();
+        for point in &self.points {
+            loads.add(point);
+        }
+        loads.centers()
+    }
+
+    pub(super) fn record(&self, sample: &Sample) -> PressureRecord<'_> {
         PressureRecord {
             tick: sample.tick,
             substeps: self.substeps,
             foot_orientations_xyzw: sample.foot_orientations_xyzw,
-            cop_world_m: std::array::from_fn(|i| {
-                (impulses[i] > 0.).then(|| (moments[i] / impulses[i]).to_array())
-            }),
+            cop_world_m: self.centers(),
             points: &self.points,
         }
+    }
+}
+
+#[derive(Default)]
+struct Loads {
+    moments: [DVec3; 2],
+    impulses: [f64; 2],
+}
+
+impl Loads {
+    fn add(&mut self, point: &Point) {
+        let i = point.foot as usize;
+        let vertical = (point.normal_impulse_ns * point.normal_z_on_foot).max(0.);
+        self.impulses[i] += vertical;
+        self.moments[i] += DVec3::from(point.world_m) * vertical;
+    }
+
+    fn centers(&self) -> [Option<[f64; 3]>; 2] {
+        std::array::from_fn(|i| {
+            (self.impulses[i] > 0.).then(|| (self.moments[i] / self.impulses[i]).to_array())
+        })
     }
 }
 
