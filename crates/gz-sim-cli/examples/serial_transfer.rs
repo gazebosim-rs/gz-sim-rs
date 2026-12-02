@@ -292,6 +292,10 @@ fn drive(
     let mut start_offset = glam::DVec3::ZERO;
     let mut release_height = 0.;
     let mut hold = None;
+    // For a light parcel, use the same full-scale lowering speed for a missing
+    // fraction of its weight. Retain the calibrated response to heavier loads.
+    let max_spindle_rate = 0.008;
+    let spindle_gain = (max_spindle_rate / weight).max(0.003);
     let goal = if trial == Trial::MissedShelf {
         0.18
     } else {
@@ -424,8 +428,8 @@ fn drive(
                 && (source.face_loaded || target.face_loaded || hold.is_some())
             {
                 let demand = hold.get_or_insert(q);
-                *demand += (0.003 * (target.normal_force_n + source.normal_force_n - weight))
-                    .clamp(-0.008, 0.008)
+                *demand += (spindle_gain * (target.normal_force_n + source.normal_force_n - weight))
+                    .clamp(-max_spindle_rate, max_spindle_rate)
                     * control_dt;
                 adaptive::target(sim, spindle.id, *demand)?;
             }

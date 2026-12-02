@@ -19,6 +19,13 @@ sha256sum -c "$asset.sha256" && tar -xJf "$asset" && sha256sum --quiet -c SHA256
 ./bin/local_cpu_smoke "$commit" robot-check
 ```
 
+To watch the arm place a light parcel on the shelf, run these commands from the extracted package and start the gz-web-rs frontend. The same course also includes a shelf that shares the load with a neighboring support. [Placement measurements and controls](measurements/local-manipulation/light-shelf-placement.md)
+
+```sh
+./bin/serial_transfer clear-obstacle placed-light --parcel-kg 0.2 --grip-friction 0.5 --threads 1
+./bin/gz-sim-rs placed-light --server --replay --web-viewer 9002
+```
+
 The loaded-arm course runs a moving gripper with several payload masses and clamp settings. From the extracted package, use a fresh output directory and run the independent force check on the same observations. [Loaded-arm measurements and replays](measurements/local-manipulation/loaded-arm-grip.md)
 
 ```sh
@@ -261,7 +268,7 @@ cp docs/LOCAL_CPU_PACKAGE.md "$package/README.md"
 cp examples/worlds/upstream_{joint_force,double_pendulum,diff_drive,joint_position}.sdf examples/replay/upstream_{joint_force,double_pendulum,diff_drive,joint_position}.json "$package/share/gz-sim/"
 cp examples/multifidelity_{rocking_foot,two_support_foot}.sdf examples/worlds/local_fast_obstacle.sdf \
   examples/replay/{course_foot_edge,course_paused_support,local_fast_obstacle}.json "$package/share/gz-sim/"
-cp examples/worlds/{local_robot_serial_obstacle,loaded_joint_chain}.sdf "$package/share/gz-sim/"
+cp examples/worlds/{local_robot_serial_obstacle,local_robot_serial_shared_shelf,loaded_joint_chain}.sdf "$package/share/gz-sim/"
 cp examples/worlds/local_wheel_turn_stop.sdf "$package/share/gz-sim/"
 cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/share/gz-sim/"
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"

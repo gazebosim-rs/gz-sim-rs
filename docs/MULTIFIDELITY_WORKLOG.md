@@ -1,5 +1,11 @@
 # Local physics worklog
 
+## 2026-12-01 — Light parcel placement
+
+The 100 and 200 g parcels reached the shelf in v0.1.2 but the force error was too small to lower the spindle far enough during the 18 s trial. Making the spindle respond to the fraction of weight still in the hand allowed the fingers to open at 9.770 and 10.381 s. Both parcels stayed supported. The 400 g run reproduced its earlier 9.798 s release. The required shelf load, speed limits and 30 ms dwell still apply.
+
+At 200 g the gripper stayed closed both on a miss and when two adjoining surfaces together carried about 96% of the weight but the receiving shelf carried only 32%. The packaged shared-support world reproduces that distinction. Next, exercise the light-payload placement through adaptive standby and wake, comparing the first resumed forces and motion with a continuously dynamic run. [Measurements and native replays](measurements/local-manipulation/light-shelf-placement.md)
+
 ## 2026-12-01 — Loaded arm and grip under acceleration
 
 The two-finger gripper carried 100, 200 and 400 g parcels. At a measured 2.24 N per finger, the 200 g parcel held at steady speed and slipped 39 mm under upward acceleration. Raising the squeeze to 2.48 N held it. All 13 trials reproduced after reset, and a separate Rust tool checked the measured forces against the change in parcel momentum. Five 200 g recordings include the commanded release and the actual receiver landing.

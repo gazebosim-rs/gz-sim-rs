@@ -40,8 +40,11 @@ fn replay_reset(xml: &str, trial: Trial) -> Result<Outcome> {
         PhysicsEngine::MultiFidelity,
     )?;
     let run = |sim: &mut Simulation| -> Result<_> {
-        let passage = Passage::bind(sim, &sdf)?;
-        drive(sim, trial, Some(passage), weight(&sdf)?, true, |_| Ok(()))
+        let passage = trial
+            .obstacle()
+            .then(|| Passage::bind(sim, &sdf))
+            .transpose()?;
+        drive(sim, trial, passage, weight(&sdf)?, true, |_| Ok(()))
     };
     let cold = run(&mut sim)?;
     sim.reset()?;
@@ -75,6 +78,57 @@ fn loaded_transfer_obstructed_retreat_and_empty_jaw_interlock_repeat_on_reset() 
     assert_eq!(route.abort_tick, Some(MOVE_START));
     assert!(slick.lateral_carriage_at_arrival_mm.abs() < 0.1 && slick.release_tick.is_none());
     assert!((slick.final_tray_load_n - 0.2 * 9.81).abs() < 0.001);
+    Ok(())
+}
+
+#[test]
+fn light_payload_shelf_places_only_after_the_named_receiver_takes_the_weight() -> Result<()> {
+    for mass in [0.1, 0.2, 0.4] {
+        let placed = replay_reset(&fixture(mass, 0.5)?, Trial::ClearObstacle)?;
+        let weight = mass * 9.81;
+        assert_eq!(
+            placed.parcel_carried_on_both_pads_ticks,
+            placed.traverse_ticks
+        );
+        assert!(placed.lateral_payload_at_arrival_mm > 450.);
+        assert!(placed.release_tick.is_some_and(|tick| tick > LOWER));
+        assert_eq!(placed.dwell_ms_at_release, Some(SUPPORT_DWELL.as_millis()));
+        assert!((0.94..=1.25).contains(&(placed.shelf_mean_at_release_n.unwrap() / weight)));
+        assert!(placed.shelf_relative_speed_at_release_m_s.unwrap().abs() <= 0.01);
+        assert_eq!(placed.shelf_unloaded_ticks_after_release, 0);
+        assert!(placed.max_drop_after_release_mm < 0.5);
+        assert!((placed.final_shelf_load_n - weight).abs() < 0.001);
+        assert_eq!(
+            (placed.final_tray_load_n, placed.final_pad_load_n),
+            (0., 0.)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports() -> Result<()> {
+    let shared = include_str!("../../../../../examples/worlds/local_robot_serial_shared_shelf.sdf");
+    let weight = 0.2 * 9.81;
+    for (trial, xml) in [
+        (Trial::ClearObstacle, shared),
+        (Trial::MissedShelf, Trial::MissedShelf.xml()),
+    ] {
+        let scene = configure(xml, Some(0.2), Some(0.5))?;
+        let held = replay_reset(&scene, trial)?;
+        assert_eq!(held.parcel_carried_on_both_pads_ticks, held.traverse_ticks);
+        assert_eq!(held.release_tick, None);
+        assert_eq!(held.dwell_ms_at_release, None);
+        assert!(held.final_pad_load_n > weight);
+        assert!(((held.final_tray_load_n + held.final_shelf_load_n) / weight) > 0.94);
+        if trial == Trial::ClearObstacle {
+            assert!((0.2..0.8).contains(&(held.final_shelf_load_n / weight)));
+            assert!((0.2..0.8).contains(&(held.final_tray_load_n / weight)));
+            assert!(held.obstacle.unwrap().abort_tick.is_none());
+        } else {
+            assert_eq!(held.final_shelf_load_n, 0.);
+        }
+    }
     Ok(())
 }
 

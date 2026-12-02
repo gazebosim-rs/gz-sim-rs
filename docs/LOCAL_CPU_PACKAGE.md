@@ -87,6 +87,16 @@ data=share/gz-sim
 
 Select `edge`, `paused` or `fast` under `share/gz-sim/contact-course-view` to serve that recording. [Watch the course in gz-web-rs](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/contact-course-view.md)
 
+## Place a light parcel on the shelf
+
+Run the 200 g placement and then repeat in the workcell with two adjacent supports. Each command writes a native gz-web-rs recording and prints contact and release measurements. Use a fresh output directory for each trial.
+
+```sh
+./bin/serial_transfer clear-obstacle placed-light --parcel-kg 0.2 --grip-friction 0.5 --threads 1
+./bin/serial_transfer clear-obstacle shared-light --parcel-kg 0.2 --grip-friction 0.5 --threads 1 --world share/gz-sim/local_robot_serial_shared_shelf.sdf
+./bin/gz-sim-rs placed-light --server --replay --web-viewer 9002
+```
+
 ## Measure loaded grip during a lift
 
 Run the moving arm across several payloads and clamp settings. The independent checker reads the resulting trace files and evaluates the friction force available at the fingers against the force needed to carry the payload.
