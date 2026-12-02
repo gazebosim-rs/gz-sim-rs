@@ -428,7 +428,8 @@ fn drive(
                 && (source.face_loaded || target.face_loaded || hold.is_some())
             {
                 let demand = hold.get_or_insert(q);
-                *demand += (spindle_gain * (target.normal_force_n + source.normal_force_n - weight))
+                *demand += (spindle_gain
+                    * (target.normal_force_n + source.normal_force_n - weight))
                     .clamp(-max_spindle_rate, max_spindle_rate)
                     * control_dt;
                 adaptive::target(sim, spindle.id, *demand)?;
