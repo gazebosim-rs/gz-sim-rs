@@ -81,7 +81,7 @@ impl Trial {
         }
     }
 }
-#[derive(Parser)]
+#[derive(Clone, Parser)]
 struct Args {
     #[arg(value_enum)]
     trial: Trial,
@@ -98,6 +98,9 @@ struct Args {
     /// Retire the loaded receiver while paused after 250 quiet standby solves.
     #[arg(long, requires = "fidelity")]
     remove_receiver_during_standby: bool,
+    /// Restore the authored workcell in the same world and verify the entire handoff again.
+    #[arg(long, requires = "fidelity")]
+    verify_reset: bool,
     /// Emit pose, contact and momentum samples for every standby and recovery solve.
     #[arg(long, requires = "fidelity")]
     handoff_trace: Option<PathBuf>,
@@ -158,6 +161,8 @@ impl Part {
 }
 #[derive(Debug, Default, PartialEq, Serialize)]
 struct Outcome {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verified_reset_epoch: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     standby: Option<adaptive::Report>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -510,14 +515,30 @@ fn record(args: Args, xml: &str) -> Result<Outcome> {
         )?);
         Ok(())
     };
-    let outcome = run_profile(&mut sim, &sdf, &args, &mut capture)?;
+    let mut outcome = run_profile(&mut sim, &sdf, &args, &mut capture)?;
+    let timings = sim.world_mut().remove_resource::<cycle::StepTimings>();
+    let mut verification_time = Duration::ZERO;
+    if args.verify_reset {
+        let started = std::time::Instant::now();
+        gz_sim_scene::reset_loaded_world(&mut sim, |_| ())?;
+        // The first pass owns the output trace. The repeat re-reads the dynamic reference
+        // and fingerprints every solve without touching the caller's files.
+        let repeat = Args {
+            handoff_trace: None,
+            ..args.clone()
+        };
+        let repeated = run_profile(&mut sim, &sdf, &repeat, &mut |_| Ok(()))?;
+        if repeated != outcome {
+            return Err(
+                "loaded-world reset diverged in placement, handoff samples or commands".into(),
+            );
+        }
+        outcome.verified_reset_epoch = Some(sim.epoch());
+        verification_time = started.elapsed();
+    }
     gz_sim_cli::export_archive(&args.output, Default::default(), frames)?;
-    if let (Some(path), Some(start)) = (args.timings, wall_start) {
-        let elapsed = start.elapsed();
-        let timing = sim
-            .world()
-            .resource::<cycle::StepTimings>()
-            .report(elapsed, sim.step_duration());
+    if let (Some(path), Some(start), Some(timings)) = (args.timings, wall_start, timings) {
+        let timing = timings.report(start.elapsed() - verification_time, sim.step_duration());
         serde_json::to_writer(std::fs::File::create_new(path)?, &timing)?;
     }
     Ok(outcome)
@@ -558,6 +579,7 @@ fn run_profile(
                 remove: args.remove_receiver_during_standby,
                 trace: args.handoff_trace.as_deref(),
                 reference: args.handoff_reference.as_deref(),
+                fingerprint: args.verify_reset,
                 gravity: sdf
                     .worlds
                     .iter()
@@ -845,6 +867,7 @@ mod tests {
             timings: None,
             fidelity: None,
             remove_receiver_during_standby: false,
+            verify_reset: false,
             handoff_trace: None,
             handoff_reference: None,
             threads: None,

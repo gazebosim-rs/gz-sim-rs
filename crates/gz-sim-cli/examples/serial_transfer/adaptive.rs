@@ -123,6 +123,8 @@ pub(super) struct Report {
     wake_reason: &'static str,
     support_loss: Option<adaptive_support::Loss>,
     commands: Receipt,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trace_fingerprint: Option<trace::Fingerprint>,
     first_resumed_mount_impulse_ns: [f64; 3],
     minimum_shelf_upward_impulse_during_return_ns: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -332,6 +334,7 @@ pub(super) struct Options<'a> {
     pub remove: bool,
     pub trace: Option<&'a Path>,
     pub reference: Option<&'a Path>,
+    pub fingerprint: bool,
     pub gravity: [f64; 3],
 }
 pub(super) fn run(
@@ -348,6 +351,7 @@ pub(super) fn run(
         remove,
         trace,
         reference,
+        fingerprint,
         gravity,
     } = options;
     let arm = Arm::bind(sim)?;
@@ -358,6 +362,9 @@ pub(super) fn run(
         check_shelf: true,
         min_shelf: f64::INFINITY,
     };
+    if fingerprint {
+        recorder.trace.enable_fingerprint();
+    }
     let rail = part(sim, "gripper::travel")?;
     let tray = part(sim, "stand")?;
 
@@ -389,6 +396,7 @@ pub(super) fn run(
     forces(sim, [(rail.id, 0.)])?;
     arm.drives(sim, false)?;
     recorder.wait_for_standby(sim, arm.model, 20_000)?;
+    recorder.trace.check_standby_entry()?;
     recorder.check_shelf = false;
     let mut monitor = adaptive_support::Monitor::new(sim, remove)?;
     let standby_start_ms = ms(sim);
@@ -450,6 +458,7 @@ pub(super) fn run(
         wake_reason,
         support_loss: monitor.loss,
         commands,
+        trace_fingerprint: recorder.trace.fingerprint()?,
         comparison,
         first_resumed_mount_impulse_ns,
         minimum_shelf_upward_impulse_during_return_ns: recorder.min_shelf,
@@ -489,6 +498,7 @@ mod tests {
             gravity: [0., 0., -9.81],
             trace: None,
             reference: None,
+            fingerprint: false,
             remove: false,
         };
         assert!(run(&mut sim, opts, None, &mut |_| Ok(())).is_err());
@@ -516,6 +526,7 @@ mod tests {
             gravity: [0., 0., -9.81],
             trace: None,
             reference: None,
+            fingerprint: false,
             remove: false,
         };
         let out = tempfile::tempdir()?;
@@ -783,6 +794,63 @@ mod tests {
                 "{name} at {at}"
             );
             assert_eq!(sim.elapsed().as_millis(), at, "{name}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn light_wake_loaded_reset_repeats_the_motion_and_every_observed_impulse() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let arguments = |mass: &str, mode: &str, output: &Path| -> Result<_> {
+            Ok(Args::try_parse_from([
+                "serial_transfer",
+                "clear-obstacle",
+                output.to_str().unwrap(),
+                "--fidelity",
+                mode,
+                "--verify-reset",
+                "--remove-receiver-during-standby",
+                "--parcel-kg",
+                mass,
+                "--grip-friction",
+                "0.5",
+            ])?)
+        };
+        for mass in ["0.1", "0.2"] {
+            let dynamic = dir.path().join(format!("dynamic-{mass}"));
+            let adaptive = dir.path().join(format!("adaptive-{mass}"));
+            let journal = dir.path().join(format!("dynamic-{mass}.jsonl"));
+            let mut args = arguments(mass, "dynamic", &dynamic)?;
+            args.handoff_trace = Some(journal.clone());
+            let full = record(args, Trial::ClearObstacle.xml())?;
+            assert_eq!(full.verified_reset_epoch, Some(1));
+            let mut args = arguments(mass, "adaptive", &adaptive)?;
+            args.handoff_reference = Some(journal);
+            let measured = record(args, Trial::ClearObstacle.xml())?;
+            assert_eq!(measured.verified_reset_epoch, Some(1));
+            let full = full.standby.unwrap();
+            let measured = measured.standby.unwrap();
+            assert_eq!(measured.commands, full.commands);
+            assert_eq!(full.prescribed_solves, 0);
+            assert_eq!(measured.prescribed_solves, 250);
+            let lost = measured.support_loss.unwrap();
+            let weight = mass.parse::<f64>()? * 9.81;
+            assert!(lost.retired && (lost.last_upward_impulse_ns - 0.001 * weight).abs() < 1e-12);
+            assert_eq!(lost.at_ns, measured.before_wake.time_ms as u128 * 1_000_000);
+            assert_eq!(
+                measured.first_resumed.time_ms,
+                measured.before_wake.time_ms + 1
+            );
+            assert_eq!(measured.first_resumed.support_impulse_ns, 0.);
+            let vz = |sample: &Sample| sample.bodies[5].com_velocity_m_s[2];
+            assert!(
+                (vz(&measured.first_resumed) - vz(&measured.before_wake) + 0.00981).abs() < 1e-12
+            );
+            assert_eq!(
+                measured.first_resumed.bodies[5],
+                full.first_resumed.bodies[5]
+            );
+            assert_eq!(measured.final_sample.bodies[5], full.final_sample.bodies[5]);
         }
         Ok(())
     }

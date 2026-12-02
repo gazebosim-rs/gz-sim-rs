@@ -19,6 +19,14 @@ sha256sum -c "$asset.sha256" && tar -xJf "$asset" && sha256sum --quiet -c SHA256
 ./bin/local_cpu_smoke "$commit" robot-check
 ```
 
+To wake the arm by removing the loaded shelf while paused, use the same 200 g parcel in a dynamic reference and an adaptive run. The reset check restores the original workcell and repeats the task. Use fresh output paths. [Measured wake-up and gz-web-rs recordings](measurements/local-manipulation/light-arm-wake.md)
+
+```sh
+./bin/serial_transfer clear-obstacle dynamic --fidelity dynamic --parcel-kg 0.2 --grip-friction 0.5 --threads 1 --remove-receiver-during-standby --handoff-trace dynamic.jsonl --verify-reset
+./bin/serial_transfer clear-obstacle adaptive --fidelity adaptive --parcel-kg 0.2 --grip-friction 0.5 --threads 1 --remove-receiver-during-standby --handoff-reference dynamic.jsonl --verify-reset
+./bin/gz-sim-rs adaptive --server --replay --web-viewer 9002
+```
+
 To watch the arm place a light parcel on the shelf, run these commands from the extracted package and start the gz-web-rs frontend. The same course also includes a shelf that shares the load with a neighboring support. [Placement measurements and controls](measurements/local-manipulation/light-shelf-placement.md)
 
 ```sh

@@ -206,6 +206,7 @@ fn incompletely_observed_obstacle_routes_never_issue_the_next_rail_command() -> 
                 timings: None,
                 fidelity: None,
                 remove_receiver_during_standby: false,
+                verify_reset: false,
                 handoff_trace: None,
                 handoff_reference: None,
                 threads: None,

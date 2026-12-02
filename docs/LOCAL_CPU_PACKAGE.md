@@ -87,6 +87,18 @@ data=share/gz-sim
 
 Select `edge`, `paused` or `fast` under `share/gz-sim/contact-course-view` to serve that recording. [Watch the course in gz-web-rs](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/contact-course-view.md)
 
+## Wake the arm after a shelf is removed
+
+Place a 200 g parcel on the shelf, park the empty arm, then remove the shelf while the simulator is paused. Compare with continuous dynamics and repeat each run after resetting the workcell. Use new paths for the two recordings and the reference journal.
+
+```sh
+./bin/serial_transfer clear-obstacle dynamic --fidelity dynamic --parcel-kg 0.2 --grip-friction 0.5 --threads 1 --remove-receiver-during-standby --handoff-trace dynamic.jsonl --verify-reset
+./bin/serial_transfer clear-obstacle adaptive --fidelity adaptive --parcel-kg 0.2 --grip-friction 0.5 --threads 1 --remove-receiver-during-standby --handoff-reference dynamic.jsonl --verify-reset
+./bin/gz-sim-rs adaptive --server --replay --web-viewer 9002
+```
+
+Use 0.1 kg for the lighter parcel. Omit `--remove-receiver-during-standby` from both commands for the control that keeps the shelf in place and wakes on the next pickup command.
+
 ## Place a light parcel on the shelf
 
 Run the 200 g placement and then repeat in the workcell with two adjacent supports. Each command writes a native gz-web-rs recording and prints contact and release measurements. Use a fresh output directory for each trial.

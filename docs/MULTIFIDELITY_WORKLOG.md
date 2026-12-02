@@ -1,5 +1,11 @@
 # Local physics worklog
 
+## 2026-12-02 — Standby and wake after a light parcel placement
+
+Both light parcels reached the shelf before the empty arm parked. When the shelf was removed after 250 parked solves, each parcel started falling on the very next solve; when the shelf remained, it supported the parcel through the scheduled wake. The adaptive and continuously dynamic parcel trajectories matched. The largest arm link-center difference was 2.08 µm on removal and 2.83 µm with the shelf retained. The previous comparator accepted a 0.5 m/s error in the first resumed parcel velocity. The new reference comparison checks the incoming state, link velocities and contact impulses, and the reset check exercises the same loaded world twice. [Run the comparison and watch the recordings](measurements/local-manipulation/light-arm-wake.md)
+
+Next, measure the center of pressure under each foot of the balanced humanoid during a recovery step. The earlier course recorded total foot loads and sole geometry. Contact-point loads will show how the reaction moves across the sole as it transfers between the platform and floor.
+
 ## 2026-12-01 — Light parcel placement
 
 The 100 and 200 g parcels reached the shelf in v0.1.2 but the force error was too small to lower the spindle far enough during the 18 s trial. Making the spindle respond to the fraction of weight still in the hand allowed the fingers to open at 9.770 and 10.381 s. Both parcels stayed supported. The 400 g run reproduced its earlier 9.798 s release. The required shelf load, speed limits and 30 ms dwell still apply.
