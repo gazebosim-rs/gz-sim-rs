@@ -24,6 +24,10 @@ use std::{
 mod landing;
 #[path = "humanoid_terrain/placement.rs"]
 mod placement;
+#[path = "humanoid_terrain/pressure.rs"]
+mod pressure;
+#[path = "humanoid_terrain/pressure_view.rs"]
+mod pressure_view;
 #[path = "humanoid_terrain/reference.rs"]
 mod reference;
 #[path = "humanoid_terrain/transfer.rs"]
@@ -64,6 +68,9 @@ struct Args {
     /// Refine a threatened lateral transfer from single support until both feet share the load.
     #[arg(long, conflicts_with = "auto_landing")]
     auto_transfer: bool,
+    /// Record contact-point loads and both feet's centers of pressure in pressure.jsonl and the replay.
+    #[arg(long)]
+    foot_pressure: bool,
     /// Write per-step wall-clock timing percentiles separately from deterministic results.
     #[arg(long)]
     timings: bool,
@@ -133,6 +140,8 @@ struct ResultData {
     steps: u16,
     continuous: bool,
     reference_substeps: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    foot_pressure_policy: Option<&'static str>,
     dynamic_solves: u64,
     first_sill_load_tick: [Option<u64>; 2],
     first_fall: Option<u64>,
@@ -199,8 +208,15 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         PhysicsEngine::MultiFidelity,
     )?;
     let robot = Robot::bind(&sim, args.height_mm > 0)?;
+    let mut pressure_output = if args.foot_pressure {
+        sim.world_mut().insert_resource(robot.pressure_sensor());
+        Some(BufWriter::new(File::create(dir.join("pressure.jsonl"))?))
+    } else {
+        None
+    };
+    let mut pressure_markers = pressure_view::Markers::default();
+    reference::configure(&mut sim, args.reference_substeps)?;
     if args.continuous {
-        reference::configure(&mut sim, args.reference_substeps)?;
         set_model_fidelity(&mut sim, robot.id, ArticulationTier::Dynamic)?;
     }
     let mut report = ResultData {
@@ -212,6 +228,7 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         steps: args.steps,
         continuous: args.continuous,
         reference_substeps: args.reference_substeps,
+        foot_pressure_policy: args.foot_pressure.then(|| pressure::policy(args)),
         ..Default::default()
     };
     let mut trace = BufWriter::new(File::create(dir.join("trace.jsonl"))?);
@@ -226,14 +243,23 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         let s = robot.observe(&sim, tick, last_cuts > 1)?;
         serde_json::to_writer(&mut trace, &s)?;
         trace.write_all(b"\n")?;
+        let cop = if let Some(output) = &mut pressure_output {
+            let sensor = sim.world().resource::<pressure::FootPressure>();
+            let record = sensor.record(&s);
+            serde_json::to_writer(&mut *output, &record)?;
+            output.write_all(b"\n")?;
+            Some(record.cop_world_m)
+        } else {
+            None
+        };
         let event = report.update(s);
         if landing::record_frame(args, tick, last_cuts, event, frames.len()) {
-            frames.push(gz_sim_cli::primitive_frame(
-                &sim,
-                &sdf,
-                "default",
-                frames.len() as u64 + 1,
-            )?);
+            let mut frame =
+                gz_sim_cli::primitive_frame(&sim, &sdf, "default", frames.len() as u64 + 1)?;
+            if let Some(cop) = cop {
+                pressure_markers.annotate(&mut frame, cop)?;
+            }
+            frames.push(frame);
         }
         if tick < args.ticks {
             let start = args.timings.then(std::time::Instant::now);
@@ -250,6 +276,9 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         }
     }
     trace.flush()?;
+    if let Some(mut output) = pressure_output {
+        output.flush()?;
+    }
     if args.auto_landing || args.auto_transfer || args.landing_window.is_some() {
         serde_json::to_writer_pretty(File::create(dir.join("landing.json"))?, &schedule)?;
     }

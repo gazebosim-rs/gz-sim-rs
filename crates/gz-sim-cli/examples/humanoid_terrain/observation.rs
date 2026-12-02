@@ -71,6 +71,10 @@ impl Robot {
             axes,
         })
     }
+    pub(super) fn pressure_sensor(&self) -> pressure::FootPressure {
+        pressure::FootPressure::new(self.feet, self.floor, self.sill)
+    }
+
     pub(super) fn observe(&self, sim: &Simulation, tick: u64, refined: bool) -> Result<Sample> {
         let be = sim.world().resource::<PhysicsBackend>();
         let native = be
@@ -94,6 +98,7 @@ impl Robot {
                 .clamp(-1., 1.)
                 .acos(),
             foot_centers_m: feet.map(|f| f.position),
+            foot_orientations_xyzw: feet.map(|f| f.orientation),
             rear_sole_x_m: feet.map(|f| {
                 let q = DQuat::from_array(f.orientation);
                 let mut lo = f64::INFINITY;
@@ -195,6 +200,8 @@ pub(super) struct Sample {
     pub(super) pelvis_height_m: f64,
     pub(super) tilt_rad: f64,
     pub(super) foot_centers_m: [[f64; 3]; 2],
+    #[serde(skip)]
+    pub(super) foot_orientations_xyzw: [[f64; 4]; 2],
     pub(super) rear_sole_x_m: [f64; 2],
     pub(super) floor_impulse_ns: [f64; 2],
     pub(super) sill_impulse_ns: [f64; 2],

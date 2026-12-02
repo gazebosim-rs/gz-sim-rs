@@ -262,3 +262,14 @@ Both recordings start from the same gripper run at 525 ms. The second reflects t
 # In another terminal
 ./bin/gz-sim-rs share/gz-sim/parcel-mirror-impact/s400-p1/mirror/replay --server --replay --web-viewer 9003
 ```
+
+## Measure the load under each humanoid foot
+
+Use fresh output directories. The pressure trace contains the measured support contact points during each native step. Each replay can be viewed in gz-web-rs.
+
+```sh
+./bin/humanoid_terrain adaptive --continuous --reference-substeps 4 --push-n=-60 --auto-transfer --foot-pressure
+./bin/humanoid_terrain fine --continuous --reference-substeps 4 --push-n=-60 --foot-pressure
+./bin/humanoid_foot_pressure adaptive fine > comparison.json
+./bin/gz-sim-rs adaptive/replay --server --replay --web-viewer 9002
+```

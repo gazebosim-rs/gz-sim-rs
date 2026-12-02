@@ -214,6 +214,8 @@ target/release/examples/humanoid_terrain adverse --push-n=-60
 target/release/examples/humanoid_terrain transfer --push-n=-60 --continuous --reference-substeps 4 --auto-transfer
 ```
 
+With `--foot-pressure`, the recording also shows where each foot carries load on the floor and platform. The accompanying audit compares automatic transfer refinement with continuous 0.25 ms contact solves. [Run the pressure comparison](measurements/local-manipulation/humanoid-foot-pressure.md)
+
 ## Place a cable on a moving platform
 
 The screw-driven gripper picks up a loose cable, weighs it while suspended and lowers it onto a rising platform. Run the same task with one, two and four cable updates per 1 ms robot step, plus an open-jaw trial. Use a fresh output directory. The separate three-particle benchmark compares sag, stretch and supported load against an elastic force balance. [Measured transfer and loads](measurements/local-manipulation/moving-cable.md) · [Elastic benchmark](measurements/local-manipulation/cable-support-reference.md) · [Recordings in gz-web-rs](measurements/local-manipulation/moving-cable-view.md)
@@ -254,7 +256,7 @@ RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim
   --example loaded_joint_chain --example cable_support_reference --root "$stage/install" >"$stage/scene-build.jsonl"
 audit=tools/physics-audit/numerics
 RUSTC_WRAPPER= cargo install --locked --message-format=json --path "$audit" \
-  --bin local_cpu_smoke --bin turn_stop_trace --bin loaded_grip_force --root "$stage/install" >"$stage/smoke-build.jsonl"
+  --bin local_cpu_smoke --bin turn_stop_trace --bin loaded_grip_force --bin humanoid_foot_pressure --root "$stage/install" >"$stage/smoke-build.jsonl"
 cp -a "$stage/install/bin" "$package/bin"
 cp LICENSE NOTICE "$package/"
 # Reuse the immutable port notice bundle for identical Cargo package identities.

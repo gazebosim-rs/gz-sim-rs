@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Advance contact at the requested resolution while holding the public inputs.
+use super::pressure::FootPressure;
 use bevy_ecs::prelude::{Res, ResMut};
 use gz_physics::{DynamicBackend, NativeStepGrid, PhysicsBackend, PhysicsError};
 use gz_physics_multifidelity::MultiFidelityBackend;
@@ -14,10 +15,10 @@ pub(super) fn configure(
     sim: &mut Simulation,
     subdivisions: u32,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if subdivisions == 1 {
+    if subdivisions == 1 && !sim.world().contains_resource::<FootPressure>() {
         return Ok(());
     }
-    if !matches!(subdivisions, 2 | 4 | 8 | 16) {
+    if !matches!(subdivisions, 1 | 2 | 4 | 8 | 16) {
         return Err("reference-substeps must be 1, 2, 4, 8 or 16".into());
     }
     let backend = sim
@@ -42,6 +43,7 @@ pub(super) fn configure(
         move |time: Res<UpdateInfo>,
               cuts: Res<Cuts>,
               fault: Res<StepFault>,
+              mut pressure: Option<ResMut<FootPressure>>,
               mut resource: Option<ResMut<PhysicsBackend>>| {
             let result = resource
                 .as_deref_mut()
@@ -50,7 +52,7 @@ pub(super) fn configure(
                     engine: "reference",
                     capability: "local multi-fidelity backend",
                 })
-                .and_then(|be| advance(be, time.dt, cuts.0));
+                .and_then(|be| advance(be, time.dt, cuts.0, pressure.as_deref_mut()));
             if let Err(error) = result {
                 fault.report(error);
             }
@@ -63,17 +65,31 @@ fn advance(
     be: &mut MultiFidelityBackend,
     dt: Duration,
     subdivisions: u32,
+    mut pressure: Option<&mut FootPressure>,
 ) -> Result<(), PhysicsError> {
     if subdivisions == 1 || dt.is_zero() {
-        return be.step(dt);
+        be.step(dt)?;
+        if let Some(sensor) = pressure {
+            sensor.begin();
+            if !dt.is_zero() {
+                sensor.sample_cut(be);
+            }
+        }
+        return Ok(());
     }
     let grid = NativeStepGrid::new(dt, subdivisions)?;
     let mut held = be.exchange_inputs(dt, subdivisions)?;
+    if let Some(sensor) = &mut pressure {
+        sensor.begin();
+    }
     for (index, h) in grid.intervals().enumerate() {
         if index > 0 {
             be.repeat_exchange_inputs(&held)?;
         }
         be.step(h)?;
+        if let Some(sensor) = &mut pressure {
+            sensor.sample_cut(be);
+        }
         be.observe_exchange(&mut held)?;
     }
     be.finish_exchanges(held)
@@ -134,7 +150,7 @@ mod tests {
                 .add_world_wrench(foot, [0., 0., 19.62], [0.; 3])
                 .unwrap();
             if n > 1 {
-                advance(rigid, Duration::ZERO, n).unwrap();
+                advance(rigid, Duration::ZERO, n, None).unwrap();
             }
             sim.step_exact(1).unwrap();
             let after = sim
@@ -194,7 +210,7 @@ mod tests {
     fn invalid_substep_grid_fails_before_advancing() {
         let mut be = MultiFidelityBackend::new([0.; 3]).unwrap();
         assert!(matches!(
-            advance(&mut be, Duration::from_nanos(1), 2),
+            advance(&mut be, Duration::from_nanos(1), 2, None),
             Err(PhysicsError::InvalidValue)
         ));
     }

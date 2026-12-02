@@ -1,5 +1,11 @@
 # Local physics worklog
 
+## 2026-12-02 — Load under the humanoid feet at a platform edge
+
+The optional pressure trace and gz-web-rs markers follow the normal impulses on each foot across every native solve, including contacts that release before the end of a public millisecond. The Rust audit reconstructs both pressure centers, compares floor and platform loads, and checks the four landings and final balance. The 1 ms body and contact histories with the sensor active matched the v0.1.4 package byte for byte.
+
+Both 30 s runs recovered from the same sideways push. At 5.500 s the right foot carried 2.25 N on the platform with automatic transfer refinement and 123.14 N with continuous fine contact. Its pressure center in the adaptive run was 75.5 mm farther back. The next phase will test whether pressure-based refinement can reduce this difference. [Measured comparison and playback](measurements/local-manipulation/humanoid-foot-pressure.md)
+
 ## 2026-12-02 — Standby and wake after a light parcel placement
 
 Both light parcels reached the shelf before the empty arm parked. When the shelf was removed after 250 parked solves, each parcel started falling on the very next solve; when the shelf remained, it supported the parcel through the scheduled wake. The adaptive and continuously dynamic parcel trajectories matched. The largest arm link-center difference was 2.08 µm on removal and 2.83 µm with the shelf retained. The previous comparator accepted a 0.5 m/s error in the first resumed parcel velocity. The new reference comparison checks the incoming state, link velocities and contact impulses, and the reset check exercises the same loaded world twice. [Run the comparison and watch the recordings](measurements/local-manipulation/light-arm-wake.md)
