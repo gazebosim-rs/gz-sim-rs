@@ -15,6 +15,8 @@ use std::{
 mod comparison;
 #[path = "humanoid_foot_pressure/report.rs"]
 mod report;
+#[path = "humanoid_foot_pressure/sweep.rs"]
+mod sweep;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const END: usize = 30_000;
 const PUSH: usize = 3380;
@@ -34,7 +36,7 @@ struct Receipt {
     push_at: usize,
     push_ticks: usize,
     push_n: f64,
-    height_mm: usize,
+    height_mm: f64,
     steps: usize,
     crossed: bool,
     recovered: bool,
@@ -106,7 +108,7 @@ struct Lane {
     points: usize,
     cuts: Vec<usize>,
     native_solves: usize,
-    height_mm: usize,
+    height_mm: f64,
     outcome: Outcome,
 }
 struct Outcome {
@@ -129,6 +131,7 @@ fn audit_sample(
     }
     let mut feet = [Foot::default(); 2];
     let mut moments = [DVec3::ZERO; 2];
+    let mut pressure = [[0.; 2]; 2];
     for p in &raw.points {
         if p.substep >= cuts || p.normal_z_on_foot.abs() > 1. + TOL || p.normal_impulse_ns < 0. {
             return Err("invalid solver point substep, normal or impulse".into());
@@ -141,7 +144,8 @@ fn audit_sample(
             Surface::Floor => 0,
             Surface::Sill => 1,
         };
-        let up = (p.normal_impulse_ns * p.normal_z_on_foot).max(0.);
+        let vertical = p.normal_impulse_ns * p.normal_z_on_foot;
+        let up = vertical.max(0.);
         let [x, y, z] = p.world_m;
         let outside_support = match p.surface {
             Surface::Floor => z.abs(),
@@ -154,7 +158,10 @@ fn audit_sample(
         if up > 0. && outside_support > CONTACT_ENVELOPE_M {
             return Err("loaded contact anchor is outside its stationary support".into());
         }
-        feet[side].load[surface] += up;
+        // Refined public reactions sum signed impulses before clipping. The
+        // one-cut observer clips per point, as does pressure at any resolution.
+        feet[side].load[surface] += if cuts > 1 { vertical } else { up };
+        pressure[side][surface] += up;
         moments[side] += up * DVec3::from(p.world_m);
     }
     for (i, foot) in feet.iter_mut().enumerate() {
@@ -162,14 +169,16 @@ fn audit_sample(
         if !q.is_normalized() {
             return Err("invalid sole orientation".into());
         }
+        foot.load = foot.load.map(|v| v.max(0.));
         let [floor, sill] = foot.load;
         if (floor - sample.floor_impulse_ns[i]).abs() > TOL
             || (sill - sample.sill_impulse_ns[i]).abs() > TOL
         {
             return Err("point loads disagree with the public per-surface impulse".into());
         }
-        if floor + sill > 0. {
-            let center = moments[i] / (floor + sill);
+        let weight = pressure[i].iter().sum::<f64>();
+        if weight > 0. {
+            let center = moments[i] / weight;
             let recorded = raw.cop_world_m[i].ok_or("missing pressure on a loaded foot")?;
             if !center.is_finite() || center.distance(DVec3::from(recorded)) > TOL {
                 return Err("reported pressure differs from the vertical-impulse centroid".into());
@@ -200,8 +209,13 @@ struct Schedule {
     refined_ticks: usize,
     native_solves: usize,
 }
-fn cuts(policy: &str, schedule: Option<Schedule>, count: usize) -> Result<Vec<usize>> {
-    let mut cuts = vec![4; count + 1];
+fn cuts(
+    policy: &str,
+    schedule: Option<Schedule>,
+    count: usize,
+    substeps: usize,
+) -> Result<Vec<usize>> {
+    let mut cuts = vec![substeps; count + 1];
     cuts[0] = 0;
     match (policy, schedule) {
         ("continuous_fine", None) => (),
@@ -212,10 +226,10 @@ fn cuts(policy: &str, schedule: Option<Schedule>, count: usize) -> Result<Vec<us
                 if w.start < end || w.start >= w.end || w.end > count {
                     return Err("invalid or overlapping refinement windows".into());
                 }
-                cuts[w.start + 1..=w.end].fill(4);
+                cuts[w.start + 1..=w.end].fill(substeps);
                 end = w.end;
             }
-            let refined = cuts.iter().filter(|&&n| n == 4).count();
+            let refined = cuts.iter().filter(|&&n| n == substeps).count();
             if refined == 0
                 || refined == count
                 || refined != s.refined_ticks
@@ -300,7 +314,7 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
 }
 // Check the clock and force in the authored world as well as the run receipt.
 // Both lanes could otherwise agree on a different course or mislabeled impulse units.
-fn verify_world(bytes: &[u8], height_mm: usize) -> Result<()> {
+fn verify_world(bytes: &[u8], height_mm: f64) -> Result<()> {
     let doc = roxmltree::Document::parse(std::str::from_utf8(bytes)?)?;
     let named = |name: &'static str| {
         doc.descendants()
@@ -349,22 +363,31 @@ fn verify_world(bytes: &[u8], height_mm: usize) -> Result<()> {
         .and_then(|b| b.children().find(|n| n.has_tag_name("size")))
         .and_then(|n| n.text())
         .ok_or("missing sill collision size")?;
-    let height = height_mm as f64 * 0.001;
+    let height = height_mm * 0.001;
     if pose != [0.76, 0., height * 0.5, 0., 0., 0.] || numbers(size)? != [1.2, 1., height] {
         return Err("sill pose or dimensions disagree with the reported platform height".into());
     }
     Ok(())
 }
+// Keep legacy whole-millimeter values as JSON integers.
+fn height_json(mm: f64) -> Value {
+    if mm.fract() == 0. {
+        json!(mm as u32)
+    } else {
+        json!(mm)
+    }
+}
+
 impl Lane {
-    fn open(dir: &Path, policy: &str) -> Result<Self> {
+    fn open(dir: &Path, policy: &str, substeps: usize) -> Result<Self> {
         let r: Receipt = read_json(&dir.join("result.json"))?;
         if r.foot_pressure_policy != policy
             || !r.continuous
-            || r.reference_substeps != 4
+            || r.reference_substeps != substeps
             || r.push_at != PUSH
             || r.push_ticks != 80
             || r.push_n != -60.
-            || !(1..=80).contains(&r.height_mm)
+            || !(r.height_mm > 0. && r.height_mm <= 80.)
             || r.steps != 4
             || r.dynamic_solves != END
         {
@@ -383,6 +406,7 @@ impl Lane {
                 None
             },
             END,
+            substeps,
         )?;
         let lines =
             |file| -> Result<_> { Ok(BufReader::new(fs::File::open(dir.join(file))?).lines()) };
@@ -395,7 +419,7 @@ impl Lane {
                 serde_json::from_str(&trace.next().ok_or("truncated public trace")??)?;
             let raw: Pressure =
                 serde_json::from_str(&journal.next().ok_or("truncated pressure trace")??)?;
-            let feet = audit_sample(&sample, &raw, tick, count, r.height_mm as f64 * 0.001)
+            let feet = audit_sample(&sample, &raw, tick, count, r.height_mm * 0.001)
                 .map_err(|e| format!("{policy} tick {tick}: {e}"))?;
             points += raw.points.len();
             samples.push(Observation { sample, feet });
@@ -418,21 +442,31 @@ impl Lane {
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|flag| flag == "--sweep") {
+        let [_, root] = args.as_slice() else {
+            return Err("usage: humanoid_foot_pressure --sweep ROOT".into());
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&sweep::read(Path::new(root))?)?
+        );
+        return Ok(());
+    }
     let (baseline, pressure, fine) = match args.as_slice() {
         [baseline, fine] => (baseline, None, fine),
         [baseline, pressure, fine] => (baseline, Some(pressure), fine),
         _ => {
             return Err(
-                "usage: humanoid_foot_pressure BASELINE [PRESSURE_TRANSFER] CONTINUOUS_FINE".into(),
+                "usage: humanoid_foot_pressure BASELINE [PRESSURE_TRANSFER] CONTINUOUS_FINE or --sweep ROOT".into(),
             );
         }
     };
-    let baseline = Lane::open(Path::new(baseline), "auto_transfer")?;
-    let fine = Lane::open(Path::new(fine), "continuous_fine")?;
+    let baseline = Lane::open(Path::new(baseline), "auto_transfer", 4)?;
+    let fine = Lane::open(Path::new(fine), "continuous_fine", 4)?;
     let report = if let Some(path) = pressure {
         comparison::three(
             &baseline,
-            &Lane::open(Path::new(path), "pressure_transfer")?,
+            &Lane::open(Path::new(path), "pressure_transfer", 4)?,
             &fine,
         )?
     } else {

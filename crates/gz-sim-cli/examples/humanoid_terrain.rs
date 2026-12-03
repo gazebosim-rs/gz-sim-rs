@@ -41,8 +41,9 @@ const SOLE_HALF: [f64; 3] = [0.1275, 0.058, 0.05];
 struct Args {
     /// Fresh directory for result.json, the complete 1 ms trace and native replay.
     output: PathBuf,
-    #[arg(long,default_value_t=5,value_parser=clap::value_parser!(u16).range(0..=80))]
-    height_mm: u16,
+    /// Platform rise in millimeters, from 0 to 80 with up to three decimal places.
+    #[arg(long, default_value = "5", value_parser = parse_height)]
+    height_mm: f64,
     /// Signed lateral force at the chest in world Y.
     #[arg(long, default_value_t = 0., allow_hyphen_values = true)]
     push_n: f64,
@@ -81,6 +82,37 @@ struct Args {
     threads: u16,
 }
 
+fn parse_height(raw: &str) -> std::result::Result<f64, &'static str> {
+    let value = raw.strip_prefix('+').unwrap_or(raw);
+    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
+    if whole.is_empty()
+        || fraction.len() > 3
+        || !whole
+            .bytes()
+            .chain(fraction.bytes())
+            .all(|c| c.is_ascii_digit())
+    {
+        return Err("expected millimeters with up to three decimal places");
+    }
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|h| *h <= 80.)
+        .ok_or("platform height exceeds 80 mm")
+}
+
+// Existing whole-millimeter reports are read by integer-only consumers.
+fn serialize_height<S: serde::Serializer>(
+    height: &f64,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    if height.fract() == 0. {
+        serializer.serialize_u16(*height as u16)
+    } else {
+        serializer.serialize_f64(*height)
+    }
+}
+
 fn course(args: &Args) -> Result<String> {
     let end = args
         .push_at
@@ -102,8 +134,8 @@ fn course(args: &Args) -> Result<String> {
     );
     landing::validate(args)?;
     let mut xml = BASE.replace("      <balance ", &footsteps);
-    if args.height_mm > 0 {
-        let height = f64::from(args.height_mm) * 0.001;
+    if args.height_mm > 0. {
+        let height = args.height_mm * 0.001;
         let deck = format!(
             concat!(
                 r#"<model name="sill"><static>true</static><link name="top">"#,
@@ -136,7 +168,8 @@ use observation::{Robot, Sample};
 
 #[derive(Default, Serialize)]
 struct ResultData {
-    height_mm: u16,
+    #[serde(serialize_with = "serialize_height")]
+    height_mm: f64,
     push_n: f64,
     push_at: u64,
     push_ticks: u64,
@@ -183,7 +216,7 @@ impl ResultData {
             placement.observe(s.tick % 7000, stride % 2, &s);
         }
         self.crossed = (0..2).all(|i| {
-            s.rear_sole_x_m[i] > EDGE && (self.height_mm == 0 || s.sill_impulse_ns[i] > 0.001)
+            s.rear_sole_x_m[i] > EDGE && (self.height_mm == 0. || s.sill_impulse_ns[i] > 0.001)
         });
         let balanced = (0..2).all(|i| s.floor_impulse_ns[i] + s.sill_impulse_ns[i] > 0.010);
         if balanced && s.tilt_rad < 0.15 && DVec3::from(s.velocity_m_s).length() < 0.05 {
@@ -210,7 +243,7 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         &sdformat::NoResources,
         PhysicsEngine::MultiFidelity,
     )?;
-    let robot = Robot::bind(&sim, args.height_mm > 0)?;
+    let robot = Robot::bind(&sim, args.height_mm > 0.)?;
     let measure_pressure = args.foot_pressure || args.pressure_transfer;
     if measure_pressure {
         sim.world_mut()

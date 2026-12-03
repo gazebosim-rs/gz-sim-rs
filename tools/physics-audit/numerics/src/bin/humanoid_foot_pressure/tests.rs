@@ -5,7 +5,7 @@ const WORLD: &[u8]=br#"<world><physics><max_step_size>0.001</max_step_size></phy
 
 #[test]
 fn authored_world_binds_force_and_impulse_clock_even_if_both_lanes_agree() {
-    verify_world(WORLD, 5).unwrap();
+    verify_world(WORLD, 5.).unwrap();
     let xml = std::str::from_utf8(WORLD).unwrap();
     for (from, to) in [
         ("0.001", "0.004"),
@@ -18,7 +18,7 @@ fn authored_world_binds_force_and_impulse_clock_even_if_both_lanes_agree() {
         ("<force ", "<force/> <force "),
         ("<physics>", "<max_step_size>0.001</max_step_size><physics>"),
     ] {
-        assert!(verify_world(xml.replace(from, to).as_bytes(), 5).is_err());
+        assert!(verify_world(xml.replace(from, to).as_bytes(), 5.).is_err());
     }
 }
 
@@ -37,7 +37,7 @@ fn fixture() -> (Sample, Pressure) {
     let mut s = Sample {
         tick: 4,
         floor_impulse_ns: [0., 1.],
-        sill_impulse_ns: [0., 3.],
+        sill_impulse_ns: [0., 1.],
         ..Default::default()
     };
     s.foot_centers_m[1] = [0.16, 0.30, 0.05];
@@ -63,7 +63,7 @@ fn unequal_vertical_loads_on_different_native_steps_define_the_sole_center() {
     let (s, p) = fixture();
     let [left, right] = audit_sample(&s, &p, 4, 4, 0.005).unwrap();
     assert_eq!(left.world, None);
-    assert_eq!(right.load, [1., 3.]);
+    assert_eq!(right.load, [1., 1.]);
     let xy = right.local_xy.unwrap();
     assert!(xy.distance(DVec2::new(0., -0.015)) < TOL);
     for change in [0.15, 0.2] {
@@ -71,6 +71,24 @@ fn unequal_vertical_loads_on_different_native_steps_define_the_sole_center() {
         bad.cop_world_m[1].as_mut().unwrap()[0] = change;
         assert!(audit_sample(&s, &bad, 4, 4, 0.005).is_err());
     }
+}
+
+#[test]
+fn opposing_edge_normals_cancel_only_in_the_refined_public_reaction() {
+    let (mut s, mut p) = fixture();
+    p.points[2].normal_impulse_ns = 4.;
+    s.sill_impulse_ns[1] = 0.;
+    let right = audit_sample(&s, &p, 4, 4, 0.005).unwrap()[1];
+    assert_eq!(right.load, [1., 0.]);
+    assert!((right.world.unwrap().x - 0.175).abs() < TOL);
+    s.sill_impulse_ns[1] = 3.;
+    assert!(audit_sample(&s, &p, 4, 4, 0.005).is_err());
+    p.substeps = 1;
+    for point in &mut p.points {
+        point.substep = 0;
+    }
+    let right = audit_sample(&s, &p, 4, 1, 0.005).unwrap()[1];
+    assert_eq!(right.load, [1., 3.]);
 }
 
 #[test]
@@ -111,11 +129,11 @@ fn schedules_bind_native_cuts_to_the_end_of_each_observed_interval() {
         })
     };
     assert_eq!(
-        cuts("continuous_fine", None, 5).unwrap(),
+        cuts("continuous_fine", None, 5, 4).unwrap(),
         [0, 4, 4, 4, 4, 4]
     );
     assert_eq!(
-        cuts("auto_transfer", schedule(1, 3, 2, 11), 5).unwrap(),
+        cuts("auto_transfer", schedule(1, 3, 2, 11), 5, 4).unwrap(),
         [0, 1, 4, 4, 1, 1]
     );
     for s in [
@@ -131,18 +149,18 @@ fn schedules_bind_native_cuts_to_the_end_of_each_observed_interval() {
         }),
         None,
     ] {
-        assert!(cuts("auto_transfer", s, 5).is_err());
+        assert!(cuts("auto_transfer", s, 5, 4).is_err());
     }
     let overlap = Some(Schedule {
         refined_intervals: vec![Interval { start: 0, end: 3 }, Interval { start: 2, end: 4 }],
         refined_ticks: 4,
         native_solves: 17,
     });
-    assert!(cuts("auto_transfer", overlap, 5).is_err());
-    assert!(cuts("continuous_fine", schedule(1, 2, 1, 8), 5).is_err());
+    assert!(cuts("auto_transfer", overlap, 5, 4).is_err());
+    assert!(cuts("continuous_fine", schedule(1, 2, 1, 8), 5, 4).is_err());
 }
 
-fn crossing() -> (Receipt, Lane) {
+pub(super) fn crossing() -> (Receipt, Lane) {
     let landings = vec![3500, 10500, 17500, 24500];
     let receipt = Receipt {
         foot_pressure_policy: "auto_transfer".into(),
@@ -152,7 +170,7 @@ fn crossing() -> (Receipt, Lane) {
         push_at: PUSH,
         push_ticks: 80,
         push_n: -60.,
-        height_mm: 5,
+        height_mm: 5.,
         steps: 4,
         crossed: true,
         recovered: true,
@@ -210,7 +228,7 @@ fn crossing() -> (Receipt, Lane) {
             points: 100,
             native_solves: 100,
             cuts: vec![1; END + 1],
-            height_mm: 5,
+            height_mm: 5.,
             outcome: Outcome {
                 landings: landings.into_iter().map(Some).collect(),
                 fall: None,
@@ -297,11 +315,11 @@ fn missing_support_transfer_or_balance_reversal_is_refused() {
 #[test]
 fn reported_terrain_height_must_match_the_collision_geometry_and_pose() {
     let xml = std::str::from_utf8(WORLD).unwrap();
-    assert!(verify_world(WORLD, 10).is_err());
+    assert!(verify_world(WORLD, 10.).is_err());
     let high = xml
         .replace("0.0025", "0.005")
         .replace("1.2 1 0.005", "1.2 1 0.01");
-    verify_world(high.as_bytes(), 10).unwrap();
+    verify_world(high.as_bytes(), 10.).unwrap();
     for (a, b) in [
         ("sill", "other"),
         ("top", "base"),
@@ -315,7 +333,7 @@ fn reported_terrain_height_must_match_the_collision_geometry_and_pose() {
         let altered = xml
             .replace(a, b)
             .replace(&a.replace('<', "</"), &b.replace('<', "</"));
-        assert!(verify_world(altered.as_bytes(), 5).is_err(), "{a}");
+        assert!(verify_world(altered.as_bytes(), 5.).is_err(), "{a}");
     }
 }
 

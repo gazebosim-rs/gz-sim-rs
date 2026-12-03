@@ -79,14 +79,14 @@ pub(super) struct Schedule {
     native_solves: u64,
 }
 
-fn gap(state: gz_physics::BodyState, height_mm: u16) -> Result<f64> {
+fn gap(state: gz_physics::BodyState, height_mm: f64) -> Result<f64> {
     let rotation = DQuat::from_array(state.orientation);
     let vertical = rotation.inverse() * DVec3::Z;
     let floor = state.position[2] - vertical.abs().dot(DVec3::from(SOLE_HALF));
-    if height_mm == 0 || floor <= 0. {
+    if height_mm == 0. || floor <= 0. {
         return Ok(floor.max(0.));
     }
-    let h = f64::from(height_mm) * 0.001;
+    let h = height_mm * 0.001;
     let foot = Pose::from_parts(
         Vector::from_array(state.position),
         Rotation::from_array(state.orientation),

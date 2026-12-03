@@ -3,7 +3,7 @@
 //! Compare both selectors against the same reference, including adverse outcomes.
 use super::*;
 
-fn last_matched_tick(a: &Lane, b: &Lane) -> Result<usize> {
+pub(super) fn last_matched_tick(a: &Lane, b: &Lane) -> Result<usize> {
     if a.world != b.world {
         return Err("world or command inputs differ".into());
     }
@@ -114,7 +114,7 @@ pub(super) fn three(baseline: &Lane, pressure: &Lane, fine: &Lane) -> Result<Val
         .saturating_sub(1)
         .min(STRIDE_END);
     Ok(json!({
-        "height_mm": fine.height_mm,
+        "height_mm": height_json(fine.height_mm),
         "public_step_ms": 1,
         "public_solves_per_lane": END,
         "foot_order": ["left","right"],

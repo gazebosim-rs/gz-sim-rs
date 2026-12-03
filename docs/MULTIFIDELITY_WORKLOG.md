@@ -1,5 +1,13 @@
 # Local physics worklog
 
+## 2026-12-03 — Humanoid crossing height and contact resolution
+
+Added fractional millimeters to the Rust terrain example while retaining the integer format for existing runs. The installed pressure audit now checks 45 walks across nine heights at a fixed 1 ms controller interval. It records every reversal and scores the two adaptive policies against each continuous resolution and the subset where all three agree. At 5 mm, tick 3877 of the eight-step run exposed opposing vertical impulses at the edge. The audit now checks the net refined reaction separately from the upward contributions used to locate pressure. A regression covers cancellation and the single-step observation rule.
+
+The original policy crossed through 5 mm and pressure guidance through 5.75 mm. At 6 mm the pressure-guided run fell 885 ms after the fourth placement. Continuous runs crossed at 3, 6 and 9 heights with four, eight and sixteen solves per millisecond. The four-step run fell at 5.25 mm and crossed again at 5.5 mm. These results rule out using a single crossing threshold as a correctness test. [Measurements, rerun commands and gz-web-rs recordings](measurements/local-manipulation/humanoid-crossing.md)
+
+Next, start the 8 mm landing from the same incoming robot and contact state. Keep the controller clock fixed, compare the first change in impulse and motion with progressively shorter contact steps and check whether the result settles.
+
 ## 2026-12-02 — Pressure-guided contact refinement at two platform heights
 
 Added an opt-in transfer policy driven by the measured normal load position under either foot. The Rust audit now compares the original, pressure-guided and continuously fine walks on the same inputs, including runs that fall. It restricts the first-stride comparison to the interval when all three are still standing. The original two-run audit remains available.

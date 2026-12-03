@@ -280,3 +280,21 @@ To let the measured pressure guide contact resolution, run a third walk at the s
 ./bin/humanoid_terrain pressure --continuous --reference-substeps 4 --push-n=-60 --pressure-transfer --foot-pressure
 ./bin/humanoid_foot_pressure adaptive pressure fine > three-policies.json
 ```
+
+## Run all 45 trials
+
+From the extracted Linux release, choose a new output directory with about 25 GiB free. The terrain example accepts decimal millimeters with up to three digits after the decimal point. Each run retains the world, 1 ms observations, contact-point journal, outcome and native replay.
+
+```bash
+set -e
+mkdir crossing
+for h in 5 5.25 5.5 5.75 6 7 8 9 10; do
+  walk=(./bin/humanoid_terrain --height-mm "$h" --continuous --push-n=-60 --foot-pressure)
+  "${walk[@]}" --reference-substeps 4 --auto-transfer "crossing/$h-baseline"
+  "${walk[@]}" --reference-substeps 4 --pressure-transfer "crossing/$h-pressure"
+  "${walk[@]}" --reference-substeps 4 "crossing/$h-fine"
+  "${walk[@]}" --reference-substeps 8 "crossing/$h-finer"
+  "${walk[@]}" --reference-substeps 16 "crossing/$h-finest"
+done
+./bin/humanoid_foot_pressure --sweep crossing > crossing.json
+```

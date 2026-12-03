@@ -124,7 +124,7 @@ pub(super) fn compare(a: &Lane, b: &Lane) -> Result<Value> {
     let ea = events(&a.samples, STRIDE_END);
     let eb = events(&b.samples, STRIDE_END);
     for (lane, events) in [(a, ea), (b, eb)] {
-        if lane.height_mm != 5 || !lane.outcome.recovered || events[3].is_none() {
+        if lane.height_mm != 5. || !lane.outcome.recovered || events[3].is_none() {
             return Err(
                 "expected the recovered 5 mm crossing with sustained forward reversal".into(),
             );
