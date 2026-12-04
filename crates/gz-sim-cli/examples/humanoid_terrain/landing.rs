@@ -10,8 +10,8 @@ use parry3d_f64::{
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 pub(super) struct Window {
-    start: u64,
-    end: u64,
+    pub(super) start: u64,
+    pub(super) end: u64,
 }
 impl std::str::FromStr for Window {
     type Err = &'static str;
@@ -27,11 +27,22 @@ impl std::str::FromStr for Window {
 }
 
 pub(super) fn validate(args: &Args) -> Result<()> {
+    if let Some(count) = args.window_substeps
+        && (!args.reference_substeps.is_power_of_two()
+            || !count.is_power_of_two()
+            || !(2..=64).contains(&count)
+            || count <= args.reference_substeps)
+    {
+        return Err(
+            "window-substeps must be a power of two through 64 above reference-substeps".into(),
+        );
+    }
     if (args.auto_landing
         || args.auto_transfer
         || args.pressure_transfer
         || args.landing_window.is_some())
         && args.reference_substeps <= 1
+        && args.window_substeps.is_none()
     {
         return Err("landing refinement requires 2, 4, 8 or 16 native substeps".into());
     }
@@ -132,7 +143,11 @@ impl Schedule {
             args.landing_window
                 .is_none_or(|w| (w.start..w.end).contains(&tick))
         };
-        let cuts = if refine { args.reference_substeps } else { 1 };
+        let cuts = match (refine, args.window_substeps) {
+            (true, Some(count)) => count,
+            (true, None) | (false, Some(_)) => args.reference_substeps,
+            (false, None) => 1,
+        };
         self.native_solves += u64::from(cuts);
         if cuts > 1 {
             self.refined_ticks += 1;

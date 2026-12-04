@@ -1,0 +1,798 @@
+{
+  "contact": {
+    "approach_speed_m_s": 2.5,
+    "friction_coefficient": 0.4,
+    "impact_gravity_m_s2": 0.0,
+    "initial_slide_m_s": 2.1,
+    "mass_kg": 2.0,
+    "radius_m": 0.1,
+    "steps": [
+      {
+        "dt_us": 2000,
+        "impact": {
+          "first_height_m": {
+            "abs_error": 0.0002543944416531635,
+            "expected": 0.1,
+            "measured": 0.09974560555834684,
+            "tolerance": 0.0003
+          },
+          "height_at_20ms_m": {
+            "abs_error": 0.00019475055156066567,
+            "expected": 0.1,
+            "measured": 0.09980524944843934,
+            "tolerance": 0.0003
+          },
+          "normal_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 5.0,
+            "measured": 5.0,
+            "tolerance": 1e-10
+          },
+          "outgoing_z_m_s": {
+            "abs_error": 1.6089560239684886e-16,
+            "expected": 0.0,
+            "measured": 1.6089560239684886e-16,
+            "tolerance": 1e-10
+          },
+          "restitution": 0.0,
+          "subsequent_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          }
+        },
+        "rebound": {
+          "first_height_m": {
+            "abs_error": 0.003254394441653166,
+            "expected": 0.10300000000000001,
+            "measured": 0.09974560555834684,
+            "tolerance": 0.0033
+          },
+          "height_at_20ms_m": {
+            "abs_error": 0.0032543944416531523,
+            "expected": 0.13,
+            "measured": 0.12674560555834685,
+            "tolerance": 0.0033
+          },
+          "normal_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 8.0,
+            "measured": 8.0,
+            "tolerance": 1e-10
+          },
+          "outgoing_z_m_s": {
+            "abs_error": 0.0,
+            "expected": 1.5,
+            "measured": 1.5,
+            "tolerance": 1e-10
+          },
+          "restitution": 0.6,
+          "subsequent_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          }
+        },
+        "sliding": {
+          "distance_m": {
+            "abs_error": 0.00021419942720535268,
+            "expected": 0.645,
+            "measured": 0.6447858005727947,
+            "tolerance": 0.0003
+          },
+          "max_friction_cone_excess_ns": {
+            "abs_error": 1.3877787807814457e-17,
+            "expected": 0.0,
+            "measured": 1.3877787807814457e-17,
+            "tolerance": 1e-10
+          },
+          "rolling_slip_m_s": {
+            "abs_error": 0.0005998182322850543,
+            "expected": 0.0,
+            "measured": -0.0005998182322850543,
+            "tolerance": 0.001
+          },
+          "rolling_speed_m_s": {
+            "abs_error": 0.00026350620183923645,
+            "expected": 1.5,
+            "measured": 1.4997364937981608,
+            "tolerance": 0.0005
+          },
+          "rolling_start_us": {
+            "abs_error": 0.0,
+            "expected": 150000.0,
+            "measured": 150000.0,
+            "tolerance": 2000.0
+          },
+          "spin_at_100ms_rad_s": {
+            "abs_error": 0.0016777038483919426,
+            "expected": 10.0,
+            "measured": 9.998322296151608,
+            "tolerance": 0.005
+          },
+          "tangent_impulse_at_100ms_ns": {
+            "abs_error": 2.1538326677728037e-14,
+            "expected": -0.8,
+            "measured": -0.7999999999999785,
+            "tolerance": 1e-9
+          }
+        },
+        "support": {
+          "max_force_error_n": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-8
+          },
+          "max_height_drift_m": {
+            "abs_error": 0.00007017618802156178,
+            "expected": 0.0,
+            "measured": 0.00007017618802156178,
+            "tolerance": 0.0001
+          },
+          "total_impulse_ns": {
+            "abs_error": 5.329070518200751e-15,
+            "expected": 8.0,
+            "measured": 8.000000000000005,
+            "tolerance": 1e-9
+          }
+        }
+      },
+      {
+        "dt_us": 1000,
+        "impact": {
+          "first_height_m": {
+            "abs_error": 0.00021399341635672253,
+            "expected": 0.1,
+            "measured": 0.09978600658364328,
+            "tolerance": 0.0003
+          },
+          "height_at_20ms_m": {
+            "abs_error": 0.0001694070313137258,
+            "expected": 0.1,
+            "measured": 0.09983059296868628,
+            "tolerance": 0.0003
+          },
+          "normal_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 5.0,
+            "measured": 5.0,
+            "tolerance": 1e-10
+          },
+          "outgoing_z_m_s": {
+            "abs_error": 5.2909066017292616e-17,
+            "expected": 0.0,
+            "measured": 5.2909066017292616e-17,
+            "tolerance": 1e-10
+          },
+          "restitution": 0.0,
+          "subsequent_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          }
+        },
+        "rebound": {
+          "first_height_m": {
+            "abs_error": 0.0017139934163567239,
+            "expected": 0.1015,
+            "measured": 0.09978600658364328,
+            "tolerance": 0.0018
+          },
+          "height_at_20ms_m": {
+            "abs_error": 0.0017139934163568071,
+            "expected": 0.13,
+            "measured": 0.1282860065836432,
+            "tolerance": 0.0018
+          },
+          "normal_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 8.0,
+            "measured": 8.0,
+            "tolerance": 1e-10
+          },
+          "outgoing_z_m_s": {
+            "abs_error": 0.0,
+            "expected": 1.5,
+            "measured": 1.5,
+            "tolerance": 1e-10
+          },
+          "restitution": 0.6,
+          "subsequent_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          }
+        },
+        "sliding": {
+          "distance_m": {
+            "abs_error": 0.00013245989310739503,
+            "expected": 0.645,
+            "measured": 0.6448675401068926,
+            "tolerance": 0.0003
+          },
+          "max_friction_cone_excess_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          },
+          "rolling_slip_m_s": {
+            "abs_error": 0.0005419273884839093,
+            "expected": 0.0,
+            "measured": -0.0005419273884839093,
+            "tolerance": 0.001
+          },
+          "rolling_speed_m_s": {
+            "abs_error": 0.00023699849311986654,
+            "expected": 1.5,
+            "measured": 1.4997630015068801,
+            "tolerance": 0.0005
+          },
+          "rolling_start_us": {
+            "abs_error": 0.0,
+            "expected": 150000.0,
+            "measured": 150000.0,
+            "tolerance": 1000.0
+          },
+          "spin_at_100ms_rad_s": {
+            "abs_error": 0.00148554285229352,
+            "expected": 10.0,
+            "measured": 9.998514457147706,
+            "tolerance": 0.005
+          },
+          "tangent_impulse_at_100ms_ns": {
+            "abs_error": 8.770761894538737e-14,
+            "expected": -0.8,
+            "measured": -0.7999999999999123,
+            "tolerance": 1e-9
+          }
+        },
+        "support": {
+          "max_force_error_n": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-8
+          },
+          "max_height_drift_m": {
+            "abs_error": 0.00006984771339219042,
+            "expected": 0.0,
+            "measured": 0.00006984771339219042,
+            "tolerance": 0.0001
+          },
+          "total_impulse_ns": {
+            "abs_error": 8.260059303211165e-14,
+            "expected": 8.0,
+            "measured": 7.999999999999917,
+            "tolerance": 1e-9
+          }
+        }
+      },
+      {
+        "dt_us": 500,
+        "impact": {
+          "first_height_m": {
+            "abs_error": 0.00016014343245264462,
+            "expected": 0.1,
+            "measured": 0.09983985656754736,
+            "tolerance": 0.0003
+          },
+          "height_at_20ms_m": {
+            "abs_error": 0.0001339988065016534,
+            "expected": 0.1,
+            "measured": 0.09986600119349835,
+            "tolerance": 0.0003
+          },
+          "normal_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 5.0,
+            "measured": 5.0,
+            "tolerance": 1e-10
+          },
+          "outgoing_z_m_s": {
+            "abs_error": 2.883977778811442e-17,
+            "expected": 0.0,
+            "measured": 2.883977778811442e-17,
+            "tolerance": 1e-10
+          },
+          "restitution": 0.0,
+          "subsequent_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          }
+        },
+        "rebound": {
+          "first_height_m": {
+            "abs_error": 0.0009101434324526453,
+            "expected": 0.10075,
+            "measured": 0.09983985656754736,
+            "tolerance": 0.00105
+          },
+          "height_at_20ms_m": {
+            "abs_error": 0.0009101434324534086,
+            "expected": 0.13,
+            "measured": 0.1290898565675466,
+            "tolerance": 0.00105
+          },
+          "normal_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 8.0,
+            "measured": 8.0,
+            "tolerance": 1e-10
+          },
+          "outgoing_z_m_s": {
+            "abs_error": 0.0,
+            "expected": 1.5,
+            "measured": 1.5,
+            "tolerance": 1e-10
+          },
+          "restitution": 0.6,
+          "subsequent_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          }
+        },
+        "sliding": {
+          "distance_m": {
+            "abs_error": 0.0000888461377271943,
+            "expected": 0.645,
+            "measured": 0.6449111538622728,
+            "tolerance": 0.0003
+          },
+          "max_friction_cone_excess_ns": {
+            "abs_error": 1.3357370765021415e-15,
+            "expected": 0.0,
+            "measured": 1.3357370765021415e-15,
+            "tolerance": 1e-10
+          },
+          "rolling_slip_m_s": {
+            "abs_error": 0.0005184308927972392,
+            "expected": 0.0,
+            "measured": -0.0005184308927972392,
+            "tolerance": 0.001
+          },
+          "rolling_speed_m_s": {
+            "abs_error": 0.00021681411890783764,
+            "expected": 1.5,
+            "measured": 1.4997831858810922,
+            "tolerance": 0.0005
+          },
+          "rolling_start_us": {
+            "abs_error": 0.0,
+            "expected": 150000.0,
+            "measured": 150000.0,
+            "tolerance": 500.0
+          },
+          "spin_at_100ms_rad_s": {
+            "abs_error": 0.0012077949278097577,
+            "expected": 10.0,
+            "measured": 9.99879220507219,
+            "tolerance": 0.005
+          },
+          "tangent_impulse_at_100ms_ns": {
+            "abs_error": 2.220446049250313e-16,
+            "expected": -0.8,
+            "measured": -0.8000000000000003,
+            "tolerance": 1e-9
+          }
+        },
+        "support": {
+          "max_force_error_n": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-8
+          },
+          "max_height_drift_m": {
+            "abs_error": 0.00006854442146023154,
+            "expected": 0.0,
+            "measured": 0.00006854442146023154,
+            "tolerance": 0.0001
+          },
+          "total_impulse_ns": {
+            "abs_error": 1.2612133559741778e-13,
+            "expected": 8.0,
+            "measured": 7.999999999999874,
+            "tolerance": 1e-9
+          }
+        }
+      },
+      {
+        "dt_us": 250,
+        "impact": {
+          "first_height_m": {
+            "abs_error": 0.0001060428606405317,
+            "expected": 0.1,
+            "measured": 0.09989395713935947,
+            "tolerance": 0.0003
+          },
+          "height_at_20ms_m": {
+            "abs_error": 0.00009412509541963099,
+            "expected": 0.1,
+            "measured": 0.09990587490458037,
+            "tolerance": 0.0003
+          },
+          "normal_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 5.0,
+            "measured": 5.0,
+            "tolerance": 1e-10
+          },
+          "outgoing_z_m_s": {
+            "abs_error": 2.0448052973076614e-16,
+            "expected": 0.0,
+            "measured": 2.0448052973076614e-16,
+            "tolerance": 1e-10
+          },
+          "restitution": 0.0,
+          "subsequent_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          }
+        },
+        "rebound": {
+          "first_height_m": {
+            "abs_error": 0.00048104286064053203,
+            "expected": 0.100375,
+            "measured": 0.09989395713935947,
+            "tolerance": 0.000675
+          },
+          "height_at_20ms_m": {
+            "abs_error": 0.00048104286063940793,
+            "expected": 0.13,
+            "measured": 0.1295189571393606,
+            "tolerance": 0.000675
+          },
+          "normal_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 8.0,
+            "measured": 8.0,
+            "tolerance": 1e-10
+          },
+          "outgoing_z_m_s": {
+            "abs_error": 0.0,
+            "expected": 1.5,
+            "measured": 1.5,
+            "tolerance": 1e-10
+          },
+          "restitution": 0.6,
+          "subsequent_impulse_ns": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-10
+          }
+        },
+        "sliding": {
+          "distance_m": {
+            "abs_error": 0.00006151707436941045,
+            "expected": 0.645,
+            "measured": 0.6449384829256306,
+            "tolerance": 0.0003
+          },
+          "max_friction_cone_excess_ns": {
+            "abs_error": 6.678685382510707e-16,
+            "expected": 0.0,
+            "measured": 6.678685382510707e-16,
+            "tolerance": 1e-10
+          },
+          "rolling_slip_m_s": {
+            "abs_error": 0.00048151655366290846,
+            "expected": 0.0,
+            "measured": -0.00048151655366290846,
+            "tolerance": 0.001
+          },
+          "rolling_speed_m_s": {
+            "abs_error": 0.00018914232449396273,
+            "expected": 1.5,
+            "measured": 1.499810857675506,
+            "tolerance": 0.0005
+          },
+          "rolling_start_us": {
+            "abs_error": 0.0,
+            "expected": 150000.0,
+            "measured": 150000.0,
+            "tolerance": 250.0
+          },
+          "spin_at_100ms_rad_s": {
+            "abs_error": 0.0008750449000132221,
+            "expected": 10.0,
+            "measured": 9.999124955099987,
+            "tolerance": 0.005
+          },
+          "tangent_impulse_at_100ms_ns": {
+            "abs_error": 8.903988657493755e-14,
+            "expected": -0.8,
+            "measured": -0.8000000000000891,
+            "tolerance": 1e-9
+          }
+        },
+        "support": {
+          "max_force_error_n": {
+            "abs_error": 0.0,
+            "expected": 0.0,
+            "measured": 0.0,
+            "tolerance": 1e-8
+          },
+          "max_height_drift_m": {
+            "abs_error": 0.00006407107619849084,
+            "expected": 0.0,
+            "measured": 0.00006407107619849084,
+            "tolerance": 0.0001
+          },
+          "total_impulse_ns": {
+            "abs_error": 1.4832579608992091e-13,
+            "expected": 8.0,
+            "measured": 7.999999999999852,
+            "tolerance": 1e-9
+          }
+        }
+      }
+    ],
+    "support_and_sliding_duration_us": 400000,
+    "support_and_sliding_gravity_m_s2": 10.0
+  },
+  "dynamics": {
+    "conservation": {
+      "duration_s": 1.0,
+      "initial_kinetic_energy_j": 2.3964828160861167,
+      "peak_relative_angular_momentum_error": 0.00013712150860329355,
+      "peak_relative_kinetic_energy_error": 0.000010222408495016823,
+      "peak_relative_linear_momentum_error": 0.0,
+      "peak_spin_change_rad_s": 0.7476550923580335,
+      "step_us": 1000
+    },
+    "coupled_arm": {
+      "moving": {
+        "construction_angles_rad": [
+          0.35,
+          -0.8
+        ],
+        "effort_nm": [
+          2.2,
+          -1.0
+        ],
+        "expected_rad_s2": [
+          -10.688274729548501,
+          5.395691047826999
+        ],
+        "gravity_m_s2": 9.81,
+        "incoming_angles_rad": [
+          0.15260994182154977,
+          -0.5347226183280573
+        ],
+        "incoming_rates_rad_s": [
+          -2.3162556475223117,
+          3.5437312575446667
+        ],
+        "trials": [
+          {
+            "absolute_error_rad_s2": [
+              0.007594602130263084,
+              0.045250976193679904
+            ],
+            "observed_rad_s2": [
+              -10.695869331678765,
+              5.4409420240206785
+            ],
+            "step_us": 1000
+          },
+          {
+            "absolute_error_rad_s2": [
+              0.0037942244101873968,
+              0.022625019113322153
+            ],
+            "observed_rad_s2": [
+              -10.692068953958689,
+              5.418316066940321
+            ],
+            "step_us": 500
+          },
+          {
+            "absolute_error_rad_s2": [
+              0.0018963312173614355,
+              0.011312344163629362
+            ],
+            "observed_rad_s2": [
+              -10.690171060765863,
+              5.407003391990628
+            ],
+            "step_us": 250
+          },
+          {
+            "absolute_error_rad_s2": [
+              0.0009479688864733049,
+              0.0056561247490112265
+            ],
+            "observed_rad_s2": [
+              -10.689222698434975,
+              5.40134717257601
+            ],
+            "step_us": 125
+          }
+        ],
+        "velocity_bias_nm": [
+          -0.6134610379322102,
+          -0.8530196559639989
+        ],
+        "warmup_effort_nm": [
+          4.0,
+          1.2
+        ],
+        "warmup_ms": 180,
+        "without_velocity_bias_rad_s2": [
+          -8.554449522388024,
+          -5.8553450143321655
+        ]
+      },
+      "step_us": 10,
+      "trials": [
+        {
+          "absolute_error_rad_s2": [
+            2.2787727260720203e-10,
+            9.61819068834302e-10
+          ],
+          "effort_nm": [
+            2.0,
+            0.0
+          ],
+          "expected_rad_s2": [
+            2.089575387683385,
+            -4.993956818677337
+          ],
+          "gravity_m_s2": 0.0,
+          "initial_angles_rad": [
+            0.35,
+            -0.8
+          ],
+          "link_error_rad_s2": [
+            2.2787727260767438e-10,
+            7.33938243521376e-10
+          ],
+          "observed_rad_s2": [
+            2.0895753874555076,
+            -4.993956817715518
+          ]
+        },
+        {
+          "absolute_error_rad_s2": [
+            1.5621077764649272e-9,
+            4.578994960979799e-9
+          ],
+          "effort_nm": [
+            0.0,
+            1.0
+          ],
+          "expected_rad_s2": [
+            -2.4969784093386687,
+            12.361895748010923
+          ],
+          "gravity_m_s2": 0.0,
+          "initial_angles_rad": [
+            0.35,
+            -0.8
+          ],
+          "link_error_rad_s2": [
+            1.5621082205542354e-9,
+            3.01689695449107e-9
+          ],
+          "observed_rad_s2": [
+            -2.4969784109007764,
+            12.361895752589918
+          ]
+        },
+        {
+          "absolute_error_rad_s2": [
+            2.4889459382393397e-9,
+            1.5486424143063005e-8
+          ],
+          "effort_nm": [
+            3.0,
+            -0.4
+          ],
+          "expected_rad_s2": [
+            -10.410634766040134,
+            2.0668542842122535
+          ],
+          "gravity_m_s2": 9.81,
+          "initial_angles_rad": [
+            -0.2,
+            1.1
+          ],
+          "link_error_rad_s2": [
+            2.488942385526734e-9,
+            1.2997480425269788e-8
+          ],
+          "observed_rad_s2": [
+            -10.410634763551188,
+            2.0668542687258293
+          ]
+        }
+      ]
+    },
+    "forced_motion": {
+      "acceleration_m_s2": [
+        1.6,
+        -0.8,
+        -8.610000000000001
+      ],
+      "angular_acceleration_rad_s2": [
+        1.4240730800673298,
+        0.934604021540761,
+        1.6907191326614202
+      ],
+      "duration_s": 0.4,
+      "trials": [
+        {
+          "angular_velocity_error_rad_s": 2.4638447972038677e-15,
+          "orientation_error_rad": 0.0004799984100777839,
+          "position_error_m": 0.0017587734362334764,
+          "step_us": 4000,
+          "velocity_error_m_s": 2.857754622851347e-15
+        },
+        {
+          "angular_velocity_error_rad_s": 6.3992103301531795e-15,
+          "orientation_error_rad": 0.00023999960416042513,
+          "position_error_m": 0.0008793867181170771,
+          "step_us": 2000,
+          "velocity_error_m_s": 5.189792839441976e-15
+        },
+        {
+          "angular_velocity_error_rad_s": 4.175482966929734e-14,
+          "orientation_error_rad": 0.0001199999012451679,
+          "position_error_m": 0.00043969335905573513,
+          "step_us": 1000,
+          "velocity_error_m_s": 7.571115917208631e-14
+        },
+        {
+          "angular_velocity_error_rad_s": 1.0434729232185179e-13,
+          "orientation_error_rad": 0.0000599999753398398,
+          "position_error_m": 0.00021984667951685982,
+          "step_us": 500,
+          "velocity_error_m_s": 3.0430666363133396e-14
+        }
+      ]
+    },
+    "step_doubling": [
+      {
+        "actual_error_m": 0.00002499999999996949,
+        "estimated_error_m": 0.000025000000000025002,
+        "over_budget": false,
+        "substeps": 2,
+        "tolerance_m": 0.00005
+      },
+      {
+        "actual_error_m": 6.249999999999312e-6,
+        "estimated_error_m": 6.249999999999312e-6,
+        "over_budget": false,
+        "substeps": 8,
+        "tolerance_m": 0.00001
+      },
+      {
+        "actual_error_m": 1.5624999999963585e-6,
+        "estimated_error_m": 1.5624999999963585e-6,
+        "over_budget": false,
+        "substeps": 32,
+        "tolerance_m": 2e-6
+      },
+      {
+        "actual_error_m": 7.81250000012057e-7,
+        "estimated_error_m": 7.812499999843014e-7,
+        "over_budget": true,
+        "substeps": 64,
+        "tolerance_m": 1e-7
+      }
+    ]
+  }
+}

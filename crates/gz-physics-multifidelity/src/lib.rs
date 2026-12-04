@@ -28,6 +28,7 @@ use gz_physics::{
 };
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
+pub use gz_physics_rapier::{StepEstimate, StepTolerance};
 mod contact_window;
 pub use contact_window::ContactWindow;
 pub use gz_physics::NormalApproach;
@@ -337,6 +338,20 @@ impl MultiFidelityBackend {
     ) -> Result<(), PhysicsError> {
         self.solver
             .commit_sole_panels(foot, supports)
+            .map_err(engine_error)
+    }
+
+    /// Select a nested grid from two or more warm trial solves. This does not
+    /// consume commands or advance time. A ratio above one means the power-of-two
+    /// limit (2 through 64) was reached without meeting every local tolerance.
+    pub fn estimate_contact_grid(
+        &self,
+        dt: std::time::Duration,
+        limit: u32,
+        tolerance: StepTolerance,
+    ) -> Result<StepEstimate, PhysicsError> {
+        self.solver
+            .estimate_contact_grid(dt, limit, tolerance)
             .map_err(engine_error)
     }
 

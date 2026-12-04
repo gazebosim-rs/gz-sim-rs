@@ -20,6 +20,8 @@ use std::{
     io::{BufWriter, Write},
     path::{Path, PathBuf},
 };
+#[path = "humanoid_terrain/error_control.rs"]
+mod error_control;
 #[path = "humanoid_terrain/landing.rs"]
 mod landing;
 #[path = "humanoid_terrain/placement.rs"]
@@ -60,9 +62,21 @@ struct Args {
     continuous: bool,
     #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..=16))]
     reference_substeps: u32,
+    /// Scale the five local error tolerances and compare nested grids after sampling inputs.
+    #[arg(long,requires="continuous",conflicts_with_all=["auto_landing","auto_transfer","pressure_transfer","landing_window"])]
+    error_control: Option<f64>,
+    /// Apply step doubling only in START..END. Outside use the fixed reference grid.
+    #[arg(long, requires = "error_control")]
+    error_window: Option<landing::Window>,
+    /// Maximum native substeps under error control (power of two, default 16).
+    #[arg(long, requires = "error_control")]
+    error_limit: Option<u32>,
     /// Refine only advancing solves in [start, end), measured in public clock ticks.
     #[arg(long, conflicts_with_all = ["auto_landing","auto_transfer"])]
     landing_window: Option<landing::Window>,
+    /// Override the fixed grid inside the landing window, keeping reference-substeps outside.
+    #[arg(long,requires_all=["landing_window","continuous"])]
+    window_substeps: Option<u32>,
     /// Refine near an airborne foot approaching the terrain and through its first 10 ms of load.
     #[arg(long)]
     auto_landing: bool,
@@ -178,6 +192,12 @@ struct ResultData {
     reference_substeps: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     foot_pressure_policy: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_control: Option<error_control::Summary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    window_substeps: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    override_window: Option<landing::Window>,
     dynamic_solves: u64,
     first_sill_load_tick: [Option<u64>; 2],
     first_fall: Option<u64>,
@@ -255,7 +275,16 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         None
     };
     let mut pressure_markers = pressure_view::Markers::default();
-    reference::configure(&mut sim, args.reference_substeps)?;
+    let mut errors = if let Some(control) = error_control::Control::new(args)? {
+        sim.world_mut().insert_resource(control);
+        Some(BufWriter::new(File::create(dir.join("step-errors.jsonl"))?))
+    } else {
+        None
+    };
+    reference::configure(
+        &mut sim,
+        args.window_substeps.unwrap_or(args.reference_substeps),
+    )?;
     if args.continuous {
         set_model_fidelity(&mut sim, robot.id, ArticulationTier::Dynamic)?;
     }
@@ -268,6 +297,8 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         steps: args.steps,
         continuous: args.continuous,
         reference_substeps: args.reference_substeps,
+        window_substeps: args.window_substeps,
+        override_window: args.window_substeps.and(args.landing_window),
         foot_pressure_policy: measure_pressure.then(|| pressure::policy(args)),
         ..Default::default()
     };
@@ -304,18 +335,33 @@ fn run(args: &Args, dir: &Path) -> Result<ResultData> {
         if tick < args.ticks {
             let start = args.timings.then(std::time::Instant::now);
             let cuts = schedule.next(args, &robot, &sim, &report.last)?;
-            if args.reference_substeps > 1 {
+            if args.reference_substeps > 1 || args.window_substeps.is_some() {
                 sim.world_mut().resource_mut::<reference::Cuts>().0 = cuts;
             }
             sim.step_exact(1)?;
-            if let Some(start) = start {
-                costs.push((cuts, start.elapsed().as_nanos() as u64));
+            let elapsed = start.map(|s| s.elapsed().as_nanos() as u64);
+            let cuts = if let Some(out) = &mut errors {
+                sim.world_mut()
+                    .resource_mut::<error_control::Control>()
+                    .record(out, tick, cuts)?
+            } else {
+                cuts
+            };
+            if let Some(ns) = elapsed {
+                costs.push((cuts, ns));
             }
             last_cuts = cuts;
             report.dynamic_solves += 1;
         }
     }
     trace.flush()?;
+    if let Some(mut out) = errors {
+        out.flush()?;
+        report.error_control = sim
+            .world_mut()
+            .remove_resource::<error_control::Control>()
+            .map(|v| v.summary);
+    }
     if let Some(mut output) = pressure_output {
         output.flush()?;
     }

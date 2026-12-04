@@ -5,7 +5,9 @@ use super::*;
 use bevy_ecs::prelude::Resource;
 
 pub(super) fn policy(args: &Args) -> &'static str {
-    if args.pressure_transfer {
+    if args.error_control.is_some() {
+        "error_control"
+    } else if args.pressure_transfer {
         "pressure_transfer"
     } else if args.auto_transfer {
         "auto_transfer"

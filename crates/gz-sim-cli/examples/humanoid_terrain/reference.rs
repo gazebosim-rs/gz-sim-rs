@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Advance contact at the requested resolution while holding the public inputs.
-use super::pressure::FootPressure;
+use super::{error_control::Control, pressure::FootPressure};
 use bevy_ecs::prelude::{Res, ResMut};
 use gz_physics::{DynamicBackend, NativeStepGrid, PhysicsBackend, PhysicsError};
 use gz_physics_multifidelity::MultiFidelityBackend;
@@ -15,11 +15,14 @@ pub(super) fn configure(
     sim: &mut Simulation,
     subdivisions: u32,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if subdivisions == 1 && !sim.world().contains_resource::<FootPressure>() {
+    if subdivisions == 1
+        && !sim.world().contains_resource::<FootPressure>()
+        && !sim.world().contains_resource::<Control>()
+    {
         return Ok(());
     }
-    if !matches!(subdivisions, 1 | 2 | 4 | 8 | 16) {
-        return Err("reference-substeps must be 1, 2, 4, 8 or 16".into());
+    if !matches!(subdivisions, 1 | 2 | 4 | 8 | 16 | 32 | 64) {
+        return Err("reference-substeps must be 1, 2, 4, 8, 16, 32 or 64".into());
     }
     let backend = sim
         .world()
@@ -42,6 +45,7 @@ pub(super) fn configure(
         Phase::PhysicsStep,
         move |time: Res<UpdateInfo>,
               cuts: Res<Cuts>,
+              mut control: Option<ResMut<Control>>,
               fault: Res<StepFault>,
               mut pressure: Option<ResMut<FootPressure>>,
               mut resource: Option<ResMut<PhysicsBackend>>| {
@@ -52,7 +56,14 @@ pub(super) fn configure(
                     engine: "reference",
                     capability: "local multi-fidelity backend",
                 })
-                .and_then(|be| advance(be, time.dt, cuts.0, pressure.as_deref_mut()));
+                .and_then(|be| {
+                    let count = if let Some(c) = control.as_deref_mut() {
+                        c.select(be, time.start_time, time.dt, cuts.0)?
+                    } else {
+                        cuts.0
+                    };
+                    advance(be, time.dt, count, pressure.as_deref_mut())
+                });
             if let Err(error) = result {
                 fault.report(error);
             }

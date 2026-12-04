@@ -1,5 +1,13 @@
 # Local physics worklog
 
+## 2026-12-03 — Independent dynamics and contact checks, numerical step selection
+
+Added the Rust `physics_foundations` example and tested the existing f64 Rapier dynamics against independent equations for accelerated translation and rotation, a coupled two-link arm at rest and in motion, free spin, impact, sustained support and sliding into rolling. The moving elbow acceleration was +5.401 rad/s² over 125 µs against +5.396 predicted. Dropping the velocity terms predicts the wrong direction. The sphere received the predicted 5 and 8 N·s impact impulses. Rebound height at 20 ms still lagged by 0.481 mm with a 0.25 ms step.
+
+Added an opt-in grid estimator to the local rigid backend. It compares two warm trials after the Bevy actuator update. The selected grid advances the live world, and the report counts probe work and missed tolerances. For uniform acceleration, estimated and measured position errors agreed within 6 × 10⁻¹⁷ m. All six 8 mm landing walks repeated with identical motion and pressure through the shared 3.600 s prefix and first loaded the platform at 3.613 s. Tight step doubling reduced the peak center-of-mass difference to 0.849 mm against the fixed 64-step comparison but exceeded tolerance on 184 of 200 ticks and cost 37,336 solves. Fixed 16 used 3,200 and ended closer to the comparison. The walking defaults remain unchanged. [Equations, measurements, limitations and replay instructions](measurements/local-manipulation/physics-foundations.md)
+
+Next, isolate the timing error with a single body hitting a plane between updates. Compare the first reaction time, impulse and rebound position against the exact trajectory as the impact shifts within a tick. Require convergence before using the result to guide robot contact resolution.
+
 ## 2026-12-03 — Humanoid crossing height and contact resolution
 
 Added fractional millimeters to the Rust terrain example while retaining the integer format for existing runs. The installed pressure audit now checks 45 walks across nine heights at a fixed 1 ms controller interval. It records every reversal and scores the two adaptive policies against each continuous resolution and the subset where all three agree. At 5 mm, tick 3877 of the eight-step run exposed opposing vertical impulses at the edge. The audit now checks the net refined reaction separately from the upward contributions used to locate pressure. A regression covers cancellation and the single-step observation rule.

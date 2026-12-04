@@ -42,6 +42,7 @@ pub use contact_interval::{
     ContactIntervalReceipt, ContactSegment, ContactSolverIterations, ContactSubstep,
 };
 pub use joints::{CoatedAnkle, CoatedAnkleStep, ShankContact};
+pub use joints::{StepEstimate, StepTolerance};
 pub use sole_receiver::SoleFoot;
 #[cfg(feature = "partition-checkpoint")]
 mod box_join;

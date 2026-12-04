@@ -216,6 +216,8 @@ target/release/examples/humanoid_terrain transfer --push-n=-60 --continuous --re
 
 With `--foot-pressure`, the recording also shows where each foot carries load on the floor and platform. The accompanying audit compares automatic transfer refinement with continuous 0.25 ms contact solves. [Run the pressure comparison](measurements/local-manipulation/humanoid-foot-pressure.md) · [Compare pressure-guided stepping at two heights](measurements/local-manipulation/humanoid-pressure-refinement.md) · [Find where the robot falls across nine platform heights](measurements/local-manipulation/humanoid-crossing.md)
 
+The source checkout also includes [analytical motion and contact checks](measurements/local-manipulation/physics-foundations.md) and an optional error-controlled step selector. The v0.1.7 binaries predate these additions.
+
 ## Place a cable on a moving platform
 
 The screw-driven gripper picks up a loose cable, weighs it while suspended and lowers it onto a rising platform. Run the same task with one, two and four cable updates per 1 ms robot step, plus an open-jaw trial. Use a fresh output directory. The separate three-particle benchmark compares sag, stretch and supported load against an elastic force balance. [Measured transfer and loads](measurements/local-manipulation/moving-cable.md) · [Elastic benchmark](measurements/local-manipulation/cable-support-reference.md) · [Recordings in gz-web-rs](measurements/local-manipulation/moving-cable-view.md)
