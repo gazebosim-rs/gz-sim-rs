@@ -26,6 +26,7 @@ use gz_physics::{
     JointPositionServo, JointState, JointVelocityMotor, MeshBodySpec, PhysicsError,
     PreparedPhysicsReset, RotationSpec,
 };
+pub use gz_physics_rapier::PlaneImpactStep;
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -338,6 +339,21 @@ impl MultiFidelityBackend {
     ) -> Result<(), PhysicsError> {
         self.solver
             .commit_sole_panels(foot, supports)
+            .map_err(engine_error)
+    }
+
+    /// Advance an isolated sphere and fixed horizontal plane through the exact
+    /// normal impact time. No spin or sliding friction is supported. Integrates
+    /// held force, gravity, rebound and sustained support on the public clock.
+    /// Unsupported layouts leave the world unchanged. A paused step is a no-op.
+    pub fn step_sphere_plane(
+        &mut self,
+        sphere: BodyId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<PlaneImpactStep, PhysicsError> {
+        self.solver
+            .step_sphere_plane(sphere, plane, dt)
             .map_err(engine_error)
     }
 

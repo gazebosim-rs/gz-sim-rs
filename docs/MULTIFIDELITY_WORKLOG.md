@@ -1,5 +1,17 @@
 # Local physics worklog
 
+## 2026-12-04 — Resolve the instant a ball strikes the ground
+
+Added an opt-in Rust solver for one nonspinning sphere and a fixed horizontal plane. It finds the collision within the Bevy step, integrates the rebound and reports equal and opposite impulses. It also handles repeated bounces and steady support. The ordinary robot solver is unchanged.
+
+All 336 analytical comparisons placed the first impulse in the correct step. The ordinary solver missed that step in 60 cases. Maximum height error fell from 5.254 mm to below 10⁻¹⁵ m. In a separate repeated-bounce test, rounding at the end of a complete flight initially left the ball heading down. The corrected calculation passed at the boundary and one nanosecond to either side for elastic and inelastic returns.
+
+The test for settling at 800 ms also caught a one-step delay in reporting steady support. After correcting for rounding, the flag changed at exactly 800 ms and stayed clear one nanosecond earlier.
+
+The optimized backend suite passed 141 tests and the example passed eight, including a Bevy pause, impact, release, reset and replay. Changed production line and region coverage respectively measured 218/220 and 360/367 in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity and 218/221 and 360/372 in gz-sim-cli. Both gz-web-rs recordings were checked at all 11 sample times. [Measured errors, recordings and reproduction steps](measurements/local-manipulation/plane-impact.md)
+
+Next, test angled impacts with friction and spin against independent equations for sliding and rolling. Articulated feet remain on the ordinary solver.
+
 ## 2026-12-03 — Independent dynamics and contact checks, numerical step selection
 
 Added the Rust `physics_foundations` example and tested the existing f64 Rapier dynamics against independent equations for accelerated translation and rotation, a coupled two-link arm at rest and in motion, free spin, impact, sustained support and sliding into rolling. The moving elbow acceleration was +5.401 rad/s² over 125 µs against +5.396 predicted. Dropping the velocity terms predicts the wrong direction. The sphere received the predicted 5 and 8 N·s impact impulses. Rebound height at 20 ms still lagged by 0.481 mm with a 0.25 ms step.

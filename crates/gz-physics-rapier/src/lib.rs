@@ -11,6 +11,8 @@ use std::{
 };
 
 mod analytic_coast;
+mod plane_impact;
+pub use plane_impact::PlaneImpactStep;
 mod free_rotation;
 mod trajectory;
 #[cfg(feature = "partition-checkpoint")]
