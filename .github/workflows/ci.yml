@@ -70,6 +70,58 @@ jobs:
         run: |
           rustc --edition=2024 --test tests/zenoh_signed_apt.rs -o artifacts/check-signed-apt
           artifacts/check-signed-apt
+      - name: Install the independently locked Python security packages
+        shell: bash
+        run: |
+          python3 - <<'PYCODE'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          sys.path.insert(0, str(Path('scripts').resolve()))
+          import python_binding_build
+          profile = python_binding_build.load_profile(Path('.'))
+          apt = Path('artifacts/python-ci-apt').resolve()
+          for name in ['lists/partial', 'archives/partial', 'preferences.d', 'sources.list.d']:
+              (apt / name).mkdir(parents=True, exist_ok=True)
+          snapshot = profile['platform']['ubuntu_snapshot']
+          # This closed Python profile uses its independently pinned security snapshot.
+          # Native27 uses its own signed20261202 metadata above.
+          (apt / 'sources.list.d/ubuntu.sources').write_text(
+              'Types: deb\n'
+              f'URIs: https://snapshot.ubuntu.com/ubuntu/{snapshot}/\n'
+              'Suites: noble-security\nComponents: main\n'
+              'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n'
+              'Snapshot: no\nCheck-Valid-Until: no\n')
+          preferences = apt / 'snapshot.pref'
+          preferences.write_text('Package: *\nPin: origin snapshot.ubuntu.com\nPin-Priority: 1001\n')
+          options = ['-o', 'Acquire::Retries=3',
+                     '-o', 'Acquire::Languages=none',
+                     '-o', 'Dir::Etc::sourcelist=/dev/null',
+                     '-o', f'Dir::Etc::preferences={preferences}',
+                     '-o', f'Dir::Etc::preferencesparts={apt}/preferences.d',
+                     '-o', f'Dir::Etc::sourceparts={apt}/sources.list.d',
+                     '-o', f'Dir::State::lists={apt}/lists',
+                     '-o', f'Dir::Cache::archives={apt}/archives']
+          subprocess.run(['sudo', 'apt-get', *options, '--error-on=any', 'update'], check=True)
+          # APT authenticates the release, index and archives. Also bind the
+          # actual retained release to this exact source-reviewed profile.
+          release = python_binding_build.verify_apt_release(Path('.'), apt / 'lists')
+          print(json.dumps(release, sort_keys=True))
+          # Keep the actual signed release in the existing coverage artifact
+          # without changing its root layout or adding another archive.
+          proof = Path('artifacts/coverage/python-security-apt')
+          proof.mkdir(parents=True, exist_ok=True)
+          retained = proof / 'noble-security.InRelease'
+          payload = python_binding_build.ordinary_bytes(Path(release['file']), 1024**2)
+          import hashlib
+          if len(payload) != release['bytes'] or hashlib.sha256(payload).hexdigest() != release['sha256']:
+              raise ValueError('retained Python APT release changed')
+          with retained.open('xb') as stream:
+              stream.write(payload)
+          subprocess.run(['sudo', 'apt-get', *options, 'install', '-y', '--allow-downgrades',
+                          *python_binding_build.package_specs(Path('.'))], check=True)
+          PYCODE
       - name: Build and validate the selected Zenoh client reference
         shell: bash
         run: |

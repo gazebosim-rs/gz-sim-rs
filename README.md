@@ -2,6 +2,31 @@
 
 Download the Linux physics package, apply torque to an upstream Gazebo motor, or replay the gripper placing a parcel in gz-web-rs. [Run a robot](docs/LOCAL_CPU_MVP.md) · [Local release qualification](docs/PHYSICS_RELEASE_ROADMAP.md)
 
+## Current integration: optional empty-world Python binding
+
+This isolated candidate ports the focused `gz.sim.ServerConfig` and real
+`gz.sim.Server` workflow onto Main `a6f6d207`. It admits one empty named SDF
+world and `run(True, 1, False)` on Ubuntu 24.04 x86-64 with GIL-enabled
+CPython 3.12. [Scope and remaining proof](docs/PYTHON_INDEPENDENT_DELIVERY.md)
+· [API](docs/PYTHON_SDF_STRING.md) · [Optional M70 package](docs/PYTHON_OPTIONAL_PACKAGE.md)
+
+The port preserves Main's local physics, GPU, XPBD, multifidelity and humanoid
+work, existing tests, matrix CI and security gates. It adds optional Python
+contents to the existing M70 four-role package; it imports no M77 guide,
+example expansion or sensor wave. The earlier `12523bcf` review branch passed
+its own local, build, installed-consumer and hosted checks. Those results are
+historical evidence for that branch, which diverged from Main.
+
+This integration is Source-only. Current shared joins, independent review,
+normal verification, strict coverage, exact hosted CI and official retained
+DATA remain required. Current package/build/install proof must use this
+Source. No qualification, acceptance or new publication is claimed. The
+empty-world Python slice needs no fresh GUI session; existing protected demo
+and browser obligations remain separate and unchanged.
+
+The earlier development checkpoints below retain their original evidence and
+observation times; their pending-result statements do not describe this port.
+
 ## Current development: M76 CameraInfo projection offsets
 
 [M76](docs/M76_DELIVERY.md) adds finite signed explicit SDF projection tx/ty only to

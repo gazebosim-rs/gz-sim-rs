@@ -20,6 +20,7 @@ import local_release_scope
 import local_scene_courses
 import proto_inputs
 import profile_process
+import python_binding_build
 import zenoh_peer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,6 +93,20 @@ def check_coverage(report, crates, zero_executable=frozenset()):
         raise ValueError("no production crates")
     summaries["workspace"] = total
     return summaries
+
+
+PYTHON_SHIPPING_SOURCES = ("config.rs", "lib.rs", "owner.rs", "runtime.rs", "server.rs")
+
+
+def check_python_shipping_coverage(report, crates):
+    """Keep the shipping wrapper gate independent of its instrumented controls."""
+    if "gz-sim-python" not in crates:
+        return None
+    sources = [(ROOT / "crates/gz-sim-python/src" / name).resolve()
+               for name in PYTHON_SHIPPING_SOURCES]
+    if not set(sources) <= set(crates["gz-sim-python"]):
+        raise ValueError("Python shipping source inventory is incomplete")
+    return check_coverage(report, {"gz-sim-python shipping": sources})["gz-sim-python shipping"]
 
 
 TEST_SUPPORT_PACKAGE = "gz-render-test-support"
@@ -582,6 +597,19 @@ HEADLESS_TEST_GROUPS = ("primary", "cli", "scene")
 
 def headless_test_groups(prepared):
     """Split only Cargo targets that the full feature-aware cold build selected."""
+    def target_kind(row):
+        # Cargo reports all crate types for a library target, not one selector.
+        # Classify locally without normalizing its retained machine record.
+        kinds = row["target"]["kind"]
+        if (type(kinds) is not list or not kinds or any(type(k) is not str for k in kinds)
+                or len(set(kinds)) != len(kinds)):
+            raise ValueError(f"invalid headless Cargo test target kinds: {kinds!r}")
+        if set(kinds) <= {"lib", "rlib", "cdylib", "dylib", "staticlib"}:
+            return "lib"
+        if len(kinds) == 1 and kinds[0] in {"proc-macro", "bin", "test", "example", "bench"}:
+            return kinds[0]
+        raise ValueError(f"unsupported headless Cargo test target kinds: {kinds!r}")
+
     roots = [row for row in prepared if row["profile"]["test"] and row.get("executable")]
     groups = {name: [] for name in HEADLESS_TEST_GROUPS}
     flags = {name: set() for name in groups}
@@ -591,7 +619,7 @@ def headless_test_groups(prepared):
     families = {"cli": "gz-sim-cli", "scene": "gz-sim-scene"}
     owners = {}
     for row in roots:
-        kind, = row["target"]["kind"]
+        kind = target_kind(row)
         package = Path(row["manifest_path"]).parent.name
         owners.setdefault((kind, row["target"]["name"]), set()).add(package)
     anchors = {}
@@ -602,7 +630,7 @@ def headless_test_groups(prepared):
             raise ValueError(f"no integration companion for headless {package} examples")
         anchors[candidates[0]] = group
     for row in roots:
-        kind, = row["target"]["kind"]
+        kind = target_kind(row)
         name = row["target"]["name"]
         group = "primary"
         if kind == "example":
@@ -659,7 +687,7 @@ def headless_test_execution(command, prepared_output, directory, env):
                                       "".join(r.stderr for r in results))
 
 
-def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None):
+def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None, python_binding=None):
     directory.mkdir(parents=True)
     raw_dir = directory / "raw"
     raw_dir.mkdir()
@@ -932,6 +960,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         if production_check.returncode:
             print((directory / "production-check.log").read_text(), file=sys.stderr)
     summary = check_coverage(report, crates, zero_executable)
+    python_shipping = check_python_shipping_coverage(report, crates)
     counts = {Path(file["filename"]).resolve(): file["summary"]["lines"]["count"]
               for data in report["data"] for file in data["files"]}
     changed_totals = check_changed_coverage(lcov, changed, crates, counts, zero_executable)
@@ -951,6 +980,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     "source_sha256": source_hashes[str(path.relative_to(ROOT))],
                     "auditor": str(proto_audit if path == (ROOT / proto_inputs.FACADE).resolve() else facade_audit)} for path in zero_executable},
                 "objects": object_evidence}
+    if python_shipping is not None:
+        evidence["python_shipping_coverage"] = python_shipping
     evidence["gpu_module_ownership"] = module_proof
     evidence["test_profile"] = {"opt_level": 1, "debug_assertions": True, "overflow_checks": True}
     if grouped:
@@ -958,6 +989,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
             (directory / "headless-test-groups.json").read_bytes()).hexdigest()
     if prepared_executables is not None:
         evidence["prepared_executables"] = prepared_executables
+    if python_binding is not None:
+        evidence["python_binding"] = python_binding
     (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (directory / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
     if production_check is not None:
@@ -1003,7 +1036,10 @@ def capture_runtime_probe(selection, directory):
     return captured
 
 
-def coverage(changed_file=None, *, renderer_companion=False):
+def coverage(changed_file=None, *, renderer_companion=False, python_admission=None):
+    if python_admission is None:
+        raise ValueError("Python binding admission must precede workspace Cargo")
+    python_binding_build.recheck(ROOT, python_admission, os.environ)
     native_root, native_selection = selected_native_reference()
     native_bytes = (native_root / "environment.json").read_bytes()
     if native_selection["base_environment"] != {
@@ -1044,6 +1080,7 @@ def coverage(changed_file=None, *, renderer_companion=False):
                                  ROOT / ".cargo/config.toml",
                                  ROOT / "scripts/zenoh_peer.py", ROOT / "scripts/native-peer.py",
                                  ROOT / "scripts/zenoh_runtime_probe.py",
+                                 *[ROOT / name for name in python_binding_build.INPUTS],
                                  ROOT / "tests/support/zenoh_peer.rs",
                                  *[ROOT / name for name in zenoh_peer.bootstrap.INPUTS],
                                  *native_peer_inputs(),
@@ -1077,6 +1114,7 @@ def coverage(changed_file=None, *, renderer_companion=False):
         raise ValueError("runtime probe selector source differs")
     index = {"run": run_dir.name, "profiles": sorted(selected), "rustc": version,
              "source_distribution": "local-physics",
+             "python_binding": python_binding_build.projection(python_admission),
              "sources": hashes, "inputs": input_hashes,
              "physics_hardware_adapter": os.environ.get("GZ_GPU_ADAPTER") or None,
              "zenoh_reference": {"root": str(native_root),
@@ -1095,10 +1133,13 @@ def coverage(changed_file=None, *, renderer_companion=False):
     auditor = audit_target / "release/gz-production-coverage-audit"
     reports, zero_sources = {}, {}
     for name, (crates, command) in selected.items():
+        python_binding_build.recheck(ROOT, python_admission, os.environ)
         reports[name], proof = profile_coverage(name, crates, command, run_dir / name,
-                                                changed, executable, llvm, version, production_auditor=auditor)
+                                                changed, executable, llvm, version, production_auditor=auditor,
+                                                python_binding=index["python_binding"])
         if proof:
             zero_sources[name] = proof
+    python_binding_build.recheck(ROOT, python_admission, os.environ)
     if renderer_companion:
         summaries = {"renderer": check_coverage(reports["renderer"], plan["renderer"][0],
                                                  zero_sources.get("renderer", frozenset()))}
@@ -1227,6 +1268,85 @@ def retain_runtime_probe_evidence(candidate, coverage, run_name, output, data, h
         hashes[relative] = hashlib.sha256(blob).hexdigest()
 
 
+def retain_python_binding(candidate, output, hashes, missing, index=None):
+    """Retain metadata even when admission failed before the first Cargo command."""
+    coverage = candidate / "artifacts/coverage"
+    marker = coverage / "python-binding-index.json"
+    if not marker.exists():
+        if (candidate / python_binding_build.PROFILE).exists():
+            missing.append("Python binding admission")
+        return
+    if marker.is_symlink() or marker.stat().st_size > 4096:
+        raise ValueError("unsafe Python binding admission index")
+    data = json.loads(marker.read_text())
+    name = data.get("directory", "")
+    if not re.fullmatch(r"python-binding-[a-z0-9_]+", name):
+        raise ValueError("unsafe Python binding admission directory")
+    directory = coverage / name
+    report = directory / "admission.json"
+    if (directory.is_symlink() or report.is_symlink() or not report.is_file()
+            or not report.resolve().is_relative_to(coverage.resolve())
+            or report.stat().st_size > 2 * 1024**2):
+        raise ValueError("unsafe Python binding admission report")
+    blob = report.read_bytes()
+    if data["report"] != {"path": str(report), "bytes": len(blob),
+                          "sha256": hashlib.sha256(blob).hexdigest()}:
+        raise ValueError("Python binding admission report changed")
+    record = json.loads(blob)
+    if record.get("directory") != str(directory):
+        raise ValueError("Python admission directory differs")
+    if record.get("state") != "PYTHON_BINDING_BUILD_INPUT_CUSTODY_CLEAR":
+        missing.append("Python binding input custody")
+    else:
+        for phase in ("pre", "post"):
+            rows = record[phase]["commands"]
+            command_file = directory / f"{phase}-commands.json"
+            if (len(rows) != 4 or any(type(row.get("actual_exit_code")) is not int
+                    or row["actual_exit_code"] != 0 for row in rows)
+                    or command_file.is_symlink() or command_file.stat().st_size > 1024**2
+                    or json.loads(command_file.read_text()) != rows):
+                raise ValueError("Python admission command observations differ")
+            for row in rows:
+                for channel in ("stdout", "stderr"):
+                    card = row[channel]
+                    if not re.fullmatch(rf"{phase}-(sysconfig|packages|package-files|ownership)\.{channel}", card["file"]):
+                        raise ValueError("unsafe Python metadata stream role")
+                    stream = directory / card["file"]
+                    if stream.is_symlink() or stream.stat().st_size > 1024**2:
+                        raise ValueError("unsafe Python metadata stream")
+                    payload = stream.read_bytes()
+                    if len(payload) != card["bytes"] or hashlib.sha256(payload).hexdigest() != card["sha256"]:
+                        raise ValueError("Python metadata stream differs from actual capture")
+    if index is not None and (index.get("python_binding") != python_binding_build.projection(record)
+            or any(index["inputs"].get(path) != digest for path, digest in record["inputs"].items())):
+        raise ValueError("Python admission/profile Source bindings differ")
+    entries = [marker, report]
+    for prefix in ("pre", "post"):
+        for suffix in ("commands.json", "sysconfig.stdout", "sysconfig.stderr", "packages.stdout",
+                       "packages.stderr", "package-files.stdout", "package-files.stderr",
+                       "ownership.stdout", "ownership.stderr"):
+            path = directory / f"{prefix}-{suffix}"
+            if path.exists():
+                entries.append(path)
+            else:
+                missing.append(str(path.relative_to(coverage)))
+    total = 0
+    for source in entries:
+        if (source.is_symlink() or not source.is_file()
+                or not source.resolve().is_relative_to(coverage.resolve())
+                or source.stat().st_size > 2 * 1024**2):
+            raise ValueError("unsafe Python admission transcript")
+        payload = source.read_bytes()
+        total += len(payload)
+        if total > 16 * 1024**2:
+            raise ValueError("Python admission transcript total exceeds cap")
+        relative = str(source.relative_to(coverage))
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+        hashes[relative] = hashlib.sha256(payload).hexdigest()
+
+
 def retain_profile_evidence(candidate, output, hashes, missing):
     """Copy separate raw evidence, rejecting symlinks and incomplete profiles."""
     coverage = candidate / "artifacts/coverage"
@@ -1234,10 +1354,12 @@ def retain_profile_evidence(candidate, output, hashes, missing):
     if index.is_symlink():
         raise ValueError("unsafe profile index")
     if not index.exists():
+        retain_python_binding(candidate, output, hashes, missing)
         return  # Older staged callers can still retain their legacy evidence.
     if not index.resolve().is_relative_to(candidate.resolve()):
         raise ValueError("unsafe profile index")
     data = json.loads(index.read_text())
+    retain_python_binding(candidate, output, hashes, missing, data)
     run_name = data.get("run", "")
     if not re.fullmatch(r"profiles-[a-z0-9_]+", run_name) or data.get("profiles") != ["headless", "renderer"]:
         raise ValueError("invalid staged profile index")
@@ -1486,13 +1608,29 @@ def main():
     # A staged child is a plain source export. Its Git parent checks upstream before export.
     if not args.changed_lines or (ROOT / ".git").exists():
         local_release_scope.check_upstream_port_history(ROOT)
-    if args.renderer_companion:
-        if args.staged:
-            parser.error("a staged release check requires both profiles")
-        coverage(args.changed_lines, renderer_companion=True)
-        return
+    if args.renderer_companion and args.staged:
+        parser.error("a staged release check requires both profiles")
     if args.staged:
         staged()
+        return
+    # Admit the pinned CPython development inputs before any workspace Cargo.
+    admitted_environment = python_binding_build.normal_environment(os.environ)
+    os.environ["PYO3_PYTHON"] = admitted_environment["PYO3_PYTHON"]
+    admission = python_binding_build.admit(ROOT, os.environ)
+    try:
+        checks(args, admission)
+    except BaseException as error:
+        if isinstance(error, (KeyboardInterrupt, profile_process.CommandInterrupted)) or not isinstance(error, Exception):
+            python_binding_build.abort(admission, error)
+        raise
+    finally:
+        if admission["state"] == "PYTHON_BINDING_ADMITTED_BUILD_INPUTS":
+            python_binding_build.finish(ROOT, admission, os.environ)
+
+
+def checks(args, admission):
+    if args.renderer_companion:
+        coverage(args.changed_lines, renderer_companion=True, python_admission=admission)
         return
     if not args.coverage_only:
         run(["cargo", "fmt", "--all", "--", "--check"])
@@ -1512,7 +1650,7 @@ def main():
              "--", "--ignored", "--exact", "ordinary_build_rejects_the_software_qualification_selector"],
             env=dict(os.environ, GZ_GPU_TEST_SOFTWARE="llvmpipe", RUSTC_WORKSPACE_WRAPPER=""))
     run([sys.executable, "scripts/qualify-rapier-runtime.py"])
-    coverage(args.changed_lines)
+    coverage(args.changed_lines, python_admission=admission)
 
 
 if __name__ == "__main__":

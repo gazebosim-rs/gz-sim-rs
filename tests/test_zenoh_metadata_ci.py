@@ -13,6 +13,11 @@ class SignedMetadataWorkflow(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         step = workflow.split('      - name: Authenticate the archived Ubuntu snapshot', 1)[1]
         step = step.split('      - uses: actions/cache@', 1)[0]
+        # These assertions own the native chain; the independent Python step
+        # below has its own signed-release and ordering controls.
+        python = step.index('      - name: Install the independently locked Python security packages')
+        build = step.index('      - name: Build and validate the selected Zenoh client reference')
+        step = step[:python] + step[build:]
         required = [
             'python3 scripts/stage-zenoh-package-metadata.py',
             'python3 scripts/bootstrap-zenoh-native.py --verify-packages-only',
@@ -41,6 +46,39 @@ class SignedMetadataWorkflow(unittest.TestCase):
         self.assertIn('python3 scripts/verify.py || status=$?', workflow)
         self.assertIn('exit "$status"', workflow)
         self.assertIn('if-no-files-found: error', workflow)
+
+    def test_python_profile_is_authenticated_separately_before_native_build_in_both_jobs(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        native = workflow.index('      - name: Authenticate the archived Ubuntu snapshot')
+        damaged = workflow.index('      - name: Check that APT rejects a damaged transitive package')
+        python = workflow.index('      - name: Install the independently locked Python security packages')
+        build = workflow.index('      - name: Build and validate the selected Zenoh client reference')
+        self.assertLess(native, damaged)
+        self.assertLess(damaged, python)
+        self.assertLess(python, build)
+        step = workflow[python:build]
+        required = [
+            "profile = python_binding_build.load_profile(Path('.'))",
+            "apt = Path('artifacts/python-ci-apt').resolve()",
+            "'Suites: noble-security\\nComponents: main\\n'",
+            "'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\\n'",
+            "subprocess.run(['sudo', 'apt-get', *options, '--error-on=any', 'update'], check=True)",
+            "release = python_binding_build.verify_apt_release(Path('.'), apt / 'lists')",
+            "retained = proof / 'noble-security.InRelease'",
+            "with retained.open('xb') as stream:",
+            "subprocess.run(['sudo', 'apt-get', *options, 'install', '-y', '--allow-downgrades',",
+            "*python_binding_build.package_specs(Path('.'))], check=True)",
+        ]
+        for text in required:
+            self.assertEqual(step.count(text), 1, text)
+        self.assertEqual([step.index(text) for text in required],
+                         sorted(step.index(text) for text in required))
+        self.assertIn('fail-fast: false', workflow)
+        for name in ('verify-core', 'verify-renderer'):
+            self.assertIn('- check: ' + name, workflow)
+        self.assertIn('python3 scripts/verify.py --renderer-companion || status=$?', workflow)
+        self.assertNotIn('continue-on-error:', step)
+        self.assertNotIn('|| true', step)
 
 
 if __name__ == '__main__':

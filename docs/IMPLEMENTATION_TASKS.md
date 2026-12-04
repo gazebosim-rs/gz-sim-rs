@@ -1,3 +1,34 @@
+## Current bounded integration: Python empty-world workflow on Main
+
+Start from actual Main `a6f6d207`, preserving its local physics, GPU/XPBD/
+multifidelity and humanoid implementations, matrix CI, signed native-input
+checks and retained test intent. The selected scope is `gz.sim.ServerConfig`
+plus the real `Server` for one empty named SDF string, exact one-step run and
+runner-zero entity query, with explicit/context close and creator ownership.
+Only Ubuntu 24.04 x86-64 GIL-enabled CPython 3.12 is selected. Read
+[the integrated contract](PYTHON_INDEPENDENT_DELIVERY.md).
+
+The existing M70 package may optionally carry exactly the namespace and
+extension module, retaining its four executable roles, guides, examples,
+viewer, notices and archive rules. Other package generations retain their
+absent-Python behavior. No M77 generation or sensor-wave implementation is
+part of this port. Broad native Python APIs remain open.
+
+Source implementation, meaningful regressions and independent lane review are
+being integrated. Root owns shared Cargo/native/verification/CI joins and the
+final complete review. Earlier `12523bcf` branch normal, local DATA, hosted,
+build and installed results stay historical; they do not qualify this Main
+port. No current graph, formatter, test, coverage or runtime pass is inferred.
+Finish the complete Source batch and independent review before one
+consolidated mandatory normal/strict cycle, then exact hosted and official
+retained DATA and current package/installed-consumer proof. Preserve all
+existing gates, numerical oracles, failures, Fuel and frozen trees.
+
+The Python workflow needs no fresh GUI session. Existing broader browser and
+protected-demo obligations stay separate; no demo stop or restart is selected.
+No phase acceptance, Main promotion or release status changes here. The older
+checkpoints below retain their original scope and observation times.
+
 ## Current development: M75 per-camera visibility masks
 
 [M75](M75_DELIVERY.md) selects camera masks and visual flags for existing 64 by 64 RGB/depth

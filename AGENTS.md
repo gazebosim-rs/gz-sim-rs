@@ -1,3 +1,44 @@
+## Current Python-on-Main scope and owner guidance
+
+The current isolated Python port starts at actual Main `a6f6d207`. Read
+[the bounded contract](docs/PYTHON_INDEPENDENT_DELIVERY.md). Only the empty-world
+SDF-string workflow and optional Python payload in the existing M70 format are
+selected. Preserve Main's local physics, GPU/XPBD/multifidelity and humanoid
+work, all existing tests, matrix CI and signed-input gates. No M77 generation,
+sensor wave, broad Python API or framework is selected. The earlier `12523bcf`
+branch's successful checks remain its own historical evidence. This Main port
+is Source-only and requires its own completed shared joins and mandatory proof.
+
+The following owner guidance supersedes conflicting older protocol and
+checkpoint text below. Finish implementation, regression Source, documentation
+and independent Source review; batch all findings and fixes before one
+consolidated verification pass. Do not run tests or lint after individual edits
+or review comments, and do not add extra verification rounds. After a real
+failure, inspect the available failures and batch corrections before rerunning
+affected checks. Keep the final staged hook, strict coverage, exact hosted CI
+and independent retained DATA before acceptance or publication. Reuse unchanged
+evidence only where the existing checks permit it. Preserve frozen candidates
+and the Fuel owner's work.
+
+D33's DART/MuJoCo product-backend retirement remains in force. Keep their
+historical evidence and retained-feature fixtures; do not resume their product
+work or count cancelled work as complete. This Python slice does not alter
+Main's existing retained physics implementations. The owner also forbids Ruby
+implementation, scripts, Gem/Bundler/Rake manifests and Ruby requirements in the
+Rust products or active build/CI tooling. Retire inherited native-reference
+Ruby requirements through reviewed corrections while preserving genuine C++
+interoperability and historical records. Do not erase evidence or weaken gates.
+
+Interactive demos have no automatic session-expiry timer. Leave the current
+session running until the owner confirms stop; obtain confirmation before a
+restart that would end it. Retain genuine resource/fault guards, finite
+operation and cleanup watchdogs, and owned-process identity checks. This
+Python empty-world delivery requires no fresh browser replay and authorizes
+no stop, restart or change to the protected demo.
+
+Older development sections below are retained checkpoints, not current
+qualification or permission to resume unrelated work.
+
 ## Current development: M76 CameraInfo projection offsets
 
 [M76](docs/M76_DELIVERY.md) adds finite signed explicit SDF projection tx/ty only to
