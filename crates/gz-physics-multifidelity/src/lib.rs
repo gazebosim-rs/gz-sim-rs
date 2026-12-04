@@ -343,8 +343,9 @@ impl MultiFidelityBackend {
     }
 
     /// Advance an isolated sphere and fixed horizontal plane through the exact
-    /// normal impact time. No spin or sliding friction is supported. Integrates
-    /// held force, gravity, rebound and sustained support on the public clock.
+    /// normal impact time. Integrates spin, Coulomb friction, rebound and support.
+    /// Spin and frictional sliding require isotropic inertia. Applied torque and
+    /// horizontal acceleration under friction are unsupported.
     /// Unsupported layouts leave the world unchanged. A paused step is a no-op.
     pub fn step_sphere_plane(
         &mut self,

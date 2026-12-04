@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-04 — Friction, spin and angled landings
+
+Extended the opt-in sphere and plane solver to apply Coulomb friction at the moving point of contact. It uses the sphere's inertia, advances spin and position through each bounce and ends sliding when the contact point stops slipping. The Rust example checks the Bevy clock, reset and reactions, and separately compares motion, rotation and energy against a solid-sphere reference. The robot defaults stay unchanged.
+
+All 68 paired trials passed over 38,250 advancing steps per solver. Backspin delayed rolling from 194.68 to 276.23 ms. In the glancing bounce, the ordinary solve gave a 1.25 N·s friction impulse while the full-impact Coulomb law predicted 2 N·s. The new solve matched that prediction. The largest position difference against the reference over 300 ms fell from 112.09 mm to below 3.1 × 10⁻¹⁴ m. This measures agreement with the chosen law. Real ball and robot validation remain separate.
+
+Tests cover existing support at the start of a step, end-of-step bounce rounding, changing spin axes, custom inertia, numerical limits and both signs of slip. The optimized backend passed 148 tests, the angled example passed 11 and the earlier vertical example passed eight. The 336 vertical comparisons reproduced byte for byte. Changed production line and region coverage respectively measured 127/128 and 220/221 in gz-physics-rapier and 433/435 and 643/654 in gz-sim-cli. The wrapper change was documentation only. Three gz-web-rs recordings cover all 453 samples and replay resets. [Equations, results and portable replays](measurements/local-manipulation/oblique-impact.md)
+
+Next, isolate the first corner strike of a tilted box representing a free robot foot. Check the contact mass, impulse and outgoing motion before adding joints.
+
 ## 2026-12-04 — Resolve the instant a ball strikes the ground
 
 Added an opt-in Rust solver for one nonspinning sphere and a fixed horizontal plane. It finds the collision within the Bevy step, integrates the rebound and reports equal and opposite impulses. It also handles repeated bounces and steady support. The ordinary robot solver is unchanged.

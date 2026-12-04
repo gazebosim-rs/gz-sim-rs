@@ -153,7 +153,7 @@ fn unsupported_dynamics_and_native_contacts_leave_the_live_scene_untouched() {
         let (mut w, b, p) = scene(0., -1., 0., 0.4);
         let error = match case {
             0 => {
-                w.set_world_velocity(b, [1., 0., -1.], [0.; 3]).unwrap();
+                w.add_world_wrench(b, [1., 0., 0.], [0.; 3]).unwrap();
                 unsupported()
             }
             1 => {
@@ -161,7 +161,7 @@ fn unsupported_dynamics_and_native_contacts_leave_the_live_scene_untouched() {
                 unsupported()
             }
             2 => {
-                w.set_world_velocity(b, [0.; 3], [1.; 3]).unwrap();
+                w.world.bodies[w.bodies[&b].0].set_angular_damping(1.);
                 unsupported()
             }
             3 => {
@@ -219,5 +219,178 @@ fn collapse_time_uses_the_same_boundary_convention_as_an_individual_bounce() {
             close(w.state(b).unwrap().velocity[2], 0.);
             close(r.magnitude, 2. * (1. + 10. * ns as f64 * 1e-9));
         }
+    }
+}
+
+fn assert_y_rotation(state: BodyState, radians: f64) {
+    let expected = Rotation::from_rotation_y(radians);
+    close(
+        Rotation::from_array(state.orientation).dot(expected).abs(),
+        1.,
+    );
+}
+
+#[test]
+fn supported_slide_stops_at_rolling_without_reversing_flow() {
+    // v = 3.5 - 2t, omega = 20t, so v = r omega after half a second.
+    for cuts in [vec![1000], vec![100, 50, 200, 220, 430], vec![500, 500]] {
+        let (mut w, b, p) = scene(0., 0., 0., 0.2);
+        w.set_world_velocity(b, [3.5, 0., 0.], [0.; 3]).unwrap();
+        let mut j = 0.;
+        for ms in cuts {
+            let step = w
+                .step_sphere_plane(b, p, Duration::from_millis(ms))
+                .unwrap();
+            assert_eq!(step.first_impact_s, None);
+            j += step.tangential_impulse_ns[0];
+            assert!(w.normal_reaction_on(b, p).unwrap().unwrap().loaded_at_end);
+        }
+        let s = w.state(b).unwrap();
+        close(s.position[0], 2.75);
+        close(s.velocity[0], 2.5);
+        close(s.angular_velocity[1], 10.);
+        assert_y_rotation(s, 7.5);
+        close(j, -2.);
+        let rolling = w.step_sphere_plane(b, p, SECOND).unwrap();
+        close(rolling.tangential_impulse_ns[0], 0.);
+        close(w.state(b).unwrap().position[0], 5.25);
+    }
+}
+
+#[test]
+fn elastic_bounce_on_the_boundary_changes_velocity_without_moving_the_ball_early() {
+    for ns in [599_999_999, 600_000_000, 600_000_001] {
+        let (mut w, b, p) = scene(0., -1., 1., 0.1);
+        w.set_world_velocity(b, [10., 0., -1.], [0.; 3]).unwrap();
+        let r = w.step_sphere_plane(b, p, Duration::from_nanos(ns)).unwrap();
+        let n = if ns < 600_000_000 { 3. } else { 4. };
+        let t = (ns as f64 - 600_000_000.) * 1e-9;
+        let s = w.state(b).unwrap();
+        close(r.tangential_impulse_ns[0], -0.4 * n);
+        close(s.velocity[0], 10. - 0.2 * n);
+        close(s.angular_velocity[1], 2. * n);
+        close(s.position[0], 5.76 + t * (10. - 0.2 * n));
+        assert_y_rotation(s, 2.4 + 2. * n * t);
+    }
+}
+
+#[test]
+fn sliding_through_accumulating_bounces_preserves_the_first_moment_of_load() {
+    // With uninterrupted slip, tangential acceleration (including all
+    // impulses) is -mu times the acceleration due to the normal reaction.
+    let (mut w, b, p) = scene(0., -1., 0.5, 0.1);
+    w.set_world_velocity(b, [10., 0., -1.], [0.; 3]).unwrap();
+    let r = w.step_sphere_plane(b, p, SECOND).unwrap();
+    close(r.tangential_impulse_ns[0], -2.2);
+    let s = w.state(b).unwrap();
+    close(s.velocity[0], 8.9);
+    close(s.position[0], 9.4);
+    close(s.angular_velocity[1], 11.);
+    assert_y_rotation(s, 6.);
+}
+
+#[test]
+fn yaw_is_free_and_the_attitude_converges_when_the_sliding_axis_changes() {
+    let advance = |steps| {
+        let (mut w, b, p) = scene(0., 0., 0., 0.2);
+        w.set_world_velocity(b, [3.5, 0., 0.], [0., 0., 4.])
+            .unwrap();
+        for _ in 0..steps {
+            w.step_sphere_plane(b, p, SECOND / steps).unwrap();
+        }
+        let s = w.state(b).unwrap();
+        close(s.angular_velocity[2], 4.);
+        close(s.velocity[0], 2.5);
+        close(s.angular_velocity[1], 10.);
+        Rotation::from_array(s.orientation)
+    };
+    let q = advance(1);
+    let fine = advance(100);
+    assert!((q - fine).length() < 1e-10);
+    assert!((q - Rotation::from_scaled_axis(Vector::new(0., 7.5, 4.))).length() > 0.1);
+}
+
+#[test]
+fn friction_respects_authored_inertia_and_refuses_asymmetric_rotation() {
+    for zz in [0.125, 0.15] {
+        let (mut w, old, p) = scene(0., 0., 0., 0.5);
+        assert!(w.remove(old));
+        let b = w
+            .spawn_restituting_link(
+                BodySpec {
+                    mass: Some(2.),
+                    position: [0., 0., Z],
+                    velocity: [0., 1., -2.],
+                    shape: Shape::Sphere { radius: 0.25 },
+                },
+                RotationSpec::default(),
+                Inertia {
+                    center: [0.; 3],
+                    orientation: [0., 0., 0., 1.],
+                    tensor: [0.125, 0.125, zz, 0., 0., 0.],
+                },
+                None,
+                Restitution::new(0.).unwrap(),
+            )
+            .unwrap();
+        let start = w.state(b);
+        let result = w.step_sphere_plane(b, p, SECOND);
+        if zz == 0.125 {
+            let r = result.unwrap();
+            close(r.tangential_impulse_ns[1], -1.);
+            let s = w.state(b).unwrap();
+            close(s.angular_velocity[0], -2.);
+            close(s.velocity[1], 0.5);
+            close(s.position[1], 0.5);
+        } else {
+            assert_eq!(result, Err(unsupported()));
+            assert_eq!(w.state(b), start);
+        }
+    }
+}
+
+#[test]
+fn numerical_limits_fail_before_state_or_load_changes() {
+    for (velocity, spin, dt) in [
+        ([f64::MAX, f64::MAX, 0.], [0.; 3], SECOND),
+        ([3.5, 0., 0.], [0., 0., 1e6], SECOND),
+        ([100_000., 0., -1.], [0.; 3], Duration::from_secs(1000)),
+    ] {
+        let (mut w, b, p) = scene(0., -1., 1., 0.2);
+        w.set_world_velocity(b, velocity, spin).unwrap();
+        let before = w.state(b);
+        w.add_world_wrench(b, [0., 0., -2.], [0.; 3]).unwrap();
+        assert_eq!(
+            w.step_sphere_plane(b, p, dt),
+            Err(PhysicsError::InvalidValue)
+        );
+        assert_eq!(before, w.state(b));
+        assert!(w.pending_wrenches.contains(&b));
+        assert!(w.rigid_contact_observations().is_empty());
+    }
+}
+
+#[test]
+fn formerly_refused_slide_and_spin_now_exchange_linear_and_angular_momentum() {
+    // The same centered ball that used to reject either initial condition
+    // has I = 0.05 kg m², so 4/7 kg is the effective mass at its contact.
+    for (v, w, expected) in [
+        ([1., 0., -1.], [0.; 3], [-4. / 7., 0., 0.]),
+        ([0.; 3], [1.; 3], [1. / 7., -1. / 7., 0.]),
+    ] {
+        let (mut world, b, p) = scene(0., -1., 0., 0.4);
+        world.set_world_velocity(b, v, w).unwrap();
+        let step = world.step_sphere_plane(b, p, SECOND).unwrap();
+        let s = world.state(b).unwrap();
+        for (j, reference) in step.tangential_impulse_ns.into_iter().zip(expected) {
+            close(j, reference);
+        }
+        close(s.velocity[0] - v[0], expected[0] / 2.);
+        close(s.velocity[1] - v[1], expected[1] / 2.);
+        close(s.angular_velocity[0] - w[0], 5. * expected[1]);
+        close(s.angular_velocity[1] - w[1], -5. * expected[0]);
+        close(s.angular_velocity[2], w[2]);
+        close(s.velocity[0] - 0.25 * s.angular_velocity[1], 0.);
+        close(s.velocity[1] + 0.25 * s.angular_velocity[0], 0.);
     }
 }

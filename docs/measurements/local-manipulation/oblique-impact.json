@@ -1,0 +1,1523 @@
+{
+  "mass_kg": 2.0,
+  "sphere_radius_m": 0.1,
+  "plane_z_m": 0.0,
+  "duration_ns": 300000000,
+  "trials": 68,
+  "by_step": [
+    {
+      "step_us": 250,
+      "count": 17,
+      "ordinary": {
+        "max_cone_excess_ns": 1.7718031902758113E-15,
+        "max_energy_error_j": 9.689202418052837,
+        "max_normal_impulse_error_ns": 5.00490498038,
+        "max_orientation_error_rad": 2.7875600654248145,
+        "max_position_error_m": 0.1120871319381926,
+        "max_slip_error_m_s": 2.1923804282477057,
+        "max_spin_error_rad_s": 15.673804307406728,
+        "max_tangential_impulse_error_ns": 1.2512262450949998,
+        "max_velocity_error_m_s": 2.576941005732269
+      },
+      "resolved": {
+        "max_cone_excess_ns": 2.168404344971009E-19,
+        "max_energy_error_j": 9.734435479913373E-13,
+        "max_normal_impulse_error_ns": 2.727852665973529E-15,
+        "max_orientation_error_rad": 9.680585415935842E-13,
+        "max_position_error_m": 3.097522238704187E-14,
+        "max_slip_error_m_s": 3.036192433380155E-13,
+        "max_spin_error_rad_s": 1.3251629881662612E-12,
+        "max_tangential_impulse_error_ns": 1.7287015396966862E-13,
+        "max_velocity_error_m_s": 2.1941278160105266E-13
+      },
+      "max_event_time_error_ns": 2.764863893389702e-09
+    },
+    {
+      "step_us": 500,
+      "count": 17,
+      "ordinary": {
+        "max_cone_excess_ns": 1.7780915628762273E-15,
+        "max_energy_error_j": 9.683079337916533,
+        "max_normal_impulse_error_ns": 5.00980998038,
+        "max_orientation_error_rad": 2.7720070947223943,
+        "max_position_error_m": 0.11205180600147918,
+        "max_slip_error_m_s": 2.1972560545203583,
+        "max_spin_error_rad_s": 15.722560573347911,
+        "max_tangential_impulse_error_ns": 1.2524524950949998,
+        "max_velocity_error_m_s": 2.5769410044068346
+      },
+      "resolved": {
+        "max_cone_excess_ns": 4.336808689942018E-19,
+        "max_energy_error_j": 6.004086117172847E-13,
+        "max_normal_impulse_error_ns": 1.9029916531465574E-15,
+        "max_orientation_error_rad": 8.983961675873254E-13,
+        "max_position_error_m": 3.0309088572266774E-14,
+        "max_slip_error_m_s": 1.0480505352461478E-13,
+        "max_spin_error_rad_s": 8.313350008393172E-13,
+        "max_tangential_impulse_error_ns": 5.919049972380463E-14,
+        "max_velocity_error_m_s": 1.1324274851176597E-13
+      },
+      "max_event_time_error_ns": 1.4551915228366852e-09
+    },
+    {
+      "step_us": 1000,
+      "count": 17,
+      "ordinary": {
+        "max_cone_excess_ns": 1.7486012637846216E-15,
+        "max_energy_error_j": 9.670794305768208,
+        "max_normal_impulse_error_ns": 5.01961998038,
+        "max_orientation_error_rad": 2.7409371866517227,
+        "max_position_error_m": 0.1119887901736952,
+        "max_slip_error_m_s": 2.206992929805767,
+        "max_spin_error_rad_s": 15.819929352816407,
+        "max_tangential_impulse_error_ns": 1.2549049950949998,
+        "max_velocity_error_m_s": 2.576940993433434
+      },
+      "resolved": {
+        "max_cone_excess_ns": 8.673617379884035E-19,
+        "max_energy_error_j": 1.1191048088221578E-13,
+        "max_normal_impulse_error_ns": 2.0296264668928643E-15,
+        "max_orientation_error_rad": 1.5618077591263444E-12,
+        "max_position_error_m": 5.10702591327572E-15,
+        "max_slip_error_m_s": 2.178298285117839E-14,
+        "max_spin_error_rad_s": 2.378196195874631E-13,
+        "max_tangential_impulse_error_ns": 1.2673578051875473E-14,
+        "max_velocity_error_m_s": 2.685271254787086E-14
+      },
+      "max_event_time_error_ns": 2.0954757928848267e-09
+    },
+    {
+      "step_us": 2000,
+      "count": 17,
+      "ordinary": {
+        "max_cone_excess_ns": 1.9827889330414905E-15,
+        "max_energy_error_j": 9.646070293092265,
+        "max_normal_impulse_error_ns": 5.03923998038,
+        "max_orientation_error_rad": 2.736956126905441,
+        "max_position_error_m": 0.11181754337931844,
+        "max_slip_error_m_s": 2.226409139469929,
+        "max_spin_error_rad_s": 16.0140916716532,
+        "max_tangential_impulse_error_ns": 1.2598099950949997,
+        "max_velocity_error_m_s": 2.576940901820015
+      },
+      "resolved": {
+        "max_cone_excess_ns": 1.734723475976807E-18,
+        "max_energy_error_j": 8.526512829121202E-14,
+        "max_normal_impulse_error_ns": 1.394717674685353E-15,
+        "max_orientation_error_rad": 1.5686544475309165E-12,
+        "max_position_error_m": 5.2756041182341215E-15,
+        "max_slip_error_m_s": 1.7763568394002505E-14,
+        "max_spin_error_rad_s": 1.2868476258827026E-13,
+        "max_tangential_impulse_error_ns": 1.0341120321166741E-14,
+        "max_velocity_error_m_s": 1.6592542177801844E-14
+      },
+      "max_event_time_error_ns": 4.190951585769653e-09
+    }
+  ],
+  "examples": [
+    {
+      "case": "supported_slide",
+      "step_us": 2000,
+      "impact_ns": 1000000,
+      "gravity_m_s2": 9.81,
+      "restitution": 0.0,
+      "friction": 0.25,
+      "rolling_ns": 194679918.4505607,
+      "ordinary": {
+        "max_position_error_m": 0.00038045502877130416,
+        "max_velocity_error_m_s": 0.015167874820240903,
+        "max_spin_error_rad_s": 0.16421653071206066,
+        "max_orientation_error_rad": 0.053303687141608894,
+        "max_slip_error_m_s": 0.015195403071206703,
+        "max_normal_impulse_error_ns": 0.01961999999999975,
+        "max_tangential_impulse_error_ns": 0.004904999999999715,
+        "max_energy_error_j": 0.039845601409519205,
+        "max_cone_excess_ns": 1.2576745200831851E-15,
+        "first_rolling_tick_end_ns": null
+      },
+      "resolved": {
+        "max_position_error_m": 2.886579864025407E-15,
+        "max_velocity_error_m_s": 6.217248937900877E-15,
+        "max_spin_error_rad_s": 5.684341886080802E-14,
+        "max_orientation_error_rad": 6.1062266354383626E-15,
+        "max_slip_error_m_s": 1.199040866595169E-14,
+        "max_normal_impulse_error_ns": 1.2698175844150228E-15,
+        "max_tangential_impulse_error_ns": 7.105861038469996E-15,
+        "max_energy_error_j": 2.1316282072803006E-14,
+        "max_cone_excess_ns": 0.0,
+        "first_rolling_tick_end_ns": 196000000,
+        "first_impact_ns": 1000000.000000001
+      },
+      "samples": [
+        {
+          "time_ns": 0,
+          "exact": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              3.85,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              -0.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 21.0725
+          },
+          "ordinary": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              3.85,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 21.0725
+          },
+          "resolved": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              3.85,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 21.0725
+          }
+        },
+        {
+          "time_ns": 2000000,
+          "exact": {
+            "position_m": [
+              0.007073773750000001,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              3.2225475,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              15.686312499999994,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.007827748183689587,
+              0.0,
+              0.9999693627098646
+            ],
+            "slip_m_s": [
+              1.6539162500000006,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 5.01962,
+            "tangential_impulse_ns": [
+              -1.2549049999999997,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 11.369053989146877
+          },
+          "ordinary": {
+            "position_m": [
+              0.0067625,
+              0.0,
+              0.09999458464109391
+            ],
+            "velocity_m_s": [
+              3.225,
+              0.0,
+              -0.009809999999999812
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              15.819929296875005,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.011864483018718957,
+              0.0,
+              0.9999296145442932
+            ],
+            "slip_m_s": [
+              1.6430070703124995,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 5.0,
+            "tangential_impulse_ns": [
+              -1.25,
+              0.0,
+              0.0
+            ],
+            "energy_j": 11.401695638590759
+          },
+          "resolved": {
+            "position_m": [
+              0.007073773750000001,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              3.2225475,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              15.686312500000001,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.007827748183689582,
+              0.0,
+              0.9999693627098648
+            ],
+            "slip_m_s": [
+              1.65391625,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 5.019620000000001,
+            "tangential_impulse_ns": [
+              -1.2549050000000002,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 11.369053989146876
+          }
+        },
+        {
+          "time_ns": 200000000,
+          "exact": {
+            "position_m": [
+              0.5970989806320082,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              2.75,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              27.499999999999993,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.8306810934306187,
+              0.0,
+              -0.5567485258327244
+            ],
+            "slip_m_s": [
+              4.440892098500626E-16,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0392399999999995,
+            "tangential_impulse_ns": [
+              -0.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 10.587500000000002
+          },
+          "ordinary": {
+            "position_m": [
+              0.5967653090573167,
+              0.0,
+              0.09989180306782769
+            ],
+            "velocity_m_s": [
+              2.7550153697652258,
+              0.0,
+              -0.0049050000000000005
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              27.565018704465878,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.8174300391470097,
+              0.0,
+              -0.576027890904701
+            ],
+            "slip_m_s": [
+              -0.001486500681362024,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000000004,
+            "tangential_impulse_ns": [
+              -0.0000027832194957611023,
+              0.0,
+              0.0
+            ],
+            "energy_j": 10.627331947568617
+          },
+          "resolved": {
+            "position_m": [
+              0.5970989806320083,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              2.7500000000000027,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              27.500000000000025,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.8306810934306201,
+              0.0,
+              -0.556748525832722
+            ],
+            "slip_m_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000000004,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 10.587500000000022
+          }
+        },
+        {
+          "time_ns": 300000000,
+          "exact": {
+            "position_m": [
+              0.8720989806320084,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              2.75,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              27.499999999999993,
+              0.0
+            ],
+            "orientation_xyzw": [
+              -0.0,
+              -0.38450366070048386,
+              -0.0,
+              -0.9231234667735011
+            ],
+            "slip_m_s": [
+              4.440892098500626E-16,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000001274,
+            "tangential_impulse_ns": [
+              -0.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 10.587500000000002
+          },
+          "ordinary": {
+            "position_m": [
+              0.8722645980989573,
+              0.0,
+              0.09988300446688919
+            ],
+            "velocity_m_s": [
+              2.754979648987861,
+              0.0,
+              -0.0049050000000000005
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              27.5659112216084,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -0.40896713798939405,
+              0.0,
+              -0.9125491110317098
+            ],
+            "slip_m_s": [
+              -0.00161147317297905,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000000004,
+            "tangential_impulse_ns": [
+              -6.31004096085519E-7,
+              0.0,
+              0.0
+            ],
+            "energy_j": 10.627159318913026
+          },
+          "resolved": {
+            "position_m": [
+              0.8720989806320113,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              2.7500000000000027,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              27.500000000000025,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -0.384503660700482,
+              0.0,
+              -0.9231234667734998
+            ],
+            "slip_m_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000000004,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 10.587500000000022
+          }
+        }
+      ]
+    },
+    {
+      "case": "glancing_rebound",
+      "step_us": 2000,
+      "impact_ns": 1000000,
+      "gravity_m_s2": 9.81,
+      "restitution": 0.6,
+      "friction": 0.25,
+      "rolling_ns": null,
+      "ordinary": {
+        "max_position_error_m": 0.11181754337931844,
+        "max_velocity_error_m_s": 0.3750205298060361,
+        "max_spin_error_rad_s": 9.18007070312502,
+        "max_orientation_error_rad": 2.736956126905441,
+        "max_slip_error_m_s": 1.2930070703125023,
+        "max_normal_impulse_error_ns": 0.007847999999999189,
+        "max_tangential_impulse_error_ns": 0.7499999999999998,
+        "max_energy_error_j": 0.7614760474867577,
+        "max_cone_excess_ns": 0.0,
+        "first_rolling_tick_end_ns": null
+      },
+      "resolved": {
+        "max_position_error_m": 1.6649297189240597E-15,
+        "max_velocity_error_m_s": 2.6645352591003757E-15,
+        "max_spin_error_rad_s": 7.105427357601002E-15,
+        "max_orientation_error_rad": 2.6645352591003662E-15,
+        "max_slip_error_m_s": 4.440892098500626E-16,
+        "max_normal_impulse_error_ns": 0.0,
+        "max_tangential_impulse_error_ns": 2.220446049250313E-16,
+        "max_energy_error_j": 5.329070518200751E-15,
+        "max_cone_excess_ns": 0.0,
+        "first_rolling_tick_end_ns": null,
+        "first_impact_ns": 1000000.000000001
+      },
+      "samples": [
+        {
+          "time_ns": 0,
+          "exact": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              3.85,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              -0.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 21.0725
+          },
+          "ordinary": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              3.85,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 21.0725
+          },
+          "resolved": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              3.85,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 21.0725
+          }
+        },
+        {
+          "time_ns": 2000000,
+          "exact": {
+            "position_m": [
+              0.0067,
+              0.0,
+              0.10149509500000001
+            ],
+            "velocity_m_s": [
+              2.85,
+              0.0,
+              1.49019
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              24.999999999999993,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.012499674481709785,
+              0.0,
+              0.9999218760172474
+            ],
+            "slip_m_s": [
+              0.35000000000000053,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 8.0,
+            "tangential_impulse_ns": [
+              -1.9999999999999998,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 12.872500000000002
+          },
+          "ordinary": {
+            "position_m": [
+              0.0067625,
+              0.0,
+              0.09999458464109391
+            ],
+            "velocity_m_s": [
+              3.225,
+              0.0,
+              1.494114
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              15.819929296875005,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.011864483018718957,
+              0.0,
+              0.9999296145442932
+            ],
+            "slip_m_s": [
+              1.6430070703124995,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 8.007848,
+            "tangential_impulse_ns": [
+              -1.25,
+              0.0,
+              0.0
+            ],
+            "energy_j": 13.63397604748676
+          },
+          "resolved": {
+            "position_m": [
+              0.006700000000000001,
+              0.0,
+              0.10149509500000001
+            ],
+            "velocity_m_s": [
+              2.85,
+              0.0,
+              1.49019
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              25.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.012499674481709775,
+              0.0,
+              0.9999218760172474
+            ],
+            "slip_m_s": [
+              0.3500000000000001,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 8.0,
+            "tangential_impulse_ns": [
+              -2.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 12.8725
+          }
+        },
+        {
+          "time_ns": 200000000,
+          "exact": {
+            "position_m": [
+              0.5710000000000001,
+              0.0,
+              0.204257095
+            ],
+            "velocity_m_s": [
+              2.85,
+              0.0,
+              -0.4521900000000001
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              24.999999999999993,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.6084394234839298,
+              0.0,
+              -0.7936003200292595
+            ],
+            "slip_m_s": [
+              0.35000000000000053,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              -0.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 12.872500000000002
+          },
+          "ordinary": {
+            "position_m": [
+              0.6453125000000034,
+              0.0,
+              0.2030479416410947
+            ],
+            "velocity_m_s": [
+              3.225,
+              0.0,
+              -0.44826599999999783
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              15.819929296875287,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.9999738400231564,
+              0.0,
+              -0.0072332060210406005
+            ],
+            "slip_m_s": [
+              1.6430070703124713,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 13.624448673586809
+          },
+          "resolved": {
+            "position_m": [
+              0.571,
+              0.0,
+              0.20425709500000033
+            ],
+            "velocity_m_s": [
+              2.85,
+              0.0,
+              -0.45218999999999926
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              25.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.608439423483931,
+              0.0,
+              -0.7936003200292628
+            ],
+            "slip_m_s": [
+              0.3500000000000001,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 12.872500000000006
+          }
+        },
+        {
+          "time_ns": 300000000,
+          "exact": {
+            "position_m": [
+              0.8560000000000003,
+              0.0,
+              0.10998809499999991
+            ],
+            "velocity_m_s": [
+              2.85,
+              0.0,
+              -1.4331900000000006
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              24.999999999999993,
+              0.0
+            ],
+            "orientation_xyzw": [
+              -0.0,
+              -0.5612599412360703,
+              -0.0,
+              -0.8276395824050968
+            ],
+            "slip_m_s": [
+              0.35000000000000053,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              -0.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 12.872500000000002
+          },
+          "ordinary": {
+            "position_m": [
+              0.9678125000000067,
+              0.0,
+              0.10892609164109446
+            ],
+            "velocity_m_s": [
+              3.225,
+              0.0,
+              -1.4292659999999973
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              15.81992929687544,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.6979784815544199,
+              0.0,
+              -0.7161187326742585
+            ],
+            "slip_m_s": [
+              1.643007070312456,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 13.619636868586817
+          },
+          "resolved": {
+            "position_m": [
+              0.8560000000000019,
+              0.0,
+              0.10998809500000051
+            ],
+            "velocity_m_s": [
+              2.85,
+              0.0,
+              -1.433189999999998
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              25.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -0.5612599412360741,
+              0.0,
+              -0.8276395824051007
+            ],
+            "slip_m_s": [
+              0.3500000000000001,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 12.872500000000006
+          }
+        }
+      ]
+    },
+    {
+      "case": "backspin",
+      "step_us": 2000,
+      "impact_ns": 1000000,
+      "gravity_m_s2": 9.81,
+      "restitution": 0.0,
+      "friction": 0.25,
+      "rolling_ns": 276229357.79816514,
+      "ordinary": {
+        "max_position_error_m": 0.0004578116415887989,
+        "max_velocity_error_m_s": 0.010111916546827198,
+        "max_spin_error_rad_s": 0.19537270035818644,
+        "max_orientation_error_rad": 0.06577308511219117,
+        "max_slip_error_m_s": 0.019537270035820953,
+        "max_normal_impulse_error_ns": 0.012306660084395928,
+        "max_tangential_impulse_error_ns": 0.006532320259220457,
+        "max_energy_error_j": 0.036805496387021464,
+        "max_cone_excess_ns": 1.6497220256539435E-15,
+        "first_rolling_tick_end_ns": null
+      },
+      "resolved": {
+        "max_position_error_m": 1.887379141862766E-15,
+        "max_velocity_error_m_s": 8.881784197001252E-15,
+        "max_spin_error_rad_s": 8.881784197001252E-14,
+        "max_orientation_error_rad": 1.176836406102666E-14,
+        "max_slip_error_m_s": 1.7763568394002505E-14,
+        "max_normal_impulse_error_ns": 1.2698175844150228E-15,
+        "max_tangential_impulse_error_ns": 1.0341120321166741E-14,
+        "max_energy_error_j": 2.842170943040401E-14,
+        "max_cone_excess_ns": 0.0,
+        "first_rolling_tick_end_ns": 278000000,
+        "first_impact_ns": 1000000.000000001
+      },
+      "samples": [
+        {
+          "time_ns": 0,
+          "exact": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              -7.0,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              4.55,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              -0.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 21.268500000000003
+          },
+          "ordinary": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              -7.0,
+              -0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              4.55,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 21.268500000000003
+          },
+          "resolved": {
+            "position_m": [
+              0.0,
+              0.0,
+              0.10249509500000001
+            ],
+            "velocity_m_s": [
+              3.85,
+              0.0,
+              -2.49019
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              -7.0,
+              -0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "slip_m_s": [
+              4.55,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 21.268500000000003
+          }
+        },
+        {
+          "time_ns": 2000000,
+          "exact": {
+            "position_m": [
+              0.007073773750000001,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              3.2225475,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              8.686312499999994,
+              0.0
+            ],
+            "orientation_xyzw": [
+              -0.0,
+              0.0008278280304483146,
+              0.0,
+              0.9999996573503173
+            ],
+            "slip_m_s": [
+              2.3539162500000006,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 5.01962,
+            "tangential_impulse_ns": [
+              -1.2549049999999997,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 10.686620489146877
+          },
+          "ordinary": {
+            "position_m": [
+              0.006761738852597775,
+              0.0,
+              0.0999970169328917
+            ],
+            "velocity_m_s": [
+              3.2234616674894503,
+              0.0,
+              -0.0036566699578022277
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              8.858867395358162,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.004874483135816651,
+              0.0,
+              0.9999881196365077
+            ],
+            "slip_m_s": [
+              2.337574927953634,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 5.012306660084396,
+            "tangential_impulse_ns": [
+              -1.2530766650210996,
+              0.0,
+              0.0
+            ],
+            "energy_j": 10.704578091346544
+          },
+          "resolved": {
+            "position_m": [
+              0.007073773750000001,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              3.2225475,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              8.686312500000001,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0008278280304483076,
+              0.0,
+              0.9999996573503173
+            ],
+            "slip_m_s": [
+              2.35391625,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 5.019620000000001,
+            "tangential_impulse_ns": [
+              -1.2549050000000002,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 10.686620489146875
+          }
+        },
+        {
+          "time_ns": 200000000,
+          "exact": {
+            "position_m": [
+              0.59706427375,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              2.7369525,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              20.826187499999993,
+              0.0
+            ],
+            "orientation_xyzw": [
+              -0.0,
+              0.9940545232276389,
+              0.0,
+              0.10888344617374819
+            ],
+            "slip_m_s": [
+              0.6543337500000006,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0392399999999995,
+            "tangential_impulse_ns": [
+              -0.009809999999999873,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 9.225829330396877
+          },
+          "ordinary": {
+            "position_m": [
+              0.5966405831557023,
+              0.0,
+              0.09991664812495445
+            ],
+            "velocity_m_s": [
+              2.7381787499999297,
+              0.0,
+              -0.0049050000000000005
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              20.98758256800609,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.9964358271929378,
+              0.0,
+              0.08435426655674096
+            ],
+            "slip_m_s": [
+              0.6394204931993208,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000000004,
+            "tangential_impulse_ns": [
+              -0.009809999999999874,
+              0.0,
+              0.0
+            ],
+            "energy_j": 9.257926050383276
+          },
+          "resolved": {
+            "position_m": [
+              0.5970642737499998,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              2.7369525000000063,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              20.826187499999936,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.9940545232276387,
+              0.0,
+              0.10888344617375097
+            ],
+            "slip_m_s": [
+              0.6543337500000126,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000000004,
+            "tangential_impulse_ns": [
+              -0.009810000000000001,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 9.2258293303969
+          }
+        },
+        {
+          "time_ns": 300000000,
+          "exact": {
+            "position_m": [
+              0.859189908256881,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              2.5500000000000003,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              25.499999999999993,
+              0.0
+            ],
+            "orientation_xyzw": [
+              -0.0,
+              0.47412195606314894,
+              0.0,
+              -0.8804591817789473
+            ],
+            "slip_m_s": [
+              8.881784197001252E-16,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000001274,
+            "tangential_impulse_ns": [
+              -0.0,
+              -0.0,
+              -0.0
+            ],
+            "energy_j": 9.1035
+          },
+          "ordinary": {
+            "position_m": [
+              0.8588686669859568,
+              0.0,
+              0.09989408769448341
+            ],
+            "velocity_m_s": [
+              2.5550404480391604,
+              0.0,
+              -0.0049050000000000005
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              25.56390756833489,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.4449155525427507,
+              0.0,
+              -0.895572526993531
+            ],
+            "slip_m_s": [
+              -0.0013503087943287362,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000000004,
+            "tangential_impulse_ns": [
+              -0.0000020367146174038453,
+              0.0,
+              0.0
+            ],
+            "energy_j": 9.140231231356399
+          },
+          "resolved": {
+            "position_m": [
+              0.8591899082568791,
+              0.0,
+              0.1
+            ],
+            "velocity_m_s": [
+              2.550000000000004,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              25.500000000000036,
+              0.0
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.47412195606315366,
+              0.0,
+              -0.880459181778945
+            ],
+            "slip_m_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.039240000000000004,
+            "tangential_impulse_ns": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "energy_j": 9.103500000000027
+          }
+        }
+      ]
+    }
+  ]
+}

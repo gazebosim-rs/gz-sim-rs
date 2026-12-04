@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Exact ballistic motion and unilateral normal impulse for a single sphere and plane.
 use super::*;
+mod friction;
 
 /// Reaction integrated over one advancing interval. An impact at the exact
 /// right boundary belongs to this interval. Static support has no impact time.
@@ -11,6 +12,8 @@ pub struct PlaneImpactStep {
     pub first_impact_s: Option<f64>,
     /// Upward impulse including any subsequent bounces and sustained support.
     pub normal_impulse_ns: f64,
+    /// World-frame friction impulse on the sphere, summed over the step (N·s).
+    pub tangential_impulse_ns: [f64; 3],
 }
 
 struct Motion {
@@ -23,7 +26,7 @@ struct Motion {
 fn unsupported() -> PhysicsError {
     PhysicsError::Unsupported {
         engine: "rapier",
-        capability: "isolated nonspinning sphere on a horizontal plane without sliding friction",
+        capability: "isolated centered sphere on a horizontal plane with isotropic spin and no lateral friction drive",
     }
 }
 
@@ -147,10 +150,11 @@ impl RapierBackend {
         Ok((b, shape))
     }
 
-    /// Opt-in event integration of one centered, nonspinning dynamic sphere
+    /// Opt-in event integration of one centered dynamic sphere
     /// and one fixed horizontal halfspace. Both bodies must be isolated from
-    /// joints and native contact manifolds. Allows a held force, and lateral
-    /// translation if the combined friction is zero. Returns before mutation
+    /// joints and native contact manifolds. Spin and frictional sliding require
+    /// isotropic inertia. Lateral acceleration requires zero friction. External
+    /// torque and rotational damping are unsupported. Returns before mutation
     /// on unsupported layouts, initial penetration or invalid numerical data.
     /// Publishes integrated pair reactions without manufacturing a manifold.
     pub fn step_sphere_plane(
@@ -175,7 +179,7 @@ impl RapierBackend {
             || b.linear_damping() != 0.
             || !floor.is_fixed()
             || *floor.rotation() * n != Vector::Z
-            || b.angvel() != Vector::ZERO
+            || b.angular_damping() != 0.
             || b.user_torque() != Vector::ZERO
             || !collision::can_exchange_impulses(c, p, RigidBodyType::Fixed)
         {
@@ -190,7 +194,7 @@ impl RapierBackend {
             c.friction_combine_rule(),
             p.friction_combine_rule(),
         );
-        if mu != 0. && (u.x != 0. || u.y != 0. || acceleration.x != 0. || acceleration.y != 0.) {
+        if mu != 0. && (acceleration.x != 0. || acceleration.y != 0.) {
             return Err(unsupported());
         }
         let e = CoefficientCombineRule::combine(
@@ -219,11 +223,22 @@ impl RapierBackend {
         {
             return Err(PhysicsError::InvalidValue);
         }
+        let slide = friction::Contact {
+            radius,
+            mu,
+            restitution: e,
+            acceleration: acceleration.z,
+            dt: t,
+            normal: impulse,
+        }
+        .advance(b, &motion)?;
+        position += slide.displacement;
+        velocity += slide.impulse / mass;
         let state = BodyState {
             position: position.to_array(),
             velocity: velocity.to_array(),
-            orientation: b.rotation().to_array(),
-            angular_velocity: [0.; 3],
+            orientation: slide.attitude.to_array(),
+            angular_velocity: slide.omega.to_array(),
         };
         self.set_body_state(sphere, state)?;
         for id in std::mem::take(&mut self.pending_wrenches) {
@@ -256,6 +271,7 @@ impl RapierBackend {
         Ok(PlaneImpactStep {
             first_impact_s: motion.hit,
             normal_impulse_ns: impulse,
+            tangential_impulse_ns: slide.impulse.to_array(),
         })
     }
 }

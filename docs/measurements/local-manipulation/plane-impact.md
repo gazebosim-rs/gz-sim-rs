@@ -35,7 +35,7 @@ The new solver's maximum timestamp error was below 10⁻¹⁷ s. Maximum errors 
 
 The [Bevy test](../../../crates/gz-sim-cli/examples/plane_impact/tests.rs) installs this method in the physics phase with one solve per advancing tick. Pause preserves commands and the last reaction. Reset replays the initial drop. Both bodies report equal and opposite reactions. The method publishes integrated loads without creating native manifold points.
 
-This path requires an isolated, centered, nonspinning dynamic sphere and a fixed horizontal halfspace. Lateral motion requires zero combined friction. Initial penetration beyond coordinate roundoff, warm native contact pairs, constraints and unsupported dynamics are rejected before stepping. The ordinary solver and robot defaults remain unchanged. Oblique frictional impacts and articulated contacts remain open.
+These trials use an isolated, centered, nonspinning dynamic sphere and a fixed horizontal halfspace. The [next comparison](oblique-impact.md) extends the solver to lateral motion with friction and spin. Initial penetration beyond coordinate roundoff, warm native contact pairs, constraints and unsupported dynamics are rejected before stepping. The ordinary solver and robot defaults remain unchanged. Articulated contacts remain outside this method.
 
 ## Watch the two recordings
 
