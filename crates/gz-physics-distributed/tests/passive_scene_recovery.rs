@@ -21,7 +21,7 @@ fn options(engine: PhysicsEngine) -> WorldLoadOptions<'static> {
     WorldLoadOptions {
         engine,
         step: None,
-        distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+        gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         noise_seed: [0; 32],
     }
 }

@@ -4,7 +4,7 @@
 #[path = "support/pair_recovery/partition.rs"]
 mod partition;
 #[allow(dead_code)]
-#[path = "../../gz-physics-distributed/examples/support/primitive_replay_view.rs"]
+#[path = "../../../examples/support/primitive_replay_view.rs"]
 mod primitive_replay_view;
 #[allow(dead_code)]
 #[path = "support/sphere_pair/reference.rs"]

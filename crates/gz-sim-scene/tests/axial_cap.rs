@@ -30,7 +30,7 @@ fn load(s: &str, engine: PhysicsEngine, enabled: bool) -> Result<Simulation> {
             step: None,
             engine,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions {
             rapier_axial_cap_impact: enabled,

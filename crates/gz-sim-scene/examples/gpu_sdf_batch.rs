@@ -46,7 +46,7 @@ fn measure(adapter: &str, count: usize, every: u64, out: &mut File) -> Result<()
             engine: PhysicsEngine::GpuBatch,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         Some(adapter),
     )?;

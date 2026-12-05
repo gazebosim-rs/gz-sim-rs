@@ -60,7 +60,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             engine: PhysicsEngine::DistributedIslands(4),
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(&args.worker),
+            gpu_worker: Some(&args.worker),
         },
     )?;
     sim.step_exact(WARMUP as u64)?;

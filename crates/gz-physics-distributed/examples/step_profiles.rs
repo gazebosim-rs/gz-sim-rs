@@ -62,7 +62,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 engine: PhysicsEngine::Distributed,
                 step: Some(h),
                 noise_seed: [0; 32],
-                distributed_worker: Some(&args.worker),
+                gpu_worker: Some(&args.worker),
             },
         )?;
         let seed = frame(&sim).clone();

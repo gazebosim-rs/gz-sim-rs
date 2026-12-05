@@ -86,7 +86,7 @@ fn run_case(args: &Args, case: Case, dir: &Path) -> Result<Value> {
             engine: PhysicsEngine::GpuBatch,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         Some(&args.adapter),
     )?;

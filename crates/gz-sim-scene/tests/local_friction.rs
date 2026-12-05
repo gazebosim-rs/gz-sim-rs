@@ -146,7 +146,7 @@ fn omitted_sdf_surface_matches_explicit_friction_after_cloning_the_runway() {
                 engine,
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: None,
+                gpu_worker: None,
             },
             WorldRuntimeOptions {
                 sdf_default_friction: true,

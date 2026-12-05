@@ -37,7 +37,7 @@ fn run(xml: &str, n: usize, enabled: bool) -> Result<Value, Box<dyn Error>> {
             step: None,
             engine: PhysicsEngine::MultiFidelity,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions {
             rapier_axial_cap_impact: enabled,

@@ -87,7 +87,7 @@ fn loaded_scope_rejects_guards_on_nonpairs_and_conflicts_before_opening_a_device
                 engine: PhysicsEngine::GpuBatch,
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: None,
+                gpu_worker: None,
             },
             Some("unused"),
         )
@@ -247,7 +247,7 @@ fn one_loaded_plane_refuses_atomic_move_with_separate_uncoupled_flying_pair() {
             engine: PhysicsEngine::GpuBatch,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         Some(&device()),
     )
@@ -297,7 +297,7 @@ fn ordinary_sdf_worker_budget_reproduces_serial_support_clocks_and_reset() {
                 engine: PhysicsEngine::GpuBatch,
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: None,
+                gpu_worker: None,
             },
             Some(&adapter),
         )

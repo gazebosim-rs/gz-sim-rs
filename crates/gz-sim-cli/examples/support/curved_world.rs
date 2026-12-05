@@ -55,7 +55,7 @@ pub fn load(xml: &str, worker: Option<&Path>) -> Result<Simulation> {
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: worker,
+            gpu_worker: worker,
         },
         Default::default(),
     )?)

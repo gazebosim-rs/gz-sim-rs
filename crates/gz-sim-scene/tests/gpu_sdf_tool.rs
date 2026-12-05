@@ -22,7 +22,7 @@ fn load(s: &str, name: Option<&str>) -> Result<Simulation, gz_sim_scene::LoadErr
             engine: PhysicsEngine::GpuBatch,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         name,
     )

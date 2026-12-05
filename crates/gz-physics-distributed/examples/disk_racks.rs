@@ -61,7 +61,7 @@ fn run(path: &Path, sdf: &str) -> Result<(), Box<dyn Error>> {
         &NoResources,
         WorldLoadOptions {
             engine: PhysicsEngine::DistributedPool(4),
-            distributed_worker: Some(path),
+            gpu_worker: Some(path),
             noise_seed: [0; 32],
             step: None,
         },

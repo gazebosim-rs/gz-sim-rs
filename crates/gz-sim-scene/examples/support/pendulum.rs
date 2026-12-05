@@ -24,7 +24,7 @@ pub fn load(xml: &str, stiff_static_contacts: bool) -> Result<Simulation> {
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions {
             stiff_static_contacts,

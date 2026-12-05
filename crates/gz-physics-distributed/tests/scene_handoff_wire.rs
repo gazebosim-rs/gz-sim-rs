@@ -22,7 +22,7 @@ fn load(worker: &Path, engine: PhysicsEngine, packed: bool) -> Result<Simulation
             engine,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
         },
         WorldRuntimeOptions {
             distributed_packed_handoffs: packed,

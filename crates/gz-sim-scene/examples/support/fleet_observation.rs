@@ -83,7 +83,7 @@ pub(super) fn grid_scene_with_publication(
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         gz_sim_scene::WorldRuntimeOptions {
             fused_fleet_publication: fused,

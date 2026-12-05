@@ -222,10 +222,12 @@ impl RapierBackend {
         let mut graph = w.narrow_phase.contact_graph().clone();
         let mut expected = BTreeSet::new();
         let mut ordered = Vec::new();
+        let mut payloads = Vec::new();
         for (&(root, payload), member) in groups.iter().zip(&members) {
             let l = staged.clear_layout(root, payload)?;
             let handles = staged.clear_handles(&l, payload)?;
             let tail = handles.len() - 1;
+            payloads.push(handles[tail]);
             for p in &member.pairs {
                 let (ia, ib) = (usize::from(p.a), usize::from(p.b));
                 if ia >= handles.len()
@@ -318,11 +320,9 @@ impl RapierBackend {
         let suffix = original
             .strip_prefix(old.as_slice())
             .ok_or_else(|| reject("native narrow-phase graph schema"))?;
-        // Generic multibody rows are solved in edge order after a graph rebuild.
-        // Only permute the active row slots. Empty candidate edges retain their
-        // native handles and indices. Each active slot has one generic row and
-        // all colliders have the same empty event mask, preserving the indexed
-        // destination hints across this permutation.
+        // Solve each member's active rows in its original order while keeping each
+        // edge index in the persistent contact island that native detection assigned.
+        // All active member edges touch its payload. Foreign contacts were refused above.
         let existing = graph.raw_graph().raw_edges();
         if staged
             .world
@@ -335,17 +335,25 @@ impl RapierBackend {
         {
             return Err(reject("nonuniform solver edges"));
         }
-        let mut active = Vec::new();
+        let member_of = |a, b| {
+            payloads
+                .iter()
+                .position(|&payload| a == payload || b == payload)
+                .ok_or_else(|| reject("unowned active solver row"))
+        };
+        let mut active = [
+            std::collections::VecDeque::new(),
+            std::collections::VecDeque::new(),
+        ];
         for (a, b) in ordered {
             let edge = existing
                 .iter()
                 .find(|edge| edge.weight.collider1 == a && edge.weight.collider2 == b)
                 .ok_or_else(invalid)?;
             if edge.weight.has_any_active_contact() {
-                active.push(edge);
+                active[member_of(a, b)?].push_back(edge);
             }
         }
-        let mut active = active.into_iter();
         let mut raw = graph.raw_graph().clone();
         for i in (0..existing.len()).rev() {
             raw.remove_edge(rapier3d_f64::geometry::TemporaryInteractionIndex::new(
@@ -354,13 +362,15 @@ impl RapierBackend {
         }
         for original in existing {
             let row = if original.weight.has_any_active_contact() {
-                active.next().ok_or_else(invalid)?
+                active[member_of(original.weight.collider1, original.weight.collider2)?]
+                    .pop_front()
+                    .ok_or_else(invalid)?
             } else {
                 original
             };
             raw.add_edge(row.source(), row.target(), row.weight.clone());
         }
-        if active.next().is_some() {
+        if active.iter().any(|rows| !rows.is_empty()) {
             return Err(reject("unmatched active solver row"));
         }
         let mut merged = graph_codec().serialize(&raw).map_err(|_| invalid())?;

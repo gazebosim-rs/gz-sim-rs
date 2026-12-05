@@ -59,7 +59,7 @@ fn sdf_template_birth_retirement_and_loaded_reset_keep_ecs_physics_and_visual_id
                 engine: PhysicsEngine::DistributedPool(width),
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+                gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
             },
             WorldRuntimeOptions {
                 distributed_packed_handoffs: true,

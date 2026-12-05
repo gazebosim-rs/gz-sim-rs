@@ -1,6 +1,8 @@
-## Local CPU robot physics
+## Run the local physics simulator
 
-Build the Rust simulator, drive an upstream Gazebo robot, or watch a gripper place a parcel, park and wake for its next move in gz-web-rs. [Run the local CPU physics preview](docs/LOCAL_CPU_MVP.md) · [Run the stock double pendulum](docs/measurements/local-manipulation/double-pendulum.md) · [Watch the adaptive parcel arm](docs/measurements/local-manipulation/adaptive-arm-view.md) · [Physics release roadmap](docs/PHYSICS_RELEASE_ROADMAP.md)
+Download the Linux physics package, apply torque to an upstream Gazebo motor, or replay the gripper placing a parcel in gz-web-rs. [Run a robot](docs/LOCAL_CPU_MVP.md) · [Local release qualification](docs/PHYSICS_RELEASE_ROADMAP.md)
+
+This integration branch also builds distributed support by default in `gz-sim-cli`. The simulator still selects local Rapier unless you request another engine. To build just the local CLI from this checkout, run `cargo build --locked -p gz-sim-cli --no-default-features --bin gz-sim-rs`. The published local package has its own qualification record.
 
 ## Current development: M76 CameraInfo projection offsets
 
@@ -413,8 +415,6 @@ coverage checks. Install the commit hook with `git config core.hooksPath .githoo
 it checks an isolated copy of the staged tree. Rust 1.97.1 is pinned.
 The [scene contract](docs/SCENE.md) describes the working SDF-to-ECS path and its
 explicit limitations. Run `cargo test --locked -p gz-sim-scene` to exercise it.
-
-The opt-in multi-fidelity backend supports moving platforms, switchable articulated models and XPBD cables and cloth. The separate `gz-physics-gpu` crate runs batches of vertical rigid-body and XPBD contact fixtures on a hardware Vulkan adapter with f64 support. The opt-in `gz-physics-distributed` crate runs two Bevy workers over loopback Zenoh TCP. The examples exercise box promotion, worker recovery and migration of a contacting pair with its native solver state and queued impulses. In `selective_handoff`, each worker also simulates a moving bystander that keeps its owner throughout the transfer. See the [runnable examples, qualification measurements and physics worklog](docs/MULTIFIDELITY_WORKLOG.md).
 
 Run the headless scene example with:
 

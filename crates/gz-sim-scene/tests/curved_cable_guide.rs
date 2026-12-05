@@ -18,7 +18,7 @@ fn load(s: &str, step: u64) -> Simulation {
         WorldLoadOptions {
             step: Some(Duration::from_nanos(step)),
             engine: PhysicsEngine::MultiFidelity,
-            distributed_worker: None,
+            gpu_worker: None,
             noise_seed: [0; 32],
         },
     )

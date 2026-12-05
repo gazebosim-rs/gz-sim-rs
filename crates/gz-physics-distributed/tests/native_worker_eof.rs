@@ -253,7 +253,7 @@ fn collect_composite_humanoid_and_trajectory_protocols_for_graceful_eof() -> Res
                 engine: PhysicsEngine::MultiFidelity,
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: Some(exe),
+                gpu_worker: Some(exe),
             },
         )?;
         ordinary.step_exact(2)?;

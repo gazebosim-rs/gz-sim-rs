@@ -729,7 +729,7 @@ fn reopening_a_retired_parcel_keeps_its_web_template_and_physical_shape()
         engine: PhysicsEngine::DistributedIslands(3),
         step: None,
         noise_seed: [0; 32],
-        distributed_worker: Some(&worker),
+        gpu_worker: Some(&worker),
     };
     let runtime = WorldRuntimeOptions {
         distributed_packed_handoffs: true,

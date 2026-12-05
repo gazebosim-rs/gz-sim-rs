@@ -17,7 +17,7 @@ pub fn options(worker: &Path, width: u8) -> WorldLoadOptions<'_> {
         engine: PhysicsEngine::DistributedIslands(width),
         step: None,
         noise_seed: [0; 32],
-        distributed_worker: Some(worker),
+        gpu_worker: Some(worker),
     }
 }
 pub fn id(s: &PassivePoolScene, name: &str) -> u64 {

@@ -211,7 +211,7 @@ pub(crate) fn run(args: Args) -> Result<()> {
             engine: PhysicsEngine::DistributedAdaptive(args.workers),
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(&args.worker),
+            gpu_worker: Some(&args.worker),
         },
         WorldRuntimeOptions {
             distributed_native_64: args.canonical_reference,

@@ -17,6 +17,7 @@
       "features": [
         "gz-sim-cli/rgb-camera",
         "gz-sim-cli/landing-audit",
+        "gz-physics-xpbd/one-way-checkpoint",
         "gz-physics-distributed/barrier-trace",
         "gz-physics-distributed/lane-trace",
         "gz-physics-distributed/sphere-pair-trace",
@@ -58,5 +59,6 @@
   "gpu_module_roots": {
     "gz-sim-scene": "gpu_scene",
     "gz-sim-server": "gpu_control"
-  }
+  },
+  "source_distribution": "integrated-physics"
 }

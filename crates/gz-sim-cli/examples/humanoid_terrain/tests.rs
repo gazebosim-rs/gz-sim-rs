@@ -67,7 +67,7 @@ fn invalid_requests_leave_existing_output_alone() -> Result<()> {
     a.output = out.path().join("absent/trial");
     assert!(publish(a).is_err());
     let mut a = args();
-    a.height_mm = 0;
+    a.height_mm = 0.;
     a.ticks = 1;
     a.output = out.path().join("one");
     publish(a)?;
@@ -174,7 +174,7 @@ fn stale_scene_bindings_refuse_measurement() -> Result<()> {
     assert!(
         Robot::bind(
             &load(&course(&Args {
-                height_mm: 0,
+                height_mm: 0.,
                 ..args()
             })?)?,
             true
@@ -350,6 +350,44 @@ fn renamed_measurement_links_cannot_be_confused_with_the_expected_body() -> Resu
             .insert(Name(format!("{full}_retired")));
         let err = Robot::bind(&sim, true).err().unwrap();
         assert!(err.to_string().contains(&full), "{err}");
+    }
+    Ok(())
+}
+
+#[test]
+fn fractional_height_reaches_course_and_report_without_rounding_whole_heights() -> Result<()> {
+    for bad in [
+        "", ".", "-1", "80.001", "0.0001", "10mm", "NaN", "1e-5", "1.2.3",
+    ] {
+        assert!(Args::try_parse_from(["walk", "out", "--height-mm", bad]).is_err());
+    }
+    for (input, expected) in [
+        ("0", "0"),
+        ("+05", "5"),
+        ("5.000", "5"),
+        ("5.25", "5.25"),
+        ("79.999", "79.999"),
+        ("80", "80"),
+    ] {
+        let args = Args::try_parse_from(["walk", "out", "--height-mm", input])?;
+        let report = ResultData {
+            height_mm: args.height_mm,
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(report)?["height_mm"].to_string(),
+            expected
+        );
+        let xml = course(&args)?;
+        if expected == "0" {
+            assert!(!xml.contains("model name=\"sill\""));
+        } else {
+            let rise = expected.parse::<f64>()? * 0.001;
+            assert_eq!(
+                xml.matches(&format!("<size>1.2 1 {rise}</size>")).count(),
+                2
+            );
+        }
     }
     Ok(())
 }

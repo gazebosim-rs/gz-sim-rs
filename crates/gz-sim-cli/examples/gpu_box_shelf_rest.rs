@@ -24,7 +24,7 @@ fn run(adapter: &str, name: &str, source: &str, dir: &Path) -> Result<Value, Box
             engine: PhysicsEngine::GpuBatch,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         Some(adapter),
     )?;

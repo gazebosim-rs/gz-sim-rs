@@ -327,7 +327,7 @@ fn run_case(
             engine: PhysicsEngine::DistributedPool(4),
             step: Some(Duration::from_millis(h)),
             noise_seed: [0; 32],
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
         },
     )?;
     let links = [

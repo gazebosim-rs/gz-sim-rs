@@ -23,7 +23,7 @@ fn loaded() -> Result<Simulation, Box<dyn Error>> {
             engine: PhysicsEngine::DistributedIslands(3),
             step: Some(DT),
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(WORKER)),
+            gpu_worker: Some(Path::new(WORKER)),
         },
         WorldRuntimeOptions::default(),
     )?

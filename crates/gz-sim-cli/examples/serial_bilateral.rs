@@ -298,7 +298,7 @@ fn simulate(args: Args) -> Result<Vec<Sample>> {
         engine: PhysicsEngine::MultiFidelity,
         step: None,
         noise_seed: [0; 32],
-        distributed_worker: None,
+        gpu_worker: None,
     };
     let runtime = WorldRuntimeOptions {
         rapier_per_point_friction: true,

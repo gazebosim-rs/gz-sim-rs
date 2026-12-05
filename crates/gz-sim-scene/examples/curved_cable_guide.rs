@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             step: Some(Duration::from_nanos(ns)),
             engine: PhysicsEngine::MultiFidelity,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
     )?;
     let guide = sim

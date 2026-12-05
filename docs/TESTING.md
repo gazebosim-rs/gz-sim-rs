@@ -13,6 +13,8 @@ requirement is enforced for both metrics and each crate. Exactly 95.00% fails. H
 sufficient: parity, negative cases, numerical accuracy, lifecycle safety, and
 performance gates are separate requirements.
 
+The `integrated-physics` profile checks that the workspace, lockfile and worker binary agree. It retains the local robot, pressure and GPU tests and runs all 1,087 registered port cases, including both distributed cases. The worker is measured in the CPU profile and participates in the renderer tests as a consumer. The separate local package inventory continues to reject distributed sources.
+
 The current implementation and measured evidence are recorded in STATUS.md.
 The configured pre-commit hook exports the staged tree and runs strict verification,
 including real C++ scenarios. Passing this implemented subset does not establish

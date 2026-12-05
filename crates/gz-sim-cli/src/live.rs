@@ -255,7 +255,7 @@ pub fn run(
     camera_worker: Option<PathBuf>,
     viewer: ViewerOptions,
 ) -> Result<(Simulation, u64), Box<dyn Error>> {
-    run_with_operator(
+    run_with_camera(
         simulation,
         world,
         running,
@@ -265,8 +265,19 @@ pub fn run(
             mixed_pair: false,
         },
         viewer,
-        None,
     )
+}
+
+/// Run a local session without a managed checkpoint.
+pub fn run_with_camera(
+    simulation: Simulation,
+    world: &str,
+    running: bool,
+    iterations: u64,
+    camera: CameraOptions,
+    viewer: ViewerOptions,
+) -> Result<(Simulation, u64), Box<dyn Error>> {
+    run_with_operator(simulation, world, running, iterations, camera, viewer, None)
 }
 
 pub fn run_with_operator(

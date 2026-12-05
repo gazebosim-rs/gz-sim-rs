@@ -21,7 +21,7 @@ fn try_load(source: &str) -> Result<Simulation, Box<dyn std::error::Error>> {
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions {
             rapier_per_point_friction: true,

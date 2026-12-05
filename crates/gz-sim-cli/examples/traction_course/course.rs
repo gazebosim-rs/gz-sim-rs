@@ -31,7 +31,10 @@ pub(super) fn seam(surface: Surface) -> f64 {
 pub(super) fn world(args: &Args) -> String {
     let mut decks = String::new();
     // Put the return to dry ground within reach of wheels accelerating on ice.
-    let seam = seam(args.surface);
+    let seam = match args.study {
+        Some(braking::Study::TurnStop { seam_x }) => seam_x,
+        _ => seam(args.surface),
+    };
     for (i, name) in TILES.iter().enumerate() {
         let icy = match args.surface {
             Surface::Dry | Surface::Stand => false,

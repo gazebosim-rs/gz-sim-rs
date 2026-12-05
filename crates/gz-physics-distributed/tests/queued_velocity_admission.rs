@@ -20,7 +20,7 @@ fn options(engine: PhysicsEngine) -> WorldLoadOptions<'static> {
         engine,
         step: None,
         noise_seed: [0; 32],
-        distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+        gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
     }
 }
 fn load(engine: PhysicsEngine, runtime: WorldRuntimeOptions<'_>) -> Result<Simulation> {

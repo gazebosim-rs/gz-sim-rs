@@ -155,7 +155,7 @@ fn zenoh_laser_packets_match_native_curved_geometry_through_worker_loss_edit_and
             engine: PhysicsEngine::DistributedPool(4),
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         },
     )
     .unwrap();

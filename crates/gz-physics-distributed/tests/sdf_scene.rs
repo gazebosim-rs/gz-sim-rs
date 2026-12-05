@@ -23,7 +23,7 @@ fn load(xml: &str, worker: &str) -> Result<Simulation, LoadError> {
             engine: PhysicsEngine::Distributed,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(worker)),
+            gpu_worker: Some(Path::new(worker)),
         },
     )
 }

@@ -90,7 +90,7 @@ fn loaded_scene_runtime_clone_reposition_retire_and_reset_match_native() {
             engine: PhysicsEngine::Distributed,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         },
     )
     .unwrap();

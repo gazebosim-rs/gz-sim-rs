@@ -10,8 +10,8 @@ use parry3d_f64::{
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 pub(super) struct Window {
-    start: u64,
-    end: u64,
+    pub(super) start: u64,
+    pub(super) end: u64,
 }
 impl std::str::FromStr for Window {
     type Err = &'static str;
@@ -27,8 +27,22 @@ impl std::str::FromStr for Window {
 }
 
 pub(super) fn validate(args: &Args) -> Result<()> {
-    if (args.auto_landing || args.auto_transfer || args.landing_window.is_some())
+    if let Some(count) = args.window_substeps
+        && (!args.reference_substeps.is_power_of_two()
+            || !count.is_power_of_two()
+            || !(2..=64).contains(&count)
+            || count <= args.reference_substeps)
+    {
+        return Err(
+            "window-substeps must be a power of two through 64 above reference-substeps".into(),
+        );
+    }
+    if (args.auto_landing
+        || args.auto_transfer
+        || args.pressure_transfer
+        || args.landing_window.is_some())
         && args.reference_substeps <= 1
+        && args.window_substeps.is_none()
     {
         return Err("landing refinement requires 2, 4, 8 or 16 native substeps".into());
     }
@@ -76,14 +90,14 @@ pub(super) struct Schedule {
     native_solves: u64,
 }
 
-fn gap(state: gz_physics::BodyState, height_mm: u16) -> Result<f64> {
+fn gap(state: gz_physics::BodyState, height_mm: f64) -> Result<f64> {
     let rotation = DQuat::from_array(state.orientation);
     let vertical = rotation.inverse() * DVec3::Z;
     let floor = state.position[2] - vertical.abs().dot(DVec3::from(SOLE_HALF));
-    if height_mm == 0 || floor <= 0. {
+    if height_mm == 0. || floor <= 0. {
         return Ok(floor.max(0.));
     }
-    let h = f64::from(height_mm) * 0.001;
+    let h = height_mm * 0.001;
     let foot = Pose::from_parts(
         Vector::from_array(state.position),
         Rotation::from_array(state.orientation),
@@ -107,8 +121,13 @@ impl Schedule {
         sample: &Sample,
     ) -> Result<u32> {
         let tick = sample.tick;
-        let refine = if args.auto_transfer {
-            self.transfer.refine(sample)
+        let refine = if args.auto_transfer || args.pressure_transfer {
+            let edge = args.pressure_transfer
+                && super::transfer::moving_edge_load(
+                    sample,
+                    sim.world().resource::<pressure::FootPressure>().centers(),
+                );
+            self.transfer.refine(sample, edge)
         } else if args.auto_landing {
             let physics = sim.world().resource::<PhysicsBackend>();
             let mut active = false;
@@ -124,7 +143,11 @@ impl Schedule {
             args.landing_window
                 .is_none_or(|w| (w.start..w.end).contains(&tick))
         };
-        let cuts = if refine { args.reference_substeps } else { 1 };
+        let cuts = match (refine, args.window_substeps) {
+            (true, Some(count)) => count,
+            (true, None) | (false, Some(_)) => args.reference_substeps,
+            (false, None) => 1,
+        };
         self.native_solves += u64::from(cuts);
         if cuts > 1 {
             self.refined_ticks += 1;
@@ -162,7 +185,10 @@ pub(super) fn record_frame(
     // first load on each foot, first fall, two push boundaries, and the final tick.
     let reserve = args.ticks / PERIOD - tick / PERIOD + 6;
     cuts > 1
-        && (args.landing_window.is_some() || args.auto_landing || args.auto_transfer)
+        && (args.landing_window.is_some()
+            || args.auto_landing
+            || args.auto_transfer
+            || args.pressure_transfer)
         && (recorded as u64 + reserve < FRAME_LIMIT)
 }
 

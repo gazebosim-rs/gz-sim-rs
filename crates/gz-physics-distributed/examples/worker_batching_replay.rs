@@ -105,7 +105,7 @@ fn stacks(worker: &Path, trials: &[Vec<Trial>; 2]) -> Result<Vec<Sample>> {
             engine: PhysicsEngine::DistributedIslands(4),
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
         },
     )?;
     let mut digest = Sha256::new();

@@ -101,7 +101,7 @@ fn authored_slide_and_yaw_recover_the_selected_law_and_reject_cross_model_resume
                 engine: PhysicsEngine::DistributedIslands(4),
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: Some(Path::new("/missing/check-profile-before-worker-spawn")),
+                gpu_worker: Some(Path::new("/missing/check-profile-before-worker-spawn")),
             },
             WorldRuntimeOptions {
                 rapier_per_point_friction: !point,

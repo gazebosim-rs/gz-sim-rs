@@ -38,7 +38,7 @@ fn load_configured(
             engine,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         },
         runtime,
     )?)

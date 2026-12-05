@@ -24,7 +24,7 @@ fn make_world(count: usize, ground: bool, fused: bool) -> Simulation {
             engine: PhysicsEngine::MultiFidelity,
             step: Some(Duration::from_millis(10)),
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions {
             fused_fleet_publication: fused,

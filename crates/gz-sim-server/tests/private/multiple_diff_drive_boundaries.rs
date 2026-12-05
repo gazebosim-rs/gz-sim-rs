@@ -688,3 +688,110 @@ fn all_sixteen_fleet_channels_keep_peer_reservations_and_last_owner_error_priori
         assert_eq!(snapshot(&server), before);
     }
 }
+
+#[test]
+fn live_wheel_commands_require_one_intact_owning_world() {
+    let network = Network::new();
+    for damage in [
+        "duplicate",
+        "missing",
+        "unnamed",
+        "empty",
+        "renamed",
+        "unidentified",
+    ] {
+        let mut server = network.server(load(DRIVES), network.options()).unwrap();
+        server.simulation.step_exact(1).unwrap();
+        let world = server
+            .simulation
+            .world()
+            .iter_entities()
+            .find(|node| node.get::<EntityKind>() == Some(&EntityKind::World))
+            .unwrap()
+            .id();
+        let ecs = server.simulation.world_mut();
+        match damage {
+            "duplicate" => {
+                ecs.spawn((EntityKind::World, Name("second".into())));
+            }
+            "missing" => {
+                ecs.entity_mut(world).remove::<EntityKind>();
+            }
+            "unnamed" => {
+                ecs.entity_mut(world).remove::<Name>();
+            }
+            "empty" => {
+                ecs.entity_mut(world).insert(Name(String::new()));
+            }
+            "renamed" => {
+                ecs.entity_mut(world).insert(Name("other".into()));
+            }
+            _ => {
+                ecs.entity_mut(world).remove::<EntityId>();
+            }
+        }
+        let before = physical_snapshot(&server);
+        // No command or stale encoder sample may escape a world identity change.
+        server.publish_odometry();
+        assert_eq!(physical_snapshot(&server), before, "{damage}");
+        assert!(
+            matches!(server.tick(), Err(Error::DiffDriveIdentity)),
+            "{damage}"
+        );
+        assert!(
+            server.diff_drive.is_none() && server.reset_failed,
+            "{damage}"
+        );
+        assert!(
+            matches!(server.tick(), Err(Error::ResetStreams)),
+            "{damage}"
+        );
+        assert_eq!(physical_snapshot(&server), before, "{damage}");
+    }
+}
+
+#[test]
+fn removing_one_robot_between_encoder_sample_and_publication_keeps_its_peer_live() {
+    let network = Network::new();
+    let mut server = network.server(load(DRIVES), network.options()).unwrap();
+    server.set_interest_policy(InterestPolicy::Always);
+    server.simulation.step_exact(40).unwrap();
+    let drives = server.diff_drive.as_ref().unwrap();
+    let ids = drives.streams.keys().copied().collect::<Vec<_>>();
+    let [removed, survivor] = ids.as_slice() else {
+        panic!("expected both drive owners")
+    };
+    for stream in drives.streams.values() {
+        assert!(
+            server
+                .simulation
+                .world()
+                .get::<DiffDriveSample>(stream.entity)
+                .is_some()
+        );
+    }
+    remove_model(&mut server.simulation, *removed).unwrap();
+    let queued = server.counters().odometries_queued;
+    server.publish_odometry();
+    let drives = server.diff_drive.as_ref().unwrap();
+    assert!(drives.streams[removed].last_sample.is_none());
+    assert!(drives.streams[survivor].last_sample.is_some());
+    assert_eq!(server.counters().odometries_queued, queued + 1);
+    server.publish_odometry();
+    assert_eq!(server.counters().odometries_queued, queued + 1);
+    server.reconcile_diff_drive().unwrap();
+    assert_eq!(
+        server
+            .diff_drive
+            .as_ref()
+            .unwrap()
+            .streams
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [*survivor]
+    );
+    server.simulation.step_exact(40).unwrap();
+    server.publish_odometry();
+    assert_eq!(server.counters().odometries_queued, queued + 2);
+}

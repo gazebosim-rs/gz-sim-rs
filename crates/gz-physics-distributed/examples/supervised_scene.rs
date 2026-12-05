@@ -37,7 +37,7 @@ fn load(worker: &Path) -> Result<Simulation, Box<dyn Error>> {
             engine: PhysicsEngine::Distributed,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
         },
     )?)
 }

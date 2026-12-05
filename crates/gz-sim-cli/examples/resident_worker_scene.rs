@@ -47,7 +47,7 @@ fn load(xml: &str, adapter: &str, worker: Option<&Path>) -> Result<Simulation> {
             engine: PhysicsEngine::GpuBatch,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: worker,
+            gpu_worker: worker,
         },
         Some(adapter),
     )?)

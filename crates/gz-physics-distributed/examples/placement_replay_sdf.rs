@@ -112,7 +112,7 @@ fn main() -> Result<()> {
     let options = WorldLoadOptions {
         engine: PhysicsEngine::DistributedIslands(4),
         step: None,
-        distributed_worker: Some(&a.worker),
+        gpu_worker: Some(&a.worker),
         noise_seed: [0; 32],
     };
     let recorded_runtime = WorldRuntimeOptions {

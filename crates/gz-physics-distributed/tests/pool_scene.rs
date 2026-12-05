@@ -26,7 +26,7 @@ fn ordinary_four_worker_scene_routes_all_lanes_and_survives_a_dead_peer()
             engine: PhysicsEngine::DistributedPool(4),
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         },
     )?;
     let initial = backend(&sim).pool_frame().unwrap().clone();
@@ -234,7 +234,7 @@ fn ordinary_four_worker_sdf_exposes_immediate_rotated_inertia_impulses_and_reset
             engine: PhysicsEngine::DistributedPool(4),
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         },
     )?;
     let initial = backend(&sim).pool_frame().unwrap().clone();
@@ -391,7 +391,7 @@ fn four_worker_sdf_model_state_edit_updates_native_link_and_visual_then_restores
             engine: PhysicsEngine::DistributedPool(4),
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         },
     )?;
     let named = |name: &str| {
@@ -547,7 +547,7 @@ fn immutable_shared_plane_rejects_normal_removal_while_free_pair_members_can_ret
             engine: PhysicsEngine::Distributed,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         },
     )?;
     let lookup = |name: &str| {

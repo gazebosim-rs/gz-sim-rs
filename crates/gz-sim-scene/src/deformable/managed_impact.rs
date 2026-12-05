@@ -240,7 +240,7 @@ pub(crate) fn open_persistent(
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(exe),
+            gpu_worker: Some(exe),
         },
         WorldRuntimeOptions::default(),
         Some((info, true)),

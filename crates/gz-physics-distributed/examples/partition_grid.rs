@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             engine: PhysicsEngine::Distributed,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(&worker),
+            gpu_worker: Some(&worker),
         },
     )?;
     let load_ms = start.elapsed().as_secs_f64() * 1000.;

@@ -648,7 +648,7 @@ fn measured_rigid_corner_reports_the_fractional_reaction_and_restarts_on_reset()
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         gz_sim_scene::WorldRuntimeOptions {
             rapier_per_point_friction: true,

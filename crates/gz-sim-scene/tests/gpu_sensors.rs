@@ -35,7 +35,7 @@ fn sensor_samples_match_their_reference_frames_and_repeat_after_reset() {
             step: None,
             noise_seed: [0; 32],
             engine: PhysicsEngine::GpuBatch,
-            distributed_worker: None,
+            gpu_worker: None,
         },
         Some(&adapter),
     )

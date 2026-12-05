@@ -115,7 +115,7 @@ fn placement_ack_reports_cohort_and_reseed_counts() {
             engine: PhysicsEngine::GpuBatch,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         Some(&std::env::var("GZ_GPU_ADAPTER").unwrap()),
     )

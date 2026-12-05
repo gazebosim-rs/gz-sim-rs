@@ -307,7 +307,7 @@ fn stock_bevy_worker_selection_and_persistent_restart_publish_the_actual_off_gri
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(exe),
+            gpu_worker: Some(exe),
         };
         let mut hosted =
             load_world_configured(xml, "host.sdf", "default", &sdformat::NoResources, options)?;
@@ -427,7 +427,7 @@ fn stock_bevy_worker_selection_and_persistent_restart_publish_the_actual_off_gri
         engine: PhysicsEngine::MultiFidelity,
         step: None,
         noise_seed: [0; 32],
-        distributed_worker: Some(exe),
+        gpu_worker: Some(exe),
     };
     assert!(
         load_world_configured(

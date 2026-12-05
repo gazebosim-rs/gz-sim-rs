@@ -267,7 +267,7 @@ pub(super) fn study(worker: &Path, output: &Path, steps: &[u64]) -> Result<()> {
             engine: PhysicsEngine::Distributed,
             step: Some(Duration::from_millis(5)),
             noise_seed: [0; 32],
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
         },
     )?;
     let seeds = (0..256)

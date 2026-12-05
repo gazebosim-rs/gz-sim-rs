@@ -25,7 +25,7 @@ fn scene() -> Simulation {
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions {
             rapier_per_point_friction: true,
@@ -165,7 +165,7 @@ fn each_changed_belt_retires_only_its_material_pressure_preference() {
                 engine: PhysicsEngine::MultiFidelity,
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: None,
+                gpu_worker: None,
             },
             WorldRuntimeOptions {
                 rapier_per_point_friction: true,

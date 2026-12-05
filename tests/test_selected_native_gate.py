@@ -38,7 +38,7 @@ class SelectedNativeGate(unittest.TestCase):
         worlds = sorted(str(path.relative_to(ROOT)) for path in (ROOT / 'examples').rglob('*.sdf'))
         for name in dict.fromkeys(['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo',
                                    'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
-                                   'crates', 'tools/coverage-audit', 'tests/support', *worlds, *verify.local_scene_courses.FIXTURES]):
+                                   'crates', 'tools/coverage-audit', 'tests/support', verify.local_release_scope.GPU_REFERENCE, *worlds, *verify.local_scene_courses.FIXTURES]):
             source, target = ROOT / name, root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
@@ -115,6 +115,8 @@ class SelectedNativeGate(unittest.TestCase):
                 stack.enter_context(patch.object(verify, 'ROOT', root))
                 stack.enter_context(patch.object(verify, 'run', side_effect=run))
                 stack.enter_context(patch.object(verify, 'production_sources', return_value=sources))
+                # The native selector fixture supplies synthetic Cargo metadata.
+                stack.enter_context(patch.object(verify.local_release_scope, 'check_inventory'))
                 stack.enter_context(patch.object(verify, 'validate_test_support'))
                 stack.enter_context(patch.object(verify, 'check_headless_dependencies'))
                 stack.enter_context(patch.object(verify, 'changed_sources', return_value={}))
@@ -390,6 +392,39 @@ class SelectedNativeGate(unittest.TestCase):
             with self.subTest(field=field, replacement=replacement), patch.object(verify, 'ROOT', root), redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(ValueError, 'missing retained profile evidence'):
                     verify.retain_staged_evidence('a' * 40, candidate, 'passed')
+
+    def test_registered_client_runs_extend_the_ordinary_peer_index_without_replacing_it(self):
+        root, candidate, _, run, index = self.staged_fixture()
+        profile = run / 'renderer'
+        peers = profile / 'native-peers'
+        ordinary = json.loads((profile / 'native-peers.json').read_text())
+        expected = {row['client'] for row in ordinary}
+        selection = index['zenoh_reference']
+        binding = {
+            'reference_sha256': selection['environment_sha256'],
+            'helper_sha256': index['inputs']['scripts/zenoh_peer.py'],
+            'fixtures': {name: index['inputs'][path] for name, path in verify.zenoh_peer.CLIENTS.items()},
+            'runtime_probe': selection.get('runtime_probe'),
+            'runtime_probe_helper_sha256': selection.get('runtime_probe_helper_sha256'),
+        }
+        late = peers / 'force-registered'
+        shutil.copytree(peers / 'force-control', late)
+        with patch.object(verify, 'ROOT', root), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, 'missing retained profile evidence'):
+                verify.retain_staged_evidence('a' * 40, candidate, 'passed')
+            verify.finish_native_peer_index(profile, expected, ordinary, binding)
+            final = json.loads((profile / 'native-peers.json').read_text())
+            self.assertEqual(len(final), len(ordinary) + 1)
+            self.assertTrue(any(row['provenance'] == 'force-registered/provenance.json' for row in final))
+            verify.retain_staged_evidence('b' * 40, candidate, 'passed')
+
+        # An additional valid force run cannot stand in for a vanished ordinary one.
+        shutil.rmtree(peers / 'force-control')
+        with self.assertRaisesRegex(ValueError, 'ordinary native peer evidence changed'):
+            verify.finish_native_peer_index(profile, expected, ordinary, binding)
+        (late / 'force-client').write_bytes(b'altered')
+        with self.assertRaisesRegex(ValueError, 'artifact is missing or changed'):
+            verify.finish_native_peer_index(profile, expected, ordinary, binding)
 
     def test_current_stage_retains_clients_and_rejects_missing_metadata_contract(self):
         root, candidate, coverage, run, index = self.staged_fixture()

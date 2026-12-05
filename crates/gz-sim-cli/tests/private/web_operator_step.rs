@@ -157,6 +157,22 @@ fn checked_step_commits_once_and_reconnect_replay_is_refused_at_current_cut() {
 }
 
 #[test]
+fn local_operator_with_recovery_opt_in_reconnects_to_the_committed_clock() {
+    with_live(Duration::from_millis(1), false, |addr| {
+        let mut socket = connect(addr, "operator=1&recovery=1");
+        assert_eq!(read(&mut socket, "scene")["nanoseconds"], 0);
+        step(&mut socket, 1, 0, 0);
+        check_ack(&mut socket, 1, true, 0, 1);
+        socket.close(None).unwrap();
+        drop(socket);
+        let mut next = connect(addr, "operator=1&recovery=1");
+        assert_eq!(read(&mut next, "scene")["nanoseconds"], 1_000_000);
+        step(&mut next, 1, 0, 0);
+        check_ack(&mut next, 1, false, 0, 1);
+    });
+}
+
+#[test]
 fn checked_step_refuses_a_world_with_a_different_interval() {
     with_live(Duration::from_millis(5), false, |addr| {
         let mut ws = connect(addr, "operator=1");

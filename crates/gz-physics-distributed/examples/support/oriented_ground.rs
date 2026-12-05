@@ -44,7 +44,7 @@ pub fn run(worker: &Path) -> Result<(), Box<dyn Error>> {
             engine: PhysicsEngine::Distributed,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
         },
     )?;
     let seed = scene_frame(&sim).clone();

@@ -132,7 +132,7 @@ fn moving_sdf_lidar_matches_uninterrupted_native_world_before_and_after_route_an
             step: None,
             engine: PhysicsEngine::Distributed,
             noise_seed: [0; 32],
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         },
     )
     .unwrap();

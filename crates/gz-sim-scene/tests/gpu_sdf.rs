@@ -30,7 +30,7 @@ fn load(
             engine,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         adapter,
     )

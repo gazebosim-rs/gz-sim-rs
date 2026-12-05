@@ -193,7 +193,7 @@ fn bevy_scene_can_apply_a_measured_handoff_at_a_fixed_tick_and_reset_its_budget(
                 engine: PhysicsEngine::DistributedIslands(4),
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+                gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
             },
             WorldRuntimeOptions {
                 distributed_local_helper_limit: Some(0),

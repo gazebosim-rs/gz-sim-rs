@@ -27,7 +27,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn options() -> WorldLoadOptions<'static> {
     WorldLoadOptions {
         engine: PhysicsEngine::DistributedIslands(4),
-        distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+        gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
         step: None,
         noise_seed: [0; 32],
     }

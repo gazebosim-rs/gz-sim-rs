@@ -7,6 +7,12 @@ use serde::Deserialize;
 
 #[derive(Subcommand)]
 pub(super) enum Study {
+    /// Turn across an unsurveyed traction boundary, brake on measured slip, and replay the commands at 0.25 ms.
+    TurnStop {
+        /// Physical boundary in world metres. Only the world builder reads this coordinate.
+        #[arg(long, default_value_t = 1.07)]
+        seam_x: f64,
+    },
     /// Measure three stopping distances on a uniform dry or icy course.
     CalibrateBrake,
     /// Stop the axle between two posts at the supplied world X coordinate (metres).
@@ -421,6 +427,9 @@ pub(super) fn execute(
     sdf: &sdformat::Sdf,
     sim: &mut Simulation,
 ) -> Result<Value> {
+    if let Study::TurnStop { seam_x } = study {
+        return super::turn_stop::execute(*seam_x, args, out, xml, sdf, sim);
+    }
     if args.governor
         || args.motion == Motion::Turn
         || !matches!(
@@ -450,6 +459,7 @@ pub(super) fn execute(
         Ok::<_, Box<dyn Error>>(result)
     };
     match study {
+        Study::TurnStop { .. } => unreachable!("turn study dispatched above"),
         Study::CalibrateBrake => {
             if !matches!(args.surface, Surface::Dry | Surface::Ice) {
                 return Err("calibration needs a uniform dry or ice surface".into());

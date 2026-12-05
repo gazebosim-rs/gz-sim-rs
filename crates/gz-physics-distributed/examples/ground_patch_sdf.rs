@@ -90,7 +90,7 @@ fn run(args: &Args) -> Result<()> {
     fs::create_dir(&args.output)?;
     let opt = WorldLoadOptions {
         engine: PhysicsEngine::DistributedIslands(args.workers),
-        distributed_worker: Some(&args.worker),
+        gpu_worker: Some(&args.worker),
         step: None,
         noise_seed: [0; 32],
     };

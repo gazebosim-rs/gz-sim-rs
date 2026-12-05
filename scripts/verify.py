@@ -16,6 +16,7 @@ import tempfile
 
 # Keep the source-bound proto proof independent of renderer test support.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local_release_scope
 import local_scene_courses
 import proto_inputs
 import profile_process
@@ -341,7 +342,8 @@ def check_gpu_module_dependencies(profile, artifacts, target_dir):
 # These native clients exercise the same renderer-feature scene and CLI binaries.
 RENDER_CONSUMERS = ("gz-physics-distributed",)
 RGB_FEATURE = "gz-sim-cli/rgb-camera"
-HEADLESS_FEATURES = [RGB_FEATURE, "gz-sim-cli/landing-audit", "gz-physics-distributed/barrier-trace",
+HEADLESS_FEATURES = [RGB_FEATURE, "gz-sim-cli/landing-audit", "gz-physics-xpbd/one-way-checkpoint",
+                     "gz-physics-distributed/barrier-trace",
                      "gz-physics-distributed/lane-trace", "gz-physics-distributed/sphere-pair-trace",
                      "gz-physics-distributed/smooth-plane-diagnostics"]
 RENDER_FEATURES = ["gz-renderer/gpu", RGB_FEATURE, "gz-sim-cli/gpu-batch"]
@@ -355,6 +357,7 @@ def load_profile_contract():
     expected = {
         "version": 2,
         "native_reference": "gazebo-zenoh-client-v1",
+        "source_distribution": "integrated-physics",
         "profiles": {
             "headless": {"exclude_packages": sorted(RENDER_PACKAGES | {TEST_SUPPORT_PACKAGE}),
                          "runner": "cpu", "features": HEADLESS_FEATURES},
@@ -497,6 +500,15 @@ def check_native_peer_evidence(directory, expected, binding=None):
     if not expected <= found:
         raise ValueError(f"missing native conformance clients: {sorted(expected - found)}")
     return records
+
+
+def finish_native_peer_index(directory, expected, ordinary, binding=None):
+    """Include late qualification clients and preserve every ordinary-test receipt."""
+    peers = check_native_peer_evidence(directory / "native-peers", expected, binding)
+    current = {row["provenance"]: row for row in peers}
+    if any(current.get(row["provenance"]) != row for row in ordinary):
+        raise ValueError("ordinary native peer evidence changed during qualification")
+    (directory / "native-peers.json").write_text(json.dumps(peers, indent=2) + "\n")
 
 
 def renderer_executables(stdout, target_root):
@@ -730,10 +742,10 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         same_renderer_executables(prepared_executables,
                                   renderer_executables(result.stdout, env["CARGO_TARGET_DIR"]))
     contract_path = ROOT / "planning/coverage-profiles.json"
+    ordinary_peers = None
     if contract_path.is_file() and json.loads(contract_path.read_text()).get("version") == 2:
         expected = required_native_clients(name, json.loads(contract_path.read_text()))
-        peers = check_native_peer_evidence(directory / "native-peers", expected)
-        (directory / "native-peers.json").write_text(json.dumps(peers, indent=2) + "\n")
+        ordinary_peers = check_native_peer_evidence(directory / "native-peers", expected)
     objects = []
     artifacts = []
     worker_objects = []
@@ -805,6 +817,10 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
             if (result.returncode or not (directory / f"{label}.json").is_file()
                     or not any(path.stat().st_size for path in raw_dir.glob(label + "-*.profraw"))):
                 raise ValueError(f"{label} qualification failed: {result.stdout}{result.stderr}")
+            local_release_scope.check_gpu_roster(ROOT, json.loads((directory / f"{label}.json").read_text()))
+    if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
+        local_release_scope.pressure_cases(ROOT, directory, env, artifacts)
+        local_release_scope.registered_cases(ROOT, directory, env, artifacts, name)
     shared_operators = name == "renderer" and "gz-physics-distributed" in command
     if (name == "headless" and "gz-physics-distributed" in crates) or shared_operators:
         source = ROOT / HEADLESS_WORKER_TEST
@@ -837,6 +853,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                         raise ValueError(f"{label} example changed after qualification")
                 artifacts.append(artifact)
                 objects.append(artifact["executable"])
+    if ordinary_peers is not None:
+        finish_native_peer_index(directory, expected, ordinary_peers)
     if name == "renderer":
         target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
         if (len(worker_objects) != 1 or not Path(worker_objects[0]).is_file()
@@ -1045,6 +1063,8 @@ def coverage(changed_file=None, *, renderer_companion=False):
     validate_test_support(metadata)
     sources = production_sources()
     plan = profile_plan(sources)
+    local_release_scope.check_inventory(ROOT, metadata, set().union(*(group[0] for group in plan.values())),
+                                        integrated=True)
     selected = {"renderer": plan["renderer"]} if renderer_companion else plan
     check_headless_dependencies()
     changed = json.loads(Path(changed_file).read_text()) if changed_file else changed_sources(sources)
@@ -1075,6 +1095,7 @@ def coverage(changed_file=None, *, renderer_companion=False):
                                  *native_peer_inputs(),
                                  wrapper, ROOT / "scripts/verify.py", ROOT / "scripts/profile_process.py",
                                  ROOT / "scripts/coverage-test-runner.rs", ROOT / "scripts/local_scene_courses.py",
+                                 *local_release_scope.inputs(ROOT),
                                  *local_scene_courses.sources(ROOT),
                                  ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs",
                                  ROOT / "crates/gz-sim-server/tests/gpu_commanded_tool.rs",
@@ -1139,6 +1160,7 @@ def coverage(changed_file=None, *, renderer_companion=False):
         raise ValueError("runtime probe selector source differs")
     index = {"run": run_dir.name, "profiles": sorted(selected), "rustc": version,
              "sources": hashes, "inputs": input_hashes,
+             "source_distribution": "integrated-physics",
              "physics_hardware_adapter": os.environ.get("GZ_GPU_ADAPTER") or None,
              "zenoh_reference": {"root": str(native_root),
                                   "environment_sha256": hashlib.sha256(native_bytes).hexdigest(),
@@ -1311,6 +1333,15 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         contract = json.loads(contract_path.read_text())
         if contract.get("version") == 2 and "zenoh_reference" not in data:
             missing.append("zenoh_reference")
+    local_product = (candidate / "scripts/local_release_scope.py").is_file() or data.get("source_distribution") is not None
+    if local_product:
+        if (data.get("source_distribution") != "integrated-physics" or not contract_path.is_file()
+                or contract.get("source_distribution") != "integrated-physics"):
+            raise ValueError("staged local source distribution or its index differs")
+        for filename in ["scripts/local_release_scope.py", local_release_scope.CASE_FILE,
+                         local_release_scope.GPU_REFERENCE, *local_release_scope.PORT_INPUTS]:
+            if data.get("inputs", {}).get(filename) != local_release_scope.digest(candidate / filename):
+                raise ValueError(f"staged local input differs: {filename}")
     for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs", "scripts/local_scene_courses.py"):
         helper = candidate / source
         if source not in data.get("inputs", {}) and not os.path.lexists(helper):
@@ -1339,6 +1370,8 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         required = ["test-output.log", "coverage.json", "coverage.lcov", "summary.json",
                     "evidence.json", "merged.profdata", "proto-generated.json",
                     "proto-facade-audit.json", "proto-facade-audit-output.log", "proto-generated.rs", "proto-descriptor.pb", "proto-coverage.json", "coverage-unfiltered.lcov"]
+        if local_product:
+            required.extend(local_release_scope.receipt_files(candidate, base, profile))
         shared_operators = (profile == "renderer" and contract_path.is_file()
                             and "gz-physics-distributed" in contract.get("profiles", {}).get("renderer", {}).get("consumer_packages", []))
         if (profile == "headless" or shared_operators) and HEADLESS_WORKER_TEST in data.get("inputs", {}):
@@ -1551,6 +1584,9 @@ def main():
                         help="run the complete independent renderer profile on a second runner")
     parser.add_argument("--changed-lines", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    # A staged child is a plain source export. Its Git parent checks upstream before export.
+    if not args.changed_lines or (ROOT / ".git").exists():
+        local_release_scope.check_upstream_port_history(ROOT)
     if args.renderer_companion:
         if args.staged:
             parser.error("a staged release check requires both profiles")

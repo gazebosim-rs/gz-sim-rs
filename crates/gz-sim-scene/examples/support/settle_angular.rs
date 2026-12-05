@@ -282,7 +282,7 @@ fn mix_run(out: &Path, mu: Option<f64>, policy: &str) -> Result<Value> {
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions::default(),
     )?;
@@ -467,7 +467,7 @@ fn oracle(tilted: bool, policy: &str, rigid: bool) -> Result<Value> {
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions {
             rapier_per_point_friction: true,

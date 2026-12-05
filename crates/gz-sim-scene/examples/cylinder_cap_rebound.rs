@@ -27,7 +27,7 @@ fn drop_at(world: &str, passes: usize, per_point: bool, axial: bool) -> Result<V
             step: None,
             engine: PhysicsEngine::MultiFidelity,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         WorldRuntimeOptions {
             rapier_per_point_friction: per_point,

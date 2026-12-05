@@ -375,7 +375,7 @@ pub fn resume(
     path: &Path,
 ) -> Result<Simulation> {
     let worker = options
-        .distributed_worker
+        .gpu_worker
         .ok_or(Error::Domain("missing curve worker executable"))?;
     open_checked(path, worker, Some((xml, world, options)), runtime)
 }
@@ -428,7 +428,7 @@ fn open_checked(
             engine: PhysicsEngine::MultiFidelity,
             step: c.step,
             noise_seed: c.seed,
-            distributed_worker: Some(executable),
+            gpu_worker: Some(executable),
         },
         runtime,
         Some((info, c.clock.paused)),

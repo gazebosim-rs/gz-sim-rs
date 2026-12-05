@@ -318,7 +318,7 @@ fn remote_owner_and_free_two_way_spheres_cannot_share_the_material_grid() {
             engine: PhysicsEngine::MultiFidelity,
             noise_seed: [0; 32],
             step: None,
-            distributed_worker: Some(std::path::Path::new("unused-worker")),
+            gpu_worker: Some(std::path::Path::new("unused-worker")),
         },
     );
     let remote_error = remote

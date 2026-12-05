@@ -254,7 +254,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             engine,
             step: args.step_ns.map(|step| Duration::from_nanos(step.get())),
             noise_seed: [0; 32],
-            distributed_worker: args.physics_worker.as_deref(),
+            gpu_worker: args.physics_worker.as_deref(),
         };
         // Scene features may also be enabled by another workspace consumer.
         #[allow(clippy::needless_update)]
@@ -323,12 +323,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             {
                 if engine == PhysicsEngine::MultiFidelity {
                     use gz_sim_scene::trajectory_workers::checkpoint;
-                    let exe = match options.distributed_worker {
+                    let exe = match options.gpu_worker {
                         Some(path) => path.to_owned(),
                         None => std::env::current_exe()?.with_file_name("physics_worker"),
                     };
                     let options = gz_sim_scene::WorldLoadOptions {
-                        distributed_worker: Some(&exe),
+                        gpu_worker: Some(&exe),
                         ..options
                     };
                     let mut sim = if let Some(path) = &args.resume_pool_checkpoint {

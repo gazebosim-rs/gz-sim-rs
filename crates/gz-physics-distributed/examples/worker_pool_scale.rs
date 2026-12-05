@@ -110,7 +110,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     engine,
                     step: None,
                     noise_seed: [0; 32],
-                    distributed_worker: Some(&a.worker),
+                    gpu_worker: Some(&a.worker),
                 },
             )?;
             let load_ms = load.elapsed().as_secs_f64() * 1e3;

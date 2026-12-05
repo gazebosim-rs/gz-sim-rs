@@ -27,7 +27,7 @@ fn load(xml: &str, adapter: &str) -> Result<Simulation, gz_sim_scene::LoadError>
             engine: PhysicsEngine::GpuBatch,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: None,
+            gpu_worker: None,
         },
         Some(adapter),
     )

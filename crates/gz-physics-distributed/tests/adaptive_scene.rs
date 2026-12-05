@@ -23,7 +23,7 @@ fn load(width: u8, step: Option<Duration>) -> Result<Simulation, gz_sim_scene::L
         WorldLoadOptions {
             engine: PhysicsEngine::DistributedAdaptive(width),
             step,
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
             noise_seed: [0; 32],
         },
     )
@@ -159,7 +159,7 @@ fn sphere_refines_on_a_finite_cylinder_then_on_shared_ground() -> Result<(), Box
         WorldLoadOptions {
             engine: PhysicsEngine::DistributedAdaptive(4),
             step: Some(public),
-            distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+            gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
             noise_seed: [0; 32],
         },
     )?;
@@ -278,7 +278,7 @@ fn configured_islands_refine_individual_ground_arrivals_and_reset_the_receipt()
                 engine: PhysicsEngine::DistributedIslands(width),
                 step: Some(dt),
                 noise_seed: [0; 32],
-                distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+                gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
             },
         )?;
         let mut refs = Vec::new();
@@ -354,7 +354,7 @@ fn diagonal_sphere_stacks_keep_independent_loaded_contacts_in_the_normal_scene()
                 engine: PhysicsEngine::DistributedIslands(width),
                 step: Some(dt),
                 noise_seed: [0; 32],
-                distributed_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
+                gpu_worker: Some(Path::new(env!("CARGO_BIN_EXE_physics_worker"))),
             },
         )?;
         // Each column's independent native control receives just that column's two spheres.

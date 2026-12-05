@@ -158,7 +158,6 @@ pub(super) struct SupportWatch {
 }
 
 impl SupportWatch {
-    #[cfg(feature = "landing-audit")]
     pub(super) fn is_inactive(&self) -> bool {
         self.by_root.is_empty() && self.pending.is_empty() && self.awaiting_solve.is_empty()
     }

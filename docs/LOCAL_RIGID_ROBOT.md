@@ -70,7 +70,7 @@ mime=$(realpath ../gz-sim-rs-multifidelity/target/local-robot-foundations/mime.c
 busybox httpd -f -p 127.0.0.1:8082 -h "$viewer" -c "$mime"
 ```
 
-On a separate machine, build and serve the replay-capable gzweb-rs checkout and use its frontend URL with the same replay parameters. To regenerate the physics recording with your own Rust build, run the loaded wrist example. [Build the viewer](../../gzweb-rs/README.md) · [Run the loaded wrist experiment](measurements/local-manipulation/loaded-wrist-recovery.md)
+On a separate machine, build and serve the replay-capable gzweb-rs checkout and use its frontend URL with the same replay parameters. To regenerate the physics recording with your own Rust build, run the loaded wrist example. [Build the viewer](LOCAL_CPU_MVP.md#start-the-gz-web-rs-frontend) · [Run the loaded wrist experiment](measurements/local-manipulation/loaded-wrist-recovery.md)
 
 ## Run each physics phase
 
@@ -84,7 +84,7 @@ target/release/examples/local_robot_foundations record examples/local_collision_
 cargo test --release --locked --offline --no-default-features -p gz-sim-scene --test local_robot_joints
 ```
 
-The qualification records describe restitution and friction configuration, inertia checks, the selection of fast bodies for continuous collision checking, and the available slider and wrist controls. [Measurements and all phase replays](../artifacts/local-robot-foundations/README.md)
+The inertia command writes its comparison with the equivalent single rigid body to `target/my-inertia-run/accuracy.json`. The contact and collision commands write a replay for each world. [Contact measurements and replays](measurements/local-manipulation/contact-course-view.md) · [Loaded joint measurements](measurements/local-manipulation/composite-wrist-inertia.md)
 
 ## Inspect a gripper landing
 
@@ -109,7 +109,7 @@ RUSTC_WRAPPER= cargo run --release --locked --offline --no-default-features \
 
 Open the replay, press **3** over the viewport for the side view, press **F** to fit, and select Play. The blue stand is the source and the green stand is the destination. The output directory contains the parcel trajectory, individual contact impulses and the result of running the same lift and rail commands with the jaws held open. [Open your gripper recording](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9736%2F)
 
-A second control closes the jaws with zero friction on the contact surfaces. The checks require both jaws to press on the parcel before the lift, and require the parcel to stay behind in this control. The loaded-world reset repeats the ordinary grasp and compares its measured results and trajectory exactly. [Recorded gripper run](../artifacts/local-robot-gripper/gripper/task.json) · [Loaded inertia sweep](../artifacts/local-robot-gripper/inertia/README.md)
+A second control closes the jaws with zero friction on the contact surfaces. The checks require both jaws to press on the parcel before the lift, and require the parcel to stay behind in this control. The loaded-world reset repeats the ordinary grasp and compares its measured results and trajectory exactly. The gripper command writes the comparison to `target/my-gripper-run/task.json`. [Inertia under a measured jaw impact](measurements/local-manipulation/serial-impact-inertia.md)
 
 ## Compare grip feedback, obstacle clearance and solver switching
 

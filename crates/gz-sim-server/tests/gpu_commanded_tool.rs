@@ -24,7 +24,7 @@ fn server_preserves_both_tool_joint_bindings_and_their_held_commands() -> Result
                 engine: PhysicsEngine::GpuBatch,
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: None,
+                gpu_worker: None,
             },
             Some(&adapter),
         )?;

@@ -65,7 +65,7 @@ impl Case {
 fn options(worker: &Path) -> WorldLoadOptions<'_> {
     WorldLoadOptions {
         engine: PhysicsEngine::DistributedIslands(4),
-        distributed_worker: Some(worker),
+        gpu_worker: Some(worker),
         step: None,
         noise_seed: [0; 32],
     }

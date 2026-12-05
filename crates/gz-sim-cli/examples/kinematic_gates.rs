@@ -10,7 +10,7 @@ mod fleet;
 #[path = "kinematic_gates/motion_read.rs"]
 mod motion_read;
 #[allow(dead_code)]
-#[path = "../../gz-physics-distributed/examples/support/primitive_replay_view.rs"]
+#[path = "../../../examples/support/primitive_replay_view.rs"]
 mod primitive_replay_view;
 
 use bevy_ecs::prelude::*;

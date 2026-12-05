@@ -78,7 +78,7 @@ fn run(
             engine,
             step: Some(Duration::from_millis(step)),
             noise_seed: [0; 32],
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
         },
     )?;
     let mut samples = Vec::with_capacity(windows);

@@ -61,7 +61,7 @@ fn setup(s: &str, w: Option<&Path>) -> Result<Simulation> {
             step: None,
             engine: PhysicsEngine::MultiFidelity,
             noise_seed: [0; 32],
-            distributed_worker: w,
+            gpu_worker: w,
         },
     )?)
 }

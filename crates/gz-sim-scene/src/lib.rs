@@ -649,7 +649,7 @@ pub fn load_world_seeded(
             step,
             engine,
             noise_seed: seed,
-            distributed_worker: None,
+            gpu_worker: None,
         },
     )
 }
@@ -663,7 +663,7 @@ pub struct WorldLoadOptions<'a> {
     pub noise_seed: [u8; 32],
     /// Trusted local physics worker. Distributed and resident GPU worlds default to the sibling
     /// executables `physics_worker` and `gz_pair_worker`, respectively.
-    pub distributed_worker: Option<&'a std::path::Path>,
+    pub gpu_worker: Option<&'a std::path::Path>,
 }
 
 /// Loads the complete SDF scene and initializes its selected backend before returning.
@@ -862,7 +862,7 @@ fn load_world_with_automatic_owner(
         step: step_override,
         engine,
         noise_seed,
-        distributed_worker,
+        gpu_worker: distributed_worker,
     } = options;
     require(
         distributed_worker.is_none()

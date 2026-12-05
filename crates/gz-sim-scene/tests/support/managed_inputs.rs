@@ -176,7 +176,7 @@ fn cable(xml: &str, exe: Option<&Path>) -> Result<Simulation> {
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: exe,
+            gpu_worker: exe,
         },
         Default::default(),
     )?)
@@ -245,7 +245,7 @@ fn material_placement_changes_preserve_the_loaded_local_scene() -> Result<()> {
         engine: PhysicsEngine::MultiFidelity,
         step: None,
         noise_seed: [0; 32],
-        distributed_worker: worker,
+        gpu_worker: worker,
     };
     assert!(
         placement::checkpoint::resume(&xml, "default", options(None), Default::default(), &path)

@@ -265,7 +265,7 @@ fn stock_bevy_sdf_selects_the_managed_rotor_and_republishes_the_ordinary_event()
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: [0; 32],
-            distributed_worker: Some(exe),
+            gpu_worker: Some(exe),
         },
     )?;
     let mut durable = load_distributed_articulation_world_with_step(

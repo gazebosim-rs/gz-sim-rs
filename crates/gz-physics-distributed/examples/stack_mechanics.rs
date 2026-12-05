@@ -247,7 +247,7 @@ fn run(worker: &Path, count: usize, hms: u64, output: &mut Outputs) -> Result<()
             engine: PhysicsEngine::Distributed,
             step: Some(h),
             noise_seed: [0; 32],
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
         },
     )?;
     let seeds = (0..count)

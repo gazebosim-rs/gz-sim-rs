@@ -49,7 +49,7 @@ mod linux {
     fn options(worker: &Path, width: u8) -> WorldLoadOptions<'_> {
         WorldLoadOptions {
             engine: PhysicsEngine::DistributedIslands(width),
-            distributed_worker: Some(worker),
+            gpu_worker: Some(worker),
             step: None,
             noise_seed: [0; 32],
         }

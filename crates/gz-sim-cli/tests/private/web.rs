@@ -411,6 +411,66 @@ fn admitted_recovery_pause_survives_disconnect_and_owns_one_boundary() {
 }
 
 #[test]
+fn disconnect_drops_a_queued_resume_before_a_replacement_operator_pauses() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let mut server = Server::with_zenoh_config(
+        simulation(),
+        "default",
+        gz_sim_server::ServerOptions {
+            partition: format!("gzweb-pause-{}", listener.local_addr().unwrap().port()),
+            ..Default::default()
+        },
+        zenoh::Config::default(),
+        std::num::NonZeroUsize::new(8).unwrap(),
+    )
+    .unwrap();
+    let mut bridge = Bridge::with_listener(server.simulation(), "default", listener).unwrap();
+    let (sender, commands) = mpsc::sync_channel(8);
+    bridge.commands = commands;
+    let send = |action, admission, alive| {
+        let (reply, receiver) = mpsc::sync_channel(1);
+        assert!(
+            sender
+                .send(Queued::Control(Pending {
+                    admission,
+                    trace: None,
+                    control: Control {
+                        version: 1,
+                        kind: "control".into(),
+                        request_id: 1,
+                        action,
+                    },
+                    alive: Arc::new(AtomicBool::new(alive)),
+                    reply,
+                }))
+                .is_ok()
+        );
+        receiver
+    };
+    assert!(server.apply_local_control(WorldControl {
+        pause: true,
+        ..Default::default()
+    }));
+    let stale = send(Action::Resume, Admission::Boundary, false);
+    let replacement = send(Action::Pause, Admission::Boundary, true);
+    let controls = bridge.controls(&mut server);
+    assert_eq!(controls.len(), 1);
+    assert!(server.simulation().is_paused());
+    assert!(matches!(
+        stale.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+    bridge
+        .publish(server.simulation(), "default", controls)
+        .unwrap();
+    let ack: Value = serde_json::from_str(&replacement.try_recv().unwrap()).unwrap();
+    assert_eq!(ack["ok"], true);
+    assert_eq!(ack["paused"], true);
+    assert_eq!(ack["nanoseconds"], 0);
+    assert_eq!(server.simulation().elapsed(), Duration::ZERO);
+}
+
+#[test]
 fn paused_uncredited_viewer_gets_one_scene_until_visible_state_changes() {
     use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
     let mut sim = simulation();

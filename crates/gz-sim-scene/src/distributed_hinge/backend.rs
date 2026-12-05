@@ -258,7 +258,7 @@ fn at_session_clock(
                 engine: PhysicsEngine::MultiFidelity,
                 step: None,
                 noise_seed: [0; 32],
-                distributed_worker: None,
+                gpu_worker: None,
             },
             Default::default(),
             Some((clock, true)),

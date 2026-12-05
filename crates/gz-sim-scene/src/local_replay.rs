@@ -30,7 +30,7 @@ pub fn load_local_replay_world_with_runtime(
             engine: PhysicsEngine::MultiFidelity,
             step: None,
             noise_seed: seed,
-            distributed_worker: None,
+            gpu_worker: None,
         },
         runtime,
         None,
