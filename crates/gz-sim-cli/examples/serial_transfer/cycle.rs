@@ -63,9 +63,25 @@ impl Cadence {
         })
     }
 }
+#[derive(Default)]
+pub(super) struct ExclusiveSupportDwell(Duration);
+
+impl ExclusiveSupportDwell {
+    fn qualifies(&mut self, exclusive: bool, step: Duration, dwell: Duration) -> bool {
+        self.0 = if exclusive {
+            self.0.saturating_add(step).min(dwell)
+        } else {
+            Duration::ZERO
+        };
+        self.0 >= dwell
+    }
+}
+
 pub(super) struct Cycle {
     pub(super) cadence: Cadence,
     pub(super) pickup: ReceivingSupport,
+    pub(super) receiver_body: BodyId,
+    pub(super) exclusive_support: ExclusiveSupportDwell,
     pub(super) receiver: ReceivingSupport,
     pub(super) parcel: Part,
     pub(super) car: Part,
@@ -154,12 +170,25 @@ impl Cycle {
             let parcel_position = self.parcel.pose(sim)?.translation;
             let carriage_y = self.car.pose(sim)?.translation[1];
             let source = self.pickup.sample(sim.world())?;
-            let target = self.receiver.sample(sim.world())?;
+            let mut target = self.receiver.sample(sim.world())?;
             let solver = sim
                 .world()
                 .resource::<PhysicsBackend>()
                 .downcast_ref::<MultiFidelityBackend>()
                 .ok_or("missing local solver")?;
+            let owns_load = target.face_loaded
+                && solver.has_exclusive_support_below_com(
+                    self.body,
+                    self.receiver_body,
+                    &self.pads,
+                )?;
+            // Starting again at zero after one failed native observation
+            // prevents substeps hidden inside a control interval from counting.
+            target.ready &= self.exclusive_support.qualifies(
+                owns_load,
+                sim.step_duration(),
+                self.criteria.dwell,
+            );
             let dt = sim.step_duration().as_secs_f64();
             let mut pad = [0.; 2];
             for (n, b) in pad.iter_mut().zip(self.pads) {
@@ -215,5 +244,25 @@ impl Cycle {
             }
         }
         Ok(result.expect("validated integral physics and control periods"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn light_payload_shelf_restarts_after_one_competing_native_solve() {
+        let step = Duration::from_micros(500);
+        let mut window = ExclusiveSupportDwell::default();
+        for _ in 0..59 {
+            assert!(!window.qualifies(true, step, SUPPORT_DWELL));
+        }
+        assert!(!window.qualifies(false, step, SUPPORT_DWELL));
+        for _ in 0..59 {
+            assert!(!window.qualifies(true, step, SUPPORT_DWELL));
+        }
+        assert!(window.qualifies(true, step, SUPPORT_DWELL));
+        assert!(!window.qualifies(false, step, SUPPORT_DWELL));
     }
 }

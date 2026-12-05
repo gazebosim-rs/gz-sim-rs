@@ -11,6 +11,8 @@ use std::{
 };
 
 mod analytic_coast;
+mod plane_impact;
+pub use plane_impact::{BoxPlaneImpact, BoxPlaneStep, PlaneImpactStep};
 mod free_rotation;
 mod trajectory;
 #[cfg(feature = "partition-checkpoint")]
@@ -42,6 +44,7 @@ pub use contact_interval::{
     ContactIntervalReceipt, ContactSegment, ContactSolverIterations, ContactSubstep,
 };
 pub use joints::{CoatedAnkle, CoatedAnkleStep, ShankContact};
+pub use joints::{StepEstimate, StepTolerance};
 pub use sole_receiver::SoleFoot;
 #[cfg(feature = "partition-checkpoint")]
 mod box_join;

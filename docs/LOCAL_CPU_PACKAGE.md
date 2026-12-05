@@ -60,6 +60,19 @@ Run the stock differential-drive robot through a straight line, a left turn and 
 
 The browser needs support for named worlds. The viewer instructions include the tested source revision, its small compatibility patch and framing controls for the vehicle. [Open the drive replay and reproduce the viewer](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/drive-view.md)
 
+## Turn and brake on changing traction
+
+From the installation directory, run the wheeled robot across a dry-to-ice boundary and brake while turning. The controller receives the same commands every millisecond in both simulations. The reference uses four physics steps per command. The packaged default scene is `share/gz-sim/local_wheel_turn_stop.sdf`.
+
+```sh
+./bin/traction_course wheel-check turn-stop
+./bin/turn_stop_trace wheel-check
+cat wheel-check/result.json
+./bin/gz-sim-rs wheel-check/replay --server --replay --web-viewer 9002
+```
+
+Use a fresh output directory for each run. The report compares stopping distance, heading, wheel slip and p95 step cost. To see the fine run, serve `wheel-check/fine-replay` on the same port after stopping the first server. To run the same maneuver on dry ground, use `./bin/traction_course wheel-dry --surface dry turn-stop`. [Open the wheel replay in gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+
 ## Contact and collision course
 
 Running each journal writes the measured link poses and contact impulses to a fresh file. The first run takes a foot past a finite edge, the second removes the right pad while paused, and the third sends three fast links past thin obstacles.
@@ -73,6 +86,37 @@ data=share/gz-sim
 ```
 
 Select `edge`, `paused` or `fast` under `share/gz-sim/contact-course-view` to serve that recording. [Watch the course in gz-web-rs](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/contact-course-view.md)
+
+## Wake the arm after a shelf is removed
+
+Place a 200 g parcel on the shelf, park the empty arm, then remove the shelf while the simulator is paused. Compare with continuous dynamics and repeat each run after resetting the workcell. Use new paths for the two recordings and the reference journal.
+
+```sh
+./bin/serial_transfer clear-obstacle dynamic --fidelity dynamic --parcel-kg 0.2 --grip-friction 0.5 --threads 1 --remove-receiver-during-standby --handoff-trace dynamic.jsonl --verify-reset
+./bin/serial_transfer clear-obstacle adaptive --fidelity adaptive --parcel-kg 0.2 --grip-friction 0.5 --threads 1 --remove-receiver-during-standby --handoff-reference dynamic.jsonl --verify-reset
+./bin/gz-sim-rs adaptive --server --replay --web-viewer 9002
+```
+
+Use 0.1 kg for the lighter parcel. Omit `--remove-receiver-during-standby` from both commands for the control that keeps the shelf in place and wakes on the next pickup command.
+
+## Place a light parcel on the shelf
+
+Run the 200 g placement and then repeat in the workcell with two adjacent supports. Each command writes a native gz-web-rs recording and prints contact and release measurements. Use a fresh output directory for each trial.
+
+```sh
+./bin/serial_transfer clear-obstacle placed-light --parcel-kg 0.2 --grip-friction 0.5 --threads 1
+./bin/serial_transfer clear-obstacle shared-light --parcel-kg 0.2 --grip-friction 0.5 --threads 1 --world share/gz-sim/local_robot_serial_shared_shelf.sdf
+./bin/gz-sim-rs placed-light --server --replay --web-viewer 9002
+```
+
+## Measure loaded grip during a lift
+
+Run the moving arm across several payloads and clamp settings. The independent checker reads the resulting trace files and evaluates the friction force available at the fingers against the force needed to carry the payload.
+
+```sh
+./bin/loaded_arm_grip arm-check --verify-reset
+./bin/loaded_grip_force arm-check
+```
 
 ## Controlled arm, gripper and joint checks
 
@@ -217,4 +261,40 @@ Both recordings start from the same gripper run at 525 ms. The second reflects t
 ./bin/gz-sim-rs share/gz-sim/parcel-mirror-impact/s400-p1/measured/replay --server --replay --web-viewer 9002
 # In another terminal
 ./bin/gz-sim-rs share/gz-sim/parcel-mirror-impact/s400-p1/mirror/replay --server --replay --web-viewer 9003
+```
+
+## Measure the load under each humanoid foot
+
+Use fresh output directories. The pressure trace contains the measured support contact points during each native step. Each replay can be viewed in gz-web-rs.
+
+```sh
+./bin/humanoid_terrain adaptive --continuous --reference-substeps 4 --push-n=-60 --auto-transfer --foot-pressure
+./bin/humanoid_terrain fine --continuous --reference-substeps 4 --push-n=-60 --foot-pressure
+./bin/humanoid_foot_pressure adaptive fine > comparison.json
+./bin/gz-sim-rs adaptive/replay --server --replay --web-viewer 9002
+```
+
+To let the measured pressure guide contact resolution, run a third walk at the same height and pass all three recordings to the installed audit. Repeat with `--height-mm 10` on each walk to check the higher platform.
+
+```sh
+./bin/humanoid_terrain pressure --continuous --reference-substeps 4 --push-n=-60 --pressure-transfer --foot-pressure
+./bin/humanoid_foot_pressure adaptive pressure fine > three-policies.json
+```
+
+## Run all 45 trials
+
+From the extracted Linux release, choose a new output directory with about 25 GiB free. The terrain example accepts decimal millimeters with up to three digits after the decimal point. Each run retains the world, 1 ms observations, contact-point journal, outcome and native replay.
+
+```bash
+set -e
+mkdir crossing
+for h in 5 5.25 5.5 5.75 6 7 8 9 10; do
+  walk=(./bin/humanoid_terrain --height-mm "$h" --continuous --push-n=-60 --foot-pressure)
+  "${walk[@]}" --reference-substeps 4 --auto-transfer "crossing/$h-baseline"
+  "${walk[@]}" --reference-substeps 4 --pressure-transfer "crossing/$h-pressure"
+  "${walk[@]}" --reference-substeps 4 "crossing/$h-fine"
+  "${walk[@]}" --reference-substeps 8 "crossing/$h-finer"
+  "${walk[@]}" --reference-substeps 16 "crossing/$h-finest"
+done
+./bin/humanoid_foot_pressure --sweep crossing > crossing.json
 ```

@@ -83,6 +83,26 @@ impl RapierBackend {
         }
         held.observed += 1;
         let last = held.observed == held.count;
+        // Event-resolved steps publish interval impulses without creating
+        // a native manifold. Use the same source as normal_reaction_on.
+        if let Some(rows) = &self.exchange_reactions {
+            for (&key, &(load, delta)) in rows {
+                let (scalar, vector) = held.contacts.entry(key).or_insert_with(|| {
+                    (
+                        RigidContactObservation {
+                            active: false,
+                            normal_impulse: 0.,
+                            ..load
+                        },
+                        NormalReaction::default(),
+                    )
+                });
+                scalar.active |= load.active;
+                scalar.normal_impulse += load.normal_impulse;
+                vector.add(delta, last);
+            }
+            return Ok(());
+        }
         let lookup = self.contact_body_lookup();
         for pair in self.world.narrow_phase.contact_pairs() {
             let (Some(a), Some(b)) = (lookup(pair.collider1), lookup(pair.collider2)) else {

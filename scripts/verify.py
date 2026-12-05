@@ -499,6 +499,15 @@ def check_native_peer_evidence(directory, expected, binding=None):
     return records
 
 
+def finish_native_peer_index(directory, expected, ordinary, binding=None):
+    """Include late qualification clients and preserve every ordinary-test receipt."""
+    peers = check_native_peer_evidence(directory / "native-peers", expected, binding)
+    current = {row["provenance"]: row for row in peers}
+    if any(current.get(row["provenance"]) != row for row in ordinary):
+        raise ValueError("ordinary native peer evidence changed during qualification")
+    (directory / "native-peers.json").write_text(json.dumps(peers, indent=2) + "\n")
+
+
 def renderer_executables(stdout, target_root):
     """Bind cross-package subprocesses to Cargo's actual feature-enabled binaries."""
     expected = {
@@ -720,10 +729,10 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         same_renderer_executables(prepared_executables,
                                   renderer_executables(result.stdout, env["CARGO_TARGET_DIR"]))
     contract_path = ROOT / "planning/coverage-profiles.json"
+    ordinary_peers = None
     if contract_path.is_file() and json.loads(contract_path.read_text()).get("version") == 2:
         expected = required_native_clients(name, json.loads(contract_path.read_text()))
-        peers = check_native_peer_evidence(directory / "native-peers", expected)
-        (directory / "native-peers.json").write_text(json.dumps(peers, indent=2) + "\n")
+        ordinary_peers = check_native_peer_evidence(directory / "native-peers", expected)
     objects = []
     artifacts = []
     worker_objects = []
@@ -799,6 +808,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
         local_release_scope.pressure_cases(ROOT, directory, env, artifacts)
         local_release_scope.registered_cases(ROOT, directory, env, artifacts, name)
+    if ordinary_peers is not None:
+        finish_native_peer_index(directory, expected, ordinary_peers)
     if name == "renderer":
         target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
         if (len(worker_objects) != 1 or not Path(worker_objects[0]).is_file()

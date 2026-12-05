@@ -20,7 +20,9 @@ pub use landing_audit::{
     RestartPairHistory,
 };
 mod exchange_inputs;
+mod step_doubling;
 pub use exchange_inputs::ExchangeInputs;
+pub use step_doubling::{StepEstimate, StepTolerance};
 mod coated_ankle;
 pub use coated_ankle::{CoatedAnkle, CoatedAnkleStep, ShankContact};
 mod exact_lock;

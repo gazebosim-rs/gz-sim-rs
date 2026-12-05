@@ -32,8 +32,16 @@ struct End {
     mount_impulse_ns: [f64; 3],
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+pub(super) struct Fingerprint {
+    samples: usize,
+    sha256: String,
+}
+
 #[derive(Debug, Default, PartialEq, Serialize)]
 pub(super) struct Comparison {
+    matched_standby_entry: bool,
+    first_resumed_parcel_velocity_error_m_s: f64,
     matched_solves: usize,
     max_position_m: f64,
     max_rotation_rad: f64,
@@ -89,6 +97,10 @@ impl Comparison {
             );
         self.max_pair_impulse_ns = self.max_pair_impulse_ns.max(error);
         if wake {
+            self.first_resumed_parcel_velocity_error_m_s = distance(
+                actual.bodies[5].com_velocity_m_s,
+                reference.bodies[5].com_velocity_m_s,
+            );
             self.first_resumed_pair_impulse_error_ns = error;
         }
         self.matched_solves += 1;
@@ -101,7 +113,7 @@ fn read<T: DeserializeOwned>(lines: &mut Lines) -> Result<T> {
         &lines.next().ok_or("handoff reference ended early")??,
     )?)
 }
-fn write(out: &mut BufWriter<File>, value: &impl Serialize) -> Result<()> {
+fn write(out: &mut impl Write, value: &impl Serialize) -> Result<()> {
     serde_json::to_writer(&mut *out, value)?;
     out.write_all(b"\n")?;
     Ok(())
@@ -110,6 +122,8 @@ fn write(out: &mut BufWriter<File>, value: &impl Serialize) -> Result<()> {
 pub(super) struct Trace {
     output: Option<BufWriter<File>>,
     reference: Option<Lines>,
+    latest_matched: bool,
+    digest: Option<(usize, BufWriter<Sha256>)>,
     comparison: Comparison,
     pub(super) wake_next: bool,
 }
@@ -133,20 +147,53 @@ impl Trace {
         Ok(Self {
             output,
             reference,
+            latest_matched: false,
+            digest: None,
             comparison: Comparison::default(),
             wake_next: false,
         })
     }
     pub(super) fn active(&self) -> bool {
-        self.output.is_some() || self.reference.is_some()
+        self.output.is_some() || self.reference.is_some() || self.digest.is_some()
+    }
+    pub(super) fn enable_fingerprint(&mut self) {
+        self.digest = Some((0, BufWriter::new(Sha256::new())));
+    }
+    pub(super) fn fingerprint(&mut self) -> Result<Option<Fingerprint>> {
+        self.digest
+            .take()
+            .map(|(samples, mut digest)| {
+                digest.flush()?;
+                Ok(Fingerprint {
+                    samples,
+                    sha256: format!("{:x}", digest.get_ref().clone().finalize()),
+                })
+            })
+            .transpose()
+    }
+    pub(super) fn check_standby_entry(&mut self) -> Result<()> {
+        if self.reference.is_some() {
+            if !self.latest_matched {
+                return Err(
+                    "standby entry differs from the dynamic reference before demotion".into(),
+                );
+            }
+            self.comparison.matched_standby_entry = true;
+        }
+        Ok(())
     }
     pub(super) fn observe(&mut self, sample: &Sample) -> Result<()> {
+        if let Some((count, digest)) = &mut self.digest {
+            write(digest, sample)?;
+            *count += 1;
+        }
         if let Some(out) = &mut self.output {
             write(out, sample)?;
         }
         if let Some(lines) = &mut self.reference {
-            self.comparison
-                .observe(sample, &read(lines)?, self.wake_next)?;
+            let expected = read(lines)?;
+            self.latest_matched = *sample == expected;
+            self.comparison.observe(sample, &expected, self.wake_next)?;
         }
         self.wake_next = false;
         Ok(())
@@ -183,8 +230,12 @@ impl Trace {
                 || c.max_rotation_rad > 0.001
                 || c.max_arm_linear_momentum_kg_m_s > 0.005
                 || c.max_arm_angular_momentum_kg_m2_s > 0.005
+                || c.max_com_velocity_m_s > 0.02
+                || c.max_angular_velocity_rad_s > 0.05
+                || c.max_pair_impulse_ns > 5e-6
+                // The separately simulated parcel is clear of the returning arm.
+                || c.first_resumed_parcel_velocity_error_m_s > 1e-6
                 || c.first_resumed_mount_impulse_error_ns > 0.005
-                || c.first_resumed_pair_impulse_error_ns > 5e-6
             {
                 return Err(format!("handoff accuracy gate failed: {c:?}").into());
             }
@@ -212,6 +263,43 @@ mod tests {
             pad_impulses_ns: [0.; 2],
         }
     }
+    #[test]
+    fn light_wake_requires_matched_entry_and_rejects_spurious_velocity_or_impulse() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("dynamic.jsonl");
+        let mut control = Trace::open(Some(&path), None, Mode::Dynamic)?;
+        control.observe(&sample())?;
+        let commands = Commands::default().receipt();
+        control.finish(&commands, 1, [0.; 3])?;
+
+        let mut off_center = sample();
+        off_center.bodies[5].position_m[0] += 1e-8;
+        let mut check = Trace::open(None, Some(&path), Mode::Adaptive)?;
+        check.observe(&off_center)?;
+        assert!(check.check_standby_entry().is_err());
+
+        let mut failures = Vec::new();
+        let mut flying_parcel = sample();
+        flying_parcel.bodies[5].com_velocity_m_s[2] -= 0.00981;
+        failures.push((flying_parcel, true));
+        let mut hopping_carriage = sample();
+        hopping_carriage.bodies[0].com_velocity_m_s[2] = 0.04;
+        failures.push((hopping_carriage, false));
+        let mut spinning_palm = sample();
+        spinning_palm.bodies[2].angular_velocity_rad_s[1] = 0.10;
+        failures.push((spinning_palm, false));
+        let mut loaded_pad = sample();
+        loaded_pad.pad_impulses_ns[0] = 1e-4;
+        failures.push((loaded_pad, false));
+        for (corrupted, at_wake) in failures {
+            let mut check = Trace::open(None, Some(&path), Mode::Adaptive)?;
+            check.wake_next = at_wake;
+            check.observe(&corrupted)?;
+            assert!(check.finish(&commands, 1, [0.; 3]).is_err());
+        }
+        Ok(())
+    }
+
     #[test]
     fn stream_write_failures_and_invalid_trailing_bytes_propagate() -> Result<()> {
         let temp = tempfile::tempdir()?;

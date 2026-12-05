@@ -1,5 +1,89 @@
 # Local physics worklog
 
+## 2026-12-04 — A tilted foot lands on a single corner
+
+Added an opt-in Rust step for a free box against a fixed frictionless plane. It follows all eight corners, resolves the first impact using the world inertia and advances the remaining rotation. A rotating corner could initially miss a step boundary because the position check ignored angular uncertainty. Including the rotation tolerance fixed the endpoint sweep over 999 principal-axis spin rates. Regression tests check the exact boundary and one nanosecond on either side, a transient crossing between clear endpoints, energy loss, signed reactions and retry after refusing a second strike.
+
+All 36 comparisons passed. The largest error in the striking corner's position dropped from 4.339 mm to below 7.39 × 10⁻¹⁴ m. In the toe case the corner rebounded while the center of mass was still falling. The independent reference uses a full inertia matrix and separate integration of Euler's equations. The earlier 336 vertical and 68 oblique sphere trials reproduced byte for byte. The ordinary robot path remains unchanged.
+
+The optimized backend passed 154 tests. The tilted foot, oblique impact and vertical impact examples passed 10, 11 and eight tests respectively. Changed production line and region coverage respectively measured 322/329 and 533/549 in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity and 426/428 and 604/617 in gz-sim-cli. All 85 recorded frames across four gz-web-rs replays and four resets were checked. [Equations, error table and playback](measurements/local-manipulation/tilted-foot.md)
+
+Next, constrain the foot with a revolute ankle and check how that changes the contact mass, hinge reaction and rebound. Frictional box impact and sustained multi-point support remain outside this opt-in step.
+
+## 2026-12-04 — Friction, spin and angled landings
+
+Extended the opt-in sphere and plane solver to apply Coulomb friction at the moving point of contact. It uses the sphere's inertia, advances spin and position through each bounce and ends sliding when the contact point stops slipping. The Rust example checks the Bevy clock, reset and reactions, and separately compares motion, rotation and energy against a solid-sphere reference. The robot defaults stay unchanged.
+
+All 68 paired trials passed over 38,250 advancing steps per solver. Backspin delayed rolling from 194.68 to 276.23 ms. In the glancing bounce, the ordinary solve gave a 1.25 N·s friction impulse while the full-impact Coulomb law predicted 2 N·s. The new solve matched that prediction. The largest position difference against the reference over 300 ms fell from 112.09 mm to below 3.1 × 10⁻¹⁴ m. This measures agreement with the chosen law. Real ball and robot validation remain separate.
+
+Tests cover existing support at the start of a step, end-of-step bounce rounding, changing spin axes, custom inertia, numerical limits and both signs of slip. The optimized backend passed 148 tests, the angled example passed 11 and the earlier vertical example passed eight. The 336 vertical comparisons reproduced byte for byte. Changed production line and region coverage respectively measured 127/128 and 220/221 in gz-physics-rapier and 433/435 and 643/654 in gz-sim-cli. The wrapper change was documentation only. Three gz-web-rs recordings cover all 453 samples and replay resets. [Equations, results and portable replays](measurements/local-manipulation/oblique-impact.md)
+
+Next, isolate the first corner strike of a tilted box representing a free robot foot. Check the contact mass, impulse and outgoing motion before adding joints.
+
+## 2026-12-04 — Resolve the instant a ball strikes the ground
+
+Added an opt-in Rust solver for one nonspinning sphere and a fixed horizontal plane. It finds the collision within the Bevy step, integrates the rebound and reports equal and opposite impulses. It also handles repeated bounces and steady support. The ordinary robot solver is unchanged.
+
+All 336 analytical comparisons placed the first impulse in the correct step. The ordinary solver missed that step in 60 cases. Maximum height error fell from 5.254 mm to below 10⁻¹⁵ m. In a separate repeated-bounce test, rounding at the end of a complete flight initially left the ball heading down. The corrected calculation passed at the boundary and one nanosecond to either side for elastic and inelastic returns.
+
+The test for settling at 800 ms also caught a one-step delay in reporting steady support. After correcting for rounding, the flag changed at exactly 800 ms and stayed clear one nanosecond earlier.
+
+The optimized backend suite passed 141 tests and the example passed eight, including a Bevy pause, impact, release, reset and replay. Changed production line and region coverage respectively measured 218/220 and 360/367 in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity and 218/221 and 360/372 in gz-sim-cli. Both gz-web-rs recordings were checked at all 11 sample times. [Measured errors, recordings and reproduction steps](measurements/local-manipulation/plane-impact.md)
+
+Next, test angled impacts with friction and spin against independent equations for sliding and rolling. Articulated feet remain on the ordinary solver.
+
+## 2026-12-03 — Independent dynamics and contact checks, numerical step selection
+
+Added the Rust `physics_foundations` example and tested the existing f64 Rapier dynamics against independent equations for accelerated translation and rotation, a coupled two-link arm at rest and in motion, free spin, impact, sustained support and sliding into rolling. The moving elbow acceleration was +5.401 rad/s² over 125 µs against +5.396 predicted. Dropping the velocity terms predicts the wrong direction. The sphere received the predicted 5 and 8 N·s impact impulses. Rebound height at 20 ms still lagged by 0.481 mm with a 0.25 ms step.
+
+Added an opt-in grid estimator to the local rigid backend. It compares two warm trials after the Bevy actuator update. The selected grid advances the live world, and the report counts probe work and missed tolerances. For uniform acceleration, estimated and measured position errors agreed within 6 × 10⁻¹⁷ m. All six 8 mm landing walks repeated with identical motion and pressure through the shared 3.600 s prefix and first loaded the platform at 3.613 s. Tight step doubling reduced the peak center-of-mass difference to 0.849 mm against the fixed 64-step comparison but exceeded tolerance on 184 of 200 ticks and cost 37,336 solves. Fixed 16 used 3,200 and ended closer to the comparison. The walking defaults remain unchanged. [Equations, measurements, limitations and replay instructions](measurements/local-manipulation/physics-foundations.md)
+
+Next, isolate the timing error with a single body hitting a plane between updates. Compare the first reaction time, impulse and rebound position against the exact trajectory as the impact shifts within a tick. Require convergence before using the result to guide robot contact resolution.
+
+## 2026-12-03 — Humanoid crossing height and contact resolution
+
+Added fractional millimeters to the Rust terrain example while retaining the integer format for existing runs. The installed pressure audit now checks 45 walks across nine heights at a fixed 1 ms controller interval. It records every reversal and scores the two adaptive policies against each continuous resolution and the subset where all three agree. At 5 mm, tick 3877 of the eight-step run exposed opposing vertical impulses at the edge. The audit now checks the net refined reaction separately from the upward contributions used to locate pressure. A regression covers cancellation and the single-step observation rule.
+
+The original policy crossed through 5 mm and pressure guidance through 5.75 mm. At 6 mm the pressure-guided run fell 885 ms after the fourth placement. Continuous runs crossed at 3, 6 and 9 heights with four, eight and sixteen solves per millisecond. The four-step run fell at 5.25 mm and crossed again at 5.5 mm. These results rule out using a single crossing threshold as a correctness test. [Measurements, rerun commands and gz-web-rs recordings](measurements/local-manipulation/humanoid-crossing.md)
+
+Next, start the 8 mm landing from the same incoming robot and contact state. Keep the controller clock fixed, compare the first change in impulse and motion with progressively shorter contact steps and check whether the result settles.
+
+## 2026-12-02 — Pressure-guided contact refinement at two platform heights
+
+Added an opt-in transfer policy driven by the measured normal load position under either foot. The Rust audit now compares the original, pressure-guided and continuously fine walks on the same inputs, including runs that fall. It restricts the first-stride comparison to the interval when all three are still standing. The original two-run audit remains available.
+
+On the 5 mm platform the right-foot load error fell from 58.39 to 27.43 N and the forward recovery delay from 258 to 106 ms. On the 10 mm holdout all three fell. The pressure-guided policy missed the reference fall time by 26 ms versus 8 ms for the original. The next phase will bracket the crossing-to-fall transition with multiple platform heights and a finer reference. [Measurements and recordings](measurements/local-manipulation/humanoid-pressure-refinement.md)
+
+## 2026-12-02 — Load under the humanoid feet at a platform edge
+
+The optional pressure trace and gz-web-rs markers follow the normal impulses on each foot across every native solve, including contacts that release before the end of a public millisecond. The Rust audit reconstructs both pressure centers, compares floor and platform loads, and checks the four landings and final balance. The 1 ms body and contact histories with the sensor active matched the v0.1.4 package byte for byte.
+
+Both 30 s runs recovered from the same sideways push. At 5.500 s the right foot carried 2.25 N on the platform with automatic transfer refinement and 123.14 N with continuous fine contact. Its pressure center in the adaptive run was 75.5 mm farther back. The next phase will test whether pressure-based refinement can reduce this difference. [Measured comparison and playback](measurements/local-manipulation/humanoid-foot-pressure.md)
+
+## 2026-12-02 — Standby and wake after a light parcel placement
+
+Both light parcels reached the shelf before the empty arm parked. When the shelf was removed after 250 parked solves, each parcel started falling on the very next solve; when the shelf remained, it supported the parcel through the scheduled wake. The adaptive and continuously dynamic parcel trajectories matched. The largest arm link-center difference was 2.08 µm on removal and 2.83 µm with the shelf retained. The previous comparator accepted a 0.5 m/s error in the first resumed parcel velocity. The new reference comparison checks the incoming state, link velocities and contact impulses, and the reset check exercises the same loaded world twice. [Run the comparison and watch the recordings](measurements/local-manipulation/light-arm-wake.md)
+
+Next, measure the center of pressure under each foot of the balanced humanoid during a recovery step. The earlier course recorded total foot loads and sole geometry. Contact-point loads will show how the reaction moves across the sole as it transfers between the platform and floor.
+
+## 2026-12-01 — Light parcel placement
+
+The 100 and 200 g parcels reached the shelf in v0.1.2 but the force error was too small to lower the spindle far enough during the 18 s trial. Making the spindle respond to the fraction of weight still in the hand allowed the fingers to open at 9.770 and 10.381 s. Both parcels stayed supported. The 400 g run reproduced its earlier 9.798 s release. The required shelf load, speed limits and 30 ms dwell still apply.
+
+At 200 g the gripper stayed closed both on a miss and when two adjoining surfaces together carried about 96% of the weight but the receiving shelf carried only 32%. The first correction still opened on a 100 g split load. A second support carried 0.023 N during the qualifying window, and in another trial it withdrew while the center of mass was still 1.8 mm beyond the edge. The controller now checks competing contacts and loaded geometry beneath the center of mass on each native solve throughout the window. Both light masses kept their grip on the shared, independently supported and withdrawing surfaces. The packaged shared-support world reproduces the split load. Next, exercise the light-payload placement through adaptive standby and wake, comparing the first resumed forces and motion with a continuously dynamic run. [Measurements and native replays](measurements/local-manipulation/light-shelf-placement.md)
+
+## 2026-12-01 — Loaded arm and grip under acceleration
+
+The two-finger gripper carried 100, 200 and 400 g parcels. At a measured 2.24 N per finger, the 200 g parcel held at steady speed and slipped 39 mm under upward acceleration. Raising the squeeze to 2.48 N held it. All 13 trials reproduced after reset, and a separate Rust tool checked the measured forces against the change in parcel momentum. Five 200 g recordings include the commanded release and the actual receiver landing.
+
+The full jointed arm separately carried all three parcels over 462 mm. The shelf took the full 400 g load and the fingers opened. The 100 and 200 g cases retained some load in the fingers at 18 s. Reliable shelf release for those two masses is the next local phase. [Run the course](measurements/local-manipulation/loaded-arm-grip.md)
+
+## 2026-12-01 — Wheeled robot turns and brakes on unknown traction
+
+The robot reacted to sliding 94 ms after its first wheel reached ice. Its stopping distance differed from a continuous fine run by 9.03 mm and its resting heading by 0.45°. A later boundary delayed the brake, and dry ground produced no false trigger. Both wheel traces repeated after reset. The release includes a separate Rust checker for the journals, per-step timings and native recordings for gz-web-rs. Local loaded-arm qualification is next. [Measurements and runnable commands](measurements/local-manipulation/wheel-turn-stop.md)
+
+The first local renderer run passed its robot tests but missed the server's production coverage threshold by one region. The follow-up exercises a live pair of differential drives when their owning world loses its identity, and checks pending odometry on removal. The next run cleared both numerical coverage profiles and found three valid native client records missing from the renderer index. The verifier now retains the original test records and indexes all clients after the last qualification run. The Linux package also installs the independent Rust checker alongside the simulator.
+
 ## 2026-12-01 — Published local physics MVP v0.1.0
 
 The stable tag points to `d44ed242` on the Gazebo port. Both hosted release checks passed, with all 20 shipped crates above 95% on the required coverage metrics. The local suite passed 1,085 compatibility cases. Both physical graphics cards passed 92 cases, and two CPUs reproduced 15,454 robot states. [Stable release and coverage reports](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/physics-mvp-v0.1.0) · [Hosted release checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46542202377)

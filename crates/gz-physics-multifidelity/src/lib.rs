@@ -27,7 +27,9 @@ use gz_physics::{
     PreparedPhysicsReset, RotationSpec,
 };
 use gz_physics_rapier::RapierBackend;
+pub use gz_physics_rapier::{BoxPlaneImpact, BoxPlaneStep, PlaneImpactStep};
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
+pub use gz_physics_rapier::{StepEstimate, StepTolerance};
 mod contact_window;
 pub use contact_window::ContactWindow;
 pub use gz_physics::NormalApproach;
@@ -337,6 +339,50 @@ impl MultiFidelityBackend {
     ) -> Result<(), PhysicsError> {
         self.solver
             .commit_sole_panels(foot, supports)
+            .map_err(engine_error)
+    }
+
+    /// Advance a free box through at most one frictionless corner impact.
+    /// The floor must be a fixed horizontal halfspace. An unresolved or
+    /// simultaneous contact leaves the world and pending inputs unchanged.
+    pub fn step_box_plane(
+        &mut self,
+        body: BodyId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<BoxPlaneStep, PhysicsError> {
+        self.solver
+            .step_box_plane(body, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Advance an isolated sphere and fixed horizontal plane through the exact
+    /// normal impact time. Integrates spin, Coulomb friction, rebound and support.
+    /// Spin and frictional sliding require isotropic inertia. Applied torque and
+    /// horizontal acceleration under friction are unsupported.
+    /// Unsupported layouts leave the world unchanged. A paused step is a no-op.
+    pub fn step_sphere_plane(
+        &mut self,
+        sphere: BodyId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<PlaneImpactStep, PhysicsError> {
+        self.solver
+            .step_sphere_plane(sphere, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Select a nested grid from two or more warm trial solves. This does not
+    /// consume commands or advance time. A ratio above one means the power-of-two
+    /// limit (2 through 64) was reached without meeting every local tolerance.
+    pub fn estimate_contact_grid(
+        &self,
+        dt: std::time::Duration,
+        limit: u32,
+        tolerance: StepTolerance,
+    ) -> Result<StepEstimate, PhysicsError> {
+        self.solver
+            .estimate_contact_grid(dt, limit, tolerance)
             .map_err(engine_error)
     }
 
@@ -1365,6 +1411,18 @@ impl MultiFidelityBackend {
     ) -> Result<bool, PhysicsError> {
         self.solver
             .has_upward_fixed_contact(link, min_point_force_n)
+            .map_err(engine_error)
+    }
+
+    /// Check the actual loaded receiver shape and competing parcel contacts in the latest native solve.
+    pub fn has_exclusive_support_below_com(
+        &self,
+        parcel: BodyId,
+        receiver: BodyId,
+        gripper: &[BodyId],
+    ) -> Result<bool, PhysicsError> {
+        self.solver
+            .has_exclusive_support_below_com(parcel, receiver, gripper)
             .map_err(engine_error)
     }
 

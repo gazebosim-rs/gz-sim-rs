@@ -54,12 +54,13 @@ fn clearance_accounts_for_sole_rotation_and_finite_platform_edges() -> Result<()
         orientation: DQuat::IDENTITY.to_array(),
         angular_velocity: [0.; 3],
     };
-    assert!((gap(state, 0)? - 0.010).abs() < 1e-10);
-    assert!((gap(state, 5)? - 0.005).abs() < 1e-10);
+    assert!((gap(state, 0.)? - 0.010).abs() < 1e-10);
+    assert!((gap(state, 5.)? - 0.005).abs() < 1e-10);
+    assert!((gap(state, 5.25)? - 0.00475).abs() < 1e-10);
     state.position[1] = 0.9;
-    assert!((gap(state, 5)? - 0.010).abs() < 1e-10);
+    assert!((gap(state, 5.)? - 0.010).abs() < 1e-10);
     state.orientation = DQuat::from_rotation_y(0.4).to_array();
-    assert_eq!(gap(state, 5)?, 0.);
+    assert_eq!(gap(state, 5.)?, 0.);
     Ok(())
 }
 
