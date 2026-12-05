@@ -26,8 +26,8 @@ use gz_physics::{
     JointPositionServo, JointState, JointVelocityMotor, MeshBodySpec, PhysicsError,
     PreparedPhysicsReset, RotationSpec,
 };
-pub use gz_physics_rapier::PlaneImpactStep;
 use gz_physics_rapier::RapierBackend;
+pub use gz_physics_rapier::{BoxPlaneImpact, BoxPlaneStep, PlaneImpactStep};
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
 mod contact_window;
@@ -339,6 +339,20 @@ impl MultiFidelityBackend {
     ) -> Result<(), PhysicsError> {
         self.solver
             .commit_sole_panels(foot, supports)
+            .map_err(engine_error)
+    }
+
+    /// Advance a free box through at most one frictionless corner impact.
+    /// The floor must be a fixed horizontal halfspace. An unresolved or
+    /// simultaneous contact leaves the world and pending inputs unchanged.
+    pub fn step_box_plane(
+        &mut self,
+        body: BodyId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<BoxPlaneStep, PhysicsError> {
+        self.solver
+            .step_box_plane(body, plane, dt)
             .map_err(engine_error)
     }
 

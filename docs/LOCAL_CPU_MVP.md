@@ -216,7 +216,7 @@ target/release/examples/humanoid_terrain transfer --push-n=-60 --continuous --re
 
 With `--foot-pressure`, the recording also shows where each foot carries load on the floor and platform. The accompanying audit compares automatic transfer refinement with continuous 0.25 ms contact solves. [Run the pressure comparison](measurements/local-manipulation/humanoid-foot-pressure.md) · [Compare pressure-guided stepping at two heights](measurements/local-manipulation/humanoid-pressure-refinement.md) · [Find where the robot falls across nine platform heights](measurements/local-manipulation/humanoid-crossing.md)
 
-The source checkout also includes [analytical motion and contact checks](measurements/local-manipulation/physics-foundations.md), an optional error-controlled step selector, [two sphere impact replays with exact contact timing](measurements/local-manipulation/plane-impact.md) and [angled impacts with friction and spin](measurements/local-manipulation/oblique-impact.md). The v0.1.7 binaries predate these additions.
+The source checkout also includes [analytical motion and contact checks](measurements/local-manipulation/physics-foundations.md), an optional error-controlled step selector, [two sphere impact replays with exact contact timing](measurements/local-manipulation/plane-impact.md) and [angled impacts with friction and spin](measurements/local-manipulation/oblique-impact.md). A [tilted foot landing](measurements/local-manipulation/tilted-foot.md) shows how contact location changes the rebound. The v0.1.7 binaries predate these additions.
 
 ## Place a cable on a moving platform
 

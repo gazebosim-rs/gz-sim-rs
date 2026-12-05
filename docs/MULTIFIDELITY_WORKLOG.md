@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-04 — A tilted foot lands on a single corner
+
+Added an opt-in Rust step for a free box against a fixed frictionless plane. It follows all eight corners, resolves the first impact using the world inertia and advances the remaining rotation. A rotating corner could initially miss a step boundary because the position check ignored angular uncertainty. Including the rotation tolerance fixed the endpoint sweep over 999 principal-axis spin rates. Regression tests check the exact boundary and one nanosecond on either side, a transient crossing between clear endpoints, energy loss, signed reactions and retry after refusing a second strike.
+
+All 36 comparisons passed. The largest error in the striking corner's position dropped from 4.339 mm to below 7.39 × 10⁻¹⁴ m. In the toe case the corner rebounded while the center of mass was still falling. The independent reference uses a full inertia matrix and separate integration of Euler's equations. The earlier 336 vertical and 68 oblique sphere trials reproduced byte for byte. The ordinary robot path remains unchanged.
+
+The optimized backend passed 154 tests. The tilted foot, oblique impact and vertical impact examples passed 10, 11 and eight tests respectively. Changed production line and region coverage respectively measured 322/329 and 533/549 in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity and 426/428 and 604/617 in gz-sim-cli. All 85 recorded frames across four gz-web-rs replays and four resets were checked. [Equations, error table and playback](measurements/local-manipulation/tilted-foot.md)
+
+Next, constrain the foot with a revolute ankle and check how that changes the contact mass, hinge reaction and rebound. Frictional box impact and sustained multi-point support remain outside this opt-in step.
+
 ## 2026-12-04 — Friction, spin and angled landings
 
 Extended the opt-in sphere and plane solver to apply Coulomb friction at the moving point of contact. It uses the sphere's inertia, advances spin and position through each bounce and ends sliding when the contact point stops slipping. The Rust example checks the Bevy clock, reset and reactions, and separately compares motion, rotation and energy against a solid-sphere reference. The robot defaults stay unchanged.

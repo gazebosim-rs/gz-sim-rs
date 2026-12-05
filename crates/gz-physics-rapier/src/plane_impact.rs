@@ -1,8 +1,10 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Exact ballistic motion and unilateral normal impulse for a single sphere and plane.
+//! Isolated rigid-body impacts against a fixed horizontal halfspace.
 use super::*;
+mod box_plane;
 mod friction;
+pub use box_plane::{BoxPlaneImpact, BoxPlaneStep};
 
 /// Reaction integrated over one advancing interval. An impact at the exact
 /// right boundary belongs to this interval. Static support has no impact time.
@@ -26,7 +28,7 @@ struct Motion {
 fn unsupported() -> PhysicsError {
     PhysicsError::Unsupported {
         engine: "rapier",
-        capability: "isolated centered sphere on a horizontal plane with isotropic spin and no lateral friction drive",
+        capability: "isolated rigid body with supported motion and material on a fixed horizontal plane",
     }
 }
 
@@ -130,6 +132,15 @@ fn solve(
     })
 }
 
+struct PlanePair<'a> {
+    body: &'a RigidBody,
+    shape: &'a Collider,
+    floor_z: f64,
+    acceleration: Vector,
+    mu: f64,
+    restitution: f64,
+}
+
 impl RapierBackend {
     fn single_shape(&self, id: BodyId) -> Result<(&RigidBody, &Collider), PhysicsError> {
         let (h, spec, _, inertia, _) = self.bodies.get(&id).ok_or(PhysicsError::MissingBody)?;
@@ -150,6 +161,97 @@ impl RapierBackend {
         Ok((b, shape))
     }
 
+    fn plane_pair(
+        &self,
+        id: BodyId,
+        plane: BodyId,
+        dt: Duration,
+    ) -> Result<PlanePair<'_>, PhysicsError> {
+        self.validate_contact_interval(dt, 1, 1)?;
+        if self.bodies.len() != 2 || self.world.narrow_phase.contact_pairs().next().is_some() {
+            return Err(unsupported());
+        }
+        let (b, c) = self.single_shape(id)?;
+        let (floor, p) = self.single_shape(plane)?;
+        let n = p.shape().as_halfspace().ok_or_else(unsupported)?.normal;
+        if !b.is_dynamic()
+            || !b.locked_axes().is_empty()
+            || b.linear_damping() != 0.
+            || !floor.is_fixed()
+            || *floor.rotation() * n != Vector::Z
+            || b.angular_damping() != 0.
+            || b.user_torque() != Vector::ZERO
+            || !collision::can_exchange_impulses(c, p, RigidBodyType::Fixed)
+        {
+            return Err(unsupported());
+        }
+        let mass = b.mass();
+        let acceleration = self.world.gravity * b.gravity_scale() + b.user_force() / mass;
+        let mu = CoefficientCombineRule::combine(
+            c.friction(),
+            p.friction(),
+            c.friction_combine_rule(),
+            p.friction_combine_rule(),
+        );
+        if mu != 0. && (acceleration.x != 0. || acceleration.y != 0.) {
+            return Err(unsupported());
+        }
+        let e = CoefficientCombineRule::combine(
+            c.restitution(),
+            p.restitution(),
+            c.restitution_combine_rule(),
+            p.restitution_combine_rule(),
+        );
+        Ok(PlanePair {
+            body: b,
+            shape: c,
+            floor_z: floor.translation().z,
+            acceleration,
+            mu,
+            restitution: e,
+        })
+    }
+
+    fn commit_plane_step(
+        &mut self,
+        id: BodyId,
+        plane: BodyId,
+        dt: Duration,
+        state: BodyState,
+        impulse: f64,
+        supported: bool,
+    ) -> Result<(), PhysicsError> {
+        self.set_body_state(id, state)?;
+        for id in std::mem::take(&mut self.pending_wrenches) {
+            let rb = &mut self.world.bodies[self.bodies[&id].0];
+            rb.reset_forces(false);
+            rb.reset_torques(false);
+        }
+        self.joints.close();
+        self.world.integration_parameters.dt = dt.as_secs_f64();
+        self.world
+            .bodies
+            .propagate_modified_body_positions_to_colliders(&mut self.world.colliders);
+        let mut rows = BTreeMap::new();
+        if impulse > 0. {
+            let (a, b) = (id.min(plane), id.max(plane));
+            let load = RigidContactObservation {
+                a,
+                b,
+                active: true,
+                normal_impulse: impulse,
+            };
+            let reaction = NormalReaction {
+                impulse: [0., 0., if id == a { impulse } else { -impulse }],
+                magnitude: impulse,
+                loaded_at_end: supported,
+            };
+            rows.insert((a, b), (load, reaction));
+        }
+        self.exchange_reactions = Some(rows);
+        Ok(())
+    }
+
     /// Opt-in event integration of one centered dynamic sphere
     /// and one fixed horizontal halfspace. Both bodies must be isolated from
     /// joints and native contact manifolds. Spin and frictional sliding require
@@ -166,50 +268,21 @@ impl RapierBackend {
         if dt.is_zero() {
             return Ok(PlaneImpactStep::default());
         }
-        self.validate_contact_interval(dt, 1, 1)?;
-        if self.bodies.len() != 2 || self.world.narrow_phase.contact_pairs().next().is_some() {
-            return Err(unsupported());
-        }
-        let (b, c) = self.single_shape(sphere)?;
-        let (floor, p) = self.single_shape(plane)?;
-        let radius = c.shape().as_ball().ok_or_else(unsupported)?.radius;
-        let n = p.shape().as_halfspace().ok_or_else(unsupported)?.normal;
-        if !b.is_dynamic()
-            || !b.locked_axes().is_empty()
-            || b.linear_damping() != 0.
-            || !floor.is_fixed()
-            || *floor.rotation() * n != Vector::Z
-            || b.angular_damping() != 0.
-            || b.user_torque() != Vector::ZERO
-            || !collision::can_exchange_impulses(c, p, RigidBodyType::Fixed)
-        {
-            return Err(unsupported());
-        }
+        let pair = self.plane_pair(sphere, plane, dt)?;
+        let b = pair.body;
+        let radius = pair.shape.shape().as_ball().ok_or_else(unsupported)?.radius;
         let mass = b.mass();
-        let acceleration = self.world.gravity * b.gravity_scale() + b.user_force() / mass;
+        let acceleration = pair.acceleration;
+        let mu = pair.mu;
+        let e = pair.restitution;
         let u = b.linvel();
-        let mu = CoefficientCombineRule::combine(
-            c.friction(),
-            p.friction(),
-            c.friction_combine_rule(),
-            p.friction_combine_rule(),
-        );
-        if mu != 0. && (acceleration.x != 0. || acceleration.y != 0.) {
-            return Err(unsupported());
-        }
-        let e = CoefficientCombineRule::combine(
-            c.restitution(),
-            p.restitution(),
-            c.restitution_combine_rule(),
-            p.restitution_combine_rule(),
-        );
         let t = dt.as_secs_f64();
-        let z = floor.translation().z + radius;
+        let z = pair.floor_z + radius;
         let gap = b.translation().z - z;
         // Rounding of absolute coordinates at the plane, independent of the
         // contact slop used by Rapier's ordinary iterative constraints.
         let resolution =
-            8. * f64::EPSILON * (floor.translation().z.abs() + radius + b.translation().z.abs());
+            8. * f64::EPSILON * (pair.floor_z.abs() + radius + b.translation().z.abs());
         let motion = solve(gap, u.z, acceleration.z, e, t, resolution)?;
         let mut position = b.translation() + t * (u + 0.5 * t * acceleration);
         let mut velocity = u + t * acceleration;
@@ -240,34 +313,7 @@ impl RapierBackend {
             orientation: slide.attitude.to_array(),
             angular_velocity: slide.omega.to_array(),
         };
-        self.set_body_state(sphere, state)?;
-        for id in std::mem::take(&mut self.pending_wrenches) {
-            let rb = &mut self.world.bodies[self.bodies[&id].0];
-            rb.reset_forces(false);
-            rb.reset_torques(false);
-        }
-        self.joints.close();
-        self.world.integration_parameters.dt = t;
-        self.world
-            .bodies
-            .propagate_modified_body_positions_to_colliders(&mut self.world.colliders);
-        let mut rows = BTreeMap::new();
-        if impulse > 0. {
-            let (a, b) = (sphere.min(plane), sphere.max(plane));
-            let load = RigidContactObservation {
-                a,
-                b,
-                active: true,
-                normal_impulse: impulse,
-            };
-            let reaction = NormalReaction {
-                impulse: [0., 0., if sphere == a { impulse } else { -impulse }],
-                magnitude: impulse,
-                loaded_at_end: motion.supported,
-            };
-            rows.insert((a, b), (load, reaction));
-        }
-        self.exchange_reactions = Some(rows);
+        self.commit_plane_step(sphere, plane, dt, state, impulse, motion.supported)?;
         Ok(PlaneImpactStep {
             first_impact_s: motion.hit,
             normal_impulse_ns: impulse,
