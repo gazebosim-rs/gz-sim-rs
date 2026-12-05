@@ -12,7 +12,7 @@ use std::{
 
 mod analytic_coast;
 mod plane_impact;
-pub use plane_impact::{BoxPlaneImpact, BoxPlaneStep, PlaneImpactStep};
+pub use plane_impact::{BoxPlaneImpact, BoxPlaneStep, HingedBoxStep, PlaneImpactStep};
 mod free_rotation;
 mod trajectory;
 #[cfg(feature = "partition-checkpoint")]

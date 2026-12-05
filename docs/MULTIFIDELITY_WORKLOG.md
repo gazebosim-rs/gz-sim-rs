@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-05 — A foot lands with its ankle pinned
+
+Added an opt-in Rust step for a centered box on a world-fixed revolute ankle hitting a frictionless plane. It solves the swing, locates the first corner strike and returns the ground impulse, pivot impulse, bearing couple and joint speeds. Computing the signed rotation with atan2 fixed a lost turn near half a revolution in either direction. Tests cover the handoff to ordinary stepping, force and effort consumption, pause, reset and rejection of unsupported contacts before mutation.
+
+All 32 pinned comparisons passed against an independent pendulum calculation. The largest corner error over 60 ms fell from 90.734 mm with ordinary stepping to below 1.33 × 10⁻¹³ m. Pinning the ankle raised the main trial's ground impulse from 3.39 to 7.03 N·s for the same incoming motion. The released ankle moved 60.61 mm during rebound. Both gz-web-rs replays were checked across 62 frames. [Equations, measurements and playback](measurements/local-manipulation/hinged-foot.md)
+
+The optimized backend passed 162 tests and the four impact examples passed 40 tests. The previous 440 comparisons reproduced byte for byte. Separate LLVM profiles for the optimized example and test binaries covered 334/339 changed production lines and 593/610 regions in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity and 478/479 and 737/751 in gz-sim-cli. Formatting and Clippy passed.
+
+The robot defaults remain unchanged. Next, let a moving lower leg carry the ankle and verify the transfer of momentum and reaction impulse between both links.
+
 ## 2026-12-04 — A tilted foot lands on a single corner
 
 Added an opt-in Rust step for a free box against a fixed frictionless plane. It follows all eight corners, resolves the first impact using the world inertia and advances the remaining rotation. A rotating corner could initially miss a step boundary because the position check ignored angular uncertainty. Including the rotation tolerance fixed the endpoint sweep over 999 principal-axis spin rates. Regression tests check the exact boundary and one nanosecond on either side, a transient crossing between clear endpoints, energy loss, signed reactions and retry after refusing a second strike.

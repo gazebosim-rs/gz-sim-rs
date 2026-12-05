@@ -920,6 +920,58 @@ impl RapierBackend {
         Ok(id)
     }
 
+    /// Frames of the sole free world hinge. Do not bypass live motor,
+    /// spring, stop, warm-start or reduced-coordinate state.
+    pub(super) fn plane_hinge(&self, id: JointId) -> Result<(BodyId, Pose, Pose), PhysicsError> {
+        let record = self
+            .joints
+            .records
+            .get(&id)
+            .ok_or(PhysicsError::MissingJoint)?;
+        let spec = record.initial;
+        let unsupported = || PhysicsError::Unsupported {
+            engine: "rapier",
+            capability: "one unbounded world revolute without motor, spring or cached impulses",
+        };
+        let Handle::Impulse(handle) = record.handle else {
+            return Err(unsupported());
+        };
+        let row = self
+            .world
+            .impulse_joints
+            .get(handle)
+            .ok_or(PhysicsError::MissingJoint)?;
+        if self.joints.records.len() != 1
+            || spec.parent.is_some()
+            || !matches!(spec.motion, JointMotion::Angular)
+            || spec.exact_lock
+            || spec.limits.is_some()
+            || spec.spring.is_some()
+            || record.spring.is_some()
+            || !self.joints.speed_caps.is_empty()
+            || !row.data.is_enabled()
+            || !row.data.motor_axes.is_empty()
+            || !row.data.limit_axes.is_empty()
+            || row.impulses.iter().any(|&j| j != 0.)
+        {
+            return Err(unsupported());
+        }
+        Ok((spec.child, spec.frame1, spec.frame2))
+    }
+
+    /// The hinge solve integrates a signed sweep smaller than pi. Keep
+    /// the native wrapped reading only as the seed for a later native step.
+    pub(super) fn publish_plane_hinge(&mut self, id: JointId, sweep: f64) {
+        let record = self
+            .joints
+            .records
+            .get_mut(&id)
+            .expect("preflighted world hinge");
+        record.position += sweep;
+        record.previous_angle = angle(&self.world, record.handle, record.initial, &self.bodies);
+        self.joints.consume_efforts();
+    }
+
     /// Registered child endpoint of a revolute constraint.
     pub(crate) fn world_joint_child(&self, id: JointId) -> Option<BodyId> {
         self.joints

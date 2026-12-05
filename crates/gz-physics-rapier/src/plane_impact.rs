@@ -4,7 +4,7 @@
 use super::*;
 mod box_plane;
 mod friction;
-pub use box_plane::{BoxPlaneImpact, BoxPlaneStep};
+pub use box_plane::{BoxPlaneImpact, BoxPlaneStep, HingedBoxStep};
 
 /// Reaction integrated over one advancing interval. An impact at the exact
 /// right boundary belongs to this interval. Static support has no impact time.
@@ -142,7 +142,11 @@ struct PlanePair<'a> {
 }
 
 impl RapierBackend {
-    fn single_shape(&self, id: BodyId) -> Result<(&RigidBody, &Collider), PhysicsError> {
+    fn single_shape(
+        &self,
+        id: BodyId,
+        jointed: bool,
+    ) -> Result<(&RigidBody, &Collider), PhysicsError> {
         let (h, spec, _, inertia, _) = self.bodies.get(&id).ok_or(PhysicsError::MissingBody)?;
         let b = &self.world.bodies[*h];
         let [c] = b.colliders() else {
@@ -154,7 +158,7 @@ impl RapierBackend {
             || inertia.is_some_and(|i| i.center != [0.; 3])
             || shape.position_wrt_parent() != Some(&Pose::IDENTITY)
             || shape.contact_skin() != 0.
-            || self.has_joint(id) == Some(true)
+            || self.has_joint(id) != Some(jointed)
         {
             return Err(unsupported());
         }
@@ -166,13 +170,14 @@ impl RapierBackend {
         id: BodyId,
         plane: BodyId,
         dt: Duration,
+        jointed: bool,
     ) -> Result<PlanePair<'_>, PhysicsError> {
         self.validate_contact_interval(dt, 1, 1)?;
         if self.bodies.len() != 2 || self.world.narrow_phase.contact_pairs().next().is_some() {
             return Err(unsupported());
         }
-        let (b, c) = self.single_shape(id)?;
-        let (floor, p) = self.single_shape(plane)?;
+        let (b, c) = self.single_shape(id, jointed)?;
+        let (floor, p) = self.single_shape(plane, false)?;
         let n = p.shape().as_halfspace().ok_or_else(unsupported)?.normal;
         if !b.is_dynamic()
             || !b.locked_axes().is_empty()
@@ -222,6 +227,18 @@ impl RapierBackend {
         supported: bool,
     ) -> Result<(), PhysicsError> {
         self.set_body_state(id, state)?;
+        self.finish_plane_step(id, plane, dt, impulse, supported);
+        Ok(())
+    }
+
+    fn finish_plane_step(
+        &mut self,
+        id: BodyId,
+        plane: BodyId,
+        dt: Duration,
+        impulse: f64,
+        supported: bool,
+    ) {
         for id in std::mem::take(&mut self.pending_wrenches) {
             let rb = &mut self.world.bodies[self.bodies[&id].0];
             rb.reset_forces(false);
@@ -249,7 +266,6 @@ impl RapierBackend {
             rows.insert((a, b), (load, reaction));
         }
         self.exchange_reactions = Some(rows);
-        Ok(())
     }
 
     /// Opt-in event integration of one centered dynamic sphere
@@ -268,7 +284,7 @@ impl RapierBackend {
         if dt.is_zero() {
             return Ok(PlaneImpactStep::default());
         }
-        let pair = self.plane_pair(sphere, plane, dt)?;
+        let pair = self.plane_pair(sphere, plane, dt, false)?;
         let b = pair.body;
         let radius = pair.shape.shape().as_ball().ok_or_else(unsupported)?.radius;
         let mass = b.mass();
