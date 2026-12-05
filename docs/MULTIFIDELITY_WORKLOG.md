@@ -165,3 +165,9 @@ A freely translating two-link hand matched the predicted centers of both fingers
 On a sliding pad a 2 kg articulated foot carried 0.03924 N·s over 2 ms without changing tangential speed. Moving the foot beyond the pad removed the load, tilting transferred support to an edge, and a rough pad slowed the foot. While the ground carried the foot, the independent point-impulse solver declined the contact. After removing the pad, its 0.08 N·s impulse matched the change in total momentum. Run `cargo test --locked -p gz-physics-multifidelity --features landing-audit --test contact_admission`.
 
 The same contact suite now checks four conservative handoffs. A fingertip rolls back a trial that crosses a surface, advances to the actual contact time, and stops after the expected 1 N·s material impulse. Under gravity a vertical hinge stays put while the equivalent horizontal hinge swings. A spinning deck, an external lift and a grounded articulated foot all use the ordinary native solve where required. A controller that retains a removed deck ID cannot inadvertently advance time.
+
+## 2026-12-05 — PR 3 native and renderer test timing
+
+The native retirement test passed 50 consecutive runs against `fa52e580` with the PR applied. All three process cleanup tests passed together. The remaining [hosted failure](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/46646348873/job/142638514419) happened in the separate renderer device-loss test.
+
+Holding the previous frame open reproduced that assertion. The test now checks that the pending frame returns Waiting before Bevy can run the injected failure, restores the real completion signal and waits up to five seconds for the GPU. The next update must still report the exact device-loss reason. All 26 renderer library tests passed under software Vulkan, followed by 20 consecutive passes of the corrected case. Rust formatting and renderer Clippy passed. Neither change affects production code.

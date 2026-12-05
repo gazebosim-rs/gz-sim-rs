@@ -178,6 +178,20 @@ fn readback_failure_and_terminal_device_error_are_reported() {
         .add_systems(Update, |mut failure: ResMut<DeviceFailure>| {
             failure.0 = Some(StoppedReason::Device("device lost".into()));
         });
+    // The injected failure runs inside Bevy's Update schedule. While the
+    // previous frame is in flight, update() returns Waiting before that schedule.
+    let submitted = renderer.in_flight.replace(Arc::new(AtomicBool::new(false)));
+    assert_eq!(renderer.update().unwrap(), UpdateStatus::Waiting);
+    renderer.in_flight = submitted;
+    renderer
+        .app
+        .world()
+        .resource::<RenderDevice>()
+        .poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: Some(Duration::from_secs(5)),
+        })
+        .expect("previous GPU frame did not complete before the device-loss check");
     assert!(
         matches!(renderer.update(), Err(RenderError::RenderStopped(reason)) if reason == "device lost")
     );
