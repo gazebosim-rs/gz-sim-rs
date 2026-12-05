@@ -38,13 +38,19 @@ class SelectedNativeGate(unittest.TestCase):
         worlds = sorted(str(path.relative_to(ROOT)) for path in (ROOT / 'examples').rglob('*.sdf'))
         for name in dict.fromkeys(['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo',
                                    'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
-                                   'crates', 'tools/coverage-audit', 'tests/support', verify.local_release_scope.GPU_REFERENCE, *worlds, *verify.local_scene_courses.FIXTURES]):
+                                   'crates', 'python', 'tools/coverage-audit', 'tests/support', verify.local_release_scope.GPU_REFERENCE, *worlds, *verify.local_scene_courses.FIXTURES]):
             source, target = ROOT / name, root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
                 shutil.copytree(source, target, ignore=ignore)
             else:
                 shutil.copyfile(source, target)
+        # Synthetic input custody only; never query the host interpreter or SDK.
+        admission = {'directory': str(root / 'artifacts/coverage/python-binding-synthetic'),
+                     'inputs': {name: digest((root / name).read_bytes())
+                                for name in verify.python_binding_build.INPUTS},
+                     'pre': {'scope': 'synthetic prerequisite; no metadata command'}}
+        python_projection = verify.python_binding_build.projection(admission)
         crates = verify.RENDER_PACKAGES | {'gz-sim-core', 'gz-sim-scene', 'gz-sim-cli', 'gz-sim-proto', 'gz-sim-server'}
         sources = {}
         for name in crates:
@@ -92,8 +98,9 @@ class SelectedNativeGate(unittest.TestCase):
 
         profiles = []
 
-        def instrumentation(name, crates, command, directory, *args, production_auditor):
+        def instrumentation(name, crates, command, directory, *args, production_auditor, python_binding=None):
             self.assertEqual(production_auditor, root / 'target/production-coverage-audit/release/gz-production-coverage-audit')
+            self.assertEqual(python_binding, python_projection)
             profiles.append(name)
             directory.mkdir(parents=True)
             for filename in ['test-output.log', 'evidence.json', 'summary.json']:
@@ -117,6 +124,7 @@ class SelectedNativeGate(unittest.TestCase):
                 stack.enter_context(patch.object(verify, 'production_sources', return_value=sources))
                 # The native selector fixture supplies synthetic Cargo metadata.
                 stack.enter_context(patch.object(verify.local_release_scope, 'check_inventory'))
+                stack.enter_context(patch.object(verify.python_binding_build, 'recheck'))
                 stack.enter_context(patch.object(verify, 'validate_test_support'))
                 stack.enter_context(patch.object(verify, 'check_headless_dependencies'))
                 stack.enter_context(patch.object(verify, 'changed_sources', return_value={}))
@@ -127,8 +135,46 @@ class SelectedNativeGate(unittest.TestCase):
                 stack.enter_context(patch.object(verify, 'check_profile_reports', return_value={'scope': 'mocked instrumentation'}))
                 stack.enter_context(patch.dict(verify.os.environ, {'RUSTC': '', 'CARGO_BUILD_RUSTC': '', 'RUSTC_WRAPPER': ''}))
                 stack.enter_context(redirect_stdout(io.StringIO()))
-                verify.coverage()
+                verify.coverage(python_admission=admission)
         return root, blob, profiles, execute
+
+    def test_python_admission_failure_precedes_every_workspace_cargo_command(self):
+        with patch.object(verify.local_release_scope, 'check_upstream_port_history'), \
+             patch.object(verify.sys, 'argv', ['verify.py']), \
+             patch.object(verify.python_binding_build, 'normal_environment',
+                          return_value={'PYO3_PYTHON': '/usr/bin/python3.12'}), \
+             patch.object(verify.python_binding_build, 'admit',
+                          side_effect=ValueError('synthetic SDK refusal')), \
+             patch.object(verify, 'run') as run, \
+             patch.object(verify, 'checks') as checks, \
+             patch.dict(verify.os.environ):
+            with self.assertRaisesRegex(ValueError, 'synthetic SDK refusal'):
+                verify.main()
+        run.assert_not_called()
+        checks.assert_not_called()
+
+    def test_renderer_companion_keeps_independent_python_admission_and_final_custody(self):
+        admission = {'state': 'PYTHON_BINDING_ADMITTED_BUILD_INPUTS'}
+        with patch.object(verify.local_release_scope, 'check_upstream_port_history'), \
+             patch.object(verify.sys, 'argv', ['verify.py', '--renderer-companion']), \
+             patch.object(verify.python_binding_build, 'normal_environment',
+                          return_value={'PYO3_PYTHON': '/usr/bin/python3.12'}), \
+             patch.object(verify.python_binding_build, 'admit', return_value=admission) as admit, \
+             patch.object(verify.python_binding_build, 'finish') as finish, \
+             patch.object(verify, 'coverage') as coverage, \
+             patch.object(verify, 'run') as run, \
+             patch.dict(verify.os.environ):
+            verify.main()
+        admit.assert_called_once()
+        coverage.assert_called_once_with(None, renderer_companion=True, python_admission=admission)
+        finish.assert_called_once_with(verify.ROOT, admission, verify.os.environ)
+        run.assert_not_called()
+
+    def test_missing_python_custody_cannot_reach_native_selection(self):
+        with patch.object(verify, 'selected_native_reference') as selected:
+            with self.assertRaisesRegex(ValueError, 'admission must precede workspace Cargo'):
+                verify.coverage()
+        selected.assert_not_called()
 
     def test_integrated_coverage_binds_all_clients_and_retains_native_metadata(self):
         root, blob, profiles, execute = self.coverage_fixture()
@@ -141,6 +187,9 @@ class SelectedNativeGate(unittest.TestCase):
             self.assertEqual(index['inputs'][key], digest((root / key).read_bytes()))
         for path in verify.zenoh_peer.CLIENTS.values():
             self.assertEqual(index['inputs'][path], digest((root / path).read_bytes()))
+        for name in verify.python_binding_build.INPUTS:
+            self.assertEqual(index['inputs'][name], digest((root / name).read_bytes()))
+        self.assertEqual(index['python_binding']['directory'], 'python-binding-synthetic')
         self.assertEqual(index['inputs']['scripts/profile_process.py'],
                          digest((root / 'scripts/profile_process.py').read_bytes()))
         self.assertEqual(index['inputs']['scripts/coverage-test-runner.rs'],

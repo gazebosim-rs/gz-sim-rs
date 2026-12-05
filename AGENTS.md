@@ -1,3 +1,59 @@
+## Current Python-on-Main scope and owner guidance
+
+The current isolated integration starts at actual Main
+`d3bc936a023cdfff73ae60b7ec333f73d609ca09`. Read
+[the bounded contract](docs/PYTHON_INDEPENDENT_DELIVERY.md). It retains Main's
+two physics commits since `a6f6d207` and the exact 42-path Python delta from
+`a6f6d207` to `21731ecf`. The initial staged integration has 4,329 Source files;
+that accounting is not a check result. Preserve all 37 Main paths and every
+other nonowned Main byte and mode.
+
+Only the empty-world SDF-string workflow and optional Python payload in the
+existing M70 format are selected. Preserve Main's local physics,
+GPU/XPBD/multifidelity and humanoid work, all existing tests, matrix CI and
+signed-input gates. No M77 generation, sensor wave, broad Python API or
+framework is selected. Earlier `12523bcf` and a6-based `21731ecf` normal,
+retained DATA, package/install and review-CI observations apply only to their
+exact Sources; none qualifies this new integration or confers acceptance.
+
+This integration is Source-only. Complete the whole integration Source review
+before one fresh mandatory normal and strict coverage pass, both profiles,
+four local RAW comparisons, both exact hosted matrix jobs and official retained
+DATA. Keep same-Source release/package/install obligations. Reuse the existing K
+native SDK only if all eight native inputs remain exact and mandatory validators
+pass; do not rebuild it merely for this integration. No fresh GUI session,
+protected-demo change, Source commit or publication is selected here.
+
+The following owner guidance supersedes conflicting older protocol and
+checkpoint text below. Finish implementation, regression Source, documentation
+and independent Source review; batch all findings and fixes before one
+consolidated verification pass. Do not run tests or lint after individual edits
+or review comments, and do not add extra verification rounds. After a real
+failure, inspect the available failures and batch corrections before rerunning
+affected checks. Keep the final staged hook, strict coverage, exact hosted CI
+and independent retained DATA before acceptance or publication. Reuse unchanged
+evidence only where the existing checks permit it. Preserve frozen candidates
+and the Fuel owner's work.
+
+D33's DART/MuJoCo product-backend retirement remains in force. Keep their
+historical evidence and retained-feature fixtures; do not resume their product
+work or count cancelled work as complete. This Python slice does not alter
+Main's existing retained physics implementations. The owner also forbids Ruby
+implementation, scripts, Gem/Bundler/Rake manifests and Ruby requirements in the
+Rust products or active build/CI tooling. Retire inherited native-reference
+Ruby requirements through reviewed corrections while preserving genuine C++
+interoperability and historical records. Do not erase evidence or weaken gates.
+
+Interactive demos have no automatic session-expiry timer. Leave the current
+session running until the owner confirms stop; obtain confirmation before a
+restart that would end it. Retain genuine resource/fault guards, finite
+operation and cleanup watchdogs, and owned-process identity checks. This
+Python empty-world delivery requires no fresh browser replay and authorizes
+no stop, restart or change to the protected demo.
+
+Older development sections below are retained checkpoints, not current
+qualification or permission to resume unrelated work.
+
 ## Current development: M76 CameraInfo projection offsets
 
 [M76](docs/M76_DELIVERY.md) adds finite signed explicit SDF projection tx/ty only to

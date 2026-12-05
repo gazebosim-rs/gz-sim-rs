@@ -445,6 +445,157 @@ class FeatureProfiles(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "changed the prepared Cargo graph"):
                             verify.headless_test_execution(command, prepare.stdout, altered, env)
 
+    @staticmethod
+    def _headless_library_artifacts(kinds):
+        # Synthetic Cargo records isolate selector/identity policy. The separate
+        # real-Cargo eight-root fixture above remains unchanged.
+        rows = []
+        targets = [
+            ("gz-sim-cli", "lib", "gz_sim_cli"),
+            ("gz-sim-scene", "lib", "gz_sim_scene"),
+            ("gz-sim-cli", "test", "floating_tree_operator"),
+            ("gz-sim-scene", "test", "camera_metadata"),
+            ("gz-sim-cli", "example", "shared"),
+            ("gz-sim-scene", "example", "shared"),
+            ("gz-sim-cli", "example", "gz_sim_cli"),
+            ("gz-sim-scene", "example", "gz_sim_scene"),
+        ]
+        for package, kind, name in targets:
+            executable = "/virtual/" + package + "/" + kind + "/" + name
+            rows.append({"reason": "compiler-artifact", "package_id": package,
+                         "manifest_path": "/virtual/" + package + "/Cargo.toml",
+                         "target": {"name": name, "kind": [kind]}, "profile": {"test": True},
+                         "executable": executable, "filenames": [executable], "features": [], "fresh": False})
+        rows.append({"reason": "compiler-artifact", "package_id": "gz-sim-python",
+                     "manifest_path": "/virtual/gz-sim-python/Cargo.toml",
+                     "target": {"name": "_gz_sim_rs", "kind": kinds}, "profile": {"test": True},
+                     "executable": "/virtual/python-library-test", "filenames": ["/virtual/python-library-test"],
+                     "features": [], "fresh": False})
+        rows.append({"reason": "compiler-artifact", "package_id": "dependency",
+                     "manifest_path": "/virtual/dependency/Cargo.toml",
+                     "target": {"name": "dependency", "kind": ["rlib"]}, "profile": {"test": False},
+                     "executable": None, "filenames": ["/virtual/dependency.rlib"], "features": [], "fresh": False})
+        return rows
+
+    def test_headless_library_kind_lists_use_one_lib_selector_without_mutating_cargo_records(self):
+        library_kinds = (["cdylib", "rlib"], ["rlib", "cdylib"], ["lib"], ["rlib"],
+                         ["cdylib"], ["dylib"], ["staticlib"],
+                         ["lib", "rlib", "cdylib", "dylib", "staticlib"], ["proc-macro"])
+        for kinds in library_kinds:
+            with self.subTest(kinds=kinds):
+                prepared = self._headless_library_artifacts(kinds)
+                before = json.dumps(prepared, sort_keys=True)
+                groups = verify.headless_test_groups(prepared)
+                self.assertEqual([g[0] for g in groups], list(verify.HEADLESS_TEST_GROUPS))
+                roots = [exe for _, _, exes in groups for exe in exes]
+                self.assertEqual((len(roots), len(set(roots))), (9, 9))
+                self.assertEqual(roots.count("/virtual/python-library-test"), 1)
+                primary = next(g for g in groups if g[0] == "primary")
+                self.assertIn("/virtual/python-library-test", primary[2])
+                self.assertEqual(primary[1].count("--lib"), 1)
+                self.assertEqual(primary[1], ["--lib"])
+                by_group = {name: set(exes) for name, _, exes in groups}
+                self.assertEqual(by_group["cli"], {
+                    "/virtual/gz-sim-cli/test/floating_tree_operator",
+                    "/virtual/gz-sim-cli/example/shared", "/virtual/gz-sim-scene/example/shared",
+                    "/virtual/gz-sim-cli/example/gz_sim_cli"})
+                self.assertEqual(by_group["scene"], {
+                    "/virtual/gz-sim-scene/test/camera_metadata", "/virtual/gz-sim-scene/example/gz_sim_scene"})
+                self.assertFalse({"--cdylib", "--rlib", "--dylib", "--staticlib", "--proc-macro"} & set(primary[1]))
+                self.assertEqual(json.dumps(prepared, sort_keys=True), before)
+        for kind, selector in (("bin", "--bins"), ("test", "--test"),
+                               ("example", "--example"), ("bench", "--bench")):
+            with self.subTest(singleton=kind):
+                groups = verify.headless_test_groups(self._headless_library_artifacts([kind]))
+                primary = next(g for g in groups if g[0] == "primary")
+                self.assertIn("/virtual/python-library-test", primary[2])
+                self.assertIn(selector, primary[1])
+        malformed = (None, "lib", {}, [], ["lib", "lib"], ["cdylib", "rlib", "rlib"],
+                     [1], [["lib"]], [""], ["foreign"], ["lib", "bin"], ["bin", "test"],
+                     ["proc-macro", "rlib"], ["proc-macro", "cdylib"], ["proc-macro", "proc-macro"])
+        # A direct caller must not pass a tuple either; JSON itself decodes
+        # arrays as lists, so do not serialize this type-refusal input away.
+        with self.assertRaises(ValueError):
+            verify.headless_test_groups(self._headless_library_artifacts(("cdylib", "rlib")))
+        with tempfile.TemporaryDirectory() as tmp:
+            for kinds in malformed:
+                with self.subTest(malformed=kinds):
+                    prepared = self._headless_library_artifacts(kinds)
+                    before = repr(prepared)
+                    with patch.object(verify.profile_process, "run") as run:
+                        with self.assertRaises(ValueError):
+                            verify.headless_test_execution(["cargo", "test", "--all-targets"],
+                                "\n".join(map(json.dumps, prepared)), Path(tmp), {})
+                    run.assert_not_called()
+                    self.assertEqual(repr(prepared), before)
+                    self.assertFalse((Path(tmp) / "headless-test-groups.json").exists())
+
+    def test_headless_multikind_library_execution_preserves_full_artifact_union_and_refuses_drift(self):
+        command = ["cargo", "test", "--workspace", "--all-targets", "--no-fail-fast", "--message-format=json"]
+        for kinds in (["cdylib", "rlib"], ["rlib", "cdylib"]):
+            with self.subTest(kinds=kinds), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                prepared = self._headless_library_artifacts(kinds)
+                before = json.dumps(prepared, sort_keys=True)
+                groups = verify.headless_test_groups(prepared)
+                dependency = prepared[-1]
+                by_executable = {r["executable"]: r for r in prepared if r["executable"]}
+                responses = [[dependency, *(by_executable[e] for e in roots)] for _, _, roots in groups]
+
+                def execute(path, rows, codes=(0, 0, 0)):
+                    path.mkdir()
+                    outcomes = [SimpleNamespace(returncode=code, stdout="\n".join(map(json.dumps, group)),
+                                                stderr="retained group diagnostics\n")
+                                for code, group in zip(codes, rows)]
+                    with patch.object(verify.profile_process, "run", side_effect=outcomes) as run:
+                        result = verify.headless_test_execution(command, "\n".join(map(json.dumps, prepared)), path, {})
+                    self.assertEqual(run.call_count, 3)
+                    plan = json.loads((path / "headless-test-groups.json").read_text())
+                    self.assertEqual([call.args[0] for call in run.call_args_list], [g["command"] for g in plan])
+                    self.assertEqual([call.kwargs["label"] for call in run.call_args_list],
+                                     ["tests-" + name for name in verify.HEADLESS_TEST_GROUPS])
+                    self.assertFalse(any({"--rlib", "--cdylib"} & set(g["command"]) for g in plan))
+                    return result
+
+                observed = execute(root / "valid", responses)
+                self.assertEqual(observed.returncode, 0)
+                self.assertEqual(observed.stderr.count("retained group diagnostics"), 3)
+                self.assertEqual(json.dumps(prepared, sort_keys=True), before)
+                # The same raw arrays must survive execution. Equivalent selector
+                # classification does not permit an order/type/identity rewrite.
+                for variant in ("missing-root", "extra-root", "duplicate-root", "kind-drift", "extra-build", "missing-build"):
+                    changed = json.loads(json.dumps(responses))
+                    primary = changed[0]
+                    py = next(row for row in primary if row.get("executable") == "/virtual/python-library-test")
+                    if variant == "missing-root":
+                        primary.remove(py)
+                    elif variant == "extra-root":
+                        extra = json.loads(json.dumps(py)); extra["executable"] = "/virtual/foreign-test"
+                        primary.append(extra)
+                    elif variant == "duplicate-root":
+                        primary.append(py)
+                    elif variant == "kind-drift":
+                        py["target"]["kind"] = list(reversed(py["target"]["kind"]))
+                    elif variant == "extra-build":
+                        extra = json.loads(json.dumps(dependency)); extra["package_id"] = "foreign-dependency"
+                        primary.append(extra)
+                    else:
+                        changed = [[r for r in rows if r["package_id"] != "dependency"] for rows in changed]
+                    with self.subTest(refusal=variant), patch.object(
+                            verify.profile_process, "run", side_effect=[SimpleNamespace(
+                                returncode=0, stdout="\n".join(map(json.dumps, rows)), stderr="") for rows in changed]):
+                        path = root / variant; path.mkdir()
+                        with self.assertRaisesRegex(ValueError, "changed the prepared Cargo graph|omitted prepared Cargo artifacts"):
+                            verify.headless_test_execution(command, "\n".join(map(json.dumps, prepared)), path, {})
+                duplicate = [*prepared, prepared[-2]]
+                with patch.object(verify.profile_process, "run") as run:
+                    with self.assertRaisesRegex(ValueError, "duplicate prepared headless test executable"):
+                        verify.headless_test_execution(command, "\n".join(map(json.dumps, duplicate)), root / "unused", {})
+                run.assert_not_called()
+                failed = execute(root / "failed", responses, (9, 0, 0))
+                self.assertEqual(failed.returncode, 9)
+                self.assertEqual(json.dumps(prepared, sort_keys=True), before)
+
     def test_failed_renderer_preparation_preserves_diagnostics_without_running_tests(self):
         import subprocess
         with tempfile.TemporaryDirectory() as tmp:
