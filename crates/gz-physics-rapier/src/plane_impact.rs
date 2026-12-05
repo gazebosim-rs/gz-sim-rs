@@ -4,7 +4,7 @@
 use super::*;
 mod box_plane;
 mod friction;
-pub use box_plane::{BoxPlaneImpact, BoxPlaneStep, HingedBoxStep};
+pub use box_plane::{BoxPlaneImpact, BoxPlaneStep, HingedBoxStep, MovingAnkleStep};
 
 /// Reaction integrated over one advancing interval. An impact at the exact
 /// right boundary belongs to this interval. Static support has no impact time.
@@ -176,6 +176,15 @@ impl RapierBackend {
         if self.bodies.len() != 2 || self.world.narrow_phase.contact_pairs().next().is_some() {
             return Err(unsupported());
         }
+        self.plane_link(id, plane, jointed)
+    }
+
+    fn plane_link(
+        &self,
+        id: BodyId,
+        plane: BodyId,
+        jointed: bool,
+    ) -> Result<PlanePair<'_>, PhysicsError> {
         let (b, c) = self.single_shape(id, jointed)?;
         let (floor, p) = self.single_shape(plane, false)?;
         let n = p.shape().as_halfspace().ok_or_else(unsupported)?.normal;

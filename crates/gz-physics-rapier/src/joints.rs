@@ -920,9 +920,12 @@ impl RapierBackend {
         Ok(id)
     }
 
-    /// Frames of the sole free world hinge. Do not bypass live motor,
+    /// Frames of the sole free hinge. Do not bypass live motor,
     /// spring, stop, warm-start or reduced-coordinate state.
-    pub(super) fn plane_hinge(&self, id: JointId) -> Result<(BodyId, Pose, Pose), PhysicsError> {
+    pub(super) fn plane_hinge(
+        &self,
+        id: JointId,
+    ) -> Result<(Option<BodyId>, BodyId, Pose, Pose), PhysicsError> {
         let record = self
             .joints
             .records
@@ -931,7 +934,7 @@ impl RapierBackend {
         let spec = record.initial;
         let unsupported = || PhysicsError::Unsupported {
             engine: "rapier",
-            capability: "one unbounded world revolute without motor, spring or cached impulses",
+            capability: "one unbounded revolute without motor, spring or cached impulses",
         };
         let Handle::Impulse(handle) = record.handle else {
             return Err(unsupported());
@@ -942,7 +945,6 @@ impl RapierBackend {
             .get(handle)
             .ok_or(PhysicsError::MissingJoint)?;
         if self.joints.records.len() != 1
-            || spec.parent.is_some()
             || !matches!(spec.motion, JointMotion::Angular)
             || spec.exact_lock
             || spec.limits.is_some()
@@ -956,7 +958,7 @@ impl RapierBackend {
         {
             return Err(unsupported());
         }
-        Ok((spec.child, spec.frame1, spec.frame2))
+        Ok((spec.parent, spec.child, spec.frame1, spec.frame2))
     }
 
     /// The hinge solve integrates a signed sweep smaller than pi. Keep

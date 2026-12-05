@@ -27,7 +27,9 @@ use gz_physics::{
     PreparedPhysicsReset, RotationSpec,
 };
 use gz_physics_rapier::RapierBackend;
-pub use gz_physics_rapier::{BoxPlaneImpact, BoxPlaneStep, HingedBoxStep, PlaneImpactStep};
+pub use gz_physics_rapier::{
+    BoxPlaneImpact, BoxPlaneStep, HingedBoxStep, MovingAnkleStep, PlaneImpactStep,
+};
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
 mod contact_window;
@@ -352,6 +354,19 @@ impl MultiFidelityBackend {
     ) -> Result<HingedBoxStep, PhysicsError> {
         self.solver
             .step_hinged_box_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Resolve a single corner impact of a box foot attached to a floating
+    /// box shank by add_revolute. The hinge impulses act on the child foot.
+    pub fn step_moving_ankle_plane(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<MovingAnkleStep, PhysicsError> {
+        self.solver
+            .step_moving_ankle_plane(joint, plane, dt)
             .map_err(engine_error)
     }
 

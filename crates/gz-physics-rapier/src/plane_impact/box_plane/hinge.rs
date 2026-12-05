@@ -218,7 +218,9 @@ impl RapierBackend {
         if dt.is_zero() {
             return Ok(HingedBoxStep::default());
         }
-        let (id, world, child) = self.plane_hinge(joint)?;
+        let (None, id, world, child) = self.plane_hinge(joint)? else {
+            return Err(unsupported());
+        };
         let pair = self.plane_pair(id, plane, dt, true)?;
         let (mut model, start) = BoxModel::from_pair(pair)?;
         let pivot = Pivot::new(

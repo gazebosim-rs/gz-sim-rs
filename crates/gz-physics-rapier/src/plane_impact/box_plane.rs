@@ -4,7 +4,9 @@
 //! generally the center of mass, so translation and rotation respond together.
 use super::*;
 mod hinge;
+mod moving;
 pub use hinge::HingedBoxStep;
+pub use moving::MovingAnkleStep;
 
 // Quaternion chord distance, compared on successively doubled grids.
 const ROTATION_TOL: f64 = 2e-13;
@@ -61,6 +63,14 @@ struct BoxModel {
 
 impl BoxModel {
     fn from_pair(pair: PlanePair<'_>) -> Result<(Self, State), PhysicsError> {
+        Self::with_reach(pair, 0., 2.)
+    }
+
+    fn with_reach(
+        pair: PlanePair<'_>,
+        reach: f64,
+        angular_factor: f64,
+    ) -> Result<(Self, State), PhysicsError> {
         let b = pair.body;
         let half = pair
             .shape
@@ -96,7 +106,7 @@ impl BoxModel {
             // Include coordinate roundoff and the angular convergence
             // tolerance converted to a distance at the outermost vertex.
             tolerance: 32. * f64::EPSILON * (start.x.z.abs() + pair.floor_z.abs() + half.length())
-                + 2. * ROTATION_TOL * half.length(),
+                + ROTATION_TOL * (reach + angular_factor * half.length()),
         };
         if model
             .corners
@@ -159,6 +169,7 @@ impl BoxModel {
 enum Trajectory<'a> {
     Free { momentum: Vector, rate: f64 },
     Hinged(&'a hinge::Pivot),
+    Linked(&'a moving::Swing<'a>, usize),
 }
 
 struct Flight<'a> {
@@ -188,6 +199,7 @@ impl<'a> Flight<'a> {
         let (momentum, rate) = match self.path {
             Trajectory::Free { momentum, rate } => (momentum, rate),
             Trajectory::Hinged(pivot) => return pivot.at(self.start, t),
+            Trajectory::Linked(pair, i) => return Ok(pair.at(t)?.0[i]),
         };
         let m = self.model;
         let mut s = self.start;

@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-05 — A foot transfers load to a moving lower leg
+
+Added an opt-in step for a free lower leg and foot joined by a revolute ankle. The Rust solver follows both links through flight, a single frictionless corner impact and rebound. It reports the instantaneous reaction and the mean force through the ankle over the whole step. A rotating straight pair also reproduced the analytical continuous force for 100 steps without a strike. The Bevy example checks pause and reset.
+
+All 32 strikes matched an independent six-equation calculation. The largest ankle impulse error was below 7.50 × 10⁻¹⁵ N·s. In 16 aligned steps the force error was below 3.13 × 10⁻¹¹ N. The heavier lower leg received a larger impulse but slowed less. The released ankle separated by 41.06 mm while both connected ankles remained aligned. Both gz-web-rs recordings passed all 23 frame checks and reset. [Equations, results and playback](measurements/local-manipulation/moving-ankle.md)
+
+The optimized backend passed 171 tests and the five impact examples passed 48. All 472 previous comparisons reproduced byte for byte. Separate LLVM profiles covered 374/381 changed production lines and 774/802 regions in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity and 623/629 and 1,049/1,091 in gz-sim-cli. Formatting and Clippy passed.
+
+Ordinary robot stepping is unchanged. Next, add tangential friction at the moving foot and check when the toe sticks or slides.
+
 ## 2026-12-05 — A foot lands with its ankle pinned
 
 Added an opt-in Rust step for a centered box on a world-fixed revolute ankle hitting a frictionless plane. It solves the swing, locates the first corner strike and returns the ground impulse, pivot impulse, bearing couple and joint speeds. Computing the signed rotation with atan2 fixed a lost turn near half a revolution in either direction. Tests cover the handoff to ordinary stepping, force and effort consumption, pause, reset and rejection of unsupported contacts before mutation.
