@@ -3,6 +3,8 @@
 //! First isolated vertex impact. The normal passes through the vertex, not
 //! generally the center of mass, so translation and rotation respond together.
 use super::*;
+mod hinge;
+pub use hinge::HingedBoxStep;
 
 // Quaternion chord distance, compared on successively doubled grids.
 const ROTATION_TOL: f64 = 2e-13;
@@ -58,16 +60,59 @@ struct BoxModel {
 }
 
 impl BoxModel {
+    fn from_pair(pair: PlanePair<'_>) -> Result<(Self, State), PhysicsError> {
+        let b = pair.body;
+        let half = pair
+            .shape
+            .shape()
+            .as_cuboid()
+            .ok_or_else(unresolved)?
+            .half_extents;
+        let mass = &b.mass_properties().local_mprops;
+        if pair.mu != 0.
+            || mass.local_com != Vector::ZERO
+            || !mass.inv_principal_inertia.is_finite()
+            || mass.inv_principal_inertia.min_element() <= 0.
+        {
+            return Err(unresolved());
+        }
+        let start = State {
+            x: b.translation(),
+            v: b.linvel(),
+            q: *b.rotation(),
+            w: b.angvel(),
+        };
+        let model = BoxModel {
+            corners: std::array::from_fn(|i| {
+                let sign = |bit| if i & bit == 0 { -1. } else { 1. };
+                half * Vector::new(sign(1), sign(2), sign(4))
+            }),
+            axes: mass.principal_inertia_local_frame,
+            inverse: mass.inv_principal_inertia,
+            mass: b.mass(),
+            acceleration: pair.acceleration,
+            floor: pair.floor_z,
+            restitution: pair.restitution,
+            // Include coordinate roundoff and the angular convergence
+            // tolerance converted to a distance at the outermost vertex.
+            tolerance: 32. * f64::EPSILON * (start.x.z.abs() + pair.floor_z.abs() + half.length())
+                + 2. * ROTATION_TOL * half.length(),
+        };
+        if model
+            .corners
+            .iter()
+            .any(|&r| model.gap(start, r) < -model.tolerance)
+        {
+            return Err(PhysicsError::InvalidValue);
+        }
+        Ok((model, start))
+    }
+
     fn gap(&self, s: State, r: Vector) -> f64 {
         (s.x.z - self.floor) + (s.q * r).z
     }
 
-    fn strike(
-        &self,
-        mut s: State,
-        time_s: f64,
-        corner: usize,
-    ) -> Result<(State, BoxPlaneImpact), PhysicsError> {
+    fn unique_arm(&self, s: State, corner: usize) -> Result<Vector, PhysicsError> {
         if self
             .corners
             .iter()
@@ -76,7 +121,16 @@ impl BoxModel {
         {
             return Err(unresolved());
         }
-        let r = s.q * self.corners[corner];
+        Ok(s.q * self.corners[corner])
+    }
+
+    fn strike(
+        &self,
+        mut s: State,
+        time_s: f64,
+        corner: usize,
+    ) -> Result<(State, BoxPlaneImpact), PhysicsError> {
+        let r = self.unique_arm(s, corner)?;
         let lever = r.cross(Vector::Z);
         let frame = s.q * self.axes;
         let response = frame * (self.inverse * (frame.inverse() * lever));
@@ -102,11 +156,15 @@ impl BoxModel {
     }
 }
 
+enum Trajectory<'a> {
+    Free { momentum: Vector, rate: f64 },
+    Hinged(&'a hinge::Pivot),
+}
+
 struct Flight<'a> {
     model: &'a BoxModel,
     start: State,
-    momentum: Vector,
-    rate: f64,
+    path: Trajectory<'a>,
     curvature: f64,
 }
 
@@ -121,13 +179,16 @@ impl<'a> Flight<'a> {
         Self {
             model,
             start,
-            momentum,
-            rate,
+            path: Trajectory::Free { momentum, rate },
             curvature,
         }
     }
 
     fn at(&self, t: f64) -> Result<State, PhysicsError> {
+        let (momentum, rate) = match self.path {
+            Trajectory::Free { momentum, rate } => (momentum, rate),
+            Trajectory::Hinged(pivot) => return pivot.at(self.start, t),
+        };
         let m = self.model;
         let mut s = self.start;
         s.x += t * (s.v + 0.5 * t * m.acceleration);
@@ -135,19 +196,19 @@ impl<'a> Flight<'a> {
         if !s.x.is_finite() || !s.v.is_finite() || !self.curvature.is_finite() {
             return Err(PhysicsError::InvalidValue);
         }
-        if self.rate == 0. || t == 0. {
+        if rate == 0. || t == 0. {
             return Ok(s);
         }
         let initial = s.q * m.axes;
         let mut previous = None;
         for level in 0..=12 {
             let n = 1 << level;
-            if t * self.rate > 0.1 * f64::from(n) {
+            if t * rate > 0.1 * f64::from(n) {
                 continue;
             }
             let frame = crate::free_rotation::attitude_interval(
                 initial,
-                self.momentum,
+                momentum,
                 Vector::ZERO,
                 m.inverse,
                 t,
@@ -155,7 +216,7 @@ impl<'a> Flight<'a> {
             )?;
             if previous.is_some_and(|p: Rotation| (frame - p).length() <= ROTATION_TOL) {
                 s.q = (frame * m.axes.inverse()).normalize();
-                s.w = frame * (m.inverse * (frame.inverse() * self.momentum));
+                s.w = frame * (m.inverse * (frame.inverse() * momentum));
                 return Ok(s);
             }
             previous = Some(frame);
@@ -272,51 +333,8 @@ impl RapierBackend {
         if dt.is_zero() {
             return Ok(BoxPlaneStep::default());
         }
-        let pair = self.plane_pair(id, plane, dt)?;
-        let b = pair.body;
-        let half = pair
-            .shape
-            .shape()
-            .as_cuboid()
-            .ok_or_else(unresolved)?
-            .half_extents;
-        let mass = &b.mass_properties().local_mprops;
-        if pair.mu != 0.
-            || mass.local_com != Vector::ZERO
-            || !mass.inv_principal_inertia.is_finite()
-            || mass.inv_principal_inertia.min_element() <= 0.
-        {
-            return Err(unresolved());
-        }
-        let start = State {
-            x: b.translation(),
-            v: b.linvel(),
-            q: *b.rotation(),
-            w: b.angvel(),
-        };
-        let model = BoxModel {
-            corners: std::array::from_fn(|i| {
-                let sign = |bit| if i & bit == 0 { -1. } else { 1. };
-                half * Vector::new(sign(1), sign(2), sign(4))
-            }),
-            axes: mass.principal_inertia_local_frame,
-            inverse: mass.inv_principal_inertia,
-            mass: b.mass(),
-            acceleration: pair.acceleration,
-            floor: pair.floor_z,
-            restitution: pair.restitution,
-            // Include coordinate roundoff and the angular convergence
-            // tolerance converted to a distance at the outermost vertex.
-            tolerance: 32. * f64::EPSILON * (start.x.z.abs() + pair.floor_z.abs() + half.length())
-                + 2. * ROTATION_TOL * half.length(),
-        };
-        if model
-            .corners
-            .iter()
-            .any(|&r| model.gap(start, r) < -model.tolerance)
-        {
-            return Err(PhysicsError::InvalidValue);
-        }
+        let pair = self.plane_pair(id, plane, dt, false)?;
+        let (model, start) = BoxModel::from_pair(pair)?;
         let duration = dt.as_secs_f64();
         let flight = Flight::new(&model, start);
         let (mut end, first) = flight.advance(duration)?;
@@ -325,7 +343,7 @@ impl RapierBackend {
             let (after, impact) = model.strike(flight.at(t)?, t, i)?;
             end = after;
             if t < duration {
-                if pair.restitution == 0. {
+                if model.restitution == 0. {
                     return Err(unresolved());
                 }
                 let (last, another) = Flight::new(&model, after).advance(duration - t)?;

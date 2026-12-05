@@ -27,7 +27,7 @@ use gz_physics::{
     PreparedPhysicsReset, RotationSpec,
 };
 use gz_physics_rapier::RapierBackend;
-pub use gz_physics_rapier::{BoxPlaneImpact, BoxPlaneStep, PlaneImpactStep};
+pub use gz_physics_rapier::{BoxPlaneImpact, BoxPlaneStep, HingedBoxStep, PlaneImpactStep};
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
 mod contact_window;
@@ -339,6 +339,19 @@ impl MultiFidelityBackend {
     ) -> Result<(), PhysicsError> {
         self.solver
             .commit_sole_panels(foot, supports)
+            .map_err(engine_error)
+    }
+
+    /// Resolve one isolated frictionless corner strike on a box attached
+    /// with add_world_revolute. Reports ground and hinge impulses separately.
+    pub fn step_hinged_box_plane(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<HingedBoxStep, PhysicsError> {
+        self.solver
+            .step_hinged_box_plane(joint, plane, dt)
             .map_err(engine_error)
     }
 
