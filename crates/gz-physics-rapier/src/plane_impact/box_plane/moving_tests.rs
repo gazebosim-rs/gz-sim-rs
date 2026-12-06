@@ -560,3 +560,6 @@ fn a_frictional_strike_inside_a_spinning_step_matches_subdivision() {
         near((a.q - b.q).length(), 0.);
     }
 }
+
+#[path = "moving/edge_tests.rs"]
+mod edge_tests;

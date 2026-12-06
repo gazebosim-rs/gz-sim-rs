@@ -4,7 +4,7 @@
 use super::*;
 mod box_plane;
 mod friction;
-pub use box_plane::{BoxPlaneImpact, BoxPlaneStep, HingedBoxStep, MovingAnkleStep};
+pub use box_plane::{BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep, MovingAnkleStep};
 
 /// Reaction integrated over one advancing interval. An impact at the exact
 /// right boundary belongs to this interval. Static support has no impact time.

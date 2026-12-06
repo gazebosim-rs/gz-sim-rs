@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-06 — Both ends of a foot edge land together
+
+Extended the opt-in moving ankle step to resolve two closing vertices on one edge at the same instant. Each endpoint reports its impulse, velocity and grip state. The combined report retains the normal impulse center and the full ground moment, including twisting friction. The step supports either end unloading and verifies the energy change before committing the jump.
+
+All 36 frictionless runs matched the independent seven-constraint calculation. The maximum endpoint impulse error stayed below 2.36 × 10⁻¹⁴ N·s. Rotating the ankle axis shifted the load from 50/50 to 22/78 and then 0/100. Separate tests checked friction against a planar analytical solution, one end gripping while the other slides, reversal of the actual vertex order, energy gain rejection and recovery after a refused second strike. Both gz-web-rs views passed all 23 frames and reset. [Measurements, equations and playback](measurements/local-manipulation/edge-ankle.md)
+
+The optimized backend passed 187 tests and seven impact examples passed 61, including Bevy pause and reset. All 540 previous trials reproduced byte for byte. Fresh LLVM profiles from the final sources covered 335/341 changed production lines and 688/702 regions in gz-physics-rapier, and 275/278 and 466/480 in gz-sim-cli. Formatting and Clippy passed.
+
+Ordinary robot stepping is unchanged. Next, resolve a flat sole with four possible contacts and verify the net impulse and rotation even when individual corner loads are not unique.
+
 ## 2026-12-05 — Friction at a moving foot strike
 
 Extended the opt-in Rust ankle step to solve the sideways and upward impulses together. The step reports toe slip before and after the strike, the friction impulse and whether the toe gripped at impact. Both the contact moment and the average load through the ankle include the sideways impulse. The solver rejects energy-creating jumps before changing either link. Free boxes and world-pinned feet retain their previous frictionless restriction.

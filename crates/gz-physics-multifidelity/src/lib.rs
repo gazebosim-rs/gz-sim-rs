@@ -28,7 +28,7 @@ use gz_physics::{
 };
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
-    BoxPlaneImpact, BoxPlaneStep, HingedBoxStep, MovingAnkleStep, PlaneImpactStep,
+    BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep, MovingAnkleStep, PlaneImpactStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -357,7 +357,7 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
-    /// Resolve a single corner impact of a box foot attached to a floating
+    /// Resolve a corner or simultaneous edge strike of a box foot on a floating
     /// box shank by add_revolute. The hinge impulses act on the child foot.
     /// The combined material coefficient sets the Coulomb impulse limit.
     /// Sticking applies at the instant of impact. The toe may rebound.

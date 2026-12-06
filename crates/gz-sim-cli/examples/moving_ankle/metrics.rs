@@ -163,7 +163,7 @@ impl Errors {
         let x0 = center(u, v);
         let p0 = linear(u, v) + ground;
         let l0 = angular(u, v) + (DVec3::from(r.hit.point_m) - x0).cross(ground);
-        let loss = -0.5 * impulse * (1. - E) * c.contact_velocity.z
+        let loss = -0.5 * impulse * (1. - E) * r.hit.incoming_speed_m_s
             - 0.5 * tangent.dot(c.contact_velocity + r.slip);
         let ra = a.q * f.pivot;
         let rb = b.q * s.pivot;
@@ -222,7 +222,7 @@ impl Errors {
         }
         if ns > 0 && ns == c.hit_ns {
             let moment = DVec3::from(r.hit.angular_impulse_nms);
-            let toe = a.v + a.w.cross(a.q * CORNER);
+            let toe = a.v + a.w.cross(DVec3::from(r.hit.point_m) - u.x);
             check(
                 "outgoing slip on foot (m/s)",
                 toe.truncate().distance(r.slip.truncate()),

@@ -72,6 +72,6 @@ All 36 comparisons passed at 2, 1, 0.5 and 0.25 ms. Cases include a swinging foo
 
 ## Scope
 
-`MultiFidelityBackend::step_moving_ankle_plane` remains opt-in. It handles one isolated corner strike against a fixed horizontal plane with the leg clear of the floor. Its report includes the horizontal impulse and corner velocities on both sides of the impact. The reported effective mass describes the response to a purely normal impulse. The angular impulse and mean ankle force include friction. The normal reaction query continues to report only the normal load.
+`MultiFidelityBackend::step_moving_ankle_plane` remains opt-in. This comparison uses one isolated corner strike against a fixed horizontal plane with the leg clear of the floor. Its report includes the horizontal impulse and corner velocities on both sides of the impact. The reported effective mass describes the response to a purely normal impulse. The angular impulse and mean ankle force include friction. The normal reaction query continues to report only the normal load.
 
-This is an instantaneous rigid impact model. It does not predict peak force, sole deformation, multiple contacts or resting support. General robot stepping is unchanged.
+This is an instantaneous rigid impact model. The [edge landing](edge-ankle.md) extends it to two simultaneous contacts. Peak force, sole deformation and resting support remain outside this model. General robot stepping is unchanged.

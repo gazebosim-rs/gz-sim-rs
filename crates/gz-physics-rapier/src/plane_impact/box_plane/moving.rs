@@ -4,14 +4,20 @@
 //! mass, leaving three shank angular velocities and one relative ankle rate.
 use super::*;
 mod coulomb;
+mod edge;
+pub use edge::EdgeContact;
 
 type Links = [State; 2];
 
 /// Impulse at the instant of contact and load over the complete public step.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct MovingAnkleStep {
-    /// Jump on the child foot. Excludes continuous loads.
+    /// Jump on the child foot. For an edge the point and velocities are at
+    /// the center of normal impulse, with the full moment about the foot COM.
     pub strike: HingedBoxStep,
+    /// Simultaneous contacts in increasing local box coordinate along the
+    /// edge. Includes both endpoints even when one carries zero impulse.
+    pub edge: Option<[EdgeContact; 2]>,
     /// World friction impulse on the foot (N·s), perpendicular to +Z.
     pub tangential_impulse_ns: [f64; 3],
     /// World tangential velocity at the corner immediately before impact.
@@ -25,6 +31,17 @@ pub struct MovingAnkleStep {
     /// whole interval including both smooth motion and any impact, in N.
     /// The shank receives the opposite force. A pause reports zero.
     pub mean_hinge_force_n: [f64; 3],
+}
+
+struct Jump {
+    r: Vector,
+    ground: Vector,
+    moment: Vector,
+    effective_mass_kg: f64,
+    dw: Vector,
+    du: f64,
+    sticking: bool,
+    edge: Option<edge::Edge>,
 }
 
 struct Ankle {
@@ -134,16 +151,13 @@ impl Ankle {
         })
     }
 
-    fn strike(
+    fn corner_jump(
         &self,
-        state: Links,
-        time_s: f64,
-        i: usize,
+        m: &Metric,
+        foot: State,
+        r: Vector,
         mu: f64,
-    ) -> Result<(Links, MovingAnkleStep), PhysicsError> {
-        let [leg, foot] = state;
-        let m = self.metric(leg.q, foot.q)?;
-        let r = self.model[1].unique_arm(foot, i)?;
+    ) -> Result<Jump, PhysicsError> {
         let before = foot.v + foot.w.cross(r);
         let e = self.model[1].restitution;
         let arm = self.fraction * m.separation + r;
@@ -169,6 +183,43 @@ impl Ankle {
             let (w, u) = response(j);
             (j, stick, w, u)
         };
+        Ok(Jump {
+            r,
+            ground,
+            moment: r.cross(ground),
+            effective_mass_kg,
+            dw,
+            du,
+            sticking,
+            edge: None,
+        })
+    }
+
+    fn strike(
+        &self,
+        state: Links,
+        time_s: f64,
+        i: usize,
+        mu: f64,
+    ) -> Result<(Links, MovingAnkleStep), PhysicsError> {
+        let [leg, foot] = state;
+        let m = self.metric(leg.q, foot.q)?;
+        let model = &self.model[1];
+        let Jump {
+            r,
+            ground,
+            moment,
+            effective_mass_kg,
+            dw,
+            du,
+            sticking,
+            edge,
+        } = if let Some(ends) = model.edge(foot, i)? {
+            self.edge_jump(&m, foot, ends, mu)?
+        } else {
+            self.corner_jump(&m, foot, foot.q * model.corners[i], mu)?
+        };
+        let before = foot.v + foot.w.cross(r);
         let (foot_dw, dv) = m.motion(dw, du);
         let mut after = state;
         after[0].w += dw;
@@ -178,7 +229,6 @@ impl Ankle {
         // Use the shank's change of momentum directly, avoiding subtraction
         // of two large translational velocities in a moving world frame.
         let reaction = self.reduced * dv - self.fraction * ground;
-        let moment = r.cross(ground);
         let couple = m.foot * foot_dw - moment + m.arm.cross(reaction);
         if !couple.is_finite()
             || !reaction.is_finite()
@@ -187,8 +237,11 @@ impl Ankle {
             return Err(PhysicsError::InvalidValue);
         }
         let out = after[1].v + after[1].w.cross(r);
-        if mu > 0. {
-            coulomb::check(before, out, ground, e, sticking)?;
+        let edge = edge
+            .map(|s| s.report(after[1], model.floor, time_s))
+            .transpose()?;
+        if edge.is_none() && mu > 0. {
+            coulomb::check(before, out, ground, model.restitution, sticking)?;
         }
         let rate = (foot.w - leg.w).dot(m.axis);
         let impact = BoxPlaneImpact {
@@ -203,6 +256,7 @@ impl Ankle {
         Ok((
             after,
             MovingAnkleStep {
+                edge,
                 strike: HingedBoxStep {
                     impact: Some(impact),
                     hinge_impulse_ns: reaction.to_array(),
@@ -428,6 +482,7 @@ impl<'a> Swing<'a> {
 impl RapierBackend {
     /// Advance two centered boxes in uniform gravity with one free revolute.
     /// The parent shank must remain above the fixed horizontal plane.
+    /// An isolated corner or two closing endpoints of one edge may hit.
     /// At impact friction either arrests tangential motion or acts opposite
     /// the outgoing slip at the Coulomb limit. Energy-gaining jumps are refused.
     /// Reports both the impact and the interval mean hinge force. No projection
