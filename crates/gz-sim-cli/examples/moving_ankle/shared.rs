@@ -14,7 +14,7 @@ pub(super) use std::{error::Error, time::Duration};
 #[path = "metrics.rs"]
 mod metrics;
 #[path = "reference.rs"]
-mod reference;
+pub(super) mod reference;
 pub(super) use metrics::{Errors, check};
 pub(super) use reference::{Link, Reference};
 pub(super) type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -32,6 +32,8 @@ pub(super) struct Case {
     pub hit_ns: u64,
     pub contact_velocity: DVec3,
     pub rate: f64,
+    pub roll: f64,
+    pub yaw: f64,
 }
 pub(super) const SHANK: Case = Case {
     name: "shank",
@@ -41,6 +43,8 @@ pub(super) const SHANK: Case = Case {
     hit_ns: 20_000_000,
     contact_velocity: DVec3::new(0.4, 0., -1.8),
     rate: 0.,
+    roll: 0.5,
+    yaw: 0.,
 };
 impl Case {
     pub(super) fn step_ns(self) -> u64 {
@@ -252,7 +256,7 @@ pub(super) fn record(
             // the entire force integral is the analytically known jump.
             if ns == c.hit_ns {
                 check(
-                    "mean force from the six constraints (N)",
+                    "mean force from the constraints (N)",
                     DVec3::from(mean_hinge_force_n).distance(r.hinge / seconds),
                     1e-7,
                 )?;

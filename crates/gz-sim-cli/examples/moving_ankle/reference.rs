@@ -28,7 +28,7 @@ impl Link {
             ..s
         }
     }
-    fn response(self, row: Wrench) -> Wrench {
+    pub(crate) fn response(self, row: Wrench) -> Wrench {
         let q = self.at_hit.q;
         Wrench(
             row.0 / self.mass,
@@ -40,22 +40,25 @@ impl Link {
 // One row of the constraint Jacobian per body. Also represents a unit
 // wrench or the velocity change caused by that wrench.
 #[derive(Clone, Copy, Default)]
-struct Wrench(DVec3, DVec3);
+pub(crate) struct Wrench(pub DVec3, pub DVec3);
 impl Wrench {
-    fn at(r: DVec3, n: DVec3) -> Self {
+    pub(crate) fn at(r: DVec3, n: DVec3) -> Self {
         Self(n, r.cross(n))
     }
-    fn dot(self, rhs: Self) -> f64 {
+    pub(crate) fn dot(self, rhs: Self) -> f64 {
         self.0.dot(rhs.0) + self.1.dot(rhs.1)
     }
 }
 type Row = [Wrench; 2];
 
-// Solve the six simultaneous impulse equations by partial pivoting.
-fn solve(mut a: [[f64; 7]; 6]) -> Result<[f64; 6]> {
-    for k in 0..6 {
+// Solve the augmented system by partial pivoting.
+pub(crate) fn solve<const N: usize, const WIDTH: usize>(
+    mut a: [[f64; WIDTH]; N],
+) -> Result<[f64; N]> {
+    assert_eq!(WIDTH, N + 1);
+    for k in 0..N {
         let mut best = k;
-        for i in k + 1..6 {
+        for i in k + 1..N {
             if a[i][k].abs() > a[best][k].abs() {
                 best = i;
             }
@@ -78,7 +81,7 @@ fn solve(mut a: [[f64; 7]; 6]) -> Result<[f64; 6]> {
             }
         }
     }
-    Ok(a.map(|row| row[6]))
+    Ok(a.map(|row| row[N]))
 }
 
 pub(crate) struct Reference {
@@ -105,7 +108,8 @@ impl Reference {
         if c.rate != 0. && c.hit_ns != 0 {
             return Err("spinning cases require an initial strike".into());
         }
-        let q = DQuat::from_rotation_y(0.6) * DQuat::from_rotation_x(0.5);
+        let q = DQuat::from_rotation_z(c.yaw)
+            * (DQuat::from_rotation_y(0.6) * DQuat::from_rotation_x(c.roll));
         let r = q * CORNER;
         let x = -r.z * DVec3::Z;
         let rf = q * FOOT_PIVOT;

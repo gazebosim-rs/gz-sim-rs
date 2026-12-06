@@ -6,7 +6,7 @@ use super::*;
 mod hinge;
 mod moving;
 pub use hinge::HingedBoxStep;
-pub use moving::MovingAnkleStep;
+pub use moving::{EdgeContact, MovingAnkleStep};
 
 // Quaternion chord distance, compared on successively doubled grids.
 const ROTATION_TOL: f64 = 2e-13;
@@ -39,7 +39,7 @@ pub struct BoxPlaneImpact {
 fn unresolved() -> PhysicsError {
     PhysicsError::Unsupported {
         engine: "rapier",
-        capability: "box step requires free flight or one supported isolated corner strike",
+        capability: "box step requires free flight or one supported isolated strike",
     }
 }
 
