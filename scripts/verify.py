@@ -21,9 +21,10 @@ import local_scene_courses
 import proto_inputs
 import profile_process
 import python_binding_build
-import zenoh_peer
 
 ROOT = Path(__file__).resolve().parents[1]
+WIRE_HELPER_INPUTS = ("tests/support/wire_peer.rs",
+                      "crates/gz-render-worker/tests/support/camera_wire.rs")
 
 
 def run(command, **kwargs):
@@ -304,15 +305,6 @@ def gpu_module_files(crate, sources):
     return {path for path in sources if path == module.with_suffix(".rs") or path.is_relative_to(module)}
 
 
-def required_native_clients(profile, contract):
-    servers = set(zenoh_peer.CLIENTS) - {"camera"}
-    if profile == "headless":
-        return servers
-    if "gz-sim-server" in contract["profiles"]["renderer"].get("packages", []):
-        return servers | {"camera"}
-    return {"camera"}
-
-
 def check_gpu_module_dependencies(profile, artifacts, target_dir):
     """Bind each conditional module to the exact package lib compiled by Cargo."""
     proof = {}
@@ -367,7 +359,7 @@ def load_profile_contract():
     expected = {
         "version": 2,
         "source_distribution": "local-physics",
-        "native_reference": "gazebo-zenoh-client-v1",
+        "interoperability": "wire-protocol",
         "profiles": {
             "headless": {"exclude_packages": sorted(RENDER_PACKAGES | {TEST_SUPPORT_PACKAGE}),
                          "runner": "cpu", "features": HEADLESS_FEATURES},
@@ -467,60 +459,6 @@ def require_toolchain(version, environment):
         raise ValueError("coverage requires Rust 1.97.1")
     if any(environment.get(name) for name in ("RUSTC", "CARGO_BUILD_RUSTC", "RUSTC_WRAPPER")):
         raise ValueError("unverified compiler override")
-
-
-def native_peer_inputs():
-    return [ROOT / path for path in zenoh_peer.CLIENTS.values()]
-
-
-def check_native_peer_evidence(directory, expected, binding=None):
-    """Require the actual C++ source, executable and selected-reference binding."""
-    if binding is None:
-        reference, selection = selected_native_reference()
-        binding = {"reference_sha256": hashlib.sha256((reference / "environment.json").read_bytes()).hexdigest(),
-                   "helper_sha256": hashlib.sha256((ROOT / "scripts/zenoh_peer.py").read_bytes()).hexdigest(),
-                   "runtime_probe": selection["runtime_probe"],
-                   "runtime_probe_helper_sha256": selection["helper_source"]["sha256"],
-                   "fixtures": {name: hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
-                                for name, path in zenoh_peer.CLIENTS.items()}}
-    found, records = set(), []
-    for path in sorted(directory.glob("*/provenance.json")):
-        if path.is_symlink() or not path.resolve().is_relative_to(directory.resolve()):
-            raise ValueError("unsafe native peer provenance")
-        data = json.loads(path.read_text())
-        client = data.get("client")
-        if (data.get("profile") != zenoh_peer.PROFILE or client not in zenoh_peer.CLIENTS
-                or data.get("reference_sha256") != binding["reference_sha256"]
-                or data.get("source") != zenoh_peer.CLIENTS[client]
-                or data.get("helper_sha256") != binding["helper_sha256"]
-                or data.get("runtime_probe") != binding.get("runtime_probe")
-                or data.get("runtime_probe_helper_sha256") != binding.get("runtime_probe_helper_sha256")):
-            raise ValueError("native peer reference or fixture binding differs")
-        source = path.parent / "source.cc"
-        binary = path.parent / (client + "-client")
-        for artifact, expected_hash in [(source, data.get("source_sha256")),
-                                        (binary, data.get("binary_sha256"))]:
-            if (not artifact.is_file() or artifact.is_symlink()
-                    or not artifact.resolve().is_relative_to(directory.resolve())
-                    or hashlib.sha256(artifact.read_bytes()).hexdigest() != expected_hash):
-                raise ValueError("native peer artifact is missing or changed")
-        if hashlib.sha256(source.read_bytes()).hexdigest() != binding["fixtures"][client]:
-            raise ValueError("native peer captured source differs")
-        found.add(client)
-        records.append({"client": client, "provenance": str(path.relative_to(directory)),
-                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
-    if not expected <= found:
-        raise ValueError(f"missing native conformance clients: {sorted(expected - found)}")
-    return records
-
-
-def finish_native_peer_index(directory, expected, ordinary, binding=None):
-    """Include late qualification clients and preserve every ordinary-test receipt."""
-    peers = check_native_peer_evidence(directory / "native-peers", expected, binding)
-    current = {row["provenance"]: row for row in peers}
-    if any(current.get(row["provenance"]) != row for row in ordinary):
-        raise ValueError("ordinary native peer evidence changed during qualification")
-    (directory / "native-peers.json").write_text(json.dumps(peers, indent=2) + "\n")
 
 
 def renderer_executables(stdout, target_root):
@@ -711,7 +649,6 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     # recovery. The paired relocation flag lives in rustc-coverage.py.
     profile_name = "%p-%m%c.profraw" if sys.platform == "linux" else "%p-%m.profraw"
     env["LLVM_PROFILE_FILE"] = str(raw_dir / profile_name)
-    env["GZ_ZENOH_PEER_EVIDENCE_DIR"] = str(directory / "native-peers")
     for key in ("GZ_RENDER_CLI_PATH", "GZ_RENDER_WORKER_PATH", "GZ_RENDER_EXECUTABLES_JSON"):
         env.pop(key, None)
     prepared_executables = None
@@ -757,10 +694,6 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         same_renderer_executables(prepared_executables,
                                   renderer_executables(result.stdout, env["CARGO_TARGET_DIR"]))
     contract_path = ROOT / "planning/coverage-profiles.json"
-    ordinary_peers = None
-    if contract_path.is_file() and json.loads(contract_path.read_text()).get("version") == 2:
-        expected = required_native_clients(name, json.loads(contract_path.read_text()))
-        ordinary_peers = check_native_peer_evidence(directory / "native-peers", expected)
     objects = []
     artifacts = []
     worker_objects = []
@@ -836,8 +769,6 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
         local_release_scope.pressure_cases(ROOT, directory, env, artifacts)
         local_release_scope.registered_cases(ROOT, directory, env, artifacts, name)
-    if ordinary_peers is not None:
-        finish_native_peer_index(directory, expected, ordinary_peers)
     if name == "renderer":
         target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
         if (len(worker_objects) != 1 or not Path(worker_objects[0]).is_file()
@@ -998,54 +929,10 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     return report, zero_executable
 
 
-def selected_native_reference():
-    reference = Path(os.environ.get("GZ_ZENOH_REFERENCE_ROOT",
-                                   ROOT / "artifacts/zenoh-native-reference")).absolute()
-    return reference, zenoh_peer.runtime_probe.validate_selection(reference)
-
-
-def capture_runtime_probe(selection, directory):
-    """Retain the selected proof once, separately from the original SDK record."""
-    proofs = zenoh_peer.runtime_probe.proof_files(selection)
-    if selection["runtime_probe"] is None:
-        if proofs:
-            raise ValueError("unexpected runtime probe files without a selection")
-        return {}
-    if (set(proofs) != set(zenoh_peer.runtime_probe.PROOF_ROLES)
-            or proofs.get("selection.json") != selection["runtime_probe"]):
-        raise ValueError("incomplete runtime probe proof bundle")
-    captured, total = {}, 0
-    output = directory / "zenoh-runtime-probe"
-    output.mkdir()
-    for role, card in sorted(proofs.items()):
-        if (not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", role) or ".." in role
-                or set(card) != {"path", "bytes", "sha256"}):
-            raise ValueError("invalid runtime probe proof role")
-        source = Path(card["path"])
-        if (not source.is_absolute() or ".." in source.parts or source.is_symlink()
-                or not source.is_file() or source.stat().st_size > 16 * 1024**2):
-            raise ValueError("unsafe runtime probe proof file")
-        blob = zenoh_peer.runtime_probe.read_file(source, 16 * 1024**2)
-        total += len(blob)
-        if (len(blob) != card["bytes"] or hashlib.sha256(blob).hexdigest() != card["sha256"]
-                or total > 16 * 1024**2):
-            raise ValueError("runtime probe proof changed during retention")
-        target = output / role
-        target.write_bytes(blob)
-        captured[role] = {"source": card, "file": str(target.relative_to(directory))}
-    return captured
-
-
 def coverage(changed_file=None, *, renderer_companion=False, python_admission=None):
     if python_admission is None:
         raise ValueError("Python binding admission must precede workspace Cargo")
     python_binding_build.recheck(ROOT, python_admission, os.environ)
-    native_root, native_selection = selected_native_reference()
-    native_bytes = (native_root / "environment.json").read_bytes()
-    if native_selection["base_environment"] != {
-            "path": str(native_root / "environment.json"), "bytes": len(native_bytes),
-            "sha256": hashlib.sha256(native_bytes).hexdigest()}:
-        raise ValueError("selected base Zenoh environment binding differs")
     out = ROOT / "artifacts/coverage"
     out.mkdir(parents=True, exist_ok=True)
     load_profile_contract()
@@ -1078,12 +965,8 @@ def coverage(changed_file=None, *, renderer_companion=False, python_admission=No
                      *sorted((audit_root / "src").rglob("*.rs")), *sorted((audit_root / "tests").rglob("*.rs"))]
     inputs = list(dict.fromkeys([*audit_sources, ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml",
                                  ROOT / ".cargo/config.toml",
-                                 ROOT / "scripts/zenoh_peer.py", ROOT / "scripts/native-peer.py",
-                                 ROOT / "scripts/zenoh_runtime_probe.py",
                                  *[ROOT / name for name in python_binding_build.INPUTS],
-                                 ROOT / "tests/support/zenoh_peer.rs",
-                                 *[ROOT / name for name in zenoh_peer.bootstrap.INPUTS],
-                                 *native_peer_inputs(),
+                                 *[ROOT / name for name in WIRE_HELPER_INPUTS],
                                  wrapper, ROOT / "scripts/verify.py", ROOT / "scripts/profile_process.py",
                                  ROOT / "scripts/coverage-test-runner.rs", ROOT / "scripts/local_scene_courses.py",
                                  *local_scene_courses.sources(ROOT),
@@ -1109,23 +992,15 @@ def coverage(changed_file=None, *, renderer_companion=False, python_admission=No
     host = next(line.split(": ", 1)[1] for line in version.splitlines() if line.startswith("host: "))
     llvm = sysroot / "lib/rustlib" / host / "bin"
     run_dir = Path(tempfile.mkdtemp(prefix="profiles-", dir=out))
-    runtime_files = capture_runtime_probe(native_selection, run_dir)
-    if native_selection["helper_source"]["sha256"] != input_hashes["scripts/zenoh_runtime_probe.py"]:
-        raise ValueError("runtime probe selector source differs")
     index = {"run": run_dir.name, "profiles": sorted(selected), "rustc": version,
              "source_distribution": "local-physics",
              "python_binding": python_binding_build.projection(python_admission),
              "sources": hashes, "inputs": input_hashes,
              "physics_hardware_adapter": os.environ.get("GZ_GPU_ADAPTER") or None,
-             "zenoh_reference": {"root": str(native_root),
-                                  "environment_sha256": hashlib.sha256(native_bytes).hexdigest(),
-                                  "runtime_probe": native_selection["runtime_probe"],
-                                  "runtime_probe_helper_sha256": native_selection["helper_source"]["sha256"],
-                                  "runtime_probe_files": runtime_files}}
+             "interoperability": "wire-protocol"}
     if "headless" in selected and {"gz-sim-cli", "gz-sim-scene"} <= selected["headless"][0].keys():
         index["headless_test_groups"] = list(HEADLESS_TEST_GROUPS)
     (out / "profile-index.json").write_text(json.dumps(index, indent=2) + "\n")
-    (run_dir / "zenoh-native-reference.json").write_bytes(native_bytes)
     audit_target = ROOT / "target/production-coverage-audit"
     audit_args = ["--locked", "--release", "--manifest-path", str(audit_root / "Cargo.toml"), "--target-dir", str(audit_target)]
     run(["cargo", "test", *audit_args])
@@ -1145,22 +1020,6 @@ def coverage(changed_file=None, *, renderer_companion=False, python_admission=No
                                                  zero_sources.get("renderer", frozenset()))}
     else:
         summaries = check_profile_reports(plan, reports, zero_sources)
-    if (selected_native_reference() != (native_root, native_selection)
-            or (native_root / "environment.json").read_bytes() != native_bytes):
-        raise ValueError("selected Zenoh reference changed between profiles")
-    if zenoh_peer.runtime_probe.proof_files(native_selection) != {
-            role: value["source"] for role, value in runtime_files.items()}:
-        raise ValueError("runtime probe proof changed between profiles")
-    for value in runtime_files.values():
-        captured = run_dir / value["file"]
-        if (captured.is_symlink() or not captured.is_file()
-                or not captured.resolve().is_relative_to(run_dir.resolve())
-                or captured.stat().st_size != value["source"]["bytes"]):
-            raise ValueError("retained runtime probe proof changed between profiles")
-        blob = zenoh_peer.runtime_probe.read_file(captured, 16 * 1024**2)
-        if (len(blob) != value["source"]["bytes"]
-                or hashlib.sha256(blob).hexdigest() != value["source"]["sha256"]):
-            raise ValueError("retained runtime probe proof changed between profiles")
     final_hashes = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                     for paths in sources.values() for path in paths}
     final_inputs = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -1215,57 +1074,6 @@ def export_snapshot(tree, candidate):
         run(["git", "read-tree", tree], env=env)
         run(["git", "checkout-index", "--all", f"--prefix={candidate}/"], env=env)
     validate_snapshot(tree, candidate)
-
-
-def retain_runtime_probe_evidence(candidate, coverage, run_name, output, data, hashes, missing):
-    """Keep the independently selected runtime proof distinct from the SDK."""
-    reference = data["zenoh_reference"]
-    helper_name = "scripts/zenoh_runtime_probe.py"
-    helper = candidate / helper_name
-    if helper_name in data.get("inputs", {}) or os.path.lexists(helper) or reference.get("runtime_probe") is not None:
-        if (helper.is_symlink() or not helper.is_file()
-                or not helper.resolve().is_relative_to(candidate.resolve())):
-            missing.append("runtime probe selector source input")
-        else:
-            digest = hashlib.sha256(helper.read_bytes()).hexdigest()
-            if (data.get("inputs", {}).get(helper_name) != digest
-                    or reference.get("runtime_probe_helper_sha256") != digest):
-                missing.append("runtime probe selector input binding")
-    selected = reference.get("runtime_probe")
-    proofs = reference.get("runtime_probe_files", {})
-    if selected is None:
-        if proofs:
-            raise ValueError("staged runtime proof files without a selection")
-        return
-    if (not isinstance(proofs, dict) or set(proofs) != set(zenoh_peer.runtime_probe.PROOF_ROLES)
-            or not isinstance(proofs.get("selection.json"), dict)
-            or proofs["selection.json"].get("source") != selected):
-        missing.append("runtime probe selection bundle")
-        return
-    total = 0
-    for role, value in sorted(proofs.items()):
-        if (not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", role) or ".." in role
-                or set(value) != {"source", "file"}
-                or value["file"] != f"zenoh-runtime-probe/{role}"
-                or set(value["source"]) != {"path", "bytes", "sha256"}):
-            raise ValueError("unsafe staged runtime probe proof role")
-        relative = value["file"]
-        source = coverage / run_name / relative
-        if (source.is_symlink() or not source.is_file()
-                or not source.resolve().is_relative_to(candidate.resolve())
-                or source.stat().st_size > 16 * 1024**2):
-            missing.append(relative)
-            continue
-        blob = zenoh_peer.runtime_probe.read_file(source, 16 * 1024**2)
-        total += len(blob)
-        if (len(blob) != value["source"]["bytes"]
-                or hashlib.sha256(blob).hexdigest() != value["source"]["sha256"]
-                or total > 16 * 1024**2):
-            raise ValueError("staged runtime probe proof changed: " + relative)
-        target = output / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blob)
-        hashes[relative] = hashlib.sha256(blob).hexdigest()
 
 
 def retain_python_binding(candidate, output, hashes, missing, index=None):
@@ -1370,8 +1178,12 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         if contract_path.is_symlink() or not contract_path.resolve().is_relative_to(candidate.resolve()):
             raise ValueError("unsafe staged coverage contract")
         contract = json.loads(contract_path.read_text())
-        if contract.get("version") == 2 and "zenoh_reference" not in data:
-            missing.append("zenoh_reference")
+        if contract.get("version") == 2:
+            if (contract.get("interoperability") != "wire-protocol"
+                    or data.get("interoperability") != "wire-protocol"):
+                missing.append("wire-protocol interoperability contract")
+            if "zenoh_reference" in data:
+                raise ValueError("retired C++ interoperability evidence is not a current wire profile")
     local_product = (candidate / "scripts/local_release_scope.py").is_file() or data.get("source_distribution") is not None
     if local_product:
         if (data.get("source_distribution") != "local-physics" or not contract_path.is_file()
@@ -1381,29 +1193,18 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                          local_release_scope.GPU_REFERENCE, *local_release_scope.PORT_INPUTS]:
             if data.get("inputs", {}).get(filename) != local_release_scope.digest(candidate / filename):
                 raise ValueError(f"staged local input differs: {filename}")
-    for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs", "scripts/local_scene_courses.py"):
+    for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs", "scripts/local_scene_courses.py",
+                   *WIRE_HELPER_INPUTS):
         helper = candidate / source
-        if source not in data.get("inputs", {}) and not os.path.lexists(helper):
+        required_wire = (source in WIRE_HELPER_INPUTS and contract_path.is_file()
+                         and contract.get("interoperability") == "wire-protocol")
+        if source not in data.get("inputs", {}) and not os.path.lexists(helper) and not required_wire:
             continue
         if (helper.is_symlink() or not helper.is_file()
                 or not helper.resolve().is_relative_to(candidate.resolve())):
             missing.append(f"{helper.stem} source input")
         elif data.get("inputs", {}).get(source) != hashlib.sha256(helper.read_bytes()).hexdigest():
             missing.append(f"{helper.stem} input binding")
-    if "zenoh_reference" in data:
-        name = "zenoh-native-reference.json"
-        source = coverage / run_name / name
-        if (not source.is_file() or source.is_symlink()
-                or not source.resolve().is_relative_to(candidate.resolve())):
-            missing.append(name)
-        else:
-            blob = source.read_bytes()
-            digest = hashlib.sha256(blob).hexdigest()
-            if digest != data["zenoh_reference"].get("environment_sha256"):
-                raise ValueError("staged selected Zenoh reference metadata differs")
-            (output / name).write_bytes(blob)
-            hashes[name] = digest
-        retain_runtime_probe_evidence(candidate, coverage, run_name, output, data, hashes, missing)
     for profile in data["profiles"]:
         base = coverage / run_name / profile
         required = ["test-output.log", "coverage.json", "coverage.lcov", "summary.json",
@@ -1434,33 +1235,6 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             required.append("facade-audit.json")
             if contract_path.is_file() and RGB_FEATURE in contract["profiles"]["renderer"].get("features", []):
                 required.append("renderer-build-output.log")
-        if "zenoh_reference" in data:
-            required.append("native-peers.json")
-            peers = base / "native-peers"
-            if not peers.is_dir() or peers.is_symlink():
-                missing.append(f"{run_name}/{profile}/native-peers")
-            else:
-                peer_index = base / "native-peers.json"
-                if peer_index.is_file() and not peer_index.is_symlink():
-                    expected = required_native_clients(profile, contract)
-                    try:
-                        actual = check_native_peer_evidence(peers, expected, {
-                            "reference_sha256": data["zenoh_reference"]["environment_sha256"],
-                            "helper_sha256": data["inputs"]["scripts/zenoh_peer.py"],
-                            "runtime_probe": data["zenoh_reference"].get("runtime_probe"),
-                            "runtime_probe_helper_sha256": data["zenoh_reference"].get("runtime_probe_helper_sha256"),
-                            "fixtures": {client: data["inputs"][path]
-                                         for client, path in zenoh_peer.CLIENTS.items()},
-                        })
-                        if json.loads(peer_index.read_text()) != actual:
-                            raise ValueError("native peer index differs")
-                    except (ValueError, KeyError):
-                        missing.append(f"{run_name}/{profile}/native-peers evidence")
-                for artifact in sorted(peers.rglob("*")):
-                    if artifact.is_symlink() or not artifact.resolve().is_relative_to(candidate.resolve()):
-                        raise ValueError("unsafe native peer artifact")
-                    if artifact.is_file():
-                        required.append(str(artifact.relative_to(base)))
         raw = base / "raw"
         if (not raw.is_dir() or raw.is_symlink()
                 or not raw.resolve().is_relative_to(candidate.resolve())):
@@ -1596,8 +1370,6 @@ def staged():
 
 def main():
     os.environ["RUSTUP_TOOLCHAIN"] = "1.97.1"
-    os.environ.setdefault("GZ_REFERENCE_PREFIX", str(ROOT / "artifacts/native-reference/install"))
-    os.environ.setdefault("GZ_ZENOH_REFERENCE_ROOT", str(ROOT / "artifacts/zenoh-native-reference"))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--staged", action="store_true")
     parser.add_argument("--coverage-only", action="store_true")

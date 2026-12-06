@@ -1,6 +1,6 @@
 # Decision register
 
-Updated with the owner’s built-in system decision on 2026-10-30. `Confirmed` means the owner specified or answered it.
+Updated with the owner's wire-only interoperability decision on 2026-12-05. `Confirmed` means the owner specified or answered it.
 `Proposed` is an architecture recommendation, not permission to remove behavior.
 `Open` blocks only the implementation that depends on that decision.
 
@@ -43,6 +43,30 @@ Updated with the owner’s built-in system decision on 2026-10-30. `Confirmed` m
 | D32 | Confirmed (2026-11-07 owner instruction) | Always continue with the next useful bounded phase while retained work remains. Do not stop because the previous schedule is complete or its successor was unselected. Record each scope/dependencies/acceptance before implementation, allow independent lanes under D31, keep the web tracker current and preserve all required review/verification gates. Stop for an explicit owner pause, completion of retained scope or a genuine blocking owner decision. The next selected wave is M15 ideal air pressure and M16 local OBJ; see M15_M16_DELIVERY.md. |
 
 | D33 | Confirmed (2026-11-17 owner instruction) | Drop DART and MuJoCo entirely as product backends. Cancel PHY-03/PHY-04 and all remaining adapter implementation, parity, optimization and distribution work; remove their workspace crates, consumer dependencies/features and dedicated build/test/provisioning jobs. Keep Rapier f64 and TPE. Preserve historical results, pending worktrees, original fixtures and attribution; reference observations still required to test retained Rapier/system behavior are not product backends or new DART/MuJoCo development. Remaining-engine assertions, coverage thresholds, Source review and mandatory final checks stay intact. See BACKEND_RETIREMENT.md. |
+| D34 | Confirmed (2026-12-05 owner instruction) | Support interoperability at the wire protocol only. Cancel C++ client/API/ABI and native-client process compatibility obligations and retire their dedicated SDK, compiler, provisioning and qualification gates. Keep canonical protobuf schemas/golden payloads, existing supported topic/type/discovery/service/publication semantics and meaningful language-neutral wire controls using unmodified upstream Rust Zenoh. The owner-expanded boundary removes all owned C++ code and dedicated infrastructure, including unsupported entry-point tombstones; frozen source originals, captured goldens and actual failures remain evidence, not active build prerequisites or newly passing tests. Preserve independent Rust physics/rendering, Python, lifecycle and strict qualification requirements. See WIRE_INTEROPERABILITY.md. |
+
+## Current interoperability boundary: D34
+
+The owner directed: “Let's drop c++ interoperability completely. We will only
+support interoperability at the wire protocol”. D34 supersedes C++ client and
+SDK execution requirements in D17, D27, D28 and earlier delivery/checkpoint text;
+it preserves the canonical wire protocol selected by D28/D29. A peer may use any
+language, but no C++ library API, ABI, process behavior or SDK is a supported
+compatibility contract. This does not assert support for every Gazebo message,
+endpoint, implementation or version.
+
+The owner subsequently expanded D34 to remove all C++ code and dedicated C++
+infrastructure from the owned candidate, including unsupported entry-point
+tombstones and callable historical benchmark implementations. Cancel that work
+rather than labelling it completed. Keep recorded reference bytes, schema imports,
+type identities, captured goldens, historical source originals in frozen trees/Git
+history, recorded results and the original hosted failures. Preserve
+retained language-neutral protocol, physics, numeric, lifecycle, Python and GPU
+checks, including independent review, strict coverage and final hosted gates.
+Rust code and fixtures named native are not C++ clients merely by their names.
+The isolated retirement must complete its entire Source/regression/docs review
+before one consolidated verification cycle. The queued 1.0 milestone follows
+completion of the current delivery, rather than replacing its required gates.
 
 D33 supersedes D04, D19, D24, D25 and D30's DART/MuJoCo retention obligation.
 Earlier decisions and results remain historical evidence. DART-specific future

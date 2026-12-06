@@ -19,21 +19,20 @@ use std::{
     io::{self, Read, Write},
     num::NonZeroUsize,
     os::{fd::AsFd, unix::process::CommandExt},
-    path::Path,
     process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio},
     thread,
     time::{Duration, Instant},
 };
 use zenoh::Wait;
-#[path = "../../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
+#[path = "../../../../tests/support/wire_peer.rs"]
+mod wire_peer;
 
 const XML: &str = include_str!("../fixtures/joint_force.sdf");
 const PLUGIN: &str = "<plugin filename='gz-sim-apply-joint-force-system' name='gz::sim::systems::ApplyJointForce'><joint_name>hinge</joint_name></plugin>";
 
 // Process-local configuration prevents concurrent tests from mutating global
 // Zenoh settings. The kernel selects a port while the Rust session owns it;
-// the native peer connects to that session's actual locator.
+// the Rust wire peer connects to that session's actual locator.
 fn isolate(name: &str) -> bool {
     const CHILD: &str = "GZ_FORCE_ZENOH_CASE";
     if std::env::var(CHILD).as_deref() == Ok(name) {
@@ -41,10 +40,8 @@ fn isolate(name: &str) -> bool {
     }
     let directory = tempfile::tempdir().unwrap();
     let rust = directory.path().join("rust.json");
-    let native = directory.path().join("native.json");
     let scouting = serde_json::json!({"multicast":{"enabled":false},"gossip":{"enabled":false}});
     std::fs::write(&rust, serde_json::to_vec(&serde_json::json!({"mode":"peer","listen":{"endpoints":["tcp/127.0.0.1:0"]},"scouting":scouting})).unwrap()).unwrap();
-    std::fs::write(&native, serde_json::to_vec(&serde_json::json!({"mode":"peer","listen":{"endpoints":["tcp/127.0.0.1:0"]},"connect":{"endpoints":[],"timeout_ms":2000},"scouting":scouting,"transport":{"shared_memory":{"enabled":false}}})).unwrap()).unwrap();
     let mut child = Command::new(std::env::current_exe().unwrap());
     let module = module_path!().split_once("::").unwrap().1;
     child
@@ -56,7 +53,6 @@ fn isolate(name: &str) -> bool {
         ])
         .env(CHILD, name)
         .env("ZENOH_CONFIG", rust)
-        .env("GZ_FORCE_ZENOH_NATIVE_CONFIG", native)
         .env_remove("GZ_TRANSPORT_ZENOH_CONFIG_OVERRIDE")
         .env_remove("LD_PRELOAD")
         .env_remove("LD_AUDIT");
@@ -113,8 +109,8 @@ fn drain(pipe: &mut impl Read, bytes: &mut Vec<u8>, file: &mut File) -> io::Resu
 }
 
 // No blocking reader threads: inherited pipe writers cannot trap a reader join.
-// The isolated Rust case owns a process group containing its native peer. The
-// Source-bound C++ force peer launches no children and is killed directly.
+// The isolated Rust case owns its process group. Wire peers are Rust Zenoh
+// sessions in that child; there is no foreign client process.
 struct OwnedProcess {
     child: Child,
     stdin: Option<ChildStdin>,
@@ -252,31 +248,6 @@ impl OwnedProcess {
             thread::sleep(Duration::from_millis(2));
         }
     }
-    fn send(&mut self, text: &str) -> Result<(), String> {
-        let bytes = format!("{text}\n").into_bytes();
-        if bytes.len() > LINE_CAP {
-            return Err("native command cap".into());
-        }
-        let deadline = Instant::now() + Duration::from_secs(2);
-        let mut offset = 0;
-        while offset < bytes.len() {
-            self.pump().map_err(|error| error.to_string())?;
-            if Instant::now() >= deadline {
-                return Err("native command write deadline".into());
-            }
-            let stdin = self.stdin.as_mut().ok_or("native stdin closed")?;
-            match stdin.write(&bytes[offset..]) {
-                Ok(0) => return Err("native stdin stopped accepting bytes".into()),
-                Ok(count) => offset += count,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(2))
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) => return Err(error.to_string()),
-            }
-        }
-        Ok(())
-    }
     fn completed(&mut self, timeout: Duration) -> Result<ExitStatus, String> {
         self.stdin.take();
         let deadline = Instant::now() + timeout;
@@ -400,18 +371,10 @@ impl Drop for OwnedProcess {
 }
 
 struct Peer {
-    process: OwnedProcess,
+    inputs: Option<wire_peer::Inputs>,
 }
 impl Peer {
-    fn start(
-        native: &zenoh_peer::NativePeer,
-        config: &ServerOptions,
-        topic: &str,
-        io: &crate::world_io::WorldIo,
-    ) -> Self {
-        let native_config = std::env::var_os("GZ_FORCE_ZENOH_NATIVE_CONFIG").unwrap();
-        let mut settings: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&native_config).unwrap()).unwrap();
+    fn start(config: &ServerOptions, topic: &str, io: &crate::world_io::WorldIo) -> Self {
         let locators: Vec<_> = io
             .session
             .info()
@@ -423,42 +386,38 @@ impl Peer {
         assert_eq!(locators.len(), 1, "expected the owned loopback listener");
         assert!(locators[0].starts_with("tcp/127.0.0.1:"));
         assert_ne!(locators[0], "tcp/127.0.0.1:0");
-        settings["connect"]["endpoints"] = serde_json::json!(locators);
-        std::fs::write(&native_config, serde_json::to_vec(&settings).unwrap()).unwrap();
-        let mut command = Command::new(&native.binary);
-        command
-            .arg(topic)
-            .env("GZ_PARTITION", &config.partition)
-            .env("GZ_TRANSPORT_IMPLEMENTATION", "zenoh")
-            .env("ZENOH_CONFIG", native_config)
-            .env_remove("GZ_RELAY")
-            .env_remove("GZ_TRANSPORT_ZENOH_CONFIG_OVERRIDE")
-            .env_remove("LD_PRELOAD")
-            .env_remove("LD_AUDIT")
-            .env_remove("GZ_TRANSPORT_TOPIC_STATISTICS");
-        native.configure_runtime(&mut command);
+        let settings = serde_json::json!({"mode":"client","listen":{"endpoints":[]},
+            "connect":{"endpoints":locators,"timeout_ms":2000},
+            "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
+            "transport":{"shared_memory":{"enabled":false}}});
+        let inputs = wire_peer::Inputs::new(
+            zenoh::Config::from_json5(&settings.to_string()).unwrap(),
+            vec![(config.topic_key(topic).unwrap(), "gz.msgs.Double")],
+        );
+        inputs.wait_matching(&[0], true);
         Self {
-            process: OwnedProcess::spawn(&mut command, false).unwrap(),
+            inputs: Some(inputs),
         }
     }
-    fn line(&mut self, expected: &str) {
-        assert_eq!(self.process.line(Duration::from_secs(8)).unwrap(), expected);
-    }
-    fn send(&mut self, text: &str) {
-        self.process.send(text).unwrap();
-        self.line("SENT");
+    fn send(&self, value: f64) {
+        use gz_sim_proto::{msgs::Double, prost::Message};
+        let expected = Double {
+            data: value,
+            ..Default::default()
+        };
+        let bytes = self
+            .inputs
+            .as_ref()
+            .unwrap()
+            .send(0, "gz.msgs.Double", &expected);
+        assert_eq!(bytes, expected.encode_to_vec());
+        assert_eq!(
+            Double::decode(bytes.as_slice()).unwrap().data.to_bits(),
+            value.to_bits()
+        );
     }
     fn finish(&mut self) {
-        self.process.send("quit").unwrap();
-        self.line("DONE");
-        // Pinned Zenoh's close timeout is 10 seconds; DONE is not its exit.
-        let status = self.process.completed(Duration::from_secs(15)).unwrap();
-        assert!(status.success(), "{}", self.process.diagnostics());
-        assert!(
-            self.process.stderr_bytes.is_empty(),
-            "{}",
-            self.process.diagnostics()
-        );
+        drop(self.inputs.take().unwrap());
     }
 }
 
@@ -568,20 +527,11 @@ fn received(server: &mut Server, count: u64) {
         thread::sleep(Duration::from_millis(1));
     }
 }
-fn native_client() -> &'static zenoh_peer::NativePeer {
-    static CLIENT: std::sync::OnceLock<zenoh_peer::NativePeer> = std::sync::OnceLock::new();
-    CLIENT.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        zenoh_peer::NativePeer::build(&root, "force")
-    })
-}
-
 #[test]
-fn real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines() {
-    if isolate("real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines") {
+fn real_wire_publisher_controls_loaded_joint_force_on_all_dynamic_engines() {
+    if isolate("real_wire_publisher_controls_loaded_joint_force_on_all_dynamic_engines") {
         return;
     }
-    let binary = native_client();
     {
         let (index, engine) = (0_usize, PhysicsEngine::Rapier);
         let config = ServerOptions {
@@ -609,12 +559,10 @@ fn real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines() {
         )
         .unwrap();
         let mut peer = Peer::start(
-            binary,
             &config,
             "/model/rotor/joint/hinge/cmd_force",
             &server.world_io,
         );
-        peer.line("READY");
         for _ in 0..10 {
             server.update().unwrap();
         }
@@ -627,7 +575,7 @@ fn real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines() {
                 .torque(),
             0.0
         );
-        peer.send("0.001");
+        peer.send(0.001);
         received(&mut server, 1);
         assert_eq!(
             server
@@ -661,7 +609,7 @@ fn real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines() {
             .state
             .velocity;
         assert!((velocity - 0.000625).abs() < 1e-12, "{engine:?}:{velocity}");
-        peer.send("nan");
+        peer.send(f64::NAN);
         received(&mut server, 2);
         assert_eq!(server.counters().force_messages_rejected, 1);
         assert_eq!(
@@ -673,7 +621,7 @@ fn real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines() {
                 .torque(),
             0.001
         );
-        peer.send("default");
+        peer.send(0.0);
         received(&mut server, 3);
         assert_eq!(
             server
@@ -694,7 +642,7 @@ fn real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines() {
                 .get(),
             id
         );
-        peer.send("0.002");
+        peer.send(0.002);
         received(&mut server, 4);
         peer.finish();
         server.reset_scene().unwrap();
@@ -761,8 +709,8 @@ fn real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines() {
 }
 
 #[test]
-fn unread_native_force_queue_is_discarded_when_subscriptions_restart() {
-    if isolate("unread_native_force_queue_is_discarded_when_subscriptions_restart") {
+fn unread_wire_force_queue_is_discarded_when_subscriptions_restart() {
+    if isolate("unread_wire_force_queue_is_discarded_when_subscriptions_restart") {
         return;
     }
     let config = ServerOptions {
@@ -788,13 +736,7 @@ fn unread_native_force_queue_is_discarded_when_subscriptions_restart() {
         crate::forces::Forces::prepare(&config, definitions, &io.ingress_drops).unwrap();
     forces.bind(&sim).unwrap();
     io.install_forces(setup).unwrap();
-    let mut peer = Peer::start(
-        native_client(),
-        &config,
-        "/model/rotor/joint/hinge/cmd_force",
-        &io,
-    );
-    peer.line("READY");
+    let mut peer = Peer::start(&config, "/model/rotor/joint/hinge/cmd_force", &io);
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         let queue_drops = io.ingress_drops.load(std::sync::atomic::Ordering::Relaxed);
@@ -807,7 +749,7 @@ fn unread_native_force_queue_is_discarded_when_subscriptions_restart() {
         );
         // Native MS discovery precedes delivery readiness. Observable overflow
         // proves that actual wire samples reached the old bounded receiver.
-        peer.send("1.0");
+        peer.send(1.0);
         thread::sleep(Duration::from_millis(10));
     }
     peer.finish();
@@ -831,4 +773,82 @@ fn unread_native_force_queue_is_discarded_when_subscriptions_restart() {
     assert_eq!(joint.get::<JointForceCommand>().unwrap().torque(), 0.0);
     assert_eq!(joint.get::<JointSample>().unwrap().state.velocity, 0.0);
     forces.shutdown();
+}
+
+#[test]
+fn wire_discovery_process_identity_preserves_uuid_and_accepts_canonical_zenoh() {
+    let id = uuid::Uuid::from_u128(0x67e5504410b1426f9247bb680e5fe0c8);
+    for value in [
+        id.hyphenated().to_string(),
+        id.simple().to_string(),
+        id.braced().to_string(),
+        id.urn().to_string(),
+        id.hyphenated().to_string().to_ascii_uppercase(),
+        id.simple().to_string().to_ascii_uppercase(),
+        uuid::Uuid::nil().hyphenated().to_string(),
+        uuid::Uuid::nil().simple().to_string(),
+        uuid::Uuid::from_u128(1).simple().to_string(),
+    ] {
+        assert!(
+            uuid::Uuid::parse_str(&value).is_ok(),
+            "old UUID domain: {value}"
+        );
+        assert!(
+            wire_peer::discovery_process_id_is_supported(&value),
+            "{value}"
+        );
+    }
+    // These are pure parser inputs, never fixed IDs for a live session.
+    for (bytes, width) in [
+        (&[1_u8][..], 1),
+        (&[0x23_u8, 0x01][..], 3),
+        (&[0xab_u8; 15][..], 30),
+        (&[0xab_u8; 16][..], 32),
+    ] {
+        let id = zenoh::session::ZenohId::try_from(bytes).unwrap();
+        let value = id.to_string();
+        assert_eq!(value.len(), width);
+        assert_eq!(value.parse::<zenoh::session::ZenohId>().unwrap(), id);
+        if width < 32 {
+            assert!(
+                uuid::Uuid::parse_str(&value).is_err(),
+                "new Zenoh domain: {value}"
+            );
+        }
+        assert!(
+            wire_peer::discovery_process_id_is_supported(&value),
+            "{value}"
+        );
+    }
+    for value in [
+        "",
+        "0",
+        "00",
+        "01",
+        "0a",
+        "A",
+        "AB",
+        "+1",
+        " 1",
+        "1 ",
+        "g",
+        "1g",
+        "111111111111111111111111111111111",
+        "67e55044-10b1-426f-9247-bb680e5fe0cg",
+    ] {
+        assert!(
+            uuid::Uuid::parse_str(value).is_err(),
+            "outside UUID domain: {value}"
+        );
+        assert!(
+            !value
+                .parse::<zenoh::session::ZenohId>()
+                .is_ok_and(|id| id.to_string() == value),
+            "outside canonical Zenoh domain: {value}"
+        );
+        assert!(
+            !wire_peer::discovery_process_id_is_supported(value),
+            "{value}"
+        );
+    }
 }

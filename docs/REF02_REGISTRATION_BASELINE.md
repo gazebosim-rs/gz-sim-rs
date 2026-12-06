@@ -3,6 +3,15 @@
 
 # Audited non-gtest reference registrations
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 This REF-02 slice recognizes ten previously unclassified CTest registrations in
 the selected headless SDK and separately executes their unchanged commands. One
 additional registration is explicitly blocked by that SDK's Zenoh configuration.

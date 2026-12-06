@@ -1,4 +1,23 @@
-## Current development: M76 CameraInfo projection offsets
+## Current delivery: wire-only interoperability (2026-12-05)
+
+Implement the owner's D34 boundary in an isolated reviewed candidate: retire
+all owned C++ source and dedicated client/SDK/build/provisioning/capture
+infrastructure, including unsupported entry-point tombstones, while retaining supported
+language-neutral wire assertions, Rust simulator checks and strict qualification.
+See [the supported boundary](WIRE_INTEROPERABILITY.md) and
+[the retirement contract](../planning/wire-interoperability-retirement.json).
+Preserve frozen originals, captured golden data, attribution and historical
+results. Removal and Source review are not completed runtime qualification; the
+new candidate must obtain its own required checks. No cache deletion is released
+by this Source batch.
+
+After this delivery is complete, establish the requested simulator 1.0 milestone
+with fixed scope and acceptance criteria. That milestone is queued, not created
+or accepted. All older development checkpoints below, including headings
+formerly labelled current, remain historical context rather than instructions
+to resume their C++ obligations.
+
+## Historical development: M76 CameraInfo projection offsets
 
 [M76](M76_DELIVERY.md) adds finite signed explicit SDF projection tx/ty only to
 canonical CameraInfo P[3]/P[7]. Rendering keeps zero translation and the existing

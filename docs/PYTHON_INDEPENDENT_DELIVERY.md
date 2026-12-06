@@ -3,32 +3,34 @@
 
 # Independent empty-world Python delivery on current Main
 
-This isolated candidate integrates the bounded Python delta onto actual Main
-`d3bc936a023cdfff73ae60b7ec333f73d609ca09`, preserving its two commits since
-`a6f6d20766748e0b9b46e2fc395841a2941b1a83`:
-`dbcd5dcfd4e3ed4c99547a15d344807f8e2875b9` and `d3bc936a`.
-The Git-only preparation staged the exact a6-based `21731ecf` candidate delta
-on that Main: 42 intended paths, with all other 4,287 Main paths and their
-physical modes preserved. Its initial staged tree is
-`b2fac166f1b8b021f531f19c86146a6be4dac1ee`, with 4,329 Source files.
-These are Source construction facts, not functional or qualification results;
-the documentation changes in this batch still require integration review.
+The current C++ source-removal successor starts from reviewed C5 staged tree
+`4ea737526e69084efebcdb4b175f548c8353560e`, with HEAD at the exact
+Main-integrated Python commit `f68770063cf5521ff1b65b1cdd12bb876a7c56d6`,
+based on Main `d3bc936a`. C5 was Source-reviewed and formatted, but its full
+normal was not invoked while the unchanged initial SSD reserve was unmet.
+The original f687 local normal and independent retained DATA/consistency passed; hosted run
+47552053166 attempt1 then failed both verify jobs during product verification.
+Those failures and their complete available evidence remain real. Their causes
+are under investigation; retiring C++ interoperability does not relabel that
+run successful or qualify this successor.
 
-The selected `gz.sim` `ServerConfig` and real `Server` workflow came through
-the earlier `12523bcf` and a6-based `21731ecf` candidates. Their normal,
-independent local DATA, review-hosted, provisional build, package and installed
-consumer observations remain historical evidence for their exact Sources.
-The a6-based normal and completed local package/install chain are preserved;
-no earlier outcome is transferred to this new d3bc-based integration. Review-CI
-observations are not a new whole-CI or official result. No Main promotion or
-phase acceptance follows from path separation or this Source preparation.
+On 2026-12-05 the owner cancelled C++ interoperability completely and selected
+[wire-protocol interoperability](WIRE_INTEROPERABILITY.md). C++ API/ABI, client
+SDK and native C++ process qualification requirements are cancelled, not completed.
+The owner then expanded the removal to all owned C++ code and dedicated C++
+infrastructure, including unsupported execution-entry tombstones. Frozen source
+originals and historical outcomes remain preserved; no pass transfers to this
+source-removal successor.
+Existing Gazebo schemas/type names, keys, encoding, service/pubsub behavior,
+cadence, wire-negative and lifecycle controls remain. The current retirement is
+Source under preparation, with no successor verification or acceptance claim.
 
-Main's local physics, GPU, XPBD, multifidelity and humanoid work remains in
-place. This delivery does not import the ee9 sensor wave or M77 package
-generation, guides or example expansion. No Scene, Server or physics
-production implementation is replaced to support the empty world. Existing
-Main tests, dependency patches, profile rules, matrix CI and signed APT
-security checks remain authoritative.
+Earlier a6-based `12523bcf`/`21731ecf` and d3bc-based `f6877006` outcomes stay
+bound to their exact sources. Main's local physics, GPU, XPBD, multifidelity and
+humanoid work remains in place; this slice imports no M77 package generation,
+example expansion or sensor wave. No Scene, Server or physics implementation is
+replaced to support the empty world. Existing retained tests, supported profiles,
+Python security admission and strict coverage gates remain authoritative.
 
 ## Bounded API and ownership
 
@@ -65,8 +67,10 @@ release cdylib build uses that extension-linking environment.
 
 [Build admission](PYTHON_BINDING_BUILD.md) retains the exact seven-package
 Python security profile, interpreter/header/link-file membership, ownership,
-custody and four pre/four post metadata commands. Root owns its coherent
-native-profile prerequisite and current Cargo, verifier and matrix-CI joins.
+custody and four pre/four post metadata commands. Current Cargo, verifier and
+matrix-CI joins must retain that Python admission without a Gazebo C++ SDK or
+native C++ client prerequisite. This does not cancel actual Rust dependency,
+system-library ownership or package provenance requirements.
 Current graph and Source declaration counts must be derived from this
 candidate's actual inputs; no earlier package/member/target census transfers.
 
@@ -82,13 +86,13 @@ Actual release Cargo events must identify the current module, Source and
 PyO3 features. Static ELF admission checks initializer/symbols and the closed
 system-library/ownership set, including libssl.so.3 and libcrypto.so.3 from
 the existing Scene/Fuel dependency closure. It permits no SDK, RPATH or
-direct libpython link and copies no system DSO. Native, worker, viewer and
-Python compiled dependency graphs must each satisfy the existing notice
+direct libpython link and copies no system DSO. The retained CLI, worker, viewer
+and Python compiled dependency graphs must each satisfy the existing notice
 requirements. No static table or Source review substitutes for an import.
 
 ## Retained originals and required proof
 
-The complete native `server_TEST.py` fixture and the selected
+The complete original Python `server_TEST.py` fixture and the selected
 `ServerConfigTest.test_set_sdf_string` method remain unchanged. The external
 consumer uses the real exported classes. The separate lifecycle consumer
 requires a pristine read-only installed prefix, actual module origins and
@@ -125,36 +129,42 @@ versions or equality endpoints, and the other 23 native package records unchange
 The curated inputs are Source under review; the local archive is not uploaded,
 and fresh SDK construction and acceptance remain pending.
 
-### Required proof for this d3bc-based integration
+### Required proof for the wire-only successor
 
-Complete the whole integration Source review and batch all findings before one
-fresh consolidated mandatory normal. Preserve the final staged hook, both
-headless and renderer profiles, current target/Source roster, native
-interoperability and every existing strict line and region coverage gate.
+Complete the retirement's production/tooling changes, regression Source,
+documentation and independent whole Source review before one consolidated
+mandatory normal. Preserve the final staged hook, supported headless and renderer
+profiles, current target/Source roster, retained language-neutral wire controls
+and every existing strict line and region coverage gate. Retire C++ API/ABI,
+client-SDK and native C++ process checks explicitly; do not retain them as hidden
+prerequisites or count their cancellation as a pass.
+
 Python's five shipping files, including PyO3 wrappers, must separately exceed
 95% lines and regions rather than borrow the test-inclusive crate report.
-Fresh independent local retained DATA must preserve the four required RAW
-comparisons and full closing custody. Both exact current hosted matrix jobs
-and independent official retained DATA remain mandatory; successful review-CI
-originals may be retained as exact review-candidate proof, while Main
-integration, promotion and acceptance keep their separate qualification guards.
+Fresh independent local retained DATA must preserve its applicable required RAW
+comparisons and full closing custody. Both exact current hosted matrix jobs and
+independent official retained DATA remain mandatory. Success originals require
+actual whole CI success; failed runs retain failure evidence instead. Main
+integration, promotion and acceptance retain their separate qualification guards.
 
-Derive the new Source/target/declaration roster from this integrated candidate;
-do not transfer a predecessor's selected target counts. The initial 4,329-file
-accounting is not a test census. Current same-Source release builds,
-ELF/dependency/notices/package/relocation, pristine installation and both external
-Python consumers still require genuine applicable proof. Preserve the complete
-original fixtures, regression bodies, numeric assertions and all previous
-failures. No formatter, build, test, import or qualification run has occurred
-for this new integration.
+Derive the Source/target/declaration roster from this reviewed successor; do not
+transfer predecessor counts or failed hosted results. Applicable same-Source
+release builds, ELF/dependency/notices/package/relocation, pristine installation
+and both external Python consumers still require genuine proof. Preserve original
+fixtures, retained regression bodies and numeric assertions. Remove owned C++
+fixture sources and dedicated compiler/SDK/provisioning/capture infrastructure;
+keep source originals in frozen candidates and Git history. Captured goldens,
+compiler/SDK/environment/native-process records and old inventories stay historical;
+they are not supported client/runtime requirements. The Python
+CPython/PyO3 ABI, actual module provenance and installed lifecycle are retained.
 
-The existing K native reference may be reused only when all eight native inputs
-are unchanged and the mandatory validators pass. A changed input requires its
-own reviewed admission and build disposition; this Source integration does not
-select an SDK rebuild, dependency refresh, archive upload or parameter change.
-The normal's initial reserves remain 129 GiB SSD and 14 GiB shared memory, with
-the existing runtime/memory floors and other bounds unchanged. A fresh actual
-admission is required; Source preparation is not resource or execution proof.
+No C++ SDK rebuild, native27 snapshot refresh or native peer replay is selected
+for this retirement. Required runtime/system-library admission for the actual
+retained Rust/Python product remains. The normal's initial reserves stay 129 GiB
+SSD and 14 GiB shared memory, with existing runtime/memory floors and other bounds
+unchanged. A fresh actual admission is required; Source preparation is not
+resource proof, execution or acceptance. Set up the owner-queued bounded 1.0
+milestone only after current delivery completion.
 
 The empty-world Python slice requires no fresh GUI session. Existing
 broader browser, phase, Main and release obligations remain separate.

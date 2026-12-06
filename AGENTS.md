@@ -1,4 +1,47 @@
-## Current Python-on-Main scope and owner guidance
+## Current scope: remove owned C++ source and dedicated infrastructure
+
+On 2026-12-05 the owner directed: “Let's drop c++ interoperability completely.
+We will only support interoperability at the wire protocol”. This decision
+supersedes every older C++ client, API, ABI, SDK, provisioning and native-process
+interoperability obligation below. The owner subsequently expanded this instruction
+to remove all C++ code and dedicated C++ infrastructure from the owned candidate,
+including unsupported entry-point tombstones. See D34 in docs/DECISIONS.md and
+docs/WIRE_INTEROPERABILITY.md for the retained language-neutral boundary.
+
+This isolated removal candidate keeps HEAD at
+`f68770063cf5521ff1b65b1cdd12bb876a7c56d6` and starts from the reviewed
+C5 staged tree `4ea737526e69084efebcdb4b175f548c8353560e`. C5 was
+formatted and Source-reviewed but its full normal was not invoked because the
+initial SSD reserve was not met. Neither Source review nor that hold is a pass.
+The original f687 proof remains bound to its own exact source.
+The f687 candidate's local normal and independent retained audit passed, but both
+hosted jobs failed; those outcomes remain exact historical evidence. Retire the
+C++-specific obligations as cancelled, never as passing checks. Remove owned C++
+fixture/generator/peer source and dedicated builders, provisioners, capture tools
+and executable benchmark branches. Preserve their originals in frozen candidates
+and Git history, captured golden data, attribution, provenance and actual failures.
+Do not modify old trees or retained evidence. Preserve Fuel ownership and the
+persistent live demo. No old failed CI retry is selected.
+
+Preserve canonical protobuf schemas/golden payloads, existing topic/type/key and
+discovery metadata, service and publication semantics, timestamps, rejection and
+lifecycle checks. Keep unmodified upstream Rust Zenoh. Rust physics, rendering,
+wire and Python checks, strict coverage, full staged hooks, hosted CI and release
+qualification remain mandatory for retained scope. Rust items named native,
+retained C FFI/fault controls, and protoc/schema inputs are not dedicated C++
+client infrastructure merely by their names. No new transport framework or
+unrelated API/physics change is selected. Storage removal requires a separate
+exact reviewed scope; no SDK, shared target or evidence deletion runs here.
+
+Finish all implementation, meaningful regression Source, documentation and
+independent review; batch findings before one consolidated verification pass.
+No per-edit tests or lint. After this delivery completes, establish the queued
+1.0 milestone under the owner's separate sequencing instruction.
+
+All checkpoint scopes below, including headings formerly labelled current,
+remain historical and do not override this owner decision.
+
+## Historical Python-on-Main scope and owner guidance
 
 The current isolated integration starts at actual Main
 `d3bc936a023cdfff73ae60b7ec333f73d609ca09`. Read

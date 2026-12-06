@@ -112,6 +112,14 @@ class FeatureProfiles(unittest.TestCase):
                 path.parent.mkdir()
                 path.write_text(json.dumps(contract))
                 self.assertEqual(verify.load_profile_contract(), contract)
+                self.assertEqual(contract["interoperability"], "wire-protocol")
+                for field, value in (("interoperability", "C++"),
+                                     ("native_reference", "gazebo-zenoh-client-v1")):
+                    retired = json.loads(json.dumps(contract))
+                    retired[field] = value
+                    path.write_text(json.dumps(retired))
+                    with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid coverage"):
+                        verify.load_profile_contract()
                 weakened = json.loads(json.dumps(contract))
                 weakened["excluded_sources"] = ["crates/gz-renderer/src/gpu.rs"]
                 path.write_text(json.dumps(weakened))
@@ -1124,55 +1132,6 @@ class FeatureProfiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid staged"):
                 verify.retain_profile_evidence(candidate, output, {}, [])
 
-    def test_selected_native_metadata_is_retained_and_cannot_be_substituted(self):
-        import hashlib
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            candidate = root / "candidate"
-            planning = candidate / "planning"
-            planning.mkdir(parents=True)
-            # Retention sees the same complete RGB profile contract as a real
-            # staged export, while the metadata below remains synthetic.
-            (planning / "coverage-profiles.json").write_bytes(
-                (verify.ROOT / "planning/coverage-profiles.json").read_bytes())
-            coverage = candidate / "artifacts/coverage"
-            run = coverage / "profiles-test"
-            run.mkdir(parents=True)
-            output = root / "out"
-            output.mkdir()
-            blob = b'{"profile":"gazebo-zenoh-client-v1"}\n'
-            expected = hashlib.sha256(blob).hexdigest()
-            (coverage / "profile-index.json").write_text(json.dumps({
-                "run": "profiles-test", "profiles": ["headless", "renderer"],
-                "zenoh_reference": {"environment_sha256": expected},
-            }))
-            metadata = run / "zenoh-native-reference.json"
-            metadata.write_bytes(blob)
-            hashes, missing = {}, []
-            verify.retain_profile_evidence(candidate, output, hashes, missing)
-            self.assertEqual((output / metadata.name).read_bytes(), blob)
-            self.assertEqual(hashes[metadata.name], expected)
-            metadata.write_bytes(blob + b" ")
-            with self.assertRaisesRegex(ValueError, "reference metadata differs"):
-                verify.retain_profile_evidence(candidate, output, {}, [])
-            metadata.unlink()
-            missing = []
-            verify.retain_profile_evidence(candidate, output, {}, missing)
-            self.assertIn(metadata.name, missing)
-            foreign = root / "foreign.json"
-            foreign.write_bytes(blob)
-            metadata.symlink_to(foreign)
-            missing = []
-            verify.retain_profile_evidence(candidate, output, {}, missing)
-            self.assertIn(metadata.name, missing)
-
-            metadata.unlink()
-            (coverage / "profile-index.json").write_text(json.dumps({
-                "run": "profiles-test", "profiles": ["headless", "renderer"],
-            }))
-            missing = []
-            verify.retain_profile_evidence(candidate, output, {}, missing)
-            self.assertIn("zenoh_reference", missing)
 
 
 class RealInstrumentation(unittest.TestCase):

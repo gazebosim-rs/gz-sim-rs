@@ -1,0 +1,3651 @@
+{
+  "schema_version": 1,
+  "decision": "D34",
+  "owner_instruction": "Let's drop c++ interoperability completely. We will only support interoperability at the wire protocol",
+  "decision_date": "2026-12-05",
+  "source_parent": "f68770063cf5521ff1b65b1cdd12bb876a7c56d6",
+  "state": "EXPANDED_CPP_SOURCE_AND_INFRASTRUCTURE_RETIREMENT_IMPLEMENTATION_COMPLETE_SOURCE_REVIEW_PENDING_NOT_RUNTIME_QUALIFIED",
+  "cancelled_obligations": [
+    "C++ client library API and ABI compatibility",
+    "C++ client process, callback and SDK lifecycle compatibility",
+    "Mandatory fresh C++ interoperability peer compilation and execution",
+    "Gazebo C++ Zenoh SDK build and provisioning required solely by those peers",
+    "Mandatory archived native-client dependency download and SDK provenance gates required solely by those peers"
+  ],
+  "retained_contracts": [
+    "Canonical protobuf schemas, imports, type identities and golden wire payloads",
+    "Existing supported topic keys, remapping and discovery metadata",
+    "Existing supported publication and service request/reply wire semantics",
+    "Timestamp, frame, cadence, reset and endpoint lifecycle behavior",
+    "Malformed input, unsupported input, bounded queues and rejection behavior",
+    "Rust physics, numerical, rendering and sensor correctness",
+    "Actual Python binding admission, lifecycle and distribution closure",
+    "Required non-C++ system-library, GPU and sandbox dependencies",
+    "Strict workspace, per-crate and shipping coverage and mandatory staged and hosted verification"
+  ],
+  "preservation": {
+    "old_failed_runs_remain_failed": true,
+    "cancelled_work_counted_as_completed": false,
+    "golden_wire_fixtures_retained": true,
+    "rust_native_named_physics_and_gpu_code_not_blanket_removed": true,
+    "frozen_candidates_and_fuel_unchanged": true,
+    "persistent_demo_unchanged": true,
+    "frozen_original_cpp_source_and_provenance_retained_outside_owned_candidate": true,
+    "captured_binary_JSON_text_goldens_and_attribution_unchanged": true,
+    "retained_C_FFI_fault_controls_and_protoc_inputs_unchanged": true
+  },
+  "implementation_lanes": {
+    "client_tests": "Inventory active C++ peer cases; retire C++-specific obligations and retain or supply meaningful language-neutral wire coverage.",
+    "verification": "Remove C++-only SDK/bootstrap/metadata/provision gates and update their regressions while preserving independent Python/GPU/coverage gates.",
+    "documentation": "Publish the finite supported wire boundary and distinguish historical C++ evidence from active requirements.",
+    "integration": "Review the complete case dispositions and cross-lane dependency closure before consolidated verification.",
+    "source_removal": "Remove owned C++ source and all dedicated builder/provision/capture/benchmark execution infrastructure, including unsupported CLI tombstones; preserve frozen originals and recorded outcomes."
+  },
+  "case_dispositions": [
+    {
+      "file": "crates/gz-render-worker/tests/automatic_camera.rs",
+      "old_case_id": "cpp_subscriber_receives_default_derived_topics_and_loaded_frame_from_camera_server",
+      "new_case_id": "wire_subscriber_receives_default_derived_topics_and_loaded_frame_from_camera_server",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ SDK/runtime/process READY/stdout/exit and native receipt records"
+      ],
+      "retained_wire_assertions": [
+        "Actual derived and remapped topic keys, empty source topics and explicit frame, canonical Image/CameraInfo bytes/type/shape/timestamp/sequence/red pixel, actual CameraServer shutdown."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-render-worker/tests/camera_output.rs",
+      "old_case_id": "native_subscriber_receives_actual_sdf_camera_frame_and_info",
+      "new_case_id": "wire_subscriber_receives_actual_sdf_camera_frame_and_info",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ compiler/SDK/linker/provenance/child READY/exit/runtime library requirements"
+      ],
+      "retained_wire_assertions": [
+        "Actual remote Rust Zenoh subscriber, demand-before-acquisition, both canonical messages, original acquired stamp after later step, full header/dimensions/type/sequence/red pixel checks and output retirement."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-render-worker/tests/depth_primitives.rs",
+      "old_case_id": "cpp_depth_primitives_consumer_receives_actual_metric_image_and_full_camera_info",
+      "new_case_id": "wire_depth_primitives_consumer_receives_actual_metric_image_and_full_camera_info",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ peer compile/SDK/runtime/READY/stdout/exit/provenance assertions"
+      ],
+      "retained_wire_assertions": [
+        "Actual software frame, full Image/CameraInfo canonical bytes, keys/type attachments, numeric pixels/depth, timestamps and CameraServer retirement"
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "crate": "gz-render-worker",
+      "cargo_test_target": "explicit_intrinsics",
+      "file": "crates/gz-render-worker/tests/explicit_intrinsics.rs",
+      "old_case_id": "explicit_k_real_workers_and_native_consumers_observe_pixels_depth_and_independent_cadence",
+      "new_case_id": "explicit_k_real_workers_and_native_consumers_observe_pixels_depth_and_independent_cadence",
+      "old_qualified_case_id": "gz-render-worker::explicit_intrinsics::explicit_k_real_workers_and_native_consumers_observe_pixels_depth_and_independent_cadence",
+      "new_qualified_case_id": "gz-render-worker::explicit_intrinsics::explicit_k_real_workers_and_native_consumers_observe_pixels_depth_and_independent_cadence",
+      "disposition": "CPP_CONSUMER_ARM_CANCELLED_RETAINED_WIRE_ASSERTIONS_PORTED",
+      "cancelled_cpp_obligations": [
+        "Gazebo C++ peer compiler/client SDK/runtime setup",
+        "C++ consumer process PID/start/exit/reap, stdout phase/hex framing and process-only stream/receipt claims"
+      ],
+      "retained_wire_assertions": [
+        "Actual upstream Rust Zenoh/prost Image and CameraInfo queues on the existing observer Session before first matching/acquisition",
+        "Actual attachment and bounded packet receipts; complete canonical second-queue bytes equal primary independently validated packets",
+        "Unchanged original image/calibration/physical/numeric/cadence/pause/reset/removal oracles and actual renderer worker ownership/retirement",
+        "Extra subscriber queues drop after first actual receipts; later demand/cadence uses original arrays",
+        "Legacy native_consumers ID retained for traceability. Exact K/full4096depth/selected homogeneous RGB oracles, original bounds, independent cadence and8paused ticks remain."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "crate": "gz-render-worker",
+      "cargo_test_target": "explicit_intrinsics",
+      "file": "crates/gz-render-worker/tests/explicit_intrinsics.rs",
+      "old_case_id": "projection::explicit_projection_real_workers_and_canonical_consumers_follow_p_and_publish_distinct_k",
+      "new_case_id": "projection::explicit_projection_real_workers_and_canonical_consumers_follow_p_and_publish_distinct_k",
+      "old_qualified_case_id": "gz-render-worker::explicit_intrinsics::projection::explicit_projection_real_workers_and_canonical_consumers_follow_p_and_publish_distinct_k",
+      "new_qualified_case_id": "gz-render-worker::explicit_intrinsics::projection::explicit_projection_real_workers_and_canonical_consumers_follow_p_and_publish_distinct_k",
+      "disposition": "CPP_CONSUMER_ARM_CANCELLED_RETAINED_WIRE_ASSERTIONS_PORTED",
+      "cancelled_cpp_obligations": [
+        "Gazebo C++ peer compiler/client SDK/runtime setup",
+        "C++ consumer process PID/start/exit/reap, stdout phase/hex framing and process-only stream/receipt claims"
+      ],
+      "retained_wire_assertions": [
+        "Actual upstream Rust Zenoh/prost Image and CameraInfo queues on the existing observer Session before first matching/acquisition",
+        "Actual attachment and bounded packet receipts; complete canonical second-queue bytes equal primary independently validated packets",
+        "Unchanged original image/calibration/physical/numeric/cadence/pause/reset/removal oracles and actual renderer worker ownership/retirement",
+        "Extra subscriber queues drop after first actual receipts; later demand/cadence uses original arrays",
+        "Distinct K/P, original slab/pixel/calibration oracles, cadence and8paused ticks remain."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "crate": "gz-render-worker",
+      "cargo_test_target": "explicit_intrinsics",
+      "file": "crates/gz-render-worker/tests/explicit_intrinsics.rs",
+      "old_case_id": "skew::signed_skew_explicit_p_override_keeps_lazy_messages_and_discards_drifted_frames",
+      "new_case_id": "skew::signed_skew_explicit_p_override_keeps_lazy_messages_and_discards_drifted_frames",
+      "old_qualified_case_id": "gz-render-worker::explicit_intrinsics::skew::signed_skew_explicit_p_override_keeps_lazy_messages_and_discards_drifted_frames",
+      "new_qualified_case_id": "gz-render-worker::explicit_intrinsics::skew::signed_skew_explicit_p_override_keeps_lazy_messages_and_discards_drifted_frames",
+      "disposition": "CPP_CONSUMER_ARM_CANCELLED_RETAINED_WIRE_ASSERTIONS_PORTED",
+      "cancelled_cpp_obligations": [
+        "Gazebo C++ peer compiler/client SDK/runtime setup",
+        "C++ consumer process PID/start/exit/reap, stdout phase/hex framing and process-only stream/receipt claims"
+      ],
+      "retained_wire_assertions": [
+        "Actual upstream Rust Zenoh/prost Image and CameraInfo queues on the existing observer Session before first matching/acquisition",
+        "Actual attachment and bounded packet receipts; complete canonical second-queue bytes equal primary independently validated packets",
+        "Unchanged original image/calibration/physical/numeric/cadence/pause/reset/removal oracles and actual renderer worker ownership/retirement",
+        "Extra subscriber queues drop after first actual receipts; later demand/cadence uses original arrays",
+        "Only canonical_first consumer arm changes; info-only lazy path, explicit P/sheared rays, drifted-frame refusal/reset remain."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "crate": "gz-render-worker",
+      "cargo_test_target": "explicit_intrinsics",
+      "file": "crates/gz-render-worker/tests/explicit_intrinsics.rs",
+      "old_case_id": "skew::signed_skew_real_workers_and_canonical_consumers_keep_sheared_rays_cadence_and_reset",
+      "new_case_id": "skew::signed_skew_real_workers_and_canonical_consumers_keep_sheared_rays_cadence_and_reset",
+      "old_qualified_case_id": "gz-render-worker::explicit_intrinsics::skew::signed_skew_real_workers_and_canonical_consumers_keep_sheared_rays_cadence_and_reset",
+      "new_qualified_case_id": "gz-render-worker::explicit_intrinsics::skew::signed_skew_real_workers_and_canonical_consumers_keep_sheared_rays_cadence_and_reset",
+      "disposition": "CPP_CONSUMER_ARM_CANCELLED_RETAINED_WIRE_ASSERTIONS_PORTED",
+      "cancelled_cpp_obligations": [
+        "Gazebo C++ peer compiler/client SDK/runtime setup",
+        "C++ consumer process PID/start/exit/reap, stdout phase/hex framing and process-only stream/receipt claims"
+      ],
+      "retained_wire_assertions": [
+        "Actual upstream Rust Zenoh/prost Image and CameraInfo queues on the existing observer Session before first matching/acquisition",
+        "Actual attachment and bounded packet receipts; complete canonical second-queue bytes equal primary independently validated packets",
+        "Unchanged original image/calibration/physical/numeric/cadence/pause/reset/removal oracles and actual renderer worker ownership/retirement",
+        "Extra subscriber queues drop after first actual receipts; later demand/cadence uses original arrays",
+        "Only canonical_first consumer arm changes; signed skew/rays, Source-derived omitted message skew, cadence/reset and original physical assertions remain."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "crate": "gz-render-worker",
+      "cargo_test_target": "explicit_intrinsics",
+      "file": "crates/gz-render-worker/tests/explicit_intrinsics.rs",
+      "old_case_id": "visibility::camera_visibility_acquisitions_freeze_visual_flags_and_mask_drift_reset_retires_stale_frames",
+      "new_case_id": "visibility::camera_visibility_acquisitions_freeze_visual_flags_and_mask_drift_reset_retires_stale_frames",
+      "old_qualified_case_id": "gz-render-worker::explicit_intrinsics::visibility::camera_visibility_acquisitions_freeze_visual_flags_and_mask_drift_reset_retires_stale_frames",
+      "new_qualified_case_id": "gz-render-worker::explicit_intrinsics::visibility::camera_visibility_acquisitions_freeze_visual_flags_and_mask_drift_reset_retires_stale_frames",
+      "disposition": "CPP_CONSUMER_ARM_CANCELLED_RETAINED_WIRE_ASSERTIONS_PORTED",
+      "cancelled_cpp_obligations": [
+        "Gazebo C++ peer compiler/client SDK/runtime setup",
+        "C++ consumer process PID/start/exit/reap, stdout phase/hex framing and process-only stream/receipt claims"
+      ],
+      "retained_wire_assertions": [
+        "Actual upstream Rust Zenoh/prost Image and CameraInfo queues on the existing observer Session before first matching/acquisition",
+        "Actual attachment and bounded packet receipts; complete canonical second-queue bytes equal primary independently validated packets",
+        "Unchanged original image/calibration/physical/numeric/cadence/pause/reset/removal oracles and actual renderer worker ownership/retirement",
+        "Extra subscriber queues drop after first actual receipts; later demand/cadence uses original arrays",
+        "first() replacement only; frozen visual flags/mask drift/reset/stale-frame refusal and real worker retirement remain."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "crate": "gz-render-worker",
+      "cargo_test_target": "explicit_intrinsics",
+      "file": "crates/gz-render-worker/tests/explicit_intrinsics.rs",
+      "old_case_id": "visibility::camera_visibility_real_workers_and_canonical_consumers_cover_disjoint_overlap_zero_and_defaults",
+      "new_case_id": "visibility::camera_visibility_real_workers_and_canonical_consumers_cover_disjoint_overlap_zero_and_defaults",
+      "old_qualified_case_id": "gz-render-worker::explicit_intrinsics::visibility::camera_visibility_real_workers_and_canonical_consumers_cover_disjoint_overlap_zero_and_defaults",
+      "new_qualified_case_id": "gz-render-worker::explicit_intrinsics::visibility::camera_visibility_real_workers_and_canonical_consumers_cover_disjoint_overlap_zero_and_defaults",
+      "disposition": "CPP_CONSUMER_ARM_CANCELLED_RETAINED_WIRE_ASSERTIONS_PORTED",
+      "cancelled_cpp_obligations": [
+        "Gazebo C++ peer compiler/client SDK/runtime setup",
+        "C++ consumer process PID/start/exit/reap, stdout phase/hex framing and process-only stream/receipt claims"
+      ],
+      "retained_wire_assertions": [
+        "Actual upstream Rust Zenoh/prost Image and CameraInfo queues on the existing observer Session before first matching/acquisition",
+        "Actual attachment and bounded packet receipts; complete canonical second-queue bytes equal primary independently validated packets",
+        "Unchanged original image/calibration/physical/numeric/cadence/pause/reset/removal oracles and actual renderer worker ownership/retirement",
+        "Extra subscriber queues drop after first actual receipts; later demand/cadence uses original arrays",
+        "first() adds second queues only for the same3 former native Some(mode) variants; other2 None variants remain primary-only. All5 mask/default inputs, flags, full pixel/INF/clear bounds and cadence/pause remain."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "crate": "gz-render-worker",
+      "cargo_test_target": "mixed_cameras",
+      "file": "crates/gz-render-worker/tests/mixed_cameras.rs",
+      "old_case_id": "mixed_real_workers_keep_canonical_wire_independent_cadence_and_paused_time",
+      "new_case_id": "mixed_real_workers_keep_canonical_wire_independent_cadence_and_paused_time",
+      "old_qualified_case_id": "gz-render-worker::mixed_cameras::mixed_real_workers_keep_canonical_wire_independent_cadence_and_paused_time",
+      "new_qualified_case_id": "gz-render-worker::mixed_cameras::mixed_real_workers_keep_canonical_wire_independent_cadence_and_paused_time",
+      "disposition": "CPP_CONSUMER_ARM_CANCELLED_RETAINED_WIRE_ASSERTIONS_PORTED",
+      "cancelled_cpp_obligations": [
+        "Gazebo C++ peer compiler/client SDK/runtime setup",
+        "C++ consumer process PID/start/exit/reap, stdout phase/hex framing and process-only stream/receipt claims"
+      ],
+      "retained_wire_assertions": [
+        "Actual upstream Rust Zenoh/prost Image and CameraInfo queues on the existing observer Session before first matching/acquisition",
+        "Actual attachment and bounded packet receipts; complete canonical second-queue bytes equal primary independently validated packets",
+        "Unchanged original image/calibration/physical/numeric/cadence/pause/reset/removal oracles and actual renderer worker ownership/retirement",
+        "Extra subscriber queues drop after first actual receipts; later demand/cadence uses original arrays",
+        "First1ms; RGB/depth independent[1,100,200]/[1,50,100,150,200]ms schedules,16paused ticks and distinct actual software-worker PIDs/lifetimes remain."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-render-worker/tests/rgb_cylinder.rs",
+      "old_case_id": "cpp_cylinder_consumer_receives_real_software_pixels_and_full_canonical_messages",
+      "new_case_id": "wire_cylinder_consumer_receives_real_software_pixels_and_full_canonical_messages",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ peer compile/SDK/runtime/READY/stdout/exit/provenance assertions"
+      ],
+      "retained_wire_assertions": [
+        "Actual software frame, full Image/CameraInfo canonical bytes, keys/type attachments, numeric pixels/depth, timestamps and CameraServer retirement"
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-render-worker/tests/rgb_ellipsoid.rs",
+      "old_case_id": "cpp_ellipsoid_consumer_receives_real_software_pixels_and_full_canonical_messages",
+      "new_case_id": "wire_ellipsoid_consumer_receives_real_software_pixels_and_full_canonical_messages",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ peer compile/SDK/runtime/READY/stdout/exit/provenance assertions"
+      ],
+      "retained_wire_assertions": [
+        "Actual software frame, full Image/CameraInfo canonical bytes, keys/type attachments, numeric pixels/depth, timestamps and CameraServer retirement"
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-render-worker/tests/rgb_sphere.rs",
+      "old_case_id": "cpp_sphere_consumer_receives_real_software_pixels_and_full_canonical_messages",
+      "new_case_id": "wire_sphere_consumer_receives_real_software_pixels_and_full_canonical_messages",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ peer compile/SDK/runtime/READY/stdout/exit/provenance assertions"
+      ],
+      "retained_wire_assertions": [
+        "Actual software frame, full Image/CameraInfo canonical bytes, keys/type attachments, numeric pixels/depth, timestamps and CameraServer retirement"
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-render-worker/tests/two_depth_cameras.rs",
+      "old_case_id": "two_depth_owners_publish_full_metric_frames_and_two_canonical_owned_receipts",
+      "new_case_id": "two_depth_owners_publish_full_metric_frames_and_two_canonical_owned_receipts",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ SDK, subprocess stdout framing/exit/PID/starttime and C++ consumer receipt provenance"
+      ],
+      "retained_wire_assertions": [
+        "Independent actual Image/CameraInfo subscriber queues; all canonical bytes, numerical frames, distinct real worker identities, demand/cadence/pause/reset/removal/retirement checks. Other Rust case bodies unchanged."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-render-worker/tests/two_rgb_cameras.rs",
+      "old_case_id": "two_real_rgb_views_keep_pixels_stamps_sequences_and_owned_shutdown",
+      "new_case_id": "two_real_rgb_views_keep_pixels_stamps_sequences_and_owned_shutdown",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ SDK, subprocess stdout framing/exit/PID/starttime and C++ consumer receipt provenance"
+      ],
+      "retained_wire_assertions": [
+        "Independent actual Image/CameraInfo subscriber queues; all canonical bytes, numerical frames, distinct real worker identities, demand/cadence/pause/reset/removal/retirement checks. Other Rust case bodies unchanged."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "crate": "gz-sim-cli",
+      "cargo_test_target": "native",
+      "file": "crates/gz-sim-cli/tests/native.rs",
+      "old_case_id": "cpp_peer_steps_the_paused_executable_and_signals_shutdown_cleanly",
+      "new_case_id": "wire_peer_steps_the_paused_executable_and_signals_shutdown_cleanly",
+      "old_qualified_case_id": "gz-sim-cli::native::cpp_peer_steps_the_paused_executable_and_signals_shutdown_cleanly",
+      "new_qualified_case_id": "gz-sim-cli::native::wire_peer_steps_the_paused_executable_and_signals_shutdown_cleanly",
+      "disposition": "CPP_DRIVER_CANCELLED_SAME_WIRE_CONTRACT_RETAINED_AS_RUST_CLIENT",
+      "cancelled_cpp_obligations": [
+        "C++ clock fixture build/SDK/linkage/runtime provenance",
+        "C++ consumer process launch/wait45s/exit/stdout PASS native line/stderr assertions",
+        "Unused configure_native API and11line native_peer.py forwarding helper"
+      ],
+      "retained_wire_assertions": [
+        "Actual Cargo-bound gz-sim-rs CLI child for TPE and Rapier, unchanged fall.sdf fixture",
+        "Real configured upstream Rust Zenoh subscribers on /clock and /world/default/clock; same isolated Network listener/config",
+        "Paired complete canonical Clock bytes at sim0,1000000,2000000ns with sim/real/system presence, sec0 and simnsec in0..2000000",
+        "Bounded recent64 packets per endpoint and8s phase completion; no lossless delivery promise",
+        "Each advancing transition uses actual WorldControl pause=true,multi_step=1 and unchanged typed Boolean/key-positive reply assertion",
+        "Unlimited CLI still running before INT forTPE/TERM forRapier; unchanged5s reap, success, final simulation_ns2000000/iterations2, stderr empty",
+        "Existing Rust finite-budget/pause/reset, second-signal, local-contact replay and local-robot operator cases remain byte-exact"
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/air_speed_wind.rs",
+      "old_case_id": "real_cpp_wind_relative_air_speed_packets_survive_rotation_demand_pause_reset_and_removal",
+      "new_case_id": "real_wire_wind_relative_air_speed_packets_survive_rotation_demand_pause_reset_and_removal",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/apply_link_wrench.rs",
+      "old_case_id": "actual_cpp_entity_wrench_and_clear_messages_drive_the_rust_world",
+      "new_case_id": "actual_wire_entity_wrench_and_clear_messages_drive_the_rust_world",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/imu_custom_world.rs",
+      "old_case_id": "real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_removal",
+      "new_case_id": "real_wire_custom_world_packets_keep_motion_noise_demand_pause_reset_and_removal",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/imu_reference_frames.rs",
+      "old_case_id": "real_cpp_named_imu_packets_keep_motion_channels_through_demand_pause_reset_and_removal",
+      "new_case_id": "real_wire_named_imu_packets_keep_motion_channels_through_demand_pause_reset_and_removal",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/imu_world_heading.rs",
+      "old_case_id": "real_cpp_heading_packets_keep_motion_noise_demand_pause_reset_and_removal",
+      "new_case_id": "real_wire_heading_packets_keep_motion_noise_demand_pause_reset_and_removal",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/joint_force_feedback.rs",
+      "old_case_id": "canonical_force_and_complete_fifo_model_feedback_cover_pulses_coast_reset_and_retirement",
+      "new_case_id": "canonical_force_and_complete_fifo_model_feedback_cover_pulses_coast_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_air_pressures.rs",
+      "old_case_id": "real_cpp_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement",
+      "new_case_id": "real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_air_speeds.rs",
+      "old_case_id": "real_cpp_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement",
+      "new_case_id": "real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_altimeters.rs",
+      "old_case_id": "real_cpp_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement",
+      "new_case_id": "real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_diff_drives.rs",
+      "old_case_id": "canonical_cpp_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_retirement",
+      "new_case_id": "canonical_wire_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_diff_drives.rs",
+      "old_case_id": "canonical_cpp_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset_epochs",
+      "new_case_id": "canonical_wire_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset_epochs",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_joint_controllers.rs",
+      "old_case_id": "four_canonical_native_doubles_drive_independent_loaded_chains_and_reset_without_output_interest",
+      "new_case_id": "four_canonical_wire_doubles_drive_independent_loaded_chains_and_reset_without_output_interest",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_joint_controllers.rs",
+      "old_case_id": "removing_one_loaded_chain_retires_only_its_typed_inputs_and_reset_restores_both",
+      "new_case_id": "removing_one_loaded_chain_retires_only_its_typed_inputs_and_reset_restores_both",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_joint_controllers.rs",
+      "old_case_id": "sixteen_canonical_doubles_drive_eight_independent_chains_and_reconstruct_after_retirement",
+      "new_case_id": "sixteen_canonical_doubles_drive_eight_independent_chains_and_reconstruct_after_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_joint_states.rs",
+      "old_case_id": "actual_cpp_pair_and_eight_validate_independent_filtered_model_packets_motion_reset_and_retirement",
+      "new_case_id": "actual_wire_pair_and_eight_validate_independent_filtered_model_packets_motion_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_lidars.rs",
+      "old_case_id": "real_cpp_pair_and_eight_keep_independent_scans_motion_noise_demand_reset_and_retirement",
+      "new_case_id": "real_wire_pair_and_eight_keep_independent_scans_motion_noise_demand_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_logical_cameras.rs",
+      "old_case_id": "real_cpp_pair_and_eight_keep_independent_paired_packets_or_demand_resets_and_retirement",
+      "new_case_id": "real_wire_pair_and_eight_keep_independent_paired_packets_or_demand_resets_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_magnetometers.rs",
+      "old_case_id": "real_cpp_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement",
+      "new_case_id": "real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_odometry_publishers.rs",
+      "old_case_id": "real_cpp_pair_and_eight_preserve_all_three_exact_channels_demand_reset_and_retirement",
+      "new_case_id": "real_wire_pair_and_eight_preserve_all_three_exact_channels_demand_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/multiple_pose_publishers.rs",
+      "old_case_id": "real_cpp_pair_and_eight_keep_independent_split_pose_packets_motion_no_listener_reset_and_retirement",
+      "new_case_id": "real_wire_pair_and_eight_keep_independent_split_pose_packets_motion_no_listener_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/native.rs",
+      "old_case_id": "cpp_client_controls_a_real_sdf_world_and_observes_exact_clock_time",
+      "new_case_id": null,
+      "disposition": "CANCELLED_CPP_FOREIGN_CLIENT_DRIVER",
+      "retained_wire_counterparts": {
+        "private/server.rs": [
+          "real_transport_commands_report_acceptance_and_exact_step_completion",
+          "imu_message_matches_native_metadata_presence_covariance_and_sequence",
+          "imu_publication_tracks_new_samples_epochs_and_rejected_payloads",
+          "shared_imu_topic_preserves_each_source_and_retires_only_the_last_publisher",
+          "noisy_covariance_uses_native_float_diagonals_and_zero_cross_terms",
+          "disabled_orientation_omits_only_the_quaternion_field",
+          "queued_removal_preserves_final_publication_and_retires_sensor_streams",
+          "blocking_removal_reports_execution_and_duplicates_resolve_before_deletion"
+        ],
+        "private/reset.rs": [
+          "reset_restores_removed_scene_ids_and_restarts_sensor_instances",
+          "native_reset_flags_overwrite_and_pending_iteration_accounting",
+          "shared_sdf_native_control_precedence_removal_and_reset_observations_match"
+        ],
+        "private/root_clock.rs": [
+          "same_process_root_reuses_complete_clock_bytes_and_survives_reset",
+          "root_clock_namespace_and_relative_remap_preserve_metadata_scope",
+          "simultaneous_root_networks_keep_distinct_owned_listeners_and_exact_client_connections"
+        ],
+        "mvp_imu.rs": [
+          "demo_imu_uses_sensor_axes_si_units_end_step_cadence_and_reset_epochs",
+          "demo_publishes_canonical_imu_over_real_zenoh_with_paused_and_reset_fences"
+        ]
+      },
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/native.rs",
+      "old_case_id": "cpp_client_observes_light_pose_groups_owned_ids_and_loaded_reset",
+      "new_case_id": "wire_client_observes_light_pose_groups_owned_ids_and_loaded_reset",
+      "disposition": "CPP_CLIENT_ARM_CANCELLED_WIRE_ASSERTIONS_RETAINED",
+      "cancelled_cpp_obligations": [
+        "C++ SDK/process stdout/files/maps/exit; no claimed equivalent process result."
+      ],
+      "retained_wire_assertions": [
+        "All 5 exact light fixtures/engines, literal 24/0/2-name maps and stable IDs, ordered Visual/light groups, all7 transform values/tolerance1e-12, nested header absence, complete canonical Clock/PoseV real-wire receipt at0/1ms/reset0, original control+reset Boolean semantics, actual world identity/reset/counters."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/native_rates.rs",
+      "old_case_id": "actual_cpp_outputless_rate_controls_preserve_phase_and_both_reset_cadences",
+      "new_case_id": "actual_wire_outputless_rate_controls_preserve_phase_and_both_reset_cadences",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/odometry_3d.rs",
+      "old_case_id": "actual_cpp_xyz_motion_and_three_odometry_streams_survive_loaded_reset_and_retirement",
+      "new_case_id": "actual_wire_xyz_motion_and_three_odometry_streams_survive_loaded_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/odometry_noise.rs",
+      "old_case_id": "actual_cpp_noisy_two_and_three_streams_survive_motion_reset_and_retirement",
+      "new_case_id": "actual_wire_noisy_two_and_three_streams_survive_motion_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/odometry_publisher.rs",
+      "old_case_id": "actual_cpp_consumer_checks_odometry_covariance_and_transform_under_canonical_control",
+      "new_case_id": null,
+      "disposition": "CANCELLED_CPP_COMPARISON_ONLY_NO_PASS_CREDIT",
+      "retained_wire_counterparts": {
+        "file": "odometry_publisher.rs",
+        "counterparts": [
+          "three_canonical_channels_share_actual_model_samples_and_loaded_reset_is_epoch_atomic",
+          "final_endpoint_alias_collisions_refuse_initial_setup_and_no_subscribers_do_not_stop_history"
+        ],
+        "assertions": "All three actual canonical Odometry/OdometryWithCovariance/PoseV channels; header/frame and exact 50-Hz stamps; complete 36-word pose+twist covariances and presence; physical sample movement, independent acquisition history, loaded reset epoch and stable zero reset velocity. Existing retained Rust case bodies are unchanged."
+      },
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/odometry_rotation_offsets.rs",
+      "old_case_id": "actual_cpp_rotated_two_and_three_streams_survive_motion_reset_and_retirement",
+      "new_case_id": "actual_wire_rotated_two_and_three_streams_survive_motion_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/odometry_translation_offsets.rs",
+      "old_case_id": "actual_cpp_translated_two_and_three_streams_survive_motion_reset_and_retirement",
+      "new_case_id": "actual_wire_translated_two_and_three_streams_survive_motion_reset_and_retirement",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/private/native_forces.rs",
+      "old_case_id": "real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines",
+      "new_case_id": "real_wire_publisher_controls_loaded_joint_force_on_all_dynamic_engines",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/private/native_forces.rs",
+      "old_case_id": "unread_native_force_queue_is_discarded_when_subscriptions_restart",
+      "new_case_id": "unread_wire_force_queue_is_discarded_when_subscriptions_restart",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/robot_sensors.rs",
+      "old_case_id": "cpp_peer_drives_the_actual_robot_and_receives_both_canonical_sensor_types",
+      "new_case_id": null,
+      "disposition": "CANCELLED_CPP_COMPARISON_ONLY_NO_PASS_CREDIT",
+      "retained_wire_counterparts": {
+        "file": "robot_sensors.rs",
+        "counterparts": [
+          "canonical_twist_and_dual_packets_preserve_samples_rates_pause_reset_and_reconnect",
+          "no_demand_removal_and_initial_collision_refusal_keep_the_complete_robot_contract"
+        ],
+        "assertions": "Real canonical Twist admission; complete actual IMU and LaserScan fields/headers/sequence/covariance/rates; forward+turn physical samples, pause, reset, reconnect, removal and initial collision refusal. Existing retained Rust case bodies are unchanged."
+      },
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    },
+    {
+      "file": "crates/gz-sim-server/tests/wrench_odometry.rs",
+      "old_case_id": "actual_cpp_commands_drive_one_body_and_all_three_feedback_streams_through_lifecycle",
+      "new_case_id": "actual_wire_commands_drive_one_body_and_all_three_feedback_streams_through_lifecycle",
+      "disposition": "CONVERTED_TO_ACTUAL_RUST_WIRE_NOT_RUNTIME_QUALIFIED",
+      "cancelled_cpp_obligations": [
+        "C++ client build, SDK, process/provenance and stdout-framing obligations"
+      ],
+      "retained_wire_assertions": [
+        "Existing canonical actual Rust Zenoh/prost topic/type/packet, numeric, demand/cadence, pause/reset and retirement assertions in this case."
+      ],
+      "evidence_scope": "SOURCE_DISPOSITION_ONLY_NOT_EXECUTED",
+      "runtime_result": null,
+      "accepted": false
+    }
+  ],
+  "case_dispositions_complete": true,
+  "acceptance_requirements": [
+    "Every retired active C++ case and dependency has a reviewed cancellation or retained wire-assertion disposition.",
+    "All owned C++ source and dedicated C++ infrastructure, including unsupported entry-point tombstones, have an exact reviewed removal disposition; frozen source originals and captured evidence remain preserved.",
+    "Normal Rust and Python verification requires no Gazebo C++ client compiler, SDK, package metadata or runtime probe.",
+    "Existing supported canonical protocol bytes, keys, schemas and meaningful wire behavior remain checked.",
+    "The full implementation, regression code and documentation batch receives independent source review before one consolidated verification pass.",
+    "Required local staged checks, strict coverage, exact hosted CI, independent audits and applicable package/install proof pass for the new candidate."
+  ],
+  "verification": {
+    "tests_or_lint_run": false,
+    "normal_result": null,
+    "hosted_result": null,
+    "accepted": false,
+    "published": false
+  },
+  "queued_successor": "Establish the simulator 1.0 milestone after completing this current delivery.",
+  "source_inventory_scope": {
+    "rust_affected_case_declarations": 48,
+    "cancelled_rust_case_declarations": 3,
+    "converted_rust_case_declarations": 45,
+    "counts_are_source_declarations_not_observed_test_results": true,
+    "shared_cpp_helper_cancellation": {
+      "path": "tests/support/zenoh_peer.rs",
+      "declarations": [
+        "selected_metadata_controls_runtime_without_overwriting_case_config",
+        "mismatched_or_unusable_selected_metadata_is_rejected"
+      ],
+      "old_source_importing_harnesses": 37,
+      "old_source_nested_memberships": 74,
+      "counts_are_source_memberships_not_runtime_observations": true
+    },
+    "inline_cpp_process_scenarios_cancelled": [
+      "native_rates: foreign client invalid-command exit7",
+      "native_rates: foreign client hang/SIGKILL process-cleanup branch"
+    ],
+    "retained_rust_process_controls": [
+      "private/native_forces::isolated_child_timeout_retains_partial_streams_and_reaps_owned_group",
+      "private/native_forces::native_done_line_does_not_count_as_successful_process_retirement",
+      "private/native_forces::exited_group_leader_stays_pinned_until_descendant_pipe_writer_is_retired"
+    ],
+    "scope_note": "Shared helper memberships are separate from unique case declarations and receive no pass credit.",
+    "added_wire_controls": [
+      {
+        "path": "crates/gz-sim-server/tests/multiple_altimeters.rs",
+        "id": "rust_wire_readiness_requires_every_real_topic_route",
+        "purpose": "Actual absent/partial/all/independently retired Zenoh subscription routes; no packet synthesis or physics acceptance."
+      },
+      {
+        "path": "crates/gz-sim-server/tests/wrench_odometry.rs",
+        "id": "invalid_clock_wire_receipt_stays_latched_across_fences_and_completion",
+        "purpose": "Actual valid Clock callback followed by signed-nanosecond overflow; retained invalid state rejects a later fence at the old valid stamp and final completion. No physics acceptance claim."
+      },
+      {
+        "path": "crates/gz-sim-server/tests/private/native_forces.rs",
+        "id": "wire_discovery_process_identity_preserves_uuid_and_accepts_canonical_zenoh",
+        "purpose": "Pure parser control preserving the old UUID domain and canonical public Zenoh-ID boundaries; no session, physics or runtime pass credit."
+      }
+    ],
+    "wire_discovery_preserved": "Direct bounded Gazebo MP/MS/SS liveliness snapshots retain actual final qualified/remapped key, role, exact type or request&reply types, one Server record on readiness and no record at actual endpoint retirement. Local unwatch is separate; only the C++ API and foreign-client bookkeeping are canceled.",
+    "mapping_scope": "Historical D34 conversion/cancellation declaration map retained without runtime pass credit; expanded C++ file/tool removals are recorded separately and do not erase retained wire controls."
+  },
+  "python_and_verifier_dispositions": {
+    "owned_paths": [
+      ".github/workflows/ci.yml",
+      "planning/coverage-profiles.json",
+      "scripts/verify.py",
+      "scripts/python_binding_build.py",
+      "scripts/bootstrap-native.py",
+      "scripts/bootstrap-zenoh-native.py",
+      "scripts/bootstrap-zenoh-headless.py",
+      "scripts/stage-zenoh-package-metadata.py",
+      "scripts/benchmark-headless-pipeline.py",
+      "scripts/native_reference.py",
+      "scripts/native-peer.py",
+      "scripts/zenoh_peer.py",
+      "scripts/zenoh_runtime_probe.py",
+      "tests/test_python_binding_build.py",
+      "tests/test_profile_gate.py",
+      "tests/test_zenoh_metadata_ci.py",
+      "tests/test_selected_native_gate.py",
+      "tests/test_pipeline_benchmark.py",
+      "tests/test_bootstrap_zenoh_native.py",
+      "tests/test_zenoh_package_metadata.py",
+      "tests/test_zenoh_runtime_probe.py",
+      "tests/test_zenoh_peer.py",
+      "tests/test_zenoh_headless_build.py",
+      "tests/test_native_reference.py"
+    ],
+    "retired_modules": [
+      "scripts/zenoh_peer.py",
+      "scripts/zenoh_runtime_probe.py",
+      "tests/test_bootstrap_zenoh_native.py",
+      "tests/test_zenoh_package_metadata.py",
+      "tests/test_zenoh_runtime_probe.py",
+      "tests/test_zenoh_peer.py",
+      "tests/test_zenoh_headless_build.py",
+      "tests/test_native_reference.py"
+    ],
+    "retired_Python_IDs": [
+      "tests/test_profile_gate.py::FeatureProfiles::test_selected_native_metadata_is_retained_and_cannot_be_substituted",
+      "tests/test_zenoh_metadata_ci.py::SignedMetadataWorkflow::test_staging_precedes_unchanged_verification_build_and_validation",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_changed_runtime_selection_or_retained_copy_cannot_qualify_coverage",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_rejects_each_missing_new_system_peer_input",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_rejects_missing_gaussian_odometry_peer_input",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_rejects_missing_native_fixture_input_binding",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_rejects_missing_robot_sensor_peer_input",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_rejects_missing_rotation_offset_odometry_peer_input",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_rejects_missing_three_dimensional_odometry_peer_input",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_rejects_missing_translation_offset_odometry_peer_input",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_rejects_missing_wrench_odometry_peer_input",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_native_client_must_bind_the_selected_runtime_proof_and_selector_source",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_native_fixture_drift_fails_integrated_coverage",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_new_wind_and_force_peer_sources_cannot_be_missing_from_retained_inputs",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_registered_client_runs_extend_the_ordinary_peer_index_without_replacing_it",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_runtime_capture_refuses_a_reader_detected_growth_before_profiles",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_runtime_selector_input_and_complete_selected_bundle_are_required",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_runtime_selector_source_drift_fails_integrated_coverage",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_selected_runtime_bundle_retains_original_bytes_and_separate_reference_identity",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_selected_runtime_proof_corruption_and_path_escape_fail_retention",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_selected_runtime_proof_is_retained_once_separately_from_the_sdk",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_staged_runtime_copy_uses_bounded_captured_bytes_not_the_original",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_all_ruby_omission_inputs_are_rechecked_before_the_first_unlink",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_build_environment_drops_compiler_loader_and_foreign_git_overrides",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_configure_request_is_not_evidence_that_zenoh_was_found",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_exact_dependency_closure_requires_locked_matching_versions",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_exact_dependency_parser_refuses_ambiguous_or_conflicting_equalities",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_exact_eight_generated_ruby_omissions_keep_cpp_and_original_build_inputs",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_exact_vendor_archive_control_and_checksum_precede_extraction",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_failed_build_command_retains_streams",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_functional_child_always_selects_zenoh_with_explicit_isolation",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_git_refresh_refuses_retired_host_version_and_historical_sdk",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_input_mutation_and_legacy_manifest_fail_without_builds",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_inventory_rejects_root_links_escapes_broken_links_and_special_entries",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_linkage_requires_both_generated_message_and_zenoh_libraries",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_manifest_is_not_published_after_validation_input_or_tool_drift",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_metadata_cache_and_fresh_download_require_exact_hashes",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_native_linkage_refuses_ruby_even_with_every_required_cpp_library",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_package_proof_covers_exact_versions_and_all_direct_dependencies",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_package_records_preserves_folded_hard_dependencies_and_final_record",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_real_cmake_sanitized_environment_and_empty_flags_block_launchers",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_real_foreign_git_environment_and_dirty_ignored_inputs_fail_closed",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_real_gpgv_refuses_a_checksum_bound_but_unsigned_release",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_reference_revalidation_rejects_restored_ruby_original_drift_and_ledger_change",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_refreshed_signed_records_keep_both_sqlite_updates_memberships_and_exact_endpoints",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_release_and_package_parsers_keep_exact_digest_size_and_last_record",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_ruby_omission_refuses_links_hardlinks_mismatch_and_wrong_manifest_owner",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_ruby_prerequisites_and_gz_tools_cannot_reenter_the_cpp_profile",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_separate_profile_cannot_admit_off_flags_wrong_sources_or_vendor",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_signed_package_projection_keeps_dependency_fields_in_evidence",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_transport_elf_must_directly_link_zenoh_not_only_a_transitive_peer",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_unknown_ruby_output_names_suffixes_and_shebangs_refuse_before_omission",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_uuid_sqlite_refresh_refuses_each_retired_host_version_and_historical_sdk",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_vendor_version_and_kernel_feature_disclosure_are_exact",
+      "tests/test_bootstrap_zenoh_native.py::BootstrapZenohTests::test_wrong_host_package_or_protobuf_is_not_accepted",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_body_hash_exact_index_size_and_release_cap_are_enforced",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_canonical_member_selection_and_duplicate_json_cannot_expand_scope",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_canonical_nine_members_preserve_opaque_signed_bytes",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_download_stream_checks_size_hash_cap_and_actual_fixed_url",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_existing_symlink_and_racing_empty_directory_are_not_overwritten",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_expired_download_and_validation_never_publish",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_header_checksum_truncation_padding_and_trailing_payload_are_rejected",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_links_directories_pax_and_gnu_extensions_are_not_regular_inputs",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_manifest_has_one_fixed_locator_snapshot_and_bounded_identity",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_missing_extra_duplicate_and_nonflat_names_are_rejected",
+      "tests/test_zenoh_package_metadata.py::SignedMetadataStaging::test_publish_is_atomic_and_bad_late_member_never_creates_output",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_card_bytes_and_ordinary_file_bounds_are_enforced",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_cli_termination_is_controlled_and_previous_handlers_are_restored",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_controlled_interruption_reaps_child_and_keeps_partial_failure_stream",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_default_calls_unchanged_bootstrap_and_returns_old_metadata",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_existing_and_dangling_stopped_markers_veto_selection_before_sdk_queries",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_external_root_nonzero_missing_completion_and_mutated_transcript_fail",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_fast_exit_samples_floor_before_success_and_retains_actual_low_minimum",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_fixed_proof_bundle_detects_transcript_mutation",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_floor_records_actual_values_before_refusing_low_observation",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_four_delta_transition_and_diagnostic_root_receipt_are_closed",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_internal_result_alone_is_not_selection_eligible",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_invalid_or_empty_explicit_selection_never_falls_back",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_late_persistence_floor_failure_is_nonzero_with_actual_minimum_veto",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_noncanonical_reference_and_physically_nested_output_refuse_before_mkdir",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_nonzero_timeout_partial_stages_and_false_boolean_exit_are_refused",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_probe_failure_still_persists_internal_failure_and_never_selection",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_projection_changes_only_three_sha_leaves_and_preserves_original",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_projection_rejects_missing_extra_wrong_path_and_unreviewed_sha",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_root_zero_session_or_direct_completion_binds_original_paths_and_current_source_hash",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_signal_during_real_rejected_preflight_never_writes_protected_output",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_signal_inside_popen_before_handle_return_is_reaped_and_retained",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_stage_timeout_reaps_owned_child_and_retains_partial_streams",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_staged_source_relocation_preserves_original_actual_method_path",
+      "tests/test_zenoh_runtime_probe.py::RuntimeSelectionTests::test_wrong_base_probe_loader_and_helper_are_refused",
+      "tests/test_zenoh_peer.py::ZenohPeerTests::test_base_manifest_or_runtime_helper_mutation_cannot_publish_client_provenance",
+      "tests/test_zenoh_peer.py::ZenohPeerTests::test_camera_cannot_use_historical_profile_or_json_contract",
+      "tests/test_zenoh_peer.py::ZenohPeerTests::test_client_provenance_keeps_base_and_selected_runtime_bindings_separate",
+      "tests/test_zenoh_peer.py::ZenohPeerTests::test_explicit_zenoh_never_falls_back_to_an_old_prefix",
+      "tests/test_zenoh_peer.py::ZenohPeerTests::test_present_invalid_runtime_selection_refuses_before_compiler_or_output",
+      "tests/test_zenoh_peer.py::ZenohPeerTests::test_real_cli_dispatches_registered_clients_and_refuses_wrong_profiles_before_build",
+      "tests/test_zenoh_peer.py::ZenohPeerTests::test_unknown_client_cannot_select_a_source_or_reference",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_builder_rebuilds_sensors_then_sim_and_retains_physics_without_publication",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_consumed_registry_or_imported_validator_drift_blocks_publication",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_container_plan_rejects_tags_changed_base_and_ambiguous_arguments",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_container_plan_uses_immutable_image_network_none_and_readonly_inputs",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_environment_has_exact_library_suffixes_and_no_inherited_search_roots",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_failed_candidate_validation_never_overwrites_original_manifest",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_fresh_overlay_builds_leave_all_old_build_bytes_in_place",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_owned_cache_copies_canonical_sources_without_host_changes_or_git_bypass",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_separate_client_uses_unchanged_offline_bootstrap_and_failure_stops_app_build",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_smoke_compile_keeps_exact_fixture_and_existing_application_link_inputs",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_smoke_timeout_kills_only_its_child_group_and_reaps_with_raw_output",
+      "tests/test_zenoh_headless_build.py::HeadlessBuildTests::test_wrong_root_packages_or_tools_refuse_before_build_or_source_mutation",
+      "tests/test_native_reference.py::NativeReferenceTests::test_changed_manifest_and_copied_input_fail",
+      "tests/test_native_reference.py::NativeReferenceTests::test_compiler_identity_requires_the_qualified_executable",
+      "tests/test_native_reference.py::NativeReferenceTests::test_dirty_source_and_unsupported_installed_type_fail",
+      "tests/test_native_reference.py::NativeReferenceTests::test_legacy_changed_library_and_path_escape_fail",
+      "tests/test_native_reference.py::NativeReferenceTests::test_modified_extra_missing_and_escaping_installed_files_fail",
+      "tests/test_native_reference.py::NativeReferenceTests::test_profiles_remain_distinct_and_require_explicit_sdk_selection",
+      "tests/test_native_reference.py::NativeReferenceTests::test_synthetic_compile_mutations_cannot_publish_provenance"
+    ],
+    "new_Python_IDs": [
+      "tests/test_zenoh_metadata_ci.py::SignedMetadataWorkflow::test_wire_only_jobs_keep_rust_gpu_and_sandbox_dependencies",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_wire_peer_source_drift_fails_integrated_coverage",
+      "tests/test_pipeline_benchmark.py::RetiredCppEntryPoints::test_cpp_execution_entries_refuse_before_build_or_measurement"
+    ],
+    "changed_existing_Python_IDs": [
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_separate_profile_requires_same_signed_snapshot_and_coherent_exact_package_records",
+      "tests/test_profile_gate.py::FeatureProfiles::test_checked_in_profile_contract_rejects_missing_or_weakened_profiles",
+      "tests/test_zenoh_metadata_ci.py::SignedMetadataWorkflow::test_python_profile_is_authenticated_separately_before_native_build_in_both_jobs",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_stage_retains_clients_and_rejects_missing_metadata_contract",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_integrated_coverage_binds_all_clients_and_retains_native_metadata",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_missing_or_changed_process_helper_binding_cannot_qualify_retention",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_missing_python_custody_cannot_reach_native_selection",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_process_helper_drift_fails_integrated_coverage",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_runner_source_drift_fails_integrated_coverage",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_synthetic_compiler_mutations_are_rejected_before_any_measurement",
+      "tests/test_pipeline_benchmark.py::SeparateSourceContexts::test_main_keeps_actual_cargo_source_and_tool_drift_guards_before_measurement",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_profile_selection_refuses_missing_or_cross_profile_app_before_execution"
+    ],
+    "unchanged_Python_IDs_in_owned_test_files": [
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_cancellation_preserves_failure_without_launching_post_metadata",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_complete_package_inventory_is_bounded_and_rejects_noncanonical_paths",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_distribution_and_foreign_python_controls_cannot_enter_normal_environment",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_file_capture_rejects_replacement_and_growth_with_pinned_descriptor",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_final_inventory_and_membership_drift_cannot_keep_an_otherwise_stable_admission",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_final_package_change_cannot_be_a_successful_metadata_capture",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_header_directory_cap_stops_lazy_iteration_before_unbounded_worklist_growth",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_input_or_header_mutation_prevents_continuation_and_final_clear",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_installed_package_status_versions_duplicates_and_missing_packages_are_refusals",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_interpreter_and_link_configuration_reject_wrong_runtime_before_file_access",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_inventory_cannot_hide_a_required_or_missing_selected_header",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_inventory_child_failure_retains_partial_phase_and_never_queries_ownership",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_metadata_capture_requires_every_resolved_and_requested_input_owned_by_selected_packages",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_metadata_nonzero_and_unobserved_exit_retain_partial_command_without_admitting",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_package_owned_headers_coexist_with_foreign_neighbors_without_hashing_them",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_partial_inventory_streams_are_retained_without_a_false_custody_clear",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_python_security_apt_release_identity_is_bounded_nofollow_and_stable",
+      "tests/test_python_binding_build.py::PythonBindingAdmission::test_seven_package_lists_allow_only_exact_empty_separators_within_the_row_cap",
+      "tests/test_profile_gate.py::FeatureProfiles::test_auditor_source_change_during_renderer_profile_is_rejected",
+      "tests/test_profile_gate.py::FeatureProfiles::test_cli_whole_and_changed_coverage_fail_independently_in_each_profile",
+      "tests/test_profile_gate.py::FeatureProfiles::test_compiler_change_during_profile_is_rejected",
+      "tests/test_profile_gate.py::FeatureProfiles::test_default_workspace_and_cli_gpu_dependencies_fail",
+      "tests/test_profile_gate.py::FeatureProfiles::test_explicit_test_support_ownership_cannot_hide_production",
+      "tests/test_profile_gate.py::FeatureProfiles::test_failed_renderer_preparation_preserves_diagnostics_without_running_tests",
+      "tests/test_profile_gate.py::FeatureProfiles::test_gpu_implementation_must_exist_and_have_executable_regions",
+      "tests/test_profile_gate.py::FeatureProfiles::test_gpu_module_files_require_the_owning_compiler_feature_graph",
+      "tests/test_profile_gate.py::FeatureProfiles::test_headless_cold_build_preserves_test_selection_and_propagates_failures",
+      "tests/test_profile_gate.py::FeatureProfiles::test_headless_groups_run_each_real_cargo_target_once_and_retain_failures",
+      "tests/test_profile_gate.py::FeatureProfiles::test_headless_library_kind_lists_use_one_lib_selector_without_mutating_cargo_records",
+      "tests/test_profile_gate.py::FeatureProfiles::test_headless_multikind_library_execution_preserves_full_artifact_union_and_refuses_drift",
+      "tests/test_profile_gate.py::FeatureProfiles::test_missing_package_empty_source_and_duplicate_ownership_fail",
+      "tests/test_profile_gate.py::FeatureProfiles::test_missing_profile_and_inactive_or_exactly_95_crate_fail",
+      "tests/test_profile_gate.py::FeatureProfiles::test_owned_view_preserves_whole_alias_records_and_refuses_malformed_lcov",
+      "tests/test_profile_gate.py::FeatureProfiles::test_production_target_outside_src_is_measured_even_under_tests",
+      "tests/test_profile_gate.py::FeatureProfiles::test_profile_export_keeps_all_owned_sources_and_strict_instrumentation_checks",
+      "tests/test_profile_gate.py::FeatureProfiles::test_profile_index_cannot_escape_export",
+      "tests/test_profile_gate.py::FeatureProfiles::test_profile_without_raw_evidence_fails_and_preserves_log",
+      "tests/test_profile_gate.py::FeatureProfiles::test_profiles_cover_exact_members_and_preserve_unified_core",
+      "tests/test_profile_gate.py::FeatureProfiles::test_raw_profiles_are_retained_independently_and_missing_is_partial",
+      "tests/test_profile_gate.py::FeatureProfiles::test_renderer_build_only_handoff_precedes_exactly_one_test_execution",
+      "tests/test_profile_gate.py::FeatureProfiles::test_renderer_executable_bindings_preserve_cargo_identity_and_detect_byte_drift",
+      "tests/test_profile_gate.py::FeatureProfiles::test_renderer_executable_bindings_reject_unowned_or_wrong_feature_artifacts",
+      "tests/test_profile_gate.py::FeatureProfiles::test_renderer_requires_worker_artifact_from_its_feature_graph",
+      "tests/test_profile_gate.py::FeatureProfiles::test_renderer_requires_worker_binary_and_its_own_raw_profile",
+      "tests/test_profile_gate.py::FeatureProfiles::test_source_mutation_during_profile_is_rejected",
+      "tests/test_profile_gate.py::FeatureProfiles::test_staged_profile_parent_symlink_cannot_escape_export",
+      "tests/test_profile_gate.py::FeatureProfiles::test_staged_raw_symlink_is_not_copied",
+      "tests/test_profile_gate.py::FeatureProfiles::test_successful_stage_cannot_pass_with_missing_profile_evidence",
+      "tests/test_profile_gate.py::FeatureProfiles::test_successful_stage_requires_profile_index_when_contract_exists",
+      "tests/test_profile_gate.py::FeatureProfiles::test_toolchain_override_and_wrong_release_are_rejected",
+      "tests/test_profile_gate.py::FeatureProfiles::test_zero_executable_classification_is_narrow_and_requires_gpu",
+      "tests/test_profile_gate.py::RealInstrumentation::test_disabled_feature_cannot_borrow_enabled_profile_coverage",
+      "tests/test_profile_gate.py::RealInstrumentation::test_worker_raw_profile_comes_from_same_cargo_test_graph",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_candidate_requires_the_recorded_runner_source",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_current_rgb_stage_requires_the_renderer_build_output",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_python_admission_failure_precedes_every_workspace_cargo_command",
+      "tests/test_selected_native_gate.py::SelectedNativeGate::test_renderer_companion_keeps_independent_python_admission_and_final_custody",
+      "tests/test_pipeline_benchmark.py::AppInputCorrections::test_candidate_metadata_uses_same_profile_guards_without_publishing_a_manifest",
+      "tests/test_pipeline_benchmark.py::AppInputCorrections::test_declared_versioned_derive_and_app_builder_inputs_cannot_be_omitted_or_changed",
+      "tests/test_pipeline_benchmark.py::AppStaticAndRuntimeLibraries::test_static_core_linkage_still_requires_full_plugins_in_runtime_maps",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_complete_stream_evidence_and_opaque_id_accounting",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_complete_work_is_required",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_failed_missing_or_duplicate_build_completion_cannot_qualify_an_elf",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_full_server_requires_native_warmup",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_incomplete_escaping_and_wrong_toolchain_build_records_fail",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_missing_and_duplicate_results_fail",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_sdk_build_and_compiler_inputs_are_bound_before_timing",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_sdk_build_record_needs_no_local_compiler_or_git_process",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_sdk_installed_plugin_role_preserves_legacy_location_and_duplicate_guards",
+      "tests/test_pipeline_benchmark.py::PipelineEvidence::test_stale_build_binary_and_source_are_rejected",
+      "tests/test_pipeline_benchmark.py::SeparateSourceContexts::test_context_defaults_profile_and_directory_refusals",
+      "tests/test_pipeline_benchmark.py::SeparateSourceContexts::test_context_fixture_and_all_native_driver_bytes_must_agree",
+      "tests/test_pipeline_benchmark.py::SeparateSourceContexts::test_native_context_inputs_are_bound_before_importing_its_helper",
+      "tests/test_pipeline_benchmark.py::SeparateSourceContexts::test_native_smoke_keeps_exact_historical_argv_and_source_checks",
+      "tests/test_pipeline_benchmark.py::SeparateSourceContexts::test_rust_record_uses_actual_export_without_relabeling_tool_context",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_app_base_and_selected_client_mismatch_stop_before_validation",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_app_compiler_settings_cannot_change_work_or_optimization",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_app_files_and_directories_reject_missing_changed_or_escaping_inputs",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_client_reference_cannot_qualify_an_application",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_missing_or_benchmark_smoke_is_not_app_evidence",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_off_headers_stale_objects_and_wrong_compiler_dependencies_reject",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_old_lower_layer_compiler_objects_cannot_qualify_new_overlay_builds",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_runtime_selection_is_child_only_and_excludes_old_transport_injection",
+      "tests/test_pipeline_benchmark.py::ZenohAppPrerequisites::test_unresolved_foreign_and_unqualified_loaded_libraries_reject"
+    ],
+    "retired_verifier_functions": [
+      "required_native_clients",
+      "native_peer_inputs",
+      "check_native_peer_evidence",
+      "finish_native_peer_index",
+      "selected_native_reference",
+      "capture_runtime_probe",
+      "retain_runtime_probe_evidence"
+    ],
+    "retained_wire_input_sources": [
+      "tests/support/wire_peer.rs",
+      "crates/gz-render-worker/tests/support/camera_wire.rs"
+    ],
+    "retained_historical_benchmark_context": "The earlier D34 batch retained three mocked historical benchmark wiring cases and callable _historical_main. That executable dedicated C++ infrastructure is now retired under the expanded owner instruction. Original measurements and failure/provenance records remain historical; independent Rust benchmark predicates must remain covered.",
+    "independent_wire_prerequisites": "Existing exact protoc version, canonical any.proto/216-schema/descriptor gates stay unchanged; ordinary protobuf-compiler/libprotobuf-dev provision these wire inputs, not a Gazebo C++ SDK."
+  },
+  "retirement_source_inputs": [
+    {
+      "role": "wire-camera-source/root-camera-case-dispositions.json",
+      "sha256": "c344de7451beba57073b83004ed991b00d26b3d5ed45ca2469e3cac1581118dd",
+      "bytes": 4414,
+      "role_scope": "Independent component Source inventory, not runtime qualification"
+    },
+    {
+      "role": "wire-camera-source/root-server-case-dispositions.json",
+      "sha256": "4072abbaa8c7461bd1726aa8526d1cc8f287fdfdce228d752337e55d19122db2",
+      "bytes": 2255,
+      "role_scope": "Independent component Source inventory, not runtime qualification"
+    },
+    {
+      "role": "camera-wire-observer-source/retirement-case-dispositions.json",
+      "sha256": "930d1cc92b2a2e68c5b49beac19d06a6153b68d3414c86410266867822379294",
+      "bytes": 18324,
+      "role_scope": "Independent component Source inventory, not runtime qualification"
+    },
+    {
+      "role": "wire-only-server-source/case-disposition.json",
+      "sha256": "f7091ba7d4c77e5c953ade49c1543b984f24c3d78c039492185576230b87a28e",
+      "bytes": 16250,
+      "role_scope": "Independent component Source inventory, not runtime qualification"
+    },
+    {
+      "role": "wire-only-verification-source/python-control-retirement-map.json",
+      "sha256": "bda8a0f6fc2d5bb1560518509ed92fb364531ef027ba894b996ceda88a76fa29",
+      "bytes": 30233,
+      "role_scope": "Independent component Source inventory, not runtime qualification"
+    }
+  ],
+  "independent_wire_prerequisites": "Keep protoc, canonical any.proto/schema/descriptor closure independently of all cancelled Gazebo C++ SDK requirements.",
+  "owner_instruction_expansion": "Remove all C++ code and any dedicated C++ infrastructure from the owned candidate, including unsupported execution-entry tombstones; preserve frozen source originals, captured goldens, provenance and historical outcomes.",
+  "source_parent_context": {
+    "HEAD": "f68770063cf5521ff1b65b1cdd12bb876a7c56d6",
+    "initial_staged_tree": "4ea737526e69084efebcdb4b175f548c8353560e",
+    "C5_full_normal_invoked": false,
+    "C5_initial_SSD_reserve_hold_is_not_a_pass": true
+  },
+  "historical_prior_preservation": {
+    "old_failed_runs_remain_failed": true,
+    "cancelled_work_counted_as_completed": false,
+    "historical_cpp_source_fixtures_and_provenance_retained": true,
+    "golden_wire_fixtures_retained": true,
+    "rust_native_named_physics_and_gpu_code_not_blanket_removed": true,
+    "frozen_candidates_and_fuel_unchanged": true,
+    "persistent_demo_unchanged": true
+  },
+  "expanded_source_removal": {
+    "state": "IMPLEMENTATION_COMPLETE_PENDING_WHOLE_SOURCE_REVIEW_NOT_RUNTIME_QUALIFIED",
+    "source_removal_manifest": {
+      "role": "cpp-source-deletion-source/removed-cpp-source-manifest.json",
+      "sha256": "4fb42f302da87d3405853eae5f4e920a8c1b3dfc7aaf3408fd60e72eba0a0f87",
+      "bytes": 32014,
+      "mode": 436
+    },
+    "tooling_removal_manifest": {
+      "role": "cpp-support-retirement-corrected-source/source-cards.json",
+      "sha256": "577eb91e21d236814ad3c36782465dc9381d64484e4a8e5624a039317e704c85",
+      "bytes": 22554,
+      "mode": 436
+    },
+    "old_48_case_mapping_historical": true,
+    "new_wire_controls_retained": true,
+    "cancelled_work_counted_as_completed": false,
+    "tests_or_lint_run": false,
+    "normal_result": null,
+    "hosted_result": null,
+    "accepted": false,
+    "cache_deletion_released": false,
+    "dedicated_support_removal_manifest": {
+      "role": "cpp-source-deletion-source/removed-dedicated-support-manifest.json",
+      "sha256": "c7e2db9c0b5bec01d37c8db290a8d0ef2bde6ef14ea785b76f00e6444269ec7a",
+      "bytes": 1338,
+      "mode": 436
+    },
+    "removed_cpp_source_files": [
+      {
+        "path": "crates/gz-assets/tests/native_fuel_cache.cc",
+        "sha256": "acd2f23a2eeda848a43fc6035eb4010b6ff1565f9c002965bbd8d0b347761afd",
+        "bytes": 1140,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "3c59e63147017d766b10d8c37a7b112d006ac7c6"
+      },
+      {
+        "path": "crates/gz-assets/tests/native_include.cc",
+        "sha256": "1f9f083ecc185523b66c29fe4e4f30353e5194d6909e3ebb1e249140abc15220",
+        "bytes": 766,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "8d78210ceb5405e1c5207e32b710b95dd388d01b"
+      },
+      {
+        "path": "crates/gz-assets/tests/native_lookup.cc",
+        "sha256": "ac273d0ceb98186dbad8347dc89e63523d12996ad9932ce48af407e33eb23cdb",
+        "bytes": 549,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "2bae1727c7ed6a2797848177f9027c86bc7eef2a"
+      },
+      {
+        "path": "crates/gz-assets/tests/native_model_file.cc",
+        "sha256": "68710afa4f3211fb7bd51413cfdb2acec505535350949838b8cbded3bd84b6a1",
+        "bytes": 646,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "59a4c2942106abd4979ceaf37c06e31d88d6c969"
+      },
+      {
+        "path": "crates/gz-camera-output/tests/fixtures/loaded_camera_activation.cc",
+        "sha256": "a49b227b215889a6e6e520ae1755ae7283a40fcbe4358ac095b7aef908cab828",
+        "bytes": 633,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "2cba0ae6d2ca3c2b276a20808ea5e21dfb25d260"
+      },
+      {
+        "path": "crates/gz-camera-output/tests/fixtures/loaded_camera_topics.cc",
+        "sha256": "6002e8e3bb1849e8c796945368198f6b57ed6f52bcf2a0a1d087fbde4be107f1",
+        "bytes": 1397,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "c5752956c405d0a920437de9d9d4e3e5f8cec037"
+      },
+      {
+        "path": "crates/gz-camera-output/tests/fixtures/native_camera_info.cc",
+        "sha256": "f38ca0172b5fdfb5b194f9e437b9be99e09b41f4a44a437b40853ec54ba7bbe0",
+        "bytes": 2639,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "31c42ffb1787bcb2534f1cef367d328b6b497a15"
+      },
+      {
+        "path": "crates/gz-physics-rapier/tests/fixtures/joint_effort.cc",
+        "sha256": "64819aa706ff6fa55d8e1d0174e3cb60300e078d3fe9e9754177c414a07ae782",
+        "bytes": 2318,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "9f357730e8c02d3b52e2a2834319368670e8f0b5"
+      },
+      {
+        "path": "crates/gz-physics-tpe/tests/native_contact_benchmark.cc",
+        "sha256": "8e7444427d69f0aa0244e1fcbede684a978f1e45889d285b7cfa77c01100218a",
+        "bytes": 2887,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "451192d2035f62a5ad268f9f0d7150bafea46807"
+      },
+      {
+        "path": "crates/gz-physics-tpe/tests/native_motion.cc",
+        "sha256": "113ac45d2f25b717658ccc97b05d58f37a01db247a20ed7db9da3c6c04d5cad6",
+        "bytes": 2964,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "58708b76de045f994457dc078d81aee242935186"
+      },
+      {
+        "path": "crates/gz-physics-tpe/tests/native_motion_benchmark.cc",
+        "sha256": "1beb8314cf199453ef7822e913dd26adb20cef0a86f68437ce7645724fbb2509",
+        "bytes": 1486,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "7d814984fc16947df4a8c41940ed0bbed984fe15"
+      },
+      {
+        "path": "crates/gz-render-frame/tests/fixtures/native_projection.cc",
+        "sha256": "6c390f1df2e2116b38f9e2e510400125958248816a92e985fe0afd95578467eb",
+        "bytes": 545,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "53aefb0525653deb5601f1a886bb7f2674dc21e9"
+      },
+      {
+        "path": "crates/gz-render-scene/tests/fixtures/native_camera_precedence.cc",
+        "sha256": "d787ce27126c15cf0ca2e1364fc7b138064a83fdae2dd8f851dd2195020cf9a6",
+        "bytes": 3501,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "2930d453d76aa8a0f8f65c26ae777bd7f0dd9622"
+      },
+      {
+        "path": "crates/gz-render-worker/tests/fixtures/camera_subscriber.cc",
+        "sha256": "f53a187672c9c85e26891d5ba3e80fe4995fce089953b7435f0ea2a7ba0497e6",
+        "bytes": 75111,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "258a5cb48740ce22ddaef47e45b747b7e02c7075"
+      },
+      {
+        "path": "crates/gz-sensors/tests/native_noise.cc",
+        "sha256": "99c13d211b4c7b0180e004307c29a8c4637a6119c53f3db1e4cef3550b5be93b",
+        "bytes": 1994,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "2bb72ab3899dc0347e1c7eafa23afd70f04c7b3a"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/fixtures/joint_force_text.cc",
+        "sha256": "628098160bac2055c7d4e8676722deffc662cf445a4ec3aebcc585fd7ff70d91",
+        "bytes": 1169,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "915d5c4b2ce957623a3f193f3dc49a7a6d62273d"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/fixtures/native_camera_metadata.cc",
+        "sha256": "f03a390eb0d41cfc48ee8c1106ece344c9a4b9546a53fff6adddc0db01c9faf5",
+        "bytes": 1974,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "bcbf69fef4c9b5a1733904fbf9268b2a2af7779e"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_air_pressure.cc",
+        "sha256": "b67c1aa5022a69fe9b3e98d521bb286b50460c77fd0ae7d0223b3bbd544045dd",
+        "bytes": 19269,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "f1b905c34f932436d896f765a3eb265f8f76c3a2"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_air_pressure_noise.cc",
+        "sha256": "a6a29bafae11503e80ff841bdf1e593130f86af7190e17811fba5ec0e059f2b6",
+        "bytes": 8240,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "12f26b0043cbfa819dc3e4eb944ef4e927a0729f"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_air_speed.cc",
+        "sha256": "6632afc52aed3d895cfb81df5d8b9471eb0168894a71af93a62db884c1e77269",
+        "bytes": 21885,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "779a1b15789779aff7b12fdfe349dc7712522845"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_air_speed_noise.cc",
+        "sha256": "8c7da9159478c4341264c1b571483280dff62f8789a6180d750a3964791877d8",
+        "bytes": 7424,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "98bcafa3db04e738d78ffe686000ba27259789b7"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_altimeter.cc",
+        "sha256": "77b2b28c1ff08597c19f42b7e842d85d63f9d3f620d2d21add3c8a0f5b42c376",
+        "bytes": 18344,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "4aa7184f20089863be05a89a4c51291a14f4856d"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_altimeter_noise.cc",
+        "sha256": "488886c76d67a72b70fd4d74b116b6d5ee9a6bbabe22632050b5e4e9b5c5308b",
+        "bytes": 8532,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "dfe1c93420cd27f4025b4fa2bee1d096ab352f4a"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_capsule.cc",
+        "sha256": "882ccd2f71bcfe421783f7b88cabd2efd1ce3707e7606dcf92dc4a8103c8d13f",
+        "bytes": 2265,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "a71c05ba58aa51f4e19089cd1eebaf3b373878d5"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_cpu_lidar_noise.cc",
+        "sha256": "0a1750abb07097450df25e5dd31924c954e2fe9ffbb7b07e65928261a8e4e094",
+        "bytes": 6484,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "a4ae236b8b21411f2ac8be94f7b4a83148bdafda"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_cylinder.cc",
+        "sha256": "7df3d3ce284fbbc4b7cbba869d5df999730120bc1176526d0339059d23f243e5",
+        "bytes": 2274,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "0b85c675e2a3f79cb0a28187cb54fc566c734bf7"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_headless_imu.cc",
+        "sha256": "9142452db8c8e18a41c1047c0d984c3adbf8a2e5dcc29b49cb1df21f1e9942db",
+        "bytes": 3905,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "d41f82aec7c3ec145460ab065104a859bb660ecd"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_imu_activation.cc",
+        "sha256": "dbea60213a51802816b91ff905de24ee899456d3e58cea9cb34da0c10258ed4c",
+        "bytes": 2284,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "ec3d2285c8d21853d0c7cbff5a629b3293aa904c"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_imu_rate_bounds.cc",
+        "sha256": "3ea67177364fbe2cfe85584463b3df1d364ab3b23151784510d0c809f17c4d28",
+        "bytes": 7509,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "2b3229f70afd93c2b434251445bc0e6c423682ac"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_imu_rate_future.cc",
+        "sha256": "75ba37c707e05d6ccb1d65966cf3d11cfcdb4c48203ad92b32877d8205886e94",
+        "bytes": 7475,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "b9c7bb8597a26fb11abb0b1c73f43ce73f5df7d5"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_imu_rate_reset.cc",
+        "sha256": "2547fd6254a348c7d117b59b6be2d614e315a3f64d2e56c4724d8cb040db4945",
+        "bytes": 7268,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "8d06f5d4b6c1f013791a6d8148fa648fe4339215"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_input_imu.cc",
+        "sha256": "55ca327f0d7ed71d21d776c2364019709322111a7cbe1908b653e98931ea3fa1",
+        "bytes": 5148,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "77b2838706253702f23e44b2ceb0404a9eccf93e"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_joint_state.cc",
+        "sha256": "db1b2a34c3e85a7df0fdb4e28740f53b99ad8eef9cfea014c585eaab7b38329b",
+        "bytes": 14424,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "665fe2b9d2fc8c4d85ea29d25ec81500d303fd66"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_joints.cc",
+        "sha256": "8b1a24fd2126a1efc4cc4b1978d320ba90a9b3eca6eb7c598a1a1dfcdddc9073",
+        "bytes": 3470,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "88a67a18d0bc71694ac8f9d2a6c4e12c2d10198c"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_logical_camera.cc",
+        "sha256": "ceebc3b8a612a00d5c7d6df204202877ea85d7bffcaaa709bf3a0c64aeaa71df",
+        "bytes": 14489,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "7363670c9592a031f181cfc28a1c37f32772d1d9"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_magnetometer.cc",
+        "sha256": "c75c3058a0641679ea9f799e1ea56d05f0f32f57e55d8c24559021b86fa69d3e",
+        "bytes": 21408,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "54ea15ac9682eb04d364c9bfa3e453e6baa274d2"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_magnetometer_noise.cc",
+        "sha256": "e7a56cd828c86819fdef87486a5f4354c582e32df13fd3d0495215bd197c4334",
+        "bytes": 8815,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "c70e8055dd73e92c7eb1fb0228c90c97e87e586f"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_model_contacts.cc",
+        "sha256": "799f09300c94416f571e9cdc7eb38e124a51cf1858d0dc7cf1fdc23a94ab950f",
+        "bytes": 3627,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "642609e364b3625e84324e768cf8e8ef304db3be"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_multiple_joint_state_publishers.cc",
+        "sha256": "ed17cb02b67d6f595add0e2f6d6d63049c7681e6682de4e12e62bfa069997c2c",
+        "bytes": 27063,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "eb2d3abb00ee5cb624ae066e37042219ca97f98e"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_multiple_lidars.cc",
+        "sha256": "1fc4ebd69559d95a311fcb6906e184f0a4c5bfdcb30b47eb0f2ed02548858d5b",
+        "bytes": 22686,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "e3571388e4cd83509e2e6bc9472773f3bd8ec581"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_multiple_odometry_publishers.cc",
+        "sha256": "3cb697651e08aa7e7b3f7931c095c11849151bc473b8b788c1c27267459fbe69",
+        "bytes": 24479,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "3945723817f7f03e18c11a56c615041669518eef"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_multiple_pose_publishers.cc",
+        "sha256": "7af47ad1bcf8daf482bc8a3aa4b119b9d177718776abde7af8d75af0bc0758ed",
+        "bytes": 17860,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "618fe4744c8f40e7b3fb90d8805fe9a97fb9cb89"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_physics_inputs.cc",
+        "sha256": "c265378ad6503a3512fe83e0aae14c3afc375ef018761c11a9c0964df1681f86",
+        "bytes": 2694,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "3d89e095433c3e94d95e98a5b41a1c15ebbbea3d"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_pose_publisher.cc",
+        "sha256": "6d89b657f08fe4aee4d0a702b5d217dc7b17917a599db4cc7f2b55be32e9fa3f",
+        "bytes": 14899,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "d4264fe85553ace5fedf1bd481523f7beee50876"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_pose_static_publisher.cc",
+        "sha256": "7d3c3a030e779bea4f8bad6eb56eace3041642e9d0dd1c026866f6db086fd35f",
+        "bytes": 17235,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "261b11f821e1b948ec3337c0583965b9d288eed0"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_sensor_schedule.cc",
+        "sha256": "c67daa620e849d7321ff0ce5a73129a08374b74055686bd4f27c982705527d16",
+        "bytes": 896,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "984461663a8e2ab438a6dcfcb578b8f37eece6f2"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_tpe_contacts.cc",
+        "sha256": "2e9b01bc7858312b8094a351ecff3a83bda10fcd96fe70075ca7c4bc4e81b59f",
+        "bytes": 2491,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "b089a625a6502a54c017515588e615baef26a7b6"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_tpe_scene.cc",
+        "sha256": "dc2353bd3a7485251b52e49e92986b70fbdb3fda9964bea492cda89af89fce82",
+        "bytes": 1179,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "570aac8a5de1e331c5b4d77f6296ed003d4c7a70"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_tpe_static.cc",
+        "sha256": "16973d7cc8fa0d2b9cb6a08e091bc88f99b46dbb7d6e78d63eaa247ae69c0b0c",
+        "bytes": 1524,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "90b7475ca4a32cf74b44aee4e1ab020808793970"
+      },
+      {
+        "path": "crates/gz-sim-scene/tests/native_world_physics.cc",
+        "sha256": "19473959407deee40b7fc9a59c1283a74ec3f8b410adbb14fa605771d219e69f",
+        "bytes": 826,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "a7d7f14504f096a2f46d8d6869314192889498c2"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/clock_client.cc",
+        "sha256": "6495fe43ac7c6fe140f611decac36c17b4dd3133238cb9a8b90c02ac9144e4b3",
+        "bytes": 42161,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "ec73f917a3342e42c851de4920e83e94ab0621c7"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/force_client.cc",
+        "sha256": "3a8be435d89e40affea5bf7d56bca6f389c76c7d1f1fb307622d2c8b4270ef6d",
+        "bytes": 1305,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "e763c13e4d61187e97b9575a6cef3529bc77261c"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_air_speed_wind.cc",
+        "sha256": "9e48c480d45c021d62503af049e70e11f12e8d92b20c7171c7781a57d41db5c3",
+        "bytes": 7400,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "95df5d3baa4212ba8125aceafe7c9564763bb5ed"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_air_speed_wind_reference.cc",
+        "sha256": "dc4146e48b336e36d9a451193db7669b4a72982fb32d2a6a8424160d07a00565",
+        "bytes": 13958,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "0e104c2e4aed7fdb303f86c5f5ffec8cbc018749"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_apply_link_wrench.cc",
+        "sha256": "92a9ac6da4db87cee008afd1a2256df787544da2ae976ba9a24c445c96eb3f62",
+        "bytes": 12795,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "c136a8a8a3eb896222a0242e3918b10fbaccd04e"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_imu_custom_world.cc",
+        "sha256": "b96b51ecfc03d9dd55810fbb0ff823dfac5f98dff2a40b7a0bb64663663de24c",
+        "bytes": 17979,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "b8beea38848c2fb9dfe2b0b863000ac913b4942c"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_imu_custom_world_peer.cc",
+        "sha256": "2634f962909da983f58e60b0c75217c96bf76de76fb8c07a71cdce88e5d32419",
+        "bytes": 8633,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "4a2a25a772a7727509beabf85f5510cd627c6244"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_imu_interest.cc",
+        "sha256": "9627308c67e5d07aa0cba8675a86412a0f44fba38b035cb61984c133ebb1c929",
+        "bytes": 3911,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "14f4541c1b828c2977f1bfdb5b4b926eebcf70bc"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_imu_orientation.cc",
+        "sha256": "6d569be0e31f5fb54f6c354a5f4033042ec5112ff4f2249125656af7fa907211",
+        "bytes": 4193,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "03890f81410e1b53e6af059b494fc7e0797a33d7"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_imu_reference_frames.cc",
+        "sha256": "42a811531d52eaa93679e62e66ef19d63d719c42f8a9faa072fbea03ca2a1072",
+        "bytes": 16839,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "10d1bd2d15a50ba31641c9d53b45a3ec4d21e92e"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_imu_reference_frames_peer.cc",
+        "sha256": "56754e6a318579a58ff956f75220e8e0cd3ab3c727952559b2690416a3ea0625",
+        "bytes": 8638,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "57a0841d1d4ed0630aca35b522b0f5a2b8935608"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_imu_world_heading.cc",
+        "sha256": "9c0d0bb308ed275c02db593aeff69916ed82f543aec76f900235ba62473fa7b9",
+        "bytes": 19089,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "fd5333be1fb0c847bfeed64bc9e85fdeaa999c02"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_imu_world_heading_peer.cc",
+        "sha256": "d02ca896aae2b0e00e030a98ebea8d82496e4202ace9ddea0b60da7d26af0eee",
+        "bytes": 8636,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "a8a15261daa04a45d86d2f420ae3ba88b7606681"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_joint_force_feedback.cc",
+        "sha256": "a0ea1c1792305832dc173bdb635d882832fa5d9dc60bde6a17b251dd4acf000e",
+        "bytes": 10408,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "0b6ea2b94039d0909f09ea6f768b0036c1c1ee6a"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_lifecycle_controls.cc",
+        "sha256": "ba21c6419db28f54b4934d5efd4c3d95d4b407002607206de80ff70030b1e958",
+        "bytes": 6109,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "ef978ea0a1b5234691a51104b17a16c9de98858f"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_lockstep_benchmark.cc",
+        "sha256": "89d9ed8e95b39f5ed867a626d1df53b6292d4da0a61a63420b3ca8364aef1c20",
+        "bytes": 6260,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "1cb4f94a21a9975130e6c0dca3b82382ca9a0335"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_m58_joint_controller_reference.hh",
+        "sha256": "2528a75ca71db419fd890c13694d73bab399ce2385235589a4caf221a252d5b8",
+        "bytes": 24935,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "1f09f346576416fc9c85be2feadad3a5b97daa5c"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_m58_position_controllers.cc",
+        "sha256": "b77eff18c7069facb2da5e496d94d887df3663d47f1d5f1338531c28d43277d0",
+        "bytes": 5866,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "8b66b53b149e4af3d8eb7181c1f411a6afd4a025"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_m58_velocity_controllers.cc",
+        "sha256": "580ab8c5dce10327d5495584ab24d3416eadd9591a6a8ee5f5b2b4c6db32cd7f",
+        "bytes": 1613,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "56fb32b2399cff986f6e53ffd10c03059ad894e4"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_air_pressures.cc",
+        "sha256": "976188138eb20d15b37b50e60e703f757f9534912f265428bf67989c0af0f814",
+        "bytes": 14618,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "6fe49bac8c6d0c42192b317c00dc9ff6a4e61b64"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_air_pressures_peer.cc",
+        "sha256": "4a804aecbd85efc7290d80ca3e6dfa2562ffdc2ec2525e441a929419ed17da47",
+        "bytes": 8436,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "92e00a98fe92a2b07949bf74bc6f5159522bcfb0"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_air_speeds.cc",
+        "sha256": "ec70b852b0a90e779ed02705bffd0eb91ebe4383d309bc3aafbcbf67498eea8d",
+        "bytes": 16725,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "ee52547f867e3c32ca3eec8ccac91a67d97afcd5"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_air_speeds_peer.cc",
+        "sha256": "0fa636f65d53f0a71d9d9e140541dca631fb3e741c2b89251f442f1a132fed51",
+        "bytes": 8390,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "422b2cd314f827156ee37a04dc1144fbcee3c4b2"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_altimeters.cc",
+        "sha256": "31e5a7fcf80a92fc2bc1e8967bfc1b13ee4478fbde8da1f3c0ffe666fdd749ff",
+        "bytes": 15063,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "1dac51ababb5acc844a5708895f874d119c76a19"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_altimeters_peer.cc",
+        "sha256": "e19241931a3ab3cf6090f129efd43a597714b84f689ae561458a20f840ecca03",
+        "bytes": 8424,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "02b0bcb28caa97ae5cd1de8a22ad1da687d64a50"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_diff_drives_peer.cc",
+        "sha256": "129fdf70bf691dbfdee277005939974432b3c38afec6aae362e7f4e93c6e5094",
+        "bytes": 16858,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "90c3b3e1110c99ee7adaba1b9112417f70c79aa5"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_joint_controllers_peer.cc",
+        "sha256": "58a6b47adb0bc5d212b0372020fb672f7c0f6f43abdf6831146aebf0dcf8b082",
+        "bytes": 5509,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "2f87b8d9b7b10361c6a8bce284d25b2055903961"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_joint_states_peer.cc",
+        "sha256": "b5cb68e437d7932c3bae4ebc25a2bf7113c126c5eb1ddb3bf15b3d184fef9a87",
+        "bytes": 9612,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "5566755d3ab576a18408a78463ecabd9f892ee1c"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_lidars_peer.cc",
+        "sha256": "5790e68cf21836f9c414692a16c41ed94574366b6920b2e1c0beec396350db35",
+        "bytes": 9650,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "ac72d2d73be15c273a5c391e33f81e2510f97d3f"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_logical_cameras.cc",
+        "sha256": "fd823d4f2677010c0d02f8d7c0d8609bb2d19218a1ebf8cf04832167bc2611ca",
+        "bytes": 14529,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "c79854a898fa1d2e493a79682e9e7edeee4494f6"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_logical_cameras_peer.cc",
+        "sha256": "893014c306dcfee188bed61f8b33528fd2430546d89a023dff8ed3484e47dc5e",
+        "bytes": 10125,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "3e65aa2c468b9129009b9613013e157fea3cdbe8"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_magnetometers.cc",
+        "sha256": "7dfd4f0a8131f37383865c119747dbaf804082e5836ce6fa5c20bbc1f6d50e62",
+        "bytes": 16808,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "4ade9cfe8d989ea4ffd2026697446b8520baeb65"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_magnetometers_peer.cc",
+        "sha256": "e9c437a88f65e5e857ec8803beef10656a491f7960b931f6fc0b7231428e1417",
+        "bytes": 8467,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "a0c22c92595b713111a9d5f7f80b19ae38cf733b"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_odometry_publishers_peer.cc",
+        "sha256": "d8cb308f7afd9678bad551ab3a77cd6f8b989baeb00c19c4b1d004efa99a2278",
+        "bytes": 10185,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "b73270d0b2dff052477ade896f697a5597ba46ce"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_multiple_pose_publishers_peer.cc",
+        "sha256": "8b20168a237e997040b38d4562866aba441273f948e4869f17d9474d122b1c39",
+        "bytes": 8945,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "2b2f415f57141ebe5299d3fa0150b68c541bb278"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_odometry_3d.cc",
+        "sha256": "4a06e3ed13bda251c134c3cc34ac0e38ea7f3c91affca7ea0af6342068fec9a7",
+        "bytes": 23192,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "afe1014f773a969d203216e4d796c0ae4e1f616b"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_odometry_noise.cc",
+        "sha256": "2cf46f4873184a94020d3e06d6c7d8e56a0c4ad08d112f4a260227a9e168f8e1",
+        "bytes": 27581,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "a25f705dd5c3bd40555b7d95eef03b010b79d217"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_odometry_publisher.cc",
+        "sha256": "9bc3c7432d0bcb77dd7cbf072cd79a3d746fc62e52f6fcdf0ac1f58a3cbebb9f",
+        "bytes": 15756,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "c95d798c45958ca7e1e4ecf179ed7d3a8f0b5d34"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_odometry_rotation_offsets.cc",
+        "sha256": "f590b1c3e714433d1457bf6262919f637594e7dc435e2124209261414343c278",
+        "bytes": 27157,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "9b584aed3d2f0f441f09420dfd572a2b719d62eb"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_odometry_translation_offsets.cc",
+        "sha256": "b1624dee86deb6665d48a859ddca94142d8679de053585fc70c8c1276fda0982",
+        "bytes": 25867,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "bc9ad8947c82d065d78611e2438d054a9641e658"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_pipeline_benchmark.cc",
+        "sha256": "d690bde967668251c9aad8bea14e5506958648a3f91c1dcc96dcbcbd02314426",
+        "bytes": 6107,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "d1b5c72d2362b4a5aaa6a17c6cce662133d97e2d"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_pose_rate.cc",
+        "sha256": "bdd3fd6ed2341e6c0167e4203dac549cf11c2ad3c0654d96eaa9ecfb7dfcc35f",
+        "bytes": 2687,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "6a6194dd49c211f013e967f54b860199282c87ca"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_robot_sensors.cc",
+        "sha256": "64198559efe24c79b6e46a62684224d5d334bac388b2b6334a5cb131ea191159",
+        "bytes": 9331,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "95d44c5d645413d26f608f7a9b68b74678ed269a"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_stream_benchmark.cc",
+        "sha256": "6aefe359365f0ccbc6e1d54255abf3ed545b3a9ee59a46bc75c6e0833413697a",
+        "bytes": 13297,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "278a01f77959b29cb17647212ec3a6f8f6fe14ed"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/native_wrench_odometry.cc",
+        "sha256": "72b1d7b253d11e641fe35f9a740a7f40102d52c22f32262102d5a6924926ebfb",
+        "bytes": 13933,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "43386983c249dec2e62b328cfec5673db2e3784b"
+      },
+      {
+        "path": "crates/gz-sim-server/tests/rate_client.cc",
+        "sha256": "81ad0c6a50df9010a2557c046838d5be67d63e33a79cbf1f3b9eef2748cd2fb7",
+        "bytes": 3590,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "246337c7dc01e3fb27abd7dce1394a37418453e1"
+      },
+      {
+        "path": "planning/benchmarks/zenoh-matched-streams-c3/raw/native-pipeline-source.cc",
+        "sha256": "6aefe359365f0ccbc6e1d54255abf3ed545b3a9ee59a46bc75c6e0833413697a",
+        "bytes": 13297,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "278a01f77959b29cb17647212ec3a6f8f6fe14ed"
+      },
+      {
+        "path": "planning/benchmarks/zenoh-matched-streams-v1/raw/native-pipeline-source.cc",
+        "sha256": "6aefe359365f0ccbc6e1d54255abf3ed545b3a9ee59a46bc75c6e0833413697a",
+        "bytes": 13297,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "278a01f77959b29cb17647212ec3a6f8f6fe14ed"
+      },
+      {
+        "path": "reference/b03_physics.cc",
+        "sha256": "866c46fcef2258591feb86ea314641da1639b4427a0c8468853e2c76ab2259ed",
+        "bytes": 13427,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "0ef39d605d3a26bd6a54c3fe850ad5b022111d19"
+      },
+      {
+        "path": "reference/b03_world.cc",
+        "sha256": "a21e787a771b1bf4ee2fcc56e6a76356ddb53d6ba9657f2f4d92af41e069780a",
+        "bytes": 9756,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "8f93e040ac96fa9fc731f1095d6a898017c528ec"
+      },
+      {
+        "path": "reference/b03_world_fresh.cc",
+        "sha256": "287f777cc9526e562251f0a699048f7b26057bf80f20231b84da3623b11c7581",
+        "bytes": 19356,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "1ce4f2317637c71744811b45b202a41d9dabc3f7"
+      },
+      {
+        "path": "reference/free_three_body_scene.cc",
+        "sha256": "5b792cc72f29e3da0b84646dcc013f4b836c484da2ff90d8277de6e7f8aa67be",
+        "bytes": 6898,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "bd32218f1bfc9cfe435a06e01b9a77203395006a"
+      },
+      {
+        "path": "reference/light_pose_reference.cc",
+        "sha256": "2236769cd6c483a8fff2996882b6ea0d6ff0642f1affdd21a4beb8def17e22a2",
+        "bytes": 10391,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "51c33d8430a43fcb823d98932e4abe354f53ddba"
+      },
+      {
+        "path": "scripts/zenoh_headless_probe.cc",
+        "sha256": "196da10aee045229cbdd651db0696628281676a6116c01919849c7883a06fdde",
+        "bytes": 5545,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "95c6cb8bc8bc62a4ef7492ea24c985bf4db1352e"
+      },
+      {
+        "path": "scripts/zenoh_native_probe.cc",
+        "sha256": "ef5b433ab602c10b46721db6861750f68885d1943101779b9aecab321b6abdb3",
+        "bytes": 1503,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "f2d09ff47f53f8c05ee60d6c1f502b1b3cb07720"
+      },
+      {
+        "path": "tests/support/render-fixtures/tests/fixtures/pthread_join_proc.cc",
+        "sha256": "1a300625d64fad316bb02194a7e760070e4bf36202acfbb68baac7e17bc4afe1",
+        "bytes": 1694,
+        "mode": 436,
+        "git_mode": "100644",
+        "git_blob": "7d1cb2d82d05f8c581228ec238556d03bf33acf8"
+      }
+    ],
+    "removed_dedicated_support_files": [
+      {
+        "path": "reference/build-reference.py",
+        "sha256": "ea4c958896f045c8110564cdff9f1bd2bccd47277d85e59c72e43622a977475d",
+        "bytes": 11418,
+        "mode": 436
+      },
+      {
+        "path": "reference/capture_math_runtime.py",
+        "sha256": "e90d1f0b14cc0fdf70db07e065502eca8bc7d5bfa728f6c98680ac7f4e44ca4b",
+        "bytes": 1282,
+        "mode": 436
+      },
+      {
+        "path": "reference/apt-sources.sh",
+        "sha256": "e79e0af4acd7ef6c45838fa8d968e6e5edae4a32854f31db66252ee0f55f0e2e",
+        "bytes": 1688,
+        "mode": 436
+      },
+      {
+        "path": "reference/Dockerfile",
+        "sha256": "8cd87d0d6350591321ea3eacff02e69e5f49ca5aa94b3452077be64d3af44a16",
+        "bytes": 2115,
+        "mode": 436
+      },
+      {
+        "path": "reference/Dockerfile.dockerignore",
+        "sha256": "8a020130b2a168f48a66375ea2625e2c1ece3529cd14ce988106f6db2867cd67",
+        "bytes": 462,
+        "mode": 436
+      },
+      {
+        "path": "crates/gz-camera-output/tests/fixtures/capture-camera-info.py",
+        "sha256": "bff2bc2624a5664cbe07edde490fad2d8dfb79b8309dd67fb1c82c1718f59de4",
+        "bytes": 8708,
+        "mode": 436
+      }
+    ],
+    "recorded_source_removal_scope": {
+      "Cpp_source_files": 106,
+      "Cpp_source_bytes": 1096824,
+      "dedicated_support_files": 6,
+      "counts_are_source_dispositions_not_test_results": true
+    },
+    "tooling_control_dispositions": {
+      "role": "cpp-support-retirement-corrected-source/case-dispositions.json",
+      "sha256": "de8d5d4746ed7f932c19042d69823d35d5f975b57605dcfe53a1450292a2dcef",
+      "bytes": 29346,
+      "mode": 436
+    },
+    "tooling_file_dispositions": [
+      {
+        "path": "scripts/benchmark-headless-pipeline.py",
+        "before": {
+          "sha256": "50e222f10926839cb1560113f14d81b42fe62f30281582c19183796b395e6518",
+          "bytes": 51319,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "retired_Cpp_driver_path_with_pure_Rust_library_relocated"
+      },
+      {
+        "path": "scripts/benchmark-tpe-contacts.py",
+        "before": {
+          "sha256": "8f9caf07e6b413f3ce30b104b69db882b697c4a2f30656414ab3778617829201",
+          "bytes": 6536,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/benchmark-tpe-motion.py",
+        "before": {
+          "sha256": "31352eb991458d4411e12fc214c47fc436f39109aa66258ecbe431eb931e8832",
+          "bytes": 4717,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/bootstrap-native.py",
+        "before": {
+          "sha256": "0a461722e82e7ab0756c041ede2ade69727abf78d4c29e0e5b4ed20f509aaddd",
+          "bytes": 4038,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/bootstrap-zenoh-headless.py",
+        "before": {
+          "sha256": "6fab74238d0be3a43228a9082a7772412ba731459b2ad7ece64756c15c605629",
+          "bytes": 17611,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/bootstrap-zenoh-native.py",
+        "before": {
+          "sha256": "1e42435f43bed5ff97817b725b8725707c76a3012043e2e6b8db68a0ec643d15",
+          "bytes": 41084,
+          "mode": 509
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/inventory-native-tests.py",
+        "before": {
+          "sha256": "662bda5107173075fedfb6146ed53e4b763a1b0fd3cc0be309088c0a245eb7a5",
+          "bytes": 21526,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/native-peer.py",
+        "before": {
+          "sha256": "c32352165af64d78c8c2c6ba658748cacf95c7ea48528266c32cf05a00a8578b",
+          "bytes": 420,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/native_reference.py",
+        "before": {
+          "sha256": "f4271ef74d341ce87af66fb6db7e478d65798d45600c1efb91da8155a6a64fd3",
+          "bytes": 3708,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-capsule.py",
+        "before": {
+          "sha256": "7d0a22d61fd5e027560a6776cad1f11eafeed68e2ce2b9605d1850f2349b5f34",
+          "bytes": 6573,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-cylinder.py",
+        "before": {
+          "sha256": "7dba17d428cfa1a530147a14793f2657f2ccc2af6280dd3f1e0d13d26426ba94",
+          "bytes": 5269,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-headless-imu.py",
+        "before": {
+          "sha256": "afff89d58c84049d33018422adbb488709d9969339ce4c2093edeb8dac1f9faa",
+          "bytes": 6516,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-imu-activation.py",
+        "before": {
+          "sha256": "a211d760b73f90b53d3bc8189ce2afb9f5d4c145fdc2fb20adf475235443b8b0",
+          "bytes": 11476,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-imu-interest.py",
+        "before": {
+          "sha256": "73ffde2803caa06b4e3d53499ffd895252b46f40c21519e8529270b6c74d4ba3",
+          "bytes": 6560,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-imu-orientation.py",
+        "before": {
+          "sha256": "cc96f5de1eaf99a582a00c7db9200746d6cb567240900d403234cd825667bae7",
+          "bytes": 7108,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-imu-rate.py",
+        "before": {
+          "sha256": "92a6e4f0156bf88363c95f698bf62245c71804f1ec27f24433da50407908489d",
+          "bytes": 15035,
+          "mode": 509
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-input-imu.py",
+        "before": {
+          "sha256": "397a01dfc2078d431e47e35f1405c5eb6d398c50b6e3c76394222eabbfdb75f4",
+          "bytes": 6765,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-joint-effort.py",
+        "before": {
+          "sha256": "4c0bb2e858f5c18c4d959e4261caa0312483b8f420cc8dbe9308feadbe73ffcf",
+          "bytes": 5591,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-joint-force-text.py",
+        "before": {
+          "sha256": "2d45ee235796b40a15e43a61c3d33701f2aaa9659ca16055b69892cd83e42d06",
+          "bytes": 4977,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-joints.py",
+        "before": {
+          "sha256": "2a542ca4582c0fd505624c9dfee25b70778831fb79a54da19ed125767f16213d",
+          "bytes": 7005,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-lifecycle-controls.py",
+        "before": {
+          "sha256": "bee5b143bd039b196f97723c2f2b055635bcd661f0cb607fdc7bfea7d95957c9",
+          "bytes": 7280,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-local-resources.py",
+        "before": {
+          "sha256": "71c2720202874f99fce9f45137a6ef62657126408dd4ad5e1fff9eb6ae8e0956",
+          "bytes": 8660,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-model-contacts.py",
+        "before": {
+          "sha256": "ad0ce631708ebc3a1743c08abae604ae65a8bdc02bb95e19dc3a33312f52dfe4",
+          "bytes": 6717,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-noise.py",
+        "before": {
+          "sha256": "55e20d9aff265ba523922bc402baed22baf5a88dc8ee6fb821d9c9efa9b406c8",
+          "bytes": 6439,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-offline-fuel.py",
+        "before": {
+          "sha256": "3406738c97028401c92de3ff9d609eaa5a5af462381bd310c7d5dfdf92239053",
+          "bytes": 3633,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-physics-inputs.py",
+        "before": {
+          "sha256": "7040c1c4d6e4de2c6faf7387787bca6bea10f1a73807ed08ea1ffdb51d6d27b1",
+          "bytes": 6124,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-pose-rate.py",
+        "before": {
+          "sha256": "4214196244ab6aeec38e49285e4862ef73d98adcd944e813a1e699ce0cc89cdc",
+          "bytes": 5542,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-sensor-schedule.py",
+        "before": {
+          "sha256": "da58669698f5318a37ffe939e7bd4d1fe09a9289bd725fa067de35a02b6ce7b1",
+          "bytes": 5010,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-tpe-static.py",
+        "before": {
+          "sha256": "bb8b36e1cf84521b008584afb8ed28d27dd50b4c02aa05967cf4eac13efd1e30",
+          "bytes": 6936,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/probe-world-physics.py",
+        "before": {
+          "sha256": "fd4c57d059753e98234cbc89c128d0e794201052ebea4f22a45451241fa459b2",
+          "bytes": 4733,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/run-native-registration-baseline.py",
+        "before": {
+          "sha256": "ed32ccafe2a14983eaba11283a7301121b1a9fdccbb36b86bb6deb13319ae946",
+          "bytes": 10879,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/stage-zenoh-package-metadata.py",
+        "before": {
+          "sha256": "54164803d17f338684c773fb21ac7f412a5fffbffae16c8a74b9f9d47a43ad0c",
+          "bytes": 11154,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "scripts/summarize-native-math-runtime.py",
+        "before": {
+          "sha256": "077d68db145d4bea58820c1b63587cd152bda38a704b65481bf8e0e565df7290",
+          "bytes": 5117,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "tests/test_imu_activation_probe.py",
+        "before": {
+          "sha256": "28df922abb092dca1d294e2d93460f183bcf931d7dbd321ed2f274563c28ec41",
+          "bytes": 5131,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "tests/test_imu_rate_probe.py",
+        "before": {
+          "sha256": "df75b7d860aa2b35a92f1acde8dbb7743a570731ffe4b037ede2e4554b24d792",
+          "bytes": 6294,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "tests/test_native_inventory.py",
+        "before": {
+          "sha256": "5ba0be4fe3b73af6042d58ae569ffaa06a87b58c2f152e3edd06ca03c20cd50f",
+          "bytes": 21633,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "tests/test_native_math_runtime.py",
+        "before": {
+          "sha256": "efe74874ce3d6852ff050ae3dacf4db575c97984a2abdb1e86fe5df8296e5604",
+          "bytes": 6519,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "tests/test_native_registration_baseline.py",
+        "before": {
+          "sha256": "9efc7d206418a20d13ca85842b85a93821cc0f0a201d544dafcbc641c7b1937c",
+          "bytes": 11059,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "tests/test_pipeline_benchmark.py",
+        "before": {
+          "sha256": "72f5b0cd48b811a33fd3fa37c5f4b771087869f07755e57b38aca1b04f256061",
+          "bytes": 54168,
+          "mode": 436
+        },
+        "current": {
+          "sha256": "969e7ee5092a44fdaa65038aab9afeb442b3481862c937ed5139c4f39eda76f1",
+          "bytes": 12425,
+          "mode": 436
+        },
+        "disposition": "adapted_shared_Rust_or_CI_control"
+      },
+      {
+        "path": "tests/test_reference_build.py",
+        "before": {
+          "sha256": "0a40ee88b44bfe8743ebcb5b37cbd36514d713d98a6674fe7233aeb791c4410a",
+          "bytes": 13036,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "tests/test_tpe_static_probe.py",
+        "before": {
+          "sha256": "fee5603f94f5e36d8ccb4970a055aeac623110d695b5e6cac08f74c41711c016",
+          "bytes": 3654,
+          "mode": 436
+        },
+        "current": null,
+        "disposition": "deleted_dedicated_Cpp_support"
+      },
+      {
+        "path": "tests/test_zenoh_metadata_ci.py",
+        "before": {
+          "sha256": "c0035ad17cc8f3f9a36205638c1f037dd7a3d39e770f07f4448e38149385b1e3",
+          "bytes": 3259,
+          "mode": 436
+        },
+        "current": {
+          "sha256": "891268778ee44324f19a8d02723f1774bccb7bca02aa565507df6ddb38d0c6e2",
+          "bytes": 6486,
+          "mode": 436
+        },
+        "disposition": "adapted_shared_Rust_or_CI_control"
+      },
+      {
+        "path": "scripts/rust_benchmark_records.py",
+        "before": null,
+        "current": {
+          "sha256": "99847009144fb7362a34ee6760cf5eea0fa57912f5b3a98becfef0b2650b2f5a",
+          "bytes": 6983,
+          "mode": 436
+        },
+        "disposition": "pure_Rust_library_relocated_from_mixed_driver"
+      }
+    ],
+    "tooling_regression_dispositions": {
+      "deleted_dedicated_scripts": [
+        "scripts/probe-capsule.py",
+        "scripts/probe-cylinder.py",
+        "scripts/probe-headless-imu.py",
+        "scripts/probe-imu-activation.py",
+        "scripts/probe-imu-interest.py",
+        "scripts/probe-imu-orientation.py",
+        "scripts/probe-imu-rate.py",
+        "scripts/probe-input-imu.py",
+        "scripts/probe-joint-effort.py",
+        "scripts/probe-joint-force-text.py",
+        "scripts/probe-joints.py",
+        "scripts/probe-lifecycle-controls.py",
+        "scripts/probe-local-resources.py",
+        "scripts/probe-model-contacts.py",
+        "scripts/probe-noise.py",
+        "scripts/probe-offline-fuel.py",
+        "scripts/probe-physics-inputs.py",
+        "scripts/probe-pose-rate.py",
+        "scripts/probe-sensor-schedule.py",
+        "scripts/probe-tpe-static.py",
+        "scripts/probe-world-physics.py",
+        "scripts/bootstrap-native.py",
+        "scripts/bootstrap-zenoh-native.py",
+        "scripts/bootstrap-zenoh-headless.py",
+        "scripts/native-peer.py",
+        "scripts/native_reference.py",
+        "scripts/stage-zenoh-package-metadata.py",
+        "scripts/inventory-native-tests.py",
+        "scripts/run-native-registration-baseline.py",
+        "scripts/summarize-native-math-runtime.py",
+        "scripts/benchmark-tpe-contacts.py",
+        "scripts/benchmark-tpe-motion.py"
+      ],
+      "deleted_dedicated_test_modules": [
+        "tests/test_reference_build.py",
+        "tests/test_native_inventory.py",
+        "tests/test_native_registration_baseline.py",
+        "tests/test_native_math_runtime.py",
+        "tests/test_imu_activation_probe.py",
+        "tests/test_imu_rate_probe.py",
+        "tests/test_tpe_static_probe.py"
+      ],
+      "retained_controls": [
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "PipelineEvidence::test_sdk_build_record_needs_no_local_compiler_or_git_process",
+          "id": "PipelineEvidence::test_rust_build_record_needs_no_local_compiler_or_git_process",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "PipelineEvidence::test_stale_build_binary_and_source_are_rejected",
+          "id": "PipelineEvidence::test_stale_build_binary_and_source_are_rejected",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "PipelineEvidence::test_failed_missing_or_duplicate_build_completion_cannot_qualify_an_elf",
+          "id": "PipelineEvidence::test_failed_missing_or_duplicate_build_completion_cannot_qualify_an_elf",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "PipelineEvidence::test_incomplete_escaping_and_wrong_toolchain_build_records_fail",
+          "id": "PipelineEvidence::test_incomplete_escaping_and_wrong_toolchain_build_records_fail",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "PipelineEvidence::test_complete_work_is_required",
+          "id": "PipelineEvidence::test_complete_work_is_required",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "PipelineEvidence::test_missing_and_duplicate_results_fail",
+          "id": "PipelineEvidence::test_missing_and_duplicate_results_fail",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "PipelineEvidence::test_full_server_requires_native_warmup",
+          "id": "PipelineEvidence::test_full_server_requires_configured_warmup",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "PipelineEvidence::test_complete_stream_evidence_and_opaque_id_accounting",
+          "id": "PipelineEvidence::test_complete_stream_evidence_and_opaque_id_accounting",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "AppInputCorrections::test_declared_versioned_derive_and_app_builder_inputs_cannot_be_omitted_or_changed",
+          "id": "AppInputCorrections::test_declared_versioned_derive_and_rust_build_inputs_cannot_be_omitted_or_changed",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "old_id": "SeparateSourceContexts::test_rust_record_uses_actual_export_without_relabeling_tool_context",
+          "id": "SeparateSourceContexts::test_rust_record_uses_actual_export_without_relabeling_tool_context",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_zenoh_metadata_ci.py",
+          "old_id": "SignedMetadataWorkflow::test_wire_only_jobs_keep_rust_gpu_and_sandbox_dependencies",
+          "id": "SignedMetadataWorkflow::test_wire_only_jobs_keep_rust_gpu_and_sandbox_dependencies",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_zenoh_metadata_ci.py",
+          "old_id": "SignedMetadataWorkflow::test_python_profile_is_authenticated_separately_before_native_build_in_both_jobs",
+          "id": "SignedMetadataWorkflow::test_python_profile_is_authenticated_separately_before_native_build_in_both_jobs",
+          "disposition": "retained_Rust_or_shared_policy_control",
+          "runtime_pass_claimed": false
+        }
+      ],
+      "cancelled_controls": [
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_float_sources_test_disable_and_debug_profiles_are_rejected",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_missing_duplicate_and_gui_sources_are_rejected",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_base_snapshot_and_package_selection_fail_closed",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_recipe_cannot_misrepresent_its_base_snapshot_or_bootstrap",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_failed_command_retains_output_and_never_reports_success",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_extra_recipe_instruction_changes_recorded_provenance",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_compiler_flag_toolchain_and_include_overrides_are_removed",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_changed_inputs_cannot_be_qualified_by_a_post_build_hash",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_embedded_collector_requires_its_contract_and_rejects_mutation",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_failing_and_malformed_discovery_keep_both_raw_streams",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_apt_configuration_rejects_inherited_live_sources_and_links",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_install_manifest_hashes_files_and_rejects_escape_or_broken_links",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_reference_build.py",
+          "id": "ReferenceBuildTests::test_real_git_source_revision_root_and_dirty_state_are_checked",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_parameterized_and_disabled_cases_keep_native_identities",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_empty_malformed_and_duplicate_lists_fail_closed",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_configuration_identity_includes_directory_and_ordered_environment",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_exact_result_guard_is_a_registration_without_execution_or_cases",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_unknown_helper_interpreter_and_missing_or_ambiguous_parent_remain_gaps",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_changed_guard_arguments_environment_and_xml_endpoint_remain_gaps",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_compile_failure_registrations_preserve_all_seven_diagnostics_without_execution",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_compile_failure_changed_commands_properties_and_duplicate_names_remain_gaps",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_compile_failure_changed_helper_cmake_missing_source_and_escaping_source_remain_gaps",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_collect_keeps_compile_failure_registrations_outside_listing_jobs",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_failed_child_keeps_output_without_claiming_listed_cases",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_configuration_hashes_avoid_ctest_name_path_and_output_collisions",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_ctest_environment_then_native_cmake_modification_and_reset",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_timeout_retains_partial_stdout_and_stderr",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_unsupported_environment_shape_is_not_silently_ignored",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_changed_executable_cannot_claim_an_old_binary_hash",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_collect_keeps_result_guards_separate_from_native_listing_jobs",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_wrong_revision_or_dirty_source_cannot_execute_ctest",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_inventory.py",
+          "id": "NativeInventoryTests::test_parent_git_environment_cannot_substitute_a_decoy_checkout",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_registration_baseline.py",
+          "id": "NativeRegistrationBaselineTests::test_exact_contract_is_registration_only_then_real_command_executes",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_registration_baseline.py",
+          "id": "NativeRegistrationBaselineTests::test_altered_wrapper_properties_interpreter_and_duplicate_identity_reject",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_registration_baseline.py",
+          "id": "NativeRegistrationBaselineTests::test_changed_missing_and_symlinked_source_reject",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_registration_baseline.py",
+          "id": "NativeRegistrationBaselineTests::test_execution_does_not_count_nonzero_or_false_abi_output",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_registration_baseline.py",
+          "id": "NativeRegistrationBaselineTests::test_xml_requires_exact_case_and_no_failure_skip_or_missing_results",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_registration_baseline.py",
+          "id": "NativeRegistrationBaselineTests::test_stale_xml_is_not_deleted_and_command_never_runs",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_registration_baseline.py",
+          "id": "NativeRegistrationBaselineTests::test_fresh_xml_and_post_execution_input_mutation",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_registration_baseline.py",
+          "id": "NativeRegistrationBaselineTests::test_only_exact_source_flags_cache_binary_and_empty_output_gate_zenoh",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_math_runtime.py",
+          "id": "NativeMathRuntimeTests::test_retained_real_capture_matches_every_recorded_original_case",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_math_runtime.py",
+          "id": "NativeMathRuntimeTests::test_exact_native_results_remain_separate_from_rust_credit",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_math_runtime.py",
+          "id": "NativeMathRuntimeTests::test_failed_or_different_capture_identity_rejects",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_math_runtime.py",
+          "id": "NativeMathRuntimeTests::test_xml_failure_skip_noncompletion_count_and_identity_reject",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_native_math_runtime.py",
+          "id": "NativeMathRuntimeTests::test_disabled_missing_extra_and_linked_results_reject",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_activation_probe.py",
+          "id": "ObservationTests::test_complete_observations_allow_unpredicted_results",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_activation_probe.py",
+          "id": "ObservationTests::test_missing_or_extra_groups_rows_and_fields_are_rejected",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_activation_probe.py",
+          "id": "ObservationTests::test_wrong_input_echoes_and_mistyped_results_are_rejected",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_activation_probe.py",
+          "id": "NativeXmlTests::test_only_the_complete_original_test_is_accepted",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_activation_probe.py",
+          "id": "NativeXmlTests::test_dependency_paths_require_exact_target_and_existing_files",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_rate_probe.py",
+          "id": "CaptureTests::test_launch_failure_retains_error",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_rate_probe.py",
+          "id": "CaptureTests::test_timeout_retains_partial_bytes",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_rate_probe.py",
+          "id": "CaptureTests::test_timeout_retains_partial_text_and_absent_stderr",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_rate_probe.py",
+          "id": "CaptureTests::test_nonzero_exit_retains_both_streams",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_rate_probe.py",
+          "id": "CaptureTests::test_success_keeps_diagnostics_and_execution_options",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_rate_probe.py",
+          "id": "WorkflowTests::test_relocated_sensor_reference_key_preserves_role_identity",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_rate_probe.py",
+          "id": "WorkflowTests::test_preflight_git_error_keeps_stage_partial_inputs_and_diagnostics",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_imu_rate_probe.py",
+          "id": "WorkflowTests::test_post_native_validation_error_keeps_raw_observation",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_tpe_static_probe.py",
+          "id": "OriginalCompletionTests::test_selected_completed_original_passes",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_tpe_static_probe.py",
+          "id": "OriginalCompletionTests::test_failure_error_disabled_and_skip_counters_fail_at_both_levels",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_tpe_static_probe.py",
+          "id": "OriginalCompletionTests::test_skipped_or_error_children_fail_even_with_zero_summary_counts",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_tpe_static_probe.py",
+          "id": "OriginalCompletionTests::test_notrun_incomplete_and_missing_execution_attributes_fail",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_tpe_static_probe.py",
+          "id": "OriginalCompletionTests::test_wrong_identity_empty_and_duplicate_selection_fail",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_tpe_static_probe.py",
+          "id": "OriginalCompletionTests::test_wrong_totals_or_root_and_missing_suite_fail",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "PipelineEvidence::test_sdk_build_and_compiler_inputs_are_bound_before_timing",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "PipelineEvidence::test_sdk_installed_plugin_role_preserves_legacy_location_and_duplicate_guards",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "PipelineEvidence::test_synthetic_compiler_mutations_are_rejected_before_any_measurement",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_client_reference_cannot_qualify_an_application",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_profile_selection_refuses_missing_or_cross_profile_app_before_execution",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_app_base_and_selected_client_mismatch_stop_before_validation",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_app_files_and_directories_reject_missing_changed_or_escaping_inputs",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_off_headers_stale_objects_and_wrong_compiler_dependencies_reject",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_old_lower_layer_compiler_objects_cannot_qualify_new_overlay_builds",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_app_compiler_settings_cannot_change_work_or_optimization",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_runtime_selection_is_child_only_and_excludes_old_transport_injection",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_unresolved_foreign_and_unqualified_loaded_libraries_reject",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "ZenohAppPrerequisites::test_missing_or_benchmark_smoke_is_not_app_evidence",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "AppInputCorrections::test_candidate_metadata_uses_same_profile_guards_without_publishing_a_manifest",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "AppStaticAndRuntimeLibraries::test_static_core_linkage_still_requires_full_plugins_in_runtime_maps",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "SeparateSourceContexts::test_context_defaults_profile_and_directory_refusals",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "SeparateSourceContexts::test_native_smoke_keeps_exact_historical_argv_and_source_checks",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "SeparateSourceContexts::test_context_fixture_and_all_native_driver_bytes_must_agree",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "SeparateSourceContexts::test_native_context_inputs_are_bound_before_importing_its_helper",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "SeparateSourceContexts::test_main_keeps_actual_cargo_source_and_tool_drift_guards_before_measurement",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        },
+        {
+          "path": "tests/test_pipeline_benchmark.py",
+          "id": "RetiredCppEntryPoints::test_cpp_execution_entries_refuse_before_build_or_measurement",
+          "disposition": "cancelled_Cpp_support_infrastructure_only",
+          "runtime_pass_claimed": false
+        }
+      ],
+      "new_source_policy_control": {
+        "path": "tests/test_zenoh_metadata_ci.py",
+        "id": "SignedMetadataWorkflow::test_authored_cpp_sources_and_dedicated_support_are_absent",
+        "runtime_pass_claimed": false,
+        "exact_dedicated_non_suffix_support_absence_paths": [
+          "reference/build-reference.py",
+          "reference/capture_math_runtime.py",
+          "reference/apt-sources.sh",
+          "reference/Dockerfile",
+          "reference/Dockerfile.dockerignore",
+          "crates/gz-camera-output/tests/fixtures/capture-camera-info.py"
+        ]
+      },
+      "cpp_controls_completed_or_passing": false,
+      "checks_invoked": false,
+      "mixed_source_disposition": {
+        "retired_path": "scripts/benchmark-headless-pipeline.py",
+        "pure_Rust_library": "scripts/rust_benchmark_records.py",
+        "Cpp_driver_retired": true,
+        "pure_controls_retained": 10,
+        "predicates_unchanged": true,
+        "new_source_root_semantics_preserved": true,
+        "old_CLI_absence_control": "SignedMetadataWorkflow::test_authored_cpp_sources_and_dedicated_support_are_absent"
+      }
+    },
+    "recorded_tooling_scope": {
+      "owned_paths": 43,
+      "deleted_dedicated_scripts": 32,
+      "deleted_dedicated_test_modules": 7,
+      "retired_mixed_Cpp_driver_path": "scripts/benchmark-headless-pipeline.py",
+      "new_pure_Rust_library": "scripts/rust_benchmark_records.py",
+      "cancelled_Cpp_controls": 85,
+      "retained_pipeline_Rust_controls": 10,
+      "new_absence_control_count": 1,
+      "counts_are_Source_dispositions_not_runtime_results": true
+    },
+    "provisioning_config_removal_manifest": {
+      "role": "cpp-provisioning-config-removal/removed-config-manifest.json",
+      "sha256": "806da214baf0a8304700e4bc7287f8101328c5eaa55ea16b5dabe093af35a08d",
+      "bytes": 2035,
+      "mode": 436
+    },
+    "removed_dedicated_provisioning_config_files": [
+      {
+        "path": "planning/transport-reference-lock.json",
+        "sha256": "d3763b54283747d43c0aecbc74b27aec600fa36bba4d8509635f7a83db35e247",
+        "bytes": 1133,
+        "mode": 436,
+        "historical_source_tree": "4ea737526e69084efebcdb4b175f548c8353560e",
+        "reason": "dedicated C++ build/provision/package selector; no current Rust/wire/Python consumer"
+      },
+      {
+        "path": "planning/zenoh-native-lock.json",
+        "sha256": "76b9841d09df9bab7af455ecb930e2098f46059831f7239938e58c57795dab44",
+        "bytes": 3310,
+        "mode": 436,
+        "historical_source_tree": "4ea737526e69084efebcdb4b175f548c8353560e",
+        "reason": "dedicated C++ build/provision/package selector; no current Rust/wire/Python consumer"
+      },
+      {
+        "path": "planning/zenoh-native-packages.json",
+        "sha256": "30d32ee383fca22ab445eac319f503cf1832c38918a687f69a2127953d3b364c",
+        "bytes": 23384,
+        "mode": 436,
+        "historical_source_tree": "4ea737526e69084efebcdb4b175f548c8353560e",
+        "reason": "dedicated C++ build/provision/package selector; no current Rust/wire/Python consumer"
+      },
+      {
+        "path": "planning/zenoh-native-package-archive.json",
+        "sha256": "5037a469e5bdde9c1a989e4987d353c9d77195167e9819df622b462af2fa7495",
+        "bytes": 370,
+        "mode": 436,
+        "historical_source_tree": "4ea737526e69084efebcdb4b175f548c8353560e",
+        "reason": "dedicated C++ build/provision/package selector; no current Rust/wire/Python consumer"
+      },
+      {
+        "path": "reference/headless-tpe.lock.json",
+        "sha256": "daeec3d6565951a31635eed53c82d439402ac07c724e3e761d1d8e05936bb7fe",
+        "bytes": 5266,
+        "mode": 436,
+        "historical_source_tree": "4ea737526e69084efebcdb4b175f548c8353560e",
+        "reason": "dedicated C++ build/provision/package selector; no current Rust/wire/Python consumer"
+      }
+    ],
+    "recorded_provisioning_config_scope": {
+      "files": 5,
+      "bytes": 33463,
+      "distinct_from_cpp_source_support_and_tooling_counts": true,
+      "current_owned_files_removed_frozen_originals_preserved": true,
+      "counts_are_Source_dispositions_not_runtime_results": true
+    },
+    "historical_initial_C6_tooling_removal_manifest": {
+      "role": "cpp-support-retirement-source/source-cards.json",
+      "sha256": "d610d5649709d963b09dd76fdf36214b8f10b77238355e36cbcab68cf8081175",
+      "bytes": 21900,
+      "mode": 436
+    },
+    "historical_initial_C6_tooling_control_dispositions": {
+      "role": "cpp-support-retirement-source/case-dispositions.json",
+      "sha256": "e00fb92cb2301d9c42e8e918a384780f3e1134654b120bbf71a9683d296bfc23",
+      "bytes": 28597,
+      "mode": 436
+    },
+    "historical_initial_C6_recorded_tooling_scope": {
+      "owned_paths": 42,
+      "deleted_dedicated_scripts": 32,
+      "deleted_dedicated_test_modules": 7,
+      "adapted_files": 3,
+      "counts_are_Source_dispositions_not_runtime_results": true
+    },
+    "documentation_scope_classification": {
+      "manifest": {
+        "role": "cpp-source-retirement-docs-classification/classification.json",
+        "sha256": "fe2d10f512ebc179f23c2fb5665fd5a7c0a8a818b277277c209df8213986aff8",
+        "bytes": 53955,
+        "mode": 436
+      },
+      "classified_paths": 33,
+      "unchanged_already_historical_paths": [
+        "docs/ZENOH_NATIVE_REFERENCE.md"
+      ],
+      "original_bodies_math_hashes_observations_and_retained_Rust_instructions_preserved": true,
+      "retained_reference_data_regressions_cancelled": false,
+      "records": [
+        {
+          "path": "docs/LOCAL_ASSETS.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/HEADLESS_MEASUREMENT.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/TPE_CONTACTS.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/B03_NATIVE_INTEROP.md",
+          "classification": "delivery_or_checkpoint_old_scope_not_explicitly_inactive",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/SENSOR_SCHEDULING.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/IMU_ACTIVATION.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/M76_DELIVERY.md",
+          "classification": "delivery_or_checkpoint_old_scope_not_explicitly_inactive",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/M59_CANONICAL_PEER_PROTOCOL.md",
+          "classification": "delivery_or_checkpoint_old_scope_not_explicitly_inactive",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/CAPSULES.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/JOINTS.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/PHYSICS_INPUTS.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/APPLY_JOINT_FORCE_CONFIGURATION.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/DART_PLANES.md",
+          "classification": "cancelled_DART_guide_not_locally_labelled",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/HEADLESS_REFERENCE.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/IMU_NOISE.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/IMU_RATES.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/M49_DELIVERY.md",
+          "classification": "delivery_or_checkpoint_old_scope_not_explicitly_inactive",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/LIFECYCLE_REFERENCE.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/POSE_CADENCE.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/HEADLESS.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/HANDOFF.md",
+          "classification": "canonical_handoff_with_explicit_current_C6_prefix_and_historical_M76_body",
+          "action": "prepend_current_C6_prefix_and_historical_delimiter_only",
+          "reason": "Root identified ambiguous old Current development heading; the new prefix identifies C6 and explicitly scopes the exact original body as historical."
+        },
+        {
+          "path": "docs/NATIVE_TEST_INVENTORY.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/ARTICULATED_SCENES.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/IMU_ORIENTATION.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/REF02_REGISTRATION_BASELINE.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/M33_DELIVERY.md",
+          "classification": "delivery_or_checkpoint_old_scope_not_explicitly_inactive",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/ZENOH_NATIVE_REFERENCE.md",
+          "classification": "already_explicitly_historical_cancelled",
+          "action": "unchanged",
+          "reason": "Existing top boundary explicitly cancels SDK/bootstrap commands, marks the original body historical and says deleted tools must not be recreated."
+        },
+        {
+          "path": "docs/CYLINDERS.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/HEADLESS_PERFORMANCE.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/M39_M40_DELIVERY.md",
+          "classification": "delivery_or_checkpoint_old_scope_not_explicitly_inactive",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/NATIVE_MATH_RUNTIME.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/STREAM_OBSERVATIONS.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        },
+        {
+          "path": "docs/SUBSCRIBER_DEMAND.md",
+          "classification": "retained_generic_guide_with_retired_Cpp_execution_recipe",
+          "action": "add_current_scope_banner_only",
+          "reason": "The original body still contains a deleted C++ execution instruction or local source/harness reference without an explicit current retirement boundary."
+        }
+      ],
+      "modified_paths": 32,
+      "generic_or_historical_banner_only_paths": 31,
+      "canonical_handoff_current_prefix_only_paths": [
+        "docs/HANDOFF.md"
+      ]
+    }
+  },
+  "case_dispositions_scope": "Preserved historical D34 interoperability conversion/cancellation mapping, including retained wire controls; its completeness flag is not completion of the expanded C++ source/tool removal review or runtime qualification.",
+  "retirement_source_inputs_scope": "Historical component inventories for the initial D34 conversion/cancellation mapping; current C6 source/tool removal inventories and exact original records are bound separately in expanded_source_removal.",
+  "current_port_selection_projection": {
+    "state": "SOURCE_ONLY_NOT_EXECUTED",
+    "historical_full_integration_cases": 1087,
+    "historical_local_cases_after_distributed_dispositions": 1085,
+    "current_wire_port_cases_required": 1080,
+    "exact_renames": [
+      {
+        "harness": "crates/gz-sim-server/tests/native.rs",
+        "old_case_id": "cpp_client_observes_light_pose_groups_owned_ids_and_loaded_reset",
+        "new_case_id": "wire_client_observes_light_pose_groups_owned_ids_and_loaded_reset"
+      },
+      {
+        "harness": "crates/gz-sim-server/src/lib.rs",
+        "old_case_id": "tests::native_force_tests::real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines",
+        "new_case_id": "tests::native_force_tests::real_wire_publisher_controls_loaded_joint_force_on_all_dynamic_engines"
+      },
+      {
+        "harness": "crates/gz-sim-server/src/lib.rs",
+        "old_case_id": "tests::native_force_tests::unread_native_force_queue_is_discarded_when_subscriptions_restart",
+        "new_case_id": "tests::native_force_tests::unread_wire_force_queue_is_discarded_when_subscriptions_restart"
+      }
+    ],
+    "cancelled_qualified_occurrences": [
+      {
+        "harness": "crates/gz-sim-server/tests/native.rs",
+        "case_id": "cpp_client_controls_a_real_sdf_world_and_observes_exact_clock_time",
+        "physical_source": "crates/gz-sim-server/tests/native.rs"
+      },
+      {
+        "harness": "crates/gz-sim-server/tests/native.rs",
+        "case_id": "zenoh_peer::tests::mismatched_or_unusable_selected_metadata_is_rejected",
+        "physical_source": "tests/support/zenoh_peer.rs"
+      },
+      {
+        "harness": "crates/gz-sim-server/tests/native.rs",
+        "case_id": "zenoh_peer::tests::selected_metadata_controls_runtime_without_overwriting_case_config",
+        "physical_source": "tests/support/zenoh_peer.rs"
+      },
+      {
+        "harness": "crates/gz-sim-server/src/lib.rs",
+        "case_id": "tests::native_force_tests::zenoh_peer::tests::mismatched_or_unusable_selected_metadata_is_rejected",
+        "physical_source": "tests/support/zenoh_peer.rs"
+      },
+      {
+        "harness": "crates/gz-sim-server/src/lib.rs",
+        "case_id": "tests::native_force_tests::zenoh_peer::tests::selected_metadata_controls_runtime_without_overwriting_case_config",
+        "physical_source": "tests/support/zenoh_peer.rs"
+      }
+    ],
+    "cancelled_physical_bodies": 3,
+    "cancelled_qualified_occurrence_count": 5,
+    "cancelled_work_counted_as_passed": false,
+    "historical_inventory_and_evidence_unchanged": true,
+    "runtime_result": null,
+    "accepted": false,
+    "scope": "Only the explicit D34 current projection; existing distributed dispositions, all other selectors and every required runtime proof remain unchanged."
+  }
+}

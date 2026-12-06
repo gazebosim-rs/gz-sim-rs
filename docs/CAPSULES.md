@@ -1,5 +1,14 @@
 # Capsule geometry
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 A capsule is a Gazebo Z-axis segment with a hemisphere at each end. SDF length
 is the straight section length; total height is length + 2 * radius. Shared shape
 values retain half the straight length. Rapier uses its existing f64 capsule_z

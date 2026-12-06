@@ -21,17 +21,19 @@ archive hashes, complete dependency text and original stanza hashes; validity is
 not inferred from digest syntax. Old .17, mixed versions, missing/duplicate or
 other-suite records and foreign platform/snapshot inputs remain refusals.
 
-Python and native profiles share Ubuntu24.04 amd64 but have independent exact
-snapshots. The retained helper requires Native27's20261203T090000Z platform
-and coherent signed package proof, alongside the unchanged seven-package Python
-profile at20261201T150000Z. The coordinator must integrate that exact Ruby-free
-native prerequisite with Main's existing authenticated APT and native gates;
-the older Oct24 profile cannot satisfy this helper. Selecting an input profile
-does not prove a current SDK build. Native source commits, compiler flags and
-vendor bytes remain unchanged by this binding port. Its package set excludes Expat; the
-Python records require libexpat1>=2.6.1-2ubuntu0.7. Other dependencies are resolved
-normally through the signed Python snapshot; no broad package-version allowance
-or host downgrade is introduced. Native tool/linkage validation remains mandatory.
+Python admission is independent of the cancelled Gazebo C++ prerequisite. The
+helper no longer reads `planning/zenoh-native-lock.json` or
+`planning/zenoh-native-packages.json`, or compares a `NATIVE_PLATFORM`/native27
+snapshot. Its own v2 profile/platform, exact raw `PROFILE_SHA256`, Dec1 security
+snapshot and seven complete package records remain required. Removing that
+cross-profile coupling neither admits another Python platform nor weakens the
+interpreter, header, runtime/link-file, package-file or ownership checks.
+
+The Python profile excludes Expat from its seven selected packages; the Python
+records require libexpat1>=2.6.1-2ubuntu0.7. Retain the recorded hard-dependency
+text and existing authenticated installation semantics. No broader Python
+version allowance, host downgrade or replacement dependency solver is selected.
+Actual retained Rust/Python tool and system-library provenance remains required.
 
 CI uses the existing signed APT mechanism/options in a separate Python source,
 lists and archives root, requesting only these seven explicit Python specs.
@@ -43,10 +45,10 @@ atime is excluded from comparisons. Its small returned file card is an identity
 observation, not independent signature proof. CI retains those exact verified
 InRelease bytes under the existing coverage artifact root using a bounded1MiB+1
 read, hash/size equality and exclusive creation; the existing upload contract is
-unchanged. Both native and Python installations
-precede CI's existing SDK build/validation; this does not request an extra SDK
-build. No helper network, APT or cryptographic operation is hidden in profile or
-release loading.
+unchanged. The independent signed Python installation precedes both retained
+verifier modes. C++ native27 archive/APT/vendor/SDK stages are retired; no new
+C++ build or probe replaces them. No helper network, APT or cryptographic
+operation is hidden in profile or release loading.
 
 The retained first630-tree normal attempt stopped before compilation/tests:
 all seven installed CPython packages were .18 while v1 required .17, and exact
@@ -115,17 +117,50 @@ Only a later optional distribution `cdylib` build sets
 The existing packager may copy Cargo's shared object into the `gz.sim` namespace;
 there is no embedded Python runtime, maturin, wheel framework or dependency of
 the simulator executable on Python. Linux extension ELF/link closure, pristine
-installed interpreter import, and the exact external native case remain later
-mandatory package observations. The distributed extension must not accidentally
+installed interpreter import, and the unchanged original external Python case
+and installed lifecycle consumer remain mandatory package observations. The distributed extension must not accidentally
 retain a direct `libpython` dependency; ordinary Rust test executables may link
-it. Actual native DSOs and interpreter prerequisites must be recorded there.
+it. Actual system DSOs and interpreter prerequisites must be recorded there.
 
 This division follows the upstream0.30.1 manual-build and linking guidance:
 https://pyo3.rs/v0.30.1/building-and-distribution . That version uses the
 `PYO3_BUILD_EXTENSION_MODULE` environment variable rather than the historical
 `extension-module` Cargo feature. No `auto-initialize` feature is enabled.
 
-## Source status and verification
+## Current wire-only Source boundary
+
+The active [wire-only retirement](WIRE_INTEROPERABILITY.md) starts from the
+locally checked `f6877006` candidate. Its local normal and retained DATA passed;
+its exact hosted attempt failed both verify jobs. No outcome is transferred to
+this successor and no failed C++ run is relabelled. The complete retirement,
+regression Source, documentation and independent review precede consolidated
+verification. Python CPython/PyO3 ABI, exact seven-package admission, header/file
+ownership and all eight pre/post metadata commands remain. Admission/report
+schemas and custody states are unchanged; no historical native SDK is assigned
+to the wire-only candidate.
+
+The owner-expanded removal also deletes owned C++ source, dedicated SDK/build/
+provisioning/capture paths and unsupported execution-entry tombstones. Preserve
+frozen source originals, recorded identities and captured data; no C++ recapture
+is required. This does not remove protoc/schema inputs, retained C FFI or actual
+system-library admission used by Rust/Python. The active coverage contract selects
+`interoperability = "wire-protocol"` and
+removes C++ reference/native-peer/runtime-probe roles. Retained CPU/GPU,
+production/shipping line and region coverage, staged custody, both exact hosted
+jobs, official retained DATA and applicable installation consumers still need
+actual same-Source proof. The wire-only successor is unqualified. Set up the
+bounded 1.0 milestone only after current delivery completion.
+
+## Historical source status and verification checkpoints
+
+All paragraphs below preserve earlier candidate checkpoints, including their
+then-active native27 profile/SDK joins and original failures. Those C++-specific
+prerequisites and old helper snapshot-refusal regression obligations are now
+cancelled; the following wording is historical, not an active command or proof
+requirement. Existing native input manifests, binary provenance and outcomes stay
+unchanged. The current independent Python admission above supersedes only that
+cross-profile coupling; no retained Python predicate or numeric oracle is relaxed.
+
 
 This is an unqualified Source port onto current Main
 `a6f6d20766748e0b9b46e2fc395841a2941b1a83`. The build helper, exact Python

@@ -17,59 +17,11 @@ jobs:
         with:
           fetch-depth: 0
       - run: rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
-      - name: Install native client build dependencies
+      - name: Install Rust, Python and Vulkan build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libssl-dev cmake curl gnupg pkg-config mesa-vulkan-drivers libvulkan1
-      - name: Authenticate the archived Ubuntu snapshot and install the locked client packages
-        shell: bash
-        run: |
-          python3 scripts/stage-zenoh-package-metadata.py
-          python3 scripts/bootstrap-zenoh-native.py --verify-packages-only
-          metadata="$PWD/artifacts/zenoh-native-package-metadata"
-          apt="$PWD/artifacts/zenoh-ci-apt"
-          mkdir "$apt"
-          mkdir -p "$apt"/{lists/partial,archives/partial,preferences.d,sources.list.d}
-          for suite in noble noble-updates noble-security; do
-            dist="$apt/repo/dists/$suite"
-            mkdir -p "$dist"/{main,universe}/binary-amd64
-            cp "$metadata/$suite.InRelease" "$dist/InRelease"
-            for component in main universe; do
-              cp "$metadata/$suite-$component.Packages.xz" "$dist/$component/binary-amd64/Packages.xz"
-            done
-          done
-          # APT reads indexes exclusively from the signed archive. Only .deb payloads may use HTTPS mirrors.
-          snapshot=$(python3 -c 'import json; print(json.load(open("planning/zenoh-native-lock.json"))["platform"]["ubuntu_snapshot"])')
-          printf 'file:%s/repo/\ttype:index\n' "$apt" > "$apt/mirrors"
-          printf 'https://azure.archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\n' >> "$apt/mirrors"
-          printf 'https://archive.ubuntu.com/ubuntu/\tpriority:2 type:deb\n' >> "$apt/mirrors"
-          printf 'https://snapshot.ubuntu.com/ubuntu/%s/\tpriority:3 type:deb\n' "$snapshot" >> "$apt/mirrors"
-          # Retained transitive packages removed from the Ubuntu mirrors still use the signed indexes above.
-          printf 'https://raw.githubusercontent.com/gazebosim-rs/gz-sim-rs/87aeb49fba2408cdca9d26f1a55e9e2633a4fcfc/\tpriority:4 type:deb\n' >> "$apt/mirrors"
-          cat > "$apt/sources.list.d/ubuntu.sources" <<EOF
-          Types: deb
-          URIs: mirror+file:$apt/mirrors
-          Suites: noble noble-updates noble-security
-          Components: main universe
-          Architectures: amd64
-          Targets: Packages
-          By-Hash: no
-          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-          Check-Valid-Until: no
-          EOF
-          printf 'Package: *\nPin: release o=Ubuntu\nPin-Priority: 1001\n' > "$apt/snapshot.pref"
-          options=(-o Acquire::Retries=3 -o Acquire::https::Timeout=15 -o Acquire::Languages=none -o Acquire::CompressionTypes::Order=xz
-                   -o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$apt/sources.list.d"
-                   -o "Dir::Etc::preferences=$apt/snapshot.pref" -o "Dir::Etc::preferencesparts=$apt/preferences.d"
-                   -o "Dir::State::lists=$apt/lists" -o "Dir::Cache::archives=$apt/archives")
-          sudo apt-get "${options[@]}" --error-on=any update
-          pins=$(python3 -c 'import json; print(*(f"{k}={v}" for k,v in json.load(open("planning/zenoh-native-lock.json"))["packages"].items()), sep="\n")')
-          mapfile -t packages <<< "$pins"
-          sudo apt-get "${options[@]}" -y --allow-downgrades install "${packages[@]}"
-      - name: Check that APT rejects a damaged transitive package
-        run: |
-          rustc --edition=2024 --test tests/zenoh_signed_apt.rs -o artifacts/check-signed-apt
-          artifacts/check-signed-apt
+          # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
+          sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1
       - name: Install the independently locked Python security packages
         shell: bash
         run: |
@@ -86,7 +38,6 @@ jobs:
               (apt / name).mkdir(parents=True, exist_ok=True)
           snapshot = profile['platform']['ubuntu_snapshot']
           # This closed Python profile uses its independently pinned security snapshot.
-          # Native27 uses its own signed20261202 metadata above.
           (apt / 'sources.list.d/ubuntu.sources').write_text(
               'Types: deb\n'
               f'URIs: https://snapshot.ubuntu.com/ubuntu/{snapshot}/\n'
@@ -121,27 +72,6 @@ jobs:
               stream.write(payload)
           subprocess.run(['sudo', 'apt-get', *options, 'install', '-y', '--allow-downgrades',
                           *python_binding_build.package_specs(Path('.'))], check=True)
-          PYCODE
-      - name: Build and validate the selected Zenoh client reference
-        shell: bash
-        run: |
-          python3 - <<'PYCODE'
-          import hashlib
-          import json
-          from pathlib import Path
-          import subprocess
-          lock = json.loads(Path('planning/zenoh-native-lock.json').read_text())
-          vendor = lock['vendor']
-          filename = vendor['url'].rsplit('/', 1)[1]
-          archive = Path('artifacts/zenoh-ci-downloads') / filename
-          archive.parent.mkdir(parents=True, exist_ok=True)
-          # Preserve the exact locked vendor bytes independently of rolling ROS retention.
-          archive_url = 'https://github.com/gazebosim-rs/gz-sim-rs/releases/download/native-build-inputs-v1/' + filename
-          subprocess.run(['curl', '--fail', '--location', archive_url, '--output', str(archive)], check=True)
-          if hashlib.sha256(archive.read_bytes()).hexdigest() != vendor['sha256']:
-              raise ValueError('Zenoh vendor archive differs from the locked bytes')
-          subprocess.run(['python3', 'scripts/bootstrap-zenoh-native.py', '--jobs', '2', '--vendor-archive', str(archive.resolve())], check=True)
-          subprocess.run(['python3', 'scripts/bootstrap-zenoh-native.py', '--validate-only'], check=True)
           PYCODE
       - name: Enable isolated process-limit controls on the hosted runner
         id: userns
@@ -193,7 +123,6 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
           GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          GZ_ZENOH_REFERENCE_ROOT: ${{ github.workspace }}/artifacts/zenoh-native-reference
       - name: Restore the hosted runner user-namespace policy
         if: always()
         env:

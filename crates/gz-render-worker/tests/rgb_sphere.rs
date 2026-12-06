@@ -4,8 +4,6 @@
 // comes from Cargo's exact CARGO_BIN_EXE binding, not a guessed installed path.
 #[path = "../../gz-camera-output/tests/support/isolated_camera.rs"]
 mod isolation;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod selected_native;
 
 use gz_camera_output::{
     CameraOutputError, CameraServer, CameraServerError, CameraServerOptions, Progress,
@@ -169,19 +167,12 @@ fn header(header: Header, stamp: Duration, sequence: Option<u64>) {
     let time = header.stamp.unwrap();
     assert_eq!(time.sec, i64::try_from(stamp.as_secs()).unwrap());
     assert_eq!(time.nsec, i32::try_from(stamp.subsec_nanos()).unwrap());
-    assert_eq!(
-        header
-            .data
-            .iter()
-            .find(|entry| entry.key == "frame_id")
-            .unwrap()
-            .value,
-        ["rig/body/camera"]
-    );
-    let actual = header.data.iter().find(|entry| entry.key == "seq");
-    match sequence {
-        Some(value) => assert_eq!(actual.unwrap().value, [value.to_string()]),
-        None => assert!(actual.is_none()),
+    assert_eq!(header.data.len(), if sequence.is_some() { 2 } else { 1 });
+    assert_eq!(header.data[0].key, "frame_id");
+    assert_eq!(header.data[0].value, ["rig/body/camera"]);
+    if let Some(value) = sequence {
+        assert_eq!(header.data[1].key, "seq");
+        assert_eq!(header.data[1].value, [value.to_string()]);
     }
 }
 
@@ -189,6 +180,10 @@ fn image(sample: zenoh::sample::Sample, stamp: Duration, sequence: u64) -> Image
     assert_eq!(
         sample.attachment().unwrap().to_bytes().as_ref(),
         b"gz.msgs.Image"
+    );
+    assert!(
+        sample.payload().len() <= 16384,
+        "canonical Image packet cap"
     );
     let image = Image::decode(sample.payload().to_bytes().as_ref()).unwrap();
     header(image.header.clone().unwrap(), stamp, Some(sequence));
@@ -216,6 +211,10 @@ fn info(sample: zenoh::sample::Sample, stamp: Duration) {
     assert_eq!(
         sample.attachment().unwrap().to_bytes().as_ref(),
         b"gz.msgs.CameraInfo"
+    );
+    assert!(
+        sample.payload().len() <= 16384,
+        "canonical CameraInfo packet cap"
     );
     let info = CameraInfo::decode(sample.payload().to_bytes().as_ref()).unwrap();
     header(info.header.unwrap(), stamp, None);
@@ -448,133 +447,27 @@ fn rgb_sphere_reset_cancels_buffered_shape_capture_without_replaying_old_stamp()
     // claims output retirement, not an invented renderer exit/reap code.
 }
 
-struct NativeChild {
-    child: std::process::Child,
-    stdout: std::path::PathBuf,
-    stderr: std::path::PathBuf,
-}
-impl Drop for NativeChild {
-    fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = self.child.kill();
-        }
-        let _ = self.child.wait();
-        if thread::panicking() {
-            eprintln!(
-                "sphere native stdout: {}",
-                std::fs::read_to_string(&self.stdout).unwrap_or_default()
-            );
-            eprintln!(
-                "sphere native stderr: {}",
-                std::fs::read_to_string(&self.stderr).unwrap_or_default()
-            );
-        }
-    }
-}
-impl NativeChild {
-    fn output(&self) -> String {
-        assert!(std::fs::metadata(&self.stdout).unwrap().len() <= 65536);
-        assert!(std::fs::metadata(&self.stderr).unwrap().len() <= 4096);
-        std::fs::read_to_string(&self.stdout).unwrap()
-    }
-}
-fn unhex(value: &str) -> Vec<u8> {
-    assert!(value.len() <= 32768 && value.len().is_multiple_of(2));
-    value
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let nibble = |byte: u8| match byte {
-                b'0'..=b'9' => byte - b'0',
-                b'a'..=b'f' => byte - b'a' + 10,
-                _ => panic!("noncanonical native hex"),
-            };
-            nibble(pair[0]) * 16 + nibble(pair[1])
-        })
-        .collect()
-}
-
 #[test]
-fn cpp_sphere_consumer_receives_real_software_pixels_and_full_canonical_messages() {
+fn wire_sphere_consumer_receives_real_software_pixels_and_full_canonical_messages() {
     if isolation::child(
-        "cpp_sphere_consumer_receives_real_software_pixels_and_full_canonical_messages",
+        "wire_sphere_consumer_receives_real_software_pixels_and_full_canonical_messages",
         90,
     ) {
         return;
     }
-    use std::{
-        fs,
-        path::Path,
-        process::{Command, Stdio},
-    };
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    let peer = selected_native::NativePeer::build(root, "camera");
     let mut rig = Rig::new();
-    let directory = tempfile::tempdir().unwrap();
-    let network = directory.path().join("sphere-zenoh.json");
-    let locators: Vec<_> = rig
+    // Both independent subscriber queues observe actual canonical wire data.
+    // Their shared live observer keeps routing established before acquisition.
+    let wire_images = rig
         .observer
-        .info()
-        .locators()
+        .declare_subscriber(rig.image.clone())
         .wait()
-        .into_iter()
-        .map(|value| value.to_string())
-        .collect();
-    fs::write(
-        &network,
-        serde_json::to_vec(&serde_json::json!({
-            "mode":"client","listen":{"endpoints":[]},"connect":{"endpoints":locators},
-            "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
-            "transport":{"shared_memory":{"enabled":false}}
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    let capture = peer.binary.parent().unwrap();
-    let stdout = capture.join("m66-camera.stdout");
-    let stderr = capture.join("m66-camera.stderr");
-    let create = |path: &Path| {
-        fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .unwrap()
-    };
-    let mut command = Command::new(&peer.binary);
-    peer.configure_runtime(&mut command);
-    command
-        .arg("sphere")
-        .env("GZ_IP", "127.0.0.1")
-        .env("GZ_PARTITION", &rig.app.server().options().partition)
-        .env("ZENOH_CONFIG", &network)
-        .env("RUST_LOG", "error")
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(create(&stdout)))
-        .stderr(Stdio::from(create(&stderr)));
-    let mut native = NativeChild {
-        child: command.spawn().unwrap(),
-        stdout,
-        stderr,
-    };
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while native.output() != "ready\n" {
-        assert!(
-            native.child.try_wait().unwrap().is_none(),
-            "native exited before ready"
-        );
-        assert!(Instant::now() < deadline, "native READY deadline");
-        thread::yield_now();
-    }
-    // Before adding local subscribers, both demanded routes can only come
-    // from the actual CPP consumer.
+        .unwrap();
+    let wire_infos = rig
+        .observer
+        .declare_subscriber(rig.info.clone())
+        .wait()
+        .unwrap();
     rig.matching();
     let images = rig
         .observer
@@ -586,7 +479,6 @@ fn cpp_sphere_consumer_receives_real_software_pixels_and_full_canonical_messages
         .declare_subscriber(rig.info.clone())
         .wait()
         .unwrap();
-    // The native receipt below establishes actual upstream delivery.
     assert_eq!(rig.app.server().simulation().elapsed(), Duration::ZERO);
     let frame = rig.app.update(&rig.settings).unwrap();
     assert_eq!(frame.info.sim_time, Duration::from_millis(1));
@@ -604,43 +496,32 @@ fn cpp_sphere_consumer_receives_real_software_pixels_and_full_canonical_messages
         frame.info.sim_time,
         0,
     );
-    let status = loop {
-        native.output();
-        if let Some(status) = native.child.try_wait().unwrap() {
-            break status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "native canonical receipt deadline"
-        );
-        thread::yield_now();
-    };
-    let output = native.output();
-    let errors = fs::read_to_string(&native.stderr).unwrap();
-    fs::write(capture.join("m66-camera-receipt.json"),serde_json::to_vec_pretty(&serde_json::json!({
-        "exit_code":status.code(),"child_reaped":true,"mode":"sphere",
-        "image_key":rig.image,"info_key":rig.info,"frame":"rig/body/camera","sim_ns":"1000000",
-        "stdout":native.stdout,"stderr":native.stderr,
-        "scope":"Actual upstream canonical receipt of software-worker Image and CameraInfo; not native rendering or Ogre parity; renderer exit code UNKNOWN"
-    })).unwrap()).unwrap();
-    assert!(
-        status.success(),
-        "native status {status}: {output} {errors}"
-    );
-    assert!(errors.is_empty(), "{errors}");
-    let lines: Vec<_> = output.lines().collect();
-    assert_eq!(lines.len(), 4);
-    assert_eq!(lines[0], "ready");
-    assert_eq!(lines[3], "PASS");
+    let observed_image = wire_images
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert_eq!(observed_image.key_expr().as_str(), rig.image);
     assert_eq!(
-        Image::decode(unhex(lines[1].strip_prefix("IMAGE ").unwrap()).as_slice()).unwrap(),
+        observed_image.payload().to_bytes().as_ref(),
+        expected_image.encode_to_vec()
+    );
+    assert_eq!(
+        image(observed_image, frame.info.sim_time, 0),
         expected_image
     );
+    let observed_info = wire_infos
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert_eq!(observed_info.key_expr().as_str(), rig.info);
     assert_eq!(
-        CameraInfo::decode(unhex(lines[2].strip_prefix("INFO ").unwrap()).as_slice()).unwrap(),
-        expected_info
+        observed_info.payload().to_bytes().as_ref(),
+        expected_info.encode_to_vec()
     );
-    assert!(Instant::now() < deadline);
+    info(observed_info, frame.info.sim_time);
+    assert!(wire_images.try_recv().unwrap().is_none());
+    assert!(wire_infos.try_recv().unwrap().is_none());
+    drop((wire_images, wire_infos));
     rig.app.shutdown();
     assert!(!rig.app.has_camera_output());
 }

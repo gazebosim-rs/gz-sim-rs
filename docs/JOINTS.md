@@ -1,5 +1,14 @@
 # World-anchored revolute slice
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 PHY-05 / LOAD-01 adds one dynamic top-level model with one link and one
 world-parented revolute joint on Rapier. TPE joints, other topologies/types,
 finite or inverted limits, nondefault stop parameters, effort/velocity limits,

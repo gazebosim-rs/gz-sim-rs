@@ -1,62 +1,36 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""Archived input staging must retain the real verification and build chain."""
+"""Keep independent Python authentication and Rust/GPU CI; C++ provisioning is retired."""
 from pathlib import Path
+import os
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class SignedMetadataWorkflow(unittest.TestCase):
-    def test_staging_precedes_unchanged_verification_build_and_validation(self):
+    def test_wire_only_jobs_keep_rust_gpu_and_sandbox_dependencies(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        step = workflow.split('      - name: Authenticate the archived Ubuntu snapshot', 1)[1]
-        step = step.split('      - uses: actions/cache@', 1)[0]
-        # These assertions own the native chain; the independent Python step
-        # below has its own signed-release and ordering controls.
-        python = step.index('      - name: Install the independently locked Python security packages')
-        build = step.index('      - name: Build and validate the selected Zenoh client reference')
-        step = step[:python] + step[build:]
-        required = [
-            'python3 scripts/stage-zenoh-package-metadata.py',
-            'python3 scripts/bootstrap-zenoh-native.py --verify-packages-only',
-            'file:%s/repo/\\ttype:index',
-            'https://azure.archive.ubuntu.com/ubuntu/\\tpriority:1 type:deb',
-            'https://archive.ubuntu.com/ubuntu/\\tpriority:2 type:deb',
-            'https://snapshot.ubuntu.com/ubuntu/%s/\\tpriority:3 type:deb',
-            'https://raw.githubusercontent.com/gazebosim-rs/gz-sim-rs/87aeb49fba2408cdca9d26f1a55e9e2633a4fcfc/\\tpriority:4 type:deb',
-            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg',
-            '-o Acquire::https::Timeout=15',
-            'sudo apt-get "${options[@]}" --error-on=any update',
-            'sudo apt-get "${options[@]}" -y --allow-downgrades install "${packages[@]}"',
-            'artifacts/check-signed-apt\n      - name:',
-            'Build and validate the selected Zenoh client reference',
-            "subprocess.run(['curl', '--fail', '--location', archive_url, '--output', str(archive)], check=True)",
-            "if hashlib.sha256(archive.read_bytes()).hexdigest() != vendor['sha256']:",
-            "subprocess.run(['python3', 'scripts/bootstrap-zenoh-native.py', '--jobs', '2', '--vendor-archive', str(archive.resolve())], check=True)",
-            "subprocess.run(['python3', 'scripts/bootstrap-zenoh-native.py', '--validate-only'], check=True)",
-        ]
-        for command in required:
-            self.assertEqual(step.count(command), 1, command)
-        positions = [step.index(command) for command in required]
-        self.assertEqual(positions, sorted(positions))
-        self.assertNotIn('continue-on-error:', step)
-        self.assertNotIn('|| true', step)
-        self.assertIn('python3 scripts/verify.py || status=$?', workflow)
-        self.assertIn('exit "$status"', workflow)
-        self.assertIn('if-no-files-found: error', workflow)
+        for retired in ('scripts/bootstrap-zenoh-native.py', 'scripts/stage-zenoh-package-metadata.py',
+                        'artifacts/zenoh-native-reference', 'GZ_ZENOH_REFERENCE_ROOT',
+                        'artifacts/check-signed-apt'):
+            self.assertNotIn(retired, workflow)
+        for required in ('build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                         'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1',
+                         'unshare -Ur true', 'fail-fast: false', 'if-no-files-found: error',
+                         'python3 scripts/verify.py || status=$?',
+                         'python3 scripts/verify.py --renderer-companion || status=$?', 'exit "$status"'):
+            self.assertIn(required, workflow)
 
     def test_python_profile_is_authenticated_separately_before_native_build_in_both_jobs(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        native = workflow.index('      - name: Authenticate the archived Ubuntu snapshot')
-        damaged = workflow.index('      - name: Check that APT rejects a damaged transitive package')
+        # Historical ID retained for the independent Python assertions; there
+        # is deliberately no native C++ build stage after the owner retirement.
         python = workflow.index('      - name: Install the independently locked Python security packages')
-        build = workflow.index('      - name: Build and validate the selected Zenoh client reference')
-        self.assertLess(native, damaged)
-        self.assertLess(damaged, python)
-        self.assertLess(python, build)
-        step = workflow[python:build]
+        run = workflow.index('      - name: Run python3 scripts/verify.py')
+        self.assertLess(python, run)
+        step = workflow[python:run]
         required = [
             "profile = python_binding_build.load_profile(Path('.'))",
             "apt = Path('artifacts/python-ci-apt').resolve()",
@@ -79,6 +53,71 @@ class SignedMetadataWorkflow(unittest.TestCase):
         self.assertIn('python3 scripts/verify.py --renderer-companion || status=$?', workflow)
         self.assertNotIn('continue-on-error:', step)
         self.assertNotIn('|| true', step)
+
+
+    def test_authored_cpp_sources_and_dedicated_support_are_absent(self):
+        # Source policy only; frozen artifacts, archives and shared C dependencies are not scanned.
+        excluded = {'.git', 'artifacts', 'target', 'vendor', 'cache', 'evidence', 'osrf-dart'}
+        for directory in ('crates', 'scripts', 'reference', 'tests'):
+            for parent, dirs, files in os.walk(ROOT / directory, followlinks=False):
+                dirs[:] = [name for name in dirs if name not in excluded]
+                for name in files:
+                    path = Path(parent) / name
+                    self.assertFalse(path.suffix == '.C' or path.suffix.lower() in
+                                     {'.cc', '.cpp', '.cxx', '.c++', '.hh', '.hpp', '.hxx'}, str(path))
+        for name in (
+            'planning/benchmarks/zenoh-matched-streams-v1/raw/native-pipeline-source.cc',
+            'planning/benchmarks/zenoh-matched-streams-c3/raw/native-pipeline-source.cc',
+        ):
+            self.assertFalse((ROOT / name).exists(), name)
+        for name in (
+            'scripts/probe-capsule.py',
+            'scripts/probe-cylinder.py',
+            'scripts/probe-headless-imu.py',
+            'scripts/probe-imu-activation.py',
+            'scripts/probe-imu-interest.py',
+            'scripts/probe-imu-orientation.py',
+            'scripts/probe-imu-rate.py',
+            'scripts/probe-input-imu.py',
+            'scripts/probe-joint-effort.py',
+            'scripts/probe-joint-force-text.py',
+            'scripts/probe-joints.py',
+            'scripts/probe-lifecycle-controls.py',
+            'scripts/probe-local-resources.py',
+            'scripts/probe-model-contacts.py',
+            'scripts/probe-noise.py',
+            'scripts/probe-offline-fuel.py',
+            'scripts/probe-physics-inputs.py',
+            'scripts/probe-pose-rate.py',
+            'scripts/probe-sensor-schedule.py',
+            'scripts/probe-tpe-static.py',
+            'scripts/probe-world-physics.py',
+            'scripts/bootstrap-native.py',
+            'scripts/bootstrap-zenoh-native.py',
+            'scripts/bootstrap-zenoh-headless.py',
+            'scripts/native-peer.py',
+            'scripts/native_reference.py',
+            'scripts/stage-zenoh-package-metadata.py',
+            'scripts/inventory-native-tests.py',
+            'scripts/run-native-registration-baseline.py',
+            'scripts/summarize-native-math-runtime.py',
+            'scripts/benchmark-tpe-contacts.py',
+            'scripts/benchmark-tpe-motion.py',
+            'scripts/benchmark-headless-pipeline.py',
+            'reference/build-reference.py',
+            'reference/capture_math_runtime.py',
+            'reference/apt-sources.sh',
+            'reference/Dockerfile',
+            'reference/Dockerfile.dockerignore',
+            'crates/gz-camera-output/tests/fixtures/capture-camera-info.py',
+            'planning/transport-reference-lock.json',
+            'planning/zenoh-native-lock.json',
+            'planning/zenoh-native-packages.json',
+            'planning/zenoh-native-package-archive.json',
+            'reference/headless-tpe.lock.json',
+        ):
+            self.assertFalse((ROOT / name).exists(), name)
+
 
 
 if __name__ == '__main__':

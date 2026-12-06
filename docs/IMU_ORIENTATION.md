@@ -1,5 +1,14 @@
 # IMU orientation field presence
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 Loaded SDF `imu/enable_orientation=false` omits the orientation quaternion from
 the published IMU message. Angular velocity, specific force, all three covariance
 messages, timestamp, frame metadata and sequence remain present. Orientation

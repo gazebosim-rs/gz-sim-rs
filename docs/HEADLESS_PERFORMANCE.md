@@ -1,5 +1,16 @@
 # Rust executor control and native context
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+> The retained Rust build-record validator is now `scripts/rust_benchmark_records.py`,
+> an importable library; it is not a replacement executable benchmark CLI.
+
+
 This control measures two-model TPE stepping, one moving body, one noise-free
 1000 Hz IMU and complete decoded process-local message delivery. It does not
 measure network throughput, clock/pose services, joints, rendering or the final

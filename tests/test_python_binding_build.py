@@ -55,7 +55,7 @@ class PythonBindingAdmission(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        for name in (binding.PROFILE, "planning/zenoh-native-lock.json", "planning/zenoh-native-packages.json"):
+        for name in (binding.PROFILE,):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((ROOT / name).read_bytes())
@@ -69,34 +69,22 @@ class PythonBindingAdmission(unittest.TestCase):
     def test_separate_profile_requires_same_signed_snapshot_and_coherent_exact_package_records(self):
         # Retain this original ID: exactness is now per independent profile,
         # not an equality between the independently pinned Python and native snapshots.
-        native_path = self.root / "planning/zenoh-native-lock.json"
-        pins_path = self.root / "planning/zenoh-native-packages.json"
-        native_before = native_path.read_bytes()
-        pins_before = pins_path.read_bytes()
+        # No C++ SDK lock or package archive is present or needed.
+        self.assertFalse((self.root / "planning/zenoh-native-lock.json").exists())
+        self.assertFalse((self.root / "planning/zenoh-native-packages.json").exists())
         profile_before = (self.root / binding.PROFILE).read_bytes()
         self.assertEqual(len(binding.package_specs(self.root)), 7)
         original = self.profile()
         self.assertEqual(original["schema_version"], 2)
         self.assertEqual(original["platform"]["ubuntu_snapshot"], "20261201T150000Z")
-        self.assertEqual(json.loads(native_before)["platform"]["ubuntu_snapshot"], "20261203T090000Z")
         self.assertEqual(set(original["packages"].values()), {"3.12.3-1ubuntu0.18"})
         self.assertEqual(len(original["records"]), 7)
-        # Matching old native snapshot declarations are still refused: the Python
-        # security profile remains exact and unchanged through this refusal.
-        old_native = json.loads(native_before)
-        old_pins = json.loads(pins_before)
-        old_native["platform"]["ubuntu_snapshot"] = "20261202T090000Z"
-        old_pins["snapshot"] = "20261202T090000Z"
-        try:
-            native_path.write_text(json.dumps(old_native))
-            pins_path.write_text(json.dumps(old_pins))
-            with self.assertRaises(ValueError):
-                binding.package_specs(self.root)
-            self.assertEqual((self.root / binding.PROFILE).read_bytes(), profile_before)
-        finally:
-            native_path.write_bytes(native_before)
-            pins_path.write_bytes(pins_before)
+        # Even unrelated malformed retired files cannot be selected as Python
+        # admission inputs. The signed Python profile stays byte-exact.
+        for name in ("zenoh-native-lock.json", "zenoh-native-packages.json"):
+            (self.root / "planning" / name).write_text("not a Python input\n")
         self.assertEqual(len(binding.package_specs(self.root)), 7)
+        self.assertEqual((self.root / binding.PROFILE).read_bytes(), profile_before)
         corruptions = []
         semantic = []
         for key, value in (("ubuntu_snapshot", "20261024T000000Z"), ("architecture", "arm64")):
@@ -151,8 +139,6 @@ class PythonBindingAdmission(unittest.TestCase):
                 binding.package_specs(self.root)
         (self.root / binding.PROFILE).write_bytes(profile_before)
         self.assertEqual(len(binding.package_specs(self.root)), 7)
-        self.assertEqual(native_path.read_bytes(), native_before)
-        self.assertEqual(pins_path.read_bytes(), pins_before)
 
     def test_python_security_apt_release_identity_is_bounded_nofollow_and_stable(self):
         # Only identity/custody logic: this payload is NOT a real signed release.

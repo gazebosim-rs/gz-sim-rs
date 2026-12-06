@@ -2,27 +2,38 @@
 
 Download the Linux physics package, apply torque to an upstream Gazebo motor, or replay the gripper placing a parcel in gz-web-rs. [Run a robot](docs/LOCAL_CPU_MVP.md) · [Local release qualification](docs/PHYSICS_RELEASE_ROADMAP.md)
 
-## Current integration: optional empty-world Python binding
+## Current integration: wire-only interoperability
 
-This isolated candidate ports the focused `gz.sim.ServerConfig` and real
-`gz.sim.Server` workflow onto Main `a6f6d207`. It admits one empty named SDF
-world and `run(True, 1, False)` on Ubuntu 24.04 x86-64 with GIL-enabled
-CPython 3.12. [Scope and remaining proof](docs/PYTHON_INDEPENDENT_DELIVERY.md)
-· [API](docs/PYTHON_SDF_STRING.md) · [Optional M70 package](docs/PYTHON_OPTIONAL_PACKAGE.md)
+The owner directed on 2026-12-05: “Let's drop c++ interoperability completely.
+We will only support interoperability at the wire protocol”. The active
+[wire contract](docs/WIRE_INTEROPERABILITY.md) retains existing Gazebo protobuf
+schemas/type names, canonical key mapping, encoding, service/pubsub behavior,
+cadence, negative admission and lifecycle checks over unmodified upstream Rust
+Zenoh. C++ API/ABI, client SDK and native C++ process qualification support are
+cancelled, not completed. The owner also requires removal of all owned C++
+source and dedicated C++ infrastructure, including unsupported entry-point
+tombstones. Frozen originals, captured golden data, attribution and provenance
+stay preserved; their historical outcomes are not rewritten.
 
-The port preserves Main's local physics, GPU, XPBD, multifidelity and humanoid
-work, existing tests, matrix CI and security gates. It adds optional Python
-contents to the existing M70 four-role package; it imports no M77 guide,
-example expansion or sensor wave. The earlier `12523bcf` review branch passed
-its own local, build, installed-consumer and hosted checks. Those results are
-historical evidence for that branch, which diverged from Main.
+The isolated source-removal successor starts from the reviewed C5 staged tree
+`4ea73752`, with HEAD at the exact Main-integrated Python candidate `f6877006`.
+C5 was Source-reviewed and formatted; its full check cycle was not invoked while
+the initial SSD reserve was unmet. The original f687 local normal and independent
+retained DATA passed;
+both hosted verify jobs then failed during product verification. Those actual
+outcomes remain unchanged. This successor is Source under preparation and has
+not been qualified. Complete the retirement, regression Source, documentation
+and independent review before one consolidated verification pass; do not turn
+retired C++ obligations into passing wire-test credit.
 
-This integration is Source-only. Current shared joins, independent review,
-normal verification, strict coverage, exact hosted CI and official retained
-DATA remain required. Current package/build/install proof must use this
-Source. No qualification, acceptance or new publication is claimed. The
-empty-world Python slice needs no fresh GUI session; existing protected demo
-and browser obligations remain separate and unchanged.
+The optional empty-world `gz.sim.ServerConfig` / real `gz.sim.Server` slice and
+its [remaining proof](docs/PYTHON_INDEPENDENT_DELIVERY.md),
+[API](docs/PYTHON_SDF_STRING.md) and [optional M70 package](docs/PYTHON_OPTIONAL_PACKAGE.md)
+remain bounded to their selected Python contract. CPython/PyO3 ABI and actual
+package/library provenance remain applicable; a Gazebo C++ SDK does not. Preserve
+Main's physics/GPU work, Fuel ownership and the protected persistent demo. No
+Main promotion or acceptance is claimed. The owner-queued bounded 1.0 milestone
+will be set up only after current delivery completion.
 
 The earlier development checkpoints below retain their original evidence and
 observation times; their pending-result statements do not describe this port.
@@ -512,8 +523,10 @@ independent repositories in `gazebosim-rs`. Simulator consumers use upstream
 Zenoh directly under D28/D29; the historical transport repository is retained,
 not a target runtime. Fuel has another owner; this work does not modify it.
 
-The owner has confirmed behavioral, file-format, protocol, and test compatibility
+The owner retains behavioral, file-format, wire-protocol and test semantics
 with new Rust APIs, and Linux first with headless and Bevy rendering support.
+The interoperability support boundary is language-neutral wire exchange, not
+C++ API/ABI, client SDK or native C++ process qualification.
 Simulation systems are built into gz-sim-rs and activated only by loaded world/model
 requirements; unused systems have no scheduled work or owned runtime resources.
 The Rust physics backend must use
@@ -537,6 +550,7 @@ Start with [the implementation plan](docs/PLAN.md), then use these documents:
 | [Dependency decisions](docs/DEPENDENCIES.md) | Reuse candidates and semantic gaps |
 | [Independent repositories](docs/EXTERNAL_REPOS.md) | Deliverables and integration contracts |
 | [Test and coverage policy](docs/TESTING.md) | Existing tests, strict >95% coverage, pre-commit, and CI |
+| [Wire interoperability](docs/WIRE_INTEROPERABILITY.md) | Language-neutral message/service contract and retired C++ support boundary |
 | [Performance plan](docs/PERFORMANCE.md) | Workloads, measurements, and proposed release budgets |
 | [Implementation tasks](docs/IMPLEMENTATION_TASKS.md) | Dependency-ordered work packets and acceptance evidence |
 | [Decisions](docs/DECISIONS.md) | Confirmed requirements, proposals, and open questions |
@@ -549,9 +563,11 @@ commits inspected on 2026-10-24 (America/Los_Angeles); P0 verifies their freshne
 and compatibility before running the reference suite.
 The source inventory is a starting list, not an executed test manifest.
 
-The first implementation milestone establishes reproducible C++ reference runs,
-dependency versions, test traceability, and enforced quality gates. A small
-end-to-end simulation follows before broad feature migration.
+The original P0 plan called for reproducible C++ reference runs. That
+C++-specific qualification work is now cancelled; its historical records remain.
+Current work retains dependency provenance, behavior/fixture traceability,
+language-neutral wire controls and the enforced quality gates. See the
+[wire contract](docs/WIRE_INTEROPERABILITY.md) for the active boundary.
 
 ### M71 development: an independent RGB/depth pair
 

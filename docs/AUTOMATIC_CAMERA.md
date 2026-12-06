@@ -92,11 +92,15 @@ covers eight zero-step constructor cases. Source pins are Sim
 `71c60db31fddd5c98d2aa689e9a2cccb3548a0a3`, Sensors
 `8ddf4c17be8a434c51b51d5be7c866fb69aaa54f` and SDFormat
 `1249805d9fceeff94ca1fe63e26ab9c051cea24e`. The checked-in [probe record](../reference/automatic-camera-native.json) binds
-the [topic program](../crates/gz-camera-output/tests/fixtures/loaded_camera_topics.cc)
-and [activation program](../crates/gz-camera-output/tests/fixtures/loaded_camera_activation.cc),
+the historical topic and activation programs
+(`loaded_camera_topics.cc` and `loaded_camera_activation.cc` in the frozen
+`f6877006` source),
 all sixteen exact inputs/results, expanded compiler flags and mapped libraries.
 Its paths are explicitly projected aliases; full actual argv, dependency files
 and raw byte/hash records remain privately under `artifacts/render03-single-camera`.
+The owned C++ programs and their dedicated capture infrastructure are removed
+under the expanded D34 instruction; the record, captured data and existing Rust
+oracles remain unchanged. No compiler/SDK replay or new pass is selected.
 The recorded ELF hashes identify those captures, not portable cross-host golden binaries. They establish
 metadata/activation facts only, not native Scene rendering, Update/RenderUtil
 execution, info-only image-free rendering, full original-case credit or physical

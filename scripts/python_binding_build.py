@@ -22,8 +22,6 @@ VERSION = "3.12.3-1ubuntu0.18"
 PROFILE_SHA256 = "ee1c2a08ea1533885c8d571b6f29da93d2462901e42e0f84e1d431fee284f400"
 PYTHON_PLATFORM = {"os": "ubuntu", "version": "24.04", "architecture": "amd64",
                    "ubuntu_snapshot": "20261201T150000Z"}
-NATIVE_PLATFORM = {"os": "ubuntu", "version": "24.04", "architecture": "amd64",
-                   "ubuntu_snapshot": "20261203T090000Z"}
 PROFILE_CAP = 128 * 1024
 APT_RELEASE_CAP = 1024 * 1024
 APT_LIST_MEMBERS = 256
@@ -84,18 +82,11 @@ def load_profile(root):
     require(hashlib.sha256(raw).hexdigest() == PROFILE_SHA256,
             "exact Python source profile hash differs or is not yet bound")
     profile = json.loads(raw)
-    native = json.loads((root / "planning/zenoh-native-lock.json").read_text())
-    pins = json.loads((root / "planning/zenoh-native-packages.json").read_text())
     require(type(profile) is dict and set(profile) == {"schema_version", "profile", "platform",
             "interpreter", "pyo3", "abi", "packages", "releases", "records"}, "Python profile fields differ")
     require(type(profile["schema_version"]) is int and profile["schema_version"] == 2
             and profile["profile"] == "ubuntu-cpython312-binding-v2"
             and profile["platform"] == PYTHON_PLATFORM
-            and native["platform"] == NATIVE_PLATFORM
-            and pins["snapshot"] == NATIVE_PLATFORM["ubuntu_snapshot"]
-            and len(native["packages"]) == 27
-            and all(profile["platform"][key] == native["platform"][key]
-                    for key in ("os", "version", "architecture"))
             and profile["interpreter"] == INTERPRETER
             and profile["pyo3"] == "0.30.1" and profile["abi"] == "abi3-py312",
             "Python binding platform/interpreter/profile differs")
