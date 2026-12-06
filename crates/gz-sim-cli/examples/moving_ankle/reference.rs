@@ -109,17 +109,17 @@ impl Reference {
             return Err("spinning cases require an initial strike".into());
         }
         let q = DQuat::from_rotation_z(c.yaw)
-            * (DQuat::from_rotation_y(0.6) * DQuat::from_rotation_x(c.roll));
+            * (DQuat::from_rotation_y(c.pitch) * DQuat::from_rotation_x(c.roll));
         let r = q * CORNER;
         let x = -r.z * DVec3::Z;
-        let rf = q * FOOT_PIVOT;
+        let rf = q * c.foot_pivot;
         let rs = SHANK_PIVOT;
         let w = c.axis * c.rate;
         let v = c.contact_velocity - w.cross(r);
         let foot = Link {
             mass: 2.,
             half: DVec3::new(0.12, 0.06, 0.03),
-            pivot: FOOT_PIVOT,
+            pivot: c.foot_pivot,
             at_hit: State { x, q, v, w },
         };
         let shank = Link {

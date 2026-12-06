@@ -5,8 +5,10 @@
 use super::*;
 #[path = "grip.rs"]
 mod grip;
+#[path = "sole.rs"]
+mod sole;
 
-/// One end of a striking edge, including a touching end that unloads.
+/// One vertex of a striking edge or face, including unloaded points.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EdgeContact {
     /// The angular impulse includes the moment of this end's friction.
@@ -21,23 +23,38 @@ pub struct EdgeContact {
     pub sticking: bool,
 }
 
+pub(super) enum Footprint {
+    Corner(Vector),
+    Edge([Vector; 2]),
+    Face([Vector; 4]),
+}
+
 impl BoxModel {
-    pub(super) fn edge(
-        &self,
-        foot: State,
-        hit: usize,
-    ) -> Result<Option<[Vector; 2]>, PhysicsError> {
-        let mut other = None;
+    pub(super) fn footprint(&self, foot: State, hit: usize) -> Result<Footprint, PhysicsError> {
+        let mut bits = 1u8 << hit;
         for (i, &corner) in self.corners.iter().enumerate() {
-            if i == hit || self.gap(foot, corner) > self.tolerance {
-                continue;
+            if self.gap(foot, corner) <= self.tolerance {
+                bits |= 1 << i;
             }
-            if other.is_some() || !(hit ^ i).is_power_of_two() {
-                return Err(unresolved());
-            }
-            other = Some(i);
         }
-        Ok(other.map(|i| [hit.min(i), hit.max(i)].map(|k| foot.q * self.corners[k])))
+        // A valid box feature must be a vertex, two adjacent corners or
+        // the four corners with one common sign bit. Reject near-degeneracy.
+        let mut remaining = bits;
+        let mut next = || {
+            let i = remaining.trailing_zeros() as usize;
+            remaining &= remaining - 1;
+            foot.q * self.corners[i]
+        };
+        match bits.count_ones() {
+            1 => Ok(Footprint::Corner(next())),
+            2 if (bits.trailing_zeros() ^ (7 - bits.leading_zeros())).is_power_of_two() => {
+                Ok(Footprint::Edge(std::array::from_fn(|_| next())))
+            }
+            4 if matches!(bits, 0x0f | 0xf0 | 0x33 | 0xcc | 0x55 | 0xaa) => {
+                Ok(Footprint::Face(std::array::from_fn(|_| next())))
+            }
+            _ => Err(unresolved()),
+        }
     }
 }
 
@@ -124,49 +141,6 @@ impl Pair {
         }
         single.ok_or_else(unresolved)
     }
-
-    // Verify the reconstructed motion, not just the residual of the block
-    // iteration. Work is summed because the endpoints can exchange energy.
-    fn validate(
-        &self,
-        contacts: [EdgeContact; 2],
-        impulses: [Vector; 2],
-    ) -> Result<(), PhysicsError> {
-        let speed = self.before[0].length().max(self.before[1].length());
-        let tol = 1e-11 * speed;
-        let mut work = 0.;
-        for i in 0..2 {
-            let end = contacts[i];
-            let j = impulses[i];
-            let slip = Vector::from(end.outgoing_tangent_m_s);
-            let vz = end.impact.outgoing_speed_m_s;
-            let residual = vz + self.e * self.before[i].z;
-            let t = j.with_z(0.);
-            let limit = self.mu * j.z;
-            let cone = if end.sticking {
-                slip.length()
-            } else if limit > 0. {
-                (slip + t / limit * slip.length()).length()
-            } else {
-                0.
-            };
-            if j.z < 0.
-                || residual < -tol
-                || (j.z > 0. && residual.abs() > tol)
-                || t.length() > (1. + 1e-12) * limit
-                || !cone.is_finite()
-                || cone > tol
-            {
-                return Err(unresolved());
-            }
-            work += j.dot(self.before[i] + slip.with_z(vz));
-        }
-        let bound = tol * (impulses[0].length() + impulses[1].length());
-        if !work.is_finite() || !bound.is_finite() || work > bound {
-            return Err(unresolved());
-        }
-        Ok(())
-    }
 }
 
 impl Ankle {
@@ -212,23 +186,79 @@ impl Ankle {
             dw: w0 + w1,
             du: u0 + u1,
             sticking: solution.iter().all(|&(j, stuck)| j.z == 0. || stuck),
-            edge: Some(Edge { pair, solution }),
+            edge: Some(Patch {
+                r,
+                before: pair.before,
+                inverse_mass: pair.diag.map(|x| x.z_axis.z),
+                e: pair.e,
+                mu,
+                solution,
+            }),
+            sole: None,
         })
     }
 }
 
-pub(super) struct Edge {
-    pair: Pair,
-    solution: [(Vector, bool); 2],
+pub(super) struct Patch<const N: usize> {
+    r: [Vector; N],
+    before: [Vector; N],
+    inverse_mass: [f64; N],
+    e: f64,
+    mu: f64,
+    solution: [(Vector, bool); N],
 }
-impl Edge {
+impl<const N: usize> Patch<N> {
+    // Verify the reconstructed motion, not just the residual of the block
+    // iteration. Work is summed because the endpoints can exchange energy.
+    fn validate(
+        &self,
+        contacts: [EdgeContact; N],
+        impulses: [Vector; N],
+    ) -> Result<(), PhysicsError> {
+        let speed = self.before.iter().map(|v| v.length()).fold(0., f64::max);
+        let tol = 1e-11 * speed;
+        let mut work = 0.;
+        for i in 0..N {
+            let end = contacts[i];
+            let j = impulses[i];
+            let slip = Vector::from(end.outgoing_tangent_m_s);
+            let vz = end.impact.outgoing_speed_m_s;
+            let residual = vz + self.e * self.before[i].z;
+            let t = j.with_z(0.);
+            let limit = self.mu * j.z;
+            let speed = slip.x.hypot(slip.y);
+            let cone = if end.sticking {
+                speed
+            } else if limit > 0. {
+                let residual = slip + t / limit * speed;
+                residual.x.hypot(residual.y)
+            } else {
+                0.
+            };
+            if j.z < 0.
+                || residual < -tol
+                || (j.z > 0. && residual.abs() > tol)
+                || t.x.hypot(t.y) > (1. + 1e-12) * limit
+                || !cone.is_finite()
+                || cone > tol
+            {
+                return Err(unresolved());
+            }
+            work += j.dot(self.before[i] + slip.with_z(vz));
+        }
+        let bound = tol * impulses.iter().map(|v| v.length()).sum::<f64>();
+        if !work.is_finite() || !bound.is_finite() || work > bound {
+            return Err(unresolved());
+        }
+        Ok(())
+    }
     pub(super) fn report(
         &self,
         foot: State,
         floor: f64,
         time_s: f64,
-    ) -> Result<[EdgeContact; 2], PhysicsError> {
-        let p = &self.pair;
+    ) -> Result<[EdgeContact; N], PhysicsError> {
+        let p = self;
         let ends = std::array::from_fn(|i| {
             let r = p.r[i];
             let (j, sticking) = self.solution[i];
@@ -237,7 +267,7 @@ impl Edge {
                 impact: BoxPlaneImpact {
                     time_s,
                     point_m: (foot.x + r).with_z(floor).into(),
-                    effective_mass_kg: p.diag[i].z_axis.z.recip(),
+                    effective_mass_kg: p.inverse_mass[i].recip(),
                     normal_impulse_ns: j.z,
                     angular_impulse_nms: r.cross(j).into(),
                     incoming_speed_m_s: p.before[i].z,

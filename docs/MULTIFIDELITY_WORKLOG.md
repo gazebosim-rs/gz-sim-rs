@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-06 — Four corners of a flat foot land together
+
+The opt-in moving ankle step now handles a whole box face striking a horizontal plane. It resolves the combined impulse and torque, then reports all four corners, including those carrying zero load. Where different normal loads produce the same motion, it chooses the nonnegative split with the smallest sum of squares. Tangential impulses obey a separate friction limit at each corner. Ordinary robot stepping is unchanged.
+
+All 40 frictionless landings agreed with an independent calculation using both bodies and five hinge constraints. The largest corner impulse difference was below 2.71 × 10⁻¹³ N·s. With the ankle behind the heel, the heel took all 23.349 N·s and the toes rose at 2.27 m/s. Both gz-web-rs views passed all 23 frame checks and reset. [Measurements, equations and playback](measurements/local-manipulation/sole-ankle.md)
+
+The optimized backend passed 193 tests and eight impact examples passed 69, including pause and reset through Bevy. All 576 earlier trials reproduced byte for byte. Backend tests check the analytical grip threshold, axis reversals, rotation from friction, second-impact rejection and invalid or unconverged solves. Separate LLVM profiles covered 234/239 changed production lines and 525/538 regions in gz-physics-rapier and 296/299 lines and 524/536 regions in gz-sim-cli. Formatting and Clippy passed.
+
+Next, follow a fully inelastic landing into sustained support and check the weight transfer as the foot rocks onto an edge.
+
 ## 2026-12-06 — Both ends of a foot edge land together
 
 Extended the opt-in moving ankle step to resolve two closing vertices on one edge at the same instant. Each endpoint reports its impulse, velocity and grip state. The combined report retains the normal impulse center and the full ground moment, including twisting friction. The step supports either end unloading and verifies the energy change before committing the jump.

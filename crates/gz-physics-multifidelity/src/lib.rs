@@ -357,7 +357,7 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
-    /// Resolve a corner or simultaneous edge strike of a box foot on a floating
+    /// Resolve a corner, edge or flat face strike of a box foot on a floating
     /// box shank by add_revolute. The hinge impulses act on the child foot.
     /// The combined material coefficient sets the Coulomb impulse limit.
     /// Sticking applies at the instant of impact. The toe may rebound.

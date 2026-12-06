@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
 
+fn audit(rig: &mut Rig) -> [EdgeContact; 2] {
+    audit_patch(rig, |r| r.edge.unwrap())
+}
+
 fn drop_edge(gap: f64, mu: f64, offset: f64) -> Rig {
     let mut rig = Rig::with_offset(
         gap,
@@ -40,10 +44,6 @@ fn planar(mu: f64) -> Vector {
     (Vector::Z - ratio * Vector::X) * (bounce / (zz - ratio * xz))
 }
 
-fn impulse(c: EdgeContact) -> Vector {
-    Vector::from(c.tangential_impulse_ns).with_z(c.impact.normal_impulse_ns)
-}
-
 #[test]
 fn symmetric_edge_matches_independent_planar_dynamics_on_both_sides_of_grip() {
     for mu in [0., 0.22, 0.5, 0.61, 0.75, 1.] {
@@ -62,44 +62,6 @@ fn symmetric_edge_matches_independent_planar_dynamics_on_both_sides_of_grip() {
         rig.anchors();
         assert!(rig.landing().edge.is_none());
     }
-}
-
-fn audit(rig: &mut Rig) -> [EdgeContact; 2] {
-    let before = rig.states();
-    let report = rig.landing();
-    let after = rig.states();
-    let ends = report.edge.unwrap();
-    let hit = report.strike.impact.unwrap();
-    let mut ground = Vector::ZERO;
-    let mut moment = Vector::ZERO;
-    let mut work = 0.;
-    for end in ends {
-        let r = Vector::from(end.impact.point_m) - after[1].x;
-        let incoming = before[1].v + before[1].w.cross(r);
-        let outgoing = after[1].v + after[1].w.cross(r);
-        let j = impulse(end);
-        near(end.impact.incoming_speed_m_s, incoming.z);
-        near(end.impact.outgoing_speed_m_s, outgoing.z);
-        small(Vector::from(end.outgoing_tangent_m_s) - outgoing.with_z(0.));
-        small(Vector::from(end.impact.angular_impulse_nms) - r.cross(j));
-        assert!(j.z >= 0. && outgoing.z + 0.65 * incoming.z >= -1e-10);
-        near(j.z * (outgoing.z + 0.65 * incoming.z), 0.);
-        ground += j;
-        moment += r.cross(j);
-        work += 0.5 * j.dot(incoming + outgoing);
-    }
-    let (p, l, k) = totals(before);
-    let (p1, l1, k1) = totals(after);
-    small(ground - Vector::from(report.tangential_impulse_ns).with_z(hit.normal_impulse_ns));
-    small(moment - Vector::from(hit.angular_impulse_nms));
-    small(p1 - p - ground);
-    small(l1 - l - moment - after[1].x.cross(ground));
-    near(k1 - k, work);
-    assert!(work <= 0.);
-    let h = Vector::from(report.strike.hinge_impulse_ns);
-    small(h + MASS[0] * (after[0].v - before[0].v));
-    small(h - DT.as_secs_f64() * Vector::from(report.mean_hinge_force_n));
-    ends
 }
 
 #[test]
@@ -165,13 +127,16 @@ fn spinning_edge_applies_only_compressive_loads_and_refuses_a_departing_end() {
 }
 
 #[test]
-fn near_edge_is_not_merged_and_full_face_fails_without_mutation() {
+fn near_edge_is_not_merged_and_full_face_has_its_own_report() {
     let q = Rotation::from_rotation_y(0.6) * Rotation::from_rotation_x(1e-6);
     let mut single = Rig::with_pose(0.0036, 0.65, q, 0.2);
     let step = single.landing();
     assert!(step.strike.impact.is_some() && step.edge.is_none());
     let mut face = Rig::with_pose(0.0036, 0.65, Rotation::IDENTITY, 0.2);
-    face.unchanged_after_rejection(DT);
+    let flat = face.landing();
+    assert!(flat.edge.is_none() && flat.sole.is_some());
+    let mut unresolved = Rig::with_pose(0., 0., Rotation::IDENTITY, 0.2);
+    unresolved.unchanged_after_rejection(DT);
 }
 
 #[test]

@@ -33,6 +33,8 @@ pub(super) struct Case {
     pub contact_velocity: DVec3,
     pub rate: f64,
     pub roll: f64,
+    pub pitch: f64,
+    pub foot_pivot: DVec3,
     pub yaw: f64,
 }
 pub(super) const SHANK: Case = Case {
@@ -44,6 +46,8 @@ pub(super) const SHANK: Case = Case {
     contact_velocity: DVec3::new(0.4, 0., -1.8),
     rate: 0.,
     roll: 0.5,
+    pitch: 0.6,
+    foot_pivot: FOOT_PIVOT,
     yaw: 0.,
 };
 impl Case {
@@ -90,7 +94,7 @@ pub(super) struct Sample {
 }
 impl Sample {
     pub(super) fn new(s: State, l: Link, j: f64) -> Self {
-        let corner = if l.pivot == FOOT_PIVOT {
+        let corner = if l.pivot != SHANK_PIVOT {
             CORNER
         } else {
             -l.half
@@ -327,7 +331,7 @@ impl Fixture {
             shank_mass_kg: r.shank.mass,
             foot_half_extents_m: r.foot.half.into(),
             shank_half_extents_m: r.shank.half.into(),
-            foot_anchor_local_m: FOOT_PIVOT.into(),
+            foot_anchor_local_m: r.foot.pivot.into(),
             shank_anchor_local_m: SHANK_PIVOT.into(),
             corner_local_m: CORNER.into(),
         }

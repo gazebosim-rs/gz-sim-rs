@@ -268,10 +268,14 @@ fn moving_ankle_refuses_incompatible_motion_and_preserves_pending_load() {
 }
 
 #[test]
-fn moving_ankle_rejects_shank_edge_and_repeated_ground_impacts() {
+fn moving_ankle_separates_face_arrival_from_shank_and_repeated_impacts() {
     let mut low = Rig::with_pose(0.01, 0.65, Rotation::IDENTITY, 0.072);
     low.unchanged_after_rejection(DT);
-    Rig::with_pose(0., 0.65, Rotation::IDENTITY, 0.2).unchanged_after_rejection(DT);
+    let mut face = Rig::with_pose(0., 0.65, Rotation::IDENTITY, 0.2);
+    assert!(face.landing().sole.is_some());
+    let mut departing = Rig::with_pose(0., 0.65, Rotation::IDENTITY, 0.2);
+    departing.spin(35. * Vector::X, 0.);
+    departing.unchanged_after_rejection(DT);
     Rig::new(0., 0.).unchanged_after_rejection(DT);
     let mut bounce = Rig::new(0., 0.01);
     bounce.w.world.gravity.z = -100.;
@@ -563,3 +567,51 @@ fn a_frictional_strike_inside_a_spinning_step_matches_subdivision() {
 
 #[path = "moving/edge_tests.rs"]
 mod edge_tests;
+
+#[path = "moving/sole_tests.rs"]
+mod sole_tests;
+
+fn impulse(c: EdgeContact) -> Vector {
+    Vector::from(c.tangential_impulse_ns).with_z(c.impact.normal_impulse_ns)
+}
+
+fn audit_patch<const N: usize>(
+    rig: &mut Rig,
+    contacts: impl FnOnce(MovingAnkleStep) -> [EdgeContact; N],
+) -> [EdgeContact; N] {
+    let before = rig.states();
+    let report = rig.landing();
+    let after = rig.states();
+    let ends = contacts(report);
+    let hit = report.strike.impact.unwrap();
+    let mut ground = Vector::ZERO;
+    let mut moment = Vector::ZERO;
+    let mut work = 0.;
+    for end in ends {
+        let r = Vector::from(end.impact.point_m) - after[1].x;
+        let incoming = before[1].v + before[1].w.cross(r);
+        let outgoing = after[1].v + after[1].w.cross(r);
+        let j = impulse(end);
+        near(end.impact.incoming_speed_m_s, incoming.z);
+        near(end.impact.outgoing_speed_m_s, outgoing.z);
+        small(Vector::from(end.outgoing_tangent_m_s) - outgoing.with_z(0.));
+        small(Vector::from(end.impact.angular_impulse_nms) - r.cross(j));
+        assert!(j.z >= 0. && outgoing.z + 0.65 * incoming.z >= -1e-10);
+        near(j.z * (outgoing.z + 0.65 * incoming.z), 0.);
+        ground += j;
+        moment += r.cross(j);
+        work += 0.5 * j.dot(incoming + outgoing);
+    }
+    let (p, l, k) = totals(before);
+    let (p1, l1, k1) = totals(after);
+    small(ground - Vector::from(report.tangential_impulse_ns).with_z(hit.normal_impulse_ns));
+    small(moment - Vector::from(hit.angular_impulse_nms));
+    small(p1 - p - ground);
+    small(l1 - l - moment - after[1].x.cross(ground));
+    near(k1 - k, work);
+    assert!(work <= 0.);
+    let h = Vector::from(report.strike.hinge_impulse_ns);
+    small(h + MASS[0] * (after[0].v - before[0].v));
+    small(h - DT.as_secs_f64() * Vector::from(report.mean_hinge_force_n));
+    ends
+}

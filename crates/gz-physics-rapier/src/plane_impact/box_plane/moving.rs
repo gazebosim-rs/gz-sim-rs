@@ -12,17 +12,22 @@ type Links = [State; 2];
 /// Impulse at the instant of contact and load over the complete public step.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct MovingAnkleStep {
-    /// Jump on the child foot. For an edge the point and velocities are at
+    /// Jump on the child foot. For an edge or face the point and velocities are at
     /// the center of normal impulse, with the full moment about the foot COM.
     pub strike: HingedBoxStep,
     /// Simultaneous contacts in increasing local box coordinate along the
     /// edge. Includes both endpoints even when one carries zero impulse.
     pub edge: Option<[EdgeContact; 2]>,
+    /// Four simultaneous contacts in local vertex order (X bit first,
+    /// then Y and Z). On the bottom face these are --, +-, -+, ++ in XY.
+    /// The normal split minimizes squared corner impulses for the same
+    /// resultant. A zero impulse alone does not imply faster separation.
+    pub sole: Option<[EdgeContact; 4]>,
     /// World friction impulse on the foot (N·s), perpendicular to +Z.
     pub tangential_impulse_ns: [f64; 3],
-    /// World tangential velocity at the corner immediately before impact.
+    /// World tangential velocity at the reported point immediately before impact.
     pub incoming_tangent_m_s: [f64; 3],
-    /// World tangential velocity at the corner immediately after impact.
+    /// World tangential velocity at the reported point immediately after impact.
     pub outgoing_tangent_m_s: [f64; 3],
     /// Friction arrested slip at impact. This does not imply sustained support.
     /// False during flight, on pause and for a frictionless contact.
@@ -41,7 +46,8 @@ struct Jump {
     dw: Vector,
     du: f64,
     sticking: bool,
-    edge: Option<edge::Edge>,
+    edge: Option<edge::Patch<2>>,
+    sole: Option<edge::Patch<4>>,
 }
 
 struct Ankle {
@@ -192,6 +198,7 @@ impl Ankle {
             du,
             sticking,
             edge: None,
+            sole: None,
         })
     }
 
@@ -214,10 +221,11 @@ impl Ankle {
             du,
             sticking,
             edge,
-        } = if let Some(ends) = model.edge(foot, i)? {
-            self.edge_jump(&m, foot, ends, mu)?
-        } else {
-            self.corner_jump(&m, foot, foot.q * model.corners[i], mu)?
+            sole,
+        } = match model.footprint(foot, i)? {
+            edge::Footprint::Corner(r) => self.corner_jump(&m, foot, r, mu)?,
+            edge::Footprint::Edge(r) => self.edge_jump(&m, foot, r, mu)?,
+            edge::Footprint::Face(r) => self.sole_jump(&m, foot, r, mu)?,
         };
         let before = foot.v + foot.w.cross(r);
         let (foot_dw, dv) = m.motion(dw, du);
@@ -240,7 +248,10 @@ impl Ankle {
         let edge = edge
             .map(|s| s.report(after[1], model.floor, time_s))
             .transpose()?;
-        if edge.is_none() && mu > 0. {
+        let sole = sole
+            .map(|s| s.report(after[1], model.floor, time_s))
+            .transpose()?;
+        if edge.is_none() && sole.is_none() && mu > 0. {
             coulomb::check(before, out, ground, model.restitution, sticking)?;
         }
         let rate = (foot.w - leg.w).dot(m.axis);
@@ -257,6 +268,7 @@ impl Ankle {
             after,
             MovingAnkleStep {
                 edge,
+                sole,
                 strike: HingedBoxStep {
                     impact: Some(impact),
                     hinge_impulse_ns: reaction.to_array(),
@@ -482,7 +494,8 @@ impl<'a> Swing<'a> {
 impl RapierBackend {
     /// Advance two centered boxes in uniform gravity with one free revolute.
     /// The parent shank must remain above the fixed horizontal plane.
-    /// An isolated corner or two closing endpoints of one edge may hit.
+    /// One corner, a complete edge or a flat face may strike. All touching
+    /// vertices must be closing. Resting contact requires the general solver.
     /// At impact friction either arrests tangential motion or acts opposite
     /// the outgoing slip at the Coulomb limit. Energy-gaining jumps are refused.
     /// Reports both the impact and the interval mean hinge force. No projection
