@@ -17,13 +17,14 @@ pub struct BoxPlaneStep {
     pub impact: Option<BoxPlaneImpact>,
 }
 
-/// A single instantaneous frictionless reaction on the box.
+/// A single instantaneous reaction on the box.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoxPlaneImpact {
     /// Seconds from the start of the public step. The right endpoint is included.
     pub time_s: f64,
     /// World location of the striking vertex at impact.
     pub point_m: [f64; 3],
+    /// Inverse normal response to a unit normal impulse, before friction coupling.
     pub effective_mass_kg: f64,
     /// Along world +Z.
     pub normal_impulse_ns: f64,
@@ -38,7 +39,7 @@ pub struct BoxPlaneImpact {
 fn unresolved() -> PhysicsError {
     PhysicsError::Unsupported {
         engine: "rapier",
-        capability: "box step requires free flight or one isolated frictionless corner strike",
+        capability: "box step requires free flight or one supported isolated corner strike",
     }
 }
 
@@ -63,6 +64,9 @@ struct BoxModel {
 
 impl BoxModel {
     fn from_pair(pair: PlanePair<'_>) -> Result<(Self, State), PhysicsError> {
+        if pair.mu != 0. {
+            return Err(unresolved());
+        }
         Self::with_reach(pair, 0., 2.)
     }
 
@@ -79,8 +83,7 @@ impl BoxModel {
             .ok_or_else(unresolved)?
             .half_extents;
         let mass = &b.mass_properties().local_mprops;
-        if pair.mu != 0.
-            || mass.local_com != Vector::ZERO
+        if mass.local_com != Vector::ZERO
             || !mass.inv_principal_inertia.is_finite()
             || mass.inv_principal_inertia.min_element() <= 0.
         {

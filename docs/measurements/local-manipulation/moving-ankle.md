@@ -71,4 +71,4 @@ The analytical comparison covers the impact. During rebound the example checks c
 
 ## Scope
 
-`MultiFidelityBackend::step_moving_ankle_plane` is opt-in. It advances two centered boxes in uniform gravity with one free revolute ankle and a fixed, horizontal, frictionless plane. The lower leg must clear the floor. Motors, limits, springs, applied loads, cached constraint impulses and ambiguous or multiple strikes require another solver. Unsupported steps leave both links unchanged. Ordinary robot stepping remains unchanged.
+`MultiFidelityBackend::step_moving_ankle_plane` is opt-in. It advances two centered boxes in uniform gravity with one free revolute ankle and a fixed horizontal plane. This comparison uses zero friction. The [frictional ankle comparison](frictional-ankle.md) adds sliding and sticking at the strike. The lower leg must clear the floor. Motors, limits, springs, applied loads, cached constraint impulses and ambiguous or multiple strikes require another solver. Unsupported steps leave both links unchanged. Ordinary robot stepping remains unchanged.

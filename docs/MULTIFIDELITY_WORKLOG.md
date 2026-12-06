@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-05 — Friction at a moving foot strike
+
+Extended the opt-in Rust ankle step to solve the sideways and upward impulses together. The step reports toe slip before and after the strike, the friction impulse and whether the toe gripped at impact. Both the contact moment and the average load through the ankle include the sideways impulse. The solver rejects energy-creating jumps before changing either link. Free boxes and world-pinned feet retain their previous frictionless restriction.
+
+All 36 cases matched a separate calculation using the two bodies' inertia tensors and a search over outgoing slip direction. At a friction coefficient of 0.22 the toe left the floor moving sideways at 2.652 m/s. At 0.75 it stopped slipping at impact and then rebounded. All four clocks agreed on either side of the predicted threshold of 0.5659834. The largest friction impulse error was below 1.46 × 10⁻¹⁴ N·s and energy balance error stayed below 1.38 × 10⁻¹² J. Both gz-web-rs recordings passed all 23 frame checks and reset. [Reproduction, measurements and playback](measurements/local-manipulation/frictional-ankle.md)
+
+The optimized backend passed 178 tests and six impact examples passed 55, including Bevy pause and reset. The 504 earlier trials reproduced byte for byte. Separate LLVM profiles covered 133/137 changed production lines and 304/312 regions in gz-physics-rapier, and 444/451 and 763/800 in gz-sim-cli. Formatting and Clippy passed.
+
+This covers a single corner strike. Next, resolve simultaneous contact at both ends of a foot edge and check the distribution of load before extending to full-sole support.
+
 ## 2026-12-05 — A foot transfers load to a moving lower leg
 
 Added an opt-in step for a free lower leg and foot joined by a revolute ankle. The Rust solver follows both links through flight, a single frictionless corner impact and rebound. It reports the instantaneous reaction and the mean force through the ankle over the whole step. A rotating straight pair also reproduced the analytical continuous force for 100 steps without a strike. The Bevy example checks pause and reset.

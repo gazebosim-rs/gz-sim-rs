@@ -5,7 +5,7 @@
 use super::*;
 
 #[derive(Clone, Copy)]
-pub(super) struct Link {
+pub(crate) struct Link {
     pub mass: f64,
     pub half: DVec3,
     pub pivot: DVec3,
@@ -81,7 +81,7 @@ fn solve(mut a: [[f64; 7]; 6]) -> Result<[f64; 6]> {
     Ok(a.map(|row| row[6]))
 }
 
-pub(super) struct Reference {
+pub(crate) struct Reference {
     pub c: Case,
     pub foot: Link,
     pub shank: Link,
@@ -90,10 +90,18 @@ pub(super) struct Reference {
     pub hinge: DVec3,
     pub couple: DVec3,
     pub outgoing_rate: f64,
+    pub tangent: DVec3,
+    pub slip: DVec3,
 }
 
 impl Reference {
     pub fn new(c: Case) -> Result<Self> {
+        Self::with_tangent(c, DVec3::ZERO)
+    }
+
+    // Prescribe a tangential impulse at the toe. The six unknowns still
+    // enforce the pin and normal restitution, including cross-coupling.
+    pub fn with_tangent(c: Case, tangent: DVec3) -> Result<Self> {
         if c.rate != 0. && c.hit_ns != 0 {
             return Err("spinning cases require an initial strike".into());
         }
@@ -144,11 +152,19 @@ impl Reference {
         }
         matrix[5][6] = rhs;
         let free_mass = matrix[5][5].recip();
+        let normal_mass = solve(matrix)?[5] / rhs;
+        let external = foot.response(Wrench::at(r, tangent));
+        for (i, [f, _]) in rows.into_iter().enumerate() {
+            matrix[i][6] -= f.dot(external);
+        }
         let [hx, hy, hz, hb, hd, j] = solve(matrix)?;
         let hinge = DVec3::new(hx, hy, hz);
         let couple = hb * b + hd * d;
         let dwf = foot
-            .response(Wrench(DVec3::ZERO, rf.cross(hinge) + couple + j * toe.1))
+            .response(Wrench(
+                DVec3::ZERO,
+                rf.cross(hinge) + couple + j * toe.1 + r.cross(tangent),
+            ))
             .1;
         let dws = shank
             .response(Wrench(DVec3::ZERO, -rs.cross(hinge) - couple))
@@ -162,11 +178,20 @@ impl Reference {
             incoming_speed_m_s: c.contact_velocity.z,
             outgoing_speed_m_s: -E * c.contact_velocity.z,
         };
+        let mut hit = make_hit(normal_mass);
+        if tangent != DVec3::ZERO {
+            hit.normal_impulse_ns = j;
+            hit.angular_impulse_nms = (j * toe.1 + r.cross(tangent)).into();
+        }
+        let outgoing =
+            c.contact_velocity + (hinge + tangent + j * DVec3::Z) / foot.mass + dwf.cross(r);
         Ok(Self {
             c,
             foot,
             shank,
-            hit: make_hit(j / rhs),
+            hit,
+            tangent,
+            slip: outgoing.truncate().extend(0.),
             free: make_hit(free_mass),
             hinge,
             couple,

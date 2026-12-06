@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
 
-pub(super) fn check(name: &str, error: f64, limit: f64) -> Result<()> {
+pub(crate) fn check(name: &str, error: f64, limit: f64) -> Result<()> {
     if !error.is_finite() || error.abs() > limit {
         return Err(format!("{name} error {error} exceeds {limit}").into());
     }
@@ -13,7 +13,7 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 impl Impact {
-    pub(super) fn verify(&self, h: BoxPlaneImpact, start: u64) -> Result<Impact> {
+    pub(crate) fn verify(&self, h: BoxPlaneImpact, start: u64) -> Result<Impact> {
         let time_s = start as f64 * 1e-9 + h.time_s;
         check("impact time (s)", time_s - self.time_s, 1e-11)?;
         for (name, err) in [
@@ -91,8 +91,8 @@ impl Reference {
 }
 
 #[derive(Default, Serialize)]
-pub(super) struct Errors {
-    pub(super) max_mean_force_error_n: f64,
+pub(crate) struct Errors {
+    pub(crate) max_mean_force_error_n: f64,
     max_anchor_gap_m: f64,
     max_anchor_speed_error_m_s: f64,
     max_axis_error: f64,
@@ -158,11 +158,13 @@ impl Errors {
         } else {
             0.
         };
-        let ground = impulse * DVec3::Z;
+        let tangent = if impulse > 0. { r.tangent } else { DVec3::ZERO };
+        let ground = impulse * DVec3::Z + tangent;
         let x0 = center(u, v);
         let p0 = linear(u, v) + ground;
         let l0 = angular(u, v) + (DVec3::from(r.hit.point_m) - x0).cross(ground);
-        let loss = -0.5 * impulse * (1. - E) * c.contact_velocity.z;
+        let loss = -0.5 * impulse * (1. - E) * c.contact_velocity.z
+            - 0.5 * tangent.dot(c.contact_velocity + r.slip);
         let ra = a.q * f.pivot;
         let rb = b.q * s.pivot;
         let axis = b.q * c.axis;
@@ -220,7 +222,13 @@ impl Errors {
         }
         if ns > 0 && ns == c.hit_ns {
             let moment = DVec3::from(r.hit.angular_impulse_nms);
-            let toe_speed = (a.v + a.w.cross(a.q * CORNER)).z;
+            let toe = a.v + a.w.cross(a.q * CORNER);
+            check(
+                "outgoing slip on foot (m/s)",
+                toe.truncate().distance(r.slip.truncate()),
+                1e-9,
+            )?;
+            let toe_speed = toe.z;
             check(
                 "rebound measured on foot (m/s)",
                 toe_speed - r.hit.outgoing_speed_m_s,

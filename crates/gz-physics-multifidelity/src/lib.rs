@@ -359,6 +359,9 @@ impl MultiFidelityBackend {
 
     /// Resolve a single corner impact of a box foot attached to a floating
     /// box shank by add_revolute. The hinge impulses act on the child foot.
+    /// The combined material coefficient sets the Coulomb impulse limit.
+    /// Sticking applies at the instant of impact. The toe may rebound.
+    /// A jump that would create kinetic energy leaves both links unchanged.
     pub fn step_moving_ankle_plane(
         &mut self,
         joint: JointId,

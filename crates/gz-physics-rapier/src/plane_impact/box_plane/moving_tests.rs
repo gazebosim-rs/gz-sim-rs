@@ -367,3 +367,196 @@ fn moving_ankle_boundary_roundoff_cannot_invalidate_the_rebound() {
     assert!(rig.step(DT).unwrap().impact.is_none());
     rig.anchors();
 }
+
+impl Rig {
+    fn materials(&mut self, foot: f64, floor: f64) {
+        for (id, mu) in [(self.ids[1], foot), (self.plane, floor)] {
+            let shape = self.w.world.bodies[self.w.bodies[&id].0].colliders()[0];
+            self.w.world.colliders[shape].set_friction(mu);
+        }
+    }
+
+    fn landing(&mut self) -> MovingAnkleStep {
+        self.w
+            .step_moving_ankle_plane(self.j, self.plane, DT)
+            .unwrap()
+    }
+}
+
+#[test]
+fn toe_friction_closes_both_momentum_balances_and_the_energy_budget() {
+    for mu in [0., 1e-9, 0.05, 0.25, 1., 10.] {
+        let mut rig = Rig::new(0.0036, 0.65);
+        rig.materials(mu, 10.);
+        let before = rig.states();
+        let report = rig.landing();
+        let hit = report.strike.impact.unwrap();
+        let t = Vector::from(report.tangential_impulse_ns);
+        let j = t.with_z(hit.normal_impulse_ns);
+        let h = Vector::from(report.strike.hinge_impulse_ns);
+        let after = rig.states();
+        let [s, f] = after;
+        let a = f.q * TOE;
+        let v = f.v + f.w.cross(a);
+        let slip = v.with_z(0.);
+        near(v.z, 1.17);
+        near(t.z, 0.);
+        small(Vector::from(report.incoming_tangent_m_s) - 0.4 * Vector::X);
+        small(Vector::from(report.outgoing_tangent_m_s) - slip);
+        small(Vector::from(hit.angular_impulse_nms) - a.cross(j));
+        small(Vector::from(report.mean_hinge_force_n) * DT.as_secs_f64() - h);
+        small(MASS[0] * (s.v - before[0].v) + h);
+        small(MASS[1] * (f.v - before[1].v) - j - h);
+        let (p, l, k) = totals(before);
+        let (p1, l1, k1) = totals(after);
+        small(p1 - p - j);
+        small(l1 - l - Vector::from(hit.point_m).cross(j));
+        near(k1 - k, 0.5 * (v + before[1].v).dot(j));
+        assert!(k1 < k);
+        if report.sticking {
+            small(slip);
+            assert!(t.length() <= mu * j.z);
+        } else {
+            assert!(slip.length() > 1e-6);
+            small(t + mu * j.z * slip.normalize());
+        }
+        rig.anchors();
+        let mut reversed = Rig::new(0.0036, 0.65);
+        reversed.materials(10., mu);
+        assert_eq!(report, reversed.landing());
+        let lift = rig.landing();
+        assert_eq!(lift.strike.impact, None);
+        assert_eq!(lift.tangential_impulse_ns, [0.; 3]);
+        assert!(!lift.sticking);
+    }
+}
+
+#[test]
+fn toe_sticking_threshold_includes_normal_tangent_coupling() {
+    let run = |mu| {
+        let mut rig = Rig::new(0.0036, 0.65);
+        rig.materials(mu, mu);
+        rig.landing()
+    };
+    let grip = run(10.);
+    let load = |r: MovingAnkleStep| r.strike.impact.unwrap().normal_impulse_ns;
+    assert!(grip.sticking);
+    assert!((load(grip) - load(run(0.))).abs() > 0.01);
+    let threshold = Vector::from(grip.tangential_impulse_ns).length() / load(grip);
+    assert_eq!(grip, run(threshold * (1. + 1e-9)));
+    let slide = run(threshold * (1. - 1e-9));
+    assert!(!slide.sticking);
+    assert!(Vector::from(slide.outgoing_tangent_m_s).length() > 1e-11);
+    assert!((load(grip) - load(slide)).abs() < 1e-7);
+}
+
+#[test]
+fn energy_creating_elastic_stick_is_refused_before_either_link_moves() {
+    // Choose tangential entry opposite the drift induced solely by the
+    // normal impulse. Full restitution and sticking would do positive work.
+    let mut free = Rig::new(0.0036, 1.);
+    let r = free.landing();
+    let drift = Vector::from(r.outgoing_tangent_m_s) - Vector::from(r.incoming_tangent_m_s);
+    let v = (-0.5 * drift).with_z(-1.8);
+    let mut rig = Rig::new(0.0036, 1.);
+    for id in rig.ids {
+        rig.w.set_world_velocity(id, v.to_array(), [0.; 3]).unwrap();
+    }
+    rig.materials(10., 10.);
+    rig.unchanged_after_rejection(DT);
+    rig.materials(0., 1.);
+    assert_eq!(
+        rig.landing().strike.impact.unwrap().normal_impulse_ns,
+        r.strike.impact.unwrap().normal_impulse_ns
+    );
+}
+
+#[test]
+fn coulomb_solver_recovers_prescribed_oblique_sliding_in_any_horizontal_direction() {
+    let w = Matrix::from_cols(
+        Vector::new(1., 0.3, -0.15),
+        Vector::new(0.3, 2., 0.2),
+        Vector::new(-0.15, 0.2, 0.8),
+    );
+    for k in 0..64 {
+        let a = f64::from(k) * std::f64::consts::TAU / 64.;
+        let d = Vector::new(a.cos(), a.sin(), 0.);
+        for mu in [1e-10, 0.01, 0.3, 1.2] {
+            let j = 2. * (Vector::Z - mu * d);
+            let dv = w * j;
+            let before = (0.8 * d - dv).with_z(-dv.z / 1.5);
+            let (actual, stuck) = coulomb::solve(w, before, 0.5, mu).unwrap();
+            assert!(!stuck);
+            small(actual - j);
+            coulomb::check(before, before + w * actual, actual, 0.5, false).unwrap();
+        }
+    }
+}
+
+#[test]
+fn coulomb_solver_refuses_singular_and_unrepresentable_contact() {
+    let v = Vector::new(0.4, 0.1, -1.);
+    assert!(coulomb::solve(Matrix::ZERO, v, 0.5, 0.1).is_err());
+    assert!(coulomb::solve(Matrix::IDENTITY, v, 0.5, f64::from_bits(1)).is_err());
+    assert!(coulomb::check(v, v, Vector::Z, 0.5, true).is_err());
+    assert!(
+        coulomb::check(
+            -Vector::Z,
+            Vector::ZERO.with_z(f64::NAN),
+            Vector::Z,
+            0.,
+            true
+        )
+        .is_err()
+    );
+    assert!(coulomb::check(-Vector::Z, Vector::ZERO, Vector::Z * f64::MAX, 0., true).is_err());
+    assert!(coulomb::check(v, v.with_z(0.2), Vector::Z, 0.5, false).is_err());
+    assert!(coulomb::check(v, 0.2 * Vector::Z, Vector::Z, 0.5, true).is_err());
+}
+
+#[test]
+fn cone_boundary_sticks_and_tiny_unresolved_slip_is_never_reported_as_grip() {
+    let v = Vector::new(0.3, 0.4, -1.);
+    let (j, sticking) = coulomb::solve(Matrix::IDENTITY, v, 0., 0.5).unwrap();
+    assert!(sticking);
+    small(j + v);
+    let tiny = Vector::new(1e-165, 0., -1.);
+    assert!(coulomb::solve(Matrix::IDENTITY, tiny, 0., 1e-170).is_err());
+}
+
+#[test]
+fn a_frictional_strike_inside_a_spinning_step_matches_subdivision() {
+    let run = |n| {
+        let mut rig = Rig::new(0.002, 0.65);
+        rig.materials(0.15, 0.8);
+        rig.spin(Vector::new(-1.2, 2.1, 0.7), 3.);
+        let mut strike = None;
+        let mut integral = Vector::ZERO;
+        for i in 0..n {
+            let dt = DT / n;
+            let r = rig.w.step_moving_ankle_plane(rig.j, rig.plane, dt).unwrap();
+            integral += dt.as_secs_f64() * Vector::from(r.mean_hinge_force_n);
+            if let Some(hit) = r.strike.impact {
+                assert!(strike.is_none());
+                strike = Some((
+                    f64::from(i) * dt.as_secs_f64() + hit.time_s,
+                    Vector::from(r.tangential_impulse_ns).with_z(hit.normal_impulse_ns),
+                ));
+            }
+            rig.anchors();
+        }
+        (rig.states(), strike.unwrap(), integral)
+    };
+    let (one, (time, j), force) = run(1);
+    let (many, (t, reference), integrated) = run(16);
+    assert!(0. < time && time < DT.as_secs_f64() && j.with_z(0.).length() > 0.1);
+    near(time, t);
+    small(j - reference);
+    small(force - integrated);
+    for (a, b) in one.into_iter().zip(many) {
+        small(a.x - b.x);
+        small(a.v - b.v);
+        small(a.w - b.w);
+        near((a.q - b.q).length(), 0.);
+    }
+}

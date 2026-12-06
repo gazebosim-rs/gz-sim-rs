@@ -3,6 +3,7 @@
 //! Floating shank and foot. Eliminate translation at the system center of
 //! mass, leaving three shank angular velocities and one relative ankle rate.
 use super::*;
+mod coulomb;
 
 type Links = [State; 2];
 
@@ -11,6 +12,15 @@ type Links = [State; 2];
 pub struct MovingAnkleStep {
     /// Jump on the child foot. Excludes continuous loads.
     pub strike: HingedBoxStep,
+    /// World friction impulse on the foot (N·s), perpendicular to +Z.
+    pub tangential_impulse_ns: [f64; 3],
+    /// World tangential velocity at the corner immediately before impact.
+    pub incoming_tangent_m_s: [f64; 3],
+    /// World tangential velocity at the corner immediately after impact.
+    pub outgoing_tangent_m_s: [f64; 3],
+    /// Friction arrested slip at impact. This does not imply sustained support.
+    /// False during flight, on pause and for a frictionless contact.
+    pub sticking: bool,
     /// World force exerted on the foot by the shank, averaged over the
     /// whole interval including both smooth motion and any impact, in N.
     /// The shank receives the opposite force. A pause reports zero.
@@ -129,24 +139,39 @@ impl Ankle {
         state: Links,
         time_s: f64,
         i: usize,
-    ) -> Result<(Links, HingedBoxStep), PhysicsError> {
+        mu: f64,
+    ) -> Result<(Links, MovingAnkleStep), PhysicsError> {
         let [leg, foot] = state;
         let m = self.metric(leg.q, foot.q)?;
         let r = self.model[1].unique_arm(foot, i)?;
-        let incoming = (foot.v + foot.w.cross(r)).z;
-        // Generalized impulse from a unit normal force at the foot corner.
-        let angular = (self.fraction * m.separation + r).cross(Vector::Z);
-        let hinge = m.axis.cross(self.fraction * m.arm + r).z;
-        let (dw, du) = m.solve(angular, hinge);
-        let effective_mass_kg = (self.mass.recip() + angular.dot(dw) + hinge * du).recip();
-        let j = -(1. + self.model[1].restitution) * incoming * effective_mass_kg;
-        if !j.is_finite() || j <= 0. {
+        let before = foot.v + foot.w.cross(r);
+        let e = self.model[1].restitution;
+        let arm = self.fraction * m.separation + r;
+        let lever = m.axis.cross(self.fraction * m.arm + r);
+        let response = |j: Vector| m.solve(arm.cross(j), lever.dot(j));
+        let (dw, du) = response(Vector::Z);
+        let effective_mass_kg =
+            (self.mass.recip() + arm.cross(Vector::Z).dot(dw) + lever.z * du).recip();
+        let j0 = -(1. + e) * before.z * effective_mass_kg;
+        if !j0.is_finite() || j0 <= 0. {
             return Err(unresolved());
         }
-        let ground = j * Vector::Z;
-        let (foot_dw, dv) = m.motion(j * dw, j * du);
+        // Retain the scalar normal solve and its rounding for zero friction.
+        let (ground, sticking, dw, du) = if mu == 0. {
+            (j0 * Vector::Z, false, j0 * dw, j0 * du)
+        } else {
+            let column = |j: Vector| {
+                let (w, u) = response(j);
+                j / self.mass + w.cross(arm) + u * lever
+            };
+            let w = Matrix::from_cols(column(Vector::X), column(Vector::Y), column(Vector::Z));
+            let (j, stick) = coulomb::solve(w, before, e, mu)?;
+            let (w, u) = response(j);
+            (j, stick, w, u)
+        };
+        let (foot_dw, dv) = m.motion(dw, du);
         let mut after = state;
-        after[0].w += j * dw;
+        after[0].w += dw;
         after[1].w += foot_dw;
         after[0].v += ground / self.mass - (self.model[1].mass / self.mass) * dv;
         after[1].v += ground / self.mass + self.fraction * dv;
@@ -161,24 +186,35 @@ impl Ankle {
         {
             return Err(PhysicsError::InvalidValue);
         }
+        let out = after[1].v + after[1].w.cross(r);
+        if mu > 0. {
+            coulomb::check(before, out, ground, e, sticking)?;
+        }
         let rate = (foot.w - leg.w).dot(m.axis);
         let impact = BoxPlaneImpact {
             time_s,
             point_m: (foot.x + r).with_z(self.model[1].floor).to_array(),
             effective_mass_kg,
-            normal_impulse_ns: j,
+            normal_impulse_ns: ground.z,
             angular_impulse_nms: moment.to_array(),
-            incoming_speed_m_s: incoming,
-            outgoing_speed_m_s: (after[1].v + after[1].w.cross(r)).z,
+            incoming_speed_m_s: before.z,
+            outgoing_speed_m_s: out.z,
         };
         Ok((
             after,
-            HingedBoxStep {
-                impact: Some(impact),
-                hinge_impulse_ns: reaction.to_array(),
-                hinge_angular_impulse_nms: couple.to_array(),
-                incoming_rate_rad_s: rate,
-                outgoing_rate_rad_s: rate + j * du,
+            MovingAnkleStep {
+                strike: HingedBoxStep {
+                    impact: Some(impact),
+                    hinge_impulse_ns: reaction.to_array(),
+                    hinge_angular_impulse_nms: couple.to_array(),
+                    incoming_rate_rad_s: rate,
+                    outgoing_rate_rad_s: rate + du,
+                },
+                tangential_impulse_ns: ground.with_z(0.).to_array(),
+                incoming_tangent_m_s: before.with_z(0.).to_array(),
+                outgoing_tangent_m_s: out.with_z(0.).to_array(),
+                sticking,
+                ..MovingAnkleStep::default()
             },
         ))
     }
@@ -391,7 +427,9 @@ impl<'a> Swing<'a> {
 
 impl RapierBackend {
     /// Advance two centered boxes in uniform gravity with one free revolute.
-    /// The parent shank must remain above the fixed frictionless plane.
+    /// The parent shank must remain above the fixed horizontal plane.
+    /// At impact friction either arrests tangential motion or acts opposite
+    /// the outgoing slip at the Coulomb limit. Energy-gaining jumps are refused.
     /// Reports both the impact and the interval mean hinge force. No projection
     /// or partial step is published if another contact needs the full solver.
     pub fn step_moving_ankle_plane(
@@ -419,7 +457,9 @@ impl RapierBackend {
         // Use the same allowance when accepting the next step's input.
         let reach = 2. * a.translation.length() + 3. * b.translation.length();
         let (leg, s) = BoxModel::with_reach(self.plane_link(parent, plane, true)?, reach, 2.)?;
-        let (foot, f) = BoxModel::with_reach(self.plane_link(child, plane, true)?, reach, 3.)?;
+        let contact = self.plane_link(child, plane, true)?;
+        let mu = contact.mu;
+        let (foot, f) = BoxModel::with_reach(contact, reach, 3.)?;
         if leg.acceleration != foot.acceleration {
             return Err(unsupported());
         }
@@ -427,9 +467,9 @@ impl RapierBackend {
         let duration = dt.as_secs_f64();
         let (mut end, mut angle, hit, t) =
             Swing::new(&pair, [s, f], duration)?.advance(duration)?;
-        let mut report = HingedBoxStep::default();
+        let mut report = MovingAnkleStep::default();
         if let Some(i) = hit {
-            (end, report) = pair.strike(end, t, i)?;
+            (end, report) = pair.strike(end, t, i, mu)?;
             let left = duration - t;
             if left > 0. {
                 if pair.model[1].restitution == 0. {
@@ -445,10 +485,10 @@ impl RapierBackend {
         }
         // Subtract the two linear momentum balances to eliminate common
         // gravity. Include smooth joint loads during both parts of the swing.
-        let impulse = report.impact.map_or(0., |h| h.normal_impulse_ns);
+        let impulse = report.strike.impact.map_or(0., |h| h.normal_impulse_ns);
         let relative_change = (end[1].v - end[0].v) - (f.v - s.v);
-        let mean =
-            (pair.reduced * relative_change - pair.fraction * impulse * Vector::Z) / duration;
+        let ground = Vector::from(report.tangential_impulse_ns).with_z(impulse);
+        let mean = (pair.reduced * relative_change - pair.fraction * ground) / duration;
         if !mean.is_finite() {
             return Err(PhysicsError::InvalidValue);
         }
@@ -460,10 +500,8 @@ impl RapierBackend {
         }
         self.publish_plane_hinge(joint, angle);
         self.finish_plane_step(child, plane, dt, impulse, false);
-        Ok(MovingAnkleStep {
-            strike: report,
-            mean_hinge_force_n: mean.to_array(),
-        })
+        report.mean_hinge_force_n = mean.to_array();
+        Ok(report)
     }
 }
 
