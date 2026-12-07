@@ -264,10 +264,10 @@ fn reject_stale_loads_bad_corners_and_double_counted_impulses() -> Result<()> {
     let mut errors = Errors::default();
     let load = hit.support.unwrap();
     let x = Planar::rest();
-    assert!(errors.support(true, None, 0., x, 0.).is_err());
+    assert!(errors.support(true, None, 0., x, x.forces(0.)).is_err());
     assert!(
         errors
-            .support(false, Some(&load.into()), 0., x, 0.)
+            .support(false, Some(&load.into()), 0., x, x.forces(0.))
             .is_err()
     );
     let corruptions: [fn(&mut Support); 6] = [
@@ -284,7 +284,11 @@ fn reject_stale_loads_bad_corners_and_double_counted_impulses() -> Result<()> {
     for corrupt in corruptions {
         let mut bad = Support::from(load);
         corrupt(&mut bad);
-        assert!(errors.support(true, Some(&bad), 0., x, 0.).is_err());
+        assert!(
+            errors
+                .support(true, Some(&bad), 0., x, x.forces(0.))
+                .is_err()
+        );
     }
     let balance = |s, h| Errors::default().balance(c, HIT, before, s, h);
     let mut bad = hit;

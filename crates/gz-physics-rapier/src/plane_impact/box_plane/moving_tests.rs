@@ -624,3 +624,6 @@ mod support_tests;
 
 #[path = "moving/return_tests.rs"]
 mod return_tests;
+
+#[path = "moving/traction_tests.rs"]
+mod traction_tests;

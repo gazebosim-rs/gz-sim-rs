@@ -27,7 +27,7 @@ pub(super) struct Scene {
 impl Scene {
     pub(super) fn new(c: Case) -> Result<Self> {
         let mut world = MultiFidelityBackend::new([0., 0., -G])?;
-        let mu = IsotropicFriction::new(0.)?;
+        let mu = IsotropicFriction::new(c.friction())?;
         let plane = world.spawn_material_plane(
             PlaneSpec {
                 position: [0.; 3],
@@ -183,7 +183,7 @@ impl From<AnkleSupport> for Support {
     }
 }
 #[derive(Serialize)]
-pub(super) struct Frame {
+pub(super) struct Frame<T = Support> {
     pub(super) time_ns: u64,
     pub(super) foot: Sample,
     pub(super) shank: Sample,
@@ -194,17 +194,17 @@ pub(super) struct Frame {
     pub(super) torque_nm: f64,
     pub(super) gaps_m: [f64; 4],
     pub(super) strike_impulse_ns: f64,
-    pub(super) support: Option<Support>,
+    pub(super) support: Option<T>,
     pub(super) mean_hinge_force_n: [f64; 3],
     pub(super) cumulative_work_j: f64,
 }
 
-impl Frame {
+impl<T> Frame<T> {
     pub(super) fn new(
         ns: u64,
         s: Observation,
         h: MovingAnkleStep,
-        support: Option<Support>,
+        support: Option<T>,
         torque: f64,
         work: f64,
     ) -> Self {

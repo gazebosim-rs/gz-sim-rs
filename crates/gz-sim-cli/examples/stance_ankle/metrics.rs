@@ -114,7 +114,7 @@ impl Errors {
         h: Option<&Support>,
         dt: f64,
         x: Planar,
-        torque: f64,
+        forces: glam::DVec2,
     ) -> Result<()> {
         let load = match (landed, h) {
             (false, None) => return Ok(()),
@@ -127,7 +127,6 @@ impl Errors {
             load.normal_impulse_ns - load.corner_impulses_ns.iter().sum::<f64>(),
             1e-10,
         )?;
-        let forces = x.forces(torque);
         let [heel, toe] = x.corners();
         let cop = (forces.x * heel.x + forces.y * toe.x) / (forces.x + forces.y);
         peak(
@@ -168,6 +167,9 @@ impl Errors {
         let dt = c.step() as f64 * 1e-9;
         let strike = h.strike.impact.map_or(0., |i| i.normal_impulse_ns);
         let support = h.support.map_or(0., |a| a.normal_impulse_ns);
+        let friction = DVec3::from(h.tangential_impulse_ns)
+            + h.support
+                .map_or(DVec3::ZERO, |a| a.tangential_impulse_ns.into());
         check(
             "combined public reaction (N s)",
             s.normal - strike - support,
@@ -181,7 +183,7 @@ impl Errors {
         peak(
             &mut self.max_momentum_error_ns,
             "momentum (N s)",
-            (foot + leg - s.normal * DVec3::Z).length(),
+            (foot + leg - s.normal * DVec3::Z - friction).length(),
             1e-8,
         )?;
         peak(

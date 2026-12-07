@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-07 — Sustained friction on a rocking foot
+
+The opt-in moving ankle step now solves for friction and normal load together while the foot is flat or balanced on one edge. It locates stops and reversals within a step and reassesses heel and toe loads when friction changes direction. One regression catches a brief stop hidden between two positive speed samples. Another checks a heel that unloads exactly when sliding stops. Continuous friction, sliding distance and dissipated energy are reported separately from the landing impulse. The mean ankle force includes both.
+
+The same motor commands produced 49.717 mm, 3.225 mm and 0 mm of sliding on three floors. The initial grip threshold from the shank moment balance was 0.263766. Across four step sizes, all 8,775 supported samples and 48 landings agreed with an independent six-coordinate calculation on grip or slip. The maximum difference in cumulative sliding distance was below 1.60 × 10⁻¹⁴ m. Both gz-web-rs replays passed 196 frame checks and reset. [Measurements, equations and playback](measurements/local-manipulation/friction-rocking.md)
+
+The optimized backend passed 216 tests and eleven impact examples passed 90, including Bevy pause and reset. All 656 previous trials reproduced byte for byte. LLVM profiles covered 262/266 changed production lines and 467/490 regions in gz-physics-rapier and 520/533 lines and 887/914 regions in gz-sim-cli. Formatting and Clippy passed.
+
+Next, follow complete liftoff through free motion and landing. Sustained friction currently covers forward and backward rocking on a horizontal floor with no bounce and at most one strike per step. Lateral slip and twisting remain open. Ordinary robot stepping is unchanged.
+
 ## 2026-12-07 — Repeated heel and toe returns
 
 The opt-in planar support path now locates the instant a raised edge touches down and solves the impulse on the returning and planted edges together. It integrates load and motor work on both sides of the strike. A high-inertia test verifies the old edge can separate with zero impulse. Other checks cover a shallow approach, a return and immediate lift within one tick, arrival at the start and either side of the end boundary, and atomic rejection of a second return in the same public step.

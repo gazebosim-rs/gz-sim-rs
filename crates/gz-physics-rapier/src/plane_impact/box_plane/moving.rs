@@ -17,7 +17,7 @@ pub struct MovingAnkleStep {
     /// Jump on the child foot. For an edge or face the point and velocities are at
     /// the center of normal impulse, with the full moment about the foot COM.
     pub strike: HingedBoxStep,
-    /// Sustained normal forces, separate from the instantaneous strike.
+    /// Sustained contact forces, separate from the instantaneous strike.
     /// Includes both supported intervals on a rocking return.
     pub support: Option<AnkleSupport>,
     /// Simultaneous contacts in increasing local box coordinate along the
@@ -69,6 +69,7 @@ struct Ankle {
     mass: f64,
     fraction: f64,
     reduced: f64,
+    mu: f64,
 }
 
 fn tensor(m: &BoxModel, q: Rotation) -> Matrix {
@@ -106,7 +107,12 @@ impl Metric {
 }
 
 impl Ankle {
-    fn new(model: [BoxModel; 2], start: Links, frames: [Pose; 2]) -> Result<Self, PhysicsError> {
+    fn new(
+        model: [BoxModel; 2],
+        start: Links,
+        frames: [Pose; 2],
+        mu: f64,
+    ) -> Result<Self, PhysicsError> {
         let [leg, foot] = start;
         let arms = frames.map(|f| -f.translation);
         let axis = (frames[0].rotation * Vector::X).normalize();
@@ -137,6 +143,7 @@ impl Ankle {
             mass,
             fraction,
             reduced,
+            mu,
         })
     }
 
@@ -520,12 +527,14 @@ impl RapierBackend {
     /// Advance two centered boxes in uniform gravity with one free revolute.
     /// The parent shank must remain above the fixed horizontal plane.
     /// One corner, a complete edge or a flat face may strike. All touching
-    /// vertices must be closing on arrival from flight. A frictionless plastic landing
+    /// vertices must be closing on arrival from flight. A plastic landing
     /// can continue in planar support under downward gravity. A supported
     /// step accepts one accumulated, constant ankle torque. The support
     /// solve covers a flat sole, lift onto either transverse edge, and
     /// one return impact per public step. The planted edge can also
-    /// transmit an impulse when the opposite edge returns.
+    /// transmit an impulse when the opposite edge returns. Sustained
+    /// friction uses the same Coulomb coefficient and requires motion
+    /// in the sagittal plane. The support and strike report grip separately.
     /// At impact friction either arrests tangential motion or acts opposite
     /// the outgoing slip at the Coulomb limit. Energy-gaining jumps are refused.
     /// Reports both the impact and the interval mean hinge force. No projection
@@ -560,7 +569,7 @@ impl RapierBackend {
         if leg.acceleration != foot.acceleration {
             return Err(unsupported());
         }
-        let pair = Ankle::new([leg, foot], [s, f], [a, b])?;
+        let pair = Ankle::new([leg, foot], [s, f], [a, b], mu)?;
         let duration = dt.as_secs_f64();
         let effort = self.pending_joint_effort(joint);
         let mut report = MovingAnkleStep::default();
@@ -568,7 +577,7 @@ impl RapierBackend {
         let mut angle = 0.;
         let mut incoming = None;
         let mut remaining = duration;
-        let mut support = pair.supporting(end, mu);
+        let mut support = pair.supporting(end);
         if !support {
             if effort.is_some() {
                 return Err(unsupported());
@@ -580,7 +589,7 @@ impl RapierBackend {
                 incoming = Some(end);
                 (end, report) = pair.strike(end, t, Arrival::Flight(i), mu)?;
                 remaining -= t;
-                support = pair.supporting(end, mu);
+                support = pair.supporting(end);
                 if !support && remaining > 0. {
                     if pair.model[1].restitution == 0. {
                         return Err(unresolved());
@@ -613,7 +622,10 @@ impl RapierBackend {
         let impulse = report.strike.impact.map_or(0., |h| h.normal_impulse_ns)
             + report.support.map_or(0., |h| h.normal_impulse_ns);
         let relative_change = (end[1].v - end[0].v) - (f.v - s.v);
-        let ground = Vector::from(report.tangential_impulse_ns).with_z(impulse);
+        let smooth = report
+            .support
+            .map_or(Vector::ZERO, |h| h.tangential_impulse_ns.into());
+        let ground = (Vector::from(report.tangential_impulse_ns) + smooth).with_z(impulse);
         let mean = (pair.reduced * relative_change - pair.fraction * ground) / duration;
         if !mean.is_finite() || angle.abs() >= std::f64::consts::PI {
             return Err(PhysicsError::InvalidValue);

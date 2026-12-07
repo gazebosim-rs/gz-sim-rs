@@ -120,7 +120,7 @@ impl Ankle {
             return Err(unresolved());
         }
         let time = first.report.duration_s;
-        let (after, strike) = self.strike(first.end, time, Arrival::Rocking, 0.)?;
+        let (after, strike) = self.strike(first.end, time, Arrival::Rocking, self.mu)?;
         let last = self.supported_interval(after, dt - time, effort, Some(first.end))?;
         if last.returned {
             return Err(unresolved());
@@ -128,6 +128,15 @@ impl Ankle {
         let mut load = last.report;
         load.duration_s = dt;
         load.motor_work_j += first.report.motor_work_j;
+        load.friction_loss_j += first.report.friction_loss_j;
+        load.slip_distance_m += first.report.slip_distance_m;
+        for (j, pre) in load
+            .tangential_impulse_ns
+            .iter_mut()
+            .zip(first.report.tangential_impulse_ns)
+        {
+            *j += pre;
+        }
         load.normal_impulse_ns += first.report.normal_impulse_ns;
         for (j, pre) in load
             .corner_impulses_ns

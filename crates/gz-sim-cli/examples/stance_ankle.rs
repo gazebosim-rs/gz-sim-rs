@@ -18,6 +18,8 @@ use serde::Serialize;
 use std::{error::Error, io::Write, time::Duration};
 #[path = "stance_ankle/common.rs"]
 mod common;
+#[path = "stance_ankle/frictionless.rs"]
+mod frictionless;
 use common::*;
 #[path = "stance_ankle/landing.rs"]
 mod landing;
@@ -54,6 +56,9 @@ struct Case {
     torque: f64,
 }
 impl Case {
+    fn friction(self) -> f64 {
+        0.
+    }
     fn initial(self) -> Planar {
         Planar::flight(-(self.hit as f64) * 1e-9)
     }
@@ -148,7 +153,13 @@ fn trial(c: Case) -> Result<Trial> {
         work += support.as_ref().map_or(0., |a| a.motor_work_j);
         let energy = Planar::rest().energy() + if ns < c.hit { 4. * SPEED * SPEED } else { work };
         errors.observe(exact, s, work, torque * (exact.f.z - exact.l.z), energy)?;
-        errors.support(ns >= c.hit, support.as_ref(), duration, exact, torque)?;
+        errors.support(
+            ns >= c.hit,
+            support.as_ref(),
+            duration,
+            exact,
+            exact.forces(torque),
+        )?;
         if ns > 0 {
             errors.balance(c, ns, previous, s, h)?;
         }

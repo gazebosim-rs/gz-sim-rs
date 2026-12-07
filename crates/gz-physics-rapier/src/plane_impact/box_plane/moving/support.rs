@@ -1,20 +1,24 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Planar sustained contact in absolute shank and foot pitch coordinates.
-//! Eliminate horizontal translation by conservation of momentum and height
+//! Integrate horizontal momentum separately and eliminate height
 //! by the active floor constraint. No position or velocity stabilization.
 use super::*;
 #[path = "returning.rs"]
 mod returning;
+#[path = "traction.rs"]
+mod traction;
 use rapier3d_f64::na::Vector2;
 use returning::SupportedInterval;
+use traction::{Mode, Tangent};
 type Pair = Vector2<f64>;
 
 // The arrival must converge in time as well as angle. In particular,
 // a small pitch alone does not imply imminent contact at low speed.
 const RETURN_TIME_TOL_S: f64 = 2e-13;
+const SLIP_TOL_M_S: f64 = 1e-12;
 
-/// Continuous reaction on a frictionless sole, excluding the impact.
+/// Continuous reaction on the sole, excluding the impact.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AnkleSupport {
     /// Time supported within this step, zero for arrival at the right endpoint.
@@ -29,10 +33,23 @@ pub struct AnkleSupport {
     pub center_of_pressure_m: [f64; 3],
     /// Signed work of the applied ankle torque over this interval.
     pub motor_work_j: f64,
+    /// World friction impulse accumulated outside the instantaneous strike.
+    pub tangential_impulse_ns: [f64; 3],
+    /// World friction force at the end of the step.
+    pub tangential_force_n: [f64; 3],
+    /// World slip velocity of the loaded point at the end of the step.
+    pub slip_velocity_m_s: [f64; 3],
+    /// Static friction holds at the end. Always false for a frictionless pair.
+    pub sticking: bool,
+    /// Energy dissipated by sliding during sustained support, in joules.
+    pub friction_loss_j: f64,
+    /// Integrated absolute sagittal slip. Zero when friction is disabled.
+    pub slip_distance_m: f64,
 }
 
 #[derive(Clone, Copy)]
 struct Motion {
+    tangent: Tangent,
     angle: Pair,
     rate: Pair,
     load: Pair, // Integrated heel and toe loads (derivative is force).
@@ -41,6 +58,7 @@ struct Motion {
 impl Motion {
     fn add(self, rhs: Self, dt: f64) -> Self {
         Self {
+            tangent: self.tangent.add(rhs.tangent, dt),
             angle: self.angle + dt * rhs.angle,
             rate: self.rate + dt * rhs.rate,
             load: self.load + dt * rhs.load,
@@ -56,7 +74,9 @@ struct Segment {
     hit: Option<f64>,
 }
 
+#[derive(Clone, Copy)]
 struct Stance<'a> {
+    mode: Mode,
     pair: &'a Ankle,
     inertia: Pair,
     half: Vector,
@@ -64,8 +84,7 @@ struct Stance<'a> {
 }
 
 impl Stance<'_> {
-    // Omit the constant horizontal COM kinetic energy. This keeps the
-    // work check independent of the choice of translating frame.
+    // Account for horizontal COM work separately via the friction impulse.
     fn energy(&self, links: Links) -> f64 {
         let [leg, foot] = links;
         let horizontal = (foot.v - leg.v).with_z(0.);
@@ -84,6 +103,10 @@ impl Stance<'_> {
 
     // edge = 0 for a flat sole, -1 for the heel, +1 for the toe.
     fn rhs(&self, y: Motion, edge: f64) -> Result<Motion, PhysicsError> {
+        Ok(self.evaluate(y, edge)?.0)
+    }
+
+    fn evaluate(&self, y: Motion, edge: f64) -> Result<(Motion, Mode), PhysicsError> {
         let [leg, foot] = &self.pair.model;
         let (ms, mf, reduced) = (leg.mass, foot.mass, self.pair.reduced);
         let g = -foot.acceleration.z;
@@ -103,8 +126,11 @@ impl Stance<'_> {
         // Jx = [-bz, az], Js = [-bx, cx], Jf = [0, rx].
         let m00 = self.inertia.x + reduced * b.z * b.z + ms * b.x * b.x;
         let p = -self.torque + reduced * b.z * dx + ms * b.x * zs;
-        let acc = if edge == 0. {
-            Pair::new(p / m00, 0.)
+        // A unit horizontal force acts through the sagittal contact Jacobian j.
+        let fraction = self.pair.fraction;
+        let j = Pair::new(-fraction * b.z, fraction * a.z + r.z);
+        let (free, response) = if edge == 0. {
+            (Pair::new(p / m00, 0.), Pair::new(j.x / m00, 0.))
         } else {
             let m01 = -reduced * b.z * a.z - ms * b.x * c.x;
             let m11 = self.inertia.y + reduced * a.z * a.z + ms * c.x * c.x + mf * r.x * r.x;
@@ -113,16 +139,33 @@ impl Stance<'_> {
             if schur <= 64. * f64::EPSILON * m11 {
                 return Err(unresolved());
             }
-            let af = (q - m01 * p / m00) / schur;
-            Pair::new((p - m01 * af) / m00, af)
+            let solve = |x, y| {
+                let af = (y - m01 * x / m00) / schur;
+                Pair::new((x - m01 * af) / m00, af)
+            };
+            (solve(p, q), solve(j.x, j.y))
         };
+        let (tangent, mode) = if self.pair.mu > 0. {
+            let vertical = Pair::new(-ms * b.x, ms * c.x + mf * r.x);
+            let law = traction::Law {
+                normal: ms * zs + mf * zf + vertical.dot(&free),
+                coupling: vertical.dot(&response),
+                acceleration: fraction * dx - r.x * wf2 + j.dot(&free),
+                mobility: self.pair.mass.recip() + j.dot(&response),
+            };
+            law.solve(self, y.tangent)?
+        } else {
+            (Tangent::default(), Mode::Auto)
+        };
+        let force = tangent.impulse;
+        let acc = free + response * force;
         // H is the hinge force on the foot. The flat-foot moment balance
         // determines where the normal force must act to prevent rotation.
-        let hx = reduced * (dx - b.z * acc.x + a.z * acc.y);
+        let hx = reduced * (dx - b.z * acc.x + a.z * acc.y) - fraction * force;
         let hz = -ms * (zs - b.x * acc.x + c.x * acc.y);
         let normal = mf * (zf + r.x * acc.y) - hz;
         let difference = if edge == 0. {
-            (self.torque + a.x * hz - a.z * hx) / self.half.x
+            (self.torque + a.x * hz - a.z * hx + r.z * force) / self.half.x
         } else {
             edge * normal
         };
@@ -142,11 +185,15 @@ impl Stance<'_> {
         {
             return Err(unresolved());
         }
-        Ok(Motion {
-            angle: y.rate,
-            rate: acc,
-            load: 0.5 * Pair::new(normal - difference, normal + difference),
-        })
+        Ok((
+            Motion {
+                tangent,
+                angle: y.rate,
+                rate: acc,
+                load: 0.5 * Pair::new(normal - difference, normal + difference),
+            },
+            mode,
+        ))
     }
 
     fn rk4(&self, y: Motion, edge: f64, h: f64) -> Result<Motion, PhysicsError> {
@@ -172,7 +219,7 @@ impl Stance<'_> {
         })
     }
 
-    fn advance(
+    fn smooth(
         &self,
         mut y: Motion,
         mut edge: f64,
@@ -229,7 +276,7 @@ impl Stance<'_> {
         }
         // At equilibrium both angular derivatives vanish. The loads are
         // constant even with uniform horizontal translation.
-        if initial.rate == Pair::zeros() {
+        if initial.rate == Pair::zeros() && initial.tangent.slip == 0. {
             let derivative = self.rhs(initial, edge)?;
             if derivative.rate == Pair::zeros() {
                 return Ok(Segment {
@@ -270,6 +317,7 @@ impl Stance<'_> {
                     (Some(a), Some(b)) => (a - b).abs() <= RETURN_TIME_TOL_S,
                     _ => false,
                 }
+                && old.end.tangent.converged(y.tangent)
                 && (old.end.angle - y.angle).amax() <= ROTATION_TOL
                 && (old.end.rate - y.rate).amax() <= ROTATION_TOL * (1. + y.rate.amax())
                 && (old.end.load - y.load).amax() <= ROTATION_TOL * y.load.amax()
@@ -283,10 +331,9 @@ impl Stance<'_> {
 }
 
 impl Ankle {
-    pub(super) fn supporting(&self, [_, foot]: Links, mu: f64) -> bool {
+    pub(super) fn supporting(&self, [_, foot]: Links) -> bool {
         let m = &self.model[1];
-        mu == 0.
-            && m.restitution == 0.
+        m.restitution == 0.
             && m.acceleration.z < 0.
             && m.corners[..4].iter().any(|&r| {
                 m.gap(foot, r) <= m.tolerance
@@ -320,11 +367,13 @@ impl Ankle {
             || inertia
                 .iter()
                 .any(|i| i.cross(Vector::Y).length() > 1e-12 * i.y)
+            || (self.mu > 0. && foot.v.dot(axis).abs() > SLIP_TOL_M_S)
             || m.acceleration.with_z(0.) != Vector::ZERO
         {
             return Err(unsupported());
         }
         let stance = Stance {
+            mode: Mode::Auto,
             pair: self,
             inertia: Pair::new(inertia[0].y, inertia[1].y),
             half,
@@ -332,6 +381,7 @@ impl Ankle {
         };
         let pitch = |s: State| (s.q * Vector::Z).dot(along).atan2((s.q * Vector::Z).z);
         let mut initial = Motion {
+            tangent: Tangent::default(),
             angle: Pair::new(pitch(leg), pitch(foot)),
             rate: Pair::new(leg.w.dot(axis), foot.w.dot(axis)),
             load: Pair::zeros(),
@@ -352,6 +402,14 @@ impl Ankle {
                 returned: true,
             });
         }
+        // Horizontal velocity is identical along a transverse contact edge.
+        if self.mu > 0. {
+            let r = stance.contact(initial.angle.y.signum(), initial.angle.y);
+            let slip = foot.v.dot(along) + r.z * initial.rate.y;
+            if slip.abs() > SLIP_TOL_M_S {
+                initial.tangent.slip = slip;
+            }
+        }
         let edge = if initial.angle.y.abs() > ROTATION_TOL
             || (!at_boundary && initial.rate.y.abs() > 1e-12)
         {
@@ -361,7 +419,9 @@ impl Ankle {
         } else {
             initial.angle.y = 0.;
             initial.rate.y = 0.;
-            if let Some([s, f]) = incoming {
+            if self.mu == 0.
+                && let Some([s, f]) = incoming
+            {
                 // No normal impulse does work under a virtual shank pitch
                 // with the foot flat. Preserve that generalized momentum
                 // directly. Subtracting nearly cancelling corner torques
@@ -392,13 +452,14 @@ impl Ankle {
             }
             Ok(v.map(|n| n.max(0.)))
         };
-        let loads = compressive(stance.rhs(y, edge)?.load)?;
+        let (derivative, mode) = stance.evaluate(y, edge)?;
+        let loads = compressive(derivative.load)?;
         let impulses = compressive(y.load)?;
         let split = |v: Pair| [v.x / 2., v.y / 2., v.x / 2., v.y / 2.];
         let x = half.x * (loads.y - loads.x) / loads.sum();
         let r = stance.contact(edge, y.angle.y);
         // Reconstruct both bodies from the constrained coordinates and the
-        // conserved horizontal center-of-mass velocity.
+        // horizontal momentum including the smooth ground impulse.
         let mut end = start;
         for i in 0..2 {
             end[i].q = (Rotation::from_scaled_axis(axis * turn[i]) * start[i].q).normalize();
@@ -407,10 +468,18 @@ impl Ankle {
         let [b, a] = std::array::from_fn(|i| end[i].q * self.arms[i]);
         let d = a - b;
         let dv = end[1].w.cross(a) - end[0].w.cross(b);
-        let [s, f] = incoming.unwrap_or(start);
+        let [s, f] = if self.mu == 0. {
+            incoming.unwrap_or(start)
+        } else {
+            start
+        };
         let v = f.v + self.fraction * (s.v - f.v);
-        end[1].v = (v + self.fraction * dv).with_z(r.x * y.rate.y);
-        end[1].x = (foot.x + dt * v + self.fraction * (d - (foot.x - leg.x))).with_z(m.floor - r.z);
+        let t = y.tangent;
+        end[1].v =
+            (v + self.fraction * dv + along * (t.impulse / self.mass)).with_z(r.x * y.rate.y);
+        end[1].x =
+            (foot.x + dt * v + self.fraction * (d - (foot.x - leg.x)) + along * t.displacement)
+                .with_z(m.floor - r.z);
         end[0].v = end[1].v - dv;
         end[0].x = end[1].x - d;
         let center = end[1].x + along * if edge == 0. { x } else { r.x };
@@ -421,12 +490,22 @@ impl Ankle {
             corner_forces_n: split(loads),
             center_of_pressure_m: center.with_z(m.floor).into(),
             motor_work_j: effort * sweep,
+            tangential_impulse_ns: (along * t.impulse).into(),
+            tangential_force_n: (along * derivative.tangent.impulse).into(),
+            slip_velocity_m_s: (end[1].v + along * (r.z * y.rate.y)).with_z(0.).into(),
+            sticking: mode == Mode::Grip,
+            friction_loss_j: t.loss.max(0.),
+            slip_distance_m: t.distance.max(0.),
         };
         let before = stance.energy(start);
         let after = stance.energy(end);
-        let err = after - before - report.motor_work_j;
+        let horizontal_work = t.impulse * (v.dot(along) + 0.5 * t.impulse / self.mass);
+        let err = after - before - report.motor_work_j + horizontal_work + t.loss;
         if !err.is_finite()
-            || err.abs() > 1e-10 * (before.abs() + after.abs() + report.motor_work_j.abs())
+            || t.loss < -ROTATION_TOL
+            || t.distance < -ROTATION_TOL
+            || err.abs()
+                > 1e-10 * (before.abs() + after.abs() + report.motor_work_j.abs() + t.loss.abs())
             || !center.is_finite()
             || sweep.abs() >= std::f64::consts::PI
             || end

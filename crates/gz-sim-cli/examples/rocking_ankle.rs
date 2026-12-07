@@ -16,6 +16,8 @@ use serde::Serialize;
 use std::{error::Error, io::Write, time::Duration};
 #[path = "stance_ankle/common.rs"]
 mod common;
+#[path = "stance_ankle/frictionless.rs"]
+mod frictionless;
 use common::*;
 #[path = "stance_ankle/metrics.rs"]
 mod metrics;
@@ -40,6 +42,9 @@ struct Case {
     direction: f64,
 }
 impl Case {
+    fn friction(self) -> f64 {
+        0.
+    }
     fn initial(self) -> Planar {
         Planar::rest()
     }
@@ -146,7 +151,7 @@ fn trial(c: Case) -> Result<Trial> {
             support.as_ref(),
             c.step() as f64 * 1e-9,
             exact.state,
-            torque,
+            exact.state.forces(torque),
         )?;
         samples.push(Tick {
             frame: Frame::new(ns, s, h, support, torque, work),

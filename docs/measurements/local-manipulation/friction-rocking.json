@@ -1,0 +1,1760 @@
+{
+  "overall": {
+    "trials": 12,
+    "supported_steps": 8775,
+    "returns": 48,
+    "grip_mismatches": 0,
+    "impact_grip_mismatches": 0,
+    "max_slip_speed_error_m_s": 4.1217029789208937e-13,
+    "max_cumulative_slip_error_m": 1.589700593385146e-14,
+    "max_friction_force_error_n": 5.433875571725366e-12,
+    "max_friction_impulse_error_ns": 7.761638554093508e-13,
+    "max_friction_loss_error_j": 8.451312566437608e-14,
+    "max_impact_time_error_s": 5.71209746169643e-14,
+    "max_impact_tangent_error_ns": 1.2141676553056868e-12,
+    "max_impact_normal_error_ns": 5.518918655411653e-12,
+    "maxima": {
+      "max_anchor_gap_m": 4.166948782366562E-17,
+      "max_center_of_pressure_m": 4.97518693080172E-14,
+      "max_corner_force_n": 6.211919867382676E-12,
+      "max_corner_impulse_ns": 1.0206835376891377E-12,
+      "max_energy_error_j": 9.237055564881302E-13,
+      "max_mean_hinge_force_n": 7.50674189610342E-10,
+      "max_momentum_error_ns": 2.0019541587737023E-12,
+      "max_orientation_rad": 3.0964120156795616E-13,
+      "max_position_m": 3.4466033692308033E-14,
+      "max_spin_rad_s": 3.1872282590938994E-12,
+      "max_velocity_m_s": 4.1217030591406276E-13,
+      "max_work_error_j": 7.533973445106312E-13
+    }
+  },
+  "by_step": [
+    {
+      "step_us": 250,
+      "trials": 3,
+      "supported_steps": 4680,
+      "returns": 12,
+      "grip_mismatches": 0,
+      "impact_grip_mismatches": 0,
+      "max_slip_speed_error_m_s": 2.4764912343044898e-14,
+      "max_cumulative_slip_error_m": 1.0477729794899915e-15,
+      "max_friction_force_error_n": 8.668621376273222e-13,
+      "max_friction_impulse_error_ns": 3.8096045415492163e-14,
+      "max_friction_loss_error_j": 3.243065538338641e-15,
+      "max_impact_time_error_s": 1.1657341758564144e-15,
+      "max_impact_tangent_error_ns": 1.2551071293387395e-13,
+      "max_impact_normal_error_ns": 5.3290705182007514e-14,
+      "maxima": {
+        "max_anchor_gap_m": 4.16423974613979E-17,
+        "max_center_of_pressure_m": 4.371505402077886E-15,
+        "max_corner_force_n": 4.0900616227190767E-13,
+        "max_corner_impulse_ns": 2.136225224491639E-14,
+        "max_energy_error_j": 1.3855583347321954E-13,
+        "max_mean_hinge_force_n": 4.5983480086207884E-12,
+        "max_momentum_error_ns": 1.5700924586837751E-15,
+        "max_orientation_rad": 2.3148150063434514E-14,
+        "max_position_m": 6.892130175173937E-15,
+        "max_spin_rad_s": 2.091660178393795E-13,
+        "max_velocity_m_s": 2.5149744408914706E-14,
+        "max_work_error_j": 1.5376588891058418E-13
+      }
+    },
+    {
+      "step_us": 500,
+      "trials": 3,
+      "supported_steps": 2340,
+      "returns": 12,
+      "grip_mismatches": 0,
+      "impact_grip_mismatches": 0,
+      "max_slip_speed_error_m_s": 3.8913317013111737e-14,
+      "max_cumulative_slip_error_m": 1.915134717478395e-15,
+      "max_friction_force_error_n": 7.602807272633072e-13,
+      "max_friction_impulse_error_ns": 3.9337456902988066e-14,
+      "max_friction_loss_error_j": 6.2601833439313026e-15,
+      "max_impact_time_error_s": 1.6653345369377348e-15,
+      "max_impact_tangent_error_ns": 1.169342400686446e-13,
+      "max_impact_normal_error_ns": 5.81756864903582e-14,
+      "maxima": {
+        "max_anchor_gap_m": 4.166948782366562E-17,
+        "max_center_of_pressure_m": 5.370705091525597E-15,
+        "max_corner_force_n": 6.092903959142859E-13,
+        "max_corner_impulse_ns": 2.6658363017073583E-14,
+        "max_energy_error_j": 1.2789769243681803E-13,
+        "max_mean_hinge_force_n": 1.1006318588030157E-11,
+        "max_momentum_error_ns": 7.341355671556108E-15,
+        "max_orientation_rad": 3.1863400806741986E-14,
+        "max_position_m": 1.3192582100328773E-14,
+        "max_spin_rad_s": 3.055333763768431E-13,
+        "max_velocity_m_s": 3.891333774881863E-14,
+        "max_work_error_j": 1.3811174426336947E-13
+      }
+    },
+    {
+      "step_us": 1000,
+      "trials": 3,
+      "supported_steps": 1170,
+      "returns": 12,
+      "grip_mismatches": 0,
+      "impact_grip_mismatches": 0,
+      "max_slip_speed_error_m_s": 1.8922363675955012e-14,
+      "max_cumulative_slip_error_m": 1.2450977748823533e-15,
+      "max_friction_force_error_n": 7.580602812140569e-13,
+      "max_friction_impulse_error_ns": 1.7748389563587708e-14,
+      "max_friction_loss_error_j": 4.168391434973551e-15,
+      "max_impact_time_error_s": 2.706168622523819e-15,
+      "max_impact_tangent_error_ns": 1.1188272530660015e-13,
+      "max_impact_normal_error_ns": 2.446931546273845e-13,
+      "maxima": {
+        "max_anchor_gap_m": 4.16423974613979E-17,
+        "max_center_of_pressure_m": 2.6229146929806543E-15,
+        "max_corner_force_n": 1.936228954946273E-13,
+        "max_corner_impulse_ns": 5.2024357044544445E-14,
+        "max_energy_error_j": 1.7053025658242404E-13,
+        "max_mean_hinge_force_n": 6.843954353035533E-11,
+        "max_momentum_error_ns": 9.14824722283316E-14,
+        "max_orientation_rad": 1.6216195053431193E-14,
+        "max_position_m": 1.293609384259378E-14,
+        "max_spin_rad_s": 1.509903313490213E-13,
+        "max_velocity_m_s": 1.9883346367053256E-14,
+        "max_work_error_j": 1.3744561044859438E-13
+      }
+    },
+    {
+      "step_us": 2000,
+      "trials": 3,
+      "supported_steps": 585,
+      "returns": 12,
+      "grip_mismatches": 0,
+      "impact_grip_mismatches": 0,
+      "max_slip_speed_error_m_s": 4.1217029789208937e-13,
+      "max_cumulative_slip_error_m": 1.589700593385146e-14,
+      "max_friction_force_error_n": 5.433875571725366e-12,
+      "max_friction_impulse_error_ns": 7.761638554093508e-13,
+      "max_friction_loss_error_j": 8.451312566437608e-14,
+      "max_impact_time_error_s": 5.71209746169643e-14,
+      "max_impact_tangent_error_ns": 1.2141676553056868e-12,
+      "max_impact_normal_error_ns": 5.518918655411653e-12,
+      "maxima": {
+        "max_anchor_gap_m": 4.163971908767542E-17,
+        "max_center_of_pressure_m": 4.97518693080172E-14,
+        "max_corner_force_n": 6.211919867382676E-12,
+        "max_corner_impulse_ns": 1.0206835376891377E-12,
+        "max_energy_error_j": 9.237055564881302E-13,
+        "max_mean_hinge_force_n": 7.50674189610342E-10,
+        "max_momentum_error_ns": 2.0019541587737023E-12,
+        "max_orientation_rad": 3.0964120156795616E-13,
+        "max_position_m": 3.4466033692308033E-14,
+        "max_spin_rad_s": 3.1872282590938994E-12,
+        "max_velocity_m_s": 4.1217030591406276E-13,
+        "max_work_error_j": 7.533973445106312E-13
+      }
+    }
+  ],
+  "setup": {
+    "duration_ns": 390000000,
+    "gravity_m_s2": 9.81,
+    "foot_mass_kg": 2.0,
+    "shank_mass_kg": 6.0,
+    "foot_half_extents_m": [
+      0.12,
+      0.06,
+      0.03
+    ],
+    "shank_half_extents_m": [
+      0.03,
+      0.028,
+      0.155
+    ],
+    "foot_anchor_local_m": [
+      0.0,
+      0.0,
+      0.045
+    ],
+    "shank_anchor_local_m": [
+      0.0,
+      0.0,
+      -0.2
+    ],
+    "axis": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "restitution": 0.0,
+    "initial_grip_threshold": 0.2637660837963746
+  },
+  "runs": [
+    {
+      "case": "low_grip",
+      "friction": 0.22,
+      "step_us": 2000,
+      "final": {
+        "cumulative_slip_m": 0.049716617334608984,
+        "expected_cumulative_slip_m": 0.04971661733462488,
+        "cumulative_friction_loss_j": 0.5420991671353388,
+        "cumulative_loss_j": 1.0397507436296953,
+        "cumulative_work_j": 1.3510251909169648
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 2000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.00226637720822571,
+          "force_n": -17.264837321431177
+        },
+        {
+          "time_ns": 18000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.0408340855860843E-17,
+          "force_n": -0.054840577264753644
+        },
+        {
+          "time_ns": 42000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.011930724149885134,
+          "force_n": -25.989357653386673
+        },
+        {
+          "time_ns": 90000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 3.122502256758253E-17,
+          "force_n": -2.2530907359664454
+        },
+        {
+          "time_ns": 92000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.00596749832742161,
+          "force_n": 17.595895052376367
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08082752765983406,
+          "expected_time_s": 0.08082752765977694,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            -0.2374775667827624,
+            -1.4753226138643896E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.23747756678154824,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.0794434853761927,
+          "expected_normal_impulse_ns": 1.0794434853706738,
+          "energy_loss_j": 0.0979550485172878,
+          "expected_loss_j": 0.09795504851642534
+        },
+        {
+          "time_s": 0.18125366172210594,
+          "expected_time_s": 0.18125366172210883,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            0.22925464554918554,
+            -1.193918806326488E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.22925464554920694,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.042066570678116,
+          "expected_normal_impulse_ns": 1.0420665706782133,
+          "energy_loss_j": 0.12268082911411408,
+          "expected_loss_j": 0.12268082911413813
+        },
+        {
+          "time_s": 0.2781687247712994,
+          "expected_time_s": 0.27816872477129484,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            -0.2086745001242681,
+            -7.579663680212462E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.20867450012423192,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 0.9485204551103096,
+          "expected_normal_impulse_ns": 0.9485204551101452,
+          "energy_loss_j": 0.0939492471874386,
+          "expected_loss_j": 0.09394924718739617
+        },
+        {
+          "time_s": 0.3883588529916608,
+          "expected_time_s": 0.38835885299168477,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            0.26754828260636276,
+            2.0256088431950516E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.26754828260645064,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.216128557301649,
+          "expected_normal_impulse_ns": 1.2161285573020484,
+          "energy_loss_j": 0.18306645167551605,
+          "expected_loss_j": 0.18306645167569613
+        }
+      ]
+    },
+    {
+      "case": "transition_grip",
+      "friction": 0.4,
+      "step_us": 2000,
+      "final": {
+        "cumulative_slip_m": 0.003224976860222376,
+        "expected_cumulative_slip_m": 0.003224976860223447,
+        "cumulative_friction_loss_j": 0.010681239320315582,
+        "cumulative_loss_j": 0.36965433272254944,
+        "cumulative_work_j": 0.5594588431346573
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 2000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.734723475976807E-18,
+          "force_n": -20.702043671109877
+        },
+        {
+          "time_ns": 58000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.004392595297544218,
+          "force_n": -3.3230979551152857
+        },
+        {
+          "time_ns": 84000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.5669486107955377E-14,
+          "force_n": -1.383262636292349
+        },
+        {
+          "time_ns": 158000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.004232908987708468,
+          "force_n": 3.2419554845020837
+        },
+        {
+          "time_ns": 184000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -1.4175780774922098E-14,
+          "force_n": 0.2421583446765233
+        },
+        {
+          "time_ns": 258000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.00427462780381057,
+          "force_n": -3.276540274086666
+        },
+        {
+          "time_ns": 282000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.5236953815637652E-14,
+          "force_n": 0.3533089607909059
+        },
+        {
+          "time_ns": 358000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.004319959508988124,
+          "force_n": 3.269896877780227
+        },
+        {
+          "time_ns": 386000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -1.587673135322598E-14,
+          "force_n": 2.2188025819501633
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.0834504908466876,
+          "expected_time_s": 0.08345049084668765,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.039470701162194984,
+            5.777452936015133E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.039470701162235285,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1693315580108148,
+          "expected_normal_impulse_ns": 1.169331558010823,
+          "energy_loss_j": 0.09422108284920679,
+          "expected_loss_j": 0.09422108284920583
+        },
+        {
+          "time_s": 0.18228903363824384,
+          "expected_time_s": 0.1822890336382441,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.015777892412850946,
+            -2.011911539135834E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.015777892412942442,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1125668414456207,
+          "expected_normal_impulse_ns": 1.1125668414456262,
+          "energy_loss_j": 0.08517587871986786,
+          "expected_loss_j": 0.08517587871987331
+        },
+        {
+          "time_s": 0.2819247131020121,
+          "expected_time_s": 0.28192471310201195,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.0072502784749163265,
+            1.8439715407575183E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.007250278475004198,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1106047435403903,
+          "expected_normal_impulse_ns": 1.1106047435403665,
+          "energy_loss_j": 0.08485116124719141,
+          "expected_loss_j": 0.08485116124719028
+        },
+        {
+          "time_s": 0.38401735613118027,
+          "expected_time_s": 0.3840173561311806,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.05306725687429943,
+            6.273172688986402E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.05306725687438544,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1716865966508478,
+          "expected_normal_impulse_ns": 1.1716865966508807,
+          "energy_loss_j": 0.0947249705859678,
+          "expected_loss_j": 0.0947249705859754
+        }
+      ]
+    },
+    {
+      "case": "high_grip",
+      "friction": 1.2,
+      "step_us": 2000,
+      "final": {
+        "cumulative_slip_m": 0.0,
+        "expected_cumulative_slip_m": 0.0,
+        "cumulative_friction_loss_j": 0.0,
+        "cumulative_loss_j": 0.3717316536777079,
+        "cumulative_work_j": 0.5782414574818296
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 2000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.734723475976807E-18,
+          "force_n": -20.702043671109877
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.0841357829160457,
+          "expected_time_s": 0.0841357829160456,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.1488623005012184,
+            -1.3326256132278255E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.14886230050126384,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1540905925990559,
+          "expected_normal_impulse_ns": 1.1540905925990461,
+          "energy_loss_j": 0.09641591456343367,
+          "expected_loss_j": 0.09641591456343335
+        },
+        {
+          "time_s": 0.18317494141329668,
+          "expected_time_s": 0.18317494141329577,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.15543303454538487,
+            1.375892655836767E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.15543303454548163,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.110625585867103,
+          "expected_normal_impulse_ns": 1.1106255858670604,
+          "energy_loss_j": 0.08906235782700743,
+          "expected_loss_j": 0.08906235782700378
+        },
+        {
+          "time_s": 0.2825143053574687,
+          "expected_time_s": 0.2825143053574662,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.16598564733159127,
+            -1.3955041040656648E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.16598564733165758,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1011263844591348,
+          "expected_normal_impulse_ns": 1.101126384458925,
+          "energy_loss_j": 0.08738336765900899,
+          "expected_loss_j": 0.08738336765897614
+        },
+        {
+          "time_s": 0.38515999829130687,
+          "expected_time_s": 0.38515999829130626,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.13253216597204936,
+            1.2161879560331192E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.1325321659721637,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.165886347992488,
+          "expected_normal_impulse_ns": 1.1658863479924868,
+          "energy_loss_j": 0.09887001362825784,
+          "expected_loss_j": 0.09887001362826098
+        }
+      ]
+    },
+    {
+      "case": "low_grip",
+      "friction": 0.22,
+      "step_us": 1000,
+      "final": {
+        "cumulative_slip_m": 0.04971661733462439,
+        "expected_cumulative_slip_m": 0.04971661733462501,
+        "cumulative_friction_loss_j": 0.5420991671353688,
+        "cumulative_loss_j": 1.0397507436290283,
+        "cumulative_work_j": 1.351025190917671
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 1000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.0011329493797655817,
+          "force_n": -17.2654093615502
+        },
+        {
+          "time_ns": 18000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 2.757126124630638E-16,
+          "force_n": -0.054840577264752804
+        },
+        {
+          "time_ns": 41000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.005965452346522648,
+          "force_n": -25.988523888217717
+        },
+        {
+          "time_ns": 90000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -9.085614205428527E-17,
+          "force_n": -2.2530907359657024
+        },
+        {
+          "time_ns": 91000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.002992643974124128,
+          "force_n": 17.579175021892492
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08082752765977688,
+          "expected_time_s": 0.08082752765977694,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            -0.23747756678154736,
+            -1.2679207562444935E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.23747756678154863,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.0794434853706698,
+          "expected_normal_impulse_ns": 1.0794434853706756,
+          "energy_loss_j": 0.09795504851642735,
+          "expected_loss_j": 0.09795504851642534
+        },
+        {
+          "time_s": 0.1812536617221087,
+          "expected_time_s": 0.18125366172210888,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            0.22925464554920483,
+            1.3939236291649447E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.2292546455492079,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.0420665706782037,
+          "expected_normal_impulse_ns": 1.0420665706782177,
+          "energy_loss_j": 0.1226808291141384,
+          "expected_loss_j": 0.12268082911413813
+        },
+        {
+          "time_s": 0.27816872477129473,
+          "expected_time_s": 0.27816872477129534,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            -0.20867450012422956,
+            -1.278854868932769E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.20867450012424027,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 0.9485204551101345,
+          "expected_normal_impulse_ns": 0.9485204551101829,
+          "energy_loss_j": 0.09394924718739213,
+          "expected_loss_j": 0.09394924718739972
+        },
+        {
+          "time_s": 0.3883588529916849,
+          "expected_time_s": 0.38835885299168454,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            0.2675482826064545,
+            -6.451095976128051E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.26754828260644764,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.216128557302066,
+          "expected_normal_impulse_ns": 1.2161285573020346,
+          "energy_loss_j": 0.18306645167570174,
+          "expected_loss_j": 0.18306645167569968
+        }
+      ]
+    },
+    {
+      "case": "transition_grip",
+      "friction": 0.4,
+      "step_us": 1000,
+      "final": {
+        "cumulative_slip_m": 0.003224976860222179,
+        "expected_cumulative_slip_m": 0.0032249768602234242,
+        "cumulative_friction_loss_j": 0.010681239320319686,
+        "cumulative_loss_j": 0.369654332722592,
+        "cumulative_work_j": 0.559458843134628
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 1000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.3010426069826053E-18,
+          "force_n": -20.700782617314808
+        },
+        {
+          "time_ns": 57000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.0021852781009982503,
+          "force_n": -3.3153957835257395
+        },
+        {
+          "time_ns": 84000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.5666884022741412E-14,
+          "force_n": -1.3832626362924085
+        },
+        {
+          "time_ns": 157000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.0021061099337790767,
+          "force_n": 3.2340868749124994
+        },
+        {
+          "time_ns": 183000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -1.4291831064959515E-14,
+          "force_n": 0.19200874513731553
+        },
+        {
+          "time_ns": 257000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.002127329924457442,
+          "force_n": -3.2694392734727513
+        },
+        {
+          "time_ns": 282000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.5287782992252962E-14,
+          "force_n": 0.35330896079055374
+        },
+        {
+          "time_ns": 357000000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.002148397704761936,
+          "force_n": 3.2610883406633695
+        },
+        {
+          "time_ns": 385000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -1.5879333438439946E-14,
+          "force_n": 2.1636601118755343
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08345049084669037,
+          "expected_time_s": 0.08345049084668767,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.039470701162188246,
+            6.608711741126283E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.039470701162235534,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1693315580110684,
+          "expected_normal_impulse_ns": 1.1693315580108237,
+          "energy_loss_j": 0.09422108284924731,
+          "expected_loss_j": 0.09422108284920583
+        },
+        {
+          "time_s": 0.18228903363824364,
+          "expected_time_s": 0.18228903363824436,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.015777892412850512,
+            -6.414105666232543E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.01577789241294214,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1125668414456154,
+          "expected_normal_impulse_ns": 1.1125668414456436,
+          "energy_loss_j": 0.08517587871986701,
+          "expected_loss_j": 0.08517587871987331
+        },
+        {
+          "time_s": 0.2819247131020125,
+          "expected_time_s": 0.2819247131020115,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.007250278474923202,
+            5.280021316157905E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.007250278475005003,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1106047435404014,
+          "expected_normal_impulse_ns": 1.1106047435403381,
+          "energy_loss_j": 0.08485116124719325,
+          "expected_loss_j": 0.08485116124718317
+        },
+        {
+          "time_s": 0.38401735613117954,
+          "expected_time_s": 0.3840173561311803,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.05306725687428856,
+            -8.318908154584937E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.053067256874385696,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1716865966508299,
+          "expected_normal_impulse_ns": 1.1716865966508618,
+          "energy_loss_j": 0.09472497058596477,
+          "expected_loss_j": 0.09472497058597185
+        }
+      ]
+    },
+    {
+      "case": "high_grip",
+      "friction": 1.2,
+      "step_us": 1000,
+      "final": {
+        "cumulative_slip_m": 0.0,
+        "expected_cumulative_slip_m": 0.0,
+        "cumulative_friction_loss_j": 0.0,
+        "cumulative_loss_j": 0.37173165367766003,
+        "cumulative_work_j": 0.5782414574818198
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 1000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.3010426069826053E-18,
+          "force_n": -20.700782617314808
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08413578291604573,
+          "expected_time_s": 0.08413578291604563,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.14886230050121707,
+            2.191428786196868E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.14886230050126414,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.154090592599056,
+          "expected_normal_impulse_ns": 1.1540905925990483,
+          "energy_loss_j": 0.09641591456343379,
+          "expected_loss_j": 0.09641591456343335
+        },
+        {
+          "time_s": 0.18317494141329593,
+          "expected_time_s": 0.18317494141329574,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.1554330345453773,
+            -6.99820939785332E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.1554330345454827,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1106255858670595,
+          "expected_normal_impulse_ns": 1.11062558586706,
+          "energy_loss_j": 0.08906235782700014,
+          "expected_loss_j": 0.08906235782700378
+        },
+        {
+          "time_s": 0.2825143053574657,
+          "expected_time_s": 0.2825143053574658,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.1659856473315487,
+            2.290005653386619E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.16598564733165377,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1011263844588894,
+          "expected_normal_impulse_ns": 1.1011263844588972,
+          "energy_loss_j": 0.08738336765896984,
+          "expected_loss_j": 0.08738336765897259
+        },
+        {
+          "time_s": 0.3851599982913065,
+          "expected_time_s": 0.38515999829130615,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.1325321659720521,
+            7.132996622417473E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.132532165972164,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1658863479924806,
+          "expected_normal_impulse_ns": 1.1658863479924841,
+          "energy_loss_j": 0.09887001362825623,
+          "expected_loss_j": 0.09887001362826098
+        }
+      ]
+    },
+    {
+      "case": "low_grip",
+      "friction": 0.22,
+      "step_us": 500,
+      "final": {
+        "cumulative_slip_m": 0.049716617334623174,
+        "expected_cumulative_slip_m": 0.04971661733462509,
+        "cumulative_friction_loss_j": 0.542099167135363,
+        "cumulative_loss_j": 1.0397507436290132,
+        "cumulative_work_j": 1.351025190917591
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 500000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.0005664447875784301,
+          "force_n": -17.26555234233695
+        },
+        {
+          "time_ns": 17500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 3.144186300207963E-18,
+          "force_n": -0.054828470011226406
+        },
+        {
+          "time_ns": 40500000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.0029827362724007913,
+          "force_n": -25.98831629502745
+        },
+        {
+          "time_ns": 90000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -7.047314121155779E-18,
+          "force_n": -2.2530907359657757
+        },
+        {
+          "time_ns": 90500000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.0014986024838616432,
+          "force_n": 17.570458453240658
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.080827527659777,
+          "expected_time_s": 0.08082752765977697,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            -0.2374775667815486,
+            1.6828449655802112E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.2374775667815492,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.0794434853706756,
+          "expected_normal_impulse_ns": 1.0794434853706782,
+          "energy_loss_j": 0.09795504851642874,
+          "expected_loss_j": 0.09795504851642534
+        },
+        {
+          "time_s": 0.1812536617221085,
+          "expected_time_s": 0.18125366172210908,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            0.22925464554920366,
+            -8.700526427377814E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.2292546455492112,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.0420665706781986,
+          "expected_normal_impulse_ns": 1.0420665706782328,
+          "energy_loss_j": 0.12268082911413726,
+          "expected_loss_j": 0.12268082911414169
+        },
+        {
+          "time_s": 0.27816872477129523,
+          "expected_time_s": 0.27816872477129473,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            -0.2086745001242338,
+            -1.5573330150429566E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.20867450012423133,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 0.9485204551101536,
+          "expected_normal_impulse_ns": 0.9485204551101424,
+          "energy_loss_j": 0.09394924718739735,
+          "expected_loss_j": 0.09394924718739261
+        },
+        {
+          "time_s": 0.38835885299168293,
+          "expected_time_s": 0.3883588529916846,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            0.26754828260644853,
+            -6.581232588033298E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.2675482826064478,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.2161285573020386,
+          "expected_normal_impulse_ns": 1.2161285573020355,
+          "energy_loss_j": 0.18306645167568697,
+          "expected_loss_j": 0.18306645167569613
+        }
+      ]
+    },
+    {
+      "case": "transition_grip",
+      "friction": 0.4,
+      "step_us": 500,
+      "final": {
+        "cumulative_slip_m": 0.0032249768602224086,
+        "expected_cumulative_slip_m": 0.003224976860223435,
+        "cumulative_friction_loss_j": 0.01068123932031524,
+        "cumulative_loss_j": 0.3696543327225447,
+        "cumulative_work_j": 0.5594588431346281
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 4.336808689942018E-19,
+          "force_n": -20.700467347038433
+        },
+        {
+          "time_ns": 56500000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.001089759517738674,
+          "force_n": -3.31132724376473
+        },
+        {
+          "time_ns": 83500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.5708273440676046E-14,
+          "force_n": -1.366759302102434
+        },
+        {
+          "time_ns": 156500000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.001050350986508894,
+          "force_n": 3.229951021882292
+        },
+        {
+          "time_ns": 182500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -1.4248651866407332E-14,
+          "force_n": 0.16693613396320006
+        },
+        {
+          "time_ns": 256500000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.0010610472786147275,
+          "force_n": -3.2656782332415606
+        },
+        {
+          "time_ns": 282000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.509616423430978E-14,
+          "force_n": 0.35330896079060176
+        },
+        {
+          "time_ns": 356500000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.0010711844355660825,
+          "force_n": 3.2564800823872426
+        },
+        {
+          "time_ns": 384500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -1.5904812189493356E-14,
+          "force_n": 2.136109970559103
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08345049084668774,
+          "expected_time_s": 0.08345049084668767,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.039470701162200195,
+            1.902678899524525E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.03947070116223566,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.169331558010823,
+          "expected_normal_impulse_ns": 1.169331558010825,
+          "energy_loss_j": 0.09422108284920797,
+          "expected_loss_j": 0.09422108284920583
+        },
+        {
+          "time_s": 0.18228903363824342,
+          "expected_time_s": 0.18228903363824436,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.0157778924128548,
+            -2.0453007471660773E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.015777892412941703,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1125668414455947,
+          "expected_normal_impulse_ns": 1.1125668414456444,
+          "energy_loss_j": 0.08517587871986376,
+          "expected_loss_j": 0.08517587871986976
+        },
+        {
+          "time_s": 0.28192471310201245,
+          "expected_time_s": 0.2819247131020115,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.007250278474924922,
+            2.6612243894091794E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0072502784750046005,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1106047435403985,
+          "expected_normal_impulse_ns": 1.1106047435403403,
+          "energy_loss_j": 0.08485116124719297,
+          "expected_loss_j": 0.08485116124718672
+        },
+        {
+          "time_s": 0.3840173561311795,
+          "expected_time_s": 0.3840173561311804,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.05306725687429164,
+            -2.7259602747106933E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.053067256874386216,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1716865966508299,
+          "expected_normal_impulse_ns": 1.171686596650865,
+          "energy_loss_j": 0.09472497058596482,
+          "expected_loss_j": 0.09472497058597185
+        }
+      ]
+    },
+    {
+      "case": "high_grip",
+      "friction": 1.2,
+      "step_us": 500,
+      "final": {
+        "cumulative_slip_m": 0.0,
+        "expected_cumulative_slip_m": 0.0,
+        "cumulative_friction_loss_j": 0.0,
+        "cumulative_loss_j": 0.3717316536776602,
+        "cumulative_work_j": 0.5782414574818096
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 4.336808689942018E-19,
+          "force_n": -20.700467347038433
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08413578291604584,
+          "expected_time_s": 0.08413578291604562,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.14886230050121313,
+            -4.030554249356498E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.14886230050126417,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1540905925990623,
+          "expected_normal_impulse_ns": 1.154090592599049,
+          "energy_loss_j": 0.09641591456343448,
+          "expected_loss_j": 0.09641591456343335
+        },
+        {
+          "time_s": 0.18317494141329593,
+          "expected_time_s": 0.18317494141329574,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.15543303454537388,
+            1.0957967963021178E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.15543303454548257,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1106255858670595,
+          "expected_normal_impulse_ns": 1.1106255858670617,
+          "energy_loss_j": 0.08906235782699987,
+          "expected_loss_j": 0.08906235782700378
+        },
+        {
+          "time_s": 0.2825143053574658,
+          "expected_time_s": 0.2825143053574662,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.1659856473315459,
+            -2.2444096607921763E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.1659856473316574,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.101126384458894,
+          "expected_normal_impulse_ns": 1.101126384458925,
+          "energy_loss_j": 0.08738336765897038,
+          "expected_loss_j": 0.08738336765897614
+        },
+        {
+          "time_s": 0.38515999829130626,
+          "expected_time_s": 0.38515999829130626,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.13253216597204862,
+            1.917820178415946E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.13253216597216555,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1658863479924788,
+          "expected_normal_impulse_ns": 1.165886347992494,
+          "energy_loss_j": 0.09887001362825547,
+          "expected_loss_j": 0.09887001362826453
+        }
+      ]
+    },
+    {
+      "case": "low_grip",
+      "friction": 0.22,
+      "step_us": 250,
+      "final": {
+        "cumulative_slip_m": 0.04971661733462393,
+        "expected_cumulative_slip_m": 0.04971661733462498,
+        "cumulative_friction_loss_j": 0.5420991671353651,
+        "cumulative_loss_j": 1.0397507436290236,
+        "cumulative_work_j": 1.3510251909175996
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 250000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.0002832186560242677,
+          "force_n": -17.265588085706074
+        },
+        {
+          "time_ns": 17500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 8.673617379884035E-19,
+          "force_n": -0.054828470011224026
+        },
+        {
+          "time_ns": 40250000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.001491369112845608,
+          "force_n": -25.988264827762546
+        },
+        {
+          "time_ns": 89750000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 4.8734887653223424E-17,
+          "force_n": -2.2446261706740915
+        },
+        {
+          "time_ns": 90250000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.0007498784728750173,
+          "force_n": 17.566010272518703
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08082752765977708,
+          "expected_time_s": 0.08082752765977694,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            -0.23747756678155002,
+            -9.99491398401976E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.23747756678154902,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.0794434853706818,
+          "expected_normal_impulse_ns": 1.0794434853706774,
+          "energy_loss_j": 0.09795504851643028,
+          "expected_loss_j": 0.09795504851642534
+        },
+        {
+          "time_s": 0.18125366172210844,
+          "expected_time_s": 0.18125366172210883,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            0.22925464554920225,
+            -1.6041076742597578E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.2292546455492069,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.042066570678192,
+          "expected_normal_impulse_ns": 1.0420665706782133,
+          "energy_loss_j": 0.12268082911413732,
+          "expected_loss_j": 0.12268082911414169
+        },
+        {
+          "time_s": 0.2781687247712951,
+          "expected_time_s": 0.2781687247712947,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            -0.20867450012423303,
+            -1.1371145798758572E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.20867450012423036,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 0.94852045511015,
+          "expected_normal_impulse_ns": 0.9485204551101379,
+          "energy_loss_j": 0.09394924718739674,
+          "expected_loss_j": 0.09394924718739261
+        },
+        {
+          "time_s": 0.3883588529916839,
+          "expected_time_s": 0.3883588529916847,
+          "sticking": false,
+          "expected_sticking": false,
+          "tangential_impulse_ns": [
+            0.2675482826064514,
+            -3.672079898340569E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.26754828260645064,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.216128557302052,
+          "expected_normal_impulse_ns": 1.2161285573020484,
+          "energy_loss_j": 0.1830664516756942,
+          "expected_loss_j": 0.18306645167570323
+        }
+      ]
+    },
+    {
+      "case": "transition_grip",
+      "friction": 0.4,
+      "step_us": 250,
+      "final": {
+        "cumulative_slip_m": 0.003224976860222572,
+        "expected_cumulative_slip_m": 0.003224976860223481,
+        "cumulative_friction_loss_j": 0.010681239320315795,
+        "cumulative_loss_j": 0.369654332722548,
+        "cumulative_work_j": 0.5594588431346176
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 250000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 5.421010862427522E-19,
+          "force_n": -20.700388529042662
+        },
+        {
+          "time_ns": 56250000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.0005441443402008396,
+          "force_n": -3.30923917223041
+        },
+        {
+          "time_ns": 83500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.5932650774337816E-14,
+          "force_n": -1.366759302102443
+        },
+        {
+          "time_ns": 156250000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.0005244848168466827,
+          "force_n": 3.227833270725198
+        },
+        {
+          "time_ns": 182500000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -1.425055938460455E-14,
+          "force_n": 0.16693613396315266
+        },
+        {
+          "time_ns": 256250000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": 0.0005298540499845822,
+          "force_n": -3.2637455977164223
+        },
+        {
+          "time_ns": 282000000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 1.5047057922709184E-14,
+          "force_n": 0.35330896079053403
+        },
+        {
+          "time_ns": 356250000,
+          "sticking": false,
+          "expected_sticking": false,
+          "slip_m_s": -0.0005348238041928167,
+          "force_n": 3.25412557661105
+        },
+        {
+          "time_ns": 384250000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": -1.6041990869367084E-14,
+          "force_n": 2.122340102701449
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08345049084668775,
+          "expected_time_s": 0.08345049084668761,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.039470701162205274,
+            -3.497363136123344E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.03947070116223707,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.169331558010827,
+          "expected_normal_impulse_ns": 1.1693315580108221,
+          "energy_loss_j": 0.09422108284920856,
+          "expected_loss_j": 0.09422108284920938
+        },
+        {
+          "time_s": 0.18228903363824348,
+          "expected_time_s": 0.18228903363824442,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.01577789241286014,
+            6.177432196564865E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.015777892412939164,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1125668414455983,
+          "expected_normal_impulse_ns": 1.1125668414456493,
+          "energy_loss_j": 0.08517587871986432,
+          "expected_loss_j": 0.08517587871987331
+        },
+        {
+          "time_s": 0.28192471310201256,
+          "expected_time_s": 0.28192471310201206,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.007250278474935428,
+            -1.1564478783569093E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.007250278475004734,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1106047435404087,
+          "expected_normal_impulse_ns": 1.1106047435403799,
+          "energy_loss_j": 0.08485116124719448,
+          "expected_loss_j": 0.08485116124719028
+        },
+        {
+          "time_s": 0.38401735613117943,
+          "expected_time_s": 0.3840173561311806,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.05306725687429628,
+            2.1331693403570866E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.053067256874383385,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1716865966508303,
+          "expected_normal_impulse_ns": 1.1716865966508836,
+          "energy_loss_j": 0.09472497058596485,
+          "expected_loss_j": 0.09472497058597185
+        }
+      ]
+    },
+    {
+      "case": "high_grip",
+      "friction": 1.2,
+      "step_us": 250,
+      "final": {
+        "cumulative_slip_m": 0.0,
+        "expected_cumulative_slip_m": 0.0,
+        "cumulative_friction_loss_j": 0.0,
+        "cumulative_loss_j": 0.3717316536776701,
+        "cumulative_work_j": 0.5782414574818059
+      },
+      "first_sample_in_each_mode": [
+        {
+          "time_ns": 250000,
+          "sticking": true,
+          "expected_sticking": true,
+          "slip_m_s": 5.421010862427522E-19,
+          "force_n": -20.700388529042662
+        }
+      ],
+      "returns": [
+        {
+          "time_s": 0.08413578291604587,
+          "expected_time_s": 0.0841357829160456,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.14886230050121024,
+            -1.2536892454864385E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.14886230050126303,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1540905925990677,
+          "expected_normal_impulse_ns": 1.1540905925990488,
+          "energy_loss_j": 0.09641591456343512,
+          "expected_loss_j": 0.09641591456343335
+        },
+        {
+          "time_s": 0.18317494141329663,
+          "expected_time_s": 0.18317494141329566,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.15543303454537205,
+            9.992108836761636E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.15543303454548169,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1106255858671104,
+          "expected_normal_impulse_ns": 1.1106255858670582,
+          "energy_loss_j": 0.0890623578270074,
+          "expected_loss_j": 0.08906235782700378
+        },
+        {
+          "time_s": 0.2825143053574659,
+          "expected_time_s": 0.28251430535746597,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            0.16598564733153962,
+            -1.234326662618765E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.16598564733165613,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1011263844589012,
+          "expected_normal_impulse_ns": 1.1011263844589063,
+          "energy_loss_j": 0.08738336765897131,
+          "expected_loss_j": 0.08738336765897259
+        },
+        {
+          "time_s": 0.38515999829130637,
+          "expected_time_s": 0.3851599982913058,
+          "sticking": true,
+          "expected_sticking": true,
+          "tangential_impulse_ns": [
+            -0.132532165972038,
+            -2.1418231991253587E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.13253216597216352,
+            0.0,
+            0.0
+          ],
+          "normal_impulse_ns": 1.1658863479924881,
+          "expected_normal_impulse_ns": 1.1658863479924673,
+          "energy_loss_j": 0.09887001362825626,
+          "expected_loss_j": 0.09887001362825032
+        }
+      ]
+    }
+  ]
+}
