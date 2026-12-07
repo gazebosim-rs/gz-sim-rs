@@ -147,14 +147,28 @@ impl Ankle {
         foot: State,
         r: [Vector; 4],
         mu: f64,
+        arrival: Arrival,
     ) -> Result<Jump, PhysicsError> {
         let points = r.map(|a| Point {
             arm: self.fraction * m.separation + a,
             lever: m.axis.cross(self.fraction * m.arm + a),
         });
         let before = r.map(|a| foot.v + foot.w.cross(a));
-        if before.iter().any(|v| !v.is_finite() || v.z >= 0.) {
+        if before.iter().any(|v| !v.is_finite()) {
             return Err(unresolved());
+        }
+        match arrival {
+            Arrival::Flight(_) if before.iter().any(|v| v.z >= 0.) => return Err(unresolved()),
+            Arrival::Rocking => {
+                let speed = before.iter().map(|v| v.z.abs()).fold(0., f64::max);
+                let tol = 128. * f64::EPSILON * speed;
+                if before.iter().any(|v| v.z > tol)
+                    || before.iter().filter(|v| v.z < -tol).count() != 2
+                {
+                    return Err(unresolved());
+                }
+            }
+            _ => {}
         }
         let e = self.model[1].restitution;
         let rhs = Loads::from(before.map(|v| -(1. + e) * v.z));

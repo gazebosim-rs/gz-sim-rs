@@ -4,8 +4,15 @@
 //! Eliminate horizontal translation by conservation of momentum and height
 //! by the active floor constraint. No position or velocity stabilization.
 use super::*;
+#[path = "returning.rs"]
+mod returning;
 use rapier3d_f64::na::Vector2;
+use returning::SupportedInterval;
 type Pair = Vector2<f64>;
+
+// The arrival must converge in time as well as angle. In particular,
+// a small pitch alone does not imply imminent contact at low speed.
+const RETURN_TIME_TOL_S: f64 = 2e-13;
 
 /// Continuous reaction on a frictionless sole, excluding the impact.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -39,6 +46,14 @@ impl Motion {
             load: self.load + dt * rhs.load,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct Segment {
+    end: Motion,
+    edge: f64,
+    // Time relative to the beginning of this segment, including its right boundary.
+    hit: Option<f64>,
 }
 
 struct Stance<'a> {
@@ -115,7 +130,6 @@ impl Stance<'_> {
             || normal <= 0.
             || !difference.is_finite()
             || y.angle.y.abs() >= std::f64::consts::FRAC_PI_2
-            || edge * y.angle.y < -ROTATION_TOL
         {
             return Err(unresolved());
         }
@@ -158,7 +172,13 @@ impl Stance<'_> {
         })
     }
 
-    fn advance(&self, mut y: Motion, mut edge: f64, h: f64) -> Result<(Motion, f64), PhysicsError> {
+    fn advance(
+        &self,
+        mut y: Motion,
+        mut edge: f64,
+        h: f64,
+        right: bool,
+    ) -> Result<Segment, PhysicsError> {
         let mut left = h;
         if edge == 0. {
             let mid = self.rk4(y, 0., h * 0.5)?;
@@ -169,7 +189,11 @@ impl Stance<'_> {
                 let flat = self.rk4(y, 0., h)?;
                 edge = self.lift(flat)?;
                 if edge == 0. {
-                    return Ok((flat, 0.));
+                    return Ok(Segment {
+                        end: flat,
+                        edge: 0.,
+                        hit: None,
+                    });
                 }
                 (h * 0.5, h)
             };
@@ -186,44 +210,73 @@ impl Stance<'_> {
             y = self.rk4(y, 0., lo)?;
             left -= lo;
         }
-        let next = self.rk4(y, edge, left)?;
-        if edge * next.angle.y < -ROTATION_TOL {
-            return Err(unresolved());
+        let mut segment = self.edge_interval(y, edge, left, right)?;
+        if let Some(t) = &mut segment.hit {
+            *t += h - left;
         }
-        Ok((next, edge))
+        Ok(segment)
     }
 
-    fn integrate(
-        &self,
-        initial: Motion,
-        edge: f64,
-        dt: f64,
-    ) -> Result<(Motion, f64), PhysicsError> {
+    fn integrate(&self, initial: Motion, edge: f64, dt: f64) -> Result<Segment, PhysicsError> {
+        // A return on the public right boundary still needs a new end
+        // reaction, but there is no time left for another motion or hit.
+        if dt == 0. {
+            return Ok(Segment {
+                end: initial,
+                edge,
+                hit: None,
+            });
+        }
         // At equilibrium both angular derivatives vanish. The loads are
         // constant even with uniform horizontal translation.
         if initial.rate == Pair::zeros() {
             let derivative = self.rhs(initial, edge)?;
             if derivative.rate == Pair::zeros() {
-                return Ok((initial.add(derivative, dt), edge));
+                return Ok(Segment {
+                    end: initial.add(derivative, dt),
+                    edge,
+                    hit: None,
+                });
             }
         }
-        let mut previous: Option<(Motion, f64)> = None;
-        for level in 0..=12 {
+        let mut previous: Option<Segment> = None;
+        'refine: for level in 0..=12 {
             let n = 1 << level;
             let h = dt / f64::from(n);
-            let (mut y, mut active) = (initial, edge);
-            for _ in 0..n {
-                (y, active) = self.advance(y, active, h)?;
+            let mut run = Segment {
+                end: initial,
+                edge,
+                hit: None,
+            };
+            for i in 0..n {
+                // A coarse trial can continue the old constraint beyond
+                // a valid return and lose compression in that extension.
+                // Shorten the trial before concluding the physical path fails.
+                let Ok(next) = self.advance(run.end, run.edge, h, i + 1 == n) else {
+                    previous = None;
+                    continue 'refine;
+                };
+                run = next;
+                if let Some(t) = &mut run.hit {
+                    *t = (f64::from(i) * h + *t).min(dt);
+                    break;
+                }
             }
-            if let Some((old, last)) = previous
-                && active == last
-                && (old.angle - y.angle).amax() <= ROTATION_TOL
-                && (old.rate - y.rate).amax() <= ROTATION_TOL * (1. + y.rate.amax())
-                && (old.load - y.load).amax() <= ROTATION_TOL * y.load.amax()
+            let y = run.end;
+            if let Some(old) = previous
+                && run.edge == old.edge
+                && match (old.hit, run.hit) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => (a - b).abs() <= RETURN_TIME_TOL_S,
+                    _ => false,
+                }
+                && (old.end.angle - y.angle).amax() <= ROTATION_TOL
+                && (old.end.rate - y.rate).amax() <= ROTATION_TOL * (1. + y.rate.amax())
+                && (old.end.load - y.load).amax() <= ROTATION_TOL * y.load.amax()
             {
-                return Ok((y, active));
+                return Ok(run);
             }
-            previous = Some((y, active));
+            previous = Some(run);
         }
         Err(unresolved())
     }
@@ -241,13 +294,13 @@ impl Ankle {
             })
     }
 
-    pub(super) fn support(
+    fn supported_interval(
         &self,
         start: Links,
         dt: f64,
         effort: f64,
         incoming: Option<Links>,
-    ) -> Result<(Links, f64, AnkleSupport), PhysicsError> {
+    ) -> Result<SupportedInterval, PhysicsError> {
         let [leg, foot] = start;
         let m = &self.model[1];
         let half = m.corners[7];
@@ -283,7 +336,25 @@ impl Ankle {
             rate: Pair::new(leg.w.dot(axis), foot.w.dot(axis)),
             load: Pair::zeros(),
         };
-        let edge = if initial.angle.y.abs() > ROTATION_TOL {
+        // At an exact left-boundary return, using the rate sign alone
+        // would select the arriving edge instead of the stationary one.
+        let at_boundary =
+            initial.angle.y.abs() <= ROTATION_TOL.min(RETURN_TIME_TOL_S * initial.rate.y.abs());
+        if at_boundary
+            && foot.v.z < 0.
+            && initial.rate.y.abs() > 1e-12
+            && (foot.v.z + half.x * initial.rate.y.abs()).abs() <= 1e-12
+        {
+            return Ok(SupportedInterval {
+                end: start,
+                sweep: 0.,
+                report: AnkleSupport::default(),
+                returned: true,
+            });
+        }
+        let edge = if initial.angle.y.abs() > ROTATION_TOL
+            || (!at_boundary && initial.rate.y.abs() > 1e-12)
+        {
             initial.angle.y.signum()
         } else if initial.rate.y.abs() > 1e-12 {
             initial.rate.y.signum()
@@ -311,7 +382,8 @@ impl Ankle {
         {
             return Err(unresolved());
         }
-        let (y, edge) = stance.integrate(initial, edge, dt)?;
+        let Segment { end: y, edge, hit } = stance.integrate(initial, edge, dt)?;
+        let dt = hit.unwrap_or(dt);
         let turn = y.angle - initial.angle;
         let sweep = sign * (turn.y - turn.x);
         let compressive = |v: Pair| {
@@ -363,6 +435,11 @@ impl Ankle {
         {
             return Err(unresolved());
         }
-        Ok((end, sweep, report))
+        Ok(SupportedInterval {
+            end,
+            sweep,
+            report,
+            returned: hit.is_some(),
+        })
     }
 }

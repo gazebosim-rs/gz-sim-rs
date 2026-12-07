@@ -18,6 +18,7 @@ pub struct MovingAnkleStep {
     /// the center of normal impulse, with the full moment about the foot COM.
     pub strike: HingedBoxStep,
     /// Sustained normal forces, separate from the instantaneous strike.
+    /// Includes both supported intervals on a rocking return.
     pub support: Option<AnkleSupport>,
     /// Simultaneous contacts in increasing local box coordinate along the
     /// edge. Includes both endpoints even when one carries zero impulse.
@@ -40,6 +41,12 @@ pub struct MovingAnkleStep {
     /// whole interval including both smooth motion and any impact, in N.
     /// The shank receives the opposite force. A pause reports zero.
     pub mean_hinge_force_n: [f64; 3],
+}
+
+#[derive(Clone, Copy)]
+enum Arrival {
+    Flight(usize),
+    Rocking,
 }
 
 struct Jump {
@@ -210,12 +217,26 @@ impl Ankle {
         &self,
         state: Links,
         time_s: f64,
-        i: usize,
+        arrival: Arrival,
         mu: f64,
     ) -> Result<(Links, MovingAnkleStep), PhysicsError> {
         let [leg, foot] = state;
         let m = self.metric(leg.q, foot.q)?;
         let model = &self.model[1];
+        let footprint = match arrival {
+            Arrival::Flight(i) => model.footprint(foot, i)?,
+            // The planar integrator has located zero pitch with one
+            // stationary edge and one closing edge. Both enter the solve.
+            Arrival::Rocking => {
+                if model.corners[..4]
+                    .iter()
+                    .any(|&r| model.gap(foot, r).abs() > model.tolerance)
+                {
+                    return Err(unresolved());
+                }
+                edge::Footprint::Face(std::array::from_fn(|i| foot.q * model.corners[i]))
+            }
+        };
         let Jump {
             r,
             ground,
@@ -226,10 +247,10 @@ impl Ankle {
             sticking,
             edge,
             sole,
-        } = match model.footprint(foot, i)? {
+        } = match footprint {
             edge::Footprint::Corner(r) => self.corner_jump(&m, foot, r, mu)?,
             edge::Footprint::Edge(r) => self.edge_jump(&m, foot, r, mu)?,
-            edge::Footprint::Face(r) => self.sole_jump(&m, foot, r, mu)?,
+            edge::Footprint::Face(r) => self.sole_jump(&m, foot, r, mu, arrival)?,
         };
         let before = foot.v + foot.w.cross(r);
         let (foot_dw, dv) = m.motion(dw, du);
@@ -499,10 +520,12 @@ impl RapierBackend {
     /// Advance two centered boxes in uniform gravity with one free revolute.
     /// The parent shank must remain above the fixed horizontal plane.
     /// One corner, a complete edge or a flat face may strike. All touching
-    /// vertices must be closing for impact. A frictionless plastic landing
+    /// vertices must be closing on arrival from flight. A frictionless plastic landing
     /// can continue in planar support under downward gravity. A supported
     /// step accepts one accumulated, constant ankle torque. The support
-    /// solve covers a flat sole and lift onto either transverse edge.
+    /// solve covers a flat sole, lift onto either transverse edge, and
+    /// one return impact per public step. The planted edge can also
+    /// transmit an impulse when the opposite edge returns.
     /// At impact friction either arrests tangential motion or acts opposite
     /// the outgoing slip at the Coulomb limit. Energy-gaining jumps are refused.
     /// Reports both the impact and the interval mean hinge force. No projection
@@ -555,7 +578,7 @@ impl RapierBackend {
             angle = turn;
             if let Some(i) = hit {
                 incoming = Some(end);
-                (end, report) = pair.strike(end, t, i, mu)?;
+                (end, report) = pair.strike(end, t, Arrival::Flight(i), mu)?;
                 remaining -= t;
                 support = pair.supporting(end, mu);
                 if !support && remaining > 0. {
@@ -573,7 +596,7 @@ impl RapierBackend {
             }
         }
         if support {
-            match pair.support(end, remaining, effort.unwrap_or(0.), incoming) {
+            match pair.support(end, remaining, effort.unwrap_or(0.), incoming, &mut report) {
                 Ok((last, turn, load)) => {
                     angle += turn;
                     end = last;

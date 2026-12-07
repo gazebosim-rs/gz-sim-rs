@@ -621,3 +621,6 @@ fn audit_patch<const N: usize>(
 
 #[path = "moving/support_tests.rs"]
 mod support_tests;
+
+#[path = "moving/return_tests.rs"]
+mod return_tests;

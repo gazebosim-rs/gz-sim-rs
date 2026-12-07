@@ -1,0 +1,3002 @@
+{
+  "overall": {
+    "trials": 8,
+    "returns": 32,
+    "max_time_error_s": 3.2751579226442118e-15,
+    "max_total_impulse_error_ns": 1.162403506782539e-13,
+    "max_corner_strike_error_ns": 3.1530333899354446e-14,
+    "max_loss_error_j": 1.2871648191747909e-14,
+    "maxima": {
+      "max_anchor_gap_m": 4.163562211670007E-17,
+      "max_center_of_pressure_m": 6.437558819349931E-15,
+      "max_corner_force_n": 7.958078640513122E-13,
+      "max_corner_impulse_ns": 5.802693395229319E-14,
+      "max_energy_error_j": 7.460698725481052E-14,
+      "max_mean_hinge_force_n": 3.842651394148672E-11,
+      "max_momentum_error_ns": 5.107074183613889E-14,
+      "max_orientation_rad": 4.030803468779709E-14,
+      "max_position_m": 5.778630532501061E-15,
+      "max_spin_rad_s": 3.7347902548390266E-13,
+      "max_velocity_m_s": 5.778712711744736E-14,
+      "max_work_error_j": 1.6586731987899839E-13
+    }
+  },
+  "by_step": [
+    {
+      "step_us": 250,
+      "trials": 2,
+      "returns": 8,
+      "max_time_error_s": 3.2751579226442118e-15,
+      "max_total_impulse_error_ns": 1.162403506782539e-13,
+      "max_corner_strike_error_ns": 3.089195566019498e-14,
+      "max_loss_error_j": 1.2871648191747909e-14,
+      "maxima": {
+        "max_anchor_gap_m": 4.163562211670007E-17,
+        "max_center_of_pressure_m": 6.437558819349931E-15,
+        "max_corner_force_n": 7.958078640513122E-13,
+        "max_corner_impulse_ns": 5.802693395229319E-14,
+        "max_energy_error_j": 7.460698725481052E-14,
+        "max_mean_hinge_force_n": 2.749717764901976E-12,
+        "max_momentum_error_ns": 8.95090418262362E-16,
+        "max_orientation_rad": 4.030803468779709E-14,
+        "max_position_m": 5.778630532501061E-15,
+        "max_spin_rad_s": 3.7347902548390266E-13,
+        "max_velocity_m_s": 5.778712711744736E-14,
+        "max_work_error_j": 1.6586731987899839E-13
+      }
+    },
+    {
+      "step_us": 500,
+      "trials": 2,
+      "returns": 8,
+      "max_time_error_s": 1.5543122344752192e-15,
+      "max_total_impulse_error_ns": 7.815970093361102e-14,
+      "max_corner_strike_error_ns": 2.1010970741031088e-14,
+      "max_loss_error_j": 9.089951014118469e-15,
+      "maxima": {
+        "max_anchor_gap_m": 4.163336342344337E-17,
+        "max_center_of_pressure_m": 3.0166841247236675E-15,
+        "max_corner_force_n": 2.7355895326763857E-13,
+        "max_corner_impulse_ns": 2.7248168998905697E-14,
+        "max_energy_error_j": 3.907985046680551E-14,
+        "max_mean_hinge_force_n": 1.6539627911363966E-12,
+        "max_momentum_error_ns": 1.092826225213563E-15,
+        "max_orientation_rad": 1.41137102005473E-14,
+        "max_position_m": 4.666178522826917E-15,
+        "max_spin_rad_s": 1.2256862191861728E-13,
+        "max_velocity_m_s": 2.0039527122775385E-14,
+        "max_work_error_j": 7.127631818093505E-14
+      }
+    },
+    {
+      "step_us": 1000,
+      "trials": 2,
+      "returns": 8,
+      "max_time_error_s": 9.992007221626409e-16,
+      "max_total_impulse_error_ns": 1.0369483049998962e-13,
+      "max_corner_strike_error_ns": 2.8699265186560297e-14,
+      "max_loss_error_j": 1.2038980923279041e-14,
+      "maxima": {
+        "max_anchor_gap_m": 4.163336342344337E-17,
+        "max_center_of_pressure_m": 4.718447854656915E-16,
+        "max_corner_force_n": 9.592326932761353E-14,
+        "max_corner_impulse_ns": 1.81677589639051E-14,
+        "max_energy_error_j": 4.263256414560601E-14,
+        "max_mean_hinge_force_n": 3.842651394148672E-11,
+        "max_momentum_error_ns": 5.107074183613889E-14,
+        "max_orientation_rad": 3.8094527532450676E-15,
+        "max_position_m": 5.042186851289158E-15,
+        "max_spin_rad_s": 4.6629367034256575E-14,
+        "max_velocity_m_s": 5.732786315832952E-15,
+        "max_work_error_j": 2.681188604469753E-14
+      }
+    },
+    {
+      "step_us": 2000,
+      "trials": 2,
+      "returns": 8,
+      "max_time_error_s": 1.880440247958859e-15,
+      "max_total_impulse_error_ns": 1.156852391659413e-13,
+      "max_corner_strike_error_ns": 3.1530333899354446e-14,
+      "max_loss_error_j": 1.2073675392798577e-14,
+      "maxima": {
+        "max_anchor_gap_m": 4.163562211670007E-17,
+        "max_center_of_pressure_m": 4.718447854656915E-16,
+        "max_corner_force_n": 8.526512829121202E-14,
+        "max_corner_impulse_ns": 3.4628550027449023E-14,
+        "max_energy_error_j": 5.3290705182007514E-14,
+        "max_mean_hinge_force_n": 1.8985701899509877E-11,
+        "max_momentum_error_ns": 5.062616992290714E-14,
+        "max_orientation_rad": 1.5994150448506161E-15,
+        "max_position_m": 4.475613651980855E-15,
+        "max_spin_rad_s": 2.708944180085382E-14,
+        "max_velocity_m_s": 5.1151697919732676E-15,
+        "max_work_error_j": 2.19824158875781E-14
+      }
+    }
+  ],
+  "setup": {
+    "duration_ns": 320000000,
+    "gravity_m_s2": 9.81,
+    "foot_mass_kg": 2.0,
+    "shank_mass_kg": 6.0,
+    "foot_half_extents_m": [
+      0.12,
+      0.06,
+      0.03
+    ],
+    "shank_half_extents_m": [
+      0.03,
+      0.028,
+      0.155
+    ],
+    "foot_anchor_local_m": [
+      0.0,
+      0.0,
+      0.045
+    ],
+    "shank_anchor_local_m": [
+      0.0,
+      0.0,
+      -0.2
+    ],
+    "axis": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "restitution": 0.0
+  },
+  "landings": [
+    {
+      "case": "heel_first",
+      "step_us": 2000,
+      "tick_end_ns": 38000000,
+      "returning_edge": "heel",
+      "time_s": 0.03701765264007095,
+      "expected_time_s": 0.03701765264006907,
+      "normal_impulse_ns": 0.901373238857233,
+      "heel_impulse_ns": 0.4930241407509327,
+      "toe_impulse_ns": 0.40834909810630027,
+      "expected_corner_impulses_ns": [
+        0.24651207037543493,
+        0.20417454905312374,
+        0.24651207037543493,
+        0.20417454905312374
+      ],
+      "energy_loss_j": 0.05622728970608669,
+      "expected_loss_j": 0.05622728970607582,
+      "hinge_impulse_ns": [
+        -0.010380433424261787,
+        5.4978740063536386E-17,
+        -0.6732818126627832
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.010380433424262122,
+        0.0,
+        -0.6732818126626955
+      ],
+      "support_impulse_in_tick_ns": 0.07986054268967409
+    },
+    {
+      "case": "heel_first",
+      "step_us": 2000,
+      "tick_end_ns": 126000000,
+      "returning_edge": "toe",
+      "time_s": 0.12401604413619388,
+      "expected_time_s": 0.12401604413619406,
+      "normal_impulse_ns": 0.7538036982113128,
+      "heel_impulse_ns": 0.3385849244865797,
+      "toe_impulse_ns": 0.41521877372473315,
+      "expected_corner_impulses_ns": [
+        0.16929246224329458,
+        0.20760938686237285,
+        0.16929246224329458,
+        0.20760938686237285
+      ],
+      "energy_loss_j": 0.039078897094602744,
+      "expected_loss_j": 0.03907889709460477,
+      "hinge_impulse_ns": [
+        0.026581504988857863,
+        -7.136692553147986E-17,
+        -0.5655708938800237
+      ],
+      "expected_hinge_impulse_ns": [
+        0.026581504988861172,
+        0.0,
+        -0.5655708938800399
+      ],
+      "support_impulse_in_tick_ns": 0.14134336816867427
+    },
+    {
+      "case": "heel_first",
+      "step_us": 2000,
+      "tick_end_ns": 216000000,
+      "returning_edge": "heel",
+      "time_s": 0.21440009809089217,
+      "expected_time_s": 0.21440009809089117,
+      "normal_impulse_ns": 0.7899262271166433,
+      "heel_impulse_ns": 0.43438115608739136,
+      "toe_impulse_ns": 0.3555450710292519,
+      "expected_corner_impulses_ns": [
+        0.21719057804366776,
+        0.1777725355146034,
+        0.21719057804366776,
+        0.1777725355146034
+      ],
+      "energy_loss_j": 0.04292687675444071,
+      "expected_loss_j": 0.04292687675442863,
+      "hinge_impulse_ns": [
+        -0.023563772747233175,
+        1.0198325753425329E-16,
+        -0.5922800992730847
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.023563772747228155,
+        0.0,
+        -0.5922800992730084
+      ],
+      "support_impulse_in_tick_ns": 0.11953871484955109
+    },
+    {
+      "case": "heel_first",
+      "step_us": 2000,
+      "tick_end_ns": 306000000,
+      "returning_edge": "toe",
+      "time_s": 0.305797597996656,
+      "expected_time_s": 0.3057975979966562,
+      "normal_impulse_ns": 0.8167355418656645,
+      "heel_impulse_ns": 0.36869222263392026,
+      "toe_impulse_ns": 0.44804331923174434,
+      "expected_corner_impulses_ns": [
+        0.1843461113169663,
+        0.2240216596158789,
+        0.1843461113169663,
+        0.2240216596158789
+      ],
+      "energy_loss_j": 0.04596586958211294,
+      "expected_loss_j": 0.04596586958211546,
+      "hinge_impulse_ns": [
+        0.01781715267376437,
+        -9.138631573774367E-17,
+        -0.6115506072440292
+      ],
+      "expected_hinge_impulse_ns": [
+        0.01781715267376274,
+        0.0,
+        -0.6115506072440487
+      ],
+      "support_impulse_in_tick_ns": 0.02616166911034485
+    },
+    {
+      "case": "toe_first",
+      "step_us": 2000,
+      "tick_end_ns": 38000000,
+      "returning_edge": "toe",
+      "time_s": 0.03701765264007095,
+      "expected_time_s": 0.03701765264006907,
+      "normal_impulse_ns": 0.9013732388572331,
+      "heel_impulse_ns": 0.40834909810630027,
+      "toe_impulse_ns": 0.4930241407509327,
+      "expected_corner_impulses_ns": [
+        0.20417454905312377,
+        0.24651207037543493,
+        0.20417454905312377,
+        0.24651207037543493
+      ],
+      "energy_loss_j": 0.056227289706086675,
+      "expected_loss_j": 0.05622728970607582,
+      "hinge_impulse_ns": [
+        0.010380433424261724,
+        -5.200912360672252E-18,
+        -0.6732818126627833
+      ],
+      "expected_hinge_impulse_ns": [
+        0.010380433424262122,
+        0.0,
+        -0.6732818126626956
+      ],
+      "support_impulse_in_tick_ns": 0.07986054268967409
+    },
+    {
+      "case": "toe_first",
+      "step_us": 2000,
+      "tick_end_ns": 126000000,
+      "returning_edge": "heel",
+      "time_s": 0.12401604413619388,
+      "expected_time_s": 0.12401604413619419,
+      "normal_impulse_ns": 0.7538036982113125,
+      "heel_impulse_ns": 0.41521877372473276,
+      "toe_impulse_ns": 0.3385849244865798,
+      "expected_corner_impulses_ns": [
+        0.20760938686237493,
+        0.1692924622432963,
+        0.20760938686237493,
+        0.1692924622432963
+      ],
+      "energy_loss_j": 0.039078897094602744,
+      "expected_loss_j": 0.03907889709460477,
+      "hinge_impulse_ns": [
+        -0.026581504988857703,
+        -1.2234268572562916E-16,
+        -0.5655708938800236
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.026581504988861332,
+        0.0,
+        -0.5655708938800456
+      ],
+      "support_impulse_in_tick_ns": 0.14134336816867427
+    },
+    {
+      "case": "toe_first",
+      "step_us": 2000,
+      "tick_end_ns": 216000000,
+      "returning_edge": "toe",
+      "time_s": 0.21440009809089217,
+      "expected_time_s": 0.21440009809089114,
+      "normal_impulse_ns": 0.7899262271166427,
+      "heel_impulse_ns": 0.35554507102925165,
+      "toe_impulse_ns": 0.4343811560873911,
+      "expected_corner_impulses_ns": [
+        0.1777725355146028,
+        0.21719057804366707,
+        0.1777725355146028,
+        0.21719057804366707
+      ],
+      "energy_loss_j": 0.04292687675444071,
+      "expected_loss_j": 0.04292687675442863,
+      "hinge_impulse_ns": [
+        0.023563772747233185,
+        5.609099222134138E-17,
+        -0.5922800992730842
+      ],
+      "expected_hinge_impulse_ns": [
+        0.023563772747228238,
+        0.0,
+        -0.5922800992730064
+      ],
+      "support_impulse_in_tick_ns": 0.11953871484955109
+    },
+    {
+      "case": "toe_first",
+      "step_us": 2000,
+      "tick_end_ns": 306000000,
+      "returning_edge": "heel",
+      "time_s": 0.305797597996656,
+      "expected_time_s": 0.3057975979966561,
+      "normal_impulse_ns": 0.8167355418656644,
+      "heel_impulse_ns": 0.4480433192317443,
+      "toe_impulse_ns": 0.3686922226339201,
+      "expected_corner_impulses_ns": [
+        0.22402165961587858,
+        0.18434611131696602,
+        0.22402165961587858,
+        0.18434611131696602
+      ],
+      "energy_loss_j": 0.045965869582112934,
+      "expected_loss_j": 0.04596586958211546,
+      "hinge_impulse_ns": [
+        -0.017817152673764443,
+        5.0791934605553713E-17,
+        -0.6115506072440292
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.017817152673762663,
+        0.0,
+        -0.6115506072440478
+      ],
+      "support_impulse_in_tick_ns": 0.02616166911034485
+    },
+    {
+      "case": "heel_first",
+      "step_us": 1000,
+      "tick_end_ns": 38000000,
+      "returning_edge": "heel",
+      "time_s": 0.03701765264006915,
+      "expected_time_s": 0.03701765264006907,
+      "normal_impulse_ns": 0.9013732388571123,
+      "heel_impulse_ns": 0.49302414075086676,
+      "toe_impulse_ns": 0.4083490981062455,
+      "expected_corner_impulses_ns": [
+        0.24651207037543493,
+        0.20417454905312374,
+        0.24651207037543493,
+        0.20417454905312374
+      ],
+      "energy_loss_j": 0.05622728970607164,
+      "expected_loss_j": 0.05622728970607582,
+      "hinge_impulse_ns": [
+        -0.010380433424261329,
+        2.1046940520588343E-16,
+        -0.6732818126626933
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.010380433424262122,
+        0.0,
+        -0.6732818126626955
+      ],
+      "support_impulse_in_tick_ns": 0.07294664056995225
+    },
+    {
+      "case": "heel_first",
+      "step_us": 1000,
+      "tick_end_ns": 125000000,
+      "returning_edge": "toe",
+      "time_s": 0.12401604413619388,
+      "expected_time_s": 0.12401604413619406,
+      "normal_impulse_ns": 0.7538036982113128,
+      "heel_impulse_ns": 0.3385849244865797,
+      "toe_impulse_ns": 0.41521877372473315,
+      "expected_corner_impulses_ns": [
+        0.16929246224329458,
+        0.20760938686237285,
+        0.16929246224329458,
+        0.20760938686237285
+      ],
+      "energy_loss_j": 0.039078897094602744,
+      "expected_loss_j": 0.03907889709460477,
+      "hinge_impulse_ns": [
+        0.026581504988857904,
+        -7.136692553147986E-17,
+        -0.5655708938800237
+      ],
+      "expected_hinge_impulse_ns": [
+        0.026581504988861172,
+        0.0,
+        -0.5655708938800399
+      ],
+      "support_impulse_in_tick_ns": 0.07014955858741598
+    },
+    {
+      "case": "heel_first",
+      "step_us": 1000,
+      "tick_end_ns": 215000000,
+      "returning_edge": "heel",
+      "time_s": 0.21440009809089214,
+      "expected_time_s": 0.21440009809089117,
+      "normal_impulse_ns": 0.7899262271166428,
+      "heel_impulse_ns": 0.4343811560873912,
+      "toe_impulse_ns": 0.35554507102925165,
+      "expected_corner_impulses_ns": [
+        0.21719057804366773,
+        0.17777253551460337,
+        0.21719057804366773,
+        0.17777253551460337
+      ],
+      "energy_loss_j": 0.04292687675444067,
+      "expected_loss_j": 0.04292687675442863,
+      "hinge_impulse_ns": [
+        -0.023563772747233456,
+        -1.52967531792971E-17,
+        -0.5922800992730843
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.023563772747228227,
+        0.0,
+        -0.5922800992730084
+      ],
+      "support_impulse_in_tick_ns": 0.046499107879425204
+    },
+    {
+      "case": "heel_first",
+      "step_us": 1000,
+      "tick_end_ns": 306000000,
+      "returning_edge": "toe",
+      "time_s": 0.3057975979966561,
+      "expected_time_s": 0.3057975979966562,
+      "normal_impulse_ns": 0.8167355418656677,
+      "heel_impulse_ns": 0.3686922226339217,
+      "toe_impulse_ns": 0.4480433192317459,
+      "expected_corner_impulses_ns": [
+        0.18434611131696607,
+        0.22402165961587858,
+        0.18434611131696607,
+        0.22402165961587858
+      ],
+      "energy_loss_j": 0.045965869582113364,
+      "expected_loss_j": 0.04596586958211546,
+      "hinge_impulse_ns": [
+        0.017817152673763662,
+        -1.67580745404783E-16,
+        -0.6115506072440314
+      ],
+      "expected_hinge_impulse_ns": [
+        0.01781715267376233,
+        0.0,
+        -0.6115506072440478
+      ],
+      "support_impulse_in_tick_ns": 0.01960020589879771
+    },
+    {
+      "case": "toe_first",
+      "step_us": 1000,
+      "tick_end_ns": 38000000,
+      "returning_edge": "toe",
+      "time_s": 0.03701765264006915,
+      "expected_time_s": 0.03701765264006907,
+      "normal_impulse_ns": 0.9013732388571126,
+      "heel_impulse_ns": 0.40834909810624553,
+      "toe_impulse_ns": 0.4930241407508671,
+      "expected_corner_impulses_ns": [
+        0.20417454905312377,
+        0.24651207037543493,
+        0.20417454905312377,
+        0.24651207037543493
+      ],
+      "energy_loss_j": 0.056227289706071645,
+      "expected_loss_j": 0.05622728970607582,
+      "hinge_impulse_ns": [
+        0.010380433424261454,
+        -2.1535156100886164E-16,
+        -0.6732818126626935
+      ],
+      "expected_hinge_impulse_ns": [
+        0.010380433424262122,
+        0.0,
+        -0.6732818126626956
+      ],
+      "support_impulse_in_tick_ns": 0.07294664056995225
+    },
+    {
+      "case": "toe_first",
+      "step_us": 1000,
+      "tick_end_ns": 125000000,
+      "returning_edge": "heel",
+      "time_s": 0.12401604413619388,
+      "expected_time_s": 0.12401604413619419,
+      "normal_impulse_ns": 0.7538036982113125,
+      "heel_impulse_ns": 0.41521877372473276,
+      "toe_impulse_ns": 0.3385849244865798,
+      "expected_corner_impulses_ns": [
+        0.20760938686237493,
+        0.1692924622432963,
+        0.20760938686237493,
+        0.1692924622432963
+      ],
+      "energy_loss_j": 0.03907889709460275,
+      "expected_loss_j": 0.03907889709460477,
+      "hinge_impulse_ns": [
+        -0.026581504988857755,
+        -1.2234483887480625E-16,
+        -0.5655708938800236
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.026581504988861332,
+        0.0,
+        -0.5655708938800456
+      ],
+      "support_impulse_in_tick_ns": 0.07014955858741598
+    },
+    {
+      "case": "toe_first",
+      "step_us": 1000,
+      "tick_end_ns": 215000000,
+      "returning_edge": "toe",
+      "time_s": 0.21440009809089214,
+      "expected_time_s": 0.21440009809089114,
+      "normal_impulse_ns": 0.7899262271166434,
+      "heel_impulse_ns": 0.3555450710292519,
+      "toe_impulse_ns": 0.4343811560873915,
+      "expected_corner_impulses_ns": [
+        0.17777253551460281,
+        0.21719057804366707,
+        0.17777253551460281,
+        0.21719057804366707
+      ],
+      "energy_loss_j": 0.042926876754440665,
+      "expected_loss_j": 0.04292687675442863,
+      "hinge_impulse_ns": [
+        0.023563772747233477,
+        2.0396785225185367E-17,
+        -0.5922800992730848
+      ],
+      "expected_hinge_impulse_ns": [
+        0.02356377274722831,
+        0.0,
+        -0.5922800992730064
+      ],
+      "support_impulse_in_tick_ns": 0.046499107879425204
+    },
+    {
+      "case": "toe_first",
+      "step_us": 1000,
+      "tick_end_ns": 306000000,
+      "returning_edge": "heel",
+      "time_s": 0.3057975979966561,
+      "expected_time_s": 0.3057975979966561,
+      "normal_impulse_ns": 0.8167355418656679,
+      "heel_impulse_ns": 0.44804331923174606,
+      "toe_impulse_ns": 0.3686922226339218,
+      "expected_corner_impulses_ns": [
+        0.22402165961587867,
+        0.18434611131696607,
+        0.22402165961587867,
+        0.18434611131696607
+      ],
+      "energy_loss_j": 0.04596586958211336,
+      "expected_loss_j": 0.04596586958211546,
+      "hinge_impulse_ns": [
+        -0.017817152673763704,
+        -1.2187453201849355E-16,
+        -0.6115506072440315
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.017817152673762486,
+        0.0,
+        -0.6115506072440482
+      ],
+      "support_impulse_in_tick_ns": 0.01960020589879771
+    },
+    {
+      "case": "heel_first",
+      "step_us": 500,
+      "tick_end_ns": 37500000,
+      "returning_edge": "heel",
+      "time_s": 0.03701765264006922,
+      "expected_time_s": 0.03701765264006907,
+      "normal_impulse_ns": 0.9013732388571141,
+      "heel_impulse_ns": 0.49302414075086776,
+      "toe_impulse_ns": 0.40834909810624626,
+      "expected_corner_impulses_ns": [
+        0.24651207037543493,
+        0.20417454905312374,
+        0.24651207037543493,
+        0.20417454905312374
+      ],
+      "energy_loss_j": 0.056227289706071895,
+      "expected_loss_j": 0.05622728970607582,
+      "hinge_impulse_ns": [
+        -0.010380433424261308,
+        1.3044237301206783E-16,
+        -0.6732818126626946
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.010380433424262122,
+        0.0,
+        -0.6732818126626955
+      ],
+      "support_impulse_in_tick_ns": 0.03588548632121744
+    },
+    {
+      "case": "heel_first",
+      "step_us": 500,
+      "tick_end_ns": 124500000,
+      "returning_edge": "toe",
+      "time_s": 0.1240160441361937,
+      "expected_time_s": 0.1240160441361941,
+      "normal_impulse_ns": 0.7538036982113097,
+      "heel_impulse_ns": 0.33858492448657834,
+      "toe_impulse_ns": 0.41521877372473137,
+      "expected_corner_impulses_ns": [
+        0.16929246224329508,
+        0.20760938686237349,
+        0.16929246224329508,
+        0.20760938686237349
+      ],
+      "energy_loss_j": 0.03907889709460239,
+      "expected_loss_j": 0.03907889709460832,
+      "hinge_impulse_ns": [
+        0.026581504988858567,
+        1.3763605972862702E-16,
+        -0.5655708938800214
+      ],
+      "expected_hinge_impulse_ns": [
+        0.026581504988861544,
+        0.0,
+        -0.5655708938800416
+      ],
+      "support_impulse_in_tick_ns": 0.034554962151516426
+    },
+    {
+      "case": "heel_first",
+      "step_us": 500,
+      "tick_end_ns": 214500000,
+      "returning_edge": "heel",
+      "time_s": 0.21440009809089147,
+      "expected_time_s": 0.21440009809089128,
+      "normal_impulse_ns": 0.7899262271165408,
+      "heel_impulse_ns": 0.43438115608733463,
+      "toe_impulse_ns": 0.3555450710292062,
+      "expected_corner_impulses_ns": [
+        0.21719057804366995,
+        0.17777253551460542,
+        0.21719057804366995,
+        0.17777253551460542
+      ],
+      "energy_loss_j": 0.04292687675442954,
+      "expected_loss_j": 0.042926876754432186,
+      "hinge_impulse_ns": [
+        -0.0235637727472287,
+        -2.549614867940009E-17,
+        -0.5922800992730076
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.023563772747228248,
+        0.0,
+        -0.5922800992730147
+      ],
+      "support_impulse_in_tick_ns": 0.009976748019925574
+    },
+    {
+      "case": "heel_first",
+      "step_us": 500,
+      "tick_end_ns": 306000000,
+      "returning_edge": "toe",
+      "time_s": 0.305797597996655,
+      "expected_time_s": 0.30579759799665657,
+      "normal_impulse_ns": 0.8167355418656381,
+      "heel_impulse_ns": 0.3686922226339074,
+      "toe_impulse_ns": 0.44804331923173074,
+      "expected_corner_impulses_ns": [
+        0.18434611131697223,
+        0.2240216596158859,
+        0.18434611131697223,
+        0.2240216596158859
+      ],
+      "energy_loss_j": 0.04596586958210992,
+      "expected_loss_j": 0.04596586958211901,
+      "hinge_impulse_ns": [
+        0.0178171526737692,
+        -3.0472549659848783E-16,
+        -0.6115506072440102
+      ],
+      "expected_hinge_impulse_ns": [
+        0.01781715267376334,
+        0.0,
+        -0.6115506072440675
+      ],
+      "support_impulse_in_tick_ns": 0.01632033691044534
+    },
+    {
+      "case": "toe_first",
+      "step_us": 500,
+      "tick_end_ns": 37500000,
+      "returning_edge": "toe",
+      "time_s": 0.03701765264006922,
+      "expected_time_s": 0.03701765264006907,
+      "normal_impulse_ns": 0.9013732388571148,
+      "heel_impulse_ns": 0.40834909810624653,
+      "toe_impulse_ns": 0.4930241407508683,
+      "expected_corner_impulses_ns": [
+        0.20417454905312377,
+        0.24651207037543493,
+        0.20417454905312377,
+        0.24651207037543493
+      ],
+      "energy_loss_j": 0.056227289706071895,
+      "expected_loss_j": 0.05622728970607582,
+      "hinge_impulse_ns": [
+        0.010380433424261308,
+        -8.52279445544878E-17,
+        -0.6732818126626952
+      ],
+      "expected_hinge_impulse_ns": [
+        0.010380433424262122,
+        0.0,
+        -0.6732818126626956
+      ],
+      "support_impulse_in_tick_ns": 0.03588548632121744
+    },
+    {
+      "case": "toe_first",
+      "step_us": 500,
+      "tick_end_ns": 124500000,
+      "returning_edge": "heel",
+      "time_s": 0.1240160441361937,
+      "expected_time_s": 0.1240160441361942,
+      "normal_impulse_ns": 0.7538036982113092,
+      "heel_impulse_ns": 0.41521877372473126,
+      "toe_impulse_ns": 0.33858492448657806,
+      "expected_corner_impulses_ns": [
+        0.20760938686237526,
+        0.16929246224329655,
+        0.20760938686237526,
+        0.16929246224329655
+      ],
+      "energy_loss_j": 0.03907889709460239,
+      "expected_loss_j": 0.03907889709460832,
+      "hinge_impulse_ns": [
+        -0.026581504988858667,
+        -5.099944483509725E-18,
+        -0.565570893880021
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.02658150498886179,
+        0.0,
+        -0.5655708938800463
+      ],
+      "support_impulse_in_tick_ns": 0.034554962151516426
+    },
+    {
+      "case": "toe_first",
+      "step_us": 500,
+      "tick_end_ns": 214500000,
+      "returning_edge": "toe",
+      "time_s": 0.21440009809089147,
+      "expected_time_s": 0.21440009809089122,
+      "normal_impulse_ns": 0.7899262271165406,
+      "heel_impulse_ns": 0.35554507102920585,
+      "toe_impulse_ns": 0.4343811560873348,
+      "expected_corner_impulses_ns": [
+        0.17777253551460442,
+        0.21719057804366884,
+        0.17777253551460442,
+        0.21719057804366884
+      ],
+      "energy_loss_j": 0.042926876754429556,
+      "expected_loss_j": 0.042926876754432186,
+      "hinge_impulse_ns": [
+        0.023563772747228876,
+        1.0198058316755911E-17,
+        -0.5922800992730075
+      ],
+      "expected_hinge_impulse_ns": [
+        0.023563772747228283,
+        0.0,
+        -0.5922800992730118
+      ],
+      "support_impulse_in_tick_ns": 0.009976748019925574
+    },
+    {
+      "case": "toe_first",
+      "step_us": 500,
+      "tick_end_ns": 306000000,
+      "returning_edge": "heel",
+      "time_s": 0.305797597996655,
+      "expected_time_s": 0.3057975979966565,
+      "normal_impulse_ns": 0.8167355418656377,
+      "heel_impulse_ns": 0.44804331923173046,
+      "toe_impulse_ns": 0.36869222263390733,
+      "expected_corner_impulses_ns": [
+        0.22402165961588538,
+        0.18434611131697176,
+        0.22402165961588538,
+        0.18434611131697176
+      ],
+      "energy_loss_j": 0.04596586958210992,
+      "expected_loss_j": 0.04596586958211901,
+      "hinge_impulse_ns": [
+        -0.017817152673769033,
+        -3.5508659912925876E-17,
+        -0.6115506072440099
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.01781715267376356,
+        0.0,
+        -0.611550607244066
+      ],
+      "support_impulse_in_tick_ns": 0.01632033691044534
+    },
+    {
+      "case": "heel_first",
+      "step_us": 250,
+      "tick_end_ns": 37250000,
+      "returning_edge": "heel",
+      "time_s": 0.037017652640069336,
+      "expected_time_s": 0.03701765264006908,
+      "normal_impulse_ns": 0.9013732388571201,
+      "heel_impulse_ns": 0.493024140750871,
+      "toe_impulse_ns": 0.408349098106249,
+      "expected_corner_impulses_ns": [
+        0.2465120703754356,
+        0.20417454905312415,
+        0.2465120703754356,
+        0.20417454905312415
+      ],
+      "energy_loss_j": 0.056227289706072645,
+      "expected_loss_j": 0.05622728970607227,
+      "hinge_impulse_ns": [
+        -0.010380433424261162,
+        -5.009658426055825E-17,
+        -0.6732818126626989
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.010380433424264172,
+        0.0,
+        -0.6732818126626992
+      ],
+      "support_impulse_in_tick_ns": 0.017350625173492878
+    },
+    {
+      "case": "heel_first",
+      "step_us": 250,
+      "tick_end_ns": 124250000,
+      "returning_edge": "toe",
+      "time_s": 0.12401604413619356,
+      "expected_time_s": 0.12401604413619423,
+      "normal_impulse_ns": 0.7538036982113054,
+      "heel_impulse_ns": 0.33858492448657623,
+      "toe_impulse_ns": 0.41521877372472926,
+      "expected_corner_impulses_ns": [
+        0.16929246224329697,
+        0.2076093868623757,
+        0.16929246224329697,
+        0.2076093868623757
+      ],
+      "energy_loss_j": 0.03907889709460194,
+      "expected_loss_j": 0.03907889709460477,
+      "hinge_impulse_ns": [
+        0.026581504988859424,
+        8.156466134932218E-17,
+        -0.5655708938800184
+      ],
+      "expected_hinge_impulse_ns": [
+        0.026581504988861544,
+        0.0,
+        -0.5655708938800477
+      ],
+      "support_impulse_in_tick_ns": 0.01675839353791196
+    },
+    {
+      "case": "heel_first",
+      "step_us": 250,
+      "tick_end_ns": 214500000,
+      "returning_edge": "heel",
+      "time_s": 0.21440009809089192,
+      "expected_time_s": 0.21440009809089106,
+      "normal_impulse_ns": 0.7899262271165517,
+      "heel_impulse_ns": 0.4343811560873404,
+      "toe_impulse_ns": 0.35554507102921135,
+      "expected_corner_impulses_ns": [
+        0.21719057804366682,
+        0.17777253551460198,
+        0.21719057804366682,
+        0.17777253551460198
+      ],
+      "energy_loss_j": 0.04292687675443076,
+      "expected_loss_j": 0.04292687675442508,
+      "hinge_impulse_ns": [
+        -0.02356377274722684,
+        -3.0597517908635425E-17,
+        -0.5922800992730156
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.023563772747232037,
+        0.0,
+        -0.5922800992730056
+      ],
+      "support_impulse_in_tick_ns": 0.008302550133498463
+    },
+    {
+      "case": "heel_first",
+      "step_us": 250,
+      "tick_end_ns": 306000000,
+      "returning_edge": "toe",
+      "time_s": 0.3057975979966536,
+      "expected_time_s": 0.3057975979966569,
+      "normal_impulse_ns": 0.8167355418656057,
+      "heel_impulse_ns": 0.36869222263389156,
+      "toe_impulse_ns": 0.4480433192317141,
+      "expected_corner_impulses_ns": [
+        0.18434611131697307,
+        0.2240216596158879,
+        0.18434611131697307,
+        0.2240216596158879
+      ],
+      "energy_loss_j": 0.04596586958210614,
+      "expected_loss_j": 0.04596586958211901,
+      "hinge_impulse_ns": [
+        0.0178171526737758,
+        -2.5441661613738808E-17,
+        -0.611550607243987
+      ],
+      "expected_hinge_impulse_ns": [
+        0.017817152673766518,
+        0.0,
+        -0.6115506072440713
+      ],
+      "support_impulse_in_tick_ns": 0.014680663784007807
+    },
+    {
+      "case": "toe_first",
+      "step_us": 250,
+      "tick_end_ns": 37250000,
+      "returning_edge": "toe",
+      "time_s": 0.037017652640069336,
+      "expected_time_s": 0.03701765264006908,
+      "normal_impulse_ns": 0.9013732388571201,
+      "heel_impulse_ns": 0.40834909810624903,
+      "toe_impulse_ns": 0.49302414075087103,
+      "expected_corner_impulses_ns": [
+        0.20417454905312415,
+        0.2465120703754356,
+        0.20417454905312415,
+        0.2465120703754356
+      ],
+      "energy_loss_j": 0.056227289706072645,
+      "expected_loss_j": 0.05622728970607227,
+      "hinge_impulse_ns": [
+        0.010380433424261173,
+        1.100637323129709E-16,
+        -0.6732818126626989
+      ],
+      "expected_hinge_impulse_ns": [
+        0.010380433424264172,
+        0.0,
+        -0.673281812662699
+      ],
+      "support_impulse_in_tick_ns": 0.017350625173492878
+    },
+    {
+      "case": "toe_first",
+      "step_us": 250,
+      "tick_end_ns": 124250000,
+      "returning_edge": "heel",
+      "time_s": 0.12401604413619356,
+      "expected_time_s": 0.12401604413619423,
+      "normal_impulse_ns": 0.7538036982113052,
+      "heel_impulse_ns": 0.41521877372472915,
+      "toe_impulse_ns": 0.33858492448657607,
+      "expected_corner_impulses_ns": [
+        0.2076093868623757,
+        0.169292462243297,
+        0.2076093868623757,
+        0.169292462243297
+      ],
+      "energy_loss_j": 0.039078897094601946,
+      "expected_loss_j": 0.03907889709460477,
+      "hinge_impulse_ns": [
+        -0.02658150498885946,
+        3.568238619115137E-17,
+        -0.5655708938800181
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.026581504988861544,
+        0.0,
+        -0.5655708938800478
+      ],
+      "support_impulse_in_tick_ns": 0.01675839353791196
+    },
+    {
+      "case": "toe_first",
+      "step_us": 250,
+      "tick_end_ns": 214500000,
+      "returning_edge": "toe",
+      "time_s": 0.21440009809089192,
+      "expected_time_s": 0.21440009809089108,
+      "normal_impulse_ns": 0.7899262271165521,
+      "heel_impulse_ns": 0.3555450710292116,
+      "toe_impulse_ns": 0.43438115608734046,
+      "expected_corner_impulses_ns": [
+        0.1777725355146028,
+        0.2171905780436678,
+        0.1777725355146028,
+        0.2171905780436678
+      ],
+      "energy_loss_j": 0.04292687675443076,
+      "expected_loss_j": 0.04292687675442863,
+      "hinge_impulse_ns": [
+        0.023563772747226812,
+        6.118968708388252E-17,
+        -0.592280099273016
+      ],
+      "expected_hinge_impulse_ns": [
+        0.023563772747231957,
+        0.0,
+        -0.5922800992730084
+      ],
+      "support_impulse_in_tick_ns": 0.008302550133498463
+    },
+    {
+      "case": "toe_first",
+      "step_us": 250,
+      "tick_end_ns": 306000000,
+      "returning_edge": "heel",
+      "time_s": 0.3057975979966536,
+      "expected_time_s": 0.3057975979966567,
+      "normal_impulse_ns": 0.8167355418656053,
+      "heel_impulse_ns": 0.44804331923171387,
+      "toe_impulse_ns": 0.36869222263389145,
+      "expected_corner_impulses_ns": [
+        0.22402165961588455,
+        0.18434611131697023,
+        0.22402165961588455,
+        0.18434611131697023
+      ],
+      "energy_loss_j": 0.04596586958210614,
+      "expected_loss_j": 0.04596586958211546,
+      "hinge_impulse_ns": [
+        -0.017817152673775788,
+        -2.1324779223882116E-16,
+        -0.6115506072439867
+      ],
+      "expected_hinge_impulse_ns": [
+        -0.017817152673766243,
+        0.0,
+        -0.6115506072440623
+      ],
+      "support_impulse_in_tick_ns": 0.014680663784007807
+    }
+  ],
+  "examples": [
+    {
+      "case": "heel_first",
+      "step_us": 2000,
+      "returns": [
+        {
+          "tick_end_ns": 38000000,
+          "resolved_impact": {
+            "time_s": 0.03701765264007095,
+            "point_m": [
+              -0.0036165285261915868,
+              2.7755575615628914E-17,
+              0.0
+            ],
+            "normal_impulse_ns": 0.901373238857233,
+            "angular_impulse_nms": [
+              2.42861286636753E-17,
+              0.01016100511735589,
+              0.0
+            ],
+            "effective_mass_kg": 7.224905557203364,
+            "incoming_speed_m_s": -0.12475917252074628,
+            "outgoing_speed_m_s": 1.012318937456455E-17
+          },
+          "sole": [
+            {
+              "time_s": 0.03701765264007095,
+              "point_m": [
+                -0.11234372312291815,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.24651207037546627,
+              "angular_impulse_nms": [
+                -0.014790724222527975,
+                0.02958144844505595,
+                0.0
+              ],
+              "effective_mass_kg": 0.7071980208685744,
+              "incoming_speed_m_s": -0.22809142619444978,
+              "outgoing_speed_m_s": -3.524958103184872E-17
+            },
+            {
+              "time_s": 0.03701765264007095,
+              "point_m": [
+                0.12765627687708184,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.20417454905315005,
+              "angular_impulse_nms": [
+                -0.012250472943189003,
+                -0.024500945886378005,
+                0.0
+              ],
+              "effective_mass_kg": 0.7272254327883192,
+              "incoming_speed_m_s": 2.7755575615628914E-17,
+              "outgoing_speed_m_s": 4.468647674116255E-17
+            },
+            {
+              "time_s": 0.03701765264007095,
+              "point_m": [
+                -0.11234372312291815,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.24651207037546646,
+              "angular_impulse_nms": [
+                0.014790724222527987,
+                0.029581448445055974,
+                -0.0
+              ],
+              "effective_mass_kg": 0.7071980208685744,
+              "incoming_speed_m_s": -0.22809142619444978,
+              "outgoing_speed_m_s": -1.6930901125533634E-17
+            },
+            {
+              "time_s": 0.03701765264007095,
+              "point_m": [
+                0.12765627687708184,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.20417454905315024,
+              "angular_impulse_nms": [
+                0.012250472943189015,
+                -0.02450094588637803,
+                0.0
+              ],
+              "effective_mass_kg": 0.7272254327883192,
+              "incoming_speed_m_s": 2.7755575615628914E-17,
+              "outgoing_speed_m_s": 6.300515664747763E-17
+            }
+          ],
+          "expected_time_s": 0.03701765264006907,
+          "expected_corner_impulses_ns": [
+            0.24651207037543493,
+            0.20417454905312374,
+            0.24651207037543493,
+            0.20417454905312374
+          ],
+          "energy_loss_j": 0.05622728970608669,
+          "expected_loss_j": 0.05622728970607582,
+          "hinge_impulse_ns": [
+            -0.010380433424261787,
+            5.4978740063536386E-17,
+            -0.6732818126627832
+          ],
+          "expected_hinge_impulse_ns": [
+            -0.010380433424262122,
+            0.0,
+            -0.6732818126626955
+          ]
+        },
+        {
+          "tick_end_ns": 126000000,
+          "resolved_impact": {
+            "time_s": 0.12401604413619388,
+            "point_m": [
+              0.013440750690762282,
+              -3.469446951953614E-17,
+              0.0
+            ],
+            "normal_impulse_ns": 0.7538036982113128,
+            "angular_impulse_nms": [
+              -2.949029909160572E-17,
+              -0.009196061908578416,
+              0.0
+            ],
+            "effective_mass_kg": 7.2701644325004455,
+            "incoming_speed_m_s": -0.10368454595628111,
+            "outgoing_speed_m_s": 2.7088430823591054E-17
+          },
+          "sole": [
+            {
+              "time_s": 0.12401604413619388,
+              "point_m": [
+                -0.11875879400555532,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.16929246224328998,
+              "angular_impulse_nms": [
+                -0.010157547734597398,
+                0.020315095469194796,
+                0.0
+              ],
+              "effective_mass_kg": 0.7157648054145748,
+              "incoming_speed_m_s": 2.7755575615628914E-17,
+              "outgoing_speed_m_s": -2.547961841514734E-16
+            },
+            {
+              "time_s": 0.12401604413619388,
+              "point_m": [
+                0.12124120599444467,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.20760938686236668,
+              "angular_impulse_nms": [
+                -0.012456563211742001,
+                -0.024913126423484002,
+                0.0
+              ],
+              "effective_mass_kg": 0.719019132403508,
+              "incoming_speed_m_s": -0.18823280433128917,
+              "outgoing_speed_m_s": 2.781108676686017E-16
+            },
+            {
+              "time_s": 0.12401604413619388,
+              "point_m": [
+                -0.11875879400555532,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.1692924622432897,
+              "angular_impulse_nms": [
+                0.010157547734597382,
+                0.020315095469194765,
+                -0.0
+              ],
+              "effective_mass_kg": 0.7157648054145748,
+              "incoming_speed_m_s": 2.7755575615628914E-17,
+              "outgoing_speed_m_s": -2.781108676686017E-16
+            },
+            {
+              "time_s": 0.12401604413619388,
+              "point_m": [
+                0.12124120599444467,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.20760938686236646,
+              "angular_impulse_nms": [
+                0.012456563211741987,
+                -0.024913126423483974,
+                0.0
+              ],
+              "effective_mass_kg": 0.719019132403508,
+              "incoming_speed_m_s": -0.18823280433128917,
+              "outgoing_speed_m_s": 2.547961841514734E-16
+            }
+          ],
+          "expected_time_s": 0.12401604413619406,
+          "expected_corner_impulses_ns": [
+            0.16929246224329458,
+            0.20760938686237285,
+            0.16929246224329458,
+            0.20760938686237285
+          ],
+          "energy_loss_j": 0.039078897094602744,
+          "expected_loss_j": 0.03907889709460477,
+          "hinge_impulse_ns": [
+            0.026581504988857863,
+            -7.136692553147986E-17,
+            -0.5655708938800237
+          ],
+          "expected_hinge_impulse_ns": [
+            0.026581504988861172,
+            0.0,
+            -0.5655708938800399
+          ]
+        },
+        {
+          "tick_end_ns": 216000000,
+          "resolved_impact": {
+            "time_s": 0.21440009809089217,
+            "point_m": [
+              -0.01120538618968721,
+              5.204170427930421E-17,
+              0.0
+            ],
+            "normal_impulse_ns": 0.7899262271166433,
+            "angular_impulse_nms": [
+              3.9898639947466563E-17,
+              0.009460330206976734,
+              0.0
+            ],
+            "effective_mass_kg": 7.267980941825508,
+            "incoming_speed_m_s": -0.10868578680095392,
+            "outgoing_speed_m_s": -3.041483063357668E-17
+          },
+          "sole": [
+            {
+              "time_s": 0.21440009809089217,
+              "point_m": [
+                -0.11922916628177448,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.21719057804369551,
+              "angular_impulse_nms": [
+                -0.01303143468262173,
+                0.02606286936524346,
+                0.0
+              ],
+              "effective_mass_kg": 0.7163843791038406,
+              "incoming_speed_m_s": -0.19764612784355873,
+              "outgoing_speed_m_s": -7.105427357601002E-17
+            },
+            {
+              "time_s": 0.21440009809089217,
+              "point_m": [
+                0.12077083371822551,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.1777725355146258,
+              "angular_impulse_nms": [
+                -0.010666352130877547,
+                -0.021332704261755094,
+                0.0
+              ],
+              "effective_mass_kg": 0.7184055114613768,
+              "incoming_speed_m_s": -1.3877787807814457E-17,
+              "outgoing_speed_m_s": -1.7763568394002505E-17
+            },
+            {
+              "time_s": 0.21440009809089217,
+              "point_m": [
+                -0.11922916628177448,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.21719057804369585,
+              "angular_impulse_nms": [
+                0.01303143468262175,
+                0.0260628693652435,
+                -0.0
+              ],
+              "effective_mass_kg": 0.7163843791038406,
+              "incoming_speed_m_s": -0.19764612784355873,
+              "outgoing_speed_m_s": -3.774758283725532E-17
+            },
+            {
+              "time_s": 0.21440009809089217,
+              "point_m": [
+                0.12077083371822551,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.1777725355146261,
+              "angular_impulse_nms": [
+                0.010666352130877566,
+                -0.021332704261755132,
+                0.0
+              ],
+              "effective_mass_kg": 0.7184055114613768,
+              "incoming_speed_m_s": -1.3877787807814457E-17,
+              "outgoing_speed_m_s": 1.5543122344752193E-17
+            }
+          ],
+          "expected_time_s": 0.21440009809089117,
+          "expected_corner_impulses_ns": [
+            0.21719057804366776,
+            0.1777725355146034,
+            0.21719057804366776,
+            0.1777725355146034
+          ],
+          "energy_loss_j": 0.04292687675444071,
+          "expected_loss_j": 0.04292687675442863,
+          "hinge_impulse_ns": [
+            -0.023563772747233175,
+            1.0198325753425329E-16,
+            -0.5922800992730847
+          ],
+          "expected_hinge_impulse_ns": [
+            -0.023563772747228155,
+            0.0,
+            -0.5922800992730084
+          ]
+        },
+        {
+          "tick_end_ns": 306000000,
+          "resolved_impact": {
+            "time_s": 0.305797597996656,
+            "point_m": [
+              0.007895773007916966,
+              -5.204170427930421E-17,
+              0.0
+            ],
+            "normal_impulse_ns": 0.8167355418656645,
+            "angular_impulse_nms": [
+              -3.8163916471489756E-17,
+              -0.00952213159173889,
+              0.0
+            ],
+            "effective_mass_kg": 7.256002675582768,
+            "incoming_speed_m_s": -0.11255998355872542,
+            "outgoing_speed_m_s": 4.6450467036276965E-17
+          },
+          "sole": [
+            {
+              "time_s": 0.305797597996656,
+              "point_m": [
+                -0.12376299669615093,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.18434611131696027,
+              "angular_impulse_nms": [
+                -0.011060766679017616,
+                0.022121533358035232,
+                0.0
+              ],
+              "effective_mass_kg": 0.7222828238000876,
+              "incoming_speed_m_s": -1.3877787807814457E-17,
+              "outgoing_speed_m_s": 1.637578961322106E-16
+            },
+            {
+              "time_s": 0.305797597996656,
+              "point_m": [
+                0.11623700330384906,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.22402165961587234,
+              "angular_impulse_nms": [
+                -0.01344129957695234,
+                -0.02688259915390468,
+                0.0
+              ],
+              "effective_mass_kg": 0.7124216629489891,
+              "incoming_speed_m_s": -0.20518493462163523,
+              "outgoing_speed_m_s": -2.2759572004815705E-17
+            },
+            {
+              "time_s": 0.305797597996656,
+              "point_m": [
+                -0.12376299669615093,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.18434611131696,
+              "angular_impulse_nms": [
+                0.011060766679017599,
+                0.022121533358035197,
+                -0.0
+              ],
+              "effective_mass_kg": 0.7222828238000876,
+              "incoming_speed_m_s": -1.3877787807814457E-17,
+              "outgoing_speed_m_s": 1.3378187446733137E-16
+            },
+            {
+              "time_s": 0.305797597996656,
+              "point_m": [
+                0.11623700330384906,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.224021659615872,
+              "angular_impulse_nms": [
+                0.01344129957695232,
+                -0.02688259915390464,
+                0.0
+              ],
+              "effective_mass_kg": 0.7124216629489891,
+              "incoming_speed_m_s": -0.20518493462163523,
+              "outgoing_speed_m_s": -5.2735593669694933E-17
+            }
+          ],
+          "expected_time_s": 0.3057975979966562,
+          "expected_corner_impulses_ns": [
+            0.1843461113169663,
+            0.2240216596158789,
+            0.1843461113169663,
+            0.2240216596158789
+          ],
+          "energy_loss_j": 0.04596586958211294,
+          "expected_loss_j": 0.04596586958211546,
+          "hinge_impulse_ns": [
+            0.01781715267376437,
+            -9.138631573774367E-17,
+            -0.6115506072440292
+          ],
+          "expected_hinge_impulse_ns": [
+            0.01781715267376274,
+            0.0,
+            -0.6115506072440487
+          ]
+        }
+      ],
+      "samples": [
+        {
+          "time_ns": 38000000,
+          "foot": {
+            "position_m": [
+              0.00792575860714824,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -2.710505431213761E-19,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              0.2747003934281086,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.9812337815469071
+          },
+          "shank": {
+            "position_m": [
+              -0.002641919535716082,
+              0.0,
+              0.2747206153071555
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -0.02642842659166547,
+              0.0,
+              0.9996507081315398
+            ],
+            "velocity_m_s": [
+              -0.09156679780936955,
+              0.0,
+              -0.019380041390999705
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              -1.8338977710147057,
+              -0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": 0.05286300819963482,
+          "rate_rad_s": 1.8338977710147055,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            0.00792575860714824,
+            0.0,
+            0.07499999999999996
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.901373238857233,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.07986054268967409,
+            "corner_impulses_ns": [
+              0.018065906139586925,
+              0.021864365205250112,
+              0.018065906139586925,
+              0.021864365205250112
+            ],
+            "corner_forces_n": [
+              18.382514237644788,
+              18.672875206907936,
+              18.382514237644788,
+              18.672875206907936
+            ],
+            "center_of_pressure_m": [
+              0.008866062213016827,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": 0.0
+          },
+          "mean_hinge_force_n": [
+            -3.278099964559564,
+            0.0,
+            -365.67389207556374
+          ],
+          "cumulative_work_j": 0.225350493516666,
+          "cumulative_loss_j": 0.05622728970608669
+        },
+        {
+          "time_ns": 126000000,
+          "foot": {
+            "position_m": [
+              0.0005079582415761464,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              3.3881317890172006E-21,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              -0.36952072292242927,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.895147066379987
+          },
+          "shank": {
+            "position_m": [
+              -0.0001693194138587201,
+              0.0,
+              0.27499885323415596
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -0.0016931965657138916,
+              0.0,
+              0.9999985665416676
+            ],
+            "velocity_m_s": [
+              0.12317357430747644,
+              0.0,
+              0.001668463759056253
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              2.46348561135531,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": 0.0033863947495131348,
+          "rate_rad_s": -2.46348561135531,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            0.0005079582415761464,
+            0.0,
+            0.07499999999999996
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.7538036982113128,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.14134336816867427,
+            "corner_impulses_ns": [
+              0.035332302924562534,
+              0.03533938115977461,
+              0.035332302924562534,
+              0.03533938115977461
+            ],
+            "corner_forces_n": [
+              17.790366347793817,
+              17.80772879840789,
+              17.790366347793817,
+              17.80772879840789
+            ],
+            "center_of_pressure_m": [
+              0.000566486487684029,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": -0.0
+          },
+          "mean_hinge_force_n": [
+            13.432356884128957,
+            0.0,
+            -333.96737455221285
+          ],
+          "cumulative_work_j": 0.42857166920124734,
+          "cumulative_loss_j": 0.09530618680068943
+        },
+        {
+          "time_ns": 216000000,
+          "foot": {
+            "position_m": [
+              0.0012814501612057366,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              8.131516293641283E-20,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              0.3192394726152495,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.9094649419661944
+          },
+          "shank": {
+            "position_m": [
+              -0.0004271500537352537,
+              0.0,
+              0.2749927015800965
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -0.004271539506891431,
+              0.0,
+              0.9999908769335054
+            ],
+            "velocity_m_s": [
+              -0.10641315753841651,
+              0.0,
+              -0.003636483579774446
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              -2.1283408183932826,
+              -0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": 0.008543104993570243,
+          "rate_rad_s": 2.128340818393282,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            0.0012814501612057366,
+            0.0,
+            0.07500000000000004
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.7899262271166433,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.11953871484955109,
+            "corner_impulses_ns": [
+              0.029185554384997456,
+              0.03058380303977809,
+              0.029185554384997456,
+              0.03058380303977809
+            ],
+            "corner_forces_n": [
+              18.236042552921408,
+              18.281788693086458,
+              18.236042552921408,
+              18.281788693086458
+            ],
+            "center_of_pressure_m": [
+              0.0014317749924594048,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": 0.0
+          },
+          "mean_hinge_force_n": [
+            -11.199068200933192,
+            0.0,
+            -339.6277561277959
+          ],
+          "cumulative_work_j": 0.3866344001486227,
+          "cumulative_loss_j": 0.13823306355513015
+        },
+        {
+          "time_ns": 306000000,
+          "foot": {
+            "position_m": [
+              -0.0038384559487397527,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -3.2526065174565133E-19,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              -0.3728537146310451,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.8428972109760094
+          },
+          "shank": {
+            "position_m": [
+              0.0012794853162465735,
+              0.0,
+              0.2749345059693502
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.012795900774247145,
+              0.0,
+              0.9999181291102665
+            ],
+            "velocity_m_s": [
+              0.12428457154368172,
+              0.0,
+              -0.012725790062513061
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              2.486505687272099,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": -0.02559249997922111,
+          "rate_rad_s": -2.486505687272098,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            -0.0038384559487397527,
+            0.0,
+            0.07499999999999996
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.8167355418656645,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.02616166911034485,
+            "corner_impulses_ns": [
+              0.009501794374423816,
+              0.003579040180748609,
+              0.009501794374423816,
+              0.003579040180748609
+            ],
+            "corner_forces_n": [
+              17.81204266024578,
+              17.68146099090788,
+              17.81204266024578,
+              17.68146099090788
+            ],
+            "center_of_pressure_m": [
+              -0.004279939564292558,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": -0.0
+          },
+          "mean_hinge_force_n": [
+            6.948265316475452,
+            0.0,
+            -313.90972924310506
+          ],
+          "cumulative_work_j": 0.5202937084078061,
+          "cumulative_loss_j": 0.1841989331372431
+        },
+        {
+          "time_ns": 320000000,
+          "foot": {
+            "position_m": [
+              -0.009107830667826817,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -3.2526065174565133E-19,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              -0.3810006328532356,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.14073307927725703
+          },
+          "shank": {
+            "position_m": [
+              0.003035943555942262,
+              0.0,
+              0.27463098143224696
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.030373449250663893,
+              0.0,
+              0.9995386203547202
+            ],
+            "velocity_m_s": [
+              0.1270002109510785,
+              0.0,
+              -0.030902255293161957
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              2.544699425708755,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": -0.060756242686664845,
+          "rate_rad_s": -2.5446994257087545,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            -0.009107830667826817,
+            0.0,
+            0.07499999999999996
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.0,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.14073307927725703,
+            "corner_impulses_ns": [
+              0.03547609650725837,
+              0.03489044313137015,
+              0.03547609650725837,
+              0.03489044313137015
+            ],
+            "corner_forces_n": [
+              17.727332618739787,
+              17.42219534528911,
+              17.727332618739787,
+              17.42219534528911
+            ],
+            "center_of_pressure_m": [
+              -0.010149565078927683,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": -0.0
+          },
+          "mean_hinge_force_n": [
+            -1.5617423357021931,
+            0.0,
+            -50.746539638628605
+          ],
+          "cumulative_work_j": 0.5202937084078061,
+          "cumulative_loss_j": 0.1841989331372431
+        }
+      ]
+    },
+    {
+      "case": "toe_first",
+      "step_us": 2000,
+      "returns": [
+        {
+          "tick_end_ns": 38000000,
+          "resolved_impact": {
+            "time_s": 0.03701765264007095,
+            "point_m": [
+              0.00361652852619158,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.9013732388572331,
+            "angular_impulse_nms": [
+              0.0,
+              -0.01016100511735589,
+              0.0
+            ],
+            "effective_mass_kg": 7.224905557203366,
+            "incoming_speed_m_s": -0.12475917252074627,
+            "outgoing_speed_m_s": 2.9007108426712215E-17
+          },
+          "sole": [
+            {
+              "time_s": 0.03701765264007095,
+              "point_m": [
+                -0.12765627687708184,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.20417454905315013,
+              "angular_impulse_nms": [
+                -0.012250472943189008,
+                0.024500945886378016,
+                0.0
+              ],
+              "effective_mass_kg": 0.7272254327883192,
+              "incoming_speed_m_s": 2.7755575615628914E-17,
+              "outgoing_speed_m_s": 1.5265566588595904E-17
+            },
+            {
+              "time_s": 0.03701765264007095,
+              "point_m": [
+                0.11234372312291815,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.24651207037546635,
+              "angular_impulse_nms": [
+                -0.01479072422252798,
+                -0.02958144844505596,
+                0.0
+              ],
+              "effective_mass_kg": 0.7071980208685744,
+              "incoming_speed_m_s": -0.22809142619444978,
+              "outgoing_speed_m_s": 4.191091917959966E-17
+            },
+            {
+              "time_s": 0.03701765264007095,
+              "point_m": [
+                -0.12765627687708184,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.20417454905315013,
+              "angular_impulse_nms": [
+                0.012250472943189008,
+                0.024500945886378016,
+                -0.0
+              ],
+              "effective_mass_kg": 0.7272254327883192,
+              "incoming_speed_m_s": 2.7755575615628914E-17,
+              "outgoing_speed_m_s": 1.3600232051658167E-17
+            },
+            {
+              "time_s": 0.03701765264007095,
+              "point_m": [
+                0.11234372312291815,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.24651207037546635,
+              "angular_impulse_nms": [
+                0.01479072422252798,
+                -0.02958144844505596,
+                0.0
+              ],
+              "effective_mass_kg": 0.7071980208685744,
+              "incoming_speed_m_s": -0.22809142619444978,
+              "outgoing_speed_m_s": 4.0245584642661923E-17
+            }
+          ],
+          "expected_time_s": 0.03701765264006907,
+          "expected_corner_impulses_ns": [
+            0.20417454905312377,
+            0.24651207037543493,
+            0.20417454905312377,
+            0.24651207037543493
+          ],
+          "energy_loss_j": 0.056227289706086675,
+          "expected_loss_j": 0.05622728970607582,
+          "hinge_impulse_ns": [
+            0.010380433424261724,
+            -5.200912360672252E-18,
+            -0.6732818126627833
+          ],
+          "expected_hinge_impulse_ns": [
+            0.010380433424262122,
+            0.0,
+            -0.6732818126626956
+          ]
+        },
+        {
+          "tick_end_ns": 126000000,
+          "resolved_impact": {
+            "time_s": 0.12401604413619388,
+            "point_m": [
+              -0.013440750690762195,
+              -6.245004513516506E-17,
+              0.0
+            ],
+            "normal_impulse_ns": 0.7538036982113125,
+            "angular_impulse_nms": [
+              -4.683753385137379E-17,
+              0.009196061908578353,
+              0.0
+            ],
+            "effective_mass_kg": 7.270164432500457,
+            "incoming_speed_m_s": -0.10368454595628104,
+            "outgoing_speed_m_s": -5.61984279803993E-17
+          },
+          "sole": [
+            {
+              "time_s": 0.12401604413619388,
+              "point_m": [
+                -0.12124120599444467,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.20760938686236657,
+              "angular_impulse_nms": [
+                -0.012456563211741994,
+                0.024913126423483988,
+                0.0
+              ],
+              "effective_mass_kg": 0.719019132403508,
+              "incoming_speed_m_s": -0.18823280433128917,
+              "outgoing_speed_m_s": -2.8754776337791553E-16
+            },
+            {
+              "time_s": 0.12401604413619388,
+              "point_m": [
+                0.11875879400555532,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.1692924622432901,
+              "angular_impulse_nms": [
+                -0.010157547734597405,
+                -0.02031509546919481,
+                0.0
+              ],
+              "effective_mass_kg": 0.7157648054145748,
+              "incoming_speed_m_s": 2.7755575615628914E-17,
+              "outgoing_speed_m_s": 2.7200464103316337E-16
+            },
+            {
+              "time_s": 0.12401604413619388,
+              "point_m": [
+                -0.12124120599444467,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.20760938686236619,
+              "angular_impulse_nms": [
+                0.01245656321174197,
+                0.02491312642348394,
+                -0.0
+              ],
+              "effective_mass_kg": 0.719019132403508,
+              "incoming_speed_m_s": -0.18823280433128917,
+              "outgoing_speed_m_s": -3.275157922644212E-16
+            },
+            {
+              "time_s": 0.12401604413619388,
+              "point_m": [
+                0.11875879400555532,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.1692924622432897,
+              "angular_impulse_nms": [
+                0.010157547734597382,
+                -0.020315095469194765,
+                0.0
+              ],
+              "effective_mass_kg": 0.7157648054145748,
+              "incoming_speed_m_s": 2.7755575615628914E-17,
+              "outgoing_speed_m_s": 2.320366121466577E-16
+            }
+          ],
+          "expected_time_s": 0.12401604413619419,
+          "expected_corner_impulses_ns": [
+            0.20760938686237493,
+            0.1692924622432963,
+            0.20760938686237493,
+            0.1692924622432963
+          ],
+          "energy_loss_j": 0.039078897094602744,
+          "expected_loss_j": 0.03907889709460477,
+          "hinge_impulse_ns": [
+            -0.026581504988857703,
+            -1.2234268572562916E-16,
+            -0.5655708938800236
+          ],
+          "expected_hinge_impulse_ns": [
+            -0.026581504988861332,
+            0.0,
+            -0.5655708938800456
+          ]
+        },
+        {
+          "tick_end_ns": 216000000,
+          "resolved_impact": {
+            "time_s": 0.21440009809089217,
+            "point_m": [
+              0.01120538618968722,
+              2.42861286636753E-17,
+              0.0
+            ],
+            "normal_impulse_ns": 0.7899262271166427,
+            "angular_impulse_nms": [
+              2.0816681711721685E-17,
+              -0.00946033020697673,
+              0.0
+            ],
+            "effective_mass_kg": 7.267980941825508,
+            "incoming_speed_m_s": -0.10868578680095392,
+            "outgoing_speed_m_s": -9.980376967264897E-17
+          },
+          "sole": [
+            {
+              "time_s": 0.21440009809089217,
+              "point_m": [
+                -0.12077083371822551,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.17777253551462574,
+              "angular_impulse_nms": [
+                -0.010666352130877544,
+                0.021332704261755087,
+                0.0
+              ],
+              "effective_mass_kg": 0.7184055114613768,
+              "incoming_speed_m_s": -1.3877787807814457E-17,
+              "outgoing_speed_m_s": -7.965850201685498E-17
+            },
+            {
+              "time_s": 0.21440009809089217,
+              "point_m": [
+                0.11922916628177448,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.21719057804369546,
+              "angular_impulse_nms": [
+                -0.013031434682621726,
+                -0.026062869365243452,
+                0.0
+              ],
+              "effective_mass_kg": 0.7163843791038406,
+              "incoming_speed_m_s": -0.19764612784355873,
+              "outgoing_speed_m_s": -1.329492071988625E-16
+            },
+            {
+              "time_s": 0.21440009809089217,
+              "point_m": [
+                -0.12077083371822551,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.1777725355146259,
+              "angular_impulse_nms": [
+                0.010666352130877554,
+                0.021332704261755108,
+                -0.0
+              ],
+              "effective_mass_kg": 0.7184055114613768,
+              "incoming_speed_m_s": -1.3877787807814457E-17,
+              "outgoing_speed_m_s": -6.13398221105399E-17
+            },
+            {
+              "time_s": 0.21440009809089217,
+              "point_m": [
+                0.11922916628177448,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.21719057804369563,
+              "angular_impulse_nms": [
+                0.013031434682621737,
+                -0.026062869365243473,
+                0.0
+              ],
+              "effective_mass_kg": 0.7163843791038406,
+              "incoming_speed_m_s": -0.19764612784355873,
+              "outgoing_speed_m_s": -1.146305272925474E-16
+            }
+          ],
+          "expected_time_s": 0.21440009809089114,
+          "expected_corner_impulses_ns": [
+            0.1777725355146028,
+            0.21719057804366707,
+            0.1777725355146028,
+            0.21719057804366707
+          ],
+          "energy_loss_j": 0.04292687675444071,
+          "expected_loss_j": 0.04292687675442863,
+          "hinge_impulse_ns": [
+            0.023563772747233185,
+            5.609099222134138E-17,
+            -0.5922800992730842
+          ],
+          "expected_hinge_impulse_ns": [
+            0.023563772747228238,
+            0.0,
+            -0.5922800992730064
+          ]
+        },
+        {
+          "tick_end_ns": 306000000,
+          "resolved_impact": {
+            "time_s": 0.305797597996656,
+            "point_m": [
+              -0.00789577300791698,
+              2.42861286636753E-17,
+              0.0
+            ],
+            "normal_impulse_ns": 0.8167355418656644,
+            "angular_impulse_nms": [
+              1.9081958235744878E-17,
+              0.0095221315917389,
+              0.0
+            ],
+            "effective_mass_kg": 7.256002675582768,
+            "incoming_speed_m_s": -0.11255998355872543,
+            "outgoing_speed_m_s": 4.422213033629506E-17
+          },
+          "sole": [
+            {
+              "time_s": 0.305797597996656,
+              "point_m": [
+                -0.11623700330384906,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.22402165961587206,
+              "angular_impulse_nms": [
+                -0.013441299576952323,
+                0.026882599153904646,
+                0.0
+              ],
+              "effective_mass_kg": 0.7124216629489891,
+              "incoming_speed_m_s": -0.20518493462163523,
+              "outgoing_speed_m_s": 5.995204332975846E-17
+            },
+            {
+              "time_s": 0.305797597996656,
+              "point_m": [
+                0.12376299669615093,
+                -0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.18434611131696,
+              "angular_impulse_nms": [
+                -0.011060766679017599,
+                -0.022121533358035197,
+                0.0
+              ],
+              "effective_mass_kg": 0.7222828238000876,
+              "incoming_speed_m_s": -1.3877787807814457E-17,
+              "outgoing_speed_m_s": 6.661338147750939E-18
+            },
+            {
+              "time_s": 0.305797597996656,
+              "point_m": [
+                -0.11623700330384906,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.22402165961587223,
+              "angular_impulse_nms": [
+                0.013441299576952333,
+                0.026882599153904667,
+                -0.0
+              ],
+              "effective_mass_kg": 0.7124216629489891,
+              "incoming_speed_m_s": -0.20518493462163523,
+              "outgoing_speed_m_s": 7.66053886991358E-17
+            },
+            {
+              "time_s": 0.305797597996656,
+              "point_m": [
+                0.12376299669615093,
+                0.06,
+                0.0
+              ],
+              "normal_impulse_ns": 0.18434611131696013,
+              "angular_impulse_nms": [
+                0.011060766679017607,
+                -0.022121533358035215,
+                0.0
+              ],
+              "effective_mass_kg": 0.7222828238000876,
+              "incoming_speed_m_s": -1.3877787807814457E-17,
+              "outgoing_speed_m_s": 2.331468351712829E-17
+            }
+          ],
+          "expected_time_s": 0.3057975979966561,
+          "expected_corner_impulses_ns": [
+            0.22402165961587858,
+            0.18434611131696602,
+            0.22402165961587858,
+            0.18434611131696602
+          ],
+          "energy_loss_j": 0.045965869582112934,
+          "expected_loss_j": 0.04596586958211546,
+          "hinge_impulse_ns": [
+            -0.017817152673764443,
+            5.0791934605553713E-17,
+            -0.6115506072440292
+          ],
+          "expected_hinge_impulse_ns": [
+            -0.017817152673762663,
+            0.0,
+            -0.6115506072440478
+          ]
+        }
+      ],
+      "samples": [
+        {
+          "time_ns": 38000000,
+          "foot": {
+            "position_m": [
+              -0.00792575860714824,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              2.710505431213761E-19,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              -0.2747003934281086,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.9812337815469072
+          },
+          "shank": {
+            "position_m": [
+              0.002641919535716082,
+              0.0,
+              0.2747206153071555
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.02642842659166547,
+              0.0,
+              0.9996507081315398
+            ],
+            "velocity_m_s": [
+              0.09156679780936955,
+              0.0,
+              -0.019380041390999705
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              1.8338977710147057,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": -0.05286300819963482,
+          "rate_rad_s": -1.8338977710147055,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            -0.00792575860714824,
+            0.0,
+            0.07499999999999996
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.9013732388572331,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.07986054268967409,
+            "corner_impulses_ns": [
+              0.021864365205250112,
+              0.018065906139586925,
+              0.021864365205250112,
+              0.018065906139586925
+            ],
+            "corner_forces_n": [
+              18.672875206907936,
+              18.382514237644788,
+              18.672875206907936,
+              18.382514237644788
+            ],
+            "center_of_pressure_m": [
+              -0.008866062213016827,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": -0.0
+          },
+          "mean_hinge_force_n": [
+            3.278099964559564,
+            0.0,
+            -365.67389207556374
+          ],
+          "cumulative_work_j": 0.225350493516666,
+          "cumulative_loss_j": 0.056227289706086675
+        },
+        {
+          "time_ns": 126000000,
+          "foot": {
+            "position_m": [
+              -0.0005079582415761464,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -3.3881317890172006E-21,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              0.36952072292242927,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.8951470663799868
+          },
+          "shank": {
+            "position_m": [
+              0.0001693194138587201,
+              0.0,
+              0.27499885323415596
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.0016931965657138916,
+              0.0,
+              0.9999985665416676
+            ],
+            "velocity_m_s": [
+              -0.12317357430747644,
+              0.0,
+              0.001668463759056253
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              -2.46348561135531,
+              -0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": -0.0033863947495131348,
+          "rate_rad_s": 2.46348561135531,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            -0.0005079582415761464,
+            0.0,
+            0.07499999999999996
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.7538036982113125,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.14134336816867427,
+            "corner_impulses_ns": [
+              0.03533938115977461,
+              0.035332302924562534,
+              0.03533938115977461,
+              0.035332302924562534
+            ],
+            "corner_forces_n": [
+              17.80772879840789,
+              17.790366347793817,
+              17.80772879840789,
+              17.790366347793817
+            ],
+            "center_of_pressure_m": [
+              -0.000566486487684029,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": 0.0
+          },
+          "mean_hinge_force_n": [
+            -13.432356884128957,
+            0.0,
+            -333.9673745522128
+          ],
+          "cumulative_work_j": 0.42857166920124734,
+          "cumulative_loss_j": 0.09530618680068942
+        },
+        {
+          "time_ns": 216000000,
+          "foot": {
+            "position_m": [
+              -0.0012814501612057366,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -8.131516293641283E-20,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              -0.3192394726152495,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.9094649419661938
+          },
+          "shank": {
+            "position_m": [
+              0.0004271500537352537,
+              0.0,
+              0.2749927015800965
+            ],
+            "orientation_xyzw": [
+              0.0,
+              0.004271539506891431,
+              0.0,
+              0.9999908769335054
+            ],
+            "velocity_m_s": [
+              0.10641315753841651,
+              0.0,
+              -0.003636483579774446
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              2.1283408183932826,
+              0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": -0.008543104993570243,
+          "rate_rad_s": -2.128340818393282,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            -0.0012814501612057366,
+            0.0,
+            0.07500000000000004
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.7899262271166427,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.11953871484955109,
+            "corner_impulses_ns": [
+              0.03058380303977809,
+              0.029185554384997456,
+              0.03058380303977809,
+              0.029185554384997456
+            ],
+            "corner_forces_n": [
+              18.281788693086458,
+              18.236042552921408,
+              18.281788693086458,
+              18.236042552921408
+            ],
+            "center_of_pressure_m": [
+              -0.0014317749924594048,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": -0.0
+          },
+          "mean_hinge_force_n": [
+            11.199068200933192,
+            0.0,
+            -339.6277561277957
+          ],
+          "cumulative_work_j": 0.3866344001486227,
+          "cumulative_loss_j": 0.13823306355513013
+        },
+        {
+          "time_ns": 306000000,
+          "foot": {
+            "position_m": [
+              0.0038384559487397527,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              3.2526065174565133E-19,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              0.3728537146310451,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.8428972109760093
+          },
+          "shank": {
+            "position_m": [
+              -0.0012794853162465735,
+              0.0,
+              0.2749345059693502
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -0.012795900774247145,
+              0.0,
+              0.9999181291102665
+            ],
+            "velocity_m_s": [
+              -0.12428457154368172,
+              0.0,
+              -0.012725790062513061
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              -2.486505687272099,
+              -0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": 0.02559249997922111,
+          "rate_rad_s": 2.486505687272098,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            0.0038384559487397527,
+            0.0,
+            0.07499999999999996
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.8167355418656644,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.02616166911034485,
+            "corner_impulses_ns": [
+              0.003579040180748609,
+              0.009501794374423816,
+              0.003579040180748609,
+              0.009501794374423816
+            ],
+            "corner_forces_n": [
+              17.68146099090788,
+              17.81204266024578,
+              17.68146099090788,
+              17.81204266024578
+            ],
+            "center_of_pressure_m": [
+              0.004279939564292558,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": 0.0
+          },
+          "mean_hinge_force_n": [
+            -6.948265316475452,
+            0.0,
+            -313.909729243105
+          ],
+          "cumulative_work_j": 0.5202937084078061,
+          "cumulative_loss_j": 0.18419893313724306
+        },
+        {
+          "time_ns": 320000000,
+          "foot": {
+            "position_m": [
+              0.009107830667826817,
+              0.0,
+              0.03
+            ],
+            "orientation_xyzw": [
+              0.0,
+              3.2526065174565133E-19,
+              0.0,
+              1.0
+            ],
+            "velocity_m_s": [
+              0.3810006328532356,
+              0.0,
+              0.0
+            ],
+            "angular_velocity_rad_s": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "normal_impulse_ns": 0.14073307927725703
+          },
+          "shank": {
+            "position_m": [
+              -0.003035943555942262,
+              0.0,
+              0.27463098143224696
+            ],
+            "orientation_xyzw": [
+              0.0,
+              -0.030373449250663893,
+              0.0,
+              0.9995386203547202
+            ],
+            "velocity_m_s": [
+              -0.1270002109510785,
+              0.0,
+              -0.030902255293161957
+            ],
+            "angular_velocity_rad_s": [
+              -0.0,
+              -2.544699425708755,
+              -0.0
+            ],
+            "normal_impulse_ns": 0.0
+          },
+          "angle_rad": 0.060756242686664845,
+          "rate_rad_s": 2.5446994257087545,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "anchor_m": [
+            0.009107830667826817,
+            0.0,
+            0.07499999999999996
+          ],
+          "torque_nm": 0.0,
+          "gaps_m": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "strike_impulse_ns": 0.0,
+          "support": {
+            "duration_s": 0.002,
+            "normal_impulse_ns": 0.14073307927725703,
+            "corner_impulses_ns": [
+              0.03489044313137015,
+              0.03547609650725837,
+              0.03489044313137015,
+              0.03547609650725837
+            ],
+            "corner_forces_n": [
+              17.42219534528911,
+              17.727332618739787,
+              17.42219534528911,
+              17.727332618739787
+            ],
+            "center_of_pressure_m": [
+              0.010149565078927683,
+              0.0,
+              0.0
+            ],
+            "motor_work_j": 0.0
+          },
+          "mean_hinge_force_n": [
+            1.5617423357021931,
+            0.0,
+            -50.746539638628605
+          ],
+          "cumulative_work_j": 0.5202937084078061,
+          "cumulative_loss_j": 0.18419893313724306
+        }
+      ]
+    }
+  ]
+}

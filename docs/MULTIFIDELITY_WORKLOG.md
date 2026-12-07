@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-07 — Repeated heel and toe returns
+
+The opt-in planar support path now locates the instant a raised edge touches down and solves the impulse on the returning and planted edges together. It integrates load and motor work on both sides of the strike. A high-inertia test verifies the old edge can separate with zero impulse. Other checks cover a shallow approach, a return and immediate lift within one tick, arrival at the start and either side of the end boundary, and atomic rejection of a second return in the same public step.
+
+Four alternating returns in each direction at four step sizes gave 32 impacts. All agreed with a separate analytical impulse solve and a finely integrated trajectory. The largest total impulse difference stayed below 1.17 × 10⁻¹³ N·s. The first heel return delivered 0.4930 N·s at the heel and 0.4083 N·s at the already planted toes. Both gz-web-rs views passed 161 frame checks and reset. [Measurements, equations and playback](measurements/local-manipulation/rocking-ankle.md)
+
+The optimized backend passed 208 tests and ten impact examples passed 83, including Bevy pause and reset. All 648 previous trials reproduced byte for byte after sharing the standing and rocking fixtures. LLVM profiles covered 208/212 changed production lines and 331/343 regions in gz-physics-rapier and 530/538 lines and 878/908 regions in gz-sim-cli. Formatting and Clippy passed.
+
+Next, extend sustained support and return to frictional sliding and grip. The current return path requires a frictionless horizontal floor, zero restitution and planar motion. It handles one strike per public step. Ordinary robot stepping is unchanged.
+
 ## 2026-12-06 — Standing and rocking after a landing
 
 The opt-in moving ankle solver now follows a frictionless planar foot through a landing with no bounce, sustained load and lift onto either edge. It reports the strike separately from the support impulse and end forces. Conserving the shank's generalized momentum through impact removed a tiny false rotation that grew during a two-second standing test. A constant ankle torque acts only on advancing supported steps. The solver checks motor work against energy change before updating the bodies.
