@@ -28,7 +28,8 @@ use gz_physics::{
 };
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
-    BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep, MovingAnkleStep, PlaneImpactStep,
+    AnkleSupport, BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep, MovingAnkleStep,
+    PlaneImpactStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -361,6 +362,8 @@ impl MultiFidelityBackend {
     /// box shank by add_revolute. The hinge impulses act on the child foot.
     /// The combined material coefficient sets the Coulomb impulse limit.
     /// Sticking applies at the instant of impact. The toe may rebound.
+    /// A frictionless planar foot can stay loaded after a plastic landing.
+    /// Queue ankle effort only on steps that begin in sustained support.
     /// A jump that would create kinetic energy leaves both links unchanged.
     pub fn step_moving_ankle_plane(
         &mut self,

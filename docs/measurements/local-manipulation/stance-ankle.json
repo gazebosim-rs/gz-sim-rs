@@ -1,0 +1,854 @@
+{
+  "overall": {
+    "trials": 32,
+    "max_landing_error_ns": 3.019806626980426e-14,
+    "max_time_error_s": 3.677613769070831e-16,
+    "maxima": {
+      "max_anchor_gap_m": 4.166948782366562E-17,
+      "max_center_of_pressure_m": 2.5193735986306365E-13,
+      "max_corner_force_n": 6.993872148086666E-11,
+      "max_corner_impulse_ns": 2.4294444600852656E-11,
+      "max_energy_error_j": 1.3500311979441904E-13,
+      "max_mean_hinge_force_n": 3.637978807091713E-11,
+      "max_momentum_error_ns": 1.5987211554602254E-14,
+      "max_orientation_rad": 5.513112535937557E-12,
+      "max_position_m": 6.64222724299269E-13,
+      "max_spin_rad_s": 1.0740452971447212E-10,
+      "max_velocity_m_s": 1.2774986705985225E-11,
+      "max_work_error_j": 5.225309074319284E-11
+    }
+  },
+  "by_step": [
+    {
+      "step_us": 250,
+      "trials": 8,
+      "max_landing_error_ns": 7.105427357601002e-15,
+      "max_time_error_s": 1.0061396160665481e-16,
+      "maxima": {
+        "max_anchor_gap_m": 4.166948782366562E-17,
+        "max_center_of_pressure_m": 2.5163204853129173E-13,
+        "max_corner_force_n": 6.986056177993305E-11,
+        "max_corner_impulse_ns": 2.4294365671463895E-11,
+        "max_energy_error_j": 1.3500311979441904E-13,
+        "max_mean_hinge_force_n": 3.637978807091713E-11,
+        "max_momentum_error_ns": 1.2434497875801753E-14,
+        "max_orientation_rad": 5.513112535937557E-12,
+        "max_position_m": 6.64222724299269E-13,
+        "max_spin_rad_s": 1.0740452971447212E-10,
+        "max_velocity_m_s": 1.2774986705985225E-11,
+        "max_work_error_j": 5.225309074319284E-11
+      }
+    },
+    {
+      "step_us": 500,
+      "trials": 8,
+      "max_landing_error_ns": 2.4868995751603507e-14,
+      "max_time_error_s": 3.677613769070831e-16,
+      "maxima": {
+        "max_anchor_gap_m": 4.163339871646788E-17,
+        "max_center_of_pressure_m": 2.5177082640936987E-13,
+        "max_corner_force_n": 6.990319434407866E-11,
+        "max_corner_impulse_ns": 2.4294444600852656E-11,
+        "max_energy_error_j": 6.750155989720952E-14,
+        "max_mean_hinge_force_n": 2.1827872842550278E-11,
+        "max_momentum_error_ns": 1.5987211554602254E-14,
+        "max_orientation_rad": 5.512961614995147E-12,
+        "max_position_m": 6.642225273852943E-13,
+        "max_spin_rad_s": 1.0738776534680028E-10,
+        "max_velocity_m_s": 1.277386940197627E-11,
+        "max_work_error_j": 5.2241766468341666E-11
+      }
+    },
+    {
+      "step_us": 1000,
+      "trials": 8,
+      "max_landing_error_ns": 3.019806626980426e-14,
+      "max_time_error_s": 1.9081958235744878e-16,
+      "maxima": {
+        "max_anchor_gap_m": 4.163336342344337E-17,
+        "max_center_of_pressure_m": 2.5193735986306365E-13,
+        "max_corner_force_n": 6.993161605350906E-11,
+        "max_corner_impulse_ns": 2.4294417727250097E-11,
+        "max_energy_error_j": 6.394884621840902E-14,
+        "max_mean_hinge_force_n": 1.0913936421275139E-11,
+        "max_momentum_error_ns": 1.4210854715202004E-14,
+        "max_orientation_rad": 5.512786407924075E-12,
+        "max_position_m": 6.642170369576337E-13,
+        "max_spin_rad_s": 1.0737333244748015E-10,
+        "max_velocity_m_s": 1.2772912259302115E-11,
+        "max_work_error_j": 5.223266263953974E-11
+      }
+    },
+    {
+      "step_us": 2000,
+      "trials": 8,
+      "max_landing_error_ns": 1.5987211554602254e-14,
+      "max_time_error_s": 1.0755285551056204e-16,
+      "maxima": {
+        "max_anchor_gap_m": 4.163336342344337E-17,
+        "max_center_of_pressure_m": 2.5193735986306365E-13,
+        "max_corner_force_n": 6.993872148086666E-11,
+        "max_corner_impulse_ns": 2.4294417727250097E-11,
+        "max_energy_error_j": 2.842170943040401E-14,
+        "max_mean_hinge_force_n": 4.820497038186982E-12,
+        "max_momentum_error_ns": 1.2830763486489061E-14,
+        "max_orientation_rad": 5.512607731406048E-12,
+        "max_position_m": 6.641988306564732E-13,
+        "max_spin_rad_s": 1.0736711519854225E-10,
+        "max_velocity_m_s": 1.2772284383447359E-11,
+        "max_work_error_j": 5.2229776059675714E-11
+      }
+    }
+  ],
+  "setup": {
+    "command_ns": 60000000,
+    "duration_ns": 120000000,
+    "gravity_m_s2": 9.81,
+    "foot_mass_kg": 2.0,
+    "shank_mass_kg": 6.0,
+    "foot_half_extents_m": [
+      0.12,
+      0.06,
+      0.03
+    ],
+    "shank_half_extents_m": [
+      0.03,
+      0.028,
+      0.155
+    ],
+    "foot_anchor_local_m": [
+      0.0,
+      0.0,
+      0.045
+    ],
+    "shank_anchor_local_m": [
+      0.0,
+      0.0,
+      -0.2
+    ],
+    "axis": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "restitution": 0.0,
+    "tip_threshold_nm": 8.386893879205513
+  },
+  "outcomes": [
+    {
+      "case": "hold",
+      "step_us": 2000,
+      "impact_ns": 20000000,
+      "torque_nm": 0.0,
+      "resolved_impact": {
+        "time_s": 0.020000000000000004,
+        "point_m": [
+          6.938893903907228E-18,
+          1.734723475976807E-17,
+          0.0
+        ],
+        "normal_impulse_ns": 14.40000000000001,
+        "angular_impulse_nms": [
+          2.7755575615628914E-16,
+          -1.1102230246251565E-16,
+          0.0
+        ],
+        "effective_mass_kg": 8.000000000000005,
+        "incoming_speed_m_s": -1.7999999999999998,
+        "outgoing_speed_m_s": 1.332267629550188E-15
+      },
+      "first_loaded": {
+        "time_ns": 20000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.0,
+        "corner_impulses_ns": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      },
+      "last": {
+        "time_ns": 120000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.15696000000000002,
+        "corner_impulses_ns": [
+          0.039240000000000004,
+          0.039240000000000004,
+          0.039240000000000004,
+          0.039240000000000004
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      }
+    },
+    {
+      "case": "shift",
+      "step_us": 2000,
+      "impact_ns": 20000000,
+      "torque_nm": 5.0,
+      "resolved_impact": {
+        "time_s": 0.020000000000000004,
+        "point_m": [
+          6.938893903907228E-18,
+          1.734723475976807E-17,
+          0.0
+        ],
+        "normal_impulse_ns": 14.40000000000001,
+        "angular_impulse_nms": [
+          2.7755575615628914E-16,
+          -1.1102230246251565E-16,
+          0.0
+        ],
+        "effective_mass_kg": 8.000000000000005,
+        "incoming_speed_m_s": -1.7999999999999998,
+        "outgoing_speed_m_s": 1.332267629550188E-15
+      },
+      "first_loaded": {
+        "time_ns": 20000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.0,
+        "corner_impulses_ns": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      },
+      "last": {
+        "time_ns": 120000000,
+        "torque_nm": 5.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 7.826302116151233,
+        "toe_force_n": 55.331147430082034,
+        "normal_impulse_ns": 0.12742535590397347,
+        "corner_impulses_ns": [
+          0.008110852192781678,
+          0.05560182575920506,
+          0.008110852192781678,
+          0.05560182575920506
+        ],
+        "center_of_pressure_m": [
+          0.10290453992660556,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.08439814365321713,
+        "rate_rad_s": 2.8894126453326945,
+        "cumulative_work_j": 0.4219907182660857
+      }
+    },
+    {
+      "case": "heel_lift",
+      "step_us": 2000,
+      "impact_ns": 20000000,
+      "torque_nm": 12.0,
+      "resolved_impact": {
+        "time_s": 0.020000000000000004,
+        "point_m": [
+          6.938893903907228E-18,
+          1.734723475976807E-17,
+          0.0
+        ],
+        "normal_impulse_ns": 14.40000000000001,
+        "angular_impulse_nms": [
+          2.7755575615628914E-16,
+          -1.1102230246251565E-16,
+          0.0
+        ],
+        "effective_mass_kg": 8.000000000000005,
+        "incoming_speed_m_s": -1.7999999999999998,
+        "outgoing_speed_m_s": 1.332267629550188E-15
+      },
+      "first_loaded": {
+        "time_ns": 20000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.0,
+        "corner_impulses_ns": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      },
+      "last": {
+        "time_ns": 120000000,
+        "torque_nm": 12.0,
+        "heel_gap_m": 0.02108266756507491,
+        "toe_gap_m": -2.0816681711721685E-17,
+        "heel_force_n": 0,
+        "toe_force_n": 102.72694517483292,
+        "normal_impulse_ns": 0.20633249034563408,
+        "corner_impulses_ns": [
+          0.0,
+          0.10316624517281704,
+          0.0,
+          0.10316624517281704
+        ],
+        "center_of_pressure_m": [
+          0.14616380498646134,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.30449799920959175,
+        "rate_rad_s": 11.753469100218128,
+        "cumulative_work_j": 3.653975990515101
+      }
+    },
+    {
+      "case": "toe_lift",
+      "step_us": 2000,
+      "impact_ns": 20000000,
+      "torque_nm": -12.0,
+      "resolved_impact": {
+        "time_s": 0.020000000000000004,
+        "point_m": [
+          6.938893903907228E-18,
+          1.734723475976807E-17,
+          0.0
+        ],
+        "normal_impulse_ns": 14.40000000000001,
+        "angular_impulse_nms": [
+          2.7755575615628914E-16,
+          -1.1102230246251565E-16,
+          0.0
+        ],
+        "effective_mass_kg": 8.000000000000005,
+        "incoming_speed_m_s": -1.7999999999999998,
+        "outgoing_speed_m_s": 1.332267629550188E-15
+      },
+      "first_loaded": {
+        "time_ns": 20000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.0,
+        "corner_impulses_ns": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      },
+      "last": {
+        "time_ns": 120000000,
+        "torque_nm": -12.0,
+        "heel_gap_m": -2.0816681711721685E-17,
+        "toe_gap_m": 0.02108266756507491,
+        "heel_force_n": 102.72694517483292,
+        "toe_force_n": 0,
+        "normal_impulse_ns": 0.20633249034563408,
+        "corner_impulses_ns": [
+          0.10316624517281704,
+          0.0,
+          0.10316624517281704,
+          0.0
+        ],
+        "center_of_pressure_m": [
+          -0.14616380498646134,
+          0.0,
+          0.0
+        ],
+        "angle_rad": -0.30449799920959175,
+        "rate_rad_s": -11.753469100218128,
+        "cumulative_work_j": 3.653975990515101
+      }
+    },
+    {
+      "case": "below_threshold",
+      "step_us": 2000,
+      "impact_ns": 20000000,
+      "torque_nm": 8.376893879205513,
+      "resolved_impact": {
+        "time_s": 0.020000000000000004,
+        "point_m": [
+          6.938893903907228E-18,
+          1.734723475976807E-17,
+          0.0
+        ],
+        "normal_impulse_ns": 14.40000000000001,
+        "angular_impulse_nms": [
+          2.7755575615628914E-16,
+          -1.1102230246251565E-16,
+          0.0
+        ],
+        "effective_mass_kg": 8.000000000000005,
+        "incoming_speed_m_s": -1.7999999999999998,
+        "outgoing_speed_m_s": 1.332267629550188E-15
+      },
+      "first_loaded": {
+        "time_ns": 20000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.0,
+        "corner_impulses_ns": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      },
+      "last": {
+        "time_ns": 120000000,
+        "torque_nm": 8.376893879205513,
+        "heel_gap_m": 0.0028735245103274007,
+        "toe_gap_m": -6.938893903907228E-18,
+        "heel_force_n": 0,
+        "toe_force_n": 75.57464329290431,
+        "normal_impulse_ns": 0.15140667246696682,
+        "corner_impulses_ns": [
+          0.0,
+          0.07570333623348341,
+          0.0,
+          0.07570333623348341
+        ],
+        "center_of_pressure_m": [
+          0.14062828054143559,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.15512951744488498,
+        "rate_rad_s": 5.809253058447047,
+        "cumulative_work_j": 1.2995035051681616
+      }
+    },
+    {
+      "case": "above_threshold",
+      "step_us": 2000,
+      "impact_ns": 20000000,
+      "torque_nm": 8.396893879205512,
+      "resolved_impact": {
+        "time_s": 0.020000000000000004,
+        "point_m": [
+          6.938893903907228E-18,
+          1.734723475976807E-17,
+          0.0
+        ],
+        "normal_impulse_ns": 14.40000000000001,
+        "angular_impulse_nms": [
+          2.7755575615628914E-16,
+          -1.1102230246251565E-16,
+          0.0
+        ],
+        "effective_mass_kg": 8.000000000000005,
+        "incoming_speed_m_s": -1.7999999999999998,
+        "outgoing_speed_m_s": 1.332267629550188E-15
+      },
+      "first_loaded": {
+        "time_ns": 20000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.0,
+        "corner_impulses_ns": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      },
+      "last": {
+        "time_ns": 120000000,
+        "torque_nm": 8.396893879205512,
+        "heel_gap_m": 0.0029649152340990755,
+        "toe_gap_m": -6.938893903907228E-18,
+        "heel_force_n": 0,
+        "toe_force_n": 75.73460559964775,
+        "normal_impulse_ns": 0.15172815756133035,
+        "corner_impulses_ns": [
+          0.0,
+          0.07586407878066517,
+          0.0,
+          0.07586407878066517
+        ],
+        "center_of_pressure_m": [
+          0.1406622330945765,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.15590629564648828,
+        "rate_rad_s": 5.83912682004362,
+        "cumulative_work_j": 1.3091286196436025
+      }
+    },
+    {
+      "case": "early",
+      "step_us": 2000,
+      "impact_ns": 19999999,
+      "torque_nm": 0.0,
+      "resolved_impact": {
+        "time_s": 0.01999999899999995,
+        "point_m": [
+          1.734723475976807E-17,
+          1.0408340855860843E-17,
+          0.0
+        ],
+        "normal_impulse_ns": 14.400000000000006,
+        "angular_impulse_nms": [
+          1.6653345369377348E-16,
+          -2.7755575615628914E-16,
+          0.0
+        ],
+        "effective_mass_kg": 8.00000000000001,
+        "incoming_speed_m_s": -1.7999999999999994,
+        "outgoing_speed_m_s": 1.3322676295501882E-15
+      },
+      "first_loaded": {
+        "time_ns": 20000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 7.848000404292455E-8,
+        "corner_impulses_ns": [
+          1.9620001010731136E-8,
+          1.9620001010731136E-8,
+          1.9620001010731136E-8,
+          1.9620001010731136E-8
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      },
+      "last": {
+        "time_ns": 120000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.15696000000000002,
+        "corner_impulses_ns": [
+          0.039240000000000004,
+          0.039240000000000004,
+          0.039240000000000004,
+          0.039240000000000004
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      }
+    },
+    {
+      "case": "late",
+      "step_us": 2000,
+      "impact_ns": 20000001,
+      "torque_nm": 0.0,
+      "resolved_impact": {
+        "time_s": 0.020000001000000107,
+        "point_m": [
+          1.3877787807814457E-17,
+          6.938893903907228E-18,
+          0.0
+        ],
+        "normal_impulse_ns": 14.400000000000016,
+        "angular_impulse_nms": [
+          1.1102230246251565E-16,
+          -2.220446049250313E-16,
+          0.0
+        ],
+        "effective_mass_kg": 8.000000000000007,
+        "incoming_speed_m_s": -1.8000000000000007,
+        "outgoing_speed_m_s": 1.332267629550188E-15
+      },
+      "first_loaded": {
+        "time_ns": 22000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.15695992151999155,
+        "corner_impulses_ns": [
+          0.03923998037999789,
+          0.03923998037999789,
+          0.03923998037999789,
+          0.03923998037999789
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      },
+      "last": {
+        "time_ns": 120000000,
+        "torque_nm": 0.0,
+        "heel_gap_m": 0.0,
+        "toe_gap_m": 0.0,
+        "heel_force_n": 39.24,
+        "toe_force_n": 39.24,
+        "normal_impulse_ns": 0.15696000000000002,
+        "corner_impulses_ns": [
+          0.039240000000000004,
+          0.039240000000000004,
+          0.039240000000000004,
+          0.039240000000000004
+        ],
+        "center_of_pressure_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angle_rad": 0.0,
+        "rate_rad_s": 0.0,
+        "cumulative_work_j": 0.0
+      }
+    }
+  ],
+  "delayed_lift": [
+    {
+      "time_ns": 62000000,
+      "torque_nm": 8.376893879205513,
+      "heel_gap_m": 0.0,
+      "toe_gap_m": 0.0,
+      "heel_force_n": 0.024930114953676252,
+      "toe_force_n": 78.41319284933118,
+      "normal_impulse_ns": 0.01961078505947942,
+      "corner_impulses_ns": [
+        0.0000034435909225665933,
+        0.009801948938817143,
+        0.0000034435909225665933,
+        0.009801948938817143
+      ],
+      "center_of_pressure_m": [
+        0.11994659850090907,
+        0.0,
+        0.0
+      ],
+      "angle_rad": 0.0001525205836015247,
+      "rate_rad_s": 0.1525260294915634,
+      "cumulative_work_j": 0.0012776487432244648
+    },
+    {
+      "time_ns": 62250000,
+      "torque_nm": 8.376893879205513,
+      "heel_gap_m": 0.0,
+      "toe_gap_m": 0.0,
+      "heel_force_n": 0.01912328590213974,
+      "toe_force_n": 78.4078735789525,
+      "normal_impulse_ns": 0.019608167270434535,
+      "corner_impulses_ns": [
+        0.0000027604582112306464,
+        0.009801323177006037,
+        0.0000027604582112306464,
+        0.009801323177006037
+      ],
+      "center_of_pressure_m": [
+        0.1199704348342512,
+        0.0,
+        0.0
+      ],
+      "angle_rad": 0.00019303569433201572,
+      "rate_rad_s": 0.17159503704116724,
+      "cumulative_work_j": 0.0016170395263180486
+    },
+    {
+      "time_ns": 62500000,
+      "torque_nm": 8.376893879205513,
+      "heel_gap_m": 0.0,
+      "toe_gap_m": 0.0,
+      "heel_force_n": 0.012632795204602587,
+      "toe_force_n": 78.40192777040491,
+      "normal_impulse_ns": 0.01960522197879558,
+      "corner_impulses_ns": [
+        0.0000019918773867873737,
+        0.009800619112011001,
+        0.0000019918773867873737,
+        0.009800619112011001
+      ],
+      "center_of_pressure_m": [
+        0.11999708308812698,
+        0.0,
+        0.0
+      ],
+      "angle_rad": 0.0002383181977676161,
+      "rate_rad_s": 0.1906651923332805,
+      "cumulative_work_j": 0.001996366252182832
+    },
+    {
+      "time_ns": 62750000,
+      "torque_nm": 8.376893879205513,
+      "heel_gap_m": 0.0,
+      "toe_gap_m": 0.0,
+      "heel_force_n": 0.005458474728271767,
+      "toe_force_n": 78.39535517670647,
+      "normal_impulse_ns": 0.019601949086218866,
+      "corner_impulses_ns": [
+        0.0000011378285312543998,
+        0.009799836714578179,
+        0.0000011378285312543998,
+        0.009799836714578179
+      ],
+      "center_of_pressure_m": [
+        0.12002654581581045,
+        0.0,
+        0.0
+      ],
+      "angle_rad": 0.0002883683967399588,
+      "rate_rad_s": 0.20973662251704517,
+      "cumulative_work_j": 0.002415631457607268
+    },
+    {
+      "time_ns": 63000000,
+      "torque_nm": 8.376893879205513,
+      "heel_gap_m": 9.910891551889733E-13,
+      "toe_gap_m": 0.0,
+      "heel_force_n": 0,
+      "toe_force_n": 78.3901172241342,
+      "normal_impulse_ns": 0.01959850935846346,
+      "corner_impulses_ns": [
+        2.425486733631681E-7,
+        0.009799012130558367,
+        2.425486733631681E-7,
+        0.009799012130558367
+      ],
+      "center_of_pressure_m": [
+        0.12005147799268064,
+        0.0,
+        0.0
+      ],
+      "angle_rad": 0.00034318663049212654,
+      "rate_rad_s": 0.2288096428790431,
+      "cumulative_work_j": 0.002874837984394659
+    },
+    {
+      "time_ns": 63250000,
+      "torque_nm": 8.376893879205513,
+      "heel_gap_m": 8.474698720561946E-11,
+      "toe_gap_m": 0.0,
+      "heel_force_n": 0,
+      "toe_force_n": 78.38927323101746,
+      "normal_impulse_ns": 0.019597425221200487,
+      "corner_impulses_ns": [
+        0.0,
+        0.009798712610600243,
+        0.0,
+        0.009798712610600243
+      ],
+      "center_of_pressure_m": [
+        0.12006041597010816,
+        0.0,
+        0.0
+      ],
+      "angle_rad": 0.00040277364812975965,
+      "rate_rad_s": 0.24788752068898437,
+      "cumulative_work_j": 0.0033739921077234588
+    },
+    {
+      "time_ns": 63500000,
+      "torque_nm": 8.376893879205513,
+      "heel_gap_m": 4.808835343816931E-10,
+      "toe_gap_m": 0.0,
+      "heel_force_n": 0,
+      "toe_force_n": 78.38836132116629,
+      "normal_impulse_ns": 0.019597205734592928,
+      "corner_impulses_ns": [
+        0.0,
+        0.009798602867296464,
+        0.0,
+        0.009798602867296464
+      ],
+      "center_of_pressure_m": [
+        0.12007006920754774,
+        0.0,
+        0.0
+      ],
+      "angle_rad": 0.0004671309225529558,
+      "rate_rad_s": 0.26697177910212067,
+      "cumulative_work_j": 0.00391310616592148
+    }
+  ]
+}

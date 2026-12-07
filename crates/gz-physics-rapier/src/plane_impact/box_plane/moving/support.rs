@@ -1,0 +1,368 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Planar sustained contact in absolute shank and foot pitch coordinates.
+//! Eliminate horizontal translation by conservation of momentum and height
+//! by the active floor constraint. No position or velocity stabilization.
+use super::*;
+use rapier3d_f64::na::Vector2;
+type Pair = Vector2<f64>;
+
+/// Continuous reaction on a frictionless sole, excluding the impact.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AnkleSupport {
+    /// Time supported within this step, zero for arrival at the right endpoint.
+    pub duration_s: f64,
+    /// Integral of the total normal force over the supported part of the step.
+    pub normal_impulse_ns: f64,
+    /// Integrated loads, in local bottom-face order (--, +-, -+, ++).
+    pub corner_impulses_ns: [f64; 4],
+    /// Instantaneous end loads in the same order, including unloaded corners.
+    pub corner_forces_n: [f64; 4],
+    /// World center of the end loads on the plane.
+    pub center_of_pressure_m: [f64; 3],
+    /// Signed work of the applied ankle torque over this interval.
+    pub motor_work_j: f64,
+}
+
+#[derive(Clone, Copy)]
+struct Motion {
+    angle: Pair,
+    rate: Pair,
+    load: Pair, // Integrated heel and toe loads (derivative is force).
+}
+
+impl Motion {
+    fn add(self, rhs: Self, dt: f64) -> Self {
+        Self {
+            angle: self.angle + dt * rhs.angle,
+            rate: self.rate + dt * rhs.rate,
+            load: self.load + dt * rhs.load,
+        }
+    }
+}
+
+struct Stance<'a> {
+    pair: &'a Ankle,
+    inertia: Pair,
+    half: Vector,
+    torque: f64,
+}
+
+impl Stance<'_> {
+    // Omit the constant horizontal COM kinetic energy. This keeps the
+    // work check independent of the choice of translating frame.
+    fn energy(&self, links: Links) -> f64 {
+        let [leg, foot] = links;
+        let horizontal = (foot.v - leg.v).with_z(0.);
+        let mut energy = 0.5 * self.pair.reduced * horizontal.length_squared();
+        for (i, state) in links.into_iter().enumerate() {
+            let m = &self.pair.model[i];
+            energy += 0.5 * self.inertia[i] * state.w.length_squared()
+                + m.mass * (0.5 * state.v.z.powi(2) - m.acceleration.z * (state.x.z - m.floor));
+        }
+        energy
+    }
+
+    fn contact(&self, edge: f64, pitch: f64) -> Vector {
+        Rotation::from_rotation_y(pitch) * Vector::new(edge * self.half.x, 0., -self.half.z)
+    }
+
+    // edge = 0 for a flat sole, -1 for the heel, +1 for the toe.
+    fn rhs(&self, y: Motion, edge: f64) -> Result<Motion, PhysicsError> {
+        let [leg, foot] = &self.pair.model;
+        let (ms, mf, reduced) = (leg.mass, foot.mass, self.pair.reduced);
+        let g = -foot.acceleration.z;
+        let s = Rotation::from_rotation_y(y.angle.x);
+        let f = Rotation::from_rotation_y(y.angle.y);
+        let b = s * self.pair.arms[0];
+        let a = f * self.pair.arms[1];
+        let r = self.contact(edge, y.angle.y);
+        let c = a + r;
+        let (ws2, wf2) = (y.rate.x.powi(2), y.rate.y.powi(2));
+        // Bias accelerations of relative horizontal position, shank height
+        // and foot height. Include gravity in the two vertical residuals.
+        let dx = b.x * ws2 - a.x * wf2;
+        let zs = g - b.z * ws2 + c.z * wf2;
+        let zf = g + r.z * wf2;
+        // M = I + reduced Jx'Jx + ms Js'Js + mf Jf'Jf
+        // Jx = [-bz, az], Js = [-bx, cx], Jf = [0, rx].
+        let m00 = self.inertia.x + reduced * b.z * b.z + ms * b.x * b.x;
+        let p = -self.torque + reduced * b.z * dx + ms * b.x * zs;
+        let acc = if edge == 0. {
+            Pair::new(p / m00, 0.)
+        } else {
+            let m01 = -reduced * b.z * a.z - ms * b.x * c.x;
+            let m11 = self.inertia.y + reduced * a.z * a.z + ms * c.x * c.x + mf * r.x * r.x;
+            let q = self.torque - reduced * a.z * dx - ms * c.x * zs - mf * r.x * zf;
+            let schur = m11 - m01 * m01 / m00;
+            if schur <= 64. * f64::EPSILON * m11 {
+                return Err(unresolved());
+            }
+            let af = (q - m01 * p / m00) / schur;
+            Pair::new((p - m01 * af) / m00, af)
+        };
+        // H is the hinge force on the foot. The flat-foot moment balance
+        // determines where the normal force must act to prevent rotation.
+        let hx = reduced * (dx - b.z * acc.x + a.z * acc.y);
+        let hz = -ms * (zs - b.x * acc.x + c.x * acc.y);
+        let normal = mf * (zf + r.x * acc.y) - hz;
+        let difference = if edge == 0. {
+            (self.torque + a.x * hz - a.z * hx) / self.half.x
+        } else {
+            edge * normal
+        };
+        if !normal.is_finite()
+            || normal <= 0.
+            || !difference.is_finite()
+            || y.angle.y.abs() >= std::f64::consts::FRAC_PI_2
+            || edge * y.angle.y < -ROTATION_TOL
+        {
+            return Err(unresolved());
+        }
+        // Reject a lower leg that would also contact the floor.
+        let height = b.z - c.z;
+        if leg
+            .corners
+            .iter()
+            .any(|&p| height + (s * p).z <= leg.tolerance)
+        {
+            return Err(unresolved());
+        }
+        Ok(Motion {
+            angle: y.rate,
+            rate: acc,
+            load: 0.5 * Pair::new(normal - difference, normal + difference),
+        })
+    }
+
+    fn rk4(&self, y: Motion, edge: f64, h: f64) -> Result<Motion, PhysicsError> {
+        let a = self.rhs(y, edge)?;
+        let b = self.rhs(y.add(a, h / 2.), edge)?;
+        let c = self.rhs(y.add(b, h / 2.), edge)?;
+        let d = self.rhs(y.add(c, h), edge)?;
+        Ok(y.add(a, h / 6.)
+            .add(b, h / 3.)
+            .add(c, h / 3.)
+            .add(d, h / 6.))
+    }
+
+    fn lift(&self, y: Motion) -> Result<f64, PhysicsError> {
+        let load = self.rhs(y, 0.)?.load;
+        let tol = 64. * f64::EPSILON * load.amax();
+        Ok(if load.x < -tol {
+            1.
+        } else if load.y < -tol {
+            -1.
+        } else {
+            0.
+        })
+    }
+
+    fn advance(&self, mut y: Motion, mut edge: f64, h: f64) -> Result<(Motion, f64), PhysicsError> {
+        let mut left = h;
+        if edge == 0. {
+            let mid = self.rk4(y, 0., h * 0.5)?;
+            edge = self.lift(mid)?;
+            let (mut lo, mut hi) = if edge != 0. {
+                (0., h * 0.5)
+            } else {
+                let flat = self.rk4(y, 0., h)?;
+                edge = self.lift(flat)?;
+                if edge == 0. {
+                    return Ok((flat, 0.));
+                }
+                (h * 0.5, h)
+            };
+            // The required center of pressure crossed the boundary within
+            // this interval. Integrate up to loss of load before releasing.
+            for _ in 0..48 {
+                let mid = (lo + hi) * 0.5;
+                if self.lift(self.rk4(y, 0., mid)?)? == 0. {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            y = self.rk4(y, 0., lo)?;
+            left -= lo;
+        }
+        let next = self.rk4(y, edge, left)?;
+        if edge * next.angle.y < -ROTATION_TOL {
+            return Err(unresolved());
+        }
+        Ok((next, edge))
+    }
+
+    fn integrate(
+        &self,
+        initial: Motion,
+        edge: f64,
+        dt: f64,
+    ) -> Result<(Motion, f64), PhysicsError> {
+        // At equilibrium both angular derivatives vanish. The loads are
+        // constant even with uniform horizontal translation.
+        if initial.rate == Pair::zeros() {
+            let derivative = self.rhs(initial, edge)?;
+            if derivative.rate == Pair::zeros() {
+                return Ok((initial.add(derivative, dt), edge));
+            }
+        }
+        let mut previous: Option<(Motion, f64)> = None;
+        for level in 0..=12 {
+            let n = 1 << level;
+            let h = dt / f64::from(n);
+            let (mut y, mut active) = (initial, edge);
+            for _ in 0..n {
+                (y, active) = self.advance(y, active, h)?;
+            }
+            if let Some((old, last)) = previous
+                && active == last
+                && (old.angle - y.angle).amax() <= ROTATION_TOL
+                && (old.rate - y.rate).amax() <= ROTATION_TOL * (1. + y.rate.amax())
+                && (old.load - y.load).amax() <= ROTATION_TOL * y.load.amax()
+            {
+                return Ok((y, active));
+            }
+            previous = Some((y, active));
+        }
+        Err(unresolved())
+    }
+}
+
+impl Ankle {
+    pub(super) fn supporting(&self, [_, foot]: Links, mu: f64) -> bool {
+        let m = &self.model[1];
+        mu == 0.
+            && m.restitution == 0.
+            && m.acceleration.z < 0.
+            && m.corners[..4].iter().any(|&r| {
+                m.gap(foot, r) <= m.tolerance
+                    && (foot.v + foot.w.cross(foot.q * r)).z.abs() <= 1e-12
+            })
+    }
+
+    pub(super) fn support(
+        &self,
+        start: Links,
+        dt: f64,
+        effort: f64,
+        incoming: Option<Links>,
+    ) -> Result<(Links, f64, AnkleSupport), PhysicsError> {
+        let [leg, foot] = start;
+        let m = &self.model[1];
+        let half = m.corners[7];
+        let axis = foot.q * Vector::Y;
+        let hinge = leg.q * self.axis;
+        let sign = hinge.dot(axis).signum();
+        let along = axis.cross(Vector::Z);
+        let inertia = self
+            .model
+            .each_ref()
+            .map(|b| tensor(b, Rotation::IDENTITY).y_axis);
+        if axis.z.abs() > 1e-12
+            || (hinge - sign * axis).length() > 1e-12
+            || (leg.q * Vector::Y - axis).length() > 1e-12
+            || self.arms.iter().any(|a| a.y.abs() > 1e-12)
+            || start.iter().any(|s| s.w.cross(axis).length() > 1e-12)
+            || inertia
+                .iter()
+                .any(|i| i.cross(Vector::Y).length() > 1e-12 * i.y)
+            || m.acceleration.with_z(0.) != Vector::ZERO
+        {
+            return Err(unsupported());
+        }
+        let stance = Stance {
+            pair: self,
+            inertia: Pair::new(inertia[0].y, inertia[1].y),
+            half,
+            torque: sign * effort,
+        };
+        let pitch = |s: State| (s.q * Vector::Z).dot(along).atan2((s.q * Vector::Z).z);
+        let mut initial = Motion {
+            angle: Pair::new(pitch(leg), pitch(foot)),
+            rate: Pair::new(leg.w.dot(axis), foot.w.dot(axis)),
+            load: Pair::zeros(),
+        };
+        let edge = if initial.angle.y.abs() > ROTATION_TOL {
+            initial.angle.y.signum()
+        } else if initial.rate.y.abs() > 1e-12 {
+            initial.rate.y.signum()
+        } else {
+            initial.angle.y = 0.;
+            initial.rate.y = 0.;
+            if let Some([s, f]) = incoming {
+                // No normal impulse does work under a virtual shank pitch
+                // with the foot flat. Preserve that generalized momentum
+                // directly. Subtracting nearly cancelling corner torques
+                // would seed an unstable upright pendulum with false spin.
+                let b = Rotation::from_rotation_y(initial.angle.x) * self.arms[0];
+                let ms = self.model[0].mass;
+                let i = stance.inertia.x;
+                let p = i * s.w.dot(axis)
+                    - self.reduced * b.z * (f.v - s.v).dot(along)
+                    - ms * b.x * s.v.z;
+                initial.rate.x = p / (i + self.reduced * b.z * b.z + ms * b.x * b.x);
+            }
+            stance.lift(initial)?
+        };
+        let r0 = stance.contact(edge, initial.angle.y);
+        if (foot.x.z + r0.z - m.floor).abs() > m.tolerance
+            || (foot.v.z - r0.x * initial.rate.y).abs() > 1e-12
+        {
+            return Err(unresolved());
+        }
+        let (y, edge) = stance.integrate(initial, edge, dt)?;
+        let turn = y.angle - initial.angle;
+        let sweep = sign * (turn.y - turn.x);
+        let compressive = |v: Pair| {
+            if !v.sum().is_finite() || v.min() < -128. * f64::EPSILON * v.amax() {
+                return Err(unresolved());
+            }
+            Ok(v.map(|n| n.max(0.)))
+        };
+        let loads = compressive(stance.rhs(y, edge)?.load)?;
+        let impulses = compressive(y.load)?;
+        let split = |v: Pair| [v.x / 2., v.y / 2., v.x / 2., v.y / 2.];
+        let x = half.x * (loads.y - loads.x) / loads.sum();
+        let r = stance.contact(edge, y.angle.y);
+        // Reconstruct both bodies from the constrained coordinates and the
+        // conserved horizontal center-of-mass velocity.
+        let mut end = start;
+        for i in 0..2 {
+            end[i].q = (Rotation::from_scaled_axis(axis * turn[i]) * start[i].q).normalize();
+            end[i].w = axis * y.rate[i];
+        }
+        let [b, a] = std::array::from_fn(|i| end[i].q * self.arms[i]);
+        let d = a - b;
+        let dv = end[1].w.cross(a) - end[0].w.cross(b);
+        let [s, f] = incoming.unwrap_or(start);
+        let v = f.v + self.fraction * (s.v - f.v);
+        end[1].v = (v + self.fraction * dv).with_z(r.x * y.rate.y);
+        end[1].x = (foot.x + dt * v + self.fraction * (d - (foot.x - leg.x))).with_z(m.floor - r.z);
+        end[0].v = end[1].v - dv;
+        end[0].x = end[1].x - d;
+        let center = end[1].x + along * if edge == 0. { x } else { r.x };
+        let report = AnkleSupport {
+            duration_s: dt,
+            normal_impulse_ns: impulses.sum(),
+            corner_impulses_ns: split(impulses),
+            corner_forces_n: split(loads),
+            center_of_pressure_m: center.with_z(m.floor).into(),
+            motor_work_j: effort * sweep,
+        };
+        let before = stance.energy(start);
+        let after = stance.energy(end);
+        let err = after - before - report.motor_work_j;
+        if !err.is_finite()
+            || err.abs() > 1e-10 * (before.abs() + after.abs() + report.motor_work_j.abs())
+            || !center.is_finite()
+            || sweep.abs() >= std::f64::consts::PI
+            || end
+                .iter()
+                .any(|s| !s.x.is_finite() || !s.v.is_finite() || !s.w.is_finite())
+        {
+            return Err(unresolved());
+        }
+        Ok((end, sweep, report))
+    }
+}

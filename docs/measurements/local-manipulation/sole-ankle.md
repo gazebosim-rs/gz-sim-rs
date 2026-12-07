@@ -70,4 +70,4 @@ Separate backend tests compare a frictional landing with a planar analytical sol
 
 ## Scope
 
-The opt-in `MultiFidelityBackend::step_moving_ankle_plane` reports all four vertices in `sole`, including unloaded corners. On the bottom face local XY signs run in order (−,−), (+,−), (−,+), (+,+). The combined report includes the full ground moment about the foot center. The step requires a clear lower leg, one strike and all touching vertices closing. Sustained support and rocking after a landing remain open. Ordinary robot stepping is unchanged.
+The opt-in `MultiFidelityBackend::step_moving_ankle_plane` reports all four vertices in `sole`, including unloaded corners. On the bottom face local XY signs run in order (−,−), (+,−), (−,+), (+,+). The combined report includes the full ground moment about the foot center. The step requires a clear lower leg, one strike and all touching vertices closing. The [standing and rocking example](stance-ankle.md) extends a frictionless planar landing with zero restitution into sustained support. Ordinary robot stepping is unchanged.

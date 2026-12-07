@@ -5,7 +5,9 @@
 use super::*;
 mod coulomb;
 mod edge;
+mod support;
 pub use edge::EdgeContact;
+pub use support::AnkleSupport;
 
 type Links = [State; 2];
 
@@ -15,6 +17,8 @@ pub struct MovingAnkleStep {
     /// Jump on the child foot. For an edge or face the point and velocities are at
     /// the center of normal impulse, with the full moment about the foot COM.
     pub strike: HingedBoxStep,
+    /// Sustained normal forces, separate from the instantaneous strike.
+    pub support: Option<AnkleSupport>,
     /// Simultaneous contacts in increasing local box coordinate along the
     /// edge. Includes both endpoints even when one carries zero impulse.
     pub edge: Option<[EdgeContact; 2]>,
@@ -495,7 +499,10 @@ impl RapierBackend {
     /// Advance two centered boxes in uniform gravity with one free revolute.
     /// The parent shank must remain above the fixed horizontal plane.
     /// One corner, a complete edge or a flat face may strike. All touching
-    /// vertices must be closing. Resting contact requires the general solver.
+    /// vertices must be closing for impact. A frictionless plastic landing
+    /// can continue in planar support under downward gravity. A supported
+    /// step accepts one accumulated, constant ankle torque. The support
+    /// solve covers a flat sole and lift onto either transverse edge.
     /// At impact friction either arrests tangential motion or acts opposite
     /// the outgoing slip at the Coulomb limit. Energy-gaining jumps are refused.
     /// Reports both the impact and the interval mean hinge force. No projection
@@ -516,7 +523,6 @@ impl RapierBackend {
         if self.bodies.len() != 3
             || self.world.narrow_phase.contact_pairs().next().is_some()
             || !self.pending_wrenches.is_empty()
-            || self.pending_joint_effort(joint).is_some()
         {
             return Err(unsupported());
         }
@@ -533,31 +539,60 @@ impl RapierBackend {
         }
         let pair = Ankle::new([leg, foot], [s, f], [a, b])?;
         let duration = dt.as_secs_f64();
-        let (mut end, mut angle, hit, t) =
-            Swing::new(&pair, [s, f], duration)?.advance(duration)?;
+        let effort = self.pending_joint_effort(joint);
         let mut report = MovingAnkleStep::default();
-        if let Some(i) = hit {
-            (end, report) = pair.strike(end, t, i, mu)?;
-            let left = duration - t;
-            if left > 0. {
-                if pair.model[1].restitution == 0. {
-                    return Err(unresolved());
+        let mut end = [s, f];
+        let mut angle = 0.;
+        let mut incoming = None;
+        let mut remaining = duration;
+        let mut support = pair.supporting(end, mu);
+        if !support {
+            if effort.is_some() {
+                return Err(unsupported());
+            }
+            let (arrival, turn, hit, t) = Swing::new(&pair, end, duration)?.advance(duration)?;
+            end = arrival;
+            angle = turn;
+            if let Some(i) = hit {
+                incoming = Some(end);
+                (end, report) = pair.strike(end, t, i, mu)?;
+                remaining -= t;
+                support = pair.supporting(end, mu);
+                if !support && remaining > 0. {
+                    if pair.model[1].restitution == 0. {
+                        return Err(unresolved());
+                    }
+                    let (last, turn, second, _) =
+                        Swing::new(&pair, end, remaining)?.advance(remaining)?;
+                    if second.is_some() {
+                        return Err(unresolved());
+                    }
+                    angle += turn;
+                    end = last;
                 }
-                let (last, turn, second, _) = Swing::new(&pair, end, left)?.advance(left)?;
-                if second.is_some() {
-                    return Err(unresolved());
+            }
+        }
+        if support {
+            match pair.support(end, remaining, effort.unwrap_or(0.), incoming) {
+                Ok((last, turn, load)) => {
+                    angle += turn;
+                    end = last;
+                    report.support = Some(load);
                 }
-                angle += turn;
-                end = last;
+                // At the right boundary a completed plastic strike is valid
+                // even if the next interval needs the general contact solver.
+                Err(_) if remaining == 0. => support = false,
+                Err(error) => return Err(error),
             }
         }
         // Subtract the two linear momentum balances to eliminate common
         // gravity. Include smooth joint loads during both parts of the swing.
-        let impulse = report.strike.impact.map_or(0., |h| h.normal_impulse_ns);
+        let impulse = report.strike.impact.map_or(0., |h| h.normal_impulse_ns)
+            + report.support.map_or(0., |h| h.normal_impulse_ns);
         let relative_change = (end[1].v - end[0].v) - (f.v - s.v);
         let ground = Vector::from(report.tangential_impulse_ns).with_z(impulse);
         let mean = (pair.reduced * relative_change - pair.fraction * ground) / duration;
-        if !mean.is_finite() {
+        if !mean.is_finite() || angle.abs() >= std::f64::consts::PI {
             return Err(PhysicsError::InvalidValue);
         }
         for (id, state) in [parent, child].into_iter().zip(end) {
@@ -567,7 +602,7 @@ impl RapierBackend {
             rb.set_angvel(state.w, true);
         }
         self.publish_plane_hinge(joint, angle);
-        self.finish_plane_step(child, plane, dt, impulse, false);
+        self.finish_plane_step(child, plane, dt, impulse, support);
         report.mean_hinge_force_n = mean.to_array();
         Ok(report)
     }

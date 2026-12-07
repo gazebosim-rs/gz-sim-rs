@@ -31,6 +31,9 @@ impl Rig {
         Self::with_offset(gap, e, q, height, OFFSET)
     }
     fn with_offset(gap: f64, e: f64, q: Rotation, height: f64, offset: Vector) -> Self {
+        Self::with_axis(gap, e, q, height, offset, Vector::Y)
+    }
+    fn with_axis(gap: f64, e: f64, q: Rotation, height: f64, offset: Vector, axis: Vector) -> Self {
         let mut w = RapierBackend::new_multifidelity([0.; 3]).unwrap();
         let mat = IsotropicFriction::new(0.).unwrap();
         let plane = w
@@ -68,7 +71,7 @@ impl Rig {
         w.set_initial_restitution(ids[1], Restitution::new(e).unwrap())
             .unwrap();
         let j = w
-            .add_revolute(ids[0], ids[1], anchor.to_array(), Vector::Y.to_array())
+            .add_revolute(ids[0], ids[1], anchor.to_array(), axis.to_array())
             .unwrap();
         Self { w, ids, plane, j }
     }
@@ -615,3 +618,6 @@ fn audit_patch<const N: usize>(
     small(h - DT.as_secs_f64() * Vector::from(report.mean_hinge_force_n));
     ends
 }
+
+#[path = "moving/support_tests.rs"]
+mod support_tests;

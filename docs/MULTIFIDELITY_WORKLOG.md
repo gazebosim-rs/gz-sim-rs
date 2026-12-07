@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-06 — Standing and rocking after a landing
+
+The opt-in moving ankle solver now follows a frictionless planar foot through a landing with no bounce, sustained load and lift onto either edge. It reports the strike separately from the support impulse and end forces. Conserving the shank's generalized momentum through impact removed a tiny false rotation that grew during a two-second standing test. A constant ankle torque acts only on advancing supported steps. The solver checks motor work against energy change before updating the bodies.
+
+All 32 trials matched an independent calculation that keeps both links' coordinates and enforces the pin and ground constraints. The 8 kg assembly landed with a 14.40 N·s impulse and supported 78.48 N at rest. At 12 N·m the heel rose 21.08 mm. The opposite torque raised the toes by the same amount. Just below the initial tipping threshold, the heel unloaded between 62.75 and 63 ms and retained its partial impulse for that tick. Maximum link position error stayed below 6.65 × 10⁻¹³ m. Both gz-web-rs views passed all 61 frame checks and reset. [Measurements, equations and playback](measurements/local-manipulation/stance-ankle.md)
+
+The optimized backend passed 201 tests and nine examples passed 77, including a Bevy pause and reset comparison against an uninterrupted run. All 616 previous trials reproduced byte for byte. Separate LLVM profiles covered 314/321 changed production lines and 713/738 regions in gz-physics-rapier and 559/564 lines and 938/968 regions in gz-sim-cli. Formatting and Clippy passed.
+
+Next, lower the raised heel or toes and resolve the return impact and renewed support within one step. Sustained friction, lateral rocking and complete loss of support remain open. Ordinary robot stepping is unchanged.
+
 ## 2026-12-06 — Four corners of a flat foot land together
 
 The opt-in moving ankle step now handles a whole box face striking a horizontal plane. It resolves the combined impulse and torque, then reports all four corners, including those carrying zero load. Where different normal loads produce the same motion, it chooses the nonnegative split with the smallest sum of squares. Tangential impulses obey a separate friction limit at each corner. Ordinary robot stepping is unchanged.
