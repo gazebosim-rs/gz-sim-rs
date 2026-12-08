@@ -249,12 +249,13 @@ impl<'a> Flight<'a> {
         mut b: f64,
         lo: f64,
         hi: f64,
+        tolerance: f64,
     ) -> Result<f64, PhysicsError> {
         let m = self.model;
-        if lo <= m.tolerance {
+        if lo <= tolerance {
             return Ok(a);
         }
-        if hi.abs() <= m.tolerance {
+        if hi.abs() <= tolerance {
             return Ok(b);
         }
         let mut t = a + (b - a) * (lo / (lo - hi));
@@ -293,6 +294,7 @@ impl<'a> Flight<'a> {
         let h = b.0 - a.0;
         let change = h * self.curvature;
         let mut hit = None;
+        let mut links = None;
         for (i, &r) in m.corners.iter().enumerate() {
             let lo = m.gap(a.1, r);
             let hi = m.gap(b.1, r);
@@ -304,9 +306,27 @@ impl<'a> Flight<'a> {
             {
                 continue;
             }
-            if v + change < 0. {
-                if hi <= m.tolerance {
-                    let t = self.root(r, a.0, b.0, lo, hi)?;
+            let mut closing = v + change < 0.;
+            let mut tolerance = m.tolerance;
+            if let Trajectory::Linked(swing, 1) = self.path
+                && let Some((min, max, opens)) = swing.vertical_bounds(a.0, h, r, &mut links)?
+            {
+                if lo >= -m.tolerance
+                    && ((opens && v >= -1e-12)
+                        || v + 0.5 * h * min.min(0.) > 0.
+                        || lo.min(hi) > max.max(0.) * h * h / 8. + m.tolerance)
+                {
+                    continue;
+                }
+                closing |= v + h * max.max(0.) < 0.;
+                // Near a shallow return, the geometry tolerance alone
+                // could snap a still-open gap to a much earlier sample.
+                tolerance = tolerance
+                    .min(4. * f64::EPSILON * m.corners[0].length() + v.abs() * ROTATION_TOL);
+            }
+            if closing {
+                if hi <= tolerance {
+                    let t = self.root(r, a.0, b.0, lo, hi, tolerance)?;
                     if hit.is_none_or(|(earliest, _)| t < earliest) {
                         hit = Some((t, i));
                     }

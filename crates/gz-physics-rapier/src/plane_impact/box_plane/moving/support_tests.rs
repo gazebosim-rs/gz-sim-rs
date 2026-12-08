@@ -160,8 +160,8 @@ fn a_delayed_lift_keeps_the_partial_impulse_on_the_released_edge() {
 }
 
 #[test]
-fn support_only_consumes_effort_on_success_and_rejects_floor_reentry() {
-    let mut flight = supported(CENTER, 0.001);
+fn planar_effort_is_consumed_only_on_success_and_can_launch_the_foot() {
+    let mut flight = supported(CENTER.with_y(0.01), 0.001);
     flight.w.add_joint_effort(flight.j, 0.).unwrap();
     flight.unchanged_after_rejection(DT);
     assert_eq!(flight.w.pending_joint_effort(flight.j), Some(0.));
@@ -173,8 +173,10 @@ fn support_only_consumes_effort_on_success_and_rejects_floor_reentry() {
     assert_eq!(r.w.pending_joint_effort(r.j), Some(8.));
     assert!(r.landing().support.is_some());
     r.w.add_joint_effort(r.j, -20.).unwrap();
-    r.unchanged_after_rejection(DT);
-    assert_eq!(r.w.pending_joint_effort(r.j), Some(-20.));
+    let lift = r.landing();
+    assert_eq!(lift.liftoff_time_s, Some(0.));
+    assert_eq!(r.w.pending_joint_effort(r.j), None);
+    assert!(r.states()[1].x.z > 0.03);
     let mut skew = supported(CENTER.with_y(0.01), 0.);
     skew.unchanged_after_rejection(DT);
     let mut moving = supported(CENTER, 0.);

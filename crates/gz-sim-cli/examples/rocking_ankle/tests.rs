@@ -106,7 +106,7 @@ fn independent_reference_converges_through_all_four_jumps() -> Result<()> {
 
 #[test]
 fn pausing_after_each_return_preserves_the_step_and_reset_replays_it() -> Result<()> {
-    replay::verify(grid(2000)[1])
+    replay::verify(grid(2000)[1], END, 4)
 }
 
 #[test]

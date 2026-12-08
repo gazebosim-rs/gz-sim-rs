@@ -128,7 +128,11 @@ impl Errors {
             1e-10,
         )?;
         let [heel, toe] = x.corners();
-        let cop = (forces.x * heel.x + forces.y * toe.x) / (forces.x + forces.y);
+        let cop = if forces == glam::DVec2::ZERO {
+            0.
+        } else {
+            (forces.x * heel.x + forces.y * toe.x) / (forces.x + forces.y)
+        };
         peak(
             &mut self.max_center_of_pressure_m,
             "load center (m)",
@@ -192,10 +196,16 @@ impl Errors {
             (leg / dt + DVec3::from(h.mean_hinge_force_n)).length(),
             1e-9,
         )?;
+        if h.airborne_duration_s == 0. || c.effort(ns) == 0. {
+            check(
+                "supported work (J)",
+                h.support.map_or(0., |a| a.motor_work_j) - h.motor_work_j,
+                1e-9,
+            )?;
+        }
         check(
             "work per step (J)",
-            h.support.map_or(0., |a| a.motor_work_j)
-                - c.effort(ns) * (s.joint.position - old.joint.position),
+            h.motor_work_j - c.effort(ns) * (s.joint.position - old.joint.position),
             1e-9,
         )
     }

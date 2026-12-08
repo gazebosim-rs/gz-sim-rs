@@ -226,5 +226,5 @@ fn failed_cases_and_short_writes_do_not_pass() -> Result<()> {
 }
 #[test]
 fn paused_bevy_and_reset_reproduce_grip_transition_and_impact_ticks() -> Result<()> {
-    replay::verify(grid(2000)[1])
+    replay::verify(grid(2000)[1], END, 4)
 }

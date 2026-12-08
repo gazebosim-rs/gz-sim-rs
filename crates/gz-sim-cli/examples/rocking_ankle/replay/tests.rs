@@ -4,7 +4,7 @@ use super::*;
 use bevy_ecs::prelude::{Res, ResMut};
 use gz_physics::{PhysicsBackend, install_with_step};
 use gz_sim_core::{Simulation, StepFault, UpdateInfo};
-pub(super) fn verify(c: Case) -> Result<()> {
+pub(super) fn verify(c: Case, end_ns: u64, expected_hits: usize) -> Result<()> {
     let mut direct = Scene::new(c)?;
     let Scene {
         world,
@@ -50,7 +50,7 @@ pub(super) fn verify(c: Case) -> Result<()> {
     let initial = direct.read()?;
     sim.set_paused(true);
     let mut hits = 0;
-    for end in (c.step()..=END).step_by(c.step() as usize) {
+    for end in (c.step()..=end_ns).step_by(c.step() as usize) {
         let h = direct.advance(c, end)?;
         sim.step_exact(1)?;
         let expected = direct.read()?;
@@ -60,10 +60,10 @@ pub(super) fn verify(c: Case) -> Result<()> {
         assert_eq!(sim.elapsed(), Duration::from_nanos(end));
         verify(&sim, expected);
     }
-    assert_eq!(hits, 4);
+    assert_eq!(hits, expected_hits);
     sim.reset()?;
     verify(&sim, initial);
-    sim.step_exact(END / c.step())?;
+    sim.step_exact(end_ns / c.step())?;
     verify(&sim, direct.read()?);
     Ok(())
 }

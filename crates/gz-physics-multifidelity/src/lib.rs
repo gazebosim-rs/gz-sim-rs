@@ -366,7 +366,9 @@ impl MultiFidelityBackend {
     /// friction opposes sagittal slip or holds the contact at rest.
     /// When a raised edge returns, the strike includes impulses at both
     /// edges. Support integrates the smooth forces on either side of it.
-    /// Queue ankle effort only on steps that begin in sustained support.
+    /// One constant ankle effort acts across liftoff, ballistic center-of-mass
+    /// flight and landing. Powered flight requires the planar, zero-bounce
+    /// configuration. One liftoff and one strike can occur per step.
     /// A jump that would create kinetic energy leaves both links unchanged.
     pub fn step_moving_ankle_plane(
         &mut self,

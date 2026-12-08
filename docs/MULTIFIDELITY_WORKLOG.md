@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-07 — Complete liftoff, powered flight and landing
+
+The opt-in ankle step follows the last supporting edge until its force vanishes. It carries the motor command through flight, locates the next strike and resumes support in the remaining time. The report separates airborne time, impact, continuous loads and motor work. A closed-form regression checks launch with zero speed and acceleration, its time reversal, and a shallow return within a single tick. A release on a step boundary belongs to the next motor command.
+
+All 24 mirrored trials matched an independent six-coordinate calculation across four public step sizes. After a 64 ms push the last load vanished at 67.091 ms. Turning the ankle in flight produced a 29.946 mm peak sampled clearance and an opposite-edge landing at 183.116 ms. Coasting produced a 0.111 mm clearance and a same-edge landing at 132.226 ms. The largest normal impulse difference across all 32 strikes was below 9.74 × 10⁻¹³ N·s. Both gz-web-rs replays passed 101 frame checks and reset. [Measurements, equations and playback](measurements/local-manipulation/airborne-ankle.md)
+
+The optimized backend passed 222 tests and twelve impact examples passed 96, including Bevy pause and reset. All 668 earlier trials reproduced byte for byte. LLVM profiles covered 349/354 changed production lines and 658/678 regions in gz-physics-rapier and 436/442 lines and 816/837 regions in gz-sim-cli. Formatting and Clippy passed.
+
+Next, extend sustained contact to sideways sliding and measure load transfer across the width of the foot. Powered flight currently assumes planar motion and zero bounce. The step accepts one complete release and one strike. Ordinary robot stepping is unchanged.
+
 ## 2026-12-07 — Sustained friction on a rocking foot
 
 The opt-in moving ankle step now solves for friction and normal load together while the foot is flat or balanced on one edge. It locates stops and reversals within a step and reassesses heel and toe loads when friction changes direction. One regression catches a brief stop hidden between two positive speed samples. Another checks a heel that unloads exactly when sliding stops. Continuous friction, sliding distance and dissipated energy are reported separately from the landing impulse. The mean ankle force includes both.

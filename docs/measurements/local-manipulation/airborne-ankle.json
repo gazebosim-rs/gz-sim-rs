@@ -1,0 +1,1645 @@
+{
+  "overall": {
+    "trials": 24,
+    "steps": 6750,
+    "liftoffs": 24,
+    "landings_from_flight": 24,
+    "flat_returns": 8,
+    "max_liftoff_time_error_s": 2.2093438190040615e-14,
+    "max_airborne_step_error_s": 4.969782723372729e-13,
+    "max_sole_gap_error_m": 2.3793467196497886e-14,
+    "max_impact_time_error_s": 4.969913369734513e-13,
+    "max_impact_normal_error_ns": 9.736239592328388e-13,
+    "max_impact_tangent_error_ns": 1.4604376735727342e-13,
+    "max_impact_loss_error_j": 2.354783035229957e-13,
+    "maxima": {
+      "max_anchor_gap_m": 4.3885418357208765E-17,
+      "max_center_of_pressure_m": 4.204969706017097E-15,
+      "max_corner_force_n": 6.701306176637445E-13,
+      "max_corner_impulse_ns": 4.689647650248097E-13,
+      "max_energy_error_j": 8.029132914089132E-13,
+      "max_mean_hinge_force_n": 2.6292312631697152E-11,
+      "max_momentum_error_ns": 1.3794772386707165E-14,
+      "max_orientation_rad": 1.9018120411828932E-13,
+      "max_position_m": 8.727906692831472E-15,
+      "max_spin_rad_s": 3.764100142689131E-12,
+      "max_velocity_m_s": 7.618221010419958E-14,
+      "max_work_error_j": 8.375522497772181E-13
+    }
+  },
+  "by_step": [
+    {
+      "step_us": 250,
+      "trials": 6,
+      "steps": 3600,
+      "liftoffs": 6,
+      "landings_from_flight": 6,
+      "flat_returns": 2,
+      "max_liftoff_time_error_s": 2.2093438190040615e-14,
+      "max_airborne_step_error_s": 1.6584249164924847e-13,
+      "max_sole_gap_error_m": 2.030320356283255e-14,
+      "max_impact_time_error_s": 1.6583956430338276e-13,
+      "max_impact_normal_error_ns": 2.6294591504161247e-13,
+      "max_impact_tangent_error_ns": 3.9441540311546675e-14,
+      "max_impact_loss_error_j": 1.0158540675320182e-13,
+      "maxima": {
+        "max_anchor_gap_m": 4.3885418357208765E-17,
+        "max_center_of_pressure_m": 4.204969706017097E-15,
+        "max_corner_force_n": 6.701306176637445E-13,
+        "max_corner_impulse_ns": 1.5645676011808059E-13,
+        "max_energy_error_j": 7.425171588693047E-13,
+        "max_mean_hinge_force_n": 2.6292312631697152E-11,
+        "max_momentum_error_ns": 8.930945365829224E-15,
+        "max_orientation_rad": 1.570410468332284E-13,
+        "max_position_m": 8.727906692831472E-15,
+        "max_spin_rad_s": 6.80566714095221E-13,
+        "max_velocity_m_s": 6.555526763644899E-14,
+        "max_work_error_j": 8.375522497772181E-13
+      }
+    },
+    {
+      "step_us": 500,
+      "trials": 6,
+      "steps": 1800,
+      "liftoffs": 6,
+      "landings_from_flight": 6,
+      "flat_returns": 2,
+      "max_liftoff_time_error_s": 9.783840404509192e-15,
+      "max_airborne_step_error_s": 4.969782723372729e-13,
+      "max_sole_gap_error_m": 2.1510571102112408e-14,
+      "max_impact_time_error_s": 4.969913369734513e-13,
+      "max_impact_normal_error_ns": 9.736239592328388e-13,
+      "max_impact_tangent_error_ns": 1.4604376735727342e-13,
+      "max_impact_loss_error_j": 1.071365218763276e-13,
+      "maxima": {
+        "max_anchor_gap_m": 4.3885418357208765E-17,
+        "max_center_of_pressure_m": 2.6090241078701966E-15,
+        "max_corner_force_n": 6.645795025406187E-13,
+        "max_corner_impulse_ns": 4.689647650248097E-13,
+        "max_energy_error_j": 8.029132914089132E-13,
+        "max_mean_hinge_force_n": 1.065934963067589E-11,
+        "max_momentum_error_ns": 7.217113013562457E-15,
+        "max_orientation_rad": 1.7846835120849391E-13,
+        "max_position_m": 4.811671397806271E-15,
+        "max_spin_rad_s": 3.764100142689131E-12,
+        "max_velocity_m_s": 7.618221010419958E-14,
+        "max_work_error_j": 8.291145547900669E-13
+      }
+    },
+    {
+      "step_us": 1000,
+      "trials": 6,
+      "steps": 900,
+      "liftoffs": 6,
+      "landings_from_flight": 6,
+      "flat_returns": 2,
+      "max_liftoff_time_error_s": 4.829470157119431e-15,
+      "max_airborne_step_error_s": 4.830477923038756e-13,
+      "max_sole_gap_error_m": 2.3793467196497886e-14,
+      "max_impact_time_error_s": 4.830580380144056e-13,
+      "max_impact_normal_error_ns": 9.636805242685398e-13,
+      "max_impact_tangent_error_ns": 1.4455190516793337e-13,
+      "max_impact_loss_error_j": 2.354783035229957e-13,
+      "maxima": {
+        "max_anchor_gap_m": 4.3885418357208765E-17,
+        "max_center_of_pressure_m": 1.0547118733938987E-15,
+        "max_corner_force_n": 5.293543381412746E-13,
+        "max_corner_impulse_ns": 4.560255168276073E-13,
+        "max_energy_error_j": 5.755396159656812E-13,
+        "max_mean_hinge_force_n": 6.142805303440749E-12,
+        "max_momentum_error_ns": 8.169636330828554E-15,
+        "max_orientation_rad": 1.9018120411828932E-13,
+        "max_position_m": 4.8359261914048204E-15,
+        "max_spin_rad_s": 1.1945999744966684E-12,
+        "max_velocity_m_s": 3.723238479607385E-14,
+        "max_work_error_j": 5.613287612504791E-13
+      }
+    },
+    {
+      "step_us": 2000,
+      "trials": 6,
+      "steps": 450,
+      "liftoffs": 6,
+      "landings_from_flight": 6,
+      "flat_returns": 2,
+      "max_liftoff_time_error_s": 2.400857290751901e-15,
+      "max_airborne_step_error_s": 4.747409334138891e-13,
+      "max_sole_gap_error_m": 1.2420620087993939e-14,
+      "max_impact_time_error_s": 4.747591209053326e-13,
+      "max_impact_normal_error_ns": 9.569081638183263e-13,
+      "max_impact_tangent_error_ns": 1.4353622457274895e-13,
+      "max_impact_loss_error_j": 1.667554982986985e-13,
+      "maxima": {
+        "max_anchor_gap_m": 4.3885418357208765E-17,
+        "max_center_of_pressure_m": 8.326672684688674E-16,
+        "max_corner_force_n": 4.2099657093785936E-13,
+        "max_corner_impulse_ns": 4.4848304757427737E-13,
+        "max_energy_error_j": 1.1013412404281553E-13,
+        "max_mean_hinge_force_n": 5.172829197363539E-12,
+        "max_momentum_error_ns": 1.3794772386707165E-14,
+        "max_orientation_rad": 8.615330671091212E-14,
+        "max_position_m": 3.103074595131877E-15,
+        "max_spin_rad_s": 1.3367085216486885E-12,
+        "max_velocity_m_s": 3.092947646722254E-14,
+        "max_work_error_j": 1.163513729807164E-13
+      }
+    }
+  ],
+  "setup": {
+    "gravity_m_s2": 9.81,
+    "foot_mass_kg": 2.0,
+    "shank_mass_kg": 6.0,
+    "foot_half_extents_m": [
+      0.12,
+      0.06,
+      0.03
+    ],
+    "shank_half_extents_m": [
+      0.03,
+      0.028,
+      0.155
+    ],
+    "foot_anchor_local_m": [
+      0.0,
+      0.0,
+      0.045
+    ],
+    "shank_anchor_local_m": [
+      0.0,
+      0.0,
+      -0.2
+    ],
+    "axis": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "restitution": 0.0
+  },
+  "runs": [
+    {
+      "case": "heel_command",
+      "step_us": 2000,
+      "duration_ns": 100000000,
+      "friction": 0.22,
+      "release": {
+        "time_ns": 32000000,
+        "liftoff_time_s": 0.030000000000000002,
+        "expected_liftoff_time_s": 0.030000000000000002,
+        "airborne_duration_s": 0.002,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.0
+      },
+      "airborne_duration_s": 0.019150760514273234,
+      "expected_airborne_duration_s": 0.019150760514276596,
+      "peak_sample": {
+        "time_ns": 42000000,
+        "minimum_gap_m": 0.003443802556880666,
+        "expected_minimum_gap_m": 0.0034438025568780603,
+        "com_m": [
+          -0.002637153975013084,
+          0.0,
+          0.21708464352278675
+        ],
+        "expected_com_m": [
+          -0.0026371539750130717,
+          0.0,
+          0.21708464352278803
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.04915076051427324,
+          "expected_time_s": 0.049150760514276595,
+          "normal_impulse_ns": 0.3768522863681518,
+          "expected_normal_impulse_ns": 0.3768522863681364,
+          "tangential_impulse_ns": [
+            -0.08290750300099341,
+            -9.083679117107537E-19,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08290750300099001,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.1255443268820896,
+          "expected_loss_j": 0.12554432688208195
+        },
+        {
+          "feature": "flat",
+          "time_s": 0.08157827939641162,
+          "expected_time_s": 0.08157827939641038,
+          "normal_impulse_ns": 2.0710714604076523,
+          "expected_normal_impulse_ns": 2.071071460407606,
+          "tangential_impulse_ns": [
+            -0.45563572128968355,
+            9.921337364760226E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.4556357212896733,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.3229821611370071,
+          "expected_loss_j": 0.3229821611369985
+        }
+      ]
+    },
+    {
+      "case": "toe_command",
+      "step_us": 2000,
+      "duration_ns": 100000000,
+      "friction": 0.22,
+      "release": {
+        "time_ns": 32000000,
+        "liftoff_time_s": 0.030000000000000002,
+        "expected_liftoff_time_s": 0.030000000000000002,
+        "airborne_duration_s": 0.002,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.0
+      },
+      "airborne_duration_s": 0.019150760514273234,
+      "expected_airborne_duration_s": 0.019150760514276596,
+      "peak_sample": {
+        "time_ns": 42000000,
+        "minimum_gap_m": 0.003443802556880666,
+        "expected_minimum_gap_m": 0.0034438025568780603,
+        "com_m": [
+          0.002637153975013084,
+          0.0,
+          0.21708464352278675
+        ],
+        "expected_com_m": [
+          0.0026371539750130717,
+          0.0,
+          0.21708464352278803
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.04915076051427324,
+          "expected_time_s": 0.049150760514276595,
+          "normal_impulse_ns": 0.3768522863681518,
+          "expected_normal_impulse_ns": 0.3768522863681364,
+          "tangential_impulse_ns": [
+            0.08290750300099341,
+            -9.083679117107537E-19,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.08290750300099001,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.1255443268820896,
+          "expected_loss_j": 0.12554432688208195
+        },
+        {
+          "feature": "flat",
+          "time_s": 0.08157827939641162,
+          "expected_time_s": 0.08157827939641038,
+          "normal_impulse_ns": 2.071071460407652,
+          "expected_normal_impulse_ns": 2.071071460407606,
+          "tangential_impulse_ns": [
+            0.45563572128968344,
+            7.476430974558331E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.4556357212896733,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.3229821611370072,
+          "expected_loss_j": 0.3229821611369985
+        }
+      ]
+    },
+    {
+      "case": "heel_natural",
+      "step_us": 2000,
+      "duration_ns": 200000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 68000000,
+        "liftoff_time_s": 0.06709132204998981,
+        "expected_liftoff_time_s": 0.06709132204999221,
+        "airborne_duration_s": 0.0009086779500101839,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.000016412268846386178
+      },
+      "airborne_duration_s": 0.11602477927908138,
+      "expected_airborne_duration_s": 0.11602477927909173,
+      "peak_sample": {
+        "time_ns": 130000000,
+        "minimum_gap_m": 0.029945578932928426,
+        "expected_minimum_gap_m": 0.029945578932935465,
+        "com_m": [
+          -0.013584349913700288,
+          0.0,
+          0.22141783275800303
+        ],
+        "expected_com_m": [
+          -0.01358434991370007,
+          0.0,
+          0.22141783275800214
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.18311610132907113,
+          "expected_time_s": 0.1831161013290839,
+          "normal_impulse_ns": 0.5420038104537558,
+          "expected_normal_impulse_ns": 0.5420038104539386,
+          "tangential_impulse_ns": [
+            -0.08130057156806336,
+            0.0,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0813005715680908,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.25345138266034817,
+          "expected_loss_j": 0.2534513826605149
+        }
+      ]
+    },
+    {
+      "case": "toe_natural",
+      "step_us": 2000,
+      "duration_ns": 200000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 68000000,
+        "liftoff_time_s": 0.06709132204998981,
+        "expected_liftoff_time_s": 0.06709132204999221,
+        "airborne_duration_s": 0.0009086779500101839,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.000016412268846386178
+      },
+      "airborne_duration_s": 0.11602477927908138,
+      "expected_airborne_duration_s": 0.11602477927909173,
+      "peak_sample": {
+        "time_ns": 130000000,
+        "minimum_gap_m": 0.029945578932928426,
+        "expected_minimum_gap_m": 0.029945578932935465,
+        "com_m": [
+          0.013584349913700288,
+          0.0,
+          0.22141783275800303
+        ],
+        "expected_com_m": [
+          0.01358434991370007,
+          0.0,
+          0.22141783275800214
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.18311610132907113,
+          "expected_time_s": 0.1831161013290839,
+          "normal_impulse_ns": 0.5420038104537558,
+          "expected_normal_impulse_ns": 0.5420038104539386,
+          "tangential_impulse_ns": [
+            0.08130057156806336,
+            0.0,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0813005715680908,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.25345138266034817,
+          "expected_loss_j": 0.2534513826605149
+        }
+      ]
+    },
+    {
+      "case": "toe_coast",
+      "step_us": 2000,
+      "duration_ns": 150000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 68000000,
+        "liftoff_time_s": 0.06709132204998981,
+        "expected_liftoff_time_s": 0.06709132204999221,
+        "airborne_duration_s": 0.0009086779500101839,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.000016412268846386178
+      },
+      "airborne_duration_s": 0.06513476593757458,
+      "expected_airborne_duration_s": 0.06513476593709745,
+      "peak_sample": {
+        "time_ns": 114000000,
+        "minimum_gap_m": 0.0001106161143011597,
+        "expected_minimum_gap_m": 0.00011061611429508122,
+        "com_m": [
+          -0.011365842074261992,
+          0.0,
+          0.22577690049508087
+        ],
+        "expected_com_m": [
+          -0.011365842074262177,
+          0.0,
+          0.22577690049507917
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.13222608798756438,
+          "expected_time_s": 0.13222608798708962,
+          "normal_impulse_ns": 0.022392202710564378,
+          "expected_normal_impulse_ns": 0.02239220270960747,
+          "tangential_impulse_ns": [
+            -0.0033588304065846567,
+            -4.8236404850332625E-21,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0033588304064411205,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.0014882834462880338,
+          "expected_loss_j": 0.0014882834462213168
+        }
+      ]
+    },
+    {
+      "case": "heel_coast",
+      "step_us": 2000,
+      "duration_ns": 150000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 68000000,
+        "liftoff_time_s": 0.06709132204998981,
+        "expected_liftoff_time_s": 0.06709132204999221,
+        "airborne_duration_s": 0.0009086779500101839,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.000016412268846386178
+      },
+      "airborne_duration_s": 0.06513476593757458,
+      "expected_airborne_duration_s": 0.06513476593709745,
+      "peak_sample": {
+        "time_ns": 114000000,
+        "minimum_gap_m": 0.0001106161143011597,
+        "expected_minimum_gap_m": 0.00011061611429508122,
+        "com_m": [
+          0.011365842074261992,
+          0.0,
+          0.22577690049508087
+        ],
+        "expected_com_m": [
+          0.011365842074262177,
+          0.0,
+          0.22577690049507917
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.13222608798756438,
+          "expected_time_s": 0.13222608798708962,
+          "normal_impulse_ns": 0.022392202710564378,
+          "expected_normal_impulse_ns": 0.02239220270960747,
+          "tangential_impulse_ns": [
+            0.0033588304065846567,
+            -4.8236404850332625E-21,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0033588304064411205,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.0014882834462880338,
+          "expected_loss_j": 0.0014882834462213168
+        }
+      ]
+    },
+    {
+      "case": "heel_command",
+      "step_us": 1000,
+      "duration_ns": 100000000,
+      "friction": 0.22,
+      "release": {
+        "time_ns": 31000000,
+        "liftoff_time_s": 0.030000000000000002,
+        "expected_liftoff_time_s": 0.030000000000000002,
+        "airborne_duration_s": 0.001,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.0
+      },
+      "airborne_duration_s": 0.019150760514270972,
+      "expected_airborne_duration_s": 0.019150760514276607,
+      "peak_sample": {
+        "time_ns": 42000000,
+        "minimum_gap_m": 0.00344380255688069,
+        "expected_minimum_gap_m": 0.0034438025568780672,
+        "com_m": [
+          -0.0026371539750130865,
+          0.0,
+          0.2170846435227867
+        ],
+        "expected_com_m": [
+          -0.0026371539750130743,
+          0.0,
+          0.21708464352278806
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.04915076051427096,
+          "expected_time_s": 0.049150760514276595,
+          "normal_impulse_ns": 0.3768522863681364,
+          "expected_normal_impulse_ns": 0.3768522863681368,
+          "tangential_impulse_ns": [
+            -0.08290750300099001,
+            6.125017962651591E-18,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0829075030009901,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.12554432688208045,
+          "expected_loss_j": 0.1255443268820784
+        },
+        {
+          "feature": "flat",
+          "time_s": 0.08157827939641195,
+          "expected_time_s": 0.08157827939641037,
+          "normal_impulse_ns": 2.07107146040768,
+          "expected_normal_impulse_ns": 2.071071460407606,
+          "tangential_impulse_ns": [
+            -0.4556357212896896,
+            1.7313922900439148E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.45563572128967333,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.3229821611370156,
+          "expected_loss_j": 0.3229821611369985
+        }
+      ]
+    },
+    {
+      "case": "toe_command",
+      "step_us": 1000,
+      "duration_ns": 100000000,
+      "friction": 0.22,
+      "release": {
+        "time_ns": 31000000,
+        "liftoff_time_s": 0.030000000000000002,
+        "expected_liftoff_time_s": 0.030000000000000002,
+        "airborne_duration_s": 0.001,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.0
+      },
+      "airborne_duration_s": 0.019150760514270972,
+      "expected_airborne_duration_s": 0.019150760514276607,
+      "peak_sample": {
+        "time_ns": 42000000,
+        "minimum_gap_m": 0.00344380255688069,
+        "expected_minimum_gap_m": 0.0034438025568780672,
+        "com_m": [
+          0.0026371539750130865,
+          0.0,
+          0.2170846435227867
+        ],
+        "expected_com_m": [
+          0.0026371539750130743,
+          0.0,
+          0.21708464352278806
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.04915076051427096,
+          "expected_time_s": 0.049150760514276595,
+          "normal_impulse_ns": 0.3768522863681364,
+          "expected_normal_impulse_ns": 0.3768522863681368,
+          "tangential_impulse_ns": [
+            0.08290750300099001,
+            6.125017962651591E-18,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0829075030009901,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.12554432688208045,
+          "expected_loss_j": 0.1255443268820784
+        },
+        {
+          "feature": "flat",
+          "time_s": 0.08157827939641195,
+          "expected_time_s": 0.08157827939641037,
+          "normal_impulse_ns": 2.07107146040768,
+          "expected_normal_impulse_ns": 2.071071460407606,
+          "tangential_impulse_ns": [
+            0.45563572128968954,
+            2.2881728334814827E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.4556357212896734,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.32298216113701556,
+          "expected_loss_j": 0.3229821611369985
+        }
+      ]
+    },
+    {
+      "case": "heel_natural",
+      "step_us": 1000,
+      "duration_ns": 200000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 68000000,
+        "liftoff_time_s": 0.06709132204998683,
+        "expected_liftoff_time_s": 0.06709132204999166,
+        "airborne_duration_s": 0.0009086779500131695,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847313125405E-7
+      },
+      "airborne_duration_s": 0.11602477927906647,
+      "expected_airborne_duration_s": 0.11602477927909234,
+      "peak_sample": {
+        "time_ns": 129000000,
+        "minimum_gap_m": 0.030229110608486803,
+        "expected_minimum_gap_m": 0.030229110608470208,
+        "com_m": [
+          -0.013445693173735375,
+          0.0,
+          0.2217638494915705
+        ],
+        "expected_com_m": [
+          -0.013445693173735219,
+          0.0,
+          0.22176384949156955
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.18311610132905323,
+          "expected_time_s": 0.18311610132908393,
+          "normal_impulse_ns": 0.5420038104536767,
+          "expected_normal_impulse_ns": 0.5420038104539397,
+          "tangential_impulse_ns": [
+            -0.08130057156805151,
+            -1.5770970007695502E-18,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08130057156809095,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.25345138266027945,
+          "expected_loss_j": 0.2534513826605149
+        }
+      ]
+    },
+    {
+      "case": "toe_natural",
+      "step_us": 1000,
+      "duration_ns": 200000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 68000000,
+        "liftoff_time_s": 0.06709132204998683,
+        "expected_liftoff_time_s": 0.06709132204999166,
+        "airborne_duration_s": 0.0009086779500131695,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847313125405E-7
+      },
+      "airborne_duration_s": 0.11602477927906647,
+      "expected_airborne_duration_s": 0.11602477927909234,
+      "peak_sample": {
+        "time_ns": 129000000,
+        "minimum_gap_m": 0.030229110608486803,
+        "expected_minimum_gap_m": 0.030229110608470208,
+        "com_m": [
+          0.013445693173735375,
+          0.0,
+          0.2217638494915705
+        ],
+        "expected_com_m": [
+          0.013445693173735219,
+          0.0,
+          0.22176384949156955
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.18311610132905323,
+          "expected_time_s": 0.18311610132908393,
+          "normal_impulse_ns": 0.5420038104536767,
+          "expected_normal_impulse_ns": 0.5420038104539397,
+          "tangential_impulse_ns": [
+            0.08130057156805151,
+            -1.5770970007695502E-18,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.08130057156809095,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.25345138266027945,
+          "expected_loss_j": 0.2534513826605149
+        }
+      ]
+    },
+    {
+      "case": "toe_coast",
+      "step_us": 1000,
+      "duration_ns": 150000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 68000000,
+        "liftoff_time_s": 0.06709132204998683,
+        "expected_liftoff_time_s": 0.06709132204999166,
+        "airborne_duration_s": 0.0009086779500131695,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847313125405E-7
+      },
+      "airborne_duration_s": 0.06513476593758873,
+      "expected_airborne_duration_s": 0.06513476593710084,
+      "peak_sample": {
+        "time_ns": 115000000,
+        "minimum_gap_m": 0.00011082284780274121,
+        "expected_minimum_gap_m": 0.00011082284779641294,
+        "com_m": [
+          -0.011504498814226872,
+          0.0,
+          0.2255780337615135
+        ],
+        "expected_com_m": [
+          -0.011504498814227104,
+          0.0,
+          0.22557803376151175
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.1322260879875755,
+          "expected_time_s": 0.13222608798709246,
+          "normal_impulse_ns": 0.022392202710574724,
+          "expected_normal_impulse_ns": 0.022392202709611043,
+          "tangential_impulse_ns": [
+            -0.0033588304065862084,
+            1.6459413523957094E-21,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0033588304064416565,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.0014882834462887806,
+          "expected_loss_j": 0.0014882834462142114
+        }
+      ]
+    },
+    {
+      "case": "heel_coast",
+      "step_us": 1000,
+      "duration_ns": 150000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 68000000,
+        "liftoff_time_s": 0.06709132204998683,
+        "expected_liftoff_time_s": 0.06709132204999166,
+        "airborne_duration_s": 0.0009086779500131695,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847313125405E-7
+      },
+      "airborne_duration_s": 0.06513476593758873,
+      "expected_airborne_duration_s": 0.06513476593710084,
+      "peak_sample": {
+        "time_ns": 115000000,
+        "minimum_gap_m": 0.00011082284780274121,
+        "expected_minimum_gap_m": 0.00011082284779641294,
+        "com_m": [
+          0.011504498814226872,
+          0.0,
+          0.2255780337615135
+        ],
+        "expected_com_m": [
+          0.011504498814227104,
+          0.0,
+          0.22557803376151175
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.1322260879875755,
+          "expected_time_s": 0.13222608798709246,
+          "normal_impulse_ns": 0.022392202710574724,
+          "expected_normal_impulse_ns": 0.022392202709611043,
+          "tangential_impulse_ns": [
+            0.0033588304065862084,
+            1.6459413523957094E-21,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0033588304064416565,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.0014882834462887806,
+          "expected_loss_j": 0.0014882834462142114
+        }
+      ]
+    },
+    {
+      "case": "heel_command",
+      "step_us": 500,
+      "duration_ns": 100000000,
+      "friction": 0.22,
+      "release": {
+        "time_ns": 30500000,
+        "liftoff_time_s": 0.030000000000000002,
+        "expected_liftoff_time_s": 0.030000000000000002,
+        "airborne_duration_s": 0.0005,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.0
+      },
+      "airborne_duration_s": 0.019150760514254187,
+      "expected_airborne_duration_s": 0.019150760514276634,
+      "peak_sample": {
+        "time_ns": 42500000,
+        "minimum_gap_m": 0.003477938503484962,
+        "expected_minimum_gap_m": 0.0034779385034944474,
+        "com_m": [
+          -0.002686033033485867,
+          0.0,
+          0.21709958481129935
+        ],
+        "expected_com_m": [
+          -0.0026860330334858625,
+          0.0,
+          0.21709958481130093
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.049150760514254176,
+          "expected_time_s": 0.04915076051427662,
+          "normal_impulse_ns": 0.37685228636829765,
+          "expected_normal_impulse_ns": 0.3768522863681374,
+          "tangential_impulse_ns": [
+            -0.08290750300102548,
+            3.714877758413589E-19,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08290750300099023,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.12554432688218373,
+          "expected_loss_j": 0.1255443268820784
+        },
+        {
+          "feature": "flat",
+          "time_s": 0.08157827939641944,
+          "expected_time_s": 0.08157827939641044,
+          "normal_impulse_ns": 2.071071460407979,
+          "expected_normal_impulse_ns": 2.0710714604076115,
+          "tangential_impulse_ns": [
+            -0.45563572128975544,
+            -1.8581539415796358E-16,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.4556357212896746,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.322982161137074,
+          "expected_loss_j": 0.3229821611369985
+        }
+      ]
+    },
+    {
+      "case": "toe_command",
+      "step_us": 500,
+      "duration_ns": 100000000,
+      "friction": 0.22,
+      "release": {
+        "time_ns": 30500000,
+        "liftoff_time_s": 0.030000000000000002,
+        "expected_liftoff_time_s": 0.030000000000000002,
+        "airborne_duration_s": 0.0005,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.0
+      },
+      "airborne_duration_s": 0.019150760514254187,
+      "expected_airborne_duration_s": 0.019150760514276634,
+      "peak_sample": {
+        "time_ns": 42500000,
+        "minimum_gap_m": 0.003477938503484962,
+        "expected_minimum_gap_m": 0.0034779385034944474,
+        "com_m": [
+          0.002686033033485867,
+          0.0,
+          0.21709958481129935
+        ],
+        "expected_com_m": [
+          0.0026860330334858625,
+          0.0,
+          0.21709958481130093
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.049150760514254176,
+          "expected_time_s": 0.04915076051427662,
+          "normal_impulse_ns": 0.37685228636829765,
+          "expected_normal_impulse_ns": 0.3768522863681374,
+          "tangential_impulse_ns": [
+            0.08290750300102548,
+            3.714877758413589E-19,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.08290750300099023,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.12554432688218373,
+          "expected_loss_j": 0.1255443268820784
+        },
+        {
+          "feature": "flat",
+          "time_s": 0.08157827939641944,
+          "expected_time_s": 0.08157827939641044,
+          "normal_impulse_ns": 2.0710714604079787,
+          "expected_normal_impulse_ns": 2.0710714604076115,
+          "tangential_impulse_ns": [
+            0.45563572128975527,
+            8.498581193124654E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.4556357212896746,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.322982161137074,
+          "expected_loss_j": 0.3229821611369985
+        }
+      ]
+    },
+    {
+      "case": "heel_natural",
+      "step_us": 500,
+      "duration_ns": 200000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 67500000,
+        "liftoff_time_s": 0.06709132204998079,
+        "expected_liftoff_time_s": 0.06709132204999058,
+        "airborne_duration_s": 0.00040867795001921605,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847311635681E-7
+      },
+      "airborne_duration_s": 0.11602477927907721,
+      "expected_airborne_duration_s": 0.11602477927909384,
+      "peak_sample": {
+        "time_ns": 129000000,
+        "minimum_gap_m": 0.03022911060848844,
+        "expected_minimum_gap_m": 0.030229110608470264,
+        "com_m": [
+          -0.013445693173735382,
+          0.0,
+          0.22176384949157094
+        ],
+        "expected_com_m": [
+          -0.013445693173735236,
+          0.0,
+          0.22176384949156983
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.18311610132905792,
+          "expected_time_s": 0.18311610132908435,
+          "normal_impulse_ns": 0.5420038104538165,
+          "expected_normal_impulse_ns": 0.5420038104539416,
+          "tangential_impulse_ns": [
+            -0.08130057156807247,
+            1.1241458001957624E-18,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08130057156809124,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.2534513826604007,
+          "expected_loss_j": 0.2534513826605078
+        }
+      ]
+    },
+    {
+      "case": "toe_natural",
+      "step_us": 500,
+      "duration_ns": 200000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 67500000,
+        "liftoff_time_s": 0.06709132204998079,
+        "expected_liftoff_time_s": 0.06709132204999058,
+        "airborne_duration_s": 0.00040867795001921605,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847311635681E-7
+      },
+      "airborne_duration_s": 0.11602477927907721,
+      "expected_airborne_duration_s": 0.11602477927909384,
+      "peak_sample": {
+        "time_ns": 129000000,
+        "minimum_gap_m": 0.03022911060848844,
+        "expected_minimum_gap_m": 0.030229110608470264,
+        "com_m": [
+          0.013445693173735382,
+          0.0,
+          0.22176384949157094
+        ],
+        "expected_com_m": [
+          0.013445693173735236,
+          0.0,
+          0.22176384949156983
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.18311610132905792,
+          "expected_time_s": 0.18311610132908435,
+          "normal_impulse_ns": 0.5420038104538165,
+          "expected_normal_impulse_ns": 0.5420038104539416,
+          "tangential_impulse_ns": [
+            0.08130057156807247,
+            1.1241458001957624E-18,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.08130057156809124,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.2534513826604007,
+          "expected_loss_j": 0.2534513826605078
+        }
+      ]
+    },
+    {
+      "case": "toe_coast",
+      "step_us": 500,
+      "duration_ns": 150000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 67500000,
+        "liftoff_time_s": 0.06709132204998079,
+        "expected_liftoff_time_s": 0.06709132204999058,
+        "airborne_duration_s": 0.00040867795001921605,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847311635681E-7
+      },
+      "airborne_duration_s": 0.06513476593761035,
+      "expected_airborne_duration_s": 0.06513476593710357,
+      "peak_sample": {
+        "time_ns": 115000000,
+        "minimum_gap_m": 0.00011082284780282448,
+        "expected_minimum_gap_m": 0.00011082284779642682,
+        "com_m": [
+          -0.011504498814226863,
+          0.0,
+          0.22557803376151347
+        ],
+        "expected_com_m": [
+          -0.011504498814227125,
+          0.0,
+          0.22557803376151203
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.13222608798759108,
+          "expected_time_s": 0.1322260879870941,
+          "normal_impulse_ns": 0.02239220271058512,
+          "expected_normal_impulse_ns": 0.022392202709611495,
+          "tangential_impulse_ns": [
+            -0.0033588304065877675,
+            1.0206854390366457E-21,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0033588304064417237,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.0014882834462895222,
+          "expected_loss_j": 0.0014882834462213168
+        }
+      ]
+    },
+    {
+      "case": "heel_coast",
+      "step_us": 500,
+      "duration_ns": 150000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 67500000,
+        "liftoff_time_s": 0.06709132204998079,
+        "expected_liftoff_time_s": 0.06709132204999058,
+        "airborne_duration_s": 0.00040867795001921605,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847311635681E-7
+      },
+      "airborne_duration_s": 0.06513476593761035,
+      "expected_airborne_duration_s": 0.06513476593710357,
+      "peak_sample": {
+        "time_ns": 115000000,
+        "minimum_gap_m": 0.00011082284780282448,
+        "expected_minimum_gap_m": 0.00011082284779642682,
+        "com_m": [
+          0.011504498814226863,
+          0.0,
+          0.22557803376151347
+        ],
+        "expected_com_m": [
+          0.011504498814227125,
+          0.0,
+          0.22557803376151203
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.13222608798759108,
+          "expected_time_s": 0.1322260879870941,
+          "normal_impulse_ns": 0.02239220271058512,
+          "expected_normal_impulse_ns": 0.022392202709611495,
+          "tangential_impulse_ns": [
+            0.0033588304065877675,
+            1.0206854390366457E-21,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0033588304064417237,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.0014882834462895222,
+          "expected_loss_j": 0.0014882834462213168
+        }
+      ]
+    },
+    {
+      "case": "heel_command",
+      "step_us": 250,
+      "duration_ns": 100000000,
+      "friction": 0.22,
+      "release": {
+        "time_ns": 30250000,
+        "liftoff_time_s": 0.030000000000000002,
+        "expected_liftoff_time_s": 0.030000000000000002,
+        "airborne_duration_s": 0.00025,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.0
+      },
+      "airborne_duration_s": 0.01915076051427142,
+      "expected_airborne_duration_s": 0.019150760514277138,
+      "peak_sample": {
+        "time_ns": 42250000,
+        "minimum_gap_m": 0.003587378630434755,
+        "expected_minimum_gap_m": 0.003587378630432122,
+        "com_m": [
+          -0.002661593504249482,
+          0.0,
+          0.2170924207295433
+        ],
+        "expected_com_m": [
+          -0.002661593504249481,
+          0.0,
+          0.21709242072954038
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.04915076051427141,
+          "expected_time_s": 0.04915076051427712,
+          "normal_impulse_ns": 0.37685228636813706,
+          "expected_normal_impulse_ns": 0.37685228636813994,
+          "tangential_impulse_ns": [
+            -0.08290750300099015,
+            1.5607366887977956E-18,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08290750300099078,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.12554432688208114,
+          "expected_loss_j": 0.12554432688208195
+        },
+        {
+          "feature": "flat",
+          "time_s": 0.08157827939641284,
+          "expected_time_s": 0.08157827939641143,
+          "normal_impulse_ns": 2.071071460407737,
+          "expected_normal_impulse_ns": 2.0710714604076834,
+          "tangential_impulse_ns": [
+            -0.4556357212897022,
+            1.1846444084429413E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.4556357212896904,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.32298216113703726,
+          "expected_loss_j": 0.32298216113701983
+        }
+      ]
+    },
+    {
+      "case": "toe_command",
+      "step_us": 250,
+      "duration_ns": 100000000,
+      "friction": 0.22,
+      "release": {
+        "time_ns": 30250000,
+        "liftoff_time_s": 0.030000000000000002,
+        "expected_liftoff_time_s": 0.030000000000000002,
+        "airborne_duration_s": 0.00025,
+        "loaded_at_end": false,
+        "support_impulse_ns": 0.0
+      },
+      "airborne_duration_s": 0.01915076051427142,
+      "expected_airborne_duration_s": 0.019150760514277138,
+      "peak_sample": {
+        "time_ns": 42250000,
+        "minimum_gap_m": 0.003587378630434755,
+        "expected_minimum_gap_m": 0.003587378630432122,
+        "com_m": [
+          0.002661593504249482,
+          0.0,
+          0.2170924207295433
+        ],
+        "expected_com_m": [
+          0.002661593504249481,
+          0.0,
+          0.21709242072954038
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.04915076051427141,
+          "expected_time_s": 0.04915076051427712,
+          "normal_impulse_ns": 0.37685228636813706,
+          "expected_normal_impulse_ns": 0.37685228636813994,
+          "tangential_impulse_ns": [
+            0.08290750300099015,
+            1.5607366887977956E-18,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.08290750300099078,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.12554432688208114,
+          "expected_loss_j": 0.12554432688208195
+        },
+        {
+          "feature": "flat",
+          "time_s": 0.08157827939641284,
+          "expected_time_s": 0.08157827939641143,
+          "normal_impulse_ns": 2.071071460407735,
+          "expected_normal_impulse_ns": 2.0710714604076834,
+          "tangential_impulse_ns": [
+            0.45563572128970176,
+            1.971021892325549E-15,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.4556357212896904,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.3229821611370372,
+          "expected_loss_j": 0.32298216113701983
+        }
+      ]
+    },
+    {
+      "case": "heel_natural",
+      "step_us": 250,
+      "duration_ns": 200000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 67250000,
+        "liftoff_time_s": 0.06709132204996891,
+        "expected_liftoff_time_s": 0.067091322049991,
+        "airborne_duration_s": 0.00015867795003108676,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847308654057E-7
+      },
+      "airborne_duration_s": 0.11602477927909477,
+      "expected_airborne_duration_s": 0.1160247792790942,
+      "peak_sample": {
+        "time_ns": 129000000,
+        "minimum_gap_m": 0.030229110608487573,
+        "expected_minimum_gap_m": 0.030229110608471416,
+        "com_m": [
+          -0.013445693173735482,
+          0.0,
+          0.22176384949157119
+        ],
+        "expected_com_m": [
+          -0.013445693173735437,
+          0.0,
+          0.2217638494915685
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.1831161013290636,
+          "expected_time_s": 0.18311610132908515,
+          "normal_impulse_ns": 0.5420038104538355,
+          "expected_normal_impulse_ns": 0.5420038104539475,
+          "tangential_impulse_ns": [
+            -0.08130057156807531,
+            -2.169647058693653E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08130057156809213,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.2534513826604169,
+          "expected_loss_j": 0.2534513826605185
+        }
+      ]
+    },
+    {
+      "case": "toe_natural",
+      "step_us": 250,
+      "duration_ns": 200000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 67250000,
+        "liftoff_time_s": 0.06709132204996891,
+        "expected_liftoff_time_s": 0.067091322049991,
+        "airborne_duration_s": 0.00015867795003108676,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847308654057E-7
+      },
+      "airborne_duration_s": 0.11602477927909477,
+      "expected_airborne_duration_s": 0.1160247792790942,
+      "peak_sample": {
+        "time_ns": 129000000,
+        "minimum_gap_m": 0.030229110608487573,
+        "expected_minimum_gap_m": 0.030229110608471416,
+        "com_m": [
+          0.013445693173735482,
+          0.0,
+          0.22176384949157119
+        ],
+        "expected_com_m": [
+          0.013445693173735437,
+          0.0,
+          0.2217638494915685
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.1831161013290636,
+          "expected_time_s": 0.18311610132908515,
+          "normal_impulse_ns": 0.5420038104538355,
+          "expected_normal_impulse_ns": 0.5420038104539475,
+          "tangential_impulse_ns": [
+            0.08130057156807531,
+            -2.169647058693653E-17,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.08130057156809213,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.2534513826604169,
+          "expected_loss_j": 0.2534513826605185
+        }
+      ]
+    },
+    {
+      "case": "toe_coast",
+      "step_us": 250,
+      "duration_ns": 150000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 67250000,
+        "liftoff_time_s": 0.06709132204996891,
+        "expected_liftoff_time_s": 0.067091322049991,
+        "airborne_duration_s": 0.00015867795003108676,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847308654057E-7
+      },
+      "airborne_duration_s": 0.06513476593730054,
+      "expected_airborne_duration_s": 0.0651347659371126,
+      "peak_sample": {
+        "time_ns": 115000000,
+        "minimum_gap_m": 0.00011082284779798113,
+        "expected_minimum_gap_m": 0.00011082284779663498,
+        "com_m": [
+          -0.011504498814226959,
+          0.0,
+          0.22557803376151397
+        ],
+        "expected_com_m": [
+          -0.01150449881422693,
+          0.0,
+          0.22557803376151014
+        ]
+      },
+      "landings": [
+        {
+          "feature": "toe",
+          "time_s": 0.1322260879872694,
+          "expected_time_s": 0.13222608798710356,
+          "normal_impulse_ns": 0.02239220270987647,
+          "expected_normal_impulse_ns": 0.022392202709613524,
+          "tangential_impulse_ns": [
+            -0.0033588304064814706,
+            -3.801966526173542E-21,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.003358830406442029,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.001488283446237564,
+          "expected_loss_j": 0.0014882834462213168
+        }
+      ]
+    },
+    {
+      "case": "heel_coast",
+      "step_us": 250,
+      "duration_ns": 150000000,
+      "friction": 0.15,
+      "release": {
+        "time_ns": 67250000,
+        "liftoff_time_s": 0.06709132204996891,
+        "expected_liftoff_time_s": 0.067091322049991,
+        "airborne_duration_s": 0.00015867795003108676,
+        "loaded_at_end": false,
+        "support_impulse_ns": 1.1310847308654057E-7
+      },
+      "airborne_duration_s": 0.06513476593730054,
+      "expected_airborne_duration_s": 0.0651347659371126,
+      "peak_sample": {
+        "time_ns": 115000000,
+        "minimum_gap_m": 0.00011082284779798113,
+        "expected_minimum_gap_m": 0.00011082284779663498,
+        "com_m": [
+          0.011504498814226959,
+          0.0,
+          0.22557803376151397
+        ],
+        "expected_com_m": [
+          0.01150449881422693,
+          0.0,
+          0.22557803376151014
+        ]
+      },
+      "landings": [
+        {
+          "feature": "heel",
+          "time_s": 0.1322260879872694,
+          "expected_time_s": 0.13222608798710356,
+          "normal_impulse_ns": 0.02239220270987647,
+          "expected_normal_impulse_ns": 0.022392202709613524,
+          "tangential_impulse_ns": [
+            0.0033588304064814706,
+            -3.801966526173542E-21,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.003358830406442029,
+            0.0,
+            0.0
+          ],
+          "sticking": false,
+          "expected_sticking": false,
+          "energy_loss_j": 0.001488283446237564,
+          "expected_loss_j": 0.0014882834462213168
+        }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,9 @@
 //! Floating shank and foot. Eliminate translation at the system center of
 //! mass, leaving three shank angular velocities and one relative ankle rate.
 use super::*;
+mod airborne;
 mod coulomb;
+mod departure;
 mod edge;
 mod support;
 pub use edge::EdgeContact;
@@ -17,6 +19,13 @@ pub struct MovingAnkleStep {
     /// Jump on the child foot. For an edge or face the point and velocities are at
     /// the center of normal impulse, with the full moment about the foot COM.
     pub strike: HingedBoxStep,
+    /// Time to loss of the last loaded edge in [0, dt). A release exactly
+    /// at dt belongs to the next step if its command permits takeoff.
+    pub liftoff_time_s: Option<f64>,
+    /// Total time without ground support during this step.
+    pub airborne_duration_s: f64,
+    /// Motor work over both supported and airborne portions of the step.
+    pub motor_work_j: f64,
     /// Sustained contact forces, separate from the instantaneous strike.
     /// Includes both supported intervals on a rocking return.
     pub support: Option<AnkleSupport>,
@@ -343,10 +352,19 @@ pub(super) struct Swing<'a> {
     initial: Phase,
     curvature: [f64; 2],
     speed: f64,
+    effort: f64,
+    departure: Option<departure::Opening>,
+    departing: bool,
 }
 
 impl<'a> Swing<'a> {
-    fn new(pair: &'a Ankle, start: Links, dt: f64) -> Result<Self, PhysicsError> {
+    fn new(
+        pair: &'a Ankle,
+        start: Links,
+        dt: f64,
+        effort: f64,
+        departing: bool,
+    ) -> Result<Self, PhysicsError> {
         let [s, f] = start;
         let [ms, mf] = &pair.model;
         let ps = pair.reduced * (f.v - s.v);
@@ -361,6 +379,14 @@ impl<'a> Swing<'a> {
         };
         // Twice the internal kinetic energy bounds each link's spin.
         let energy = s.w.dot(ls) + f.w.dot(lf) + (f.v - s.v).dot(ps);
+        // With a motor, d sqrt(2K)/dt <= |tau| sqrt(inv_s + inv_f)
+        // by Cauchy-Schwarz applied to the two angular velocities.
+        let drive = effort.abs() * (ms.inverse.max_element() + mf.inverse.max_element()).sqrt();
+        let energy = if effort == 0. {
+            energy
+        } else {
+            (energy.sqrt() + dt * drive).powi(2)
+        };
         let [ws, wf] = pair
             .model
             .each_ref()
@@ -382,7 +408,8 @@ impl<'a> Swing<'a> {
             + (ws * wf).powi(2) / mf.inverse.min_element()
             + gyro(ms, ws)
             + gyro(mf, wf))
-        .sqrt();
+        .sqrt()
+            + drive;
         let curvature = std::array::from_fn(|i| {
             let m = &pair.model[i];
             let radius = m.corners[0].length();
@@ -397,6 +424,13 @@ impl<'a> Swing<'a> {
             initial,
             curvature,
             speed,
+            effort,
+            departing,
+            departure: if departing || pair.stance(start, effort).is_ok() {
+                Some(departure::Opening::new(pair, start, energy, effort)?)
+            } else {
+                None
+            },
         })
     }
 
@@ -423,7 +457,7 @@ impl<'a> Swing<'a> {
         Ok(Phase {
             q: (spin * q) * 0.5,
             angle: u,
-            p: dp,
+            p: dp + self.effort,
         })
     }
 
@@ -528,10 +562,9 @@ impl RapierBackend {
     /// The parent shank must remain above the fixed horizontal plane.
     /// One corner, a complete edge or a flat face may strike. All touching
     /// vertices must be closing on arrival from flight. A plastic landing
-    /// can continue in planar support under downward gravity. A supported
-    /// step accepts one accumulated, constant ankle torque. The support
-    /// solve covers a flat sole, lift onto either transverse edge, and
-    /// one return impact per public step. The planted edge can also
+    /// can continue in planar support under downward gravity. One constant
+    /// ankle torque acts throughout the planar step, including flight.
+    /// The solver accepts one complete liftoff and one strike per step. The planted edge can also
     /// transmit an impulse when the opposite edge returns. Sustained
     /// friction uses the same Coulomb coefficient and requires motion
     /// in the sagittal plane. The support and strike report grip separately.
@@ -572,51 +605,7 @@ impl RapierBackend {
         let pair = Ankle::new([leg, foot], [s, f], [a, b], mu)?;
         let duration = dt.as_secs_f64();
         let effort = self.pending_joint_effort(joint);
-        let mut report = MovingAnkleStep::default();
-        let mut end = [s, f];
-        let mut angle = 0.;
-        let mut incoming = None;
-        let mut remaining = duration;
-        let mut support = pair.supporting(end);
-        if !support {
-            if effort.is_some() {
-                return Err(unsupported());
-            }
-            let (arrival, turn, hit, t) = Swing::new(&pair, end, duration)?.advance(duration)?;
-            end = arrival;
-            angle = turn;
-            if let Some(i) = hit {
-                incoming = Some(end);
-                (end, report) = pair.strike(end, t, Arrival::Flight(i), mu)?;
-                remaining -= t;
-                support = pair.supporting(end);
-                if !support && remaining > 0. {
-                    if pair.model[1].restitution == 0. {
-                        return Err(unresolved());
-                    }
-                    let (last, turn, second, _) =
-                        Swing::new(&pair, end, remaining)?.advance(remaining)?;
-                    if second.is_some() {
-                        return Err(unresolved());
-                    }
-                    angle += turn;
-                    end = last;
-                }
-            }
-        }
-        if support {
-            match pair.support(end, remaining, effort.unwrap_or(0.), incoming, &mut report) {
-                Ok((last, turn, load)) => {
-                    angle += turn;
-                    end = last;
-                    report.support = Some(load);
-                }
-                // At the right boundary a completed plastic strike is valid
-                // even if the next interval needs the general contact solver.
-                Err(_) if remaining == 0. => support = false,
-                Err(error) => return Err(error),
-            }
-        }
+        let (end, angle, mut report, support) = pair.propagate([s, f], duration, effort)?;
         // Subtract the two linear momentum balances to eliminate common
         // gravity. Include smooth joint loads during both parts of the swing.
         let impulse = report.strike.impact.map_or(0., |h| h.normal_impulse_ns)

@@ -30,12 +30,21 @@ fn horizontal(name: &str, v: [f64; 3], expected: f64, tolerance: f64) -> Result<
         tolerance,
     )
 }
-pub(super) fn smooth(mu: f64, a: AnkleSupport, law: Law, sums: Totals) -> Result<Traction> {
-    if a.sticking != (law.direction == 0.) || a.slip_distance_m < 0. || a.friction_loss_j < 0. {
+pub(super) fn smooth(
+    mu: f64,
+    a: AnkleSupport,
+    end: impl Into<Option<Law>>,
+    sums: Totals,
+) -> Result<Traction> {
+    let law = end.into();
+    let sticking = law.is_some_and(|l| l.direction == 0.);
+    let slip = law.map_or(0., |l| l.slip);
+    let tangent = law.map_or(0., |l| l.tangent);
+    if a.sticking != sticking || a.slip_distance_m < 0. || a.friction_loss_j < 0. {
         return Err("invalid friction state or negative dissipation".into());
     }
-    horizontal("contact slip (m/s)", a.slip_velocity_m_s, law.slip, 1e-9)?;
-    horizontal("traction (N)", a.tangential_force_n, law.tangent, 1e-8)?;
+    horizontal("contact slip (m/s)", a.slip_velocity_m_s, slip, 1e-9)?;
+    horizontal("traction (N)", a.tangential_force_n, tangent, 1e-8)?;
     horizontal(
         "smooth traction impulse (N s)",
         a.tangential_impulse_ns,
@@ -64,7 +73,7 @@ pub(super) fn smooth(mu: f64, a: AnkleSupport, law: Law, sums: Totals) -> Result
     } else {
         check(
             "sliding Coulomb force (N)",
-            force + law.direction * limit,
+            force + law.map_or(0., |l| l.direction) * limit,
             1e-8,
         )?;
     }
@@ -74,12 +83,12 @@ pub(super) fn smooth(mu: f64, a: AnkleSupport, law: Law, sums: Totals) -> Result
         tangential_force_n: a.tangential_force_n,
         slip_velocity_m_s: a.slip_velocity_m_s,
         sticking: a.sticking,
-        expected_sticking: law.direction == 0.,
-        expected_slip_velocity_m_s: along(law.slip),
+        expected_sticking: sticking,
+        expected_slip_velocity_m_s: along(slip),
         friction_loss_j: a.friction_loss_j,
         slip_distance_m: a.slip_distance_m,
         expected_tangential_impulse_ns: along(sums.traction),
-        expected_tangential_force_n: along(law.tangent),
+        expected_tangential_force_n: along(tangent),
         expected_friction_loss_j: sums.loss,
         expected_slip_distance_m: sums.distance,
     })
@@ -89,7 +98,10 @@ pub(super) fn smooth(mu: f64, a: AnkleSupport, law: Law, sums: Totals) -> Result
 pub(super) struct Landing {
     pub tick_end_ns: u64,
     pub resolved_impact: Impact,
-    pub sole: [Impact; 4],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sole: Option<[Impact; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edge: Option<[Impact; 2]>,
     pub tangential_impulse_ns: [f64; 3],
     pub incoming_tangent_m_s: [f64; 3],
     pub outgoing_tangent_m_s: [f64; 3],
@@ -109,7 +121,7 @@ pub(super) fn jump(
     h: MovingAnkleStep,
     expected: Option<Jump>,
 ) -> Result<Option<Landing>> {
-    let (e, hit, ends) = match (expected, h.strike.impact, h.sole, h.edge) {
+    let (e, hit, ends) = match (expected, h.strike.impact, &h.sole, &h.edge) {
         (None, None, None, None)
             if h.strike == Default::default()
                 && h.tangential_impulse_ns == [0.; 3]
@@ -119,12 +131,14 @@ pub(super) fn jump(
         {
             return Ok(None);
         }
-        (Some(e), Some(hit), Some(ends), None) => (e, hit, ends),
+        (Some(e), Some(hit), Some(ends), None) if e.lift.is_none() => (e, hit, ends.as_slice()),
+        (Some(e), Some(hit), None, Some(ends)) if e.lift.is_some() => (e, hit, ends.as_slice()),
         _ => return Err("missing, extra or incomplete return".into()),
     };
     let start = ns - c.step();
     let total = Impact::new(hit, start);
-    let sole = ends.map(|p| Impact::new(p.impact, start));
+    let sole = h.sole.map(|a| a.map(|p| Impact::new(p.impact, start)));
+    let edge = h.edge.map(|a| a.map(|p| Impact::new(p.impact, start)));
     let expected_corner_impulses_ns = std::array::from_fn(|i| e.law.state.impulse[i % 2] / 2.);
     let j = e.law.state.impulse.element_sum();
     let center = HX * (e.law.state.impulse.y - e.law.state.impulse.x) / j;
@@ -132,14 +146,21 @@ pub(super) fn jump(
     let mut tangent_sum = DVec3::ZERO;
     // A sticking traction split is not unique. Check the resultant,
     // each Coulomb disk and all four measured moments and velocities.
-    for (i, p) in sole.iter().chain([&total]).enumerate() {
-        let (x, y, load, t, before, after, stick) = if i < 4 {
+    for (i, p) in sole
+        .iter()
+        .flatten()
+        .chain(edge.iter().flatten())
+        .chain([&total])
+        .enumerate()
+    {
+        let (x, y, load, t, before, after, stick) = if i < ends.len() {
             let b = ends[i];
+            let vertex = e.lift.map_or(i, |lift| 1 - lift + 2 * i);
             tangent_sum += DVec3::from(b.tangential_impulse_ns);
             (
-                SOLE[i][0],
-                SOLE[i][1],
-                expected_corner_impulses_ns[i],
+                SOLE[vertex][0],
+                SOLE[vertex][1],
+                expected_corner_impulses_ns[vertex],
                 b.tangential_impulse_ns,
                 b.incoming_tangent_m_s,
                 b.outgoing_tangent_m_s,
@@ -174,16 +195,17 @@ pub(super) fn jump(
                 1e-9,
             )?;
         }
-        horizontal("incoming slip (m/s)", before, e.before.slip(None), 1e-9)?;
-        horizontal("outgoing slip (m/s)", after, e.after.slip(None), 1e-9)?;
+        horizontal("incoming slip (m/s)", before, e.before.slip(e.lift), 1e-9)?;
+        horizontal("outgoing slip (m/s)", after, e.after.slip(e.lift), 1e-9)?;
         check("return time (s)", p.time_s - e.time, 1e-10)?;
         check("return impulse (N s)", p.normal_impulse_ns - load, 1e-9)?;
+        let arm = DQuat::from_rotation_y(e.before.f.z) * DVec3::new(x, y, -HZ);
         check(
             "pressure point (m)",
-            DVec3::from(p.point_m).distance(DVec3::new(e.before.f.x + x, y, 0.)),
+            DVec3::from(p.point_m).distance(DVec3::new(e.before.f.x, 0., e.before.f.y) + arm),
             1e-9,
         )?;
-        let moment = DVec3::new(x, y, -HZ).cross(tangent + load * DVec3::Z);
+        let moment = arm.cross(tangent + load * DVec3::Z);
         check(
             "ground angular impulse (N m s)",
             DVec3::from(p.angular_impulse_nms).distance(moment),
@@ -191,11 +213,11 @@ pub(super) fn jump(
         )?;
         check(
             "closing speed (m/s)",
-            p.incoming_speed_m_s - (e.before.vf.y - x * e.before.vf.z),
+            p.incoming_speed_m_s - (e.before.vf.y - arm.x * e.before.vf.z),
             1e-9,
         )?;
         check("plastic release speed (m/s)", p.outgoing_speed_m_s, 1e-9)?;
-        if i < 4 {
+        if i < ends.len() {
             loss -= 0.5
                 * (p.normal_impulse_ns * (p.incoming_speed_m_s + p.outgoing_speed_m_s)
                     + tangent.dot(DVec3::from(before) + DVec3::from(after)));
@@ -239,6 +261,7 @@ pub(super) fn jump(
         tick_end_ns: ns,
         resolved_impact: total,
         sole,
+        edge,
         expected_time_s: e.time,
         expected_corner_impulses_ns,
         energy_loss_j: loss,

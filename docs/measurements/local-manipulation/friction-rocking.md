@@ -47,6 +47,6 @@ The independent model uses six body coordinates and imposes the ankle and ground
 
 ## Scope
 
-The opt-in `step_moving_ankle_plane` path uses one coefficient for static and sliding friction. Sustained friction requires forward and backward motion in a vertical plane, a transverse hinge, a horizontal floor, downward gravity and no bounce. A supported step may contain one return. Full liftoff and lateral rocking remain open. Ordinary robot stepping is unchanged.
+The opt-in `step_moving_ankle_plane` path uses one coefficient for static and sliding friction. Sustained friction requires forward and backward motion in a vertical plane, a transverse hinge, a horizontal floor, downward gravity and no bounce. A supported step may contain one return. The [airborne example](airborne-ankle.md) adds full liftoff and landing. Lateral rocking remains open. Ordinary robot stepping is unchanged.
 
 `MovingAnkleStep` reports friction at impact. Its `support` field reports the continuous friction impulse, end force, slip velocity, grip state, sliding loss and distance. The ankle's mean force includes both contributions. The normal reaction query stays vertical.

@@ -53,13 +53,19 @@ impl Planar {
     pub fn slip(self, lift: Option<usize>) -> f64 {
         self.vf.x + self.arm(lift).y * self.vf.z
     }
-    fn law(self, torque: Option<f64>, mu: f64, lift: Option<usize>, mode: Option<f64>) -> Law {
+    pub(super) fn law(
+        self,
+        torque: Option<f64>,
+        mu: f64,
+        lift: Option<usize>,
+        mode: Option<f64>,
+    ) -> Law {
         let r = self.arm(lift);
         let tangent = |v: DVec3| v.x + r.y * v.z;
         let slip = tangent(self.vf);
         let (mut state, pin) = match torque {
             Some(t) => (self.solve(t, lift), DVec2::ZERO),
-            None => self.constrain(self.vf, self.vl, DVec4::ZERO, None),
+            None => self.constrain(self.vf, self.vl, DVec4::ZERO, lift),
         };
         let unit = DVec3::new(1. / MF, 0., r.y / IF);
         let (response, dp) = self.constrain(unit, DVec3::ZERO, DVec4::ZERO, lift);
@@ -101,6 +107,7 @@ impl Planar {
 
 #[derive(Clone, Copy)]
 pub(super) struct Jump {
+    pub lift: Option<usize>,
     pub time: f64,
     pub law: Law,
     pub before: Planar,
@@ -111,7 +118,8 @@ pub(super) struct Reference {
     pub state: Planar,
     pub sums: Totals,
     pub work: f64,
-    lift: Option<usize>,
+    pub lift: Option<usize>,
+    pub released_at: Option<f64>,
     mu: f64,
 }
 impl Reference {
@@ -121,6 +129,7 @@ impl Reference {
             sums: Totals::default(),
             work: 0.,
             lift: None,
+            released_at: None,
             mu,
         }
     }
@@ -134,6 +143,7 @@ impl Reference {
         torque: f64,
         max_step: f64,
     ) -> Result<Option<Jump>> {
+        self.released_at = None;
         let angle = self.state.f.z - self.state.l.z;
         self.state.impulse = DVec2::ZERO;
         let mut y = Flow {
@@ -150,6 +160,10 @@ impl Reference {
             }
             let mut h = max_step.min(dt - t);
             let initial = y.x.law(Some(torque), self.mu, self.lift, None);
+            if initial.state.impulse.element_sum() <= 0. {
+                self.released_at = Some(start + t);
+                break;
+            }
             let direction = initial.direction;
             let step = |h: f64| {
                 let rhs = |z: Flow| z.x.law(Some(torque), self.mu, self.lift, Some(direction));
@@ -166,10 +180,17 @@ impl Reference {
                 let ends = z.x.corners();
                 let land = self.lift.is_some_and(|i| ends[i].y <= ends[1 - i].y);
                 let stop = direction * z.x.slip(self.lift) < 0.;
-                (land, stop)
+                let release = self.lift.is_some()
+                    && z.x
+                        .law(Some(torque), self.mu, self.lift, Some(direction))
+                        .state
+                        .impulse
+                        .element_sum()
+                        <= 0.;
+                (land, stop, release)
             };
             let mut next = step(h);
-            if crossed(next) != (false, false) {
+            if crossed(next) != (false, false, false) {
                 transitions += 1;
                 if transitions > 4 {
                     return Err("unresolved reference contact transition".into());
@@ -177,13 +198,18 @@ impl Reference {
                 let mut lo = 0.;
                 for _ in 0..44 {
                     let mid = 0.5 * (lo + h);
-                    if crossed(step(mid)) == (false, false) {
+                    if crossed(step(mid)) == (false, false, false) {
                         lo = mid;
                     } else {
                         h = mid;
                     }
                 }
                 next = step(h);
+                if crossed(next).2 {
+                    self.released_at = Some(start + t + h);
+                    y = next;
+                    break;
+                }
                 if crossed(next).0 {
                     let before = next.x;
                     let law = before.law(None, self.mu, None, None);
@@ -193,6 +219,7 @@ impl Reference {
                     next.x.vf = law.state.vf;
                     next.x.vl = law.state.vl;
                     hit = Some(Jump {
+                        lift: None,
                         time: start + t + h,
                         law,
                         before,

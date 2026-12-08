@@ -9,7 +9,7 @@ mod returning;
 #[path = "traction.rs"]
 mod traction;
 use rapier3d_f64::na::Vector2;
-use returning::SupportedInterval;
+pub(super) use returning::SupportedInterval;
 use traction::{Mode, Tangent};
 type Pair = Vector2<f64>;
 
@@ -21,7 +21,7 @@ const SLIP_TOL_M_S: f64 = 1e-12;
 /// Continuous reaction on the sole, excluding the impact.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AnkleSupport {
-    /// Time supported within this step, zero for arrival at the right endpoint.
+    /// Total supported duration, excluding any intervening free flight.
     pub duration_s: f64,
     /// Integral of the total normal force over the supported part of the step.
     pub normal_impulse_ns: f64,
@@ -29,7 +29,7 @@ pub struct AnkleSupport {
     pub corner_impulses_ns: [f64; 4],
     /// Instantaneous end loads in the same order, including unloaded corners.
     pub corner_forces_n: [f64; 4],
-    /// World center of the end loads on the plane.
+    /// World center of the end loads on the plane. Zero if airborne at the end.
     pub center_of_pressure_m: [f64; 3],
     /// Signed work of the applied ankle torque over this interval.
     pub motor_work_j: f64,
@@ -72,10 +72,11 @@ struct Segment {
     edge: f64,
     // Time relative to the beginning of this segment, including its right boundary.
     hit: Option<f64>,
+    released: bool,
 }
 
 #[derive(Clone, Copy)]
-struct Stance<'a> {
+pub(super) struct Stance<'a> {
     mode: Mode,
     pair: &'a Ankle,
     inertia: Pair,
@@ -170,7 +171,6 @@ impl Stance<'_> {
             edge * normal
         };
         if !normal.is_finite()
-            || normal <= 0.
             || !difference.is_finite()
             || y.angle.y.abs() >= std::f64::consts::FRAC_PI_2
         {
@@ -210,7 +210,7 @@ impl Stance<'_> {
     fn lift(&self, y: Motion) -> Result<f64, PhysicsError> {
         let load = self.rhs(y, 0.)?.load;
         let tol = 64. * f64::EPSILON * load.amax();
-        Ok(if load.x < -tol {
+        Ok(if load.x < -tol && load.x <= load.y {
             1.
         } else if load.y < -tol {
             -1.
@@ -240,6 +240,7 @@ impl Stance<'_> {
                         end: flat,
                         edge: 0.,
                         hit: None,
+                        released: false,
                     });
                 }
                 (h * 0.5, h)
@@ -265,6 +266,19 @@ impl Stance<'_> {
     }
 
     fn integrate(&self, initial: Motion, edge: f64, dt: f64) -> Result<Segment, PhysicsError> {
+        // A changed motor command can unload the last edge immediately.
+        // The departing free trajectory still has to clear every corner.
+        let n = self.rhs(initial, edge)?.load.sum();
+        let weight = self.pair.mass * -self.pair.model[1].acceleration.z;
+        let noise = 64. * f64::EPSILON * weight;
+        if n < -noise || (n <= noise && dt == 0.) {
+            return Ok(Segment {
+                end: initial,
+                edge,
+                hit: Some(0.),
+                released: true,
+            });
+        }
         // A return on the public right boundary still needs a new end
         // reaction, but there is no time left for another motion or hit.
         if dt == 0. {
@@ -272,17 +286,19 @@ impl Stance<'_> {
                 end: initial,
                 edge,
                 hit: None,
+                released: false,
             });
         }
         // At equilibrium both angular derivatives vanish. The loads are
         // constant even with uniform horizontal translation.
         if initial.rate == Pair::zeros() && initial.tangent.slip == 0. {
             let derivative = self.rhs(initial, edge)?;
-            if derivative.rate == Pair::zeros() {
+            if derivative.rate == Pair::zeros() && n > 0. {
                 return Ok(Segment {
                     end: initial.add(derivative, dt),
                     edge,
                     hit: None,
+                    released: false,
                 });
             }
         }
@@ -294,6 +310,7 @@ impl Stance<'_> {
                 end: initial,
                 edge,
                 hit: None,
+                released: false,
             };
             for i in 0..n {
                 // A coarse trial can continue the old constraint beyond
@@ -312,6 +329,7 @@ impl Stance<'_> {
             let y = run.end;
             if let Some(old) = previous
                 && run.edge == old.edge
+                && run.released == old.released
                 && match (old.hit, run.hit) {
                     (None, None) => true,
                     (Some(a), Some(b)) => (a - b).abs() <= RETURN_TIME_TOL_S,
@@ -320,7 +338,11 @@ impl Stance<'_> {
                 && old.end.tangent.converged(y.tangent)
                 && (old.end.angle - y.angle).amax() <= ROTATION_TOL
                 && (old.end.rate - y.rate).amax() <= ROTATION_TOL * (1. + y.rate.amax())
-                && (old.end.load - y.load).amax() <= ROTATION_TOL * y.load.amax()
+                && (old.end.load - y.load).amax()
+                    // Near release the reaction is the difference of two
+                    // nearly equal forces. Bound cancellation on the scale
+                    // of the weight impulse over this interval.
+                    <= (ROTATION_TOL * y.load.amax()).max(noise * run.hit.unwrap_or(dt))
             {
                 return Ok(run);
             }
@@ -341,25 +363,20 @@ impl Ankle {
             })
     }
 
-    fn supported_interval(
-        &self,
-        start: Links,
-        dt: f64,
-        effort: f64,
-        incoming: Option<Links>,
-    ) -> Result<SupportedInterval, PhysicsError> {
+    pub(super) fn stance(&self, start: Links, effort: f64) -> Result<Stance<'_>, PhysicsError> {
         let [leg, foot] = start;
         let m = &self.model[1];
         let half = m.corners[7];
         let axis = foot.q * Vector::Y;
         let hinge = leg.q * self.axis;
         let sign = hinge.dot(axis).signum();
-        let along = axis.cross(Vector::Z);
         let inertia = self
             .model
             .each_ref()
             .map(|b| tensor(b, Rotation::IDENTITY).y_axis);
-        if axis.z.abs() > 1e-12
+        if m.restitution != 0.
+            || m.acceleration.z >= 0.
+            || axis.z.abs() > 1e-12
             || (hinge - sign * axis).length() > 1e-12
             || (leg.q * Vector::Y - axis).length() > 1e-12
             || self.arms.iter().any(|a| a.y.abs() > 1e-12)
@@ -372,13 +389,29 @@ impl Ankle {
         {
             return Err(unsupported());
         }
-        let stance = Stance {
+        Ok(Stance {
             mode: Mode::Auto,
             pair: self,
             inertia: Pair::new(inertia[0].y, inertia[1].y),
             half,
             torque: sign * effort,
-        };
+        })
+    }
+
+    pub(super) fn supported_interval(
+        &self,
+        start: Links,
+        dt: f64,
+        effort: f64,
+        incoming: Option<Links>,
+    ) -> Result<SupportedInterval, PhysicsError> {
+        let stance = self.stance(start, effort)?;
+        let [leg, foot] = start;
+        let m = &self.model[1];
+        let half = stance.half;
+        let axis = foot.q * Vector::Y;
+        let sign = (leg.q * self.axis).dot(axis).signum();
+        let along = axis.cross(Vector::Z);
         let pitch = |s: State| (s.q * Vector::Z).dot(along).atan2((s.q * Vector::Z).z);
         let mut initial = Motion {
             tangent: Tangent::default(),
@@ -400,6 +433,7 @@ impl Ankle {
                 sweep: 0.,
                 report: AnkleSupport::default(),
                 returned: true,
+                released: false,
             });
         }
         // Horizontal velocity is identical along a transverse contact edge.
@@ -442,7 +476,12 @@ impl Ankle {
         {
             return Err(unresolved());
         }
-        let Segment { end: y, edge, hit } = stance.integrate(initial, edge, dt)?;
+        let Segment {
+            end: y,
+            edge,
+            hit,
+            released,
+        } = stance.integrate(initial, edge, dt)?;
         let dt = hit.unwrap_or(dt);
         let turn = y.angle - initial.angle;
         let sweep = sign * (turn.y - turn.x);
@@ -453,10 +492,18 @@ impl Ankle {
             Ok(v.map(|n| n.max(0.)))
         };
         let (derivative, mode) = stance.evaluate(y, edge)?;
-        let loads = compressive(derivative.load)?;
+        let loads = if released {
+            Pair::zeros()
+        } else {
+            compressive(derivative.load)?
+        };
         let impulses = compressive(y.load)?;
         let split = |v: Pair| [v.x / 2., v.y / 2., v.x / 2., v.y / 2.];
-        let x = half.x * (loads.y - loads.x) / loads.sum();
+        let x = if released {
+            0.
+        } else {
+            half.x * (loads.y - loads.x) / loads.sum()
+        };
         let r = stance.contact(edge, y.angle.y);
         // Reconstruct both bodies from the constrained coordinates and the
         // horizontal momentum including the smooth ground impulse.
@@ -483,7 +530,7 @@ impl Ankle {
         end[0].v = end[1].v - dv;
         end[0].x = end[1].x - d;
         let center = end[1].x + along * if edge == 0. { x } else { r.x };
-        let report = AnkleSupport {
+        let mut report = AnkleSupport {
             duration_s: dt,
             normal_impulse_ns: impulses.sum(),
             corner_impulses_ns: split(impulses),
@@ -497,6 +544,12 @@ impl Ankle {
             friction_loss_j: t.loss.max(0.),
             slip_distance_m: t.distance.max(0.),
         };
+        if released {
+            report.center_of_pressure_m = [0.; 3];
+            report.slip_velocity_m_s = [0.; 3];
+            report.tangential_force_n = [0.; 3];
+            report.sticking = false;
+        }
         let before = stance.energy(start);
         let after = stance.energy(end);
         let horizontal_work = t.impulse * (v.dot(along) + 0.5 * t.impulse / self.mass);
@@ -518,7 +571,8 @@ impl Ankle {
             end,
             sweep,
             report,
-            returned: hit.is_some(),
+            returned: hit.is_some() && !released,
+            released,
         })
     }
 }

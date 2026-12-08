@@ -130,6 +130,7 @@ impl Stance<'_> {
             end: y,
             edge,
             hit: None,
+            released: false,
         };
         for (mut hi, end) in [(0.5 * span, at(0.5 * span)?), (span, trial)] {
             let mut found = crossed(end)?;
@@ -198,6 +199,10 @@ impl Stance<'_> {
             let time = h - elapsed;
             let mut trial = fixed.smooth(y, edge, time, right)?;
             let span = trial.hit.unwrap_or(time);
+            if span == 0. {
+                trial.hit = Some(elapsed);
+                return Ok(trial);
+            }
             let switch = fixed.switch_time(y, edge, trial, span, right && trial.hit.is_none())?;
             if let Some(t) = &mut trial.hit {
                 *t += elapsed;
