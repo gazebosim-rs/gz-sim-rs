@@ -3,6 +3,15 @@
 
 # Loaded IMU activation
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 The activation increment adds `imu_active` and `set_imu_active` to
 `gz-sim-scene`, plus `Server::set_imu_active`. These local APIs address an existing
 loaded IMU by its public ID. Missing or wrong-kind IDs return a typed error.

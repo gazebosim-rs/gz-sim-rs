@@ -1,5 +1,14 @@
 # Shared-SDF reset and removal controls
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 The earlier local native reset probes are now reproducible from tracked source.
 They use the unchanged headless_imu.sdf with explicit native Physics and
 UserCommands systems, actual Server/TestFixture APIs and both DART/TPE plugins.

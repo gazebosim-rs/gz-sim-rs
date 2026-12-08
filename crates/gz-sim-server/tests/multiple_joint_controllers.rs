@@ -16,21 +16,17 @@ use gz_sim_scene::{
 use gz_sim_server::{Error, Server, ServerOptions};
 use std::{
     collections::BTreeMap,
-    io::{BufRead, BufReader, Read, Write},
     num::NonZeroUsize,
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::{Arc, Mutex, OnceLock, mpsc},
     time::{Duration, Instant},
 };
 use zenoh::Wait;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
+#[path = "../../../tests/support/wire_peer.rs"]
+mod wire_peer;
+use wire_peer::Inputs as Peer;
 const XML: &str = include_str!("../../../examples/m58_multiple_joint_controllers.sdf");
 struct Network {
     observer: zenoh::Session,
     clients: zenoh::Config,
-    dir: tempfile::TempDir,
 }
 impl Network {
     fn new() -> Self {
@@ -55,12 +51,9 @@ impl Network {
         assert_eq!(endpoints.len(), 1);
         assert_ne!(endpoints[0], "tcp/127.0.0.1:0");
         let config = serde_json::json!({"mode":"client","listen":{"endpoints":[]},"connect":{"endpoints":endpoints,"timeout_ms":2000},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},"transport":{"shared_memory":{"enabled":false}}});
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("client.json"), config.to_string()).unwrap();
         Self {
             observer,
             clients: zenoh::Config::from_json5(&config.to_string()).unwrap(),
-            dir,
         }
     }
     fn options(&self) -> ServerOptions {
@@ -84,293 +77,29 @@ impl Network {
         )
     }
 }
-fn peer() -> &'static zenoh_peer::NativePeer {
-    static PEER: OnceLock<zenoh_peer::NativePeer> = OnceLock::new();
-    PEER.get_or_init(|| {
-        zenoh_peer::NativePeer::build(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-            "multiple_joint_controllers",
-        )
-    })
-}
-const PEER_CHANNEL_CAP: usize = 1024 * 1024;
-#[derive(Default)]
-struct Captured {
-    bytes: Vec<u8>,
-    error: Option<String>,
-    exceeded: bool,
-}
-fn capture<R: Read + Send + 'static>(
-    stream: R,
-    state: Arc<Mutex<Captured>>,
-    lines: Option<mpsc::SyncSender<String>>,
-) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stream).take((PEER_CHANNEL_CAP + 1) as u64);
-        loop {
-            let mut line = Vec::new();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) => return,
-                Ok(_) => {
-                    let mut saved = state.lock().unwrap();
-                    let remaining = PEER_CHANNEL_CAP - saved.bytes.len();
-                    saved
-                        .bytes
-                        .extend_from_slice(&line[..line.len().min(remaining)]);
-                    if line.len() > remaining {
-                        saved.exceeded = true;
-                        return;
-                    }
-                    drop(saved);
-                    if let Some(sender) = &lines {
-                        if line.last() == Some(&b'\n') {
-                            line.pop();
-                        }
-                        let text = match String::from_utf8(line) {
-                            Ok(text) => text,
-                            Err(error) => {
-                                state.lock().unwrap().error = Some(error.to_string());
-                                return;
-                            }
-                        };
-                        if let Err(error) = sender.try_send(text) {
-                            state.lock().unwrap().error =
-                                Some(format!("bounded phase channel: {error}"));
-                            return;
-                        }
-                    }
-                }
-                Err(error) => {
-                    state.lock().unwrap().error = Some(error.to_string());
-                    return;
-                }
-            }
-        }
-    })
-}
-struct Peer {
-    child: Child,
-    lines: mpsc::Receiver<String>,
-    readers: Vec<std::thread::JoinHandle<()>>,
-    stdout: Arc<Mutex<Captured>>,
-    stderr: Arc<Mutex<Captured>>,
-    status: Option<std::process::ExitStatus>,
-    retired: bool,
-    retired_clean: bool,
-    reported: bool,
-}
-impl Peer {
-    fn diagnostics(&self) -> String {
-        let channel = |name: &str, state: &Arc<Mutex<Captured>>| {
-            let saved = state.lock().unwrap();
-            let bytes = match std::str::from_utf8(&saved.bytes) {
-                Ok(text) => format!("{text:?}"),
-                Err(_) => format!("{:?}", saved.bytes),
-            };
-            format!(
-                "{name}: captured_bytes={} exceeded={} read_error={:?} contents={bytes}",
-                saved.bytes.len(),
-                saved.exceeded,
-                saved.error
-            )
-        };
-        format!(
-            "actual_wait={:?}; {}\n{}",
-            self.status,
-            channel("stdout", &self.stdout),
-            channel("stderr", &self.stderr)
-        )
-    }
-    fn retire(&mut self, force: bool) -> String {
-        if self.retired {
-            return self.diagnostics();
-        }
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut cleanup = Vec::new();
-        if force && self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-            }
-        }
-        while self.status.is_none() && Instant::now() < deadline {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => std::thread::sleep(Duration::from_millis(1)),
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    break;
-                }
-            }
-        }
-        if self.status.is_some() {
-            while self.readers.iter().any(|reader| !reader.is_finished())
-                && Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            let readers = std::mem::take(&mut self.readers);
-            for reader in readers {
-                if reader.is_finished() {
-                    if reader.join().is_err() {
-                        cleanup.push("channel reader panicked".into());
-                    }
-                } else {
-                    cleanup.push("channel reader completion UNKNOWN at cleanup deadline".into());
-                }
-            }
-        } else {
-            cleanup.push("actual native wait UNKNOWN at cleanup deadline".into());
-        }
-        self.retired_clean = self.status.is_some() && cleanup.is_empty();
-        self.retired = true;
-        format!("{}; cleanup={cleanup:?}", self.diagnostics())
-    }
-    fn fail(&mut self, message: impl std::fmt::Display) -> ! {
-        let details = self.retire(true);
-        self.reported = true;
-        panic!("native multiple JointController peer: {message}; {details}");
-    }
-    fn line(&mut self) -> String {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            let broken = [&self.stdout, &self.stderr].into_iter().any(|state| {
-                let saved = state.lock().unwrap();
-                saved.exceeded || saved.error.is_some()
-            });
-            if broken {
-                self.fail("bounded channel capture failed");
-            }
-            match self.lines.try_recv() {
-                Ok(value) => return value,
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(error) => self.fail(format!("phase channel closed: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged eight-second phase deadline");
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-    fn command(&mut self, command: &str) {
-        let result = self
-            .child
-            .stdin
-            .as_mut()
-            .ok_or_else(|| std::io::Error::other("missing owned stdin"))
-            .and_then(|input| {
-                writeln!(input, "{command}")?;
-                input.flush()
-            });
-        if let Err(error) = result {
-            self.fail(format!("phase input: {error}"));
-        }
-    }
-    fn finish(&mut self) -> (std::process::ExitStatus, String) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {}
-                Err(error) => self.fail(format!("exit wait: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged five-second exit deadline");
-            }
-            if self.status.is_none() {
-                std::thread::yield_now();
-            }
-        }
-        let details = self.retire(false);
-        let failed = [&self.stdout, &self.stderr].into_iter().any(|state| {
-            let saved = state.lock().unwrap();
-            saved.exceeded || saved.error.is_some()
-        });
-        if failed || !self.retired_clean {
-            self.reported = true;
-            panic!("native multiple JointController channel capture failed: {details}");
-        }
-        let status = self.status.unwrap();
-        let stderr = String::from_utf8(self.stderr.lock().unwrap().bytes.clone())
-            .unwrap_or_else(|error| format!("non-UTF8 native stderr: {error}"));
-        (status, stderr)
-    }
-}
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if !self.retired || std::thread::panicking() && !self.reported {
-            eprintln!(
-                "native multiple JointController retained diagnostics: {}",
-                self.retire(true)
-            );
-        }
-    }
-}
-
-fn decode_hex(value: &str) -> Vec<u8> {
-    assert!(value.len() <= 131072 && value.len().is_multiple_of(2));
-    value
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let digit = |c: u8| match c {
-                b'0'..=b'9' => c - b'0',
-                b'a'..=b'f' => c - b'a' + 10,
-                _ => panic!("noncanonical packet hex"),
-            };
-            digit(pair[0]) * 16 + digit(pair[1])
-        })
-        .collect()
-}
 fn start_peer(network: &Network, options: &ServerOptions, count: usize) -> Peer {
-    let mut command = Command::new(&peer().binary);
-    command.arg(count.to_string());
-    peer().configure_runtime(&mut command);
-    command
-        .env("GZ_PARTITION", &options.partition)
-        .env("GZ_IP", "127.0.0.1")
-        .env("ZENOH_CONFIG", network.dir.path().join("client.json"))
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env_remove("GZ_DISCOVERY_MSG_PORT")
-        .env_remove("GZ_DISCOVERY_SRV_PORT")
-        .env_remove("GZ_DISCOVERY_MULTICAST_IP")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let out = child.stdout.take().unwrap();
-    let err = child.stderr.take().unwrap();
-    let (send, lines) = mpsc::sync_channel(16);
-    let stdout = Arc::new(Mutex::new(Captured::default()));
-    let stderr = Arc::new(Mutex::new(Captured::default()));
-    let readers = vec![
-        capture(out, Arc::clone(&stdout), Some(send)),
-        capture(err, Arc::clone(&stderr), None),
-    ];
-    Peer {
-        child,
-        lines,
-        readers,
-        stdout,
-        stderr,
-        status: None,
-        retired: false,
-        retired_clean: false,
-        reported: false,
+    assert!((1..=8).contains(&count));
+    let keys = (0..count)
+        .flat_map(|owner| {
+            let model = if count > 2 {
+                format!("arm_{owner}")
+            } else if owner == 0 {
+                "arm_left".into()
+            } else {
+                "arm_right".into()
+            };
+            [
+                format!("/model/{model}/joint/base_hinge/0/cmd_pos"),
+                format!("/model/{model}/joint/tip_hinge/cmd_vel"),
+            ]
+        })
+        .map(|topic| (options.topic_key(&topic).unwrap(), "gz.msgs.Double"))
+        .collect();
+    let peer = Peer::new(network.clients.clone(), keys);
+    for owner in 0..count {
+        matched(&peer, owner);
     }
+    peer
 }
 
 fn loaded() -> Simulation {
@@ -451,17 +180,14 @@ fn wait_applied(server: &mut Server, target: u64) {
 }
 fn send(peer: &mut Peer, slot: usize, value: f64) {
     assert!(slot < 4 && value.is_finite());
-    let word = format!("{:016x}", value.to_bits());
-    peer.command(&format!("send {slot} {word}"));
-    let line = peer.line();
-    let fields: Vec<_> = line.split_whitespace().collect();
-    assert_eq!(fields.len(), 4, "{line}");
-    assert_eq!(fields[..3], ["SENT", &slot.to_string(), &word]);
-    let wire = if fields[3] == "-" {
-        Vec::new()
-    } else {
-        decode_hex(fields[3])
-    };
+    let wire = peer.send(
+        slot,
+        "gz.msgs.Double",
+        &Double {
+            data: value,
+            ..Default::default()
+        },
+    );
     assert_eq!(
         wire,
         Double {
@@ -475,17 +201,13 @@ fn send(peer: &mut Peer, slot: usize, value: f64) {
         value.to_bits()
     );
 }
-fn matched(peer: &mut Peer, owner: usize) {
-    peer.command(&format!("matched {owner}"));
-    assert_eq!(peer.line(), format!("MATCHED {owner}"));
+fn matched(peer: &Peer, owner: usize) {
+    peer.wait_matching(&[2 * owner, 2 * owner + 1], true);
 }
-fn finish(mut peer: Peer) {
-    peer.command("finish");
-    assert_eq!(peer.line(), "PASS canonical multiple joint controllers");
-    let (status, stderr) = peer.finish();
-    assert!(status.success(), "actual native wait {status}; {stderr}");
-    assert!(stderr.is_empty(), "{stderr}");
+fn retired(peer: &Peer, owner: usize) {
+    peer.wait_matching(&[2 * owner, 2 * owner + 1], false);
 }
+fn finish(_peer: Peer) {}
 fn reset(server: &mut Server) {
     assert!(server.apply_local_control(WorldControl {
         pause: true,
@@ -529,8 +251,7 @@ fn motion(server: &Server, left: f64, right: f64) {
 }
 
 #[test]
-fn four_canonical_native_doubles_drive_independent_loaded_chains_and_reset_without_output_interest()
-{
+fn four_canonical_wire_doubles_drive_independent_loaded_chains_and_reset_without_output_interest() {
     let network = Network::new();
     let options = network.options();
     let mut server = network.server(loaded(), options.clone()).unwrap();
@@ -541,7 +262,6 @@ fn four_canonical_native_doubles_drive_independent_loaded_chains_and_reset_witho
     let original = identities(&server);
     assert_eq!(original.len(), 4);
     let mut peer = start_peer(&network, &options, 2);
-    assert_eq!(peer.line(), "READY multiple-joint-controllers 2");
     let before = readings(&server);
     for (slot, value) in [0.6, 0.6, -0.5, -0.5].into_iter().enumerate() {
         send(&mut peer, slot, value);
@@ -577,8 +297,8 @@ fn four_canonical_native_doubles_drive_independent_loaded_chains_and_reset_witho
     for row in readings(&server).values() {
         assert_eq!((f64::from_bits(row.q), f64::from_bits(row.v)), (0.0, 0.0));
     }
-    matched(&mut peer, 0);
-    matched(&mut peer, 1);
+    matched(&peer, 0);
+    matched(&peer, 1);
     assert!(server.apply_local_control(WorldControl {
         pause: false,
         ..Default::default()
@@ -719,11 +439,9 @@ fn removing_one_loaded_chain_retires_only_its_typed_inputs_and_reset_restores_bo
         .unwrap()
         .get();
     let mut peer = start_peer(&network, &options, 2);
-    assert_eq!(peer.line(), "READY multiple-joint-controllers 2");
     remove(&mut server, &network, &options, model);
-    peer.command("retired 0");
-    assert_eq!(peer.line(), "RETIRED 0");
-    matched(&mut peer, 1);
+    retired(&peer, 0);
+    matched(&peer, 1);
     assert_eq!(readings(&server).len(), 2);
     for row in readings(&server).values() {
         assert_eq!(row.configuration.model_name, "arm_right");
@@ -749,8 +467,8 @@ fn removing_one_loaded_chain_retires_only_its_typed_inputs_and_reset_restores_bo
     }
     reset(&mut server);
     assert_eq!(server.simulation().epoch(), 1);
-    matched(&mut peer, 0);
-    matched(&mut peer, 1);
+    matched(&peer, 0);
+    matched(&peer, 1);
     assert_eq!(identities(&server), original);
     assert_eq!(readings(&server).len(), 4);
     assert_eq!(server.counters().joint_controller_commands_applied, 2);
@@ -975,17 +693,14 @@ fn genuine_loaded_controller_fleet_counts_mixed_slots_and_ninth_refusal() {
 
 fn fleet_send(peer: &mut Peer, slot: usize, value: f64) {
     assert!(slot < 16 && value.is_finite());
-    let word = format!("{:016x}", value.to_bits());
-    peer.command(&format!("send {slot} {word}"));
-    let line = peer.line();
-    let fields: Vec<_> = line.split_whitespace().collect();
-    assert_eq!(fields.len(), 4, "{line}");
-    assert_eq!(fields[..3], ["SENT", &slot.to_string(), &word]);
-    let wire = if fields[3] == "-" {
-        Vec::new()
-    } else {
-        decode_hex(fields[3])
-    };
+    let wire = peer.send(
+        slot,
+        "gz.msgs.Double",
+        &Double {
+            data: value,
+            ..Default::default()
+        },
+    );
     assert!(wire.len() <= 32);
     let expected = Double {
         data: value,
@@ -1204,7 +919,6 @@ fn sixteen_canonical_doubles_drive_eight_independent_chains_and_reconstruct_afte
         8
     );
     let mut peer = start_peer(&network, &options, 8);
-    assert_eq!(peer.line(), "READY multiple-joint-controllers 8");
     let targets: [[f64; 2]; 8] = std::array::from_fn(|owner| {
         let sign = if owner.is_multiple_of(2) { 1.0 } else { -1.0 };
         [
@@ -1220,7 +934,7 @@ fn sixteen_canonical_doubles_drive_eight_independent_chains_and_reconstruct_afte
     reset(&mut server);
     fleet_restored(&server, &initial, &original, ids, 1);
     for owner in 0..8 {
-        matched(&mut peer, owner);
+        matched(&peer, owner);
     }
     fleet_advance(&mut server, 100, 16);
     fleet_zero(&server);
@@ -1236,12 +950,11 @@ fn sixteen_canonical_doubles_drive_eight_independent_chains_and_reconstruct_afte
     remove(&mut server, &network, &options, ids[3]);
     server.prepare_io().unwrap();
     assert!(server.tick().unwrap().dt.is_zero());
-    peer.command("retired 3");
-    assert_eq!(peer.line(), "RETIRED 3");
+    retired(&peer, 3);
     active[3] = false;
     for (owner, active) in active.iter().copied().enumerate() {
         if active {
-            matched(&mut peer, owner);
+            matched(&peer, owner);
         }
     }
     fleet_commands(&mut server, &mut peer, &reversed, &active);
@@ -1251,8 +964,7 @@ fn sixteen_canonical_doubles_drive_eight_independent_chains_and_reconstruct_afte
         remove(&mut server, &network, &options, id);
         server.prepare_io().unwrap();
         assert!(server.tick().unwrap().dt.is_zero());
-        peer.command(&format!("retired {owner}"));
-        assert_eq!(peer.line(), format!("RETIRED {owner}"));
+        retired(&peer, owner);
         active[owner] = false;
     }
     assert_eq!(active, [false; 8]);
@@ -1267,7 +979,7 @@ fn sixteen_canonical_doubles_drive_eight_independent_chains_and_reconstruct_afte
     reset(&mut server);
     fleet_restored(&server, &initial, &original, ids, 2);
     for owner in 0..8 {
-        matched(&mut peer, owner);
+        matched(&peer, owner);
     }
     fleet_advance(&mut server, 100, 16);
     fleet_zero(&server);
@@ -1289,8 +1001,7 @@ fn sixteen_canonical_doubles_drive_eight_independent_chains_and_reconstruct_afte
     );
     drop(server);
     for owner in 0..8 {
-        peer.command(&format!("retired {owner}"));
-        assert_eq!(peer.line(), format!("RETIRED {owner}"));
+        retired(&peer, owner);
     }
     finish(peer);
     network.observer.close().wait().unwrap();

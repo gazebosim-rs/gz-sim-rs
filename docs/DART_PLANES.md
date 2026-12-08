@@ -3,6 +3,14 @@
 
 # DART static planes: bounded adapter
 
+> **Cancelled backend and C++ scope:** D33 cancelled the DART product backend;
+> expanded D34 removes owned C++ generators and dedicated execution tooling.
+> The complete body below is historical: its compiler/SDK/probe commands are not
+> current instructions or requirements. Keep all recorded observations, hashes,
+> numerical values and attribution; retained Rust comparisons against captured
+> reference data remain required where selected. See [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 This PHY-03 increment adds `DynamicBackend::spawn_static_plane` for DART.
 Bounded scene loading and its lifecycle are described in SCENE_PLANES.md.
 Other engines, arbitrary collision offsets and plane normals, moving-parent

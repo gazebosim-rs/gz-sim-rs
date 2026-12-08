@@ -1,9 +1,9 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
+#[path = "support/camera_wire.rs"]
+mod camera_wire;
 #[path = "../../gz-camera-output/tests/support/isolated_camera.rs"]
 mod isolation;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod selected_native;
 
 use gz_camera_output::{
     CameraOutputError, CameraServer, CameraServerError, CameraServerOptions, Progress,
@@ -433,43 +433,21 @@ fn actual_model_removal_cancels_buffered_frame_and_releases_camera_family() {
     }
 }
 
-struct OwnedNative(std::process::Child);
-impl Drop for OwnedNative {
-    fn drop(&mut self) {
-        if matches!(self.0.try_wait(), Ok(None)) {
-            let _ = self.0.kill();
-        }
-        let _ = self.0.wait();
-    }
-}
-
 #[test]
-fn cpp_subscriber_receives_default_derived_topics_and_loaded_frame_from_camera_server() {
+fn wire_subscriber_receives_default_derived_topics_and_loaded_frame_from_camera_server() {
     if isolation::child(
-        "cpp_subscriber_receives_default_derived_topics_and_loaded_frame_from_camera_server",
+        "wire_subscriber_receives_default_derived_topics_and_loaded_frame_from_camera_server",
         90,
     ) {
         return;
     }
-    use std::{
-        io::Read,
-        path::Path,
-        process::{Command, Stdio},
-    };
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    let peer = selected_native::NativePeer::build(root, "camera");
     let source = camera_source().replace(
         "<topic>/explicit-camera</topic>",
         "<topic></topic><frame_id>camera_frame</frame_id>",
     );
     let image = "/world/default/model/robot/link/body/sensor/camera/image";
     let info = "/world/default/model/robot/link/body/sensor/camera/camera_info";
-    // The unchanged native fixture uses /image and /info. Only the actual
-    // loaded-world default derivation reaches these one-pass remap sources.
+    // Only the loaded-world default derivation reaches these one-pass remap sources.
     let scene = load_camera(&source);
     let sensor = scene
         .world()
@@ -480,62 +458,22 @@ fn cpp_subscriber_receives_default_derived_topics_and_loaded_frame_from_camera_s
     assert!(sensor.0.camera().unwrap().camera_info_topic.is_empty());
     assert_eq!(sensor.0.frame_id, "camera_frame");
     let mut app = Application::with_scene(scene, &[(image, "/image"), (info, "/info")]);
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("zenoh.json");
-    std::fs::write(
-        &path,
-        serde_json::to_vec(&serde_json::json!({
-            "mode":"peer", "listen":{"endpoints":[]},
-            "connect":{"endpoints":[app.camera_endpoint]},
-            "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
-            "transport":{"shared_memory":{"enabled":false}}
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    let mut command = Command::new(&peer.binary);
-    peer.configure_runtime(&mut command);
-    command
-        .env("GZ_IP", "127.0.0.1")
-        .env("GZ_PARTITION", &app.app.server().options().partition)
-        .env("ZENOH_CONFIG", &path)
-        .env("RUST_LOG", "error")
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = OwnedNative(command.spawn().unwrap());
+    let image_key = app.app.server().options().topic_key(image).unwrap();
+    let info_key = app.app.server().options().topic_key(info).unwrap();
+    let observer = app.image_session();
+    let images = observer
+        .declare_subscriber(image_key.clone())
+        .wait()
+        .unwrap();
+    let infos = observer
+        .declare_subscriber(info_key.clone())
+        .wait()
+        .unwrap();
     let deadline = Instant::now() + Duration::from_secs(20);
-    let mut ready = [0; 6];
-    for byte in &mut ready {
-        use rustix::event::{PollFd, PollFlags, Timespec, poll};
-        let stdout = child.0.stdout.as_mut().unwrap();
-        let remaining = deadline
-            .checked_duration_since(Instant::now())
-            .expect("CPP READY timeout");
-        let timeout = Timespec {
-            tv_sec: remaining.as_secs().try_into().unwrap(),
-            tv_nsec: remaining.subsec_nanos().into(),
-        };
-        assert_eq!(
-            poll(&mut [PollFd::new(&*stdout, PollFlags::IN)], Some(&timeout)).unwrap(),
-            1
-        );
-        stdout.read_exact(std::slice::from_mut(byte)).unwrap();
-    }
-    assert_eq!(&ready, b"ready\n");
-    // Read the app's own matching snapshots before admitting its first frame.
-    // Actual unchanged CPP receipts below are the delivery/decoding proof.
     while app.app.camera_demand().unwrap() != Some((true, true)) {
         assert!(
-            child.0.try_wait().unwrap().is_none(),
-            "CPP subscriber exited before matching"
-        );
-        assert!(
             Instant::now() < deadline,
-            "CPP subscriptions not observed by camera owner"
+            "wire subscriptions not observed by camera owner"
         );
         thread::yield_now();
     }
@@ -545,43 +483,33 @@ fn cpp_subscriber_receives_default_derived_topics_and_loaded_frame_from_camera_s
     assert_eq!(frame.requested, Some(Progress::Pending));
     app.frame_ready(false);
     assert_eq!(app.app.pump().unwrap(), Some(Progress::ImagePublished));
-    while child.0.try_wait().unwrap().is_none() {
-        assert!(Instant::now() < deadline, "CPP camera receipt timed out");
-        thread::yield_now();
-    }
-    let mut stdout = String::new();
-    let mut stderr = String::new();
-    child
-        .0
-        .stdout
-        .take()
+    let image_sample = images
+        .recv_timeout(
+            deadline
+                .checked_duration_since(Instant::now())
+                .expect("image wire deadline"),
+        )
         .unwrap()
-        .read_to_string(&mut stdout)
         .unwrap();
-    child
-        .0
-        .stderr
-        .take()
+    let info_sample = infos
+        .recv_timeout(
+            deadline
+                .checked_duration_since(Instant::now())
+                .expect("info wire deadline"),
+        )
         .unwrap()
-        .read_to_string(&mut stderr)
         .unwrap();
-    let status = child.0.wait().unwrap();
-    // Retain the actual unchanged native client's receipt/status, separately
-    // from compiler provenance. No environment dump or reconstructed output.
-    let capture = peer.binary.parent().unwrap();
-    std::fs::write(capture.join("automatic-camera.stdout"), &stdout).unwrap();
-    std::fs::write(capture.join("automatic-camera.stderr"), &stderr).unwrap();
-    std::fs::write(capture.join("automatic-camera-receipt.json"), serde_json::to_vec_pretty(&serde_json::json!({
-        "exit_code": status.code(), "default_image": image, "default_info": info,
-        "actual_image_key": app.app.server().options().topic_key(image).unwrap(),
-        "actual_info_key": app.app.server().options().topic_key(info).unwrap(),
-        "gz_ip": "127.0.0.1", "backend": "zenoh", "frame": "camera_frame",
-        "sim_ns": frame.info.sim_time.as_nanos().to_string(),
-        "scope": "Actual unchanged C++ Image+CameraInfo receipt from the single CameraServer path; not native rendering/Manager parity"
-    })).unwrap()).unwrap();
-    assert!(status.success(), "{stdout} {stderr}");
-    assert_eq!(stdout, "0 1000000\n");
-    assert!(stderr.is_empty(), "{stderr}");
+    camera_wire::assert_pair(
+        image_sample,
+        info_sample,
+        frame.info.sim_time,
+        &image_key,
+        &info_key,
+    );
+    assert!(images.try_recv().unwrap().is_none());
+    assert!(infos.try_recv().unwrap().is_none());
+    drop((images, infos));
+    observer.close().wait().unwrap();
     app.app.shutdown();
     assert!(!app.app.has_camera_output());
 }

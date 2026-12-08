@@ -73,11 +73,6 @@ impl Network {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         command.spawn().unwrap()
     }
-    pub fn configure_native(&self, command: &mut Command, peer: &crate::zenoh_peer::NativePeer) {
-        self.configure(command);
-        peer.configure_runtime(command);
-        command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    }
     pub fn session(&self) -> zenoh::Session {
         self.listener.clone()
     }
