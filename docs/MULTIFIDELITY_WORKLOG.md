@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-07 — Sideways sliding and load transfer
+
+The opt-in ankle solver now follows pure sideways sliding, roll onto one side, grip and the return of the opposite side. An exact flat solution integrates the moving and stopped portions of a step separately. The edge solution accounts for the roll moment transmitted by the ankle. Tests check arrest one nanosecond either side of the step boundary, angular momentum about the new pivot, and rejection of a singular friction balance without changing either body.
+
+With a starting speed of 0.40 m/s, slip fell from 50.968 mm to 29.052 mm at the tipping limit. The unloaded side stayed flat at that limit. Above it, slip stopped after 8.029 mm and the side rose 9.414 mm before landing at 328.126 ms with a 0.98831 N·s impulse. All 19,950 steps and 12 returns across 28 trials matched the independent calculation. All three gz-web-rs recordings passed 573 frame checks in total and reset correctly. [Measurements, equations and playback](measurements/local-manipulation/lateral-ankle.md)
+
+The optimized backend passed 226 tests and thirteen impact examples passed 107, including Bevy pause and reset. All 692 earlier trials reproduced byte for byte. LLVM profiles covered 154/156 changed production lines and 246/249 regions in gz-physics-rapier and 644/654 lines and 1,142/1,174 regions in gz-sim-cli. Formatting and Clippy passed.
+
+Next, follow repeated side returns through settling, including more than one impact per step. This lateral mode requires aligned, centered links and no drive. Mixed pitch and roll and complete sideways takeoff remain open. Ordinary robot stepping is unchanged.
+
 ## 2026-12-07 — Complete liftoff, powered flight and landing
 
 The opt-in ankle step follows the last supporting edge until its force vanishes. It carries the motor command through flight, locates the next strike and resumes support in the remaining time. The report separates airborne time, impact, continuous loads and motor work. A closed-form regression checks launch with zero speed and acceleration, its time reversal, and a shallow return within a single tick. A release on a step boundary belongs to the next motor command.

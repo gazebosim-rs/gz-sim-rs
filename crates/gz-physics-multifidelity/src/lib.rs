@@ -363,7 +363,9 @@ impl MultiFidelityBackend {
     /// The combined material coefficient sets the Coulomb impulse limit.
     /// Sticking applies at the instant of impact. The toe may rebound.
     /// A planar foot can stay loaded after a plastic landing. Sustained
-    /// friction opposes sagittal slip or holds the contact at rest.
+    /// friction opposes slip or holds the contact at rest. Supported motion
+    /// may also be purely lateral with aligned, centered links rolling
+    /// together without ankle effort or complete liftoff.
     /// When a raised edge returns, the strike includes impulses at both
     /// edges. Support integrates the smooth forces on either side of it.
     /// One constant ankle effort acts across liftoff, ballistic center-of-mass

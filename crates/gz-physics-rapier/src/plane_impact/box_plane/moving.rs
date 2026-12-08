@@ -241,7 +241,7 @@ impl Ankle {
         let model = &self.model[1];
         let footprint = match arrival {
             Arrival::Flight(i) => model.footprint(foot, i)?,
-            // The planar integrator has located zero pitch with one
+            // The planar integrator has located a flat sole with one
             // stationary edge and one closing edge. Both enter the solve.
             Arrival::Rocking => {
                 if model.corners[..4]
@@ -566,8 +566,10 @@ impl RapierBackend {
     /// ankle torque acts throughout the planar step, including flight.
     /// The solver accepts one complete liftoff and one strike per step. The planted edge can also
     /// transmit an impulse when the opposite edge returns. Sustained
-    /// friction uses the same Coulomb coefficient and requires motion
-    /// in the sagittal plane. The support and strike report grip separately.
+    /// friction uses the same Coulomb coefficient for sagittal motion or
+    /// pure lateral sliding and roll of aligned, centered links without drive.
+    /// Lateral liftoff and combined roll and pitch are unsupported.
+    /// The support and strike report grip separately.
     /// At impact friction either arrests tangential motion or acts opposite
     /// the outgoing slip at the Coulomb limit. Energy-gaining jumps are refused.
     /// Reports both the impact and the interval mean hinge force. No projection

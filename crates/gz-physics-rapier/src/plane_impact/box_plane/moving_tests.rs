@@ -630,3 +630,6 @@ mod traction_tests;
 
 #[path = "moving/airborne_tests.rs"]
 mod airborne_tests;
+
+#[path = "moving/lateral_tests.rs"]
+mod lateral_tests;

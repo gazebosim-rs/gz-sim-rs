@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! One sagittal friction constraint shared by the loaded part of the sole.
+//! One in-plane friction constraint shared by the loaded part of the sole.
 //! Integrate each smooth mode separately, including the first moment of
 //! friction needed to reconstruct the horizontal center of mass.
 use super::*;

@@ -1,9 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Planar sustained contact in absolute shank and foot pitch coordinates.
+//! Sustained contact in the sagittal or lateral plane.
 //! Integrate horizontal momentum separately and eliminate height
 //! by the active floor constraint. No position or velocity stabilization.
 use super::*;
+#[path = "lateral.rs"]
+mod lateral;
 #[path = "returning.rs"]
 mod returning;
 #[path = "traction.rs"]
@@ -43,7 +45,7 @@ pub struct AnkleSupport {
     pub sticking: bool,
     /// Energy dissipated by sliding during sustained support, in joules.
     pub friction_loss_j: f64,
-    /// Integrated absolute sagittal slip. Zero when friction is disabled.
+    /// Integrated absolute slip. Zero when friction is disabled.
     pub slip_distance_m: f64,
 }
 
@@ -52,7 +54,7 @@ struct Motion {
     tangent: Tangent,
     angle: Pair,
     rate: Pair,
-    load: Pair, // Integrated heel and toe loads (derivative is force).
+    load: Pair, // Integrated opposing edge loads (derivative is force).
 }
 
 impl Motion {
@@ -77,6 +79,7 @@ struct Segment {
 
 #[derive(Clone, Copy)]
 pub(super) struct Stance<'a> {
+    roll: Option<lateral::Roll>,
     mode: Mode,
     pair: &'a Ankle,
     inertia: Pair,
@@ -108,6 +111,9 @@ impl Stance<'_> {
     }
 
     fn evaluate(&self, y: Motion, edge: f64) -> Result<(Motion, Mode), PhysicsError> {
+        if let Some(roll) = self.roll {
+            return self.lateral_rhs(y, edge, roll);
+        }
         let [leg, foot] = &self.pair.model;
         let (ms, mf, reduced) = (leg.mass, foot.mass, self.pair.reduced);
         let g = -foot.acceleration.z;
@@ -289,6 +295,9 @@ impl Stance<'_> {
                 released: false,
             });
         }
+        if self.roll.is_some() && edge == 0. && initial.tangent.slip != 0. {
+            return self.flat_slide(initial, dt);
+        }
         // At equilibrium both angular derivatives vanish. The loads are
         // constant even with uniform horizontal translation.
         if initial.rate == Pair::zeros() && initial.tangent.slip == 0. {
@@ -390,6 +399,7 @@ impl Ankle {
             return Err(unsupported());
         }
         Ok(Stance {
+            roll: None,
             mode: Mode::Auto,
             pair: self,
             inertia: Pair::new(inertia[0].y, inertia[1].y),
@@ -405,11 +415,18 @@ impl Ankle {
         effort: f64,
         incoming: Option<Links>,
     ) -> Result<SupportedInterval, PhysicsError> {
-        let stance = self.stance(start, effort)?;
+        let stance = self
+            .stance(start, effort)
+            .or_else(|_| self.lateral_stance(start, effort))?;
+        let lateral = stance.roll.is_some();
         let [leg, foot] = start;
         let m = &self.model[1];
         let half = stance.half;
-        let axis = foot.q * Vector::Y;
+        let axis = if lateral {
+            -(foot.q * Vector::X)
+        } else {
+            foot.q * Vector::Y
+        };
         let sign = (leg.q * self.axis).dot(axis).signum();
         let along = axis.cross(Vector::Z);
         let pitch = |s: State| (s.q * Vector::Z).dot(along).atan2((s.q * Vector::Z).z);
@@ -453,7 +470,8 @@ impl Ankle {
         } else {
             initial.angle.y = 0.;
             initial.rate.y = 0.;
-            if self.mu == 0.
+            if !lateral
+                && self.mu == 0.
                 && let Some([s, f]) = incoming
             {
                 // No normal impulse does work under a virtual shank pitch
@@ -470,6 +488,10 @@ impl Ankle {
             }
             stance.lift(initial)?
         };
+        if lateral {
+            initial.angle.x = initial.angle.y;
+            initial.rate.x = initial.rate.y;
+        }
         let r0 = stance.contact(edge, initial.angle.y);
         if (foot.x.z + r0.z - m.floor).abs() > m.tolerance
             || (foot.v.z - r0.x * initial.rate.y).abs() > 1e-12
@@ -477,11 +499,18 @@ impl Ankle {
             return Err(unresolved());
         }
         let Segment {
-            end: y,
+            end: mut y,
             edge,
             hit,
             released,
         } = stance.integrate(initial, edge, dt)?;
+        if lateral {
+            // The powered flight solver uses pitch coordinates only.
+            if released {
+                return Err(unsupported());
+            }
+            y.angle.x = y.angle.y;
+        }
         let dt = hit.unwrap_or(dt);
         let turn = y.angle - initial.angle;
         let sweep = sign * (turn.y - turn.x);
@@ -498,7 +527,13 @@ impl Ankle {
             compressive(derivative.load)?
         };
         let impulses = compressive(y.load)?;
-        let split = |v: Pair| [v.x / 2., v.y / 2., v.x / 2., v.y / 2.];
+        let split = |v: Pair| {
+            if lateral {
+                [v.x / 2., v.x / 2., v.y / 2., v.y / 2.]
+            } else {
+                [v.x / 2., v.y / 2., v.x / 2., v.y / 2.]
+            }
+        };
         let x = if released {
             0.
         } else {

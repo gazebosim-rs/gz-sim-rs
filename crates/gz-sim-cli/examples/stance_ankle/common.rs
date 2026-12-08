@@ -25,7 +25,13 @@ pub(super) struct Scene {
     pub(super) joint: JointId,
 }
 impl Scene {
-    pub(super) fn new(c: Case) -> Result<Self> {
+    pub(super) fn with_motion(
+        c: Case,
+        foot_z: f64,
+        leg_z: f64,
+        velocity: [f64; 3],
+        rotation: DQuat,
+    ) -> Result<Self> {
         let mut world = MultiFidelityBackend::new([0., 0., -G])?;
         let mu = IsotropicFriction::new(c.friction())?;
         let plane = world.spawn_material_plane(
@@ -36,17 +42,16 @@ impl Scene {
             },
             mu,
         )?;
-        let s = c.initial();
         let mut spawn = |half_extents, mass, z| {
             world.spawn_material_link(
                 BodySpec {
                     shape: Shape::Box { half_extents },
                     mass: Some(mass),
                     position: [0., 0., z],
-                    velocity: [0., 0., s.vf.y],
+                    velocity,
                 },
                 RotationSpec {
-                    orientation: DQuat::IDENTITY.to_array(),
+                    orientation: rotation.to_array(),
                     angular_velocity: [0.; 3],
                 },
                 None,
@@ -54,10 +59,15 @@ impl Scene {
                 mu,
             )
         };
-        let body = spawn(FOOT, 2., s.f.y)?;
-        let leg = spawn(LEG, 6., s.l.y)?;
+        let body = spawn(FOOT, 2., foot_z)?;
+        let leg = spawn(LEG, 6., leg_z)?;
         world.set_initial_restitution(body, Restitution::new(0.)?)?;
-        let joint = world.add_revolute(leg, body, [0., 0., s.f.y + A], DVec3::Y.into())?;
+        let joint = world.add_revolute(
+            leg,
+            body,
+            [0., 0., foot_z + A],
+            (rotation * DVec3::Y).into(),
+        )?;
         Ok(Self {
             world,
             body,

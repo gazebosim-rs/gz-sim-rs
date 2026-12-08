@@ -73,8 +73,8 @@ impl Stance<'_> {
         })
     }
 
-    // The raised edge has gap 2 L sin(|pitch|). Its first closing root
-    // is zero pitch. Evaluate the smooth continuation on the original
+    // The raised edge has gap 2 L sin(|angle|). Its first closing root
+    // is zero tilt. Evaluate the smooth continuation on the original
     // edge to bracket that root, never publishing the continuation.
     fn rocking(&self, y: Motion, edge: f64, h: f64, right: bool) -> Result<Segment, PhysicsError> {
         let at = |t| self.rk4(y, edge, t);

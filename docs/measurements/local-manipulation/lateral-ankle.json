@@ -1,0 +1,1212 @@
+{
+  "overall": {
+    "trials": 28,
+    "steps": 19950,
+    "returns": 12,
+    "max_slip_error_m": 9.783840404509192e-16,
+    "max_sole_gap_error_m": 3.434752482434078e-15,
+    "max_impact_time_error_s": 1.837419105754634e-14,
+    "max_impact_normal_error_ns": 4.4075854077618715e-14,
+    "max_impact_tangent_component_error_ns": 7.580047700628256e-14,
+    "max_impact_loss_error_j": 1.1574075031717257e-14,
+    "maxima": {
+      "max_center_of_pressure_m": 3.796730743226747E-15,
+      "max_corner_force_n": 5.258016244624741E-13,
+      "max_corner_impulse_ns": 6.681322162194192E-13,
+      "max_energy_error_j": 5.3290705182007514E-14,
+      "max_mean_hinge_force_n": 1.5921434723550814E-11,
+      "max_momentum_error_ns": 5.330028144077822E-15,
+      "max_orientation_rad": 2.0058557337231095E-14,
+      "max_position_m": 4.781887584244706E-15,
+      "max_slip_velocity_m_s": 2.64463534925915E-14,
+      "max_spin_rad_s": 1.7430953164264018E-13,
+      "max_traction_impulse_ns": 5.323573515634485E-13,
+      "max_traction_n": 8.699094398067757E-13,
+      "max_velocity_m_s": 6.846554258379769E-14
+    }
+  },
+  "by_step": [
+    {
+      "step_us": 250,
+      "trials": 7,
+      "steps": 10640,
+      "returns": 3,
+      "max_slip_error_m": 7.008282842946301e-16,
+      "max_sole_gap_error_m": 3.434752482434078e-15,
+      "max_impact_time_error_s": 1.815214645262131e-14,
+      "max_impact_normal_error_ns": 4.4075854077618715e-14,
+      "max_impact_tangent_component_error_ns": 6.197820034969936e-14,
+      "max_impact_loss_error_j": 1.1574075031717257e-14,
+      "maxima": {
+        "max_center_of_pressure_m": 3.796730743226747E-15,
+        "max_corner_force_n": 5.115907697472721E-13,
+        "max_corner_impulse_ns": 6.599373825189048E-13,
+        "max_energy_error_j": 5.3290705182007514E-14,
+        "max_mean_hinge_force_n": 1.5921434723550814E-11,
+        "max_momentum_error_ns": 5.330028144077822E-15,
+        "max_orientation_rad": 1.9803132300468535E-14,
+        "max_position_m": 3.533683588373441E-15,
+        "max_slip_velocity_m_s": 2.6117996654306808E-14,
+        "max_spin_rad_s": 1.7430953164264018E-13,
+        "max_traction_impulse_ns": 5.260113575526305E-13,
+        "max_traction_n": 8.699094398067757E-13,
+        "max_velocity_m_s": 6.846554258379769E-14
+      }
+    },
+    {
+      "step_us": 500,
+      "trials": 7,
+      "steps": 5320,
+      "returns": 3,
+      "max_slip_error_m": 9.783840404509192e-16,
+      "max_sole_gap_error_m": 3.309852392163748e-15,
+      "max_impact_time_error_s": 1.837419105754634e-14,
+      "max_impact_normal_error_ns": 1.3655743202889425e-14,
+      "max_impact_tangent_component_error_ns": 7.513434319150747e-14,
+      "max_impact_loss_error_j": 4.718447854656915e-15,
+      "maxima": {
+        "max_center_of_pressure_m": 2.2315422381628486E-15,
+        "max_corner_force_n": 5.258016244624741E-13,
+        "max_corner_impulse_ns": 6.681322162194192E-13,
+        "max_energy_error_j": 2.842170943040401E-14,
+        "max_mean_hinge_force_n": 7.06323797522103E-12,
+        "max_momentum_error_ns": 4.671189987351149E-15,
+        "max_orientation_rad": 2.0058557337231095E-14,
+        "max_position_m": 4.781887584244706E-15,
+        "max_slip_velocity_m_s": 2.6117996654306808E-14,
+        "max_spin_rad_s": 1.2434497875801753E-13,
+        "max_traction_impulse_ns": 5.323573515634485E-13,
+        "max_traction_n": 8.179983411592746E-13,
+        "max_velocity_m_s": 5.37488732871747E-14
+      }
+    },
+    {
+      "step_us": 1000,
+      "trials": 7,
+      "steps": 2660,
+      "returns": 3,
+      "max_slip_error_m": 1.249000902703301e-16,
+      "max_sole_gap_error_m": 3.184952301893418e-15,
+      "max_impact_time_error_s": 1.3378187446733136e-14,
+      "max_impact_normal_error_ns": 3.4083846855992306e-14,
+      "max_impact_tangent_component_error_ns": 7.566169912820442e-14,
+      "max_impact_loss_error_j": 5.342948306008566e-15,
+      "maxima": {
+        "max_center_of_pressure_m": 1.6082224568032336E-15,
+        "max_corner_force_n": 4.050093593832571E-13,
+        "max_corner_impulse_ns": 4.870617797969601E-13,
+        "max_energy_error_j": 1.7763568394002505E-14,
+        "max_mean_hinge_force_n": 3.2974082869880423E-12,
+        "max_momentum_error_ns": 4.442279660508709E-15,
+        "max_orientation_rad": 1.460261209846638E-14,
+        "max_position_m": 3.866209465694639E-15,
+        "max_slip_velocity_m_s": 2.636085794094356E-14,
+        "max_spin_rad_s": 1.0300788055599563E-13,
+        "max_traction_impulse_ns": 3.880218461327172E-13,
+        "max_traction_n": 6.127401237318219E-13,
+        "max_velocity_m_s": 3.723029754187306E-14
+      }
+    },
+    {
+      "step_us": 2000,
+      "trials": 7,
+      "steps": 1330,
+      "returns": 3,
+      "max_slip_error_m": 1.1102230246251565e-16,
+      "max_sole_gap_error_m": 3.2127078775090467e-15,
+      "max_impact_time_error_s": 1.1379786002407855e-14,
+      "max_impact_normal_error_ns": 4.3076653355456074e-14,
+      "max_impact_tangent_component_error_ns": 7.580047700628256e-14,
+      "max_impact_loss_error_j": 4.107825191113079e-15,
+      "maxima": {
+        "max_center_of_pressure_m": 1.3877787807814457E-15,
+        "max_corner_force_n": 3.552713678800501E-13,
+        "max_corner_impulse_ns": 4.1398828809491306E-13,
+        "max_energy_error_j": 2.842170943040401E-14,
+        "max_mean_hinge_force_n": 1.9368122943653804E-12,
+        "max_momentum_error_ns": 5.113432829027763E-15,
+        "max_orientation_rad": 1.2393054247758492E-14,
+        "max_position_m": 3.5093674580952604E-15,
+        "max_slip_velocity_m_s": 2.64463534925915E-14,
+        "max_spin_rad_s": 9.57012247226885E-14,
+        "max_traction_impulse_ns": 3.29923588449077E-13,
+        "max_traction_n": 5.808686864838819E-13,
+        "max_velocity_m_s": 3.044656656599107E-14
+      }
+    }
+  ],
+  "setup": {
+    "gravity_m_s2": 9.81,
+    "foot_mass_kg": 2.0,
+    "shank_mass_kg": 6.0,
+    "foot_half_extents_m": [
+      0.12,
+      0.06,
+      0.03
+    ],
+    "shank_half_extents_m": [
+      0.03,
+      0.028,
+      0.155
+    ],
+    "foot_anchor_local_m": [
+      0.0,
+      0.0,
+      0.045
+    ],
+    "shank_anchor_local_m": [
+      0.0,
+      0.0,
+      -0.2
+    ],
+    "restitution": 0.0,
+    "initial_com_height_m": 0.21375,
+    "tip_threshold": 0.2807017543859649
+  },
+  "runs": [
+    {
+      "case": "low_grip",
+      "step_us": 2000,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "first_stuck_tick_ns": 256000000,
+      "expected_stop_time_s": 0.254841997961264,
+      "expected_stop_distance_m": 0.05096839959225281,
+      "slip_m": 0.050968399592252696,
+      "first_tick_corner_forces_n": [
+        8.4366,
+        8.4366,
+        30.803400000000003,
+        30.803400000000003
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "at_limit",
+      "step_us": 2000,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.2807017543859649,
+      "first_stuck_tick_ns": 146000000,
+      "expected_stop_time_s": 0.1452599388379205,
+      "expected_stop_distance_m": 0.029051987767584105,
+      "slip_m": 0.029051987767584057,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        39.24,
+        39.24
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "above_limit",
+      "step_us": 2000,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.039792069402830844,
+      "expected_stop_distance_m": 0.008029290959236195,
+      "slip_m": 0.008029290959236204,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        44.67923081630471,
+        44.67923081630471
+      ],
+      "peak_sample": {
+        "time_ns": 174000000,
+        "maximum_gap_m": 0.00941427577975134,
+        "expected_maximum_gap_m": 0.009414275779752873
+      },
+      "returns": [
+        {
+          "time_s": 0.32812625450260313,
+          "expected_time_s": 0.32812625450259175,
+          "normal_impulse_ns": 0.9883132492757378,
+          "expected_normal_impulse_ns": 0.988313249275778,
+          "corner_impulses_ns": [
+            0.4941566246378689,
+            0.4941566246378689,
+            0.0,
+            0.0
+          ],
+          "expected_corner_impulses_ns": [
+            0.494156624637889,
+            0.494156624637889,
+            0.0,
+            0.0
+          ],
+          "tangential_impulse_ns": [
+            0.0,
+            0.19954215805728653,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0,
+            0.19954215805736233,
+            0.0
+          ],
+          "energy_loss_j": 0.06450751976218838,
+          "expected_loss_j": 0.06450751976218427
+        }
+      ]
+    },
+    {
+      "case": "low_grip_reverse",
+      "step_us": 2000,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "first_stuck_tick_ns": 256000000,
+      "expected_stop_time_s": 0.254841997961264,
+      "expected_stop_distance_m": 0.05096839959225281,
+      "slip_m": 0.050968399592252696,
+      "first_tick_corner_forces_n": [
+        30.803400000000003,
+        30.803400000000003,
+        8.4366,
+        8.4366
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "at_limit_reverse",
+      "step_us": 2000,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.2807017543859649,
+      "first_stuck_tick_ns": 146000000,
+      "expected_stop_time_s": 0.1452599388379205,
+      "expected_stop_distance_m": 0.029051987767584105,
+      "slip_m": 0.029051987767584057,
+      "first_tick_corner_forces_n": [
+        39.24,
+        39.24,
+        0.0,
+        0.0
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "above_limit_reverse",
+      "step_us": 2000,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.039792069402830844,
+      "expected_stop_distance_m": 0.008029290959236195,
+      "slip_m": 0.008029290959236204,
+      "first_tick_corner_forces_n": [
+        44.67923081630471,
+        44.67923081630471,
+        0.0,
+        0.0
+      ],
+      "peak_sample": {
+        "time_ns": 174000000,
+        "maximum_gap_m": 0.00941427577975134,
+        "expected_maximum_gap_m": 0.009414275779752873
+      },
+      "returns": [
+        {
+          "time_s": 0.32812625450260313,
+          "expected_time_s": 0.32812625450259175,
+          "normal_impulse_ns": 0.9883132492757378,
+          "expected_normal_impulse_ns": 0.988313249275778,
+          "corner_impulses_ns": [
+            0.0,
+            0.0,
+            0.4941566246378689,
+            0.4941566246378689
+          ],
+          "expected_corner_impulses_ns": [
+            0.0,
+            0.0,
+            0.494156624637889,
+            0.494156624637889
+          ],
+          "tangential_impulse_ns": [
+            0.0,
+            -0.19954215805728653,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0,
+            -0.19954215805736233,
+            -0.0
+          ],
+          "energy_loss_j": 0.06450751976218838,
+          "expected_loss_j": 0.06450751976218427
+        }
+      ]
+    },
+    {
+      "case": "above_limit_yaw",
+      "step_us": 2000,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.43,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.039792069402830844,
+      "expected_stop_distance_m": 0.008029290959236195,
+      "slip_m": 0.008029290959236195,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        44.67923081630471,
+        44.67923081630471
+      ],
+      "peak_sample": {
+        "time_ns": 174000000,
+        "maximum_gap_m": 0.00941427577975128,
+        "expected_maximum_gap_m": 0.009414275779752873
+      },
+      "returns": [
+        {
+          "time_s": 0.32812625450260213,
+          "expected_time_s": 0.32812625450259175,
+          "normal_impulse_ns": 0.9883132492757349,
+          "expected_normal_impulse_ns": 0.988313249275778,
+          "corner_impulses_ns": [
+            0.4941566246378675,
+            0.49415662463786747,
+            0.0,
+            0.0
+          ],
+          "expected_corner_impulses_ns": [
+            0.494156624637889,
+            0.494156624637889,
+            0.0,
+            0.0
+          ],
+          "tangential_impulse_ns": [
+            -0.08318329954779705,
+            0.18137698729028473,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08318329954782903,
+            0.18137698729035473,
+            0.0
+          ],
+          "energy_loss_j": 0.0645075197621881,
+          "expected_loss_j": 0.06450751976218427
+        }
+      ]
+    },
+    {
+      "case": "low_grip",
+      "step_us": 1000,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "first_stuck_tick_ns": 255000000,
+      "expected_stop_time_s": 0.254841997961264,
+      "expected_stop_distance_m": 0.05096839959225281,
+      "slip_m": 0.05096839959225269,
+      "first_tick_corner_forces_n": [
+        8.4366,
+        8.4366,
+        30.803400000000003,
+        30.803400000000003
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "at_limit",
+      "step_us": 1000,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.2807017543859649,
+      "first_stuck_tick_ns": 146000000,
+      "expected_stop_time_s": 0.1452599388379205,
+      "expected_stop_distance_m": 0.029051987767584105,
+      "slip_m": 0.029051987767584192,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        39.24,
+        39.24
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "above_limit",
+      "step_us": 1000,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.0397920694028308,
+      "expected_stop_distance_m": 0.008029290959236194,
+      "slip_m": 0.008029290959236187,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        44.68008128899178,
+        44.68008128899178
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540028662,
+        "expected_maximum_gap_m": 0.009414589540030216
+      },
+      "returns": [
+        {
+          "time_s": 0.3281262545026046,
+          "expected_time_s": 0.32812625450259164,
+          "normal_impulse_ns": 0.9883132492757448,
+          "expected_normal_impulse_ns": 0.9883132492757789,
+          "corner_impulses_ns": [
+            0.4941566246378724,
+            0.4941566246378724,
+            0.0,
+            0.0
+          ],
+          "expected_corner_impulses_ns": [
+            0.49415662463788945,
+            0.49415662463788945,
+            0.0,
+            0.0
+          ],
+          "tangential_impulse_ns": [
+            0.0,
+            0.19954215805728723,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0,
+            0.1995421580573629,
+            0.0
+          ],
+          "energy_loss_j": 0.06450751976218931,
+          "expected_loss_j": 0.06450751976218427
+        }
+      ]
+    },
+    {
+      "case": "low_grip_reverse",
+      "step_us": 1000,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "first_stuck_tick_ns": 255000000,
+      "expected_stop_time_s": 0.254841997961264,
+      "expected_stop_distance_m": 0.05096839959225281,
+      "slip_m": 0.05096839959225269,
+      "first_tick_corner_forces_n": [
+        30.803400000000003,
+        30.803400000000003,
+        8.4366,
+        8.4366
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "at_limit_reverse",
+      "step_us": 1000,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.2807017543859649,
+      "first_stuck_tick_ns": 146000000,
+      "expected_stop_time_s": 0.1452599388379205,
+      "expected_stop_distance_m": 0.029051987767584105,
+      "slip_m": 0.029051987767584192,
+      "first_tick_corner_forces_n": [
+        39.24,
+        39.24,
+        0.0,
+        0.0
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "above_limit_reverse",
+      "step_us": 1000,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.0397920694028308,
+      "expected_stop_distance_m": 0.008029290959236194,
+      "slip_m": 0.008029290959236187,
+      "first_tick_corner_forces_n": [
+        44.68008128899178,
+        44.68008128899178,
+        0.0,
+        0.0
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540028662,
+        "expected_maximum_gap_m": 0.009414589540030216
+      },
+      "returns": [
+        {
+          "time_s": 0.3281262545026046,
+          "expected_time_s": 0.32812625450259164,
+          "normal_impulse_ns": 0.9883132492757448,
+          "expected_normal_impulse_ns": 0.9883132492757789,
+          "corner_impulses_ns": [
+            0.0,
+            0.0,
+            0.4941566246378724,
+            0.4941566246378724
+          ],
+          "expected_corner_impulses_ns": [
+            0.0,
+            0.0,
+            0.49415662463788945,
+            0.49415662463788945
+          ],
+          "tangential_impulse_ns": [
+            0.0,
+            -0.19954215805728723,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0,
+            -0.1995421580573629,
+            -0.0
+          ],
+          "energy_loss_j": 0.06450751976218931,
+          "expected_loss_j": 0.06450751976218427
+        }
+      ]
+    },
+    {
+      "case": "above_limit_yaw",
+      "step_us": 1000,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.43,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.0397920694028308,
+      "expected_stop_distance_m": 0.008029290959236194,
+      "slip_m": 0.008029290959236192,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        44.68008128899178,
+        44.68008128899178
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540028696,
+        "expected_maximum_gap_m": 0.009414589540030216
+      },
+      "returns": [
+        {
+          "time_s": 0.328126254502605,
+          "expected_time_s": 0.32812625450259164,
+          "normal_impulse_ns": 0.9883132492757472,
+          "expected_normal_impulse_ns": 0.9883132492757789,
+          "corner_impulses_ns": [
+            0.49415662463787347,
+            0.49415662463787374,
+            0.0,
+            0.0
+          ],
+          "expected_corner_impulses_ns": [
+            0.49415662463788945,
+            0.49415662463788945,
+            0.0,
+            0.0
+          ],
+          "tangential_impulse_ns": [
+            -0.08318329954779757,
+            0.18137698729028565,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08318329954782927,
+            0.18137698729035526,
+            0.0
+          ],
+          "energy_loss_j": 0.06450751976218962,
+          "expected_loss_j": 0.06450751976218427
+        }
+      ]
+    },
+    {
+      "case": "low_grip",
+      "step_us": 500,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "first_stuck_tick_ns": 255000000,
+      "expected_stop_time_s": 0.254841997961264,
+      "expected_stop_distance_m": 0.05096839959225281,
+      "slip_m": 0.05096839959225378,
+      "first_tick_corner_forces_n": [
+        8.4366,
+        8.4366,
+        30.803400000000003,
+        30.803400000000003
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "at_limit",
+      "step_us": 500,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.2807017543859649,
+      "first_stuck_tick_ns": 145500000,
+      "expected_stop_time_s": 0.1452599388379205,
+      "expected_stop_distance_m": 0.029051987767584105,
+      "slip_m": 0.02905198776758392,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        39.24,
+        39.24
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "above_limit",
+      "step_us": 500,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.039792069402830754,
+      "expected_stop_distance_m": 0.00802929095923619,
+      "slip_m": 0.008029290959236194,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        44.68029378576819,
+        44.68029378576819
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540028908,
+        "expected_maximum_gap_m": 0.009414589540030188
+      },
+      "returns": [
+        {
+          "time_s": 0.3281262545026097,
+          "expected_time_s": 0.32812625450259136,
+          "normal_impulse_ns": 0.9883132492757668,
+          "expected_normal_impulse_ns": 0.9883132492757805,
+          "corner_impulses_ns": [
+            0.4941566246378834,
+            0.4941566246378834,
+            0.0,
+            0.0
+          ],
+          "expected_corner_impulses_ns": [
+            0.49415662463789023,
+            0.49415662463789023,
+            0.0,
+            0.0
+          ],
+          "tangential_impulse_ns": [
+            0.0,
+            0.19954215805728764,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0,
+            0.19954215805736278,
+            0.0
+          ],
+          "energy_loss_j": 0.0645075197621922,
+          "expected_loss_j": 0.06450751976218783
+        }
+      ]
+    },
+    {
+      "case": "low_grip_reverse",
+      "step_us": 500,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "first_stuck_tick_ns": 255000000,
+      "expected_stop_time_s": 0.254841997961264,
+      "expected_stop_distance_m": 0.05096839959225281,
+      "slip_m": 0.05096839959225378,
+      "first_tick_corner_forces_n": [
+        30.803400000000003,
+        30.803400000000003,
+        8.4366,
+        8.4366
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "at_limit_reverse",
+      "step_us": 500,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.2807017543859649,
+      "first_stuck_tick_ns": 145500000,
+      "expected_stop_time_s": 0.1452599388379205,
+      "expected_stop_distance_m": 0.029051987767584105,
+      "slip_m": 0.02905198776758392,
+      "first_tick_corner_forces_n": [
+        39.24,
+        39.24,
+        0.0,
+        0.0
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "above_limit_reverse",
+      "step_us": 500,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.039792069402830754,
+      "expected_stop_distance_m": 0.00802929095923619,
+      "slip_m": 0.008029290959236194,
+      "first_tick_corner_forces_n": [
+        44.68029378576819,
+        44.68029378576819,
+        0.0,
+        0.0
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540028908,
+        "expected_maximum_gap_m": 0.009414589540030188
+      },
+      "returns": [
+        {
+          "time_s": 0.3281262545026097,
+          "expected_time_s": 0.32812625450259136,
+          "normal_impulse_ns": 0.9883132492757668,
+          "expected_normal_impulse_ns": 0.9883132492757805,
+          "corner_impulses_ns": [
+            0.0,
+            0.0,
+            0.4941566246378834,
+            0.4941566246378834
+          ],
+          "expected_corner_impulses_ns": [
+            0.0,
+            0.0,
+            0.49415662463789023,
+            0.49415662463789023
+          ],
+          "tangential_impulse_ns": [
+            0.0,
+            -0.19954215805728764,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0,
+            -0.19954215805736278,
+            -0.0
+          ],
+          "energy_loss_j": 0.0645075197621922,
+          "expected_loss_j": 0.06450751976218783
+        }
+      ]
+    },
+    {
+      "case": "above_limit_yaw",
+      "step_us": 500,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.43,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.039792069402830754,
+      "expected_stop_distance_m": 0.00802929095923619,
+      "slip_m": 0.008029290959236176,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        44.680293785768185,
+        44.680293785768185
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540028918,
+        "expected_maximum_gap_m": 0.009414589540030188
+      },
+      "returns": [
+        {
+          "time_s": 0.32812625450260974,
+          "expected_time_s": 0.32812625450259136,
+          "normal_impulse_ns": 0.9883132492757691,
+          "expected_normal_impulse_ns": 0.9883132492757805,
+          "corner_impulses_ns": [
+            0.4941566246378846,
+            0.49415662463788446,
+            0.0,
+            0.0
+          ],
+          "expected_corner_impulses_ns": [
+            0.49415662463789023,
+            0.49415662463789023,
+            0.0,
+            0.0
+          ],
+          "tangential_impulse_ns": [
+            -0.08318329954779677,
+            0.18137698729028598,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08318329954782923,
+            0.18137698729035515,
+            0.0
+          ],
+          "energy_loss_j": 0.06450751976219254,
+          "expected_loss_j": 0.06450751976218783
+        }
+      ]
+    },
+    {
+      "case": "low_grip",
+      "step_us": 250,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "first_stuck_tick_ns": 255000000,
+      "expected_stop_time_s": 0.254841997961264,
+      "expected_stop_distance_m": 0.05096839959225281,
+      "slip_m": 0.05096839959225211,
+      "first_tick_corner_forces_n": [
+        8.4366,
+        8.4366,
+        30.803400000000003,
+        30.803400000000003
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "at_limit",
+      "step_us": 250,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.2807017543859649,
+      "first_stuck_tick_ns": 145500000,
+      "expected_stop_time_s": 0.1452599388379205,
+      "expected_stop_distance_m": 0.029051987767584105,
+      "slip_m": 0.029051987767584473,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        39.24,
+        39.24
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "above_limit",
+      "step_us": 250,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.03979206940283084,
+      "expected_stop_distance_m": 0.008029290959236187,
+      "slip_m": 0.008029290959236155,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        44.680346902375625,
+        44.680346902375625
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540029272,
+        "expected_maximum_gap_m": 0.009414589540030216
+      },
+      "returns": [
+        {
+          "time_s": 0.3281262545026081,
+          "expected_time_s": 0.3281262545025925,
+          "normal_impulse_ns": 0.9883132492758112,
+          "expected_normal_impulse_ns": 0.9883132492757769,
+          "corner_impulses_ns": [
+            0.4941566246379056,
+            0.4941566246379056,
+            0.0,
+            0.0
+          ],
+          "expected_corner_impulses_ns": [
+            0.49415662463788845,
+            0.49415662463788845,
+            0.0,
+            0.0
+          ],
+          "tangential_impulse_ns": [
+            0.0,
+            0.19954215805729852,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            0.0,
+            0.1995421580573605,
+            0.0
+          ],
+          "energy_loss_j": 0.06450751976219798,
+          "expected_loss_j": 0.06450751976218783
+        }
+      ]
+    },
+    {
+      "case": "low_grip_reverse",
+      "step_us": 250,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "first_stuck_tick_ns": 255000000,
+      "expected_stop_time_s": 0.254841997961264,
+      "expected_stop_distance_m": 0.05096839959225281,
+      "slip_m": 0.05096839959225211,
+      "first_tick_corner_forces_n": [
+        30.803400000000003,
+        30.803400000000003,
+        8.4366,
+        8.4366
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "at_limit_reverse",
+      "step_us": 250,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.2807017543859649,
+      "first_stuck_tick_ns": 145500000,
+      "expected_stop_time_s": 0.1452599388379205,
+      "expected_stop_distance_m": 0.029051987767584105,
+      "slip_m": 0.029051987767584473,
+      "first_tick_corner_forces_n": [
+        39.24,
+        39.24,
+        0.0,
+        0.0
+      ],
+      "peak_sample": {
+        "time_ns": 380000000,
+        "maximum_gap_m": 0.0,
+        "expected_maximum_gap_m": 0.0
+      },
+      "returns": []
+    },
+    {
+      "case": "above_limit_reverse",
+      "step_us": 250,
+      "duration_ns": 380000000,
+      "speed_m_s": -0.4,
+      "yaw_rad": 0.0,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.03979206940283084,
+      "expected_stop_distance_m": 0.008029290959236187,
+      "slip_m": 0.008029290959236155,
+      "first_tick_corner_forces_n": [
+        44.680346902375625,
+        44.680346902375625,
+        0.0,
+        0.0
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540029272,
+        "expected_maximum_gap_m": 0.009414589540030216
+      },
+      "returns": [
+        {
+          "time_s": 0.3281262545026081,
+          "expected_time_s": 0.3281262545025925,
+          "normal_impulse_ns": 0.9883132492758112,
+          "expected_normal_impulse_ns": 0.9883132492757769,
+          "corner_impulses_ns": [
+            0.0,
+            0.0,
+            0.4941566246379056,
+            0.4941566246379056
+          ],
+          "expected_corner_impulses_ns": [
+            0.0,
+            0.0,
+            0.49415662463788845,
+            0.49415662463788845
+          ],
+          "tangential_impulse_ns": [
+            0.0,
+            -0.19954215805729852,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.0,
+            -0.1995421580573605,
+            -0.0
+          ],
+          "energy_loss_j": 0.06450751976219798,
+          "expected_loss_j": 0.06450751976218783
+        }
+      ]
+    },
+    {
+      "case": "above_limit_yaw",
+      "step_us": 250,
+      "duration_ns": 380000000,
+      "speed_m_s": 0.4,
+      "yaw_rad": 0.43,
+      "friction": 0.45,
+      "first_stuck_tick_ns": 40000000,
+      "expected_stop_time_s": 0.03979206940283084,
+      "expected_stop_distance_m": 0.008029290959236187,
+      "slip_m": 0.008029290959236147,
+      "first_tick_corner_forces_n": [
+        0.0,
+        0.0,
+        44.680346902375625,
+        44.680346902375625
+      ],
+      "peak_sample": {
+        "time_ns": 175000000,
+        "maximum_gap_m": 0.009414589540029362,
+        "expected_maximum_gap_m": 0.009414589540030216
+      },
+      "returns": [
+        {
+          "time_s": 0.3281262545026106,
+          "expected_time_s": 0.3281262545025925,
+          "normal_impulse_ns": 0.988313249275821,
+          "expected_normal_impulse_ns": 0.9883132492757769,
+          "corner_impulses_ns": [
+            0.49415662463791044,
+            0.49415662463791055,
+            0.0,
+            0.0
+          ],
+          "expected_corner_impulses_ns": [
+            0.49415662463788845,
+            0.49415662463788845,
+            0.0,
+            0.0
+          ],
+          "tangential_impulse_ns": [
+            -0.08318329954780376,
+            0.18137698729029939,
+            0.0
+          ],
+          "expected_tangential_impulse_ns": [
+            -0.08318329954782827,
+            0.18137698729035306,
+            0.0
+          ],
+          "energy_loss_j": 0.0645075197621994,
+          "expected_loss_j": 0.06450751976218783
+        }
+      ]
+    }
+  ]
+}

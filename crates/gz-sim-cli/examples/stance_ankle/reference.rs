@@ -5,6 +5,13 @@
 use super::*;
 use glam::{DMat4, DVec2, DVec4};
 
+impl Scene {
+    pub(super) fn new(c: Case) -> Result<Self> {
+        let s = c.initial();
+        Self::with_motion(c, s.f.y, s.l.y, [0., 0., s.vf.y], DQuat::IDENTITY)
+    }
+}
+
 pub(super) const MF: f64 = 2.;
 pub(super) const ML: f64 = 6.;
 pub(super) const IF: f64 = MF * (HX * HX + HZ * HZ) / 3.;
