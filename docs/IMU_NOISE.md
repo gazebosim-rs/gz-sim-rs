@@ -1,5 +1,14 @@
 # Gaussian IMU noise
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 The implementation supports Gaussian and Gaussian-quantized noise on
 all six IMU channels. It uses pinned rand_distr 0.6.0 and rand_chacha 0.10.0;
 random generators and normal samplers are reused libraries. Scalar state adds

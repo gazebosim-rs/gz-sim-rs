@@ -2,6 +2,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # M59 canonical peer protocol — locally verified, release gates pending
 
+> **Historical delivery checkpoint:** The phase narrative below records its
+> original Source and observations. Under expanded D34, its C++ source, peer/SDK
+> provisioning and dedicated execution commands are retired historical context,
+> not current instructions or newly passing checks. Keep captured data, hashes,
+> values, assertions and recorded outcomes unchanged. Retained Rust/wire behavior
+> and its required verification remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 Build on `native_multiple_joint_controllers_peer.cc`'s bounded interactive
 publisher/discovery protocol, `native_robot_sensors.cc`'s real upstream
 `gz::msgs::Twist` and `Odometry` APIs, and `tests/support/zenoh_peer.rs`'s maintained

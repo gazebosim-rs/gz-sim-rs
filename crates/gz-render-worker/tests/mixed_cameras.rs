@@ -1,13 +1,10 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Independent RGB/depth software owners, canonical upstream wire consumers.
+//! Independent RGB/depth software owners with actual same-session wire observers.
+//! Former C++ consumer/process/SDK arms are cancelled; real worker custody remains.
 //! No registration, synchronized exposure, native rendering or throughput claim.
 #[path = "../../gz-camera-output/tests/support/isolated_camera.rs"]
 mod isolation;
-#[path = "support/mixed_native.rs"]
-mod native;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod selected_native;
 use gz_camera_output::{
     CameraCapture, CameraOutputError, CameraServer, CameraServerError, CameraServerOptions,
     Progress,
@@ -49,7 +46,6 @@ struct Rig {
     app: CameraServer,
     settings: CameraServerOptions,
     observer: zenoh::Session,
-    endpoint: String,
     ids: [u64; 2],
     remove: Arc<AtomicU8>,
 }
@@ -135,7 +131,6 @@ impl Rig {
             app,
             settings,
             observer,
-            endpoint: endpoints[0].clone(),
             ids,
             remove,
         }
@@ -427,21 +422,6 @@ fn retired(w: &Worker) {
         thread::yield_now();
     }
 }
-fn hex(text: &str) -> Vec<u8> {
-    assert!(text.len() <= 65536 && text.len().is_multiple_of(2));
-    text.as_bytes()
-        .chunks_exact(2)
-        .map(|p| {
-            let digit = |b| match b {
-                b'0'..=b'9' => b - b'0',
-                b'a'..=b'f' => b - b'a' + 10,
-                _ => panic!("canonical lowercase hex"),
-            };
-            digit(p[0]) * 16 + digit(p[1])
-        })
-        .collect()
-}
-
 #[test]
 fn mixed_real_workers_keep_canonical_wire_independent_cadence_and_paused_time() {
     if isolation::child(
@@ -451,27 +431,16 @@ fn mixed_real_workers_keep_canonical_wire_independent_cadence_and_paused_time() 
         return;
     }
     let mut r = Rig::new(false);
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    let peer = selected_native::NativePeer::build(root, "camera");
-    let mut cpp = [
-        native::Native::start(&r.endpoint, &r.app.server().options().partition, &peer, 0),
-        native::Native::start(&r.endpoint, &r.app.server().options().partition, &peer, 1),
-    ];
-    assert_ne!(cpp[0].pid(), cpp[1].pid());
-    for (owner, consumer) in cpp.iter().enumerate() {
-        assert_eq!(consumer.line(), format!("ready mixed pair {owner}"));
-    }
-    // ONLY the actual upstream peers create the first remote demand boundary.
+    // Both queues use the already connected observer session: no second peer
+    // or discovery-to-session readiness boundary is introduced.
+    let wire_images: [Subscriber; 2] = std::array::from_fn(|owner| r.sub(owner, true));
+    let wire_infos: [Subscriber; 2] = std::array::from_fn(|owner| r.sub(owner, false));
+    let images: [Subscriber; 2] = std::array::from_fn(|owner| r.sub(owner, true));
+    let infos: [Subscriber; 2] = std::array::from_fn(|owner| r.sub(owner, false));
     r.matching([(true, true); 2]);
     for id in r.ids {
         assert!(r.app.camera_worker_diagnostics(id).is_none());
     }
-    let images: [Subscriber; 2] = std::array::from_fn(|i| r.sub(i, true));
-    let infos: [Subscriber; 2] = std::array::from_fn(|i| r.sub(i, false));
     let first = r.tick();
     assert_eq!(first, Duration::from_millis(1));
     let rows = r.capture();
@@ -484,42 +453,21 @@ fn mixed_real_workers_keep_canonical_wire_independent_cadence_and_paused_time() 
     let workers = [worker(&r, 0), worker(&r, 1)];
     assert_ne!(workers[0].pid, workers[1].pid);
     let first_images: [Image; 2] = std::array::from_fn(|i| r.publish(i, &images[i], first, 0));
-    let mut stdout_bytes = [0; 2];
     for owner in 0..2 {
-        for (kind, expected) in [
-            ("IMAGE", first_images[owner].encode_to_vec()),
-            ("INFO", first_infos[owner].encode_to_vec()),
-        ] {
-            let line = cpp[owner].line();
-            let (actual, raw) = line.split_once(' ').unwrap();
-            assert_eq!(actual, kind);
-            assert_eq!(hex(raw), expected, "all actual canonical bytes");
-        }
         assert_eq!(
-            cpp[owner].line(),
-            format!("PASS canonical mixed pair {owner}")
+            receive(&wire_images[owner], b"gz.msgs.Image"),
+            first_images[owner].encode_to_vec(),
+            "second actual Image queue matches the fully validated canonical packet"
         );
-        stdout_bytes[owner] = cpp[owner].finish();
-        assert!(stdout_bytes[owner] <= 65536);
-        assert_eq!(cpp[owner].actual_exit(), Some(0));
+        assert_eq!(
+            receive(&wire_infos[owner], b"gz.msgs.CameraInfo"),
+            first_infos[owner].encode_to_vec(),
+            "second actual CameraInfo queue matches the fully validated canonical packet"
+        );
     }
-    let receipt=serde_json::to_vec_pretty(&serde_json::json!({"actual_consumer_exit_codes":[cpp[0].actual_exit(),cpp[1].actual_exit()],
-        "actual_reaped":[true,true],"consumer_PIDs":[cpp[0].pid(),cpp[1].pid()],"sensor_ids":r.ids,"stdout_bytes":stdout_bytes,
-        "per_stdout_cap":65536,"per_stderr_cap":4096,"aggregate_cap":131072,"worker_exit_code":"UNKNOWN",
-        "scope":"Two actual upstream canonical mixed-camera consumers; software RGB pixels and metric depth, not native rendering or Manager parity."})).unwrap();
-    assert!(stdout_bytes.into_iter().sum::<usize>() + receipt.len() <= 131072);
-    let mut saved = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(
-            peer.binary
-                .parent()
-                .unwrap()
-                .join("m71-two-mixed-consumers.json"),
-        )
-        .unwrap();
-    std::io::Write::write_all(&mut saved, &receipt).unwrap();
-    saved.sync_all().unwrap();
+    // Retire the extra demand after the first actual packets; later cadence,
+    // reset and removal controls continue with the original subscriber arrays.
+    drop((wire_images, wire_infos));
     let mut stamps: [Vec<Duration>; 2] = std::array::from_fn(|_| vec![first]);
     while r.app.server().simulation().elapsed() < Duration::from_millis(200) {
         let stamp = r.tick();

@@ -16,16 +16,15 @@ use gz_sim_scene::{
 };
 use gz_sim_server::{Error, InterestPolicy, Server, ServerOptions};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
     num::NonZeroUsize,
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::{Arc, Mutex, OnceLock, mpsc},
     time::{Duration, Instant},
 };
 use zenoh::Wait;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
+#[path = "../../../tests/support/sample_history.rs"]
+mod sample_history;
+#[path = "../../../tests/support/wire_peer.rs"]
+mod wire_peer;
+use wire_peer::{Peer, Route};
 const XML: &str = include_str!("../../../examples/m41_air_speed_wind.sdf");
 fn load(xml: &str) -> Simulation {
     load_world_with_sdf_step(
@@ -58,7 +57,6 @@ fn sample(server: &Server) -> Option<Reading> {
 struct Network {
     observer: zenoh::Session,
     clients: zenoh::Config,
-    dir: tempfile::TempDir,
 }
 impl Network {
     fn new() -> Self {
@@ -83,12 +81,9 @@ impl Network {
         assert_eq!(endpoints.len(), 1);
         assert_ne!(endpoints[0], "tcp/127.0.0.1:0");
         let config = serde_json::json!({"mode":"client","listen":{"endpoints":[]},"connect":{"endpoints":endpoints,"timeout_ms":2000},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},"transport":{"shared_memory":{"enabled":false}}});
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("client.json"), config.to_string()).unwrap();
         Self {
             observer,
             clients: zenoh::Config::from_json5(&config.to_string()).unwrap(),
-            dir,
         }
     }
     fn options(&self) -> ServerOptions {
@@ -111,260 +106,8 @@ impl Network {
         )
     }
 }
-fn peer() -> &'static zenoh_peer::NativePeer {
-    static PEER: OnceLock<zenoh_peer::NativePeer> = OnceLock::new();
-    PEER.get_or_init(|| {
-        zenoh_peer::NativePeer::build(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-            "air_speed_wind",
-        )
-    })
-}
-const PEER_CHANNEL_CAP: usize = 1024 * 1024;
-#[derive(Default)]
-struct Captured {
-    bytes: Vec<u8>,
-    error: Option<String>,
-    exceeded: bool,
-}
-fn capture<R: Read + Send + 'static>(
-    stream: R,
-    state: Arc<Mutex<Captured>>,
-    lines: Option<mpsc::SyncSender<String>>,
-) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stream).take((PEER_CHANNEL_CAP + 1) as u64);
-        loop {
-            let mut line = Vec::new();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) => return,
-                Ok(_) => {
-                    let mut saved = state.lock().unwrap();
-                    let remaining = PEER_CHANNEL_CAP - saved.bytes.len();
-                    saved
-                        .bytes
-                        .extend_from_slice(&line[..line.len().min(remaining)]);
-                    if line.len() > remaining {
-                        saved.exceeded = true;
-                        return;
-                    }
-                    drop(saved);
-                    if let Some(sender) = &lines {
-                        if line.last() == Some(&b'\n') {
-                            line.pop();
-                        }
-                        let text = match String::from_utf8(line) {
-                            Ok(text) => text,
-                            Err(error) => {
-                                state.lock().unwrap().error = Some(error.to_string());
-                                return;
-                            }
-                        };
-                        if let Err(error) = sender.try_send(text) {
-                            state.lock().unwrap().error =
-                                Some(format!("bounded phase channel: {error}"));
-                            return;
-                        }
-                    }
-                }
-                Err(error) => {
-                    state.lock().unwrap().error = Some(error.to_string());
-                    return;
-                }
-            }
-        }
-    })
-}
-struct Peer {
-    child: Child,
-    lines: mpsc::Receiver<String>,
-    readers: Vec<std::thread::JoinHandle<()>>,
-    stdout: Arc<Mutex<Captured>>,
-    stderr: Arc<Mutex<Captured>>,
-    status: Option<std::process::ExitStatus>,
-    retired: bool,
-    retired_clean: bool,
-    reported: bool,
-}
-impl Peer {
-    fn diagnostics(&self) -> String {
-        let channel = |name: &str, state: &Arc<Mutex<Captured>>| {
-            let saved = state.lock().unwrap();
-            let bytes = match std::str::from_utf8(&saved.bytes) {
-                Ok(text) => format!("{text:?}"),
-                Err(_) => format!("{:?}", saved.bytes),
-            };
-            format!(
-                "{name}: captured_bytes={} exceeded={} read_error={:?} contents={bytes}",
-                saved.bytes.len(),
-                saved.exceeded,
-                saved.error
-            )
-        };
-        format!(
-            "actual_wait={:?}; {}\n{}",
-            self.status,
-            channel("stdout", &self.stdout),
-            channel("stderr", &self.stderr)
-        )
-    }
-    fn retire(&mut self, force: bool) -> String {
-        if self.retired {
-            return self.diagnostics();
-        }
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut cleanup = Vec::new();
-        if force && self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-            }
-        }
-        while self.status.is_none() && Instant::now() < deadline {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => std::thread::sleep(Duration::from_millis(1)),
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    break;
-                }
-            }
-        }
-        if self.status.is_some() {
-            while self.readers.iter().any(|reader| !reader.is_finished())
-                && Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            let readers = std::mem::take(&mut self.readers);
-            for reader in readers {
-                if reader.is_finished() {
-                    if reader.join().is_err() {
-                        cleanup.push("channel reader panicked".into());
-                    }
-                } else {
-                    cleanup.push("channel reader completion UNKNOWN at cleanup deadline".into());
-                }
-            }
-        } else {
-            cleanup.push("actual native wait UNKNOWN at cleanup deadline".into());
-        }
-        self.retired_clean = self.status.is_some() && cleanup.is_empty();
-        self.retired = true;
-        format!("{}; cleanup={cleanup:?}", self.diagnostics())
-    }
-    fn fail(&mut self, message: impl std::fmt::Display) -> ! {
-        let details = self.retire(true);
-        self.reported = true;
-        panic!("native AirSpeed wind peer: {message}; {details}");
-    }
-    fn line(&mut self) -> String {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            let broken = [&self.stdout, &self.stderr].into_iter().any(|state| {
-                let saved = state.lock().unwrap();
-                saved.exceeded || saved.error.is_some()
-            });
-            if broken {
-                self.fail("bounded channel capture failed");
-            }
-            match self.lines.try_recv() {
-                Ok(value) => return value,
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(error) => self.fail(format!("phase channel closed: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged eight-second phase deadline");
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-    fn command(&mut self, command: &str) {
-        let result = self
-            .child
-            .stdin
-            .as_mut()
-            .ok_or_else(|| std::io::Error::other("missing owned stdin"))
-            .and_then(|input| {
-                writeln!(input, "{command}")?;
-                input.flush()
-            });
-        if let Err(error) = result {
-            self.fail(format!("phase input: {error}"));
-        }
-    }
-    fn finish(&mut self) -> (std::process::ExitStatus, String) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {}
-                Err(error) => self.fail(format!("exit wait: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged five-second exit deadline");
-            }
-            if self.status.is_none() {
-                std::thread::yield_now();
-            }
-        }
-        let details = self.retire(false);
-        let failed = [&self.stdout, &self.stderr].into_iter().any(|state| {
-            let saved = state.lock().unwrap();
-            saved.exceeded || saved.error.is_some()
-        });
-        if failed || !self.retired_clean {
-            self.reported = true;
-            panic!("native AirSpeed wind channel capture failed: {details}");
-        }
-        let status = self.status.unwrap();
-        let stderr = String::from_utf8(self.stderr.lock().unwrap().bytes.clone())
-            .unwrap_or_else(|error| format!("non-UTF8 native stderr: {error}"));
-        (status, stderr)
-    }
-}
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if !self.retired || std::thread::panicking() && !self.reported {
-            eprintln!(
-                "native AirSpeed wind retained diagnostics: {}",
-                self.retire(true)
-            );
-        }
-    }
-}
-
-fn decode_hex(value: &str) -> Vec<u8> {
-    assert!(value.len() <= 16384 && value.len().is_multiple_of(2));
-    value
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let digit = |c: u8| match c {
-                b'0'..=b'9' => c - b'0',
-                b'a'..=b'f' => c - b'a' + 10,
-                _ => panic!("noncanonical packet hex"),
-            };
-            digit(pair[0]) * 16 + digit(pair[1])
-        })
-        .collect()
-}
 fn packet_line(peer: &mut Peer) -> Vec<u8> {
-    let line = peer.line();
-    decode_hex(
-        line.strip_prefix("PACKET ")
-            .unwrap_or_else(|| panic!("{line}")),
-    )
+    peer.packet(0)
 }
 fn packet_time(bytes: &[u8]) -> Duration {
     let m = AirSpeed::decode(bytes).unwrap();
@@ -408,13 +151,20 @@ fn check_packet(bytes: &[u8], s: Reading, expected_sequence: Option<u64>) -> u64
     assert_eq!(bytes, expected.encode_to_vec());
     actual
 }
-fn update(server: &mut Server, peer: &mut Peer, sequence: Option<&mut u64>) -> Option<Reading> {
+fn update(
+    server: &mut Server,
+    peer: &mut Peer,
+    sequence: Option<&mut u64>,
+    history: &mut Vec<Reading>,
+) -> Option<Reading> {
+    sample_history::record(history, sample(server));
     let before = sample(server).map(|s| (s.0, s.1));
     let count = server.counters().air_speeds_queued;
     if let Err(error) = server.update() {
         peer.fail(format!("Server update: {error}"));
     }
     let after = sample(server);
+    sample_history::record(history, after);
     let acquired = after.is_some_and(|s| before != Some((s.0, s.1)));
     assert_eq!(
         server.counters().air_speeds_queued - count,
@@ -428,17 +178,21 @@ fn update(server: &mut Server, peer: &mut Peer, sequence: Option<&mut u64>) -> O
         );
     }
     if let Some(sequence) = sequence {
-        peer.command(&format!("drain {}", usize::from(acquired)));
+        peer.drain(0, usize::from(acquired));
         if acquired {
             check_packet(&packet_line(peer), after.unwrap(), Some(*sequence));
             *sequence += 1;
         }
-        assert_eq!(peer.line(), format!("DRAINED {}", usize::from(acquired)));
-        assert!(peer.lines.try_recv().is_err(), "unexpected phase output");
     }
     after
 }
-fn advance(server: &mut Server, peer: &mut Peer, steps: u32, mut sequence: Option<&mut u64>) {
+fn advance(
+    server: &mut Server,
+    peer: &mut Peer,
+    steps: u32,
+    mut sequence: Option<&mut u64>,
+    history: &mut Vec<Reading>,
+) {
     for _ in 0..steps {
         let t = server.simulation().elapsed();
         assert!(server.apply_local_control(WorldControl {
@@ -446,72 +200,43 @@ fn advance(server: &mut Server, peer: &mut Peer, steps: u32, mut sequence: Optio
             multi_step: 1,
             ..Default::default()
         }));
-        update(server, peer, sequence.as_deref_mut());
+        update(server, peer, sequence.as_deref_mut(), history);
         assert_eq!(server.simulation().elapsed(), t + Duration::from_millis(1));
     }
 }
-fn start_peer(network: &Network, options: &ServerOptions) -> Peer {
-    let mut command = Command::new(&peer().binary);
-    peer().configure_runtime(&mut command);
-    command
-        .env("GZ_PARTITION", &options.partition)
-        .env("GZ_IP", "127.0.0.1")
-        .env("ZENOH_CONFIG", network.dir.path().join("client.json"))
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env_remove("GZ_DISCOVERY_MSG_PORT")
-        .env_remove("GZ_DISCOVERY_SRV_PORT")
-        .env_remove("GZ_DISCOVERY_MULTICAST_IP")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let out = child.stdout.take().unwrap();
-    let err = child.stderr.take().unwrap();
-    let (send, lines) = mpsc::sync_channel(16);
-    let stdout = Arc::new(Mutex::new(Captured::default()));
-    let stderr = Arc::new(Mutex::new(Captured::default()));
-    let readers = vec![
-        capture(out, Arc::clone(&stdout), Some(send)),
-        capture(err, Arc::clone(&stderr), None),
-    ];
-    Peer {
-        child,
-        lines,
-        readers,
-        stdout,
-        stderr,
-        status: None,
-        retired: false,
-        retired_clean: false,
-        reported: false,
-    }
+fn start_peer(network: &Network, options: &ServerOptions, server: &Server) -> Peer {
+    let peer = Peer::new(
+        network.clients.clone(),
+        vec![Route::message::<AirSpeed>(
+            options.topic_key("/m41/air_speed").unwrap(),
+            "gz.msgs.AirSpeed",
+            Some(Duration::from_millis(10)),
+            8192,
+            |m| m.header.as_ref(),
+        )],
+    );
+    peer.ready(&server.zenoh_session());
+    peer
 }
-fn prime_and_arm(peer: &mut Peer, server: &mut Server) -> u64 {
-    peer.command("prime any");
-    assert_eq!(peer.line(), "PRIMING any");
+fn prime_and_arm(
+    peer: &mut Peer,
+    server: &mut Server,
+    phase: &'static str,
+    history: &mut Vec<Reading>,
+) -> u64 {
+    let entry_epoch = server.simulation().epoch();
+    let entry_elapsed = server.simulation().elapsed();
+    // The same lifecycle history also witnesses packets queued before reconnect.
+    sample_history::record(history, sample(server));
+    peer.ready(&server.zenoh_session());
+    peer.prime_any(0);
     let deadline = Instant::now() + Duration::from_secs(5);
-    let mut history = Vec::new();
     let mut first = None;
     for attempt in 0..256 {
-        advance(server, peer, 1, None);
-        if let Some(s) = sample(server)
-            && history.last().is_none_or(|old: &Reading| old.0 != s.0)
-        {
-            history.push(s);
-        }
-        match peer.lines.recv_timeout(Duration::from_millis(20)) {
-            Ok(line) => {
-                first = Some(decode_hex(
-                    line.strip_prefix("PACKET ")
-                        .unwrap_or_else(|| panic!("{line}")),
-                ));
-                break;
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(error) => peer.fail(format!("first acquisition channel: {error}")),
+        advance(server, peer, 1, None, history);
+        if let Some(bytes) = peer.try_prime_packet(0, Duration::from_millis(20)) {
+            first = Some(bytes);
+            break;
         }
         if attempt == 255 || Instant::now() >= deadline {
             peer.fail("actual first positive AirSpeed receipt deadline");
@@ -519,47 +244,54 @@ fn prime_and_arm(peer: &mut Peer, server: &mut Server) -> u64 {
     }
     let first = first.unwrap();
     let at = packet_time(&first);
-    let actual = *history
-        .iter()
-        .find(|s| s.0 == at)
-        .expect("actual sample at first demand time");
+    let actual = sample_history::at(history, at, entry_epoch).unwrap_or_else(|| {
+        let packet_sequence = AirSpeed::decode(first.as_slice())
+            .ok()
+            .and_then(|message| message.header)
+            .and_then(|header| header.data.into_iter().find(|row| row.key == "seq"))
+            .and_then(|row| row.value.first().and_then(|value| value.parse::<u64>().ok()));
+        let history_range = history.first().zip(history.last()).map(|(first, last)| {
+            ((first.1, first.0.as_nanos()), (last.1, last.0.as_nanos()))
+        });
+        peer.fail(format_args!(
+            "actual sample at first demand time: phase={phase} entry_epoch={entry_epoch} entry_elapsed_ns={} current_epoch={} current_elapsed_ns={} packet_stamp_ns={} packet_seq={packet_sequence:?} history_count={} history_epoch_stamp_range={history_range:?}",
+            entry_elapsed.as_nanos(), server.simulation().epoch(), server.simulation().elapsed().as_nanos(),
+            at.as_nanos(), history.len()
+        ));
+    });
     check_packet(&first, actual, None);
-    assert_eq!(peer.line(), format!("PRIMED {}", at.as_nanos()));
     // Discovery/first delivery is not a barrier. A later unique same-topic due
     // frame is an explicit cutoff before exact FIFO recording begins.
     let now = server.simulation().elapsed().as_nanos();
     let due = (now / 10_000_000 + 1) * 10_000_000;
-    peer.command(&format!("prime {due}"));
-    assert_eq!(peer.line(), format!("PRIMING {due}"));
+    peer.prime(0, Duration::from_nanos(due.try_into().unwrap()));
     advance(
         server,
         peer,
         ((due - now) / 1_000_000).try_into().unwrap(),
         None,
+        history,
     );
     let current = sample(server).unwrap();
     assert_eq!(current.0.as_nanos(), due);
+    peer.cutoff(0);
     let sequence = check_packet(&packet_line(peer), current, None);
-    assert_eq!(peer.line(), format!("PRIMED {due}"));
-    peer.command("arm");
-    assert_eq!(peer.line(), "ARMED");
-    peer.command("drain 0");
-    assert_eq!(peer.line(), "DRAINED 0");
+    peer.arm(0);
+    peer.drain(0, 0);
     sequence + 1
 }
 fn drop_feedback(peer: &mut Peer) {
-    peer.command("drop");
-    assert_eq!(peer.line(), "DROPPED");
+    peer.unwatch(0);
 }
 fn watch_feedback(peer: &mut Peer) {
-    peer.command("watch");
-    assert_eq!(peer.line(), "WATCHING");
+    peer.watch(0);
 }
 fn remove_through_canonical_service(
     server: &mut Server,
     network: &Network,
     options: &ServerOptions,
     model: u64,
+    history: &mut Vec<Reading>,
 ) {
     let time = server.simulation().elapsed();
     let epoch = server.simulation().epoch();
@@ -622,7 +354,9 @@ fn remove_through_canonical_service(
             matched = true;
             break;
         }
+        sample_history::record(history, sample(server));
         server.update().unwrap();
+        sample_history::record(history, sample(server));
         assert_eq!(
             (server.simulation().elapsed(), server.simulation().epoch()),
             (time, epoch)
@@ -649,7 +383,9 @@ fn remove_through_canonical_service(
             Instant::now() < deadline,
             "actual blocking removal reply deadline"
         );
+        sample_history::record(history, sample(server));
         server.update().unwrap();
+        sample_history::record(history, sample(server));
         assert_eq!(
             (
                 server.simulation().elapsed(),
@@ -704,7 +440,7 @@ fn reset_loaded(server: &mut Server) {
     assert!(sample(server).is_none());
 }
 #[test]
-fn real_cpp_wind_relative_air_speed_packets_survive_rotation_demand_pause_reset_and_removal() {
+fn real_wire_wind_relative_air_speed_packets_survive_rotation_demand_pause_reset_and_removal() {
     for noisy in [false, true] {
         let xml = if noisy {
             XML.replace("<air_speed/>","<air_speed><pressure><noise type='gaussian'><mean>0.1</mean><stddev>0</stddev></noise></pressure></air_speed>")
@@ -721,6 +457,7 @@ fn real_cpp_wind_relative_air_speed_packets_survive_rotation_demand_pause_reset_
         queue_link_world_velocity(&mut sim, body, [3.0, -1.0, 0.5], [0.4, -0.2, 2.0]).unwrap();
         let mut server = network.server(sim, options.clone()).unwrap();
         assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
+        let mut history = Vec::new();
         // With no consumer, no new sample or sensor deadline is consumed.
         for _ in 0..10 {
             assert!(server.apply_local_control(WorldControl {
@@ -728,17 +465,18 @@ fn real_cpp_wind_relative_air_speed_packets_survive_rotation_demand_pause_reset_
                 multi_step: 1,
                 ..Default::default()
             }));
+            sample_history::record(&mut history, sample(&server));
             server.update().unwrap();
+            sample_history::record(&mut history, sample(&server));
             assert!(sample(&server).is_none());
         }
         assert_eq!(server.counters().air_speeds_queued, 0);
-        let mut peer = start_peer(&network, &options);
-        assert_eq!(peer.line(), "READY air-speed-wind");
-        let mut seq = prime_and_arm(&mut peer, &mut server);
+        let mut peer = start_peer(&network, &options, &server);
+        let mut seq = prime_and_arm(&mut peer, &mut server, "initial", &mut history);
         let first = sample(&server).unwrap();
         let mut pressures = vec![first.2.diff_pressure.to_bits()];
         for _ in 0..3 {
-            advance(&mut server, &mut peer, 10, Some(&mut seq));
+            advance(&mut server, &mut peer, 10, Some(&mut seq), &mut history);
             pressures.push(sample(&server).unwrap().2.diff_pressure.to_bits());
         }
         assert!(
@@ -747,25 +485,29 @@ fn real_cpp_wind_relative_air_speed_packets_survive_rotation_demand_pause_reset_
         );
         let held = sample(&server);
         for _ in 0..3 {
-            update(&mut server, &mut peer, Some(&mut seq));
+            update(&mut server, &mut peer, Some(&mut seq), &mut history);
             assert_eq!(sample(&server), held);
         }
         drop_feedback(&mut peer);
         let deadline = Instant::now() + Duration::from_secs(5);
         while sample(&server).is_some() {
+            sample_history::record(&mut history, sample(&server));
             server.update().unwrap();
+            sample_history::record(&mut history, sample(&server));
             assert!(Instant::now() < deadline, "actual demand retirement");
             std::thread::sleep(Duration::from_millis(1));
         }
         let count = server.counters().air_speeds_queued;
-        advance(&mut server, &mut peer, 20, None);
+        advance(&mut server, &mut peer, 20, None, &mut history);
         assert!(sample(&server).is_none());
         assert_eq!(server.counters().air_speeds_queued, count);
         watch_feedback(&mut peer);
-        seq = prime_and_arm(&mut peer, &mut server);
-        advance(&mut server, &mut peer, 10, Some(&mut seq));
+        seq = prime_and_arm(&mut peer, &mut server, "reconnect", &mut history);
+        advance(&mut server, &mut peer, 10, Some(&mut seq), &mut history);
         drop_feedback(&mut peer);
+        sample_history::record(&mut history, sample(&server));
         reset_loaded(&mut server);
+        sample_history::record(&mut history, sample(&server));
         assert_eq!(
             id(server.simulation(), "default::rig::body::air_speed"),
             sensor
@@ -779,46 +521,42 @@ fn real_cpp_wind_relative_air_speed_packets_survive_rotation_demand_pause_reset_
                 .is_none()
         );
         watch_feedback(&mut peer);
-        seq = prime_and_arm(&mut peer, &mut server);
+        seq = prime_and_arm(&mut peer, &mut server, "loaded-reset", &mut history);
         let reset = sample(&server).unwrap();
         assert_eq!(reset.1, 1);
-        advance(&mut server, &mut peer, 10, Some(&mut seq));
+        advance(&mut server, &mut peer, 10, Some(&mut seq), &mut history);
         assert_eq!(
             sample(&server).unwrap().2,
             reset.2,
             "reset clears motion and preserves immutable wind/noise"
         );
         drop_feedback(&mut peer);
-        remove_through_canonical_service(&mut server, &network, &options, owner);
+        remove_through_canonical_service(&mut server, &network, &options, owner, &mut history);
         assert!(entity_by_id(server.simulation().world(), sensor).is_none());
+        sample_history::record(&mut history, sample(&server));
         server.update().unwrap();
-        peer.command("retired");
-        assert_eq!(peer.line(), "RETIRED");
+        sample_history::record(&mut history, sample(&server));
+        peer.assert_retired(0);
+        sample_history::record(&mut history, sample(&server));
         reset_loaded(&mut server);
+        sample_history::record(&mut history, sample(&server));
         assert_eq!(
             id(server.simulation(), "default::rig::body::air_speed"),
             sensor
         );
         watch_feedback(&mut peer);
-        seq = prime_and_arm(&mut peer, &mut server);
+        seq = prime_and_arm(&mut peer, &mut server, "removal-reset", &mut history);
         assert_eq!(sample(&server).unwrap().2, reset.2);
-        advance(&mut server, &mut peer, 10, Some(&mut seq));
+        advance(&mut server, &mut peer, 10, Some(&mut seq), &mut history);
         drop_feedback(&mut peer);
-        peer.command("finish");
-        assert_eq!(peer.line(), "PASS canonical AirSpeed wind");
-        let (status, stderr) = peer.finish();
-        assert!(
-            status.success(),
-            "{status}: {stderr}; {}",
-            peer.diagnostics()
-        );
-        assert!(stderr.is_empty(), "{stderr}");
+        peer.finish();
         assert_eq!(server.counters().air_speed_failures, 0);
         assert_eq!(server.counters().invalid_air_speed_samples, 0);
         server.shutdown();
         assert!(matches!(server.update(), Err(Error::WorldClosed)));
     }
 }
+
 #[test]
 fn finite_wind_overflow_is_a_held_ideal_sample_error_without_canonical_output_or_clock_fault() {
     let xml = XML.replace(

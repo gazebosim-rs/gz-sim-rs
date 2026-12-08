@@ -1,5 +1,16 @@
 # Selected headless stream measurement
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+> The retained Rust build-record validator is now `scripts/rust_benchmark_records.py`,
+> an importable library; it is not a replacement executable benchmark CLI.
+
+
 Public simulator `1c32b9d` with Transport `c21ffcc` was compared with the pinned
 native Server, Physics, Imu and SceneBroadcaster. Both run the same two-model TPE
 fixture with one noise-free 1000 Hz IMU, 1 ms physics and initial 1 m/s velocity.

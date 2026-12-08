@@ -16,14 +16,10 @@ use gz_sim_server::{Error, InterestPolicy, Server, ServerOptions};
 use std::{
     num::NonZeroUsize,
     path::Path,
-    process::{Child, Command, Stdio},
-    sync::OnceLock,
     time::{Duration, Instant},
 };
 use zenoh::Wait;
 
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
 const XML: &str = include_str!("../../../examples/m33_robot_sensors.sdf");
 
 fn load() -> Simulation {
@@ -68,7 +64,6 @@ fn config(connect: &[String]) -> zenoh::Config {
 struct Network {
     observer: zenoh::Session,
     clients: zenoh::Config,
-    directory: tempfile::TempDir,
 }
 impl Network {
     fn new() -> Self {
@@ -85,18 +80,7 @@ impl Network {
         assert!(locators[0].starts_with("tcp/127.0.0.1:"));
         assert_ne!(locators[0], "tcp/127.0.0.1:0");
         let clients = config(&locators);
-        let directory = tempfile::tempdir().unwrap();
-        // Same explicit endpoint is consumed by the qualified native peer.
-        let native = serde_json::json!({"mode":"client","listen":{"endpoints":[]},
-            "connect":{"endpoints":locators,"timeout_ms":2000},
-            "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
-            "transport":{"shared_memory":{"enabled":false}}});
-        std::fs::write(directory.path().join("client.json"), native.to_string()).unwrap();
-        Self {
-            observer,
-            clients,
-            directory,
-        }
+        Self { observer, clients }
     }
     fn options(&self) -> ServerOptions {
         ServerOptions {
@@ -674,101 +658,4 @@ fn no_demand_removal_and_initial_collision_refusal_keep_the_complete_robot_contr
             );
         }
     }
-}
-
-fn native_peer() -> &'static zenoh_peer::NativePeer {
-    static PEER: OnceLock<zenoh_peer::NativePeer> = OnceLock::new();
-    PEER.get_or_init(|| {
-        zenoh_peer::NativePeer::build(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-            "robot_sensors",
-        )
-    })
-}
-struct Peer(Child);
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if self.0.try_wait().unwrap().is_none() {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-}
-#[test]
-fn cpp_peer_drives_the_actual_robot_and_receives_both_canonical_sensor_types() {
-    let network = Network::new();
-    let options = network.options();
-    let mut server = network.server(load(), options.clone()).unwrap();
-    assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
-    let mut command = Command::new(&native_peer().binary);
-    native_peer().configure_runtime(&mut command);
-    command
-        .env("GZ_PARTITION", &options.partition)
-        .env("GZ_IP", "127.0.0.1")
-        .env("GZ_TRANSPORT_IMPLEMENTATION", "zenoh")
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env("ZENOH_CONFIG", network.directory.path().join("client.json"))
-        .env_remove("GZ_TRANSPORT_ZENOH_CONFIG_OVERRIDE")
-        .env_remove("GZ_DISCOVERY_MSG_PORT")
-        .env_remove("GZ_DISCOVERY_SRV_PORT")
-        .env_remove("GZ_DISCOVERY_MULTICAST_IP")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .env_remove("LD_PRELOAD")
-        .env_remove("LD_AUDIT")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut peer = Peer(command.spawn().unwrap());
-    let deadline = Instant::now() + Duration::from_secs(45);
-    let status = loop {
-        server.update().unwrap();
-        if let Some(status) = peer.0.try_wait().unwrap() {
-            break status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "native dual-sensor peer deadline"
-        );
-        std::thread::sleep(Duration::from_millis(1));
-    };
-    use std::io::Read;
-    let mut stdout = String::new();
-    let mut stderr = String::new();
-    peer.0
-        .stdout
-        .take()
-        .unwrap()
-        .read_to_string(&mut stdout)
-        .unwrap();
-    peer.0
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut stderr)
-        .unwrap();
-    assert!(
-        status.success(),
-        "native status={status} stdout={stdout} stderr={stderr}"
-    );
-    assert_eq!(
-        stdout.trim(),
-        "PASS native robot_sensors IMU LaserScan forward turn"
-    );
-    assert!(stderr.is_empty(), "{stderr}");
-    assert_eq!(server.counters().diff_drive_commands_applied, 2);
-    assert!(
-        server.counters().imus_queued > 0
-            && server.counters().lidars_queued > 0
-            && server.counters().odometries_queued > 0
-    );
-    assert!(server.simulation().is_paused());
-    assert_eq!(
-        (
-            server.counters().imu_failures,
-            server.counters().lidar_failures
-        ),
-        (0, 0)
-    );
-    server.shutdown();
 }

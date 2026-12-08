@@ -1,3 +1,28 @@
+## Current scope: C++ retirement on official Main
+
+The owner directed removal of all owned C++ code and dedicated support
+infrastructure, retaining interoperability at the wire protocol. This isolated
+candidate starts at official Main c572ad726a175c4ab0ff088bf8c734b3b0da563f.
+Preserve all Main physics, GPU, Fuel and other nonowned work. Apply only the
+reviewed C++ retirement and wire-fixture corrections; the unaccepted optional
+Python delivery remains queued separately and is not introduced here.
+
+D34 supersedes older C++ client/API/ABI/SDK/provision obligations below.
+Preserve protocol schemas, golden data, numerical oracles, Rust physics/wire
+checks, shared C/system-linker and protoc inputs, and frozen historical evidence.
+Cancelled C++ checks receive no passing credit. See docs/WIRE_INTEROPERABILITY.md.
+Complete implementation, regressions, documentation and independent Source review
+before one consolidated mandatory normal, strict coverage and exact hosted CI.
+No current acceptance or qualification transfers from older candidates.
+The preceding checked 4709558 candidate remains frozen on its exact older Main
+basis. This successor retains its reviewed retirement and fixture code while
+preserving the new Main lateral ankle work. New Source review, one full normal,
+independent retained DATA, exact hosted/official evidence and fresh Main guards
+remain mandatory. Pending owner coordination questions imply no approval.
+Preserve the persistent demo and Fuel ownership. Finish this delivery before
+establishing the separately queued 1.0 milestone. Older scope headings below
+are retained historical context where superseded by this instruction.
+
 ## Current development: M76 CameraInfo projection offsets
 
 [M76](docs/M76_DELIVERY.md) adds finite signed explicit SDF projection tx/ty only to
