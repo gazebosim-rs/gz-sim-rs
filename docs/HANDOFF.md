@@ -1,3 +1,34 @@
+## Current delivery: owned C++ source and infrastructure retirement
+
+The owner expanded D34 to remove all owned C++ code and dedicated C++
+infrastructure, including unsupported entry-point tombstones. This isolated C6
+Source candidate starts from C5 staged tree
+`4ea737526e69084efebcdb4b175f548c8353560e`, with HEAD at
+`f68770063cf5521ff1b65b1cdd12bb876a7c56d6`. C5's reviewed/formatted
+Source and uninvoked check cycle confer no pass on C6; original f687 local
+passes and hosted failures remain bound to their exact historical Source.
+
+The removal, meaningful regression Source, documentation and exact ledger are
+prepared for whole independent review. At this Source checkpoint no C6 tests,
+lint, formatting, build or full check cycle has run; the candidate is unqualified.
+Retain canonical wire/schema/data assertions, Rust physics, independent Python,
+GPU, lifecycle and strict local/hosted/official/package gates. Captured goldens,
+attribution and old results remain unchanged; source originals remain in frozen
+trees/Git history. Do not recreate retired C++ tools to replay old commands.
+
+The prior SSD reserve hold and pending resource question are separate from
+Source removal authority. No storage cleanup or demo stop/restart is released
+here. Root's current WORK_LOG and current-scope artifacts are authoritative for
+actual runtime/resource status. The bounded 1.0 milestone remains queued after
+current delivery completion.
+
+## Historical M76 and earlier checkpoint records
+
+The complete original body below retains its original headings, observations and
+values. Its headings labelled current and its C++ execution instructions describe
+those historical checkpoints, not this delivery; retained Rust/wire/data behavior
+and applicable checks remain required under [the wire contract](WIRE_INTEROPERABILITY.md).
+
 ## Current development: M76 CameraInfo projection offsets
 
 [M76](M76_DELIVERY.md) adds finite signed explicit SDF projection tx/ty only to

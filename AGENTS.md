@@ -1,3 +1,81 @@
+## Current scope: C++ retirement integrated onto Main c538
+
+This isolated candidate starts at official Main
+`c53898c21a802bb2ce0c0ee33b03a3118e0534f5`, whose direct parent is
+`c572ad726a175c4ab0ff088bf8c734b3b0da563f`. Root applied only the exact
+274-path C++ retirement and wire-fixture delta from that parent through frozen
+C13 Source tree `619767e67aa0534c644934b48b035793d437930d`, without conflicts.
+The thirty-seven newer Main paths are disjoint external-owner physics, example
+and measurement work. Preserve all of those paths and every other nonowned Main
+byte and mode; do not replace them with the older candidate's files. Preserve
+frozen C13 and its evidence unchanged.
+
+C13 supplies reviewed code, not qualification: its full verification never
+started. No local, hosted, runtime or acceptance result transfers to this new
+Main integration. Complete whole integration Source review and custody before
+one consolidated full normal, strict coverage, independent retained DATA and
+exact hosted/official proof, then fresh Main/nonforced merge guards. No check,
+Source commit or publication has occurred for this context-authoring batch.
+The optional Python feature remains excluded and separately queued. C++
+obligations remain cancelled, not passed; preserve the wire contract, golden
+data, Rust physics/GPU, Fuel, persistent demo and all historical outcomes.
+Finish this delivery before the queued 1.0 milestone.
+
+## Historical C13 camera-fixture checkpoint — unchanged below
+
+## Current scope: camera listener fixture isolation for C++ retirement
+
+This isolated successor starts at checked review commit
+`b6e302b9fbddd72f115528ef153b51f3c7e75a49`, whose parent is official Main
+`c572ad726a175c4ab0ff088bf8c734b3b0da563f`. Preserve its complete C++ retirement,
+wire regressions and all nonowned Main work. The optional Python feature remains
+separately queued. Do not mutate the frozen predecessor or its evidence.
+
+The predecessor passed its full local hook and retained DATA audit. Its exact
+hosted renderer job then failed one camera fixture: the CLI could not bind
+`127.0.0.1:39212`, followed by a first-Clock timeout. The occupying socket is
+unknown. The earlier IMU failure is now observed passing in that job. Its Core
+job and whole-run conclusion remain unobserved at this Source checkpoint.
+These retained outcomes do not qualify this successor or permit Main promotion.
+
+Correct only the test fixture's listener-port isolation. Read the actual kernel
+ephemeral range in its already-proven private network namespace, choose three
+distinct nonprivileged listener ports outside that inclusive range, reserve them
+once and release only the selected reservation immediately before CLI spawn.
+Do not retry failed binds, change sysctls or production transport, increase
+deadlines, weaken packet/lifecycle assertions or claim the old socket owner.
+Complete meaningful regression Source and the fixture guide before independent
+whole Source review; batch findings before the one consolidated final cycle.
+All mandatory normal, strict coverage, retained DATA, exact hosted/official and
+fresh Main guards remain required. Preserve Fuel, the persistent demo, all
+historical failures and cancelled-versus-passed distinctions. Finish C++ removal
+before the separately queued 1.0 milestone.
+
+## Historical checkpoint: C++ retirement on official Main
+
+The owner directed removal of all owned C++ code and dedicated support
+infrastructure, retaining interoperability at the wire protocol. This isolated
+candidate starts at official Main c572ad726a175c4ab0ff088bf8c734b3b0da563f.
+Preserve all Main physics, GPU, Fuel and other nonowned work. Apply only the
+reviewed C++ retirement and wire-fixture corrections; the unaccepted optional
+Python delivery remains queued separately and is not introduced here.
+
+D34 supersedes older C++ client/API/ABI/SDK/provision obligations below.
+Preserve protocol schemas, golden data, numerical oracles, Rust physics/wire
+checks, shared C/system-linker and protoc inputs, and frozen historical evidence.
+Cancelled C++ checks receive no passing credit. See docs/WIRE_INTEROPERABILITY.md.
+Complete implementation, regressions, documentation and independent Source review
+before one consolidated mandatory normal, strict coverage and exact hosted CI.
+No current acceptance or qualification transfers from older candidates.
+The preceding checked 4709558 candidate remains frozen on its exact older Main
+basis. This successor retains its reviewed retirement and fixture code while
+preserving the new Main lateral ankle work. New Source review, one full normal,
+independent retained DATA, exact hosted/official evidence and fresh Main guards
+remain mandatory. Pending owner coordination questions imply no approval.
+Preserve the persistent demo and Fuel ownership. Finish this delivery before
+establishing the separately queued 1.0 milestone. Older scope headings below
+are retained historical context where superseded by this instruction.
+
 ## Current development: M76 CameraInfo projection offsets
 
 [M76](docs/M76_DELIVERY.md) adds finite signed explicit SDF projection tx/ty only to

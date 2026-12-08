@@ -291,6 +291,9 @@ RGB_TESTS = [
     "signed_skew_keeps_workers_lazy_and_preserves_projection_refusals",
     "visibility_masks_keep_workers_lazy_and_refuse_reserved_camera_bits",
     "projection_offsets_keep_workers_lazy_and_refuse_nonfinite_selected_offsets",
+    "camera_listener_port_selection_preserves_inclusive_bounds_and_distinctness",
+    "camera_listener_port_selection_refuses_malformed_and_insufficient_ranges",
+    "camera_listener_reservations_exclude_automatic_sources_and_release_exact_addresses",
 ]
 # The retained directory and feature names stay RGB for compatibility. This
 # CPU-only proof also covers loaded depth admission without demand or GPU images.

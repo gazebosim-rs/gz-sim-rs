@@ -89,21 +89,12 @@ canonical gz-math reference headers. At 640×480, fx=400, fy=450, cx=270,
 cy=190, near=0.1 and far=100, it returned rows
 `[1.25,0,0.15625,0]`, `[0,1.875,-0.20833333333333326,0]`,
 `[0,0,-1.002002002002002,-0.20020020020020018]`, `[0,0,-1,0]`.
-The retained probe is `crates/gz-render-frame/tests/fixtures/native_projection.cc`.
-With the pinned sensor checkout in `SENSORS_SOURCE`, its generated build headers
-in `SENSORS_BUILD/include`, and the canonical SDK prefix in `REFERENCE_PREFIX`,
-it can be reproduced with:
-
-```sh
-PKG_CONFIG_PATH="$REFERENCE_PREFIX/lib/pkgconfig" c++ -O0 -g0 -Wall -Wextra -Werror \
-  -I"$SENSORS_SOURCE/src" -I"$SENSORS_BUILD/include" \
-  crates/gz-render-frame/tests/fixtures/native_projection.cc \
-  "$SENSORS_SOURCE/src/CameraSensorUtil.cc" \
-  $(PKG_CONFIG_PATH="$REFERENCE_PREFIX/lib/pkgconfig" pkg-config --cflags --libs gz-math) \
-  -Wl,--disable-new-dtags -Wl,-rpath,"$REFERENCE_PREFIX/lib" \
-  -o /tmp/gz-camera-native-projection
-env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT /tmp/gz-camera-native-projection
-```
+The historical generator was
+`crates/gz-render-frame/tests/fixtures/native_projection.cc` in the frozen
+`f6877006` source. D34's expanded source-removal instruction deletes the owned
+C++ generator and its compiler/SDK recipe from this candidate. The recorded
+matrices, source attribution and existing Rust numeric comparisons remain
+unchanged. This retirement neither recaptures the data nor reports a new pass.
 
 The matrix is compared after converting OpenGL depth [-1,1] to finite reverse
 [1,0]; the implementation uses glam's maintained asymmetric frustum. Native

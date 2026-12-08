@@ -141,6 +141,92 @@ DISTRIBUTED_CASES = (
 )
 
 
+# Historical qualified harness occurrences, not a discovery-based name filter.
+WIRE_PORT_RENAMES = (
+    ("crates/gz-sim-server/tests/native.rs",
+     "cpp_client_observes_light_pose_groups_owned_ids_and_loaded_reset",
+     "wire_client_observes_light_pose_groups_owned_ids_and_loaded_reset",
+     "crates/gz-sim-server/tests/native.rs"),
+    ("crates/gz-sim-server/src/lib.rs",
+     "tests::native_force_tests::real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines",
+     "tests::native_force_tests::real_wire_publisher_controls_loaded_joint_force_on_all_dynamic_engines",
+     "crates/gz-sim-server/tests/private/native_forces.rs"),
+    ("crates/gz-sim-server/src/lib.rs",
+     "tests::native_force_tests::unread_native_force_queue_is_discarded_when_subscriptions_restart",
+     "tests::native_force_tests::unread_wire_force_queue_is_discarded_when_subscriptions_restart",
+     "crates/gz-sim-server/tests/private/native_forces.rs"),
+)
+WIRE_PORT_CANCELLATIONS = (
+    ("crates/gz-sim-server/tests/native.rs",
+     "cpp_client_controls_a_real_sdf_world_and_observes_exact_clock_time",
+     "crates/gz-sim-server/tests/native.rs"),
+    ("crates/gz-sim-server/tests/native.rs",
+     "zenoh_peer::tests::mismatched_or_unusable_selected_metadata_is_rejected",
+     "tests/support/zenoh_peer.rs"),
+    ("crates/gz-sim-server/tests/native.rs",
+     "zenoh_peer::tests::selected_metadata_controls_runtime_without_overwriting_case_config",
+     "tests/support/zenoh_peer.rs"),
+    ("crates/gz-sim-server/src/lib.rs",
+     "tests::native_force_tests::zenoh_peer::tests::mismatched_or_unusable_selected_metadata_is_rejected",
+     "tests/support/zenoh_peer.rs"),
+    ("crates/gz-sim-server/src/lib.rs",
+     "tests::native_force_tests::zenoh_peer::tests::selected_metadata_controls_runtime_without_overwriting_case_config",
+     "tests/support/zenoh_peer.rs"),
+)
+
+
+def wire_port_definition_count(root, source, name):
+    """Check only the exact reviewed definition leaf, never infer runnable names."""
+    path = root / source
+    require(not path.is_symlink() and path.resolve().is_relative_to(root),
+            f"unsafe wire port definition source: {source}")
+    if not path.exists():
+        return 0
+    require(path.is_file() and path == path.resolve(),
+            f"nonordinary wire port definition source: {source}")
+    leaf = re.escape(name.rsplit("::", 1)[-1])
+    return len(re.findall(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+" +
+                          leaf + r"\s*\(", path.read_text()))
+
+
+def current_wire_port_cases(root, ports):
+    """Apply the closed owner-reviewed D34 overlay to the unchanged 1085 history."""
+    root = root.resolve()
+    require(isinstance(ports, dict) and all(isinstance(names, list) and
+            all(isinstance(name, str) and name for name in names) and
+            len(names) == len(set(names)) for names in ports.values()),
+            "duplicate or invalid historical wire port selection")
+    require(sum(map(len, ports.values())) == 1085,
+            "historical local wire port selection differs")
+    changes = [(source, old) for source, old, *_ in WIRE_PORT_RENAMES]
+    changes.extend((source, old) for source, old, _ in WIRE_PORT_CANCELLATIONS)
+    require(len(WIRE_PORT_RENAMES) == 3 and len(WIRE_PORT_CANCELLATIONS) == 5
+            and len(changes) == len(set(changes)) == 8,
+            "duplicate or invalid closed wire port overlay")
+    require(len({(definition, old.rsplit("::", 1)[-1])
+                 for _, old, definition in WIRE_PORT_CANCELLATIONS}) == 3,
+            "wire cancellation body inventory differs")
+    projected = {source: names[:] for source, names in ports.items()}
+    for source, old in changes:
+        require(source in projected and projected[source].count(old) == 1,
+                f"missing historical wire port identity: {source}: {old}")
+    for source, old, new, definition in WIRE_PORT_RENAMES:
+        require(new not in projected[source], f"wire port identity collision: {source}: {new}")
+        require(wire_port_definition_count(root, definition, old) == 0,
+                f"stale wire port definition: {definition}: {old}")
+        require(wire_port_definition_count(root, definition, new) == 1,
+                f"missing or duplicate current wire port definition: {definition}: {new}")
+        projected[source][projected[source].index(old)] = new
+    for source, old, definition in WIRE_PORT_CANCELLATIONS:
+        require(wire_port_definition_count(root, definition, old) == 0,
+                f"cancelled wire port definition returned: {definition}: {old}")
+        projected[source].remove(old)
+    require(sum(map(len, projected.values())) == 1080 and
+            all(len(names) == len(set(names)) for names in projected.values()),
+            "current wire port selection differs")
+    return projected
+
+
 def check_distributed_definitions(root):
     names = [name.rsplit("::", 1)[1].encode() for name in DISTRIBUTED_CASES]
     for source in (root / "crates").rglob("*.rs"):
@@ -216,7 +302,7 @@ def case_roster(root, profile):
     selection = cases["local"].copy()
     if profile == "renderer":
         require(selection.keys().isdisjoint(cases["ports"]), "duplicate registered suite")
-        selection.update(retained_port_cases(root, cases["ports"]))
+        selection.update(current_wire_port_cases(root, retained_port_cases(root, cases["ports"])))
     return selection
 
 
@@ -275,7 +361,15 @@ def registered_cases(root, directory, env, artifacts, profile):
 
 def port_accounting(root):
     proof = port_ownership(root)
-    return {"full_integration_registered": 1087, "local_registered_passed": 1085,
+    # Called after all current registered runs; receipt_files rechecks their exact proof.
+    cases = json.loads((root / CASE_FILE).read_text())
+    require(digest(root / CASE_FILE) == CASE_SHA256, "local and upstream case inventory differs")
+    current = current_wire_port_cases(root, retained_port_cases(root, cases["ports"]))
+    return {"full_integration_registered": 1087, "local_registered_passed": sum(map(len, current.values())),
+            "historical_local_registered_passed": 1085,
+            "wire_renames": [list(row[:3]) for row in WIRE_PORT_RENAMES],
+            "cancelled_cpp_qualified_occurrences": [list(row[:2]) for row in WIRE_PORT_CANCELLATIONS],
+            "cancelled_cpp_physical_bodies": 3, "cancelled_work_counted_as_passed": False,
             "distributed_only": list(DISTRIBUTED_CASES),
             "distributed_confirmed_on": proof["integration_confirmed"],
             "full_execution_receipt_sha256": INTEGRATION_RECEIPT_SHA256}

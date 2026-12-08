@@ -192,7 +192,7 @@ class AuxiliaryRetention(unittest.TestCase):
         old = "\n".join("test " + name + " ... ok" for name in QUALIFIER.RGB_TESTS[:14]) + "\n"
         complement = "\n".join("test " + name + " ... ok"
                                for name in QUALIFIER.RGB_TESTS if name != case) + "\n"
-        summary = "test result: ok. 21 passed; 0 failed; 0 ignored;\n"
+        summary = "test result: ok. 24 passed; 0 failed; 0 ignored;\n"
         self.write("rgb-camera/stdout", (complement + "test " + case + " ... ok\n" + summary).encode())
         self.finish_manifest()
         QUALIFIER.validate_evidence(self.root, self.directory)

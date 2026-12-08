@@ -4,8 +4,6 @@
 //! No native rendering, Manager, analytic-curved-surface or throughput parity claim.
 #[path = "../../gz-camera-output/tests/support/isolated_camera.rs"]
 mod isolation;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod selected_native;
 use gz_camera_output::{
     CameraCapture, CameraOutputError, CameraServer, CameraServerError, CameraServerOptions,
     Progress,
@@ -19,13 +17,11 @@ use gz_sim_proto::{
 use gz_sim_scene::{Name, PhysicsEngine, load_world_with_sdf_step};
 use gz_sim_server::ServerOptions;
 use std::{
-    io::{BufRead, BufReader, Read},
+    io::Read,
     num::NonZeroUsize,
-    process::{Child, Command, Stdio},
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicU8, Ordering},
-        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -56,7 +52,6 @@ struct Rig {
     app: CameraServer,
     settings: CameraServerOptions,
     observer: zenoh::Session,
-    endpoint: String,
     ids: [u64; 2],
     remove: Arc<AtomicU8>,
 }
@@ -135,7 +130,6 @@ impl Rig {
             app,
             settings,
             observer,
-            endpoint: endpoints[0].clone(),
             ids,
             remove,
         }
@@ -485,257 +479,6 @@ fn retired(worker: &Worker) {
     }
 }
 
-#[derive(Default)]
-struct Captured {
-    bytes: Vec<u8>,
-    error: Option<String>,
-}
-struct Native {
-    child: Child,
-    start: Option<u64>,
-    owner: usize,
-    lines: mpsc::Receiver<String>,
-    stdout: Arc<Mutex<Captured>>,
-    stderr: Arc<Mutex<Captured>>,
-    readers: Vec<thread::JoinHandle<()>>,
-    capture: std::path::PathBuf,
-    waited: Option<std::process::ExitStatus>,
-    saved: bool,
-    _config: tempfile::TempDir,
-}
-impl Native {
-    fn start(rig: &Rig, peer: &selected_native::NativePeer, owner: usize) -> Self {
-        assert!(owner < 2);
-        let config = tempfile::tempdir().unwrap();
-        let path = config.path().join("client.json");
-        std::fs::write(&path, serde_json::json!({"mode":"client","listen":{"endpoints":[]},"connect":{"endpoints":[rig.endpoint],"timeout_ms":2000},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},"transport":{"shared_memory":{"enabled":false}}}).to_string()).unwrap();
-        let mut command = Command::new(&peer.binary);
-        peer.configure_runtime(&mut command);
-        command
-            .args(["depth-pair", &owner.to_string()])
-            .env("GZ_IP", "127.0.0.1")
-            .env("GZ_PARTITION", &rig.app.server().options().partition)
-            .env("ZENOH_CONFIG", path)
-            .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-            .env_remove("GZ_TRANSPORT_USERNAME")
-            .env_remove("GZ_TRANSPORT_PASSWORD")
-            .env_remove("GZ_RELAY")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = command.spawn().unwrap();
-        let (tx, lines) = mpsc::sync_channel(8);
-        let stdout = Arc::new(Mutex::new(Captured::default()));
-        let stderr = Arc::new(Mutex::new(Captured::default()));
-        let out = child.stdout.take().unwrap();
-        let err = child.stderr.take().unwrap();
-        let saved_out = Arc::clone(&stdout);
-        let saved_err = Arc::clone(&stderr);
-        let readers = vec![
-            thread::spawn(move || {
-                let mut reader = BufReader::new(out).take(65537);
-                loop {
-                    let mut line = Vec::new();
-                    match reader.read_until(b'\n', &mut line) {
-                        Ok(0) => break,
-                        Ok(_) => {
-                            let mut saved = saved_out.lock().unwrap();
-                            if saved.bytes.len() + line.len() > 65536 {
-                                // Preserve the bounded original prefix on failure.
-                                let remaining = 65536 - saved.bytes.len();
-                                saved
-                                    .bytes
-                                    .extend_from_slice(&line[..remaining.min(line.len())]);
-                                saved.error =
-                                    Some("canonical consumer stdout exceeded 64 KiB".into());
-                                break;
-                            }
-                            saved.bytes.extend_from_slice(&line);
-                            match String::from_utf8(line) {
-                                Ok(line) => {
-                                    if tx.try_send(line.trim_end_matches('\n').to_owned()).is_err()
-                                    {
-                                        saved.error =
-                                            Some("bounded canonical phase queue exceeded".into());
-                                        break;
-                                    }
-                                }
-                                Err(error) => {
-                                    saved.error = Some(error.to_string());
-                                    break;
-                                }
-                            }
-                        }
-                        Err(error) => {
-                            saved_out.lock().unwrap().error = Some(error.to_string());
-                            break;
-                        }
-                    }
-                }
-            }),
-            thread::spawn(move || {
-                let mut bytes = Vec::new();
-                let result = err.take(4097).read_to_end(&mut bytes);
-                let mut saved = saved_err.lock().unwrap();
-                if bytes.len() > 4096 {
-                    bytes.truncate(4096);
-                    saved.error = Some("canonical consumer stderr exceeded 4 KiB".into());
-                } else if let Err(error) = result {
-                    saved.error = Some(error.to_string());
-                }
-                saved.bytes = bytes;
-            }),
-        ];
-        let mut owned = Self {
-            child,
-            start: None,
-            owner,
-            lines,
-            stdout,
-            stderr,
-            readers,
-            capture: peer.binary.parent().unwrap().to_owned(),
-            waited: None,
-            saved: false,
-            _config: config,
-        };
-        let (start, state, parent) = proc_identity(owned.child.id()).unwrap();
-        owned.start = Some(start);
-        assert!(!matches!(state, 'Z' | 'X'));
-        assert_eq!(parent, std::process::id());
-        owned
-    }
-    fn line(&self) -> String {
-        for saved in [&self.stdout, &self.stderr] {
-            assert!(saved.lock().unwrap().error.is_none());
-        }
-        self.lines
-            .recv_timeout(Duration::from_secs(20))
-            .expect("bounded actual canonical depth phase")
-    }
-    fn persist(&mut self, completed: bool) {
-        if self.saved {
-            return;
-        }
-        let out = self.stdout.lock().unwrap();
-        let err = self.stderr.lock().unwrap();
-        let save = |suffix: &str, bytes: &[u8]| {
-            let path = self
-                .capture
-                .join(format!("m69-depth-{}.{suffix}", self.owner));
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(path)
-                .unwrap();
-            std::io::Write::write_all(&mut file, bytes).unwrap();
-            file.sync_all().unwrap();
-        };
-        save("stdout", &out.bytes);
-        save("stderr", &err.bytes);
-        let record = serde_json::json!({"owner":self.owner,"pid":self.child.id(),"start_ticks":self.start,
-            "actual_exit_code":self.waited.as_ref().and_then(std::process::ExitStatus::code),
-            "actual_wait_reaped":self.waited.is_some(),"completed_canonical_checks":completed,
-            "stdout_bytes":out.bytes.len(),"stderr_bytes":err.bytes.len(),
-            "stdout_error":out.error,"stderr_error":err.error,"worker_exit_code":"UNKNOWN",
-            "scope":"One actual owned upstream consumer, full canonical Image/Info. Software pixels, not native rendering or Manager parity."});
-        save("receipt.json", &serde_json::to_vec_pretty(&record).unwrap());
-        self.saved = true;
-    }
-    fn finish(&mut self) -> usize {
-        let until = Instant::now() + Duration::from_secs(5);
-        loop {
-            if let Some(status) = self.child.try_wait().unwrap() {
-                self.waited = Some(status);
-                break;
-            }
-            assert!(
-                Instant::now() < until,
-                "actual canonical consumer wait did not finish"
-            );
-            thread::yield_now();
-        }
-        while self.readers.iter().any(|r| !r.is_finished()) {
-            assert!(
-                Instant::now() < until,
-                "actual consumer streams did not drain"
-            );
-            thread::yield_now();
-        }
-        for reader in self.readers.drain(..) {
-            reader.join().unwrap();
-        }
-        let valid = {
-            let out = self.stdout.lock().unwrap();
-            let err = self.stderr.lock().unwrap();
-            self.waited.as_ref().unwrap().success()
-                && out.error.is_none()
-                && err.error.is_none()
-                && err.bytes.is_empty()
-        };
-        self.persist(valid);
-        assert!(
-            valid,
-            "actual CPP owner{} wait={:?}; original streams retained",
-            self.owner, self.waited
-        );
-        assert!(
-            self.lines.try_recv().is_err(),
-            "no unexamined canonical stdout phases"
-        );
-        self.stdout.lock().unwrap().bytes.len()
-    }
-}
-impl Drop for Native {
-    fn drop(&mut self) {
-        if self.saved {
-            return;
-        }
-        if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = self.child.kill();
-        }
-        let until = Instant::now() + Duration::from_secs(5);
-        loop {
-            match self.child.try_wait() {
-                Ok(Some(status)) => {
-                    self.waited = Some(status);
-                    break;
-                }
-                Ok(None) if Instant::now() < until => thread::yield_now(),
-                other => {
-                    eprintln!("owned canonical wait UNKNOWN: {other:?}");
-                    break;
-                }
-            }
-        }
-        while self.readers.iter().any(|r| !r.is_finished()) && Instant::now() < until {
-            thread::yield_now();
-        }
-        for reader in self.readers.drain(..) {
-            if reader.is_finished() {
-                let _ = reader.join();
-            }
-        }
-        // Panic already marks failure. Preserve partial channels and actual wait
-        // without manufacturing completed packet checks or child exit0.
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.persist(false)));
-    }
-}
-fn decode_hex(text: &str) -> Vec<u8> {
-    assert!(text.len() <= 65536 && text.len().is_multiple_of(2));
-    text.as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let digit = |c| match c {
-                b'0'..=b'9' => c - b'0',
-                b'a'..=b'f' => c - b'a' + 10,
-                _ => panic!("canonical lowercase hex required"),
-            };
-            digit(pair[0]) * 16 + digit(pair[1])
-        })
-        .collect()
-}
-
 #[test]
 fn two_depth_owners_publish_full_metric_frames_and_two_canonical_owned_receipts() {
     if isolation::child(
@@ -745,19 +488,9 @@ fn two_depth_owners_publish_full_metric_frames_and_two_canonical_owned_receipts(
         return;
     }
     let mut rig = Rig::new();
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    let peer = selected_native::NativePeer::build(root, "camera");
-    let mut native = [Native::start(&rig, &peer, 0), Native::start(&rig, &peer, 1)];
-    assert_ne!(native[0].child.id(), native[1].child.id());
-    assert_eq!(native[0].line(), "ready depth pair 0");
-    assert_eq!(native[1].line(), "ready depth pair 1");
-    // At this matching boundary ONLY the two actual C++ peers subscribe.
-    // Local observers cannot manufacture their remote interest. Then register
-    // local callbacks on the same live hub before the first actual tick.
+    // Separate real subscriber queues replace the retired C++ consumers.
+    let wire_images: [Subscriber; 2] = std::array::from_fn(|owner| rig.subscriber(owner, true));
+    let wire_infos: [Subscriber; 2] = std::array::from_fn(|owner| rig.subscriber(owner, false));
     rig.matching([(true, true); 2]);
     for id in rig.ids {
         assert!(rig.app.camera_worker_diagnostics(id).is_none());
@@ -781,49 +514,20 @@ fn two_depth_owners_publish_full_metric_frames_and_two_canonical_owned_receipts(
         std::array::from_fn(|owner| rig.publish(owner, &images[owner], first, 0));
     assert_ne!(first_images[0].data, first_images[1].data);
     for (owner, (image, info)) in first_images.iter().zip(&first_infos).enumerate() {
-        for (kind, expected) in [
-            ("IMAGE", image.encode_to_vec()),
-            ("INFO", info.encode_to_vec()),
-        ] {
-            let line = native[owner].line();
-            let fields: Vec<_> = line.split(' ').collect();
-            assert_eq!(fields.len(), 2);
-            assert_eq!(fields[0], kind);
-            assert_eq!(
-                decode_hex(fields[1]),
-                expected,
-                "full canonical owner{owner} {kind}"
-            );
-        }
-    }
-    for (owner, consumer) in native.iter().enumerate() {
         assert_eq!(
-            consumer.line(),
-            format!("PASS canonical depth pair {owner}")
+            receive(&wire_images[owner], b"gz.msgs.Image"),
+            image.encode_to_vec(),
+            "full canonical image owner{owner}"
         );
+        assert_eq!(
+            receive(&wire_infos[owner], b"gz.msgs.CameraInfo"),
+            info.encode_to_vec(),
+            "full canonical info owner{owner}"
+        );
+        assert!(wire_images[owner].try_recv().unwrap().is_none());
+        assert!(wire_infos[owner].try_recv().unwrap().is_none());
     }
-    let stdout_bytes = [native[0].finish(), native[1].finish()];
-    assert!(stdout_bytes.into_iter().sum::<usize>() <= 131072);
-    let receipt = serde_json::to_vec_pretty(&serde_json::json!({
-        "actual_consumer_exit_codes":[native[0].waited.as_ref().unwrap().code(),native[1].waited.as_ref().unwrap().code()],
-        "actual_reaped":[true,true],"consumer_PIDs":[native[0].child.id(),native[1].child.id()],
-        "actual_start_ticks":[native[0].start,native[1].start],"sensor_ids":rig.ids,
-        "stdout_bytes":stdout_bytes,"per_stdout_cap":65536,"per_stderr_cap":4096,
-        "aggregate_cap":131072,"worker_exit_code":"UNKNOWN",
-        "scope":"Two simultaneous actual owned upstream canonical consumers; every LE metric word checked against independently declared geometry. No native rendering or Manager parity."})).unwrap();
-    assert!(stdout_bytes.into_iter().sum::<usize>() + receipt.len() <= 131072);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(
-            peer.binary
-                .parent()
-                .unwrap()
-                .join("m69-two-depth-consumers.json"),
-        )
-        .unwrap();
-    std::io::Write::write_all(&mut file, &receipt).unwrap();
-    file.sync_all().unwrap();
+    drop((wire_images, wire_infos));
     let mut acquisitions: [Vec<Duration>; 2] = std::array::from_fn(|_| vec![first]);
     while rig.app.server().simulation().elapsed() < Duration::from_millis(200) {
         let stamp = rig.tick();

@@ -2,10 +2,18 @@
 
 ## Acceptance rule
 
-Every retained upstream behavior must pass its existing test semantics. The owner
-allows faithful Rust ports of C++ tests while preserving fixtures, assertions,
-edge cases, and tolerances, checked against C++ reference runs. New Rust APIs do
-not justify reduced coverage of behavior.
+Every retained upstream behavior must pass its existing test semantics. Faithful
+Rust ports preserve fixtures, assertions, edge cases and tolerances. The owner
+cancelled C++ interoperability on 2026-12-05: no C++ API/ABI, client SDK or native
+C++ process qualification is supported. Retained language-neutral wire exchange
+and negative controls follow [WIRE_INTEROPERABILITY.md](WIRE_INTEROPERABILITY.md).
+Cancelled C++-specific obligations are retired scope, not passing tests; preserve
+their original evidence and failure status in frozen originals and Git history.
+The expanded owner instruction removes all owned C++ source and dedicated C++
+infrastructure, including unsupported CLI tombstones and callable historical
+benchmark implementations. Captured goldens, attribution and recorded source
+hashes stay intact. New Rust APIs do not justify reduced
+coverage of retained behavior.
 
 The rewrite also requires **strictly greater than 95% production Rust line and
 region coverage**, per production crate and for the workspace. The owner's >95%
@@ -15,7 +23,7 @@ performance gates are separate requirements.
 
 The current implementation and measured evidence are recorded in STATUS.md.
 The configured pre-commit hook exports the staged tree and runs strict verification,
-including real C++ scenarios. Passing this implemented subset does not establish
+including retained wire, physics and lifecycle scenarios. Passing this implemented subset does not establish
 complete upstream parity or phase acceptance. Never treat an empty workspace as
 100% covered.
 
@@ -37,17 +45,23 @@ become complete evidence. A retention error preserves and reports any original
 verification failure; a retention-only error also fails the hook. Artifact
 presence alone is no acceptance claim. Files outside the exported tree are never copied through links.
 
-## Pinned reference and complete test ledger
+## Pinned inputs and complete test ledger
 
-P0 builds the selected upstream main commits in an isolated, reproducible
-environment. Pin compiler, native engines, assets, environment, GPU/driver where
-applicable, and build flags. Fetch repositories by immutable SHA. Preserve a
-reference binary/image for differential runs without modifying the local originals.
+Pin the retained Rust compiler, dependency/source inputs, assets, environment,
+GPU/driver where applicable and build flags. Preserve original upstream fixture
+identities in frozen originals/Git history, captured golden data, historical test
+inventories and recorded reference outcomes. Do not keep owned C++ generator or
+peer source merely to rehash it: bind its recorded historical identity and retain
+the existing data/pin assertions without compiling or recapturing anything. The old P0
+C++ build/CTest/gtest execution plan is historical and no longer a release
+prerequisite. Ruby and the retired DART/MuJoCo product backends are not active
+requirements either. Do not delete their historical inventories.
 
-Enumerate actual CTest targets and expanded gtest cases, not just TEST macros.
-Include Ruby, Python, CLI, integration, regression, backend, GPU, performance,
-and behavior-bearing example tests. Track disabled cases and platform/backend
-conditions. Compare runtime enumeration against the static source inventory.
+Enumerate actual retained Rust, Python, CLI, integration, regression, backend,
+GPU, wire, performance and behavior-bearing example cases. Track disabled cases
+and conditions; compare the applicable runtime roster with the reviewed source
+inventory. Mark cancelled C++-specific cases as retired, separately from retained
+behavior implemented or faithfully ported into Rust.
 
 Each ledger entry needs:
 
@@ -64,10 +78,13 @@ Each ledger entry needs:
 | Follow-up | Owner and task for unresolved issues; no silent exception expiry |
 
 Use one entry for each expanded parameter/backend case or an explicit structured
-expansion. CI rejects unmapped cases, deleted fixture hashes, duplicate IDs,
-unexplained changed counts, and missing evidence for “passed” entries. Early
-milestones can carry clearly pending future tasks; P7 cannot have retained-scope
-pending, unavailable, or failing required cases.
+expansion. Reviewed ledger acceptance requires no unmapped retained cases,
+unexplained fixture/count changes, duplicate IDs or missing evidence for a pass.
+Maintained automation enforces its implemented selected inventories and gates;
+it does not establish complete upstream enumeration or universal ledger coverage.
+Review must reconcile the remaining ledger scope explicitly. Early milestones
+can carry clearly pending future tasks; P7 cannot have retained-scope pending,
+unavailable or failing required cases.
 
 Do not mark baseline failures as Rust passes. Investigate them, record any
 upstream defect separately, and add corrected behavior only with a reviewed
@@ -75,7 +92,13 @@ specification. A new tolerance or corrected fixture needs an explanation and
 regression test, not a blanket waiver. A flaky test needs repair or a documented
 blocking issue; automatic retries do not convert it into reliable acceptance.
 
-### Cached Zenoh runtime probe after the recorded libc update
+### Historical C++ Zenoh runtime probe after the recorded libc update
+
+This section preserves the old procedure and evidence interpretation. Its C++
+probe/SDK execution and native-client provenance requirements are cancelled by
+the wire-only decision; none is an active release prerequisite. The original
+records and failed outcomes remain immutable. The following historical wording
+does not authorize a new probe or require native execution.
 
 The normal path still validates the selected native reference strictly. A stale
 probe dependency table is a failure; never edit its original `environment.json`,
@@ -117,6 +140,10 @@ of those gates by itself.
 
 ### Historical DART replay after the recorded libc update
 
+DART was cancelled under the existing backend decision; C++ qualification is now
+also cancelled. This retained procedure is historical only and authorizes no
+execution. Its literal gates and records below describe the earlier checkpoint.
+
 The historical fixture remains immutable. The default unset dependency selection
 keeps its strict eighteen-library map. For the reviewed M58 transition only,
 `GZ_NATIVE_DEPENDENCY_SNAPSHOT` selects the exact current snapshot plus retained
@@ -137,18 +164,21 @@ reviewed complete normal performs the actual required native execution.
 
 ## Test migration routes
 
-1. **Unchanged upstream harness:** compile the original test against a thin
-   adapter where useful. Test the Rust implementation, not the old library
-   accidentally left in the link path. Record linkage/provenance.
+1. **Retained harness:** exercise the retained Rust/Python/CLI or language-neutral
+   wire surface with the applicable original assertions and fixture semantics.
+   Retire C++ API/ABI/SDK/native-process harness obligations explicitly; an old
+   C++ client is not a required compatibility implementation.
 2. **Faithful port:** retain input/fixture and assertion semantics, including
    exception/error and lifecycle checks. Rust ownership differences can change
    expression syntax; they cannot remove behavioral cases. Review both sources.
-3. **Differential runner:** run old and new systems on the same inputs and emit
-   canonical observations. Compare values, protocol responses, timestamps,
-   ordering where defined, and resource outcomes. Canonicalization must not erase
-   meaningful differences.
+3. **Behavior/wire comparison:** use the same retained inputs and independently
+   meaningful expected observations. Compare physical values, protobuf payloads,
+   canonical keys, protocol responses, timestamps, specified ordering and resource
+   outcomes. Canonicalization must not erase meaningful differences. Historical
+   references may explain the oracle without requiring a new C++ process.
 4. **Explicit removed scope:** classify Bullet/Bullet Featherstone, GUI-only,
-   Ogre-internal, CMake-only, and superseded C++ implementation-mechanism tests
+   Ogre-internal, CMake-only, and all cancelled C++ interoperability/API/ABI/SDK
+   or superseded implementation-mechanism tests
    with rationale. Preserve their relevant user behavior through another route.
 
 The release report publishes counts for all four routes and unresolved cases.
@@ -156,8 +186,8 @@ It must not say every upstream test ran unchanged unless that is literally true.
 
 ## Numerical and sensor validation
 
-Use same-engine differential tests for DART and MuJoCo with pinned settings.
-Cross-engine tests assert physical contracts and predeclared error budgets, not
+DART and MuJoCo execution is retired. Retained Rapier f64 and TPE tests preserve
+their physical contracts, original fixtures and predeclared error budgets, not
 identical trajectories. Compare transforms with consistent quaternion signs and
 frame definitions without hiding orientation error. Specify absolute/relative
 error and units, time horizon, transient behavior, and statistical confidence.
@@ -210,15 +240,16 @@ adapters, error paths, and native-boundary Rust code when executable and owned.
 Do not exclude entire FFI, IO, rendering, or “hard to test” modules.
 
 Additional executable developer tooling gets its own tests and coverage policy;
-it must not inflate product coverage. Handwritten C/C++ bridge coverage is
-reported separately and should also exceed 95% line coverage where instrumentable.
-Unmodified DART/MuJoCo/dependency internals do not belong in the rewrite denominator.
+it must not inflate product coverage. Cancelled C++ interoperability bridges and
+clients are retired rather than counted as covered. Unmodified dependency
+internals and historical retired backend records do not belong in the rewrite
+denominator. Retained executable Rust IO/wire boundaries remain covered.
 GPU shaders cannot be measured by Rust LLVM coverage; list every shader entry
 point and required analytic/image tests separately. Be explicit about this limit.
 
 Required coverage profiles include core/no renderer, every retained physics
 adapter, rendered sensors, demand-driven system lifecycle, and logging/transport bindings.
-Keep independently useful configurations (e.g. headless TPE and headless DART)
+Keep independently useful supported configurations (e.g. headless TPE and Rapier)
 tested rather than compiling only one all-features binary. Features may be mutually
 exclusive; `--all-features` is not a universal verification strategy.
 
@@ -256,10 +287,11 @@ no hard deadline is claimed. A caller that retains the witness also retains the
 existing Arc allocation until the witness is dropped, but not the client, threads,
 child, pipes or live atomic value. The original hosted failure is retained in its CI
 record and has not been attributed to a specific interleaving. The separate
-`tests/support/render-fixtures/tests/fixtures/pthread_join_proc.cc` diagnostic
-can be compiled with `c++ -O2 -Wall -Wextra -Werror -pthread` and run on Linux;
-its observation is scheduling-dependent, so an unobserved race is not a pass
-or a reason to restore the proc assertion.
+historical `pthread_join_proc.cc` implementation diagnostic is removed from this
+candidate with dedicated C++ source. Its frozen original and observations remain
+historical: the observation was scheduling-dependent, and an unobserved race
+never established a pass or justified restoring the proc assertion. Retained
+Rust lifecycle controls and the independent C `exit_stall.c` fault control remain.
 
 The CI renderer run selects Mesa llvmpipe and asserts its CPU adapter identity.
 That is software Vulkan evidence only. It does not qualify a physical GPU, and
@@ -268,6 +300,14 @@ and complete staged/hosted checks remain incomplete. The earlier local renderer 
 profile must pass independently and does not replace those checks.
 
 ## Pre-commit and CI
+
+The wire-only retirement must remove owned C++ source and dedicated compiler,
+SDK, provisioning, capture and native-process infrastructure from the candidate,
+including unsupported entry-point tombstones, while preserving the
+remaining Rust/wire/physics/GPU/coverage gates. A successful old C++ run is not
+required after retirement, and removing that scope does not mark it completed.
+Historical native-off proof below retains its original counters and description;
+it must not reintroduce a retired C++ prerequisite into the current matrix.
 
 ### Additional M1 native-off configuration proof
 
@@ -320,13 +360,12 @@ by both a checked-in `.pre-commit-config.yaml` and CI. Provide a bootstrap comma
 that installs pinned tools and hooks. Protect main with required checks; local
 hooks alone can be bypassed and therefore are not the final enforcement boundary.
 
-The intended interface below is a P1 deliverable, not an existing command:
+The intended interface below is a P1 design, not an existing command. Historical
+DART/MuJoCo commands are omitted because those backends are cancelled:
 
 ```text
 cargo xtask verify --staged
 cargo xtask verify --profile headless-tpe
-cargo xtask verify --profile headless-dart
-cargo xtask verify --profile headless-mujoco
 cargo xtask verify --profile headless-rust-physics
 cargo xtask verify --profile rendered-sensors
 cargo xtask verify --profile system-activation
@@ -342,12 +381,12 @@ cargo xtask verify --release-matrix
 | Coverage | >95% line/region for affected crates/profiles and required workspace evidence for exact staged tree | Full per-crate/workspace/profile thresholds and changed-line gate |
 | Policy | Manifest, fixture, forbidden-dependency, and exclusion changes flagged for review | Required reviewer approval for policy exceptions and scope changes |
 | Performance | Fast deterministic regression probes when hot paths change | Dedicated hardware comparison for relevant changes and full release workloads |
-| Native/GPU | Required local runner or exact-tree evidence from designated runner | Mandatory real-backend/GPU jobs; unavailable is not success |
+| Wire/GPU | Real retained wire/physics/GPU controls or exact-tree evidence from designated runner | Mandatory supported profile and GPU jobs; no C++ SDK/process gate; unavailable retained work is not success |
 
 `--staged` must verify the staged snapshot in an isolated directory/index export,
 not unstaged local edits. Reuse cached results only if keyed to the full source
 tree, lockfiles, toolchain, features, native libraries, test data, and runner
-identity. If required GPU/native coverage cannot run locally, the hook may submit
+identity. If required supported GPU/physics/wire coverage cannot run locally, the hook may submit
 the staged snapshot to a designated runner and require authenticated evidence
 for its digest. Until that mechanism exists, strict verification requires a
 properly equipped machine. Do not silently downgrade it to CPU-only coverage.

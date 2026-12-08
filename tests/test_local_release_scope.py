@@ -134,3 +134,140 @@ class LocalReleaseScopeTests(unittest.TestCase):
         (self.root / "local-pressure.stdout").symlink_to(ROOT / "Cargo.toml")
         with self.assertRaisesRegex(ValueError, "unsafe staged local result"):
             gate.receipt_files(ROOT, self.root, "headless")
+
+
+    def wire_projection_fixture(self):
+        historical = json.loads((ROOT / gate.CASE_FILE).read_text())["ports"]
+        retained = gate.retained_port_cases(ROOT, historical)
+        definitions = {}
+        for _, _, name, source in gate.WIRE_PORT_RENAMES:
+            definitions.setdefault(source, []).append("fn " + name.rsplit("::", 1)[-1] + "() {}")
+        for source, bodies in definitions.items():
+            path = self.root / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(bodies) + "\n")
+        return historical, retained
+
+    def test_current_wire_port_projection_is_the_complete_closed_owner_disposition(self):
+        historical, retained = self.wire_projection_fixture()
+        saved = {source: names[:] for source, names in retained.items()}
+        native = "crates/gz-sim-server/tests/native.rs"
+        library = "crates/gz-sim-server/src/lib.rs"
+        force = "tests::native_force_tests::"
+        renames = {
+            (native, "cpp_client_observes_light_pose_groups_owned_ids_and_loaded_reset"):
+                "wire_client_observes_light_pose_groups_owned_ids_and_loaded_reset",
+            (library, force + "real_cpp_publisher_controls_loaded_joint_force_on_all_dynamic_engines"):
+                force + "real_wire_publisher_controls_loaded_joint_force_on_all_dynamic_engines",
+            (library, force + "unread_native_force_queue_is_discarded_when_subscriptions_restart"):
+                force + "unread_wire_force_queue_is_discarded_when_subscriptions_restart",
+        }
+        sdk = ("mismatched_or_unusable_selected_metadata_is_rejected",
+               "selected_metadata_controls_runtime_without_overwriting_case_config")
+        cancellations = {(native, "cpp_client_controls_a_real_sdf_world_and_observes_exact_clock_time")}
+        cancellations.update((source, prefix + "zenoh_peer::tests::" + name)
+                             for source, prefix in ((native, ""), (library, force)) for name in sdk)
+        self.assertEqual({(s, old): new for s, old, new, _ in gate.WIRE_PORT_RENAMES}, renames)
+        self.assertEqual({(s, old) for s, old, _ in gate.WIRE_PORT_CANCELLATIONS}, cancellations)
+        projected = gate.current_wire_port_cases(self.root, retained)
+        expected = {source: [renames.get((source, name), name) for name in names
+                             if (source, name) not in cancellations]
+                    for source, names in retained.items()}
+        self.assertEqual(projected, expected)
+        self.assertEqual(retained, saved)
+        self.assertEqual(sum(map(len, historical.values())), 1087)
+        self.assertEqual(sum(map(len, retained.values())), 1085)
+        self.assertEqual(sum(map(len, projected.values())), 1080)
+        self.assertEqual(len(projected[native]), 2)
+        self.assertEqual(len(projected[library]), 494)
+        self.assertEqual(gate.case_roster(ROOT, "renderer"),
+                         {**json.loads((ROOT / gate.CASE_FILE).read_text())["local"],
+                          **gate.current_wire_port_cases(ROOT, retained)})
+        accounting = gate.port_accounting(ROOT)
+        self.assertEqual(accounting["full_integration_registered"], 1087)
+        self.assertEqual(accounting["historical_local_registered_passed"], 1085)
+        self.assertEqual(accounting["local_registered_passed"], 1080)
+        self.assertEqual(accounting["wire_renames"], [list(row[:3]) for row in gate.WIRE_PORT_RENAMES])
+        self.assertEqual(accounting["cancelled_cpp_qualified_occurrences"],
+                         [list(row[:2]) for row in gate.WIRE_PORT_CANCELLATIONS])
+        self.assertEqual(accounting["cancelled_cpp_physical_bodies"], 3)
+        self.assertFalse(accounting["cancelled_work_counted_as_passed"])
+
+    def test_wire_port_projection_refuses_missing_duplicate_and_colliding_ids(self):
+        _, retained = self.wire_projection_fixture()
+        source, old, new, _ = gate.WIRE_PORT_RENAMES[0]
+        for replacement, error in (("absent_historical_case", "missing historical"),
+                                   (new, "missing historical")):
+            broken = {path: names[:] for path, names in retained.items()}
+            broken[source][broken[source].index(old)] = replacement
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(ValueError, error):
+                gate.current_wire_port_cases(self.root, broken)
+        broken = {path: names[:] for path, names in retained.items()}
+        broken[source][1] = broken[source][0]
+        with self.assertRaisesRegex(ValueError, "duplicate or invalid"):
+            gate.current_wire_port_cases(self.root, broken)
+        broken = {path: names[:] for path, names in retained.items()}
+        router = "the_router_owns_its_bound_tcp_port_until_shutdown"
+        broken[source][broken[source].index(router)] = new
+        with self.assertRaisesRegex(ValueError, "collision"):
+            gate.current_wire_port_cases(self.root, broken)
+        broken = {path: names[:] for path, names in retained.items() if path != source}
+        with self.assertRaisesRegex(ValueError, "historical local"):
+            gate.current_wire_port_cases(self.root, broken)
+        broken = {path: names[:] for path, names in retained.items()}
+        broken[source] = tuple(broken[source])
+        with self.assertRaisesRegex(ValueError, "duplicate or invalid"):
+            gate.current_wire_port_cases(self.root, broken)
+
+    def test_wire_port_projection_requires_current_definitions_and_retired_bodies_absent(self):
+        _, retained = self.wire_projection_fixture()
+        _, old, new, source = gate.WIRE_PORT_RENAMES[0]
+        path = self.root / source
+        good = path.read_text()
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "missing or duplicate current"):
+            gate.current_wire_port_cases(self.root, retained)
+        path.write_text(good + "fn " + new.rsplit("::", 1)[-1] + "() {}\n")
+        with self.assertRaisesRegex(ValueError, "missing or duplicate current"):
+            gate.current_wire_port_cases(self.root, retained)
+        path.write_text(good + "fn " + old.rsplit("::", 1)[-1] + "() {}\n")
+        with self.assertRaisesRegex(ValueError, "stale wire port"):
+            gate.current_wire_port_cases(self.root, retained)
+        path.write_text(good)
+        for _, name, definition in gate.WIRE_PORT_CANCELLATIONS:
+            retired = self.root / definition
+            original = retired.read_text() if retired.exists() else None
+            retired.parent.mkdir(parents=True, exist_ok=True)
+            retired.write_text((original or "") + "fn " + name.rsplit("::", 1)[-1] + "() {}\n")
+            with self.subTest(case=name), self.assertRaisesRegex(ValueError, "cancelled wire port"):
+                gate.current_wire_port_cases(self.root, retained)
+            if original is None:
+                retired.unlink()
+            else:
+                retired.write_text(original)
+
+    def test_current_wire_port_receipts_still_require_every_exact_runtime_pass(self):
+        _, retained = self.wire_projection_fixture()
+        names = gate.current_wire_port_cases(self.root, retained)["crates/gz-sim-server/tests/native.rs"]
+        good = "\n".join("test " + name + " ... ok" for name in names)
+        summary = "\ntest result: ok. 2 passed; 0 failed; 0 ignored;"
+        gate.require_cases(good + summary, names)
+        for transcript in ("", "test " + names[0] + " ... ok\n"
+                           "test result: ok. 1 passed; 0 failed; 0 ignored;",
+                           good + "\ntest result: ok. 2 passed; 0 failed; 1 ignored;"):
+            with self.subTest(transcript=transcript), self.assertRaisesRegex(ValueError, "summary"):
+                gate.require_cases(transcript, names)
+        for body in ("test invented ... ok\ntest " + names[1] + " ... ok",
+                     "\n".join("test " + names[0] + " ... ok" for _ in range(2))):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "identity"):
+                gate.require_cases(body + summary, names)
+
+    def test_current_wire_projection_keeps_the_required_historical_runtime_proof(self):
+        _, retained = self.wire_projection_fixture()
+        proof = self.root / gate.PORT_PROOF
+        shutil.copytree(ROOT / gate.PORT_PROOF, proof)
+        original = json.loads((ROOT / gate.CASE_FILE).read_text())["ports"]
+        (proof / "summary.json").unlink()
+        with self.assertRaises(FileNotFoundError):
+            gate.retained_port_cases(self.root, original)
+        self.assertEqual(sum(map(len, retained.values())), 1085)

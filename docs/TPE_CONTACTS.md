@@ -1,5 +1,14 @@
 # TPE model contacts
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 The selected TPE path reports one overlap point per model pair through the
 Contacts resource. Each pair contains current Bevy model Entities and a world-frame
 point. Resolve EntityId in the same world when a stable simulator identity is

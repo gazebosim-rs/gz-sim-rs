@@ -3,8 +3,6 @@
 //! Two real software-renderer owners; no native rendering/Manager parity claim.
 #[path = "../../gz-camera-output/tests/support/isolated_camera.rs"]
 mod isolation;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod selected_native;
 use gz_camera_output::{
     CameraCapture, CameraOutputError, CameraServer, CameraServerError, CameraServerOptions,
     Progress,
@@ -18,13 +16,11 @@ use gz_sim_proto::{
 use gz_sim_scene::{Name, PhysicsEngine, load_world_with_sdf_step};
 use gz_sim_server::ServerOptions;
 use std::{
-    io::{BufRead, BufReader, Read},
+    io::Read,
     num::NonZeroUsize,
-    process::{Child, Command, Stdio},
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicU8, Ordering},
-        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -55,7 +51,6 @@ struct Rig {
     app: CameraServer,
     settings: CameraServerOptions,
     observer: zenoh::Session,
-    endpoint: String,
     ids: [u64; 2],
     remove: Arc<AtomicU8>,
 }
@@ -134,7 +129,6 @@ impl Rig {
             app,
             settings,
             observer,
-            endpoint: endpoints[0].clone(),
             ids,
             remove,
         }
@@ -418,200 +412,6 @@ fn retired(worker: &Worker) {
     }
 }
 
-#[derive(Default)]
-struct Captured {
-    bytes: Vec<u8>,
-    error: Option<String>,
-}
-struct Native {
-    child: Child,
-    lines: mpsc::Receiver<String>,
-    stdout: Arc<Mutex<Captured>>,
-    stderr: Arc<Mutex<Captured>>,
-    readers: Vec<thread::JoinHandle<()>>,
-    capture: std::path::PathBuf,
-    _config: tempfile::TempDir,
-}
-impl Native {
-    fn start(rig: &Rig) -> Self {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        let peer = selected_native::NativePeer::build(root, "camera");
-        let config = tempfile::tempdir().unwrap();
-        let path = config.path().join("client.json");
-        std::fs::write(&path, serde_json::json!({"mode":"client","listen":{"endpoints":[]},"connect":{"endpoints":[rig.endpoint],"timeout_ms":2000},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},"transport":{"shared_memory":{"enabled":false}}}).to_string()).unwrap();
-        let mut command = Command::new(&peer.binary);
-        peer.configure_runtime(&mut command);
-        command
-            .arg("pair")
-            .env("GZ_IP", "127.0.0.1")
-            .env("GZ_PARTITION", &rig.app.server().options().partition)
-            .env("ZENOH_CONFIG", path)
-            .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-            .env_remove("GZ_TRANSPORT_USERNAME")
-            .env_remove("GZ_TRANSPORT_PASSWORD")
-            .env_remove("GZ_RELAY")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = command.spawn().unwrap();
-        let (tx, lines) = mpsc::sync_channel(8);
-        let stdout = Arc::new(Mutex::new(Captured::default()));
-        let stderr = Arc::new(Mutex::new(Captured::default()));
-        let out = child.stdout.take().unwrap();
-        let err = child.stderr.take().unwrap();
-        let saved_out = Arc::clone(&stdout);
-        let saved_err = Arc::clone(&stderr);
-        let readers = vec![
-            thread::spawn(move || {
-                let mut reader = BufReader::new(out).take(1_048_577);
-                loop {
-                    let mut line = Vec::new();
-                    match reader.read_until(b'\n', &mut line) {
-                        Ok(0) => break,
-                        Ok(_) => {
-                            let mut saved = saved_out.lock().unwrap();
-                            if saved.bytes.len() + line.len() > 1_048_576 || line.len() > 65536 {
-                                saved.error = Some("bounded native stdout exceeded".into());
-                                break;
-                            }
-                            saved.bytes.extend_from_slice(&line);
-                            match String::from_utf8(line) {
-                                Ok(line) => {
-                                    if tx.try_send(line.trim_end_matches('\n').to_owned()).is_err()
-                                    {
-                                        saved.error = Some("native phase queue exceeded".into());
-                                        break;
-                                    }
-                                }
-                                Err(error) => {
-                                    saved.error = Some(error.to_string());
-                                    break;
-                                }
-                            }
-                        }
-                        Err(error) => {
-                            saved_out.lock().unwrap().error = Some(error.to_string());
-                            break;
-                        }
-                    }
-                }
-            }),
-            thread::spawn(move || {
-                let mut bytes = Vec::new();
-                let result = err.take(1_048_577).read_to_end(&mut bytes);
-                let mut saved = saved_err.lock().unwrap();
-                if bytes.len() > 1_048_576 {
-                    saved.error = Some("bounded native stderr exceeded".into());
-                } else if let Err(error) = result {
-                    saved.error = Some(error.to_string());
-                }
-                saved.bytes = bytes;
-            }),
-        ];
-        Self {
-            child,
-            lines,
-            stdout,
-            stderr,
-            readers,
-            capture: peer.binary.parent().unwrap().to_owned(),
-            _config: config,
-        }
-    }
-    fn line(&self) -> String {
-        for saved in [&self.stdout, &self.stderr] {
-            assert!(saved.lock().unwrap().error.is_none());
-        }
-        self.lines
-            .recv_timeout(Duration::from_secs(20))
-            .expect("bounded actual native pair phase")
-    }
-    fn finish(&mut self, ids: [u64; 2]) {
-        let until = Instant::now() + Duration::from_secs(5);
-        let status = loop {
-            if let Some(status) = self.child.try_wait().unwrap() {
-                break status;
-            }
-            assert!(
-                Instant::now() < until,
-                "actual native pair wait did not complete"
-            );
-            thread::yield_now();
-        };
-        while self.readers.iter().any(|reader| !reader.is_finished()) {
-            assert!(Instant::now() < until);
-            thread::yield_now();
-        }
-        for reader in self.readers.drain(..) {
-            reader.join().unwrap();
-        }
-        let out = self.stdout.lock().unwrap();
-        let err = self.stderr.lock().unwrap();
-        std::fs::write(self.capture.join("two-rgb-camera.stdout"), &out.bytes).unwrap();
-        std::fs::write(self.capture.join("two-rgb-camera.stderr"), &err.bytes).unwrap();
-        std::fs::write(self.capture.join("two-rgb-camera-receipt.json"), serde_json::to_vec_pretty(&serde_json::json!({"actual_exit_code":status.code(),"sensor_ids":ids,"mode":"pair","actual_four_typed_receipts":true,"worker_exit_code":"UNKNOWN","scope":"Actual C++ Image/CameraInfo pair receipt; not native rendering/Manager parity"})).unwrap()).unwrap();
-        assert!(
-            status.success(),
-            "actual CPP wait={status:?} stdout={} stderr={}",
-            String::from_utf8_lossy(&out.bytes),
-            String::from_utf8_lossy(&err.bytes)
-        );
-        assert!(out.error.is_none() && err.error.is_none());
-        assert!(
-            err.bytes.is_empty(),
-            "{}",
-            String::from_utf8_lossy(&err.bytes)
-        );
-    }
-}
-impl Drop for Native {
-    fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = self.child.kill();
-        }
-        let until = Instant::now() + Duration::from_secs(5);
-        loop {
-            match self.child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if Instant::now() < until => thread::yield_now(),
-                other => {
-                    eprintln!("owned CPP cleanup actual wait UNKNOWN: {other:?}");
-                    break;
-                }
-            }
-        }
-        for saved in [&self.stdout, &self.stderr] {
-            let saved = saved.lock().unwrap();
-            if std::thread::panicking() {
-                eprintln!(
-                    "native pair partial bytes={} error={:?}: {}",
-                    saved.bytes.len(),
-                    saved.error,
-                    String::from_utf8_lossy(&saved.bytes)
-                );
-            }
-        }
-    }
-}
-fn decode_hex(text: &str) -> Vec<u8> {
-    assert!(text.len() <= 32768 && text.len().is_multiple_of(2));
-    text.as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let digit = |c| match c {
-                b'0'..=b'9' => c - b'0',
-                b'a'..=b'f' => c - b'a' + 10,
-                _ => panic!("actual native hex must be canonical"),
-            };
-            digit(pair[0]) * 16 + digit(pair[1])
-        })
-        .collect()
-}
-
 #[test]
 fn two_real_rgb_views_keep_pixels_stamps_sequences_and_owned_shutdown() {
     if isolation::child(
@@ -621,10 +421,9 @@ fn two_real_rgb_views_keep_pixels_stamps_sequences_and_owned_shutdown() {
         return;
     }
     let mut rig = Rig::new();
-    let mut native = Native::start(&rig);
-    assert_eq!(native.line(), "ready pair");
-    // With only the native client subscribed, matching proves each remote
-    // subscription has reached the publisher before the first capture.
+    // Separate real subscriber queues replace the retired C++ consumers.
+    let wire_images: [Subscriber; 2] = std::array::from_fn(|owner| rig.subscriber(owner, true));
+    let wire_infos: [Subscriber; 2] = std::array::from_fn(|owner| rig.subscriber(owner, false));
     rig.matching([(true, true); 2]);
     let images: [Subscriber; 2] = std::array::from_fn(|owner| rig.subscriber(owner, true));
     let infos: [Subscriber; 2] = std::array::from_fn(|owner| rig.subscriber(owner, false));
@@ -645,19 +444,20 @@ fn two_real_rgb_views_keep_pixels_stamps_sequences_and_owned_shutdown() {
         std::array::from_fn(|owner| rig.publish(owner, &images[owner], first, 0));
     assert_ne!(first_images[0].data, first_images[1].data);
     for (owner, (image, info)) in first_images.iter().zip(&first_infos).enumerate() {
-        for (kind, expected) in [
-            ("IMAGE", image.encode_to_vec()),
-            ("INFO", info.encode_to_vec()),
-        ] {
-            let line = native.line();
-            let fields: Vec<_> = line.split(' ').collect();
-            assert_eq!(fields.len(), 3);
-            assert_eq!(fields[..2], [kind, &owner.to_string()]);
-            assert_eq!(decode_hex(fields[2]), expected);
-        }
+        assert_eq!(
+            receive(&wire_images[owner], b"gz.msgs.Image"),
+            image.encode_to_vec(),
+            "full canonical image owner{owner}"
+        );
+        assert_eq!(
+            receive(&wire_infos[owner], b"gz.msgs.CameraInfo"),
+            info.encode_to_vec(),
+            "full canonical info owner{owner}"
+        );
+        assert!(wire_images[owner].try_recv().unwrap().is_none());
+        assert!(wire_infos[owner].try_recv().unwrap().is_none());
     }
-    assert_eq!(native.line(), "PASS canonical pair cameras");
-    native.finish(rig.ids);
+    drop((wire_images, wire_infos));
     let mut acquisitions: [Vec<Duration>; 2] = std::array::from_fn(|_| vec![first]);
     while rig.app.server().simulation().elapsed() < Duration::from_millis(200) {
         let stamp = rig.tick();

@@ -1,3 +1,10 @@
+> Current scope: remove owned C++ source and dedicated build/client infrastructure.
+> Interoperability is retained at the wire protocol; see
+> [the boundary and preserved checks](docs/WIRE_INTEROPERABILITY.md).
+> Older C++ commands and checkpoint claims below are historical and superseded.
+> This candidate preserves official Main 7380225 and does not introduce the
+> separately queued optional Python delivery. Qualification remains pending.
+
 ## Run the local physics simulator
 
 Download the Linux physics package, apply torque to an upstream Gazebo motor, or replay the gripper placing a parcel in gz-web-rs. [Run a robot](docs/LOCAL_CPU_MVP.md) · [Local release qualification](docs/PHYSICS_RELEASE_ROADMAP.md)
