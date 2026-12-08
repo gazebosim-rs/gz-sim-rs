@@ -1,5 +1,17 @@
 # Local physics worklog
 
+## 2026-12-08 — Forward and sideways braking together
+
+A flat foot now slides diagonally under one Coulomb friction limit. The new `step_braked_ankle_plane` holds the ankle angle for one interval and reports the reaction force and brake torque. A free hinge at the lower leg's mass center can also slide diagonally without a brake. Ordinary robot stepping is unchanged. [Run the comparison and watch four gz-web-rs replays](measurements/local-manipulation/diagonal-ankle.md).
+
+Starting at 0.60 m/s, doubling friction from 0.16 to 0.32 halved travel from 114.679 to 57.339 mm. All 3,150 steps in 40 trials agreed with independent calculations to within 2.93 × 10⁻¹⁶ m in position and 4.27 × 10⁻¹⁴ N in corner load. The foot stayed flat with four, three, two or one loaded corners. Eight cases beyond the support boundary returned errors with both links unchanged.
+
+Long runs exposed false edge departures from rounding in the direction of travel. The pressure test now allows 10⁻¹² of the local half-width for roundoff. Stopping at the end of a tick also checks residual speed. All 48 endpoint tests passed at up to 10,000 steps, including times one nanosecond either side of the stop. The leaning-leg test checks the holding torque after braking. The four WebGPU recordings passed 1,004 frame checks and reset.
+
+The optimized backend passed 237 tests and fifteen CLI examples passed 128. All 751 previous trials reproduced byte for byte. Clippy and formatting passed. LLVM covered 157/159 changed production lines and 322/326 regions in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity, and 533/542 and 786/815 in gz-sim-cli.
+
+Next, let a free, offset ankle pitch during diagonal sliding and locate the first loss of flat support. Motion after diagonal tipping remains open.
+
 ## 2026-12-08 — Ten local phases from repeated rocking to a Bevy replay
 
 The new opt-in `step_moving_ankle_sequence` advances a two-link ankle under one command, reports the ordered impacts and completes converging sticking rolls through rest. [Run both examples, review the equations and view seven gz-web-rs recordings](measurements/local-manipulation/settling-ankle.md).

@@ -32,6 +32,16 @@ impl Scene {
         velocity: [f64; 3],
         rotation: DQuat,
     ) -> Result<Self> {
+        Self::with_anchor(c, foot_z, leg_z, velocity, rotation, foot_z + A)
+    }
+    pub(super) fn with_anchor(
+        c: Case,
+        foot_z: f64,
+        leg_z: f64,
+        velocity: [f64; 3],
+        rotation: DQuat,
+        anchor_z: f64,
+    ) -> Result<Self> {
         let mut world = MultiFidelityBackend::new([0., 0., -G])?;
         let mu = IsotropicFriction::new(c.friction())?;
         let plane = world.spawn_material_plane(
@@ -62,12 +72,8 @@ impl Scene {
         let body = spawn(FOOT, 2., foot_z)?;
         let leg = spawn(LEG, 6., leg_z)?;
         world.set_initial_restitution(body, Restitution::new(0.)?)?;
-        let joint = world.add_revolute(
-            leg,
-            body,
-            [0., 0., foot_z + A],
-            (rotation * DVec3::Y).into(),
-        )?;
+        let joint =
+            world.add_revolute(leg, body, [0., 0., anchor_z], (rotation * DVec3::Y).into())?;
         Ok(Self {
             world,
             body,

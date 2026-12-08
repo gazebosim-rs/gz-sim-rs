@@ -68,6 +68,34 @@ fn cases() -> impl Iterator<Item = Case> {
 }
 #[path = "settling_ankle/player.rs"]
 mod player;
+type StepReport = MovingAnkleSequence;
+impl Case {
+    fn solve(
+        self,
+        solver: &mut MultiFidelityBackend,
+        joint: JointId,
+        plane: BodyId,
+        dt: Duration,
+    ) -> std::result::Result<StepReport, gz_physics::PhysicsError> {
+        solver.step_moving_ankle_sequence(joint, plane, dt)
+    }
+}
+
+impl player::Player {
+    pub fn push(&mut self, c: Case) -> Result<()> {
+        let mut be = self
+            .sim
+            .world_mut()
+            .resource_mut::<gz_physics::PhysicsBackend>();
+        let solver = be
+            .downcast_mut::<MultiFidelityBackend>()
+            .ok_or("missing moving ankle backend")?;
+        for (id, m) in [(self.body, MF), (self.leg, ML)] {
+            solver.apply_impulse(id, (m * c.speed * c.lateral()).into(), [0.; 3])?;
+        }
+        Ok(())
+    }
+}
 #[cfg(test)]
 impl Scene {
     fn sequence(&mut self, c: Case) -> Result<MovingAnkleSequence> {

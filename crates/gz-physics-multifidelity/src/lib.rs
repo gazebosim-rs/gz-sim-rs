@@ -28,8 +28,8 @@ use gz_physics::{
 };
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
-    AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep,
-    MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
+    AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep, EdgeContact,
+    HingedBoxStep, MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -366,6 +366,8 @@ impl MultiFidelityBackend {
     /// friction opposes slip or holds the contact at rest. Supported motion
     /// may also be purely lateral with aligned, centered links rolling
     /// together without ankle effort or complete liftoff.
+    /// With the hinge through the shank mass center and no effort, a
+    /// flat foot may also slide diagonally within its support limits.
     /// When a raised edge returns, the strike includes impulses at both
     /// edges. Support integrates the smooth forces on either side of it.
     /// One constant ankle effort acts across liftoff, ballistic center-of-mass
@@ -380,6 +382,23 @@ impl MultiFidelityBackend {
     ) -> Result<MovingAnkleStep, PhysicsError> {
         self.solver
             .step_moving_ankle_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Hold the current ankle angle with an ideal brake for one interval.
+    /// Both links must initially translate together without spin and the
+    /// sole must be flat on a horizontal floor. One Coulomb limit applies
+    /// to the vector of forward and lateral forces. Pending motor effort,
+    /// a required pressure center outside the sole or an impact rejects
+    /// the step without consuming input. A pause has an empty report.
+    pub fn step_braked_ankle_plane(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<BrakedAnkleStep, PhysicsError> {
+        self.solver
+            .step_braked_ankle_plane(joint, plane, dt)
             .map_err(engine_error)
     }
 

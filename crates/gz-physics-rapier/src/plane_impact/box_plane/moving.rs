@@ -6,7 +6,9 @@ use super::*;
 mod airborne;
 mod coulomb;
 mod departure;
+mod diagonal;
 mod edge;
+pub use diagonal::BrakedAnkleStep;
 mod sequence;
 mod support;
 pub use edge::EdgeContact;
@@ -570,6 +572,8 @@ impl RapierBackend {
     /// transmit an impulse when the opposite edge returns. Sustained
     /// friction uses the same Coulomb coefficient for sagittal motion or
     /// pure lateral sliding and roll of aligned, centered links without drive.
+    /// A flat sole can also translate diagonally without a brake when
+    /// the shank center is at the hinge and the links do not rotate.
     /// Lateral liftoff and combined roll and pitch are unsupported.
     /// The support and strike report grip separately.
     /// At impact friction either arrests tangential motion or acts opposite
@@ -602,16 +606,12 @@ impl RapierBackend {
         Ok(events)
     }
 
-    fn advance_ankle(
-        &mut self,
+    fn ankle_pair(
+        &self,
         joint: JointId,
         plane: BodyId,
         dt: Duration,
-        mut events: Option<&mut MovingAnkleSequence>,
-    ) -> Result<MovingAnkleStep, PhysicsError> {
-        if dt.is_zero() {
-            return Ok(MovingAnkleStep::default());
-        }
+    ) -> Result<(Ankle, Links, [BodyId; 2]), PhysicsError> {
         let (Some(parent), child, a, b) = self.plane_hinge(joint)? else {
             return Err(unsupported());
         };
@@ -634,6 +634,29 @@ impl RapierBackend {
             return Err(unsupported());
         }
         let pair = Ankle::new([leg, foot], [s, f], [a, b], mu)?;
+        Ok((pair, [s, f], [parent, child]))
+    }
+
+    fn write_links(&mut self, ids: [BodyId; 2], end: Links) {
+        for (id, state) in ids.into_iter().zip(end) {
+            let rb = &mut self.world.bodies[self.bodies[&id].0];
+            rb.set_position(Pose::from_parts(state.x, state.q), true);
+            rb.set_linvel(state.v, true);
+            rb.set_angvel(state.w, true);
+        }
+    }
+
+    fn advance_ankle(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: Duration,
+        mut events: Option<&mut MovingAnkleSequence>,
+    ) -> Result<MovingAnkleStep, PhysicsError> {
+        if dt.is_zero() {
+            return Ok(MovingAnkleStep::default());
+        }
+        let (pair, [s, f], ids) = self.ankle_pair(joint, plane, dt)?;
         let duration = dt.as_secs_f64();
         let effort = self.pending_joint_effort(joint);
         let (end, angle, mut report, support) =
@@ -663,14 +686,9 @@ impl RapierBackend {
         if !mean.is_finite() || angle.abs() >= std::f64::consts::PI {
             return Err(PhysicsError::InvalidValue);
         }
-        for (id, state) in [parent, child].into_iter().zip(end) {
-            let rb = &mut self.world.bodies[self.bodies[&id].0];
-            rb.set_position(Pose::from_parts(state.x, state.q), true);
-            rb.set_linvel(state.v, true);
-            rb.set_angvel(state.w, true);
-        }
+        self.write_links(ids, end);
         self.publish_plane_hinge(joint, angle);
-        self.finish_plane_step(child, plane, dt, impulse, support);
+        self.finish_plane_step(ids[1], plane, dt, impulse, support);
         report.mean_hinge_force_n = mean.to_array();
         Ok(report)
     }

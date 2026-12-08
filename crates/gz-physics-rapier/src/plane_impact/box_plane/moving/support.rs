@@ -433,9 +433,25 @@ impl Ankle {
         effort: f64,
         incoming: Option<Links>,
     ) -> Result<SupportedInterval, PhysicsError> {
-        let stance = self
+        let stance = match self
             .stance(start, effort)
-            .or_else(|_| self.lateral_stance(start, effort))?;
+            .or_else(|_| self.lateral_stance(start, effort))
+        {
+            Ok(stance) => stance,
+            // With the shank COM at the hinge its reaction has zero
+            // moment. Flat translation then needs no locking torque.
+            Err(_) if effort == 0. && self.arms[0].length() <= 1e-12 => {
+                let (end, slide) = self.translate_sole(start, dt)?;
+                return Ok(SupportedInterval {
+                    end,
+                    sweep: 0.,
+                    report: slide.support,
+                    returned: false,
+                    released: false,
+                });
+            }
+            Err(error) => return Err(error),
+        };
         let lateral = stance.roll.is_some();
         let [leg, foot] = start;
         let m = &self.model[1];

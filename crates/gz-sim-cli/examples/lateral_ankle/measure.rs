@@ -13,24 +13,9 @@ fn vec(v: [f64; 3]) -> DVec3 {
 pub(super) fn corners(n: DVec3) -> [f64; 4] {
     [0.5 * n.x, 0.5 * n.x, 0.5 * n.y, 0.5 * n.y]
 }
-#[derive(Serialize)]
-pub(super) struct Load {
-    #[serde(flatten)]
-    pub normal: Support,
-    pub tangential_impulse_ns: [f64; 3],
-    pub tangential_force_n: [f64; 3],
-    pub slip_velocity_m_s: [f64; 3],
-    pub sticking: bool,
-    pub slip_distance_m: f64,
-    pub friction_loss_j: f64,
-    pub expected_corner_forces_n: [f64; 4],
-    pub expected_corner_impulses_ns: [f64; 4],
-    pub expected_center_of_pressure_m: [f64; 3],
-    pub expected_tangential_impulse_ns: [f64; 3],
-    pub expected_tangential_force_n: [f64; 3],
-    pub expected_slip_velocity_m_s: [f64; 3],
-    pub expected_sticking: bool,
-}
+#[path = "load.rs"]
+mod load;
+pub(super) use load::Load;
 #[derive(Default, Serialize)]
 pub(super) struct Errors {
     max_position_m: f64,

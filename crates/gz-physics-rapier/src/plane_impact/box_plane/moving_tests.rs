@@ -676,3 +676,6 @@ fn rejected_sequence_retains_the_command_and_both_links() {
     assert_eq!(rig.w.pending_joint_effort(rig.j), Some(1.));
     assert_eq!(rig.ids.map(|id| rig.w.state(id)), before);
 }
+
+#[path = "moving/diagonal_tests.rs"]
+mod diagonal_tests;

@@ -1,0 +1,428 @@
+{
+  "command": "RUSTC_WRAPPER= cargo run --locked --release -p gz-sim-cli --example diagonal_ankle",
+  "output_sha256": "327e5996b2056fbfdcde6128c409ae7a6860f1fd359e6822eeab403b282cb425",
+  "trials": 40,
+  "steps": 3150,
+  "step_us": [
+    2000,
+    10000,
+    50000,
+    100000
+  ],
+  "errors": {
+    "max_position_m": 2.9275225451776116E-16,
+    "max_velocity_m_s": 1.1744577583592091E-15,
+    "max_energy_j": 3.552713678800501E-15,
+    "max_corner_force_n": 4.263256414560601E-14,
+    "max_corner_impulse_ns": 7.112366251504909E-15,
+    "max_center_of_pressure_m": 2.9275225451776116E-16,
+    "max_tangential_force_n": 1.5888218580782548E-14,
+    "max_tangential_impulse_ns": 7.978253491511989E-15,
+    "max_hinge_force_n": 2.9917401892475015E-12,
+    "max_brake_torque_nm": 4.787004126427519E-13,
+    "max_momentum_error_ns": 1.0175362097255202E-15,
+    "max_angular_momentum_error_nms": 3.925231146709438E-16
+  },
+  "cases_at_2_ms": [
+    {
+      "case": "four_corner",
+      "braked": true,
+      "local_velocity_m_s": [
+        0.48,
+        0.36,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "friction": 0.16,
+      "tip_threshold": 0.4678362573099415,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.38226299694189597,
+      "first_stuck_tick_ns": 384000000,
+      "expected_stop_distance_m": 0.11467889908256879,
+      "measured_distance_m": 0.11467889908256855,
+      "end_position_m": [
+        0.09174311926605479,
+        0.06880733944954112,
+        0.03
+      ],
+      "loss_j": 1.4399999999999966,
+      "initial_traction_n": [
+        -10.045440000000001,
+        -7.53408,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        8.4366,
+        17.383319999999998,
+        21.856680000000004,
+        30.803400000000003
+      ],
+      "initial_torque_nm": 1.5068160000000004
+    },
+    {
+      "case": "three_corner",
+      "braked": true,
+      "local_velocity_m_s": [
+        0.48,
+        0.36,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "friction": 0.32,
+      "tip_threshold": 0.4678362573099415,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.19113149847094799,
+      "first_stuck_tick_ns": 192000000,
+      "expected_stop_distance_m": 0.05733944954128439,
+      "measured_distance_m": 0.05733944954128433,
+      "end_position_m": [
+        0.04587155963302745,
+        0.034403669724770596,
+        0.03
+      ],
+      "loss_j": 1.439999999999998,
+      "initial_traction_n": [
+        -20.090880000000002,
+        -15.06816,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        0.0,
+        12.399839999999996,
+        21.346559999999997,
+        44.73360000000001
+      ],
+      "initial_torque_nm": 3.0136320000000008
+    },
+    {
+      "case": "edge_limit",
+      "braked": true,
+      "local_velocity_m_s": [
+        0.48,
+        0.36,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "friction": 0.4678362573099415,
+      "tip_threshold": 0.4678362573099415,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.13073394495412843,
+      "first_stuck_tick_ns": 132000000,
+      "expected_stop_distance_m": 0.03922018348623853,
+      "measured_distance_m": 0.039220183486238486,
+      "end_position_m": [
+        0.03137614678899078,
+        0.02353211009174309,
+        0.03
+      ],
+      "loss_j": 1.4399999999999982,
+      "initial_traction_n": [
+        -29.37263157894737,
+        -22.029473684210526,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        0.0,
+        6.534772722943671E-15,
+        13.079999999999998,
+        65.39999999999999
+      ],
+      "initial_torque_nm": 4.405894736842106
+    },
+    {
+      "case": "corner_limit",
+      "braked": true,
+      "local_velocity_m_s": [
+        0.5366563145999494,
+        0.2683281572999747,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "friction": 0.6276682042104672,
+      "tip_threshold": 0.6276682042104672,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.09744332929471558,
+      "first_stuck_tick_ns": 98000000,
+      "expected_stop_distance_m": 0.029232998788414667,
+      "measured_distance_m": 0.029232998788414653,
+      "end_position_m": [
+        0.026146788990825662,
+        0.013073394495412831,
+        0.03
+      ],
+      "loss_j": 1.4399999999999984,
+      "initial_traction_n": [
+        -44.05894736842106,
+        -22.02947368421053,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        0.0,
+        0.0,
+        0.0,
+        78.48
+      ],
+      "initial_torque_nm": 6.608842105263159
+    },
+    {
+      "case": "reverse_x",
+      "braked": true,
+      "local_velocity_m_s": [
+        -0.48,
+        0.36,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "friction": 0.32,
+      "tip_threshold": 0.4678362573099415,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.19113149847094799,
+      "first_stuck_tick_ns": 192000000,
+      "expected_stop_distance_m": 0.05733944954128439,
+      "measured_distance_m": 0.05733944954128433,
+      "end_position_m": [
+        -0.04587155963302745,
+        0.034403669724770596,
+        0.03
+      ],
+      "loss_j": 1.439999999999998,
+      "initial_traction_n": [
+        20.090880000000002,
+        -15.06816,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        12.399839999999996,
+        0.0,
+        44.73360000000001,
+        21.346559999999997
+      ],
+      "initial_torque_nm": -3.0136320000000008
+    },
+    {
+      "case": "reverse_y",
+      "braked": true,
+      "local_velocity_m_s": [
+        0.48,
+        -0.36,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "friction": 0.32,
+      "tip_threshold": 0.4678362573099415,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.19113149847094799,
+      "first_stuck_tick_ns": 192000000,
+      "expected_stop_distance_m": 0.05733944954128439,
+      "measured_distance_m": 0.05733944954128433,
+      "end_position_m": [
+        0.04587155963302745,
+        -0.034403669724770596,
+        0.03
+      ],
+      "loss_j": 1.439999999999998,
+      "initial_traction_n": [
+        -20.090880000000002,
+        15.06816,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        21.346559999999997,
+        44.73360000000001,
+        0.0,
+        12.399839999999996
+      ],
+      "initial_torque_nm": 3.0136320000000008
+    },
+    {
+      "case": "reverse_xy",
+      "braked": true,
+      "local_velocity_m_s": [
+        -0.48,
+        -0.36,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "friction": 0.32,
+      "tip_threshold": 0.4678362573099415,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.19113149847094799,
+      "first_stuck_tick_ns": 192000000,
+      "expected_stop_distance_m": 0.05733944954128439,
+      "measured_distance_m": 0.05733944954128433,
+      "end_position_m": [
+        -0.04587155963302745,
+        -0.034403669724770596,
+        0.03
+      ],
+      "loss_j": 1.439999999999998,
+      "initial_traction_n": [
+        20.090880000000002,
+        15.06816,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        44.73360000000001,
+        21.346559999999997,
+        12.399839999999996,
+        0.0
+      ],
+      "initial_torque_nm": -3.0136320000000008
+    },
+    {
+      "case": "yawed",
+      "braked": true,
+      "local_velocity_m_s": [
+        0.48,
+        0.36,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "friction": 0.32,
+      "tip_threshold": 0.4678362573099415,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.19113149847094799,
+      "first_stuck_tick_ns": 192000000,
+      "expected_stop_distance_m": 0.05733944954128439,
+      "measured_distance_m": 0.05733944954128426,
+      "end_position_m": [
+        0.02735379118591632,
+        0.05039427131584275,
+        0.03
+      ],
+      "loss_j": 1.4399999999999966,
+      "initial_traction_n": [
+        -11.98044585049642,
+        -22.071742617730106,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        0.0,
+        12.399840000000003,
+        21.346560000000004,
+        44.73359999999999
+      ],
+      "initial_torque_nm": 3.0136319999999994
+    },
+    {
+      "case": "yawed_edge",
+      "braked": true,
+      "local_velocity_m_s": [
+        0.48,
+        0.36,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "friction": 0.4678362573099415,
+      "tip_threshold": 0.4678362573099415,
+      "initial_com_height_m": 0.21375000000000002,
+      "expected_stop_time_s": 0.13073394495412843,
+      "first_stuck_tick_ns": 132000000,
+      "expected_stop_distance_m": 0.03922018348623853,
+      "measured_distance_m": 0.03922018348623848,
+      "end_position_m": [
+        0.018709993171166766,
+        0.03446968158003648,
+        0.03
+      ],
+      "loss_j": 1.439999999999998,
+      "initial_traction_n": [
+        -17.515271711252073,
+        -32.268629558084946,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        2.1782575743145572E-15,
+        2.1782575743145572E-15,
+        13.080000000000007,
+        65.39999999999999
+      ],
+      "initial_torque_nm": 4.4058947368421055
+    },
+    {
+      "case": "free_at_com",
+      "braked": false,
+      "local_velocity_m_s": [
+        0.48,
+        0.36,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "friction": 0.32,
+      "tip_threshold": 0.5555555555555555,
+      "initial_com_height_m": 0.18000000000000002,
+      "expected_stop_time_s": 0.19113149847094799,
+      "first_stuck_tick_ns": 192000000,
+      "expected_stop_distance_m": 0.05733944954128439,
+      "measured_distance_m": 0.05733944954128426,
+      "end_position_m": [
+        0.02735379118591632,
+        0.05039427131584275,
+        0.03
+      ],
+      "loss_j": 1.4399999999999966,
+      "initial_traction_n": [
+        -11.98044585049642,
+        -22.071742617730106,
+        -0.0
+      ],
+      "initial_corner_forces_n": [
+        0.7848000000000029,
+        15.85296,
+        23.387040000000006,
+        38.4552
+      ],
+      "initial_torque_nm": 0.0
+    }
+  ],
+  "rejected": [
+    {
+      "case": "edge_limit",
+      "friction": 0.4678363573099415,
+      "tip_threshold": 0.4678362573099415,
+      "step_us": 2000
+    },
+    {
+      "case": "corner_limit",
+      "friction": 0.6276683042104672,
+      "tip_threshold": 0.6276682042104672,
+      "step_us": 2000
+    },
+    {
+      "case": "edge_limit",
+      "friction": 0.4678363573099415,
+      "tip_threshold": 0.4678362573099415,
+      "step_us": 10000
+    },
+    {
+      "case": "corner_limit",
+      "friction": 0.6276683042104672,
+      "tip_threshold": 0.6276682042104672,
+      "step_us": 10000
+    },
+    {
+      "case": "edge_limit",
+      "friction": 0.4678363573099415,
+      "tip_threshold": 0.4678362573099415,
+      "step_us": 50000
+    },
+    {
+      "case": "corner_limit",
+      "friction": 0.6276683042104672,
+      "tip_threshold": 0.6276682042104672,
+      "step_us": 50000
+    },
+    {
+      "case": "edge_limit",
+      "friction": 0.4678363573099415,
+      "tip_threshold": 0.4678362573099415,
+      "step_us": 100000
+    },
+    {
+      "case": "corner_limit",
+      "friction": 0.6276683042104672,
+      "tip_threshold": 0.6276682042104672,
+      "step_us": 100000
+    }
+  ]
+}

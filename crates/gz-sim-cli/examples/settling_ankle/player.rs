@@ -8,13 +8,13 @@ use gz_physics::{PhysicsBackend, install_with_step};
 use gz_sim_core::{Phase, Simulation, StepFault, UpdateInfo};
 
 #[derive(Default, Resource)]
-pub(super) struct Last(pub MovingAnkleSequence);
+pub(super) struct Last(pub StepReport);
 
 pub(super) struct Player {
     pub sim: Simulation,
     pub body: BodyId,
     pub plane: BodyId,
-    leg: BodyId,
+    pub(super) leg: BodyId,
     joint: JointId,
 }
 
@@ -30,7 +30,7 @@ impl Player {
         let mut sim = Simulation::new(Duration::from_nanos(c.step()))?;
         sim.world_mut().init_resource::<Last>();
         sim.add_systems(Phase::Reset, |mut last: ResMut<Last>| {
-            last.0 = MovingAnkleSequence::default()
+            last.0 = StepReport::default()
         });
         install_with_step(
             &mut sim,
@@ -39,12 +39,12 @@ impl Player {
                   fault: Res<StepFault>,
                   mut be: ResMut<PhysicsBackend>,
                   mut last: ResMut<Last>| {
-                last.0 = MovingAnkleSequence::default();
+                last.0 = StepReport::default();
                 let Some(solver) = be.downcast_mut::<MultiFidelityBackend>() else {
                     fault.report(gz_physics::PhysicsError::InvalidValue);
                     return;
                 };
-                match solver.step_moving_ankle_sequence(joint, plane, time.dt) {
+                match c.solve(solver, joint, plane, time.dt) {
                     Ok(h) => last.0 = h,
                     Err(e) => fault.report(e),
                 }
@@ -71,21 +71,10 @@ impl Player {
         observe(self.backend()?, self.body, self.leg, self.plane, self.joint)
     }
 
-    pub fn advance(&mut self) -> Result<MovingAnkleSequence> {
+    pub fn advance(&mut self) -> Result<StepReport> {
         self.sim.step_exact(1)?;
         Ok(std::mem::take(
             &mut self.sim.world_mut().resource_mut::<Last>().0,
         ))
-    }
-
-    pub fn push(&mut self, c: Case) -> Result<()> {
-        let mut be = self.sim.world_mut().resource_mut::<PhysicsBackend>();
-        let solver = be
-            .downcast_mut::<MultiFidelityBackend>()
-            .ok_or("missing moving ankle backend")?;
-        for (id, m) in [(self.body, MF), (self.leg, ML)] {
-            solver.apply_impulse(id, (m * c.speed * c.lateral()).into(), [0.; 3])?;
-        }
-        Ok(())
     }
 }
