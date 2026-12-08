@@ -90,37 +90,46 @@ impl Scene {
         )?)
     }
     pub(super) fn read(&self) -> Result<Observation> {
-        let reaction = |a, b| -> Result<DVec3> {
-            Ok(self
-                .world
-                .normal_reaction_on(a, b)?
-                .ok_or("missing measured load")?
-                .impulse
-                .into())
-        };
-        let up = reaction(self.body, self.plane)?;
-        check(
-            "shank ground load (N s)",
-            reaction(self.leg, self.plane)?.length(),
-            1e-10,
-        )?;
-        check(
-            "horizontal sliding reaction (N s)",
-            up.truncate().length(),
-            1e-10,
-        )?;
-        check(
-            "opposite reaction (N s)",
-            (up + reaction(self.plane, self.body)?).length(),
-            1e-9,
-        )?;
-        Ok(Observation {
-            foot: self.world.state(self.body).ok_or("missing foot")?,
-            leg: self.world.state(self.leg).ok_or("missing shank")?,
-            joint: self.world.joint_state(self.joint).ok_or("missing ankle")?,
-            normal: up.z,
-        })
+        observe(&self.world, self.body, self.leg, self.plane, self.joint)
     }
+}
+
+pub(super) fn observe(
+    world: &MultiFidelityBackend,
+    body: BodyId,
+    leg: BodyId,
+    plane: BodyId,
+    joint: JointId,
+) -> Result<Observation> {
+    let reaction = |a, b| -> Result<DVec3> {
+        Ok(world
+            .normal_reaction_on(a, b)?
+            .ok_or("missing measured load")?
+            .impulse
+            .into())
+    };
+    let up = reaction(body, plane)?;
+    check(
+        "shank ground load (N s)",
+        reaction(leg, plane)?.length(),
+        1e-10,
+    )?;
+    check(
+        "horizontal sliding reaction (N s)",
+        up.truncate().length(),
+        1e-10,
+    )?;
+    check(
+        "opposite reaction (N s)",
+        (up + reaction(plane, body)?).length(),
+        1e-9,
+    )?;
+    Ok(Observation {
+        foot: world.state(body).ok_or("missing foot")?,
+        leg: world.state(leg).ok_or("missing shank")?,
+        joint: world.joint_state(joint).ok_or("missing ankle")?,
+        normal: up.z,
+    })
 }
 #[derive(Clone, Copy)]
 pub(super) struct Observation {

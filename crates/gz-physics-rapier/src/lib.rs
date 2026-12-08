@@ -13,8 +13,8 @@ use std::{
 mod analytic_coast;
 mod plane_impact;
 pub use plane_impact::{
-    AnkleSupport, BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep, MovingAnkleStep,
-    PlaneImpactStep,
+    AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep,
+    MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
 };
 mod free_rotation;
 mod trajectory;

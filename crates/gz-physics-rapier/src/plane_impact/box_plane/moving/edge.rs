@@ -30,13 +30,18 @@ pub(super) enum Footprint {
 }
 
 impl BoxModel {
-    pub(super) fn footprint(&self, foot: State, hit: usize) -> Result<Footprint, PhysicsError> {
+    pub(super) fn footprint_bits(&self, foot: State, hit: usize) -> u8 {
         let mut bits = 1u8 << hit;
         for (i, &corner) in self.corners.iter().enumerate() {
             if self.gap(foot, corner) <= self.tolerance {
                 bits |= 1 << i;
             }
         }
+        bits
+    }
+
+    pub(super) fn footprint(&self, foot: State, hit: usize) -> Result<Footprint, PhysicsError> {
+        let bits = self.footprint_bits(foot, hit);
         // A valid box feature must be a vertex, two adjacent corners or
         // the four corners with one common sign bit. Reject near-degeneracy.
         let mut remaining = bits;

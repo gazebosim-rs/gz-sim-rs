@@ -28,8 +28,8 @@ use gz_physics::{
 };
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
-    AnkleSupport, BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep, MovingAnkleStep,
-    PlaneImpactStep,
+    AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep,
+    MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -380,6 +380,21 @@ impl MultiFidelityBackend {
     ) -> Result<MovingAnkleStep, PhysicsError> {
         self.solver
             .step_moving_ankle_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Advance the moving ankle through multiple strikes in one command
+    /// interval. Reports every explicit jump, continuous loads, and the
+    /// sum of any converging series of sticking side returns through rest.
+    /// If more than 512 explicit strikes are required, the step fails atomically.
+    pub fn step_moving_ankle_sequence(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<MovingAnkleSequence, PhysicsError> {
+        self.solver
+            .step_moving_ankle_sequence(joint, plane, dt)
             .map_err(engine_error)
     }
 

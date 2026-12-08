@@ -8,6 +8,8 @@ use super::*;
 mod lateral;
 #[path = "returning.rs"]
 mod returning;
+#[path = "settle.rs"]
+mod settle;
 #[path = "traction.rs"]
 mod traction;
 use rapier3d_f64::na::Vector2;
@@ -312,9 +314,13 @@ impl Stance<'_> {
             }
         }
         let mut previous: Option<Segment> = None;
-        'refine: for level in 0..=12 {
+        // If a return lies in the first cell on both grids, both trials
+        // integrate the same single RK step up to that root. Resolve the
+        // traversed interval itself before accepting apparent convergence.
+        let mut horizon = dt;
+        'refine: for level in 0..=16 {
             let n = 1 << level;
-            let h = dt / f64::from(n);
+            let h = horizon / f64::from(n);
             let mut run = Segment {
                 end: initial,
                 edge,
@@ -325,7 +331,8 @@ impl Stance<'_> {
                 // A coarse trial can continue the old constraint beyond
                 // a valid return and lose compression in that extension.
                 // Shorten the trial before concluding the physical path fails.
-                let Ok(next) = self.advance(run.end, run.edge, h, i + 1 == n) else {
+                let Ok(next) = self.advance(run.end, run.edge, h, i + 1 == n && horizon == dt)
+                else {
                     previous = None;
                     continue 'refine;
                 };
@@ -335,8 +342,19 @@ impl Stance<'_> {
                     break;
                 }
             }
+            if let Some(t) = run.hit
+                && t > 0.
+                && t <= h
+            {
+                horizon = (1.5 * t).min(dt);
+            } else if run.hit.is_none() && horizon < dt {
+                horizon = dt;
+                previous = None;
+                continue;
+            }
             let y = run.end;
             if let Some(old) = previous
+                && run.hit.is_none_or(|t| t == 0. || t > h)
                 && run.edge == old.edge
                 && run.released == old.released
                 && match (old.hit, run.hit) {

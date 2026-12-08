@@ -633,3 +633,46 @@ mod airborne_tests;
 
 #[path = "moving/lateral_tests.rs"]
 mod lateral_tests;
+
+#[test]
+fn sequence_keeps_the_vertex_index_and_oblique_jump_work() {
+    let mut rig = Rig::new(0.0036, 0.65);
+    rig.materials(0.2, 0.2);
+    let before = totals(rig.states()).2;
+    let log = rig
+        .w
+        .step_moving_ankle_sequence(rig.j, rig.plane, DT)
+        .unwrap();
+    assert_eq!(log.impacts.len(), 1);
+    assert_eq!(
+        log.corner_impulses_ns,
+        [0., log.total_ground_impulse_ns[2], 0., 0.]
+    );
+    near(log.impact_loss_j, before - totals(rig.states()).2);
+    assert!(log.support.is_none() && log.tail.is_none());
+    let next = rig
+        .w
+        .step_moving_ankle_sequence(rig.j, rig.plane, DT)
+        .unwrap();
+    assert!(next.impacts.is_empty());
+}
+
+#[test]
+fn rejected_sequence_retains_the_command_and_both_links() {
+    let mut rig = Rig::new(0., 0.65);
+    rig.w.add_joint_effort(rig.j, 1.).unwrap();
+    let before = rig.ids.map(|id| rig.w.state(id));
+    assert_eq!(
+        rig.w
+            .step_moving_ankle_sequence(rig.j, rig.plane, Duration::ZERO)
+            .unwrap(),
+        MovingAnkleSequence::default()
+    );
+    assert!(
+        rig.w
+            .step_moving_ankle_sequence(rig.j, rig.plane, DT)
+            .is_err()
+    );
+    assert_eq!(rig.w.pending_joint_effort(rig.j), Some(1.));
+    assert_eq!(rig.ids.map(|id| rig.w.state(id)), before);
+}

@@ -5,7 +5,8 @@ use super::*;
 mod box_plane;
 mod friction;
 pub use box_plane::{
-    AnkleSupport, BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep, MovingAnkleStep,
+    AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, EdgeContact, HingedBoxStep,
+    MovingAnkleSequence, MovingAnkleStep,
 };
 
 /// Reaction integrated over one advancing interval. An impact at the exact

@@ -7,8 +7,10 @@ mod airborne;
 mod coulomb;
 mod departure;
 mod edge;
+mod sequence;
 mod support;
 pub use edge::EdgeContact;
+pub use sequence::{AnkleTail, MovingAnkleSequence};
 pub use support::AnkleSupport;
 
 type Links = [State; 2];
@@ -580,6 +582,33 @@ impl RapierBackend {
         plane: BodyId,
         dt: Duration,
     ) -> Result<MovingAnkleStep, PhysicsError> {
+        self.advance_ankle(joint, plane, dt, None)
+    }
+
+    /// Integrate multiple strikes and releases under one constant command.
+    /// The same contact restrictions as [Self::step_moving_ankle_plane] apply.
+    /// At most 512 explicit impacts may occur. A converging series of sticking
+    /// side returns is summed only if its limit lies within this step.
+    /// Any unresolved event leaves both bodies and pending inputs unchanged.
+    pub fn step_moving_ankle_sequence(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: Duration,
+    ) -> Result<MovingAnkleSequence, PhysicsError> {
+        let mut events = MovingAnkleSequence::default();
+        let report = self.advance_ankle(joint, plane, dt, Some(&mut events))?;
+        events.mean_hinge_force_n = report.mean_hinge_force_n;
+        Ok(events)
+    }
+
+    fn advance_ankle(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: Duration,
+        mut events: Option<&mut MovingAnkleSequence>,
+    ) -> Result<MovingAnkleStep, PhysicsError> {
         if dt.is_zero() {
             return Ok(MovingAnkleStep::default());
         }
@@ -607,7 +636,8 @@ impl RapierBackend {
         let pair = Ankle::new([leg, foot], [s, f], [a, b], mu)?;
         let duration = dt.as_secs_f64();
         let effort = self.pending_joint_effort(joint);
-        let (end, angle, mut report, support) = pair.propagate([s, f], duration, effort)?;
+        let (end, angle, mut report, support) =
+            pair.propagate([s, f], duration, effort, events.as_deref_mut())?;
         // Subtract the two linear momentum balances to eliminate common
         // gravity. Include smooth joint loads during both parts of the swing.
         let impulse = report.strike.impact.map_or(0., |h| h.normal_impulse_ns)
@@ -616,7 +646,19 @@ impl RapierBackend {
         let smooth = report
             .support
             .map_or(Vector::ZERO, |h| h.tangential_impulse_ns.into());
-        let ground = (Vector::from(report.tangential_impulse_ns) + smooth).with_z(impulse);
+        let ground = if let Some(log) = events {
+            let total = log.finish(report);
+            if !log.impact_loss_j.is_finite()
+                || !log.motor_work_j.is_finite()
+                || log.corner_impulses_ns.iter().any(|x| !x.is_finite())
+            {
+                return Err(PhysicsError::InvalidValue);
+            }
+            total
+        } else {
+            (Vector::from(report.tangential_impulse_ns) + smooth).with_z(impulse)
+        };
+        let impulse = ground.z;
         let mean = (pair.reduced * relative_change - pair.fraction * ground) / duration;
         if !mean.is_finite() || angle.abs() >= std::f64::consts::PI {
             return Err(PhysicsError::InvalidValue);

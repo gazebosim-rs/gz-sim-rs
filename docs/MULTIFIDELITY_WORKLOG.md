@@ -1,5 +1,28 @@
 # Local physics worklog
 
+## 2026-12-08 — Ten local phases from repeated rocking to a Bevy replay
+
+The new opt-in `step_moving_ankle_sequence` advances a two-link ankle under one command, reports the ordered impacts and completes converging sticking rolls through rest. [Run both examples, review the equations and view seven gz-web-rs recordings](measurements/local-manipulation/settling-ankle.md).
+
+| Phase | Delivered and checked | Visual evidence |
+|---|---|---|
+| 1. Repeated side returns | The pivot alternates. Each normal impulse is 0.892731 times the previous one in this fixture. | [Mirrored launches](measurements/local-manipulation/settling-ankle.jpg) |
+| 2. Multiple strikes per step | A 200 ms step includes 12 explicit strikes and the remaining series. A strike on the right boundary is counted once. | [Event times](measurements/local-manipulation/settling-ankle-coarse.jpg) |
+| 3. Finite settling time | Sum alternating arcs to rest at 2.511043 s. A step ending one nanosecond early still has motion. | [Height decay](measurements/local-manipulation/settling-ankle.jpg) |
+| 4. Corner loads | The sum includes continuous support, explicit jumps and the final series. Each corner carries 19.62 N at rest. | [Corner comparison](measurements/local-manipulation/settling-ankle-coarse.jpg) |
+| 5. Dissipation | Record work at every striking vertex. Sliding dissipates 322.278 mJ and the impacts account for the remaining 317.722 mJ. | [Energy decay](measurements/local-manipulation/settling-ankle.jpg) |
+| 6. Ankle and ground force transfer | The mean ankle force includes the entire ground impulse. The integrated hinge load agrees across clocks to within 9.76 × 10⁻¹³ N·s over 2.4–2.6 s. | [Integrated loads](measurements/local-manipulation/settling-ankle-coarse.jpg) |
+| 7. Powered landing and return | Preserve the 30 and 42 ms command changes. The 58 ms coast includes the 49.151 and 81.578 ms strikes. | [Powered replay](measurements/local-manipulation/settling-ankle-powered.jpg) |
+| 8. Step-size independence | Refine the interval before an early return so two grids cannot accept the same single integration as evidence of convergence. Verified 2, 10, 50 and 200 ms clocks and a separate 3 s single step. | [Clock comparison](measurements/local-manipulation/settling-ankle-coarse.jpg) |
+| 9. Restart | A second push at 2.8 s reverses travel and the foot settles again at 5.311043 s. | [Second launch](measurements/local-manipulation/settling-ankle-restart.jpg) |
+| 10. Bevy playback and lifecycle | The lateral example runs on the physics schedule. Pause, reset and a missing floor clear stale reports. Seven WebGPU replays passed 2,087 frame checks and reset. | [Replay archive](measurements/local-manipulation/settling-ankle-replays.tar.gz) |
+
+There were 25 lateral trials covering 11,620 steps, 1,196 explicit impacts and 22 settling events. Maximum time-to-rest error against independent quadrature was below 3.49 × 10⁻¹² s. Six powered trials matched the airborne reference. The optimized backend passed 231 tests and fourteen CLI examples passed 120. All 720 earlier trials passed. Nine examples reproduced byte for byte. Four changed numerically after the early-return correction, with identical event structure, maximum position component change below 3.37 × 10⁻¹⁴ m and normal impulse change below 5.53 × 10⁻¹² N·s.
+
+Clippy and formatting passed. LLVM coverage on changed production lines and regions reached 249/258 and 441/456 in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity, and 793/809 and 1,278/1,338 in gz-sim-cli.
+
+Next, solve diagonal sliding with a shared friction limit and check pressure across both sole axes. The current sequence step accepts up to 512 explicit impacts. Analytical settling requires unpowered, aligned sticking rolls. General pitch and roll together, twist and lateral takeoff are open. Ordinary robot stepping is unchanged.
+
 ## 2026-12-07 — Sideways sliding and load transfer
 
 The opt-in ankle solver now follows pure sideways sliding, roll onto one side, grip and the return of the opposite side. An exact flat solution integrates the moving and stopped portions of a step separately. The edge solution accounts for the roll moment transmitted by the ankle. Tests check arrest one nanosecond either side of the step boundary, angular momentum about the new pivot, and rejection of a singular friction balance without changing either body.

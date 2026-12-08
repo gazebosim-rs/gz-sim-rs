@@ -17,6 +17,9 @@ use std::{error::Error, io::Write, time::Duration};
 #[path = "stance_ankle/common.rs"]
 mod common;
 use common::*;
+#[path = "lateral_ankle/fixture.rs"]
+mod fixture;
+use fixture::*;
 #[path = "lateral_ankle/measure.rs"]
 mod measure;
 #[path = "lateral_ankle/reference.rs"]
@@ -29,40 +32,6 @@ use reference::{H, IF, IL, LIMIT, M, MF, ML, Reference, State, W};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const END: u64 = 380_000_000;
 
-#[derive(Debug, Clone, Copy)]
-struct Case {
-    name: &'static str,
-    step_us: u64,
-    speed: f64,
-    mu: f64,
-    yaw: f64,
-}
-impl Case {
-    fn step(self) -> u64 {
-        self.step_us * 1000
-    }
-    fn friction(self) -> f64 {
-        self.mu
-    }
-    fn effort(self, _: u64) -> f64 {
-        0.
-    }
-    fn rotation(self) -> DQuat {
-        DQuat::from_rotation_z(self.yaw)
-    }
-    fn lateral(self) -> DVec3 {
-        self.rotation() * DVec3::Y
-    }
-    fn roll_axis(self) -> DVec3 {
-        self.rotation() * DVec3::X
-    }
-    fn world(self, y: f64, z: f64) -> DVec3 {
-        y * self.lateral() + z * DVec3::Z
-    }
-    fn orientation(self, s: State) -> DQuat {
-        self.rotation() * DQuat::from_rotation_x(s.q.z)
-    }
-}
 fn grid(step_us: u64) -> [Case; 7] {
     [
         ("low_grip", 0.16, 0.4, 0.),
@@ -80,23 +49,6 @@ fn grid(step_us: u64) -> [Case; 7] {
         speed,
         yaw,
     })
-}
-impl Scene {
-    fn new(c: Case) -> Result<Self> {
-        Self::with_motion(
-            c,
-            HZ,
-            HZ + A + B,
-            (c.speed * c.lateral()).to_array(),
-            c.rotation(),
-        )
-    }
-}
-fn check(name: &str, error: f64, limit: f64) -> Result<()> {
-    if !error.is_finite() || error.abs() > limit {
-        return Err(format!("{name} error {error} exceeds {limit}").into());
-    }
-    Ok(())
 }
 #[derive(Serialize)]
 struct Tick {

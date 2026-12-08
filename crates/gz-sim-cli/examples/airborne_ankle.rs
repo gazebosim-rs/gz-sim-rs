@@ -380,7 +380,12 @@ fn write_report(out: &mut dyn Write, cases: impl Iterator<Item = Case>) -> Resul
     out.flush()?;
     Ok(())
 }
+#[path = "airborne_ankle/sequence.rs"]
+mod sequence;
 fn main() -> Result<()> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sequence")) {
+        return sequence::write(&mut std::io::stdout().lock());
+    }
     write_report(
         &mut std::io::stdout().lock(),
         [2000, 1000, 500, 250].into_iter().flat_map(grid),

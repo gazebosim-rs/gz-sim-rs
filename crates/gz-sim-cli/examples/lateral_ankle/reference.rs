@@ -52,7 +52,7 @@ impl State {
         let lever = self.arm(side).perp();
         DMat2::IDENTITY / M + DMat2::from_cols(lever * lever.x, lever * lever.y) / I
     }
-    fn derivative(self, side: f64, slide: f64) -> Self {
+    pub(super) fn derivative(self, side: f64, slide: f64) -> Self {
         let r = self.arm(side);
         let w = self.response(side);
         let b = G * DVec2::Y + self.v.z.powi(2) * r;

@@ -7,8 +7,8 @@ use super::*;
 
 #[derive(Clone, Copy)]
 pub(super) struct Roll {
-    height: f64,  // Upright combined COM above the sole.
-    inertia: f64, // About the longitudinal axis through that COM.
+    pub(super) height: f64,  // Upright combined COM above the sole.
+    pub(super) inertia: f64, // About the longitudinal axis through that COM.
 }
 
 impl Ankle {

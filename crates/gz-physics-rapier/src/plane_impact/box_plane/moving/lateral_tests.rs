@@ -141,3 +141,111 @@ fn crossing_the_pressure_limit_starts_roll_and_changes_normal_load() {
     let singular = (i + M * W * W) / (M * W * H);
     slide(singular, Vector::Y).unchanged_after_rejection(dt);
 }
+
+#[test]
+fn a_whole_rocking_train_balances_the_same_load_on_fine_and_coarse_clocks() {
+    for dir in [-1., 1.] {
+        let mut reference = None;
+        for ms in [2, 20, 200, 3000] {
+            let mut r = slide(0.55, dir * 0.4 * Vector::Y);
+            let mut corner = [0.; 4];
+            let mut when = None;
+            let mut loss = 0.;
+            let mut count = 0;
+            let mut ground = Vector::ZERO;
+            let mut pin = Vector::ZERO;
+            let dt = Duration::from_millis(ms);
+            for tick in 0..3000 / ms {
+                let log =
+                    r.w.step_moving_ankle_sequence(r.j, r.plane, dt)
+                        .unwrap_or_else(|err| {
+                            panic!("{ms} ms tick {tick} {:?} {err:?}", r.states()[1].w)
+                        });
+                let support = log.support.unwrap();
+                near(support.duration_s, dt.as_secs_f64());
+                near(
+                    log.total_ground_impulse_ns[2],
+                    log.corner_impulses_ns.iter().sum(),
+                );
+                near(
+                    log.impact_loss_j,
+                    log.impact_losses_j.iter().sum::<f64>()
+                        + log.tail.map_or(0., |t| t.energy_loss_j),
+                );
+                let mut last = -1.;
+                for hit in &log.impacts {
+                    let impact = hit.strike.impact.unwrap();
+                    assert!(impact.time_s > last && impact.time_s <= dt.as_secs_f64());
+                    last = impact.time_s;
+                    let minus = (dir > 0.) == (count % 2 == 0);
+                    for (k, c) in hit.sole.unwrap().iter().enumerate() {
+                        near(
+                            c.impact.normal_impulse_ns,
+                            if (k < 2) == minus {
+                                0.5 * impact.normal_impulse_ns
+                            } else {
+                                0.
+                            },
+                        );
+                    }
+                    count += 1;
+                }
+                if let Some(t) = log.settled_time_s {
+                    near(last + log.tail.unwrap().duration_s, t);
+                    assert!(when.replace((tick * ms) as f64 * 0.001 + t).is_none());
+                }
+                if when.is_some() {
+                    for link in r.states() {
+                        small(link.v);
+                        small(link.w);
+                    }
+                    for n in support.corner_forces_n {
+                        near(n, M * G / 4.);
+                    }
+                }
+                for (s, n) in corner.iter_mut().zip(log.corner_impulses_ns) {
+                    *s += n;
+                }
+                ground += Vector::from(log.total_ground_impulse_ns);
+                pin += dt.as_secs_f64() * Vector::from(log.mean_hinge_force_n);
+                loss += log.impact_loss_j + support.friction_loss_j;
+            }
+
+            assert!(count > 10);
+            near(loss, 0.5 * M * 0.4 * 0.4);
+            small(ground - M * Vector::new(0., -dir * 0.4, 3. * G));
+            small(pin + MASS[0] / M * ground);
+            let times = [when.unwrap(), r.states()[1].x.y, corner[0], corner[2]];
+            for (x, y) in times.into_iter().zip(*reference.get_or_insert(times)) {
+                near(x, y);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_interval_ending_before_the_limit_does_not_put_the_links_to_sleep() {
+    let mut reference = slide(0.55, 0.4 * Vector::Y);
+    let limit = reference
+        .w
+        .step_moving_ankle_sequence(reference.j, reference.plane, Duration::from_secs(2))
+        .unwrap()
+        .settled_time_s
+        .unwrap();
+    let mut r = slide(0.55, 0.4 * Vector::Y);
+    let before = Duration::from_secs_f64(limit) - Duration::from_nanos(1);
+    let first =
+        r.w.step_moving_ankle_sequence(r.j, r.plane, before)
+            .unwrap();
+    assert!(first.tail.is_none() && first.settled_time_s.is_none());
+    assert!(r.states()[1].w.length() > 0.);
+    let second =
+        r.w.step_moving_ankle_sequence(r.j, r.plane, Duration::from_nanos(3))
+            .unwrap();
+    near(before.as_secs_f64() + second.settled_time_s.unwrap(), limit);
+    assert!(second.tail.is_some());
+    for s in r.states() {
+        small(s.w);
+        small(s.v);
+    }
+}

@@ -10,7 +10,7 @@ fn peak(max: &mut f64, name: &str, error: f64, limit: f64) -> Result<()> {
 fn vec(v: [f64; 3]) -> DVec3 {
     v.into()
 }
-fn corners(n: DVec3) -> [f64; 4] {
+pub(super) fn corners(n: DVec3) -> [f64; 4] {
     [0.5 * n.x, 0.5 * n.x, 0.5 * n.y, 0.5 * n.y]
 }
 #[derive(Serialize)]
@@ -104,7 +104,6 @@ impl Errors {
         prev: Observation,
         s: Observation,
     ) -> Result<()> {
-        let dt = c.step() as f64 * 1e-9;
         let a = h.support.ok_or("missing smooth forces")?;
         if h.liftoff_time_s.is_some()
             || h.airborne_duration_s != 0.
@@ -121,6 +120,17 @@ impl Errors {
         )?;
         let ground =
             s.normal * DVec3::Z + vec(h.tangential_impulse_ns) + vec(a.tangential_impulse_ns);
+        self.balance(c, ground, h.mean_hinge_force_n, prev, s)
+    }
+    pub fn balance(
+        &mut self,
+        c: Case,
+        ground: DVec3,
+        pin: [f64; 3],
+        prev: Observation,
+        s: Observation,
+    ) -> Result<()> {
+        let dt = c.step() as f64 * 1e-9;
         let change =
             |b: BodyState, old: BodyState| vec(b.velocity) - vec(old.velocity) + dt * G * DVec3::Z;
         let foot = MF * change(s.foot, prev.foot);
@@ -134,7 +144,7 @@ impl Errors {
         peak(
             &mut self.max_mean_hinge_force_n,
             "pin force (N)",
-            (leg / dt + vec(h.mean_hinge_force_n)).length(),
+            (leg / dt + vec(pin)).length(),
             1e-8,
         )
     }

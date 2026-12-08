@@ -34,6 +34,7 @@ impl Ankle {
         mut state: Links,
         duration: f64,
         command: Option<f64>,
+        mut events: Option<&mut MovingAnkleSequence>,
     ) -> Result<(Links, f64, MovingAnkleStep, bool), PhysicsError> {
         let effort = command.unwrap_or(0.);
         let mut loaded = self.supporting(state);
@@ -81,7 +82,9 @@ impl Ankle {
                     if elapsed == duration {
                         break;
                     }
-                    if lift.replace(elapsed).is_some() {
+                    if let Some(log) = events.as_deref_mut() {
+                        log.liftoff_times_s.push(elapsed);
+                    } else if lift.replace(elapsed).is_some() {
                         return Err(unresolved());
                     }
                     continue;
@@ -91,7 +94,10 @@ impl Ankle {
                 }
                 Arrival::Rocking
             } else {
-                let departing = lift == Some(elapsed);
+                let departing = lift == Some(elapsed)
+                    || events
+                        .as_deref()
+                        .is_some_and(|log| log.liftoff_times_s.last() == Some(&elapsed));
                 let swing = Swing::new(self, state, remaining, effort, departing)?;
                 let (end, turn, hit, t) = swing.advance(remaining)?;
                 state = end;
@@ -107,12 +113,38 @@ impl Ankle {
                 };
                 Arrival::Flight(i)
             };
-            if report.strike.impact.is_some() {
+            if events.is_none() && report.strike.impact.is_some() {
                 return Err(unresolved());
             }
+            let before = state;
             incoming = Some(state);
             (state, report) = self.strike(state, elapsed, arrival, self.mu)?;
             loaded = self.supporting(state);
+            if let Some(log) = events.as_deref_mut() {
+                let bits = match arrival {
+                    Arrival::Flight(i) => self.model[1].footprint_bits(before[1], i),
+                    Arrival::Rocking => 0xf,
+                };
+                log.record(bits, report)?;
+                if loaded
+                    && report.sticking
+                    && effort == 0.
+                    && matches!(arrival, Arrival::Rocking)
+                    && let Some((tail, mut total)) = self.settle(state, duration - elapsed)
+                {
+                    if let Some(prior) = load {
+                        total.append(prior);
+                    }
+                    load = Some(total);
+                    log.settled_time_s = Some(elapsed + tail.duration_s);
+                    log.tail = Some(tail);
+                    for link in &mut state {
+                        link.v = Vector::ZERO;
+                        link.w = Vector::ZERO;
+                    }
+                    break;
+                }
+            }
             if !loaded {
                 if elapsed == duration {
                     break;

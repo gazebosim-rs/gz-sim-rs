@@ -236,3 +236,52 @@ fn a_tiny_positive_gap_is_not_an_immediate_strike_at_low_speed() {
     assert!(hit.time_s > 3e-9 && hit.time_s < 5e-9);
     assert!(r.landing().strike.impact.is_none());
 }
+
+#[test]
+fn multi_strike_owns_boundary_once_and_sums_both_edges() {
+    for ns in [1_999_999, 2_000_000, 2_000_001] {
+        let mut r = reversed(-1., Duration::from_nanos(ns));
+        let mut events = Vec::new();
+        for n in 0..2 {
+            let log = r.w.step_moving_ankle_sequence(r.j, r.plane, DT).unwrap();
+            for strike in log.impacts {
+                assert_eq!(n, usize::from(ns > 2_000_000));
+                events.push(n as f64 * 0.002 + strike.strike.impact.unwrap().time_s);
+            }
+        }
+        assert_eq!(events.len(), 1);
+        assert!((events[0] - ns as f64 * 1e-9).abs() < 1e-12);
+    }
+    let mut coarse = flat(1., -0.25, 0.55);
+    let mut fine = flat(1., -0.25, 0.55);
+    let whole = coarse
+        .w
+        .step_moving_ankle_sequence(coarse.j, coarse.plane, Duration::from_millis(20))
+        .unwrap();
+    let mut count = 0;
+    let mut ground = Vector::ZERO;
+    let mut corners = [0.; 4];
+    for tick in 0..20 {
+        let log = fine
+            .w
+            .step_moving_ankle_sequence(fine.j, fine.plane, Duration::from_millis(1))
+            .unwrap();
+        for strike in log.impacts {
+            let a = strike.strike.impact.unwrap();
+            let b = whole.impacts[count].strike.impact.unwrap();
+            near(a.time_s + tick as f64 * 0.001, b.time_s);
+            near(a.normal_impulse_ns, b.normal_impulse_ns);
+            count += 1;
+        }
+        ground += Vector::from(log.total_ground_impulse_ns);
+        for (n, j) in corners.iter_mut().zip(log.corner_impulses_ns) {
+            *n += j;
+        }
+    }
+    assert!(count >= 2);
+    assert_eq!(whole.impacts.len(), count);
+    small(ground - Vector::from(whole.total_ground_impulse_ns));
+    for (n, j) in corners.into_iter().zip(whole.corner_impulses_ns) {
+        near(n, j);
+    }
+}

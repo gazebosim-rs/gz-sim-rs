@@ -241,3 +241,82 @@ fn missing_launch_or_failed_export_is_not_a_valid_trial() -> Result<()> {
     assert_eq!(report["trials"][0]["landings"].as_array().unwrap().len(), 2);
     Ok(())
 }
+
+#[test]
+fn one_coast_interval_resolves_both_contacts_and_preserves_the_motor_clock() -> Result<()> {
+    for c in grid(250).into_iter().take(2) {
+        let fine = trial(c)?;
+        let grouped = sequence::run(c, &fine, 58_000)?;
+        assert_eq!(
+            grouped
+                .samples
+                .iter()
+                .map(|s| s.frame.time_ns)
+                .collect::<Vec<_>>(),
+            [0, 30 * MS, 42 * MS, 100 * MS]
+        );
+        let first = &grouped.impacts[0];
+        let last = &grouped.impacts[1];
+        assert_eq!(first.tick_end_ns, 100 * MS);
+        assert_eq!(last.tick_end_ns, 100 * MS);
+        assert!(first.hit.time_s < last.hit.time_s);
+        let s = &grouped.samples[3];
+        assert_eq!(s.frame.torque_nm, 0.);
+        assert_eq!(
+            s.frame.cumulative_work_j,
+            grouped.samples[2].frame.cumulative_work_j
+        );
+        assert!(
+            (s.frame.strike_impulse_ns - first.hit.normal_impulse_ns - last.hit.normal_impulse_ns)
+                .abs()
+                < 1e-12
+        );
+        assert!(
+            (s.airborne_duration_s + s.frame.support.as_ref().unwrap().duration_s - 0.058).abs()
+                < 1e-13
+        );
+        assert!(sequence::run(c, &fine, 0).is_err());
+        assert!(sequence::run(c, &fine, 125).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn coarsening_cannot_hide_a_wrong_reference_load_or_missing_strike() -> Result<()> {
+    let c = grid(250)[0];
+    let mut fine = trial(c)?;
+    fine.landings[0].hit.expected_corner_impulses_ns[0] += 0.01;
+    assert!(sequence::run(c, &fine, 58_000).is_err());
+    fine.landings.clear();
+    assert!(sequence::run(c, &fine, 58_000).is_err());
+    assert!(sequence::write(&mut &mut [0_u8; 8][..]).is_err());
+    Ok(())
+}
+
+#[test]
+fn incorrect_motion_or_forces_on_the_fine_clock_cannot_validate_a_coarse_run() -> Result<()> {
+    let c = grid(250)[0];
+    let edits: [fn(&mut Trial); 15] = [
+        |t| t.samples[1].expected_airborne_duration_s += 0.001,
+        |t| t.samples[1].frame.mean_hinge_force_n[1] += 1.,
+        |t| t.samples[120].expected_com_m[0] += 0.01,
+        |t| t.samples[120].frame.foot.orientation_xyzw[0] += 0.01,
+        |t| t.samples[120].frame.foot.position_m[1] += 0.01,
+        |t| t.samples[120].frame.shank.velocity_m_s[2] += 0.01,
+        |t| t.samples[120].frame.foot.angular_velocity_rad_s[1] += 0.01,
+        |t| t.samples[120].cumulative_loss_j += 0.01,
+        |t| t.samples[120].frame.cumulative_work_j += 0.01,
+        |t| t.landings[1].expected_normal_impulse_ns += 0.01,
+        |t| t.landings[0].hit.expected_time_s += 0.001,
+        |t| t.landings[0].hit.expected_loss_j += 0.01,
+        |t| t.landings[0].hit.expected_tangential_impulse_ns[0] += 0.01,
+        |t| t.landings[1].hit.expected_corner_impulses_ns.swap(0, 1),
+        |t| t.case = "other_leg",
+    ];
+    for (i, edit) in edits.into_iter().enumerate() {
+        let mut fine = trial(c)?;
+        edit(&mut fine);
+        assert!(sequence::run(c, &fine, 58_000).is_err(), "corruption {i}");
+    }
+    Ok(())
+}

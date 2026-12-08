@@ -6,7 +6,7 @@ use super::*;
 mod hinge;
 mod moving;
 pub use hinge::HingedBoxStep;
-pub use moving::{AnkleSupport, EdgeContact, MovingAnkleStep};
+pub use moving::{AnkleSupport, AnkleTail, EdgeContact, MovingAnkleSequence, MovingAnkleStep};
 
 // Quaternion chord distance, compared on successively doubled grids.
 const ROTATION_TOL: f64 = 2e-13;
