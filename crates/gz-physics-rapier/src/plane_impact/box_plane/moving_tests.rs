@@ -679,3 +679,6 @@ fn rejected_sequence_retains_the_command_and_both_links() {
 
 #[path = "moving/diagonal_tests.rs"]
 mod diagonal_tests;
+
+#[path = "moving/free_slide_tests.rs"]
+mod free_slide_tests;

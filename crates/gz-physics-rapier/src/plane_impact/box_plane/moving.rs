@@ -7,6 +7,8 @@ mod airborne;
 mod coulomb;
 mod departure;
 mod diagonal;
+mod free_slide;
+pub use free_slide::FreeAnkleSlide;
 mod edge;
 pub use diagonal::BrakedAnkleStep;
 mod sequence;

@@ -29,7 +29,7 @@ use gz_physics::{
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
     AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep, EdgeContact,
-    HingedBoxStep, MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
+    FreeAnkleSlide, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -382,6 +382,20 @@ impl MultiFidelityBackend {
     ) -> Result<MovingAnkleStep, PhysicsError> {
         self.solver
             .step_moving_ankle_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Advance a freely pitching ankle and yawing sole while all four
+    /// corners slide. Stops at the first support edge. Use the returned
+    /// support duration as the actual elapsed time. See [`FreeAnkleSlide`].
+    pub fn step_free_ankle_slide(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<FreeAnkleSlide, PhysicsError> {
+        self.solver
+            .step_free_ankle_slide(joint, plane, dt)
             .map_err(engine_error)
     }
 

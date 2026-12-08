@@ -6,7 +6,7 @@ mod box_plane;
 mod friction;
 pub use box_plane::{
     AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep, EdgeContact,
-    HingedBoxStep, MovingAnkleSequence, MovingAnkleStep,
+    FreeAnkleSlide, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep,
 };
 
 /// Reaction integrated over one advancing interval. An impact at the exact
@@ -251,13 +251,25 @@ impl RapierBackend {
         impulse: f64,
         supported: bool,
     ) {
+        self.finish_plane_seconds(id, plane, dt.as_secs_f64(), impulse, supported);
+    }
+
+    // An edge event may split a command inside a single nanosecond.
+    fn finish_plane_seconds(
+        &mut self,
+        id: BodyId,
+        plane: BodyId,
+        elapsed: f64,
+        impulse: f64,
+        supported: bool,
+    ) {
         for id in std::mem::take(&mut self.pending_wrenches) {
             let rb = &mut self.world.bodies[self.bodies[&id].0];
             rb.reset_forces(false);
             rb.reset_torques(false);
         }
         self.joints.close();
-        self.world.integration_parameters.dt = dt.as_secs_f64();
+        self.world.integration_parameters.dt = elapsed;
         self.world
             .bodies
             .propagate_modified_body_positions_to_colliders(&mut self.world.colliders);

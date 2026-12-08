@@ -1,5 +1,17 @@
 # Local physics worklog
 
+## 2026-12-08 — Diagonal sliding with a freely turning ankle
+
+The new opt-in `step_free_ankle_slide` lets the lower leg pitch and the sole turn about the vertical while each sliding corner develops its own friction force. The solver integrates ground and hinge impulses and stops at the first loss of flat support. It preserves the elapsed time even when the remaining interval is shorter than a nanosecond. Ordinary robot stepping is unchanged. [Run the example, inspect the equations and replay the four views](measurements/local-manipulation/free-ankle-slide.md).
+
+After 200 ms at an initial 1.5 m/s the leg leaned 32.317° and the foot turned 15.149°. A hinge at the leg's mass center recovered straight translation. In two higher-grip runs the pressure reached an edge at 43.093536 and 61.930713 ms. At the first boundary one side carried zero load and the other carried 71.058 N. The last interval ends at that event, even on a 2 ms clock.
+
+A closed-form launch calculation checked both angular accelerations. An independent integration in center-of-mass coordinates checked 8,291 intervals in 28 trials. Maximum discrepancies were 1.05 × 10⁻¹³ m in position, 9.73 × 10⁻¹¹ N in mean hinge force and 1.62 × 10⁻¹³ s in edge time. Four WebGPU views passed 391 browser frame checks and reset. The 246 backend tests and 136 tests across sixteen CLI examples passed. All 791 earlier trials reproduced byte for byte. Formatting and Clippy passed.
+
+LLVM covered 407/414 changed production lines and 787/806 regions in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity, and 587/595 and 1,087/1,112 in gz-sim-cli.
+
+Next, let the unloaded side lift and continue on the supporting edge for the rest of the interval. The current solver requires all corners to be sliding and cannot advance through sticking or tipping.
+
 ## 2026-12-08 — Forward and sideways braking together
 
 A flat foot now slides diagonally under one Coulomb friction limit. The new `step_braked_ankle_plane` holds the ankle angle for one interval and reports the reaction force and brake torque. A free hinge at the lower leg's mass center can also slide diagonally without a brake. Ordinary robot stepping is unchanged. [Run the comparison and watch four gz-web-rs replays](measurements/local-manipulation/diagonal-ankle.md).
