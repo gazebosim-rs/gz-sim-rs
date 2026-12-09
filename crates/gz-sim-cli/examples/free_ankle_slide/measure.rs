@@ -101,7 +101,7 @@ impl Errors {
     pub fn load(
         &mut self,
         c: Case,
-        h: &StepReport,
+        h: &FreeAnkleSlide,
         old: Observation,
         s: Observation,
         e: &Interval,
@@ -125,7 +125,7 @@ impl Errors {
             1e-10,
         )?;
         let j = e.end.ground;
-        let f = e.end.rates(c).ground;
+        let f = e.end.end_forces(c)?;
         let normal = f.map(|x| x.z);
         let weights = normal.iter().sum::<f64>();
         let mut center = DVec3::ZERO;

@@ -40,38 +40,10 @@ const M: f64 = MF + ML;
 const W: f64 = FOOT[1];
 const END: u64 = 200_000_000;
 const CLOCKS: [u64; 4] = [2000, 1000, 500, 250];
-#[derive(Debug, Clone, Copy)]
-struct Case {
-    name: &'static str,
-    step_us: u64,
-    local: DVec3,
-    yaw: f64,
-    mu: f64,
-    at_com: bool,
-    edge: bool,
-}
+#[path = "free_ankle_slide/course.rs"]
+mod course;
+use course::*;
 impl Case {
-    fn friction(self) -> f64 {
-        self.mu
-    }
-    fn effort(self, _: u64) -> f64 {
-        0.
-    }
-    fn step(self) -> u64 {
-        1000 * self.step_us
-    }
-    fn rotation(self) -> DQuat {
-        DQuat::from_rotation_z(self.yaw)
-    }
-    fn foot_arm(self) -> f64 {
-        if self.at_com { B } else { A }
-    }
-    fn leg_arm(self) -> f64 {
-        if self.at_com { 0. } else { B }
-    }
-    fn leg_z(self) -> f64 {
-        HZ + self.foot_arm() + self.leg_arm()
-    }
     fn solve(
         self,
         solver: &mut MultiFidelityBackend,
@@ -81,23 +53,6 @@ impl Case {
     ) -> std::result::Result<StepReport, PhysicsError> {
         solver.step_free_ankle_slide(joint, plane, dt)
     }
-}
-impl Scene {
-    fn new(c: Case) -> Result<Self> {
-        let rot = c.rotation();
-        let v = (rot * c.local).to_array();
-        if !c.at_com {
-            Self::with_motion(c, HZ, c.leg_z(), v, rot)
-        } else {
-            Self::with_anchor(c, HZ, c.leg_z(), v, rot, c.leg_z())
-        }
-    }
-}
-fn check(name: &str, error: f64, limit: f64) -> Result<()> {
-    if !error.is_finite() || error.abs() > limit {
-        return Err(format!("{name} error {error} exceeds {limit}").into());
-    }
-    Ok(())
 }
 fn grid(step_us: u64) -> [Case; 7] {
     let x = Case {
@@ -167,33 +122,6 @@ struct Tick {
     cumulative_slip_m: f64,
     expected_cumulative_slip_m: f64,
 }
-#[derive(Serialize)]
-struct Trial {
-    case: &'static str,
-    step_us: u64,
-    duration_ns: u64,
-    edge_time_s: Option<f64>,
-    expected_edge_time_s: Option<f64>,
-    braked: bool,
-    speed_m_s: f64,
-    velocity_m_s: [f64; 3],
-    local_velocity_m_s: [f64; 3],
-    yaw_rad: f64,
-    friction: f64,
-    initial_com_height_m: f64,
-    foot_mass_kg: f64,
-    shank_mass_kg: f64,
-    foot_half_extents_m: [f64; 3],
-    shank_half_extents_m: [f64; 3],
-    foot_anchor_local_m: [f64; 3],
-    shank_anchor_local_m: [f64; 3],
-    sole_local_m: [[f64; 3]; 4],
-    gravity_m_s2: f64,
-    restitution: f64,
-    axis: [f64; 3],
-    errors: Errors,
-    samples: Vec<Tick>,
-}
 fn trial(c: Case) -> Result<Trial> {
     let mut p = Player::new(c)?;
     let mut state = State::initial(c);
@@ -237,24 +165,7 @@ fn trial(c: Case) -> Result<Trial> {
             loss += h.support.friction_loss_j;
             expected_slip += state.slip;
             expected_loss += state.loss;
-            if c.at_com && ns == c.step() {
-                // With the pin exactly at the leg COM the older straight
-                // translation solution also applies.
-                let mut old = Scene::new(c)?;
-                let q = old.advance(c, ns)?;
-                if let Some(hit) = q.strike.impact {
-                    return Err(
-                        format!("unexpected impact at {} s", Impact::new(hit, 0).time_s).into(),
-                    );
-                }
-                let original = old.read()?;
-                check(
-                    "straight translation",
-                    DVec3::from(original.foot.position).distance(s.foot.position.into()),
-                    1e-10,
-                )?;
-                check("straight normal load", original.normal - s.normal, 1e-10)?;
-            }
+            straight(c, ns, s)?;
         }
         errors.motion(c, s, state, initial_energy - loss)?;
         check("cumulative slip", slip - expected_slip, 1e-9)?;
@@ -292,55 +203,7 @@ fn trial(c: Case) -> Result<Trial> {
         }
         prev = s;
     }
-    if edge.is_some() != c.edge {
-        return Err("wrong edge classification".into());
-    }
-    Ok(Trial {
-        case: c.name,
-        step_us: c.step_us,
-        duration_ns: p.sim.elapsed().as_nanos() as u64,
-        edge_time_s: edge.map(|x| x.0),
-        expected_edge_time_s: edge.map(|x| x.1),
-        braked: false,
-        speed_m_s: c.local.length(),
-        velocity_m_s: (c.rotation() * c.local).into(),
-        local_velocity_m_s: c.local.into(),
-        yaw_rad: c.yaw,
-        friction: c.mu,
-        initial_com_height_m: (MF * HZ + ML * c.leg_z()) / M,
-        foot_mass_kg: MF,
-        shank_mass_kg: ML,
-        foot_half_extents_m: FOOT,
-        shank_half_extents_m: LEG,
-        foot_anchor_local_m: [0., 0., c.foot_arm()],
-        shank_anchor_local_m: [0., 0., -c.leg_arm()],
-        sole_local_m: SOLE,
-        gravity_m_s2: G,
-        restitution: 0.,
-        axis: (c.rotation() * DVec3::Y).into(),
-        errors,
-        samples,
-    })
-}
-#[derive(Serialize)]
-struct Report {
-    plane_z_m: f64,
-    trials: Vec<Trial>,
-}
-fn write_report(out: &mut dyn Write, cases: impl Iterator<Item = Case>) -> Result<()> {
-    let trials = cases
-        .map(|c| trial(c).map_err(|e| format!("{c:?}: {e}")))
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    serde_json::to_writer(
-        &mut *out,
-        &Report {
-            plane_z_m: 0.,
-            trials,
-        },
-    )?;
-    writeln!(out)?;
-    out.flush()?;
-    Ok(())
+    record(c, &p, errors, edge, samples)
 }
 fn main() -> Result<()> {
     write_report(

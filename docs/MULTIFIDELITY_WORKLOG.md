@@ -1,5 +1,17 @@
 # Local physics worklog
 
+## 2026-12-08 — From flat sliding to a supporting edge
+
+The new opt-in `step_tipping_ankle` continues a free ankle slide for the remainder of the same command when one side loses contact. Both loaded corners keep sliding. The solver integrates their forces, the hinge force and the work of friction across the transition without introducing an impact. The previous method still stops at the boundary for inspection. Ordinary robot stepping is unchanged. [Run the example and watch four gz-web-rs views](measurements/local-manipulation/tipping-ankle.md).
+
+The original foot transferred its load at 43.093536 ms. At 64 ms the unloaded side had risen 68.300 µm. In the faster, higher-grip run it rose 616.258 µm. The gauges magnify the gap 325 times while the bodies stay at true scale. All four views passed playback and reset checks over 516 WebGPU frames.
+
+An independent seven-equation calculation checked 32 trials and 1,885 steps, including 24 transitions. Maximum discrepancies were 1.63 × 10⁻¹³ s in transition time, 3.01 × 10⁻¹⁵ m in clearance and 4.21 × 10⁻⁹ N in normal force. Tests verified continuous velocity and acceleration at unloading, matching split and unsplit impulses, exact tick ownership, opening on all four edges and rollback on a return strike. All 256 backend tests and 144 tests across seventeen CLI examples passed. All 819 earlier trials reproduced byte for byte. Clippy and formatting passed.
+
+LLVM covered 369/375 changed production lines and 795/815 regions in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity, and 551/555 and 993/1,036 in gz-sim-cli.
+
+Next, locate the first corner that stops sliding and solve for grip there while the other endpoint continues to slide. A return strike and transfer onto a single corner also remain open.
+
 ## 2026-12-08 — Diagonal sliding with a freely turning ankle
 
 The new opt-in `step_free_ankle_slide` lets the lower leg pitch and the sole turn about the vertical while each sliding corner develops its own friction force. The solver integrates ground and hinge impulses and stops at the first loss of flat support. It preserves the elapsed time even when the remaining interval is shorter than a nanosecond. Ordinary robot stepping is unchanged. [Run the example, inspect the equations and replay the four views](measurements/local-manipulation/free-ankle-slide.md).

@@ -3,7 +3,7 @@
 //! Flat, fully sliding sole with an unpowered pitch hinge and free yaw.
 use super::*;
 
-/// A free ankle slide up to the requested time or the first support edge.
+/// Reactions during a free ankle slide, including any supported tipping.
 /// Corner order is (--, +-, -+, ++) in the foot frame. The force and
 /// impulse vectors are in the world frame.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -17,8 +17,9 @@ pub struct FreeAnkleSlide {
     pub corner_tractions_n: [[f64; 3]; 4],
     /// Integrated friction at each corner, in newton seconds.
     pub corner_tangential_impulses_ns: [[f64; 3]; 4],
-    /// The pressure center reached an edge. No time after that event
-    /// has been simulated, even if the requested step was longer.
+    /// The pressure center reached an edge. `step_free_ankle_slide`
+    /// stops there. In [`TippingAnkleStep`] the interval also includes
+    /// the subsequent sliding motion on that edge.
     pub reached_edge: bool,
 }
 
@@ -57,9 +58,12 @@ impl RapierBackend {
 
 mod balance;
 mod integrate;
+mod tip;
+pub use tip::TippingAnkleStep;
 
 // Angular components are expressed about the yaw frame Y and world Z.
-// Position and velocity refer to the foot center, in the world frame.
+// World translation follows the foot center on the flat and the edge
+// midpoint when tipping. X stores rotation about the edge in that phase.
 // Integrate the corner forces alongside motion, on the same time grid.
 #[derive(Default, Clone, Copy)]
 struct Path {
@@ -125,18 +129,43 @@ impl Ankle {
         start: Links,
         duration: f64,
     ) -> Result<(Links, f64, FreeAnkleSlide), PhysicsError> {
+        let slide = self.slide_frame(start)?;
+        let p = slide.flat_path()?;
+        let (path, end, elapsed, edge) = slide.advance(p, duration, false)?;
+        slide.finish(slide.links(path), path, end, elapsed, edge)
+    }
+
+    fn slide_frame(&self, start: Links) -> Result<Slide<'_>, PhysicsError> {
         let [leg, foot] = start;
         let m = &self.model[1];
         let y = foot.q * Vector::Y;
         let axis = leg.q * self.axis;
         let sign = axis.dot(y).signum();
-        let w = foot.q.inverse() * leg.w;
+
         if m.acceleration.z >= 0.
             || m.acceleration.with_z(0.) != Vector::ZERO
             || m.restitution != 0.
             || self.mu <= 0.
             || (axis - sign * y).length() > 1e-11
-            || foot.q.x != 0.
+        {
+            return Err(unsupported());
+        }
+        Ok(Slide {
+            pair: self,
+            start,
+            relative: (foot.q.inverse() * leg.q).normalize(),
+            half: m.corners[7],
+            sign,
+        })
+    }
+}
+
+impl Slide<'_> {
+    fn flat_path(&self) -> Result<Path, PhysicsError> {
+        let [leg, foot] = self.start;
+        let m = &self.pair.model[1];
+        let w = foot.q.inverse() * leg.w;
+        if foot.q.x != 0.
             || foot.q.y != 0.
             || foot.w.with_z(0.) != Vector::ZERO
             || foot.v.z != 0.
@@ -146,32 +175,21 @@ impl Ankle {
         {
             return Err(unsupported());
         }
-        let slide = Slide {
-            pair: self,
-            start,
-            relative: (foot.q.inverse() * leg.q).normalize(),
-            half: m.corners[7],
-            sign,
-        };
-        let p = Path {
+        Ok(Path {
             velocity: foot.v,
             rate: Vector::new(0., w.y, foot.w.z),
             ..Path::default()
-        };
-        let (path, end, elapsed, edge) = slide.advance(p, duration)?;
-        slide.finish(path, end, elapsed, edge)
+        })
     }
-}
 
-impl Slide<'_> {
     fn finish(
         &self,
+        links: Links,
         p: Path,
         end: Sample,
         dt: f64,
         edge: bool,
     ) -> Result<(Links, f64, FreeAnkleSlide), PhysicsError> {
-        let links = self.links(p);
         let foot = links[1];
         let force = end.slope.impulse;
         let total: Vector = force.into_iter().sum();

@@ -1,0 +1,144 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Use the previous flat Lagrangian until the first edge. Switch to edge
+//! coordinates at that instant, preserving all velocities and integrals.
+use super::*;
+pub(super) use edge::Edge as State;
+pub(super) struct Interval {
+    pub initial_shank_velocity: DVec3,
+    pub end: State,
+    pub duration: f64,
+    pub edge: bool,
+    pub event: Option<f64>,
+}
+impl State {
+    fn from_com(x: flat::State) -> Self {
+        Self {
+            q: x.q,
+            v: x.v,
+            ground: x.ground,
+            angular: x.angular,
+            loss: x.loss,
+            slip: x.slip,
+            ..Default::default()
+        }
+    }
+    pub fn initial(c: Case) -> Self {
+        Self::from_com(flat::State::initial(c))
+    }
+    pub fn flat(self) -> flat::State {
+        flat::State {
+            q: self.q,
+            v: self.v,
+            ..Default::default()
+        }
+    }
+    pub fn end_forces(self, c: Case) -> Result<[DVec3; 4]> {
+        if self.side == 0. {
+            self.flat().end_forces(c)
+        } else {
+            Ok(self.rates(c)?.ground)
+        }
+    }
+    pub fn advance(self, c: Case, h: f64) -> Result<Interval> {
+        let duration = c.step() as f64 * 1e-9;
+        let mut t = 0.;
+        let mut event = None;
+        let mut x = Self {
+            ground: [DVec3::ZERO; 4],
+            angular: DVec3::ZERO,
+            loss: 0.,
+            slip: 0.,
+            ..self
+        };
+        let initial_shank_velocity = self.bodies(c)[1].1;
+        if self.side == 0. {
+            let flat = self.flat();
+            // The transition belongs to [0, dt). Direct entry from a
+            // previously truncated slide is the same left-endpoint case.
+            let f = if flat.margin(c).abs() < 1e-12 {
+                flat::Interval {
+                    initial_shank_velocity,
+                    end: flat,
+                    edge: true,
+                    duration: 0.,
+                }
+            } else {
+                flat.advance(c, h)?
+            };
+            if !f.edge || f.duration >= duration {
+                return Ok(Interval {
+                    initial_shank_velocity: f.initial_shank_velocity,
+                    end: Self::from_com(f.end),
+                    duration,
+                    edge: false,
+                    event,
+                });
+            }
+            t = f.duration;
+            event = Some(t);
+            x = Self::from_flat(c, f.end);
+            for ((p, v, _, w), (a, u, _, b)) in x.bodies(c).into_iter().zip(f.end.bodies(c)) {
+                check("position at handoff", p.distance(a), 1e-12)?;
+                check("velocity at handoff", v.distance(u), 1e-12)?;
+                check("spin at handoff", w.distance(b), 1e-12)?;
+            }
+        }
+        while duration - t > 1e-16 {
+            let dt = h.min(duration - t);
+            x = x.rk(c, dt)?;
+            if x.side * x.roll > 1e-12 {
+                return Err("reference returned to the sole".into());
+            }
+            t += dt;
+        }
+        x.rates(c)?;
+        Ok(Interval {
+            initial_shank_velocity,
+            end: x,
+            duration,
+            edge: event.is_some(),
+            event,
+        })
+    }
+}
+impl Interval {
+    pub fn verify(&self, c: Case, h: &StepReport) -> Result<Option<f64>> {
+        let corners = (self.end.side != 0.).then(|| self.end.corners());
+        if h.edge_corners != corners || h.slide.reached_edge != self.event.is_some() {
+            return Err("wrong end contacts or transition flag".into());
+        }
+        if let (Some(t), Some(expected)) = (h.edge_time_s, self.event) {
+            if !(0. ..self.duration).contains(&t) {
+                return Err("transition outside interval".into());
+            }
+            check("edge time", t - expected, 1e-10)?;
+        } else if h.edge_time_s != self.event {
+            return Err("missing or unexpected transition".into());
+        }
+        if let Some(edge) = corners {
+            let a = h.slide.support;
+            for i in 0..4 {
+                if edge.contains(&i) {
+                    if a.corner_forces_n[i] <= 0. {
+                        return Err("lost an endpoint".into());
+                    }
+                } else if a.corner_forces_n[i] != 0.
+                    || h.slide.corner_tractions_n[i] != [0.; 3]
+                    || (self.event.is_none()
+                        && (a.corner_impulses_ns[i] != 0.
+                            || h.slide.corner_tangential_impulses_ns[i] != [0.; 3]))
+                {
+                    return Err("stale load on raised corner".into());
+                }
+            }
+            let (p, _, q, _) = self.end.bodies(c)[0];
+            check(
+                "load center on edge",
+                (q.conjugate() * (DVec3::from(a.center_of_pressure_m) - p)).y - self.end.side * W,
+                1e-9,
+            )?;
+        }
+        Ok(h.edge_time_s)
+    }
+}

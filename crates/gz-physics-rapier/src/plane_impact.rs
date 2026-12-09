@@ -6,7 +6,7 @@ mod box_plane;
 mod friction;
 pub use box_plane::{
     AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep, EdgeContact,
-    FreeAnkleSlide, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep,
+    FreeAnkleSlide, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep, TippingAnkleStep,
 };
 
 /// Reaction integrated over one advancing interval. An impact at the exact

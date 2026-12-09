@@ -149,6 +149,9 @@ impl State {
             .add(d, h / 3.)
             .add(e, h / 6.)
     }
+    pub fn end_forces(self, c: Case) -> Result<[DVec3; 4]> {
+        Ok(self.rates(c).ground)
+    }
     pub fn margin(self, c: Case) -> f64 {
         let [a, b, c, d] = self.rates(c).ground.map(|f| f.z);
         (a + b).min(c + d).min(a + c).min(b + d)

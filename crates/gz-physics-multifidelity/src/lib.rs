@@ -30,6 +30,7 @@ use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
     AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep, EdgeContact,
     FreeAnkleSlide, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
+    TippingAnkleStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -382,6 +383,20 @@ impl MultiFidelityBackend {
     ) -> Result<MovingAnkleStep, PhysicsError> {
         self.solver
             .step_moving_ankle_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Advance a freely pitching ankle across the transition from a flat
+    /// sliding sole to a sliding edge. The whole interval is committed or
+    /// rejected together. See [`TippingAnkleStep`].
+    pub fn step_tipping_ankle(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<TippingAnkleStep, PhysicsError> {
+        self.solver
+            .step_tipping_ankle(joint, plane, dt)
             .map_err(engine_error)
     }
 

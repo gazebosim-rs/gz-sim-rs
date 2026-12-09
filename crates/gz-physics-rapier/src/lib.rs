@@ -15,6 +15,7 @@ mod plane_impact;
 pub use plane_impact::{
     AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep, EdgeContact,
     FreeAnkleSlide, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
+    TippingAnkleStep,
 };
 mod free_rotation;
 mod trajectory;

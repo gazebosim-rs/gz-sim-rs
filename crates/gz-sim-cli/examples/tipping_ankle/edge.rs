@@ -1,0 +1,182 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Sliding about a lateral edge. Generalized velocities are the edge
+//! midpoint velocity in XY, relative pitch rate, yaw rate and roll rate.
+//! Two extra virtual velocities (vertical and transverse rotation) expose
+//! the two constraint forces without differentiating a contact constraint.
+use super::*;
+use glam::DVec4;
+type Twist = [DVec3; 4];
+fn dot(a: Twist, b: Twist) -> f64 {
+    a.into_iter().zip(b).map(|(x, y)| x.dot(y)).sum()
+}
+fn inertia(m: f64, h: [f64; 3], q: DQuat, w: DVec3) -> DVec3 {
+    let size = DVec3::from(h);
+    let i = m / 3. * (DVec3::splat(size.length_squared()) - size * size);
+    q * (i * (q.conjugate() * w))
+}
+#[derive(Default, Clone, Copy)]
+pub(super) struct Edge {
+    // XY is the projected assembly COM while flat and the midpoint of
+    // the loaded edge once tipping. Pitch and yaw use the same coordinates.
+    pub q: DVec4,
+    pub v: DVec4,
+    pub roll: f64,
+    pub rate: f64,
+    pub side: f64,
+    pub ground: [DVec3; 4],
+    pub angular: DVec3,
+    pub loss: f64,
+    pub slip: f64,
+}
+impl Edge {
+    pub fn from_flat(c: Case, x: flat::State) -> Self {
+        let f = x.rates(c).ground;
+        let side = if f[0].z + f[1].z < f[2].z + f[3].z {
+            1.
+        } else {
+            -1.
+        };
+        let (p, v, q, w) = x.bodies(c)[0];
+        let r = q * DVec3::new(0., side * W, -HZ);
+        let a = p + r;
+        let u = v + w.cross(r);
+        Self {
+            q: DVec4::new(a.x, a.y, x.q.z, x.q.w),
+            v: DVec4::new(u.x, u.y, x.v.z, x.v.w),
+            side,
+            ground: x.ground,
+            angular: x.angular,
+            loss: x.loss,
+            slip: x.slip,
+            ..Default::default()
+        }
+    }
+    fn point(self) -> DVec3 {
+        DVec3::new(self.q.x, self.q.y, 0.)
+    }
+    fn speed(self) -> DVec3 {
+        DVec3::new(self.v.x, self.v.y, 0.)
+    }
+    fn x(self) -> DVec3 {
+        DQuat::from_rotation_z(self.q.w) * DVec3::X
+    }
+    pub fn corners(self) -> [usize; 2] {
+        if self.side > 0. { [2, 3] } else { [0, 1] }
+    }
+    pub fn bodies(self, c: Case) -> [(DVec3, DVec3, DQuat, DVec3); 2] {
+        if self.side == 0. {
+            return self.flat().bodies(c);
+        }
+        let q = DQuat::from_rotation_z(self.q.w) * DQuat::from_rotation_x(self.roll);
+        let leg = q * DQuat::from_rotation_y(self.q.z);
+        let w = DVec3::Z * self.v.w + self.x() * self.rate;
+        let spin = w + self.v.z * (q * DVec3::Y);
+        let r = q * DVec3::new(0., -self.side * W, HZ);
+        let pin = r + c.foot_arm() * (q * DVec3::Z);
+        let link = c.leg_arm() * (leg * DVec3::Z);
+        [
+            (self.point() + r, self.speed() + w.cross(r), q, w),
+            (
+                self.point() + pin + link,
+                self.speed() + w.cross(pin) + spin.cross(link),
+                leg,
+                spin,
+            ),
+        ]
+    }
+    pub fn rates(self, c: Case) -> Result<Self> {
+        let [(p, _, q, w), (l, _, leg, spin)] = self.bodies(c);
+        let (x, y, z) = (self.x(), q * DVec3::Y, DVec3::Z);
+        let r = p - self.point();
+        let link = c.leg_arm() * (leg * z);
+        let pin = l - self.point() - link;
+        let alpha = self.v.w * self.rate * z.cross(x);
+        let beta = alpha + self.v.z * w.cross(y);
+        let bias = |a: DVec3, b: DVec3, d: DVec3| a.cross(d) + b.cross(b.cross(d));
+        let foot_i = |v| inertia(MF, FOOT, q, v);
+        let leg_i = |v| inertia(ML, LEG, leg, v);
+        let residual = [
+            MF * (G * z + bias(alpha, w, r)),
+            foot_i(alpha) + w.cross(foot_i(w)),
+            ML * (G * z + bias(alpha, w, pin) + bias(beta, spin, link)),
+            leg_i(beta) + spin.cross(leg_i(spin)),
+        ];
+        let zero = DVec3::ZERO;
+        let translation = |u| [u, zero, u, zero];
+        let rotation = |a: DVec3| [a.cross(r), a, a.cross(pin + link), a];
+        let axes = [
+            translation(DVec3::X),
+            translation(DVec3::Y),
+            [zero, zero, y.cross(link), y],
+            rotation(z),
+            rotation(x),
+            translation(z),
+            rotation(z.cross(x)),
+        ];
+        let mass = axes.map(|[v, a, u, b]| [MF * v, foot_i(a), ML * u, leg_i(b)]);
+        let endpoints = [-HX * x, HX * x];
+        let slip = endpoints.map(|a| self.speed() + w.cross(a));
+        if slip.iter().any(|v| !v.is_finite() || v.length() < 1e-8) {
+            return Err("reference left kinetic sliding".into());
+        }
+        let friction = slip.map(|u| z - c.mu * u.normalize());
+        let mut system = [[0.; 8]; 7];
+        for (row, axis) in system.iter_mut().zip(axes) {
+            for j in 0..5 {
+                row[j] = dot(axis, mass[j]);
+            }
+            for j in 0..2 {
+                let virtual_velocity = axis[0] + axis[1].cross(endpoints[j] - r);
+                row[5 + j] = -virtual_velocity.dot(friction[j]);
+            }
+            row[7] = -dot(axis, residual);
+        }
+        let [ax, ay, ap, aw, ar, n0, n1] = linear::solve(system)?;
+        if [n0, n1].into_iter().any(|n| !n.is_finite() || n <= 0.) {
+            return Err("reference lost an endpoint".into());
+        }
+        let mut ground = [zero; 4];
+        let mut angular = G * z.cross(MF * p + ML * l);
+        for (j, i) in self.corners().into_iter().enumerate() {
+            ground[i] = [n0, n1][j] * friction[j];
+            angular += (self.point() + endpoints[j]).cross(ground[i]);
+        }
+        let weighted = n0 * slip[0].length() + n1 * slip[1].length();
+        Ok(Self {
+            q: self.v,
+            v: DVec4::new(ax, ay, ap, aw),
+            roll: self.rate,
+            rate: ar,
+            ground,
+            angular,
+            loss: c.mu * weighted,
+            slip: weighted / (n0 + n1),
+            ..Default::default()
+        })
+    }
+    fn add(self, d: Self, t: f64) -> Self {
+        Self {
+            q: self.q + t * d.q,
+            v: self.v + t * d.v,
+            roll: self.roll + t * d.roll,
+            rate: self.rate + t * d.rate,
+            ground: std::array::from_fn(|i| self.ground[i] + t * d.ground[i]),
+            angular: self.angular + t * d.angular,
+            loss: self.loss + t * d.loss,
+            slip: self.slip + t * d.slip,
+            ..self
+        }
+    }
+    pub fn rk(self, c: Case, h: f64) -> Result<Self> {
+        let a = self.rates(c)?;
+        let b = self.add(a, h / 2.).rates(c)?;
+        let d = self.add(b, h / 2.).rates(c)?;
+        let e = self.add(d, h).rates(c)?;
+        Ok(self
+            .add(a, h / 6.)
+            .add(b, h / 3.)
+            .add(d, h / 3.)
+            .add(e, h / 6.))
+    }
+}

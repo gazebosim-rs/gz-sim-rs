@@ -4,7 +4,7 @@
 use super::*;
 
 impl Path {
-    fn add(self, k: Self, dt: f64) -> Self {
+    pub(super) fn add(self, k: Self, dt: f64) -> Self {
         Self {
             travel: self.travel + dt * k.travel,
             velocity: self.velocity + dt * k.velocity,
@@ -17,7 +17,7 @@ impl Path {
         }
     }
 
-    fn error(self, other: Self) -> f64 {
+    pub(super) fn error(self, other: Self) -> f64 {
         let delta = self.add(other, -1.);
         [
             delta.travel,
@@ -36,24 +36,33 @@ impl Path {
 // A side can unload and recover within one step. Fit the three samples
 // in coordinates -1, 0, 1 and subdivide if an interior minimum is near
 // zero. Check all four sides independently when the limiting side changes.
-fn possible_dip(left: f64, mid: f64, right: f64) -> bool {
+pub(super) fn possible_dip(left: f64, mid: f64, right: f64) -> bool {
     let curvature = 0.5 * (left + right) - mid;
     let slope = 0.5 * (right - left);
     curvature > 0. && slope.abs() < 2. * curvature && 4. * curvature * mid <= 1.25 * slope * slope
 }
 
+pub(super) fn rk(
+    p: Path,
+    a: Sample,
+    h: f64,
+    sample: impl Fn(Path) -> Result<Sample, PhysicsError>,
+) -> Result<(Path, Sample), PhysicsError> {
+    let a = a.slope;
+    let b = sample(p.add(a, h * 0.5))?.slope;
+    let c = sample(p.add(b, h * 0.5))?.slope;
+    let d = sample(p.add(c, h))?.slope;
+    let end = p
+        .add(a, h / 6.)
+        .add(b, h / 3.)
+        .add(c, h / 3.)
+        .add(d, h / 6.);
+    Ok((end, sample(end)?))
+}
+
 impl Slide<'_> {
     fn rk(&self, p: Path, a: Sample, h: f64) -> Result<(Path, Sample), PhysicsError> {
-        let a = a.slope;
-        let b = self.sample(p.add(a, h * 0.5))?.slope;
-        let c = self.sample(p.add(b, h * 0.5))?.slope;
-        let d = self.sample(p.add(c, h))?.slope;
-        let end = p
-            .add(a, h / 6.)
-            .add(b, h / 3.)
-            .add(c, h / 3.)
-            .add(d, h / 6.);
-        Ok((end, self.sample(end)?))
+        rk(p, a, h, |p| self.sample(p))
     }
 
     // Only the lower bracket is committed. Extrapolating the flat
@@ -77,9 +86,13 @@ impl Slide<'_> {
         &self,
         mut p: Path,
         duration: f64,
+        allow_boundary: bool,
     ) -> Result<(Path, Sample, f64, bool), PhysicsError> {
         let mut a = self.sample(p)?;
         let tolerance = 1e-12 * self.pair.mass * (-self.pair.model[1].acceleration.z);
+        if allow_boundary && a.edge.abs() <= tolerance {
+            return Ok((p, a, 0., true));
+        }
         if a.edge <= tolerance {
             return Err(unsupported());
         }

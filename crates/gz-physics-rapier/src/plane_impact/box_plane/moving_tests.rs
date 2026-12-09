@@ -682,3 +682,6 @@ mod diagonal_tests;
 
 #[path = "moving/free_slide_tests.rs"]
 mod free_slide_tests;
+
+#[path = "moving/tipping_tests.rs"]
+mod tipping_tests;
