@@ -141,20 +141,24 @@ impl Errors {
             let corner = vec(SOLE[i]);
             let velocity =
                 vec(s.foot.velocity) + vec(s.foot.angular_velocity).cross(measured * corner);
-            if n < -1e-10
-                || k < -1e-12
-                || t.z != 0.
-                || u.z != 0.
-                || velocity.length() < 1e-8
-                || u.length() > c.mu * k + 1e-10
-            {
+            if n < -1e-10 || k < -1e-12 || t.z != 0. || u.z != 0. || u.length() > c.mu * k + 1e-10 {
                 return Err("invalid corner load, direction or slip".into());
             }
-            check(
-                "Coulomb direction",
-                (t + c.mu * n * velocity.normalize()).length(),
-                1e-8,
-            )?;
+            if e.gripping_corner() == Some(i) {
+                check("gripping velocity", velocity.length(), 1e-10)?;
+                if n <= 0. || t.length() > c.mu * n + 1e-10 {
+                    return Err("infeasible static traction".into());
+                }
+            } else {
+                if velocity.length() < 1e-8 {
+                    return Err("unexpected stationary corner".into());
+                }
+                check(
+                    "Coulomb direction",
+                    (t + c.mu * n * velocity.normalize()).length(),
+                    1e-8,
+                )?;
+            }
             peak(
                 &mut self.max_corner_force_n,
                 "normal force",
