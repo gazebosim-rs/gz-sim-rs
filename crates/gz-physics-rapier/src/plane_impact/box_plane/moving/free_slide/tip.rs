@@ -52,6 +52,8 @@ impl RapierBackend {
 }
 
 mod dynamics;
+mod pin;
+pub use pin::GrippingAnkleStep;
 mod roll;
 
 const EDGES: [[usize; 2]; 4] = [[0, 1], [2, 3], [0, 2], [1, 3]];
@@ -71,6 +73,16 @@ impl Ankle {
         start: Links,
         dt: f64,
     ) -> Result<(Links, f64, TippingAnkleStep), PhysicsError> {
+        let (end, sweep, report) = self.edge_step(start, dt, false)?;
+        Ok((end, sweep, report.tipping))
+    }
+
+    pub(in super::super) fn edge_step(
+        &self,
+        start: Links,
+        dt: f64,
+        allow_grip: bool,
+    ) -> Result<(Links, f64, GrippingAnkleStep), PhysicsError> {
         let frame = self.slide_frame(start)?;
         let foot = start[1];
         let (edge, flat, at) =
@@ -84,8 +96,11 @@ impl Ankle {
                     return Ok((
                         end,
                         sweep,
-                        TippingAnkleStep {
-                            slide,
+                        GrippingAnkleStep {
+                            tipping: TippingAnkleStep {
+                                slide,
+                                ..Default::default()
+                            },
                             ..Default::default()
                         },
                     ));
@@ -120,17 +135,26 @@ impl Ankle {
                 (Edge::new(frame, EDGES[i])?, Path::default(), None)
             };
         let remaining = dt - at.unwrap_or(0.);
-        let (mut p, last) = edge.advance(remaining, flat)?;
+        let roll::Interval {
+            mut p,
+            last,
+            grip_time,
+            corner,
+        } = edge.advance(remaining, flat, allow_grip)?;
         let end = edge.links(p);
         p.turn.y += flat.turn.y;
         let (end, sweep, slide) = edge.frame.finish(end, p, last, dt, at.is_some())?;
         Ok((
             end,
             sweep,
-            TippingAnkleStep {
-                slide,
-                edge_time_s: at,
-                edge_corners: Some(edge.indices),
+            GrippingAnkleStep {
+                tipping: TippingAnkleStep {
+                    slide,
+                    edge_time_s: at,
+                    edge_corners: Some(edge.indices),
+                },
+                grip_time_s: grip_time.map(|t| (at.unwrap_or(0.) + t).min(dt)),
+                gripping_corner: corner.map(|i| edge.indices[i]),
             },
         ))
     }

@@ -1,5 +1,17 @@
 # Local physics worklog
 
+## 2026-12-09 — Turning around a gripping heel or toe
+
+The opt-in `step_gripping_ankle` follows a sliding foot onto one edge and through the first corner coming to rest. It solves for the force needed to hold that corner, checks the available friction and continues the other corner's slide for the rest of the command. Ordinary robot stepping is unchanged. [Run the comparison and watch four gz-web-rs views](measurements/local-manipulation/gripping-ankle.md).
+
+The heel gripped at 72.648758 ms. Between the first held sample at 73 ms and the end at 88 ms, the toe moved 1.236 mm. The heel used 43.9% of its friction limit at the end. Reversing the launch swapped the roles. All four views passed playback and reset checks over 708 WebGPU frames.
+
+An independent nine-equation calculation checked 42 trials and 2,829 steps with 37 transfers onto an edge and 33 first grips. Maximum differences were below 1.19 × 10⁻¹³ s in grip time, 3.08 × 10⁻⁹ N in traction and 1.39 × 10⁻¹² N·s in tangential impulse. Tests covered all four corners, a 20 ms command containing both transitions, nanosecond splits, tiny residual slip, restarting with changed friction, momentum, work and rollback. All 261 backend tests and 151 tests across eighteen CLI examples passed. All 851 earlier trials reproduced byte for byte. Clippy and formatting passed.
+
+LLVM covered 270/276 changed production lines and 611/625 regions in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity, and 352/357 and 621/647 in gz-sim-cli.
+
+Next, let the other endpoint stop and check how both contacts share friction as the foot rolls about a stationary edge. For now, a second stop, renewed slip, endpoint unloading or another impact rejects the whole command without changing the state.
+
 ## 2026-12-08 — From flat sliding to a supporting edge
 
 The new opt-in `step_tipping_ankle` continues a free ankle slide for the remainder of the same command when one side loses contact. Both loaded corners keep sliding. The solver integrates their forces, the hinge force and the work of friction across the transition without introducing an impact. The previous method still stops at the boundary for inspection. Ordinary robot stepping is unchanged. [Run the example and watch four gz-web-rs views](measurements/local-manipulation/tipping-ankle.md).

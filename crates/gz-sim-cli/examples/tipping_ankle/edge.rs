@@ -24,6 +24,7 @@ pub(super) struct Edge {
     pub roll: f64,
     pub rate: f64,
     pub side: f64,
+    pub grip: Option<usize>,
     pub ground: [DVec3; 4],
     pub angular: DVec3,
     pub loss: f64,
@@ -63,6 +64,17 @@ impl Edge {
     }
     pub fn corners(self) -> [usize; 2] {
         if self.side > 0. { [2, 3] } else { [0, 1] }
+    }
+    pub fn slowest(self) -> (usize, DVec3) {
+        let u = self.v.w * HX * DVec3::Z.cross(self.x());
+        let a = self.speed() - u;
+        let b = self.speed() + u;
+        let [i, j] = self.corners();
+        if a.length_squared() <= b.length_squared() {
+            (i, a)
+        } else {
+            (j, b)
+        }
     }
     pub fn bodies(self, c: Case) -> [(DVec3, DVec3, DQuat, DVec3); 2] {
         if self.side == 0. {
@@ -116,11 +128,19 @@ impl Edge {
         ];
         let mass = axes.map(|[v, a, u, b]| [MF * v, foot_i(a), ML * u, leg_i(b)]);
         let endpoints = [-HX * x, HX * x];
-        let slip = endpoints.map(|a| self.speed() + w.cross(a));
-        if slip.iter().any(|v| !v.is_finite() || v.length() < 1e-8) {
-            return Err("reference left kinetic sliding".into());
+        let mut slip = endpoints.map(|a| self.speed() + w.cross(a));
+        let mut friction = [z; 2];
+        let grip = self.grip.map(|i| i % 2);
+        let minimum_speed = if CAPTURE { 1e-15 } else { 1e-8 };
+        for j in 0..2 {
+            if grip == Some(j) {
+                slip[j] = zero;
+            } else if !slip[j].is_finite() || slip[j].length() < minimum_speed {
+                return Err("reference left kinetic sliding".into());
+            } else {
+                friction[j] -= c.mu * slip[j].normalize();
+            }
         }
-        let friction = slip.map(|u| z - c.mu * u.normalize());
         let mut system = [[0.; 8]; 7];
         for (row, axis) in system.iter_mut().zip(axes) {
             for j in 0..5 {
@@ -132,7 +152,34 @@ impl Edge {
             }
             row[7] = -dot(axis, residual);
         }
-        let [ax, ay, ap, aw, ar, n0, n1] = linear::solve(system)?;
+        let mut static_force = zero;
+        let [ax, ay, ap, aw, ar, n0, n1] = if let Some(j) = grip {
+            // Two extra unknowns for the stationary endpoint's tangential
+            // reaction, with two equations for zero horizontal acceleration.
+            let mut full = [[0.; 10]; 9];
+            let d = endpoints[j];
+            for (i, axis) in axes.into_iter().enumerate() {
+                full[i][..7].copy_from_slice(&system[i][..7]);
+                full[i][9] = system[i][7];
+                let u = axis[0] + axis[1].cross(d - r);
+                full[i][7] = -u.x;
+                full[i][8] = -u.y;
+            }
+            // p = midpoint + Rz(yaw) * d_local, independent of roll.
+            for k in 0..2 {
+                full[7 + k][k] = 1.;
+                full[7 + k][3] = z.cross(d)[k];
+                full[7 + k][9] = self.v.w.powi(2) * d[k];
+            }
+            let [ax, ay, ap, aw, ar, n0, n1, fx, fy] = linear::solve(full)?;
+            static_force = DVec3::new(fx, fy, 0.);
+            if static_force.length() > c.mu * [n0, n1][j] + 1e-10 {
+                return Err("reference lost static grip".into());
+            }
+            [ax, ay, ap, aw, ar, n0, n1]
+        } else {
+            linear::solve(system)?
+        };
         if [n0, n1].into_iter().any(|n| !n.is_finite() || n <= 0.) {
             return Err("reference lost an endpoint".into());
         }
@@ -140,6 +187,9 @@ impl Edge {
         let mut angular = G * z.cross(MF * p + ML * l);
         for (j, i) in self.corners().into_iter().enumerate() {
             ground[i] = [n0, n1][j] * friction[j];
+            if grip == Some(j) {
+                ground[i] += static_force;
+            }
             angular += (self.point() + endpoints[j]).cross(ground[i]);
         }
         let weighted = n0 * slip[0].length() + n1 * slip[1].length();
@@ -169,10 +219,16 @@ impl Edge {
         }
     }
     pub fn rk(self, c: Case, h: f64) -> Result<Self> {
+        let rates = |x: Self| {
+            if self.grip.is_some() && self.v.w * x.v.w <= 0. {
+                return Err("reference reached double grip".into());
+            }
+            x.rates(c)
+        };
         let a = self.rates(c)?;
-        let b = self.add(a, h / 2.).rates(c)?;
-        let d = self.add(b, h / 2.).rates(c)?;
-        let e = self.add(d, h).rates(c)?;
+        let b = rates(self.add(a, h / 2.))?;
+        let d = rates(self.add(b, h / 2.))?;
+        let e = rates(self.add(d, h))?;
         Ok(self
             .add(a, h / 6.)
             .add(b, h / 3.)

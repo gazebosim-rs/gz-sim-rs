@@ -685,3 +685,6 @@ mod free_slide_tests;
 
 #[path = "moving/tipping_tests.rs"]
 mod tipping_tests;
+
+#[path = "moving/gripping_tests.rs"]
+mod gripping_tests;

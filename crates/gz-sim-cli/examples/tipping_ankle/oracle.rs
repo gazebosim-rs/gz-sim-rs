@@ -10,6 +10,7 @@ pub(super) struct Interval {
     pub duration: f64,
     pub edge: bool,
     pub event: Option<f64>,
+    pub capture: Option<f64>,
 }
 impl State {
     fn from_com(x: flat::State) -> Self {
@@ -41,9 +42,13 @@ impl State {
         }
     }
     pub fn advance(self, c: Case, h: f64) -> Result<Interval> {
+        if !h.is_finite() || h <= 0. {
+            return Err("invalid reference step".into());
+        }
         let duration = c.step() as f64 * 1e-9;
         let mut t = 0.;
         let mut event = None;
+        let mut capture = None;
         let mut x = Self {
             ground: [DVec3::ZERO; 4],
             angular: DVec3::ZERO,
@@ -73,6 +78,7 @@ impl State {
                     duration,
                     edge: false,
                     event,
+                    capture,
                 });
             }
             t = f.duration;
@@ -84,9 +90,36 @@ impl State {
                 check("spin at handoff", w.distance(b), 1e-12)?;
             }
         }
-        while duration - t > 1e-16 {
-            let dt = h.min(duration - t);
-            x = x.rk(c, dt)?;
+        loop {
+            let mut dt = h.min(duration - t);
+            if CAPTURE && x.grip.is_none() {
+                // As speed tends to zero its direction can change rapidly.
+                // Integrate on successively shorter intervals without
+                // crossing the singularity in the kinetic friction law.
+                let (i, v) = x.slowest();
+                if v.length() < 5e-13 {
+                    x.grip = Some(i);
+                    x.v.x -= v.x;
+                    x.v.y -= v.y;
+                    capture = (t > 0.).then_some(t);
+                    x.rates(c)?;
+                } else {
+                    // 500 m/s² is a conservative acceleration scale for
+                    // these fixtures. Check against smaller steps in tests.
+                    dt = dt.min(v.length() / 500.);
+                }
+            }
+            if duration - t <= 1e-16 {
+                break;
+            }
+            if t + dt == t {
+                return Err("reference clock stalled".into());
+            }
+            let next = x.rk(c, dt)?;
+            if x.grip.is_some() && x.v.w * next.v.w <= 0. {
+                return Err("reference reached double grip".into());
+            }
+            x = next;
             if x.side * x.roll > 1e-12 {
                 return Err("reference returned to the sole".into());
             }
@@ -99,11 +132,27 @@ impl State {
             duration,
             edge: event.is_some(),
             event,
+            capture,
         })
     }
 }
 impl Interval {
-    pub fn verify(&self, c: Case, h: &StepReport) -> Result<Option<f64>> {
+    pub fn verify_grip(&self, corner: Option<usize>, capture: Option<f64>) -> Result<()> {
+        if corner != self.end.grip || capture.is_some() != self.capture.is_some() {
+            return Err("wrong gripping corner or event".into());
+        }
+        if let (Some(t), Some(expected)) = (capture, self.capture) {
+            if t <= self.event.unwrap_or(0.) || t > self.duration {
+                return Err("grip outside sliding interval".into());
+            }
+            check("grip time", t - expected, 1e-10)?;
+        }
+        Ok(())
+    }
+    pub fn gripping_corner(&self) -> Option<usize> {
+        self.end.grip
+    }
+    pub fn verify(&self, c: Case, h: &TippingAnkleStep) -> Result<Option<f64>> {
         let corners = (self.end.side != 0.).then(|| self.end.corners());
         if h.edge_corners != corners || h.slide.reached_edge != self.event.is_some() {
             return Err("wrong end contacts or transition flag".into());

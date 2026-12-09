@@ -59,7 +59,7 @@ impl RapierBackend {
 mod balance;
 mod integrate;
 mod tip;
-pub use tip::TippingAnkleStep;
+pub use tip::{GrippingAnkleStep, TippingAnkleStep};
 
 // Angular components are expressed about the yaw frame Y and world Z.
 // World translation follows the foot center on the flat and the edge
