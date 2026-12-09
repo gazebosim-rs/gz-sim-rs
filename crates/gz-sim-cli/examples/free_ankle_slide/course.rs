@@ -53,7 +53,14 @@ pub(super) fn check(name: &str, error: f64, limit: f64) -> Result<()> {
     Ok(())
 }
 #[derive(Serialize)]
+pub(super) struct GripTimes {
+    pub(super) grip_time_s: Option<f64>,
+    pub(super) expected_grip_time_s: Option<f64>,
+}
+#[derive(Serialize)]
 pub(super) struct Trial {
+    #[serde(flatten)]
+    pub(super) grip: Option<GripTimes>,
     pub(super) case: &'static str,
     pub(super) step_us: u64,
     pub(super) duration_ns: u64,
@@ -109,6 +116,7 @@ pub(super) fn record(
         return Err("wrong edge classification".into());
     }
     Ok(Trial {
+        grip: None,
         case: c.name,
         step_us: c.step_us,
         duration_ns: p.sim.elapsed().as_nanos() as u64,

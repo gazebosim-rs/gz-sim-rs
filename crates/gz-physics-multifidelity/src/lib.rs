@@ -29,8 +29,8 @@ use gz_physics::{
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
     AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep, EdgeContact,
-    FreeAnkleSlide, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep, PlaneImpactStep,
-    TippingAnkleStep,
+    FreeAnkleSlide, GrippingAnkleStep, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep,
+    PlaneImpactStep, TippingAnkleStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -383,6 +383,19 @@ impl MultiFidelityBackend {
     ) -> Result<MovingAnkleStep, PhysicsError> {
         self.solver
             .step_moving_ankle_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Continue a sliding edge through the first endpoint coming to rest.
+    /// The other endpoint must keep sliding. See [`GrippingAnkleStep`].
+    pub fn step_gripping_ankle(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<GrippingAnkleStep, PhysicsError> {
+        self.solver
+            .step_gripping_ankle(joint, plane, dt)
             .map_err(engine_error)
     }
 
