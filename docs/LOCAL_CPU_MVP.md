@@ -4,12 +4,12 @@ The Linux CPU package runs rigid-body robots in a local Bevy world. The source i
 
 ## Run a downloadable physics release
 
-These commands select the most recently published stable physics release. The printed tag and commit identify exactly which build you are installing. The Linux x86-64 package requires GitHub CLI, GNU tar, xz and SHA-256 utilities. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
+These commands select the most recently published stable 1.x simulator or earlier physics release. The printed tag and commit identify exactly which build you are installing. The Linux x86-64 package requires GitHub CLI, GNU tar, xz and SHA-256 utilities. [Gazebo Rust releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
 
 ```sh
 repo=gazebosim-rs/gz-sim-rs
 tag=$(gh release list --repo "$repo" --limit 60 --json tagName,isDraft,isPrerelease --jq \
-  '[.[] | select((.isDraft | not) and (.tagName | startswith("physics-mvp-v")))] | ((map(select(.isPrerelease | not)) | first) // first).tagName')
+  '[.[] | select((.isDraft | not) and ((.tagName | startswith("v1.")) or (.tagName | startswith("physics-mvp-v"))))] | ((map(select(.isPrerelease | not)) | first) // first).tagName')
 commit=$(gh api "repos/$repo/commits/$tag" --jq .sha)
 printf 'Installing %s (%s)\n' "$tag" "$commit"
 asset=gz-sim-physics-mvp-linux-x86_64.tar.xz
@@ -243,7 +243,7 @@ The next fifty phases add gripper slip, a two-topology GPU batch, a bulk warehou
 
 ## Build the installable preview
 
-Run the following commands from a clean source checkout on Linux x86-64 with Bash, GNU tar, xz, the locked Rust toolchain, `protoc` 3.21.12 and its matching protobuf development includes. The build verifies `google/protobuf/any.proto` from those includes. The archive is created in a fresh staging directory and includes a checksum manifest, runnable worlds and input journals, measured robot and contact-course recordings, and standalone instructions.
+Run the following commands from a clean source checkout on Linux x86-64 with Bash, GNU tar, xz, the locked Rust toolchain, `protoc` 3.21.12 and its matching protobuf development includes. The build verifies `google/protobuf/any.proto` from those includes. The archive is created in a fresh staging directory and includes 20 Rust command binaries, a checksum manifest, runnable worlds and input journals, measured robot and contact-course recordings, and standalone instructions.
 
 ```bash
 set -eu
@@ -254,6 +254,8 @@ package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-cli --no-default-features \
   --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example loaded_arm_grip --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install" >"$stage/cli-build.jsonl"
+RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-server --no-default-features \
+  --example drive_command --root "$stage/install" >>"$stage/cli-build.jsonl"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-scene --no-default-features \
   --example loaded_joint_chain --example cable_support_reference --root "$stage/install" >"$stage/scene-build.jsonl"
 audit=tools/physics-audit/numerics
@@ -281,7 +283,7 @@ cp examples/worlds/upstream_{joint_force,double_pendulum,diff_drive,joint_positi
 cp examples/multifidelity_{rocking_foot,two_support_foot}.sdf examples/worlds/local_fast_obstacle.sdf \
   examples/replay/{course_foot_edge,course_paused_support,local_fast_obstacle}.json "$package/share/gz-sim/"
 cp examples/worlds/{local_robot_serial_obstacle,local_robot_serial_shared_shelf,loaded_joint_chain}.sdf "$package/share/gz-sim/"
-cp examples/worlds/local_wheel_turn_stop.sdf "$package/share/gz-sim/"
+cp examples/worlds/local_wheel_turn_stop.sdf examples/m8_diff_drive.sdf "$package/share/gz-sim/"
 cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/share/gz-sim/"
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
@@ -330,6 +332,6 @@ RUSTC_WRAPPER= cargo run --release --locked --manifest-path tools/physics-audit/
 
 ## Local release verification
 
-The integrated physics inventory has 1,087 named cases. This local distribution retains 1,085. Its ordinary Cargo runs still execute every discovered test in the selected package graphs, and its coverage runs still require the native Gazebo clients, all 92 Vulkan cases and the registered local courses. The full integration continues to require all 1,087 names.
+The historical integrated physics inventory has 1,087 named cases, including two distributed-only cases. Its local selection contains 1,085 historical occurrences. The current wire-only overlay retains 1,080 registered occurrences, renames three wire cases and cancels five C++-specific occurrences (three physical test bodies). Cancellation receives no passing credit; the original inventory and results remain unchanged. Ordinary Cargo runs execute every discovered test in the selected package graphs. Coverage retains meaningful Rust wire regressions, all 92 required Vulkan cases and the registered local courses; no native C++ client build is required. The maintained accounting is in `scripts/local_release_scope.py`.
 
 Two cases exercise the separately maintained distributed adapter. One checks that the worker rejects a request for local-only per-particle plane impulses. The other checks that the worker selects the material, hinge or tree solver using only the requested SDF world. Both passed in the full integration at `6a08b9c630bb39d379a288cc7b7191020714af09`. The verifier checks the original definitions and execution receipts, verifies that the names were absent from the pinned upstream main commit, and rejects a returned distributed crate or test definition. The original inventory, retained results and two distributed cases can be audited separately. [Case ownership and full integration receipts](../planning/local-port-baseline/ownership.json)

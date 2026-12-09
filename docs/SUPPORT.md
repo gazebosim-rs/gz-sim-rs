@@ -1,0 +1,58 @@
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Gazebo Rust 1.0 support
+
+1.0 releases the existing bounded simulator behavior. A supported configuration
+must satisfy its backend, feature, topology, geometry, rate and resource limits.
+Parsing an SDF element alone does not establish simulation or wire support.
+The matrix describes source capabilities; the package section identifies what
+is selected for the 1.0 binary distribution. Release acceptance requires the
+recorded checks and publication evidence for the exact released source.
+
+| Area | Admitted behavior | Boundary and guide |
+| --- | --- | --- |
+| Local CPU physics | f64 rigid-body simulation, local multi-fidelity scheduling, articulated robot controls and contact observations; bounded XPBD deformable examples | Fixed, revolute, prismatic, ball, universal and screw joints belong to the admitted local robot configurations. They are not a common guarantee for every backend. [Run local robots](LOCAL_CPU_MVP.md), [robot examples](LOCAL_RIGID_ROBOT.md), [measurements](PHYSICS_RELEASE_ROADMAP.md) |
+| Rapier | Full-f64 solver with supported loaded shapes, joints and inputs | Scene admission remains selective. Local multi-fidelity articulation coverage does not expand Rapier topology support. [Initial scene contract](SCENE.md), [joint contract](JOINTS.md), [inputs](PHYSICS_INPUTS.md) |
+| TPE | Selected model kinematics and overlap observations | Top-level unjointed model subset; no gravity acceleration or collision response. [TPE loaded worlds](TPE_SCENE.md) |
+| SDF and resources | Validated world construction, semantic frames, local resources and cache-only Fuel includes; admitted primitive and local mesh paths | Unsupported configurations fail explicitly. No general SDF/plugin compatibility or online asset-download promise. [Local assets](LOCAL_ASSETS.md), [robot inputs](LOCAL_RIGID_ROBOT.md) |
+| Simulation and systems | Integer simulation time, pause/step/reset, model removal; configured force and joint controllers, differential drive, joint-state, pose and odometry publication | Only loaded supported system records activate built-in systems. No dynamic Gazebo plugin loader. [Headless server](HEADLESS.md), [controller IO](M9_JOINT_CONTROLLER_IO.md), [odometry](M34_ODOMETRY_PUBLISHER.md) |
+| Sensors | Bounded loaded IMU, altimeter, air-pressure, magnetometer, air-speed, CPU-lidar and logical-camera families, with their configured noise/rate/demand and lifecycle rules | Family-specific configurations and counts apply. Local physical contact observations do not implement the loaded ContactSensor wire family. [IMU](M4_IMU.md), [lidar](M7_CPU_LIDAR.md), [logical camera](M53_MULTIPLE_LOGICAL_CAMERAS.md), [sensor scheduling](SENSOR_SCHEDULING.md) |
+| RGB and metric depth | Feature-gated `rgb-camera` source profile and separate renderer worker; finite calibrated 64 by 64 scalar and explicitly admitted paired camera paths | Independent mixed-pair demand/rates do not promise synchronized exposures or RGBD registration. Signed projection offsets are CameraInfo metadata, not physical stereo. Existing calibration, geometry, count, clipping and visibility limits remain. [Camera application](AUTOMATIC_CAMERA.md), [mixed pair](M71_DELIVERY.md), [projection offsets](M76_DELIVERY.md) |
+| Optional GPU physics | `gpu-batch` source profile and local Vulkan compute courses | Requires the selected shader-f64 adapter/runtime and admitted scene. Hardware results apply to the recorded device and workload. [GPU package](LOCAL_GPU_PACKAGE.md) |
+| Viewer and replay | Live/replay export to the separate gzweb-rs frontend; local robot journals and recorded trajectories | The browser renderer and physics backend are distinct. Playback does not prove physical accuracy or native-renderer image parity. [Run and replay](LOCAL_CPU_MVP.md) |
+| Interoperability | Canonical protobuf schemas and retained golden payloads; declared topic/type/discovery metadata, services, commands, timestamps, rejection and lifecycle behavior | Only the configured finite wire contract is supported. No C++ headers, API, ABI, plugin SDK or native-client process requirement. [Wire contract](WIRE_INTEROPERABILITY.md) |
+
+## Binary distribution
+
+The 1.0 distribution selects the Linux x86-64 local CPU package and its maintained
+robot/control/replay tools. Follow [installation and runnable tasks](LOCAL_CPU_MVP.md).
+The artifact's build identity, checksums and release evidence identify its exact
+contents and supported runtime. A checkout, compiler, C++ SDK or Ruby runtime is
+not an installed CPU runtime requirement.
+
+The CPU package does not imply an RGB/depth renderer worker, optional GPU course
+binary, Vulkan driver or gzweb-rs frontend is bundled. Build or install each
+separate profile using its guide. The historical `m70-preview` camera package and
+`physics-mvp-v0.1.*` packages keep their original source identities and contents;
+they are not relabeled as 1.0 binaries. Historical capability guides describe
+those exact generations even when they use the word “Latest”.
+
+## Retained limits and remaining work
+
+Loaded ContactSensor wire publication remains unsupported. Local contact forces,
+pressure studies and collision response are separate capabilities. The old
+mixed-weld Rapier reference case is outside the current admitted loaded-world
+contract; 1.0 does not claim that case has been fixed or qualified. These retained
+feature intentions are not cancelled by the release boundary.
+
+The release does not establish complete upstream test parity, arbitrary robot
+accuracy, all Gazebo plugins, unrestricted SDF, physical stereo, RGBD registration,
+point clouds, broad OS/GPU portability or distributed physics. Existing measured
+step-size sensitivity and workload-specific accuracy limits remain applicable.
+DART, MuJoCo and C++ product/client infrastructure are retired scope, not passing
+checks. Historical reference data, provenance and original outcomes are preserved.
+
+Earlier delivery documents retain historical source and qualification checkpoints.
+Use this matrix for the 1.0 boundary, their detailed contracts for exact admission,
+and the release's actual qualification evidence for pass/fail claims.

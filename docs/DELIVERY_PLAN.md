@@ -1,21 +1,56 @@
-## Current delivery: wire-only interoperability (2026-12-05)
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
-Implement the owner's D34 boundary in an isolated reviewed candidate: retire
-all owned C++ source and dedicated client/SDK/build/provisioning/capture
-infrastructure, including unsupported entry-point tombstones, while retaining supported
-language-neutral wire assertions, Rust simulator checks and strict qualification.
-See [the supported boundary](WIRE_INTEROPERABILITY.md) and
-[the retirement contract](../planning/wire-interoperability-retirement.json).
-Preserve frozen originals, captured golden data, attribution and historical
-results. Removal and Source review are not completed runtime qualification; the
-new candidate must obtain its own required checks. No cache deletion is released
-by this Source batch.
+## Current delivery R1: Gazebo Rust 1.0
 
-After this delivery is complete, establish the requested simulator 1.0 milestone
-with fixed scope and acceptance criteria. That milestone is queued, not created
-or accepted. All older development checkpoints below, including headings
-formerly labelled current, remain historical context rather than instructions
-to resume their C++ obligations.
+Selected on 2026-12-09 from accepted Main
+`8d29774eeaa89d8f923e184de52f758cb78c06bd`, after owned C++ source and dedicated
+infrastructure retirement. R1 releases existing admitted behavior, with a
+Linux x86-64 local CPU package tagged `v1.0.0`. It does not select a new
+full-parity implementation wave. The [support matrix](SUPPORT.md) is the public
+boundary; the [CPU guide](LOCAL_CPU_MVP.md) supplies installation and robot tasks.
+
+Scope: update workspace release identity, retain compatible package asset naming,
+produce the maintained CPU binaries and robot/control/replay payload, and replace
+stale public checkpoints with accurate support and qualification guidance. Keep
+Rapier f64, TPE, local multi-fidelity/XPBD and optional camera/GPU source profiles
+and their required checks. Those profiles do not all ship in the CPU package.
+Loaded ContactSensor wire support and the historical mixed-weld Rapier reference
+case remain outside current admission; R1 neither fixes nor cancels their retained
+feature intentions. The separately queued optional Python API is excluded.
+
+Dependencies: the accepted D34 [wire-only contract](WIRE_INTEROPERABILITY.md),
+retained schemas/golden data, the selected Main source and locked dependencies,
+the maintained package and audit tools, supported clean Ubuntu runtime, and the
+separate gzweb-rs viewer for applicable live/replay proof. Preserve actual system
+library and GPU requirements; do not reintroduce retired C++ SDK/client jobs,
+DART, MuJoCo or Ruby tooling. Preserve Fuel, pending worktrees, frozen evidence
+and the persistent live demo. No demo stop or restart is authorized by R1.
+
+Acceptance requires the complete implementation, meaningful regression and
+documentation batch plus independent source review before one consolidated
+required verification cycle. Batch actual failures before affected reruns.
+Require the final staged hook, strict workspace/per-crate/changed-line coverage,
+retained wire/physics/renderer/GPU checks and independent retained-data audit;
+exact hosted CI and official evidence; source-bound release builds, notices,
+archive/relocation audits, supported clean installation and applicable installed
+robot/lifecycle/viewer proof. Integrate onto the selected Main base before final
+verification; inspect an actual Main delta and reuse unchanged evidence only
+where the maintained gates permit it. No thresholds or assertions are weakened.
+
+Only after those gates pass may R1 promote and publish the exact qualified
+source, `v1.0.0` tag and Linux CPU assets. Retain checksum/source identities and
+ordinary public release/readback evidence, then record actual acceptance and
+update the tracker. Preparation or inherited results are not new passing checks;
+C++ cancellations receive no passing credit. After acceptance continue to the
+next useful bounded retained phase under current owner guidance.
+
+## Historical delivery checkpoints
+
+The phase inventory and original checkpoints below are preserved. Their former
+“current”, “Latest”, queued-work and C++ execution statements describe their
+recorded source and date; they do not override R1 or revive retired obligations.
+Earlier D34 selection text remains in [the selected-base plan](https://github.com/gazebosim-rs/gz-sim-rs/blob/8d29774eeaa89d8f923e184de52f758cb78c06bd/docs/DELIVERY_PLAN.md).
 
 ## Historical development: M76 CameraInfo projection offsets
 

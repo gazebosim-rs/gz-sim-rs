@@ -1,141 +1,29 @@
-# Current candidate scope: Main 8e2da06e and IMU demand callback witness
-
-The current isolated candidate starts at official Main
-`8e2da06e0872998640a4e7f24c06c00dbe04959d`, direct child of `c53898c2`.
-It retains the exact 277-path C15 retirement/correction delta while preserving
-all twenty-four disjoint newer Main paths and every other nonowned Main byte
-and mode. The optional Python delivery remains excluded and separately queued.
-
-C15 passed its full local normal, independent retained DATA and checked review
-publication. Its exact hosted renderer run 48178229195 then failed one case:
-`real_wire_custom_world_packets_keep_motion_noise_demand_pause_reset_and_removal`
-at the requirement for an actual full due interval without acquisition. The
-retained log does not prove the transport's underlying scheduling cause. Core
-and the whole run remain unobserved at this Source checkpoint. Frozen C15 and
-all earlier failures and passes remain separate, immutable history.
-
-## Fixture-local retirement contract
-
-The previous client undeclaration returned before any sender-side callback
-receipt was required. The following sixteen synchronous ten-millisecond
-simulation windows had no packet drain or wall-clock handshake. Prior lifecycle
-history work repaired exact packet/sample lookup; it did not acknowledge demand
-retirement.
-
-Only the first drop before that absence check now retains one temporary
-publisher on the actual sending session and exact IMU route. It sends no data.
-Its listener must deliver a positive callback with a matching routing snapshot
-before client undeclaration, then a newer negative callback with a negative
-snapshot. Both phases share one five-second readiness deadline. Initial or
-stale negative receipts, callback/snapshot disagreement, closed sessions,
-expired time and more than 64 callbacks fail closed. Callback waiting uses the
-remaining deadline; snapshot convergence yields without a fixed sleep or any
-simulation update.
-
-This is a receipt from the fixture's own listener, not proof that the production
-IMU listener's independent callback has completed or run in a particular order.
-The unchanged sixteen ten-millisecond full-due windows and twenty-millisecond
-hold remain the authoritative acquisition and queue-counter oracle. No packet
-is discarded, no acquisition history is evicted, and no numeric, Clock, packet,
-FIFO, reset/removal, timeout or wire assertion is relaxed. Other unwatch sites
-and the three other IMU/AirSpeed fixture helpers are unchanged.
-
-The local pure control rejects missing/stale/wrong-state/snapshot-only/expired
-receipts and callback overflow. The local live control uses the actual Server
-session and real subscriber, observes positive then newer negative callbacks,
-and checks that the handshake leaves elapsed time, epoch, held sample and
-queued acquisition count unchanged with all sessions still open. It publishes
-no synthetic packet and performs no Server update. These are new Source
-declarations, not observed passing results.
-
-At this Source checkpoint, no new tests or lint have run. Whole Source review
-and batched fixes must precede one consolidated full normal and strict gates,
-independent retained DATA, exact hosted/official proof and fresh Main/nonforced
-merge guards. Later qualification is recorded separately; older proofs never
-transfer to this Source and no C++ cancellation receives pass credit.
-
-# Historical C15 and earlier scope checkpoints — unchanged below
-
-# Current candidate scope: C++ retirement on Main c538
-
-The current isolated integration starts at official Main
-`c53898c21a802bb2ce0c0ee33b03a3118e0534f5`, direct child of `c572ad7`.
-Root applied the exact 274-path C++ retirement and wire-fixture delta through
-frozen C13 tree `619767e6` without conflicts. The thirty-seven newer Main
-physics, example and measurement paths are disjoint; retain their exact bytes
-and modes along with all other nonowned Main work. Frozen C13 is unchanged.
-
-Only code is reused. C13 full verification was never invoked, and older local,
-DATA or hosted results do not qualify this integration. Whole Source/custody
-review, one consolidated full normal with strict gates, independent retained
-DATA, exact hosted/official evidence and fresh Main/nonforced merge checks
-remain mandatory. No tests or runtime result are claimed here. The optional
-Python feature is excluded and separately queued; no cancelled C++ obligation
-receives pass credit. The finite wire contract and all retained Rust, golden,
-GPU, Fuel and persistent-demo obligations below remain in force.
-
-# Historical C13 camera-fixture checkpoint — unchanged below
-
-# Current candidate scope: camera listener fixture correction
-
-This successor starts at checked review `b6e302b9`, retaining its complete C++
-retirement and the nonowned Main `c572ad7` physics, GPU and Fuel work. That
-predecessor's full local hook and independent retained audit passed, but hosted
-renderer job 147481585640 in run 48067593656 failed one camera fixture. The CLI reported
-`127.0.0.1:39212` already in use before the fixture timed out waiting for its
-first Clock. The log does not identify the occupying socket. The earlier IMU
-case passed; Core and the whole-run conclusion remain unobserved here.
-
-The bounded correction concerns test listener-port isolation, not a demonstrated
-production transport defect. It reserves three distinct ports outside the actual
-private namespace's automatic port range, without changing sysctls, upstream
-Zenoh, deadlines or wire/lifecycle assertions. See
-[the fixture contract](CAMERA_LISTENER_PORT_FIXTURE.md) for its controls and
-limits. Implementation, regressions and documentation require complete Source
-review before one final verification cycle. The predecessor's local passes and
-public review ref do not grant hosted, Main or release acceptance to this tree.
-
-# Historical checkpoint: C++ retirement on Main c572ad7
-
-This isolated candidate starts at official Main
-c572ad726a175c4ab0ff088bf8c734b3b0da563f and applies only the reviewed retirement
-and lifecycle-witness delta from Main 738 through checked 4709558. All twenty-one
-new Main paths, including lateral ankle support, return/load-transfer behavior,
-examples and retained measurements, remain byte/mode exact. All prior nonowned
-Main physics, GPU and Fuel work is preserved.
-
-The optional Python feature from f687 remains separately queued and is not
-introduced. The old 4709558 local normal and independent DATA passes qualify only
-that exact older Source; its ancestry does not qualify this integration. Complete
-Source review, one consolidated full normal, strict retained DATA, exact hosted CI
-and official evidence must precede a fresh guarded Main fast-forward. At this Source
-checkpoint, no checks have run for this integration; later actual qualification is
-recorded separately. Earlier scope and outcomes below remain historical where
-superseded; none grants current acceptance.
-
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Wire interoperability
 
 The owner selected wire-protocol interoperability on 2026-12-05 and cancelled
-C++ interoperability completely. The supported boundary is the configured
+C++ interoperability completely. Owned C++ source and dedicated infrastructure
+retirement is accepted in the 1.0 base, Main
+`8d29774eeaa89d8f923e184de52f758cb78c06bd`. The supported boundary is the configured
 message/service contract across the existing transport. It does not include
 Gazebo C++ headers, class layouts, plugin ABI, C++ API equivalence, a client SDK,
 or executing a native C++ peer as a qualification prerequisite. Cancelled
 C++-specific obligations are retired scope, not completed tests. Their original
 fixtures, provenance and actual failures remain historical records in frozen
-originals and Git history. The owner expanded D34 to remove all C++ code and
-dedicated C++ infrastructure from the owned candidate, including unsupported
-entry-point tombstones. Remove C++ peers, probes, fixture generators and the
-dedicated build, provisioning, capture and executable benchmark paths; do not
-retain them as callable historical alternatives. Captured binary/JSON/text
+originals and Git history. D34 also removes owned C++ code and
+dedicated infrastructure, including unsupported entry-point tombstones, peers,
+probes, fixture generators and build, provisioning, capture and executable
+benchmark paths. They are not callable historical alternatives. Captured binary/JSON/text
 goldens, attribution, existing wire schemas and recorded results remain intact.
 
-This document describes the finite contract to retain while that retirement is
-implemented and reviewed. The wire-only candidate is Source under preparation;
-this document is not evidence of a passing run, release or acceptance. Earlier
-local or hosted outcomes qualify only their exact source and selected scope.
+This document defines the finite retained wire contract. The [1.0 support
+matrix](SUPPORT.md) identifies the selected distribution and source profiles.
+This contract does not itself establish a passing run or release acceptance;
+local and hosted outcomes qualify only their exact source and selected scope.
+The retirement and fixture checkpoints are preserved in [the selected-base
+history](https://github.com/gazebosim-rs/gz-sim-rs/blob/8d29774eeaa89d8f923e184de52f758cb78c06bd/docs/WIRE_INTEROPERABILITY.md).
 
 ## Selected protocol surface
 
@@ -220,11 +108,11 @@ Frozen original fixture source, old binary/provenance records and recorded hashe
 may explain semantics without keeping executable C++ code in this candidate.
 Source-hash controls can bind those exact historical identities while retaining
 all golden-byte, source-pin, numeric and wire assertions; they must not recreate
-a compiler, source mount or native client requirement.
+a C++ compiler, C++ source mount or native C++ client requirement.
 No failed historical run becomes successful through this scope decision. The
 exact `f6877006` local normal and retained DATA passed, while its hosted attempt
-failed both verification jobs; the wire-only successor must obtain its own
-applicable proof after the complete retirement batch is independently reviewed.
+failed both verification jobs; each successor must obtain its own
+applicable proof after its complete source batch is independently reviewed.
 
 Rust formatting/Clippy, retained unit/integration and physical oracles, strict
 production line/region and changed-line coverage, required headless/renderer
@@ -237,10 +125,10 @@ provenance remain where required by retained behavior. This is a scope cancellat
 not permission to skip remaining checks or loosen their thresholds.
 
 The queued optional empty-world Python API has a separate CPython/PyO3
-contract and is not part of this C++-only Main integration. Its interpreter ABI,
-installed module provenance and lifecycle obligations are not current merge gates. Broader Contact/weld,
-M77/browser and other retained migration obligations stay separate. Set up the
-owner-queued bounded 1.0 milestone only after the current delivery is complete.
+contract and is outside this 1.0 release. Its interpreter ABI, installed-module
+provenance and lifecycle obligations are not current release gates. Broader
+Contact/weld, browser and other retained migration intentions remain separate
+work; this boundary does not silently cancel them or claim they are qualified.
 
 
 ## Discovery process and node identifiers

@@ -78,24 +78,21 @@ sensor implementation for later phases. The observed viewer currently needs a
 live scene/pose/control connection. No new transport framework or system plugin
 architecture is authorized. M1 acceptance must demonstrate the real browser.
 
-## Current bounded selection under D30–D32: M76
+## Current bounded selection under D30–D34: 1.0
 
-The owner selected [M76](M76_DELIVERY.md) before implementation over accepted
-Main `616cc3e2105a7ef9479ac823a6b05e832a92defc`. Finite signed explicit SDF
-projection tx/ty are CameraInfo metadata only; they are published exactly at
-P[3]/P[7], while renderer Calibration keeps zero translation. Absent projection
-ignores dormant offsets. The pinned native PopulateInfo/CameraSensorUtil source
-supports this distinction; a new CPU-only capture is still required after the
-complete Source batch and independent review. It supplies no Ogre/image parity.
-Physical stereo, SetBaseline, changed rays/shaders/protocols and SDK rebuilds are
-excluded. This is a bounded compatibility increment, not a new framework or a
-weakening of the direct worker's zero-offset contract.
+The owner requested completion of the 1.0 release after accepted C++ retirement
+on Main `8d29774eeaa89d8f923e184de52f758cb78c06bd`. Release the existing
+Linux x86-64 local CPU behavior as version/tag `1.0.0`/`v1.0.0`, preserving
+Rapier f64, TPE and the existing local multi-fidelity, XPBD, optional GPU and
+camera source profiles. The support matrix distinguishes source configurations
+from the actual binary package. This is not a claim of complete Gazebo parity.
 
-M70–M75 individual acceptance, final Main fast-forward and M70 public Latest
-release 452158796 are recorded separately under `artifacts/m75-delivery`.
-M70 still contains 41 examples from 7094 Source. M76 has no qualification result;
-all mandatory local, hosted, official and Main gates remain. D33 retirement and
-Fuel ownership are unchanged.
+[The support matrix](SUPPORT.md) records the boundary; [the delivery plan](DELIVERY_PLAN.md)
+records acceptance. ContactSensor wire publication and the old mixed-weld Rapier
+reference remain unsupported retained work, not fixed or cancelled features.
+All mandatory review, staged/strict coverage, hosted CI, actual package/clean
+installation/browser and publication evidence remain required for this exact
+release. Earlier M76 selections are historical checkpoints.
 
 ## Outstanding questions and decision triggers
 

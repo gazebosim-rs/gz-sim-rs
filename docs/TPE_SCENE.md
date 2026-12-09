@@ -1,5 +1,12 @@
 # TPE loaded-world slice
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning and capture infrastructure are retired. Native C++ scenarios,
+> generator paths and rebuild requirements below describe historical evidence,
+> not runnable instructions or current qualification requirements. Preserve the
+> captured data, provenance and Rust/wire assertions under the
+> [wire contract](WIRE_INTEROPERABILITY.md).
+
 `load_world` retains Rapier as its default. `load_world_with_engine` accepts
 PhysicsEngine::Tpe, and the headless CLI exposes `--physics-engine tpe`.
 The loader currently accepts top-level, unjointed models with centered box/sphere/cylinder
@@ -54,9 +61,10 @@ library hashes. Rust compares them at 1e-12 and separately checks analytic poses
 IMU frames, reset and velocities. This is a direct model-motion reference, not a
 full native gz-sim/SDF/transport run. Installed dependencies remain qualified.
 
-Rebuild the generator against the fresh pinned TPE build, using the same include
-and library setup as TPE_MOTION.md. No installed TPE SDK is required; math/utils
-headers and their linked dependencies are still required. The stored compile
-command and hashes identify the author's run. Independent regeneration, review,
-strict staged checks and hosted CI are required before publication. No upstream
-case is retired and no scene-level speedup is claimed.
+The stored compile command and hashes identify the historical capture; the
+retired generator, C++ headers and TPE SDK are not current build or publication
+requirements. The [original guide](https://github.com/gazebosim-rs/gz-sim-rs/blob/8d29774eeaa89d8f923e184de52f758cb78c06bd/docs/TPE_SCENE.md)
+preserves those former instructions. Captured motion data, numerical tolerances
+and retained Rust/wire regressions remain unchanged. Independent source review,
+strict staged checks and hosted CI remain required. Cancelled C++ checks receive
+no passing credit, and no scene-level speedup is claimed.

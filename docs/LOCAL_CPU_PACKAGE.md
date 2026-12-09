@@ -3,7 +3,7 @@
 
 # Run local CPU robot physics on Linux x86-64
 
-Extract the archive in an empty directory. The simulation runs locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO.
+Extract the archive in an empty directory. The package contains 20 Rust command binaries and runs simulation locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO. The gzweb-rs frontend is a separate installation; it is not bundled in this CPU archive.
 
 ```sh
 sha256sum --quiet -c SHA256SUMS
@@ -32,6 +32,58 @@ To operate the rotor, start the server and leave it running. In a second termina
 ```
 
 If the connection drops before a reply, reconnect with `status`. A status at epoch 0 and 0 ms is the last observed state. An earlier request may still be in flight. If you want one step from that state, retry exactly `step 0 0`. The server refuses that same request once the clock advances. If it refuses, check status again. In this paused, single-operator, 1 ms world, epoch 0 at 1 ms confirms the interval happened. With other operators, the clock tells you the current state and cannot identify who advanced it. A reset changes the epoch. Inspect the robot before choosing a new command.
+
+## Drive the live robot in gzweb-rs
+
+This course uses the packaged `m8_diff_drive.sdf` default-world robot and
+`drive_command` wire helper. Obtain a separately built, compatible gzweb-rs
+frontend with its `index.html`, JavaScript and Wasm assets; copy its complete
+prepared web root into a fresh directory outside the CPU installation. Serve
+that copy on loopback HTTP port 8081, for example:
+
+```sh
+cp -a /absolute/path/to/prepared-gzweb-webroot ./frontend
+python3 -m http.server 8081 --bind 127.0.0.1 --directory ./frontend
+```
+
+Use free HTTP 8081, WebSocket 19014 and Zenoh 17449 ports. If one is occupied,
+choose another unused port rather than stopping its owner; HTTP must remain on
+an admitted loopback origin, 8080 or 8081. Update the corresponding configuration,
+commands and viewer URL together. From the extracted CPU package in another
+terminal, create your own configuration and start a paused server:
+
+```sh
+cat > live-m8-zenoh.json5 <<'JSON'
+{
+  "listen": {"endpoints": ["tcp/127.0.0.1:17449"]},
+  "scouting": {"multicast": {"enabled": false}, "gossip": {"enabled": false}}
+}
+JSON
+GZ_PARTITION=gazebo-rust-v1 ZENOH_CONFIG="$PWD/live-m8-zenoh.json5" \
+  ./bin/gz-sim-rs share/gz-sim/m8_diff_drive.sdf \
+  --physics-engine rapier --server --web-viewer 19014
+```
+
+[Open the live robot](http://127.0.0.1:8081/?backend=primitive&ui=full&quality=low&url=ws%3A%2F%2F127.0.0.1%3A19014%2F).
+Confirm the ground, chassis and two wheels are visible, then press **Play**.
+From a third terminal in the CPU package, send forward and turning commands
+using the server's partition:
+
+```sh
+GZ_PARTITION=gazebo-rust-v1 ./bin/drive_command tcp/127.0.0.1:17449 0.4 0 3
+GZ_PARTITION=gazebo-rust-v1 ./bin/drive_command tcp/127.0.0.1:17449 0 0.8 3
+```
+
+Arguments are endpoint, forward metres/second, yaw radians/second and duration
+seconds. Each successful helper invocation ends with a zero command for braking;
+this is not an instantaneous physical velocity clamp. Confirm actual forward
+motion and a change in heading. Press **Pause** and verify time and poses stay
+fixed. Press **Reset** and verify time zero, the initial robot pose and a new
+epoch; reset leaves the world paused. Keep both servers running for the manual
+interactive demo until the owner confirms stop. No automatic session timer or
+restart of an existing live demo is part of this course.
+
+## Replay the recorded robots
 
 To watch the 200 g gripper lift, serve the packaged recording and open it in a running gz-web-rs frontend. Press Play and use Reset to rewind. [Open the recording on port 9002](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
 
