@@ -1,7 +1,38 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Selected C++ Zenoh client reference
+# Historical C++ Zenoh client reference — cancelled scope
+
+On 2026-12-05 the owner directed: “Let's drop c++ interoperability completely.
+We will only support interoperability at the wire protocol”. The C++ API/ABI,
+client SDK/header, native27 provisioning and native C++ process qualification
+requirements described below are cancelled, not completed. No bootstrap,
+metadata fetch, installation, compiler, probe, native peer or SDK validation
+command in this historical guide is an active requirement or execution request.
+The expanded owner instruction also removes owned C++ source and all dedicated
+C++ infrastructure, including active native SDK/provisioning configuration locks
+and unsupported bootstrap/probe entry-point tombstones.
+The old recipes below describe frozen historical originals; their referenced
+executables and source need not exist in this candidate and must not be recreated
+to replay them.
+
+The active contract is [WIRE_INTEROPERABILITY.md](WIRE_INTEROPERABILITY.md):
+preserve existing schemas/type names, keys, encoding, service/pubsub/cadence,
+lifecycle and negative wire controls over unmodified upstream Rust Zenoh. This
+decision introduces no custom transport or replacement C++ framework. The
+optional Python delivery is queued separately and is not introduced into this
+C++-only Main candidate. Actual system-library and package provenance for
+retained Rust products remains applicable.
+
+The complete original guide body below is retained as historical fixture and
+provenance context. Its use of “current”, “required”, “must” or executable
+examples refers only to its original checkpoint. Old manifests, archives,
+SDKs, failures and public input assets remain immutable outside this source-only
+removal batch. No cache deletion is released here. Cancellation does not
+relabel a failed run, transfer an old pass or create current qualification.
+The wire-only successor is Source under review and remains unqualified.
+
+## Retained original guide body
 
 This new client-only profile provisions the C++ dependencies used by simulator
 interoperability fixtures. It does not change the historical Zenoh-OFF profiles,

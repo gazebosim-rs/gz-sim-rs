@@ -1069,6 +1069,209 @@ fn cli_two_depth_cameras_keep_workers_lazy_and_refuse_mixed_or_unowned_worlds() 
     assert!(!worker.exists());
 }
 
+// The three scenario listeners must not overlap Linux's inclusive automatic
+// source-port range. This is fixture allocation, not a claim about which socket
+// occupied the old fixed port. A failed single bind remains a real failure.
+#[cfg(feature = "rgb-camera")]
+fn camera_listener_ports(
+    text: &str,
+    unprivileged: &str,
+) -> Result<([u16; 2], u16, [u16; 3]), &'static str> {
+    if text.len() > 128 || !text.is_ascii() || unprivileged.len() > 128 || !unprivileged.is_ascii()
+    {
+        return Err("invalid bounded port-range text");
+    }
+    let mut scalar = unprivileged.split_ascii_whitespace();
+    let first = scalar.next().ok_or("missing first-unprivileged port")?;
+    if scalar.next().is_some() || !first.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("invalid first-unprivileged port");
+    }
+    let first = first
+        .parse::<u16>()
+        .map_err(|_| "first-unprivileged port exceeds u16")?;
+    let minimum = first.max(1024);
+    let mut fields = text.split_ascii_whitespace();
+    let mut number = || {
+        let field = fields.next().ok_or("missing port-range bound")?;
+        if field.is_empty() || !field.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err("invalid decimal port-range bound");
+        }
+        field
+            .parse::<u16>()
+            .map_err(|_| "port-range bound exceeds u16")
+    };
+    let low = number()?;
+    let high = number()?;
+    if fields.next().is_some() || low == 0 || low > high || low < first {
+        return Err("invalid inclusive port range");
+    }
+    let mut candidates = (minimum..=u16::MAX).filter(|port| !(low..=high).contains(port));
+    let ports = [
+        candidates
+            .next()
+            .ok_or("fewer than three nonprivileged listener ports")?,
+        candidates
+            .next()
+            .ok_or("fewer than three nonprivileged listener ports")?,
+        candidates
+            .next()
+            .ok_or("fewer than three nonprivileged listener ports")?,
+    ];
+    Ok(([low, high], minimum, ports))
+}
+
+#[cfg(feature = "rgb-camera")]
+fn actual_camera_listener_ports() -> ([u16; 2], u16, [u16; 3]) {
+    use std::io::Read;
+
+    // Called only after isolation::child has proven the private namespace.
+    // Read at most one byte beyond the fixed text cap; no sysctl is changed.
+    let bounded = |path: &str| {
+        let mut bytes = Vec::new();
+        fs::File::open(path)
+            .unwrap()
+            .take(129)
+            .read_to_end(&mut bytes)
+            .unwrap();
+        assert!(bytes.len() <= 128, "port-setting text exceeds 128 bytes");
+        String::from_utf8(bytes).unwrap()
+    };
+    let range = bounded("/proc/sys/net/ipv4/ip_local_port_range");
+    let first = bounded("/proc/sys/net/ipv4/ip_unprivileged_port_start");
+    camera_listener_ports(&range, &first).unwrap()
+}
+
+#[cfg(feature = "rgb-camera")]
+#[test]
+fn camera_listener_port_selection_preserves_inclusive_bounds_and_distinctness() {
+    for (text, expected) in [
+        ("32768\t60999\n", [1024, 1025, 1026]),
+        ("1024 65532", [65533, 65534, 65535]),
+        ("1027 65535", [1024, 1025, 1026]),
+        ("65535 65535", [1024, 1025, 1026]),
+    ] {
+        let ([low, high], minimum, ports) = camera_listener_ports(text, "1024").unwrap();
+        assert_eq!(ports, expected, "{text}");
+        assert!(
+            ports
+                .iter()
+                .all(|port| *port >= minimum && !(low..=high).contains(port))
+        );
+        assert!(ports[0] < ports[1] && ports[1] < ports[2]);
+    }
+    // Both sides of the inclusive range can contribute to the three slots.
+    assert_eq!(
+        camera_listener_ports("1026 65534", "1024").unwrap().2,
+        [1024, 1025, 65535]
+    );
+    assert_eq!(
+        camera_listener_ports("1 1023", "0").unwrap(),
+        ([1, 1023], 1024, [1024, 1025, 1026])
+    );
+    assert_eq!(
+        camera_listener_ports("4099 65535", "4096").unwrap(),
+        ([4099, 65535], 4096, [4096, 4097, 4098])
+    );
+    assert!(camera_listener_ports("4098 65535", "4096").is_err());
+    assert!(camera_listener_ports("32768 60999", "65535").is_err());
+    assert!(camera_listener_ports("65535 65535", "65535").is_err());
+}
+
+#[cfg(feature = "rgb-camera")]
+#[test]
+fn camera_listener_port_selection_refuses_malformed_and_insufficient_ranges() {
+    for text in [
+        "",
+        "1024",
+        "1024 65535 9",
+        "0 65535",
+        "65536 65536",
+        "5000 4000",
+        "-1 4000",
+        "+1024 4000",
+        "1024.0 4000",
+        "1024 65535",
+        "1 65535",
+        "1026 65535",
+        "1024 65533",
+        "1024 65534",
+        "1025 65535",
+        "1025 65534",
+        "1024 ６５５３５",
+    ] {
+        assert!(camera_listener_ports(text, "1024").is_err(), "{text}");
+    }
+    assert!(camera_listener_ports(&" ".repeat(129), "1024").is_err());
+    for scalar in ["", "-1", "+1024", "65536", "1024 2048", "１０２４"] {
+        assert!(
+            camera_listener_ports("32768 60999", scalar).is_err(),
+            "{scalar}"
+        );
+    }
+    assert!(camera_listener_ports("32768 60999", &" ".repeat(129)).is_err());
+}
+
+#[cfg(feature = "rgb-camera")]
+#[test]
+fn camera_listener_reservations_exclude_automatic_sources_and_release_exact_addresses() {
+    use std::net::{Ipv4Addr, TcpListener, TcpStream};
+
+    if isolation::child(
+        "camera_listener_reservations_exclude_automatic_sources_and_release_exact_addresses",
+        20,
+    ) {
+        return;
+    }
+    let ([low, high], minimum, ports) = actual_camera_listener_ports();
+    assert!(ports.iter().all(|port| *port >= minimum));
+    let reservations = ports.map(|port| TcpListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap());
+    for reservation in &reservations {
+        assert_eq!(
+            TcpListener::bind(reservation.local_addr().unwrap())
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::AddrInUse
+        );
+    }
+    // Never connect to the selected ports: that would create TCP close state on
+    // the very addresses whose reservation release this control must observe.
+    let automatic = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    automatic.set_nonblocking(true).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let client = TcpStream::connect_timeout(
+        &automatic.local_addr().unwrap(),
+        deadline.saturating_duration_since(Instant::now()),
+    )
+    .unwrap();
+    let source = client.local_addr().unwrap();
+    assert!(
+        (low..=high).contains(&source.port()),
+        "{source}: {low}..={high}"
+    );
+    assert!(!ports.contains(&source.port()));
+    let (accepted, peer) = loop {
+        match automatic.accept() {
+            Ok(connection) => break connection,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(
+                    Instant::now() < deadline,
+                    "automatic-source accept was not ready"
+                );
+                thread::yield_now();
+            }
+            Err(error) => panic!("automatic-source accept failed: {error}"),
+        }
+    };
+    assert_eq!(peer, source);
+    drop((accepted, client, automatic));
+    for reservation in reservations {
+        let address = reservation.local_addr().unwrap();
+        drop(reservation);
+        let released = TcpListener::bind(address).unwrap();
+        assert_eq!(released.local_addr().unwrap(), address);
+    }
+}
+
 #[cfg(feature = "rgb-camera")]
 #[test]
 fn listener_only_camera_cli_delivers_info_on_the_world_peer_without_a_worker() {
@@ -1085,6 +1288,12 @@ fn listener_only_camera_cli_delivers_info_on_the_world_peer_without_a_worker() {
     ) {
         return;
     }
+    let (ephemeral_range, minimum_listener_port, listener_ports) = actual_camera_listener_ports();
+    // Reserve every exact address before any scenario opens a client. There is
+    // one bind per selected address, no alternate-port or bind retry path.
+    let mut reservations = listener_ports.map(|port| {
+        Some(std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).unwrap())
+    });
     let rgb_pair = include_str!("../../../examples/m63_two_rgb_cameras.sdf");
     let depth_pair = include_str!("../../../examples/m69_two_depth_cameras.sdf");
     for (case, (xml, topics)) in [
@@ -1111,7 +1320,7 @@ fn listener_only_camera_cli_delivers_info_on_the_world_peer_without_a_worker() {
         let source = directory.path().join("world.sdf");
         let network = directory.path().join("zenoh.json");
         let worker = directory.path().join("absent-info-only-worker");
-        let endpoint = format!("tcp/127.0.0.1:{}", 39211 + case);
+        let endpoint = format!("tcp/127.0.0.1:{}", listener_ports[case]);
         let partition = format!("listener-only-{case}");
         let key = |topic: &str| format!("@/{partition}@{topic}");
         fs::write(&source, xml).unwrap();
@@ -1128,7 +1337,8 @@ fn listener_only_camera_cli_delivers_info_on_the_world_peer_without_a_worker() {
         .unwrap();
         let stdout = directory.path().join("stdout");
         let stderr = directory.path().join("stderr");
-        let child = Command::new("timeout")
+        let mut command = Command::new("timeout");
+        command
             .args(["--signal=KILL", "20s"])
             .arg(env!("CARGO_BIN_EXE_gz-sim-rs"))
             .arg(&source)
@@ -1150,9 +1360,11 @@ fn listener_only_camera_cli_delivers_info_on_the_world_peer_without_a_worker() {
             .stdin(Stdio::null())
             .stdout(fs::File::create(&stdout).unwrap())
             .stderr(fs::File::create(&stderr).unwrap())
-            .process_group(0)
-            .spawn()
-            .unwrap();
+            .process_group(0);
+        // Release only this scenario immediately before spawning its world
+        // listener. This handoff is not atomic; a bind failure is never retried.
+        drop(reservations[case].take().unwrap());
+        let child = command.spawn().unwrap();
         let mut process = CameraProcess {
             child,
             stdout,
@@ -1189,7 +1401,22 @@ fn listener_only_camera_cli_delivers_info_on_the_world_peer_without_a_worker() {
             })
             .wait()
             .unwrap();
-        let first = receive_clock.recv_timeout(Duration::from_secs(5)).unwrap();
+        let first = receive_clock.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|error| {
+            use std::io::Read;
+
+            let bounded = |path: &Path| -> String {
+                let mut bytes = Vec::new();
+                match fs::File::open(path).and_then(|file| file.take(4096).read_to_end(&mut bytes)) {
+                    Ok(_) => String::from_utf8_lossy(&bytes).into_owned(),
+                    Err(error) => format!("diagnostic read failed: {error}"),
+                }
+            };
+            let status = process.child.try_wait();
+            panic!(
+                "first Clock failed: {error}; case={case} endpoint={endpoint} ephemeral_range={ephemeral_range:?} minimum_listener_port={minimum_listener_port} child_status={status:?}; CLI stdout (first 4096 bytes): {}; CLI stderr (first 4096 bytes): {}",
+                bounded(&process.stdout), bounded(&process.stderr)
+            );
+        });
         assert_eq!(
             first.attachment().unwrap().to_bytes().as_ref(),
             b"gz.msgs.Clock"

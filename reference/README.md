@@ -1,14 +1,33 @@
-# Headless TPE native reference
+# Historical native reference records — cancelled C++ infrastructure
+
+The expanded D34 instruction removes all owned C++ source and dedicated C++
+infrastructure, including builders, Docker/APT recipes, capture tools and
+unsupported execution-entry tombstones. No compiler, SDK or comparator command
+is selected here. Keep captured JSON/binary/text data, historical source-pin records, attribution,
+registered-test inventories and recorded provenance unchanged. Frozen `f6877006`
+source/Git history retains the original generators and recipes.
+
+The historical description below preserves its original scope and outcomes.
+Words such as required, remaining, current and retained describe only that old
+checkpoint; they do not retain deleted tooling or reopen cancelled obligations.
+Recorded CTest listings are not execution passes, unavailable profiles stay
+unqualified and failed runs stay failed. Existing Rust comparisons retain the
+exact captured fixture bytes, historical source hashes and tolerances without
+reading or compiling a deleted generator.
+
+Keep the current [wire contract](../docs/WIRE_INTEROPERABILITY.md), Rust physics,
+Python, GPU, lifecycle and strict gates. Unrelated Rust items named native,
+C FFI/fault controls and protoc inputs remain. No SDK/cache/evidence deletion is
+performed by this Source batch; frozen trees, shared Git stores, Fuel and the
+persistent demo remain untouched. No removal or Source review is acceptance.
+
+## Historical original description (inactive)
 
 This recipe is under validation. A successful dependency bootstrap or SDK build
 does not qualify P0, execute original tests, or cover other reference profiles.
 
-Build from the repository root:
-
-```sh
-docker build --target reference-deps -f reference/Dockerfile -t gazebosim-rs-reference:headless-deps .
-docker build --build-arg BUILD_JOBS=2 -f reference/Dockerfile -t gazebosim-rs-reference:headless-tpe .
-```
+The former Docker/APT/build recipe is removed from this candidate. Its exact
+commands remain available only in the frozen original source.
 
 The Dockerfile-specific context allowlist sends only the recipe, source lock,
 builder, baseline, inventory collector and license notices. No developer checkout,

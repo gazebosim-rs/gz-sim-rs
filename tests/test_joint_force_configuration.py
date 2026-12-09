@@ -1,6 +1,5 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 import json
 from pathlib import Path
 import unittest
@@ -13,9 +12,12 @@ class JointForceTextFixture(unittest.TestCase):
         fixture = json.loads((ROOT / 'crates/gz-sim-scene/tests/fixtures/joint_force_text.json').read_text())
         baseline = {v['name']: v['commit'] for v in
                     json.loads((ROOT / 'planning/baseline.json').read_text())['repositories']}
-        for key, file in [('source_sha256', 'crates/gz-sim-scene/tests/fixtures/joint_force_text.cc'),
-                          ('script_sha256', 'scripts/probe-joint-force-text.py')]:
-            self.assertEqual(fixture[key], hashlib.sha256((ROOT / file).read_bytes()).hexdigest())
+        # Historical generator/runner at f68770063cf5521ff1b65b1cdd12bb876a7c56d6.
+        # Their dedicated C++ capture support is retired, not recaptured.
+        for key, expected in [
+                ('source_sha256', '628098160bac2055c7d4e8676722deffc662cf445a4ec3aebcc585fd7ff70d91'),
+                ('script_sha256', '2d45ee235796b40a15e43a61c3d33701f2aaa9659ca16055b69892cd83e42d06')]:
+            self.assertEqual(fixture[key], expected)
         self.assertEqual(fixture['sdformat_commit'], baseline['sdformat'])
         self.assertEqual(fixture['sim_commit'], baseline['gz-sim'])
         rows = fixture['observations']

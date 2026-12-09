@@ -2,6 +2,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # M76: explicit camera projection offsets in CameraInfo
 
+> **Historical delivery checkpoint:** The phase narrative below records its
+> original Source and observations. Under expanded D34, its C++ source, peer/SDK
+> provisioning and dedicated execution commands are retired historical context,
+> not current instructions or newly passing checks. Keep captured data, hashes,
+> values, assertions and recorded outcomes unchanged. Retained Rust/wire behavior
+> and its required verification remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 Selected before implementation under D30–D32 on November 19, 2026 (local).
 Budget: at most five working days including review and mandatory gates. Base is
 accepted Main `616cc3e2105a7ef9479ac823a6b05e832a92defc`. M70–M75 individual

@@ -71,8 +71,8 @@ class DisabledBackendProof(unittest.TestCase):
         ])
         new_case = "cli_two_camera_path_preserves_single_and_headless_refusal"
         self.assertEqual(MODULE.RGB_TESTS[9:10], [new_case])
-        self.assertEqual(len(MODULE.RGB_TESTS), 21)
-        self.assertEqual(len(set(MODULE.RGB_TESTS)), 21)
+        self.assertEqual(len(MODULE.RGB_TESTS), 24)
+        self.assertEqual(len(set(MODULE.RGB_TESTS)), 24)
         lines = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS)
         summary = f"\ntest result: ok. {len(MODULE.RGB_TESTS)} passed; 0 failed; 0 ignored;"
         MODULE.require_rgb_tests(lines + summary)
@@ -94,9 +94,48 @@ class DisabledBackendProof(unittest.TestCase):
     def test_rgb_registry_matches_every_actual_cli_integration_case(self):
         source = (MODULE.ROOT / MODULE.RGB_SOURCES["rgb_camera"]).read_text()
         actual = re.findall(r"#\[test\]\s+(?:#\[[^\n]*\]\s+)*fn (\w+)\(", source)
-        self.assertEqual(len(actual), 21)
+        self.assertEqual(len(actual), 24)
         self.assertEqual(len(set(actual)), len(actual))
         self.assertEqual(set(MODULE.RGB_TESTS), set(actual))
+
+    def test_camera_port_registry_requires_each_new_control_once_and_exact_current_summary(self):
+        controls = [
+            "camera_listener_port_selection_preserves_inclusive_bounds_and_distinctness",
+            "camera_listener_port_selection_refuses_malformed_and_insufficient_ranges",
+            "camera_listener_reservations_exclude_automatic_sources_and_release_exact_addresses",
+        ]
+        self.assertEqual(MODULE.RGB_TESTS[21:], controls)
+        self.assertEqual(len(MODULE.RGB_TESTS), 24)
+        self.assertEqual(len(set(MODULE.RGB_TESTS)), 24)
+        rows = ["test " + name + " ... ok\n" for name in MODULE.RGB_TESTS]
+        summary = "test result: ok. 24 passed; 0 failed; 0 ignored;\n"
+        MODULE.require_rgb_tests("".join(rows) + summary)
+        for index, case in enumerate(controls, start=21):
+            row = rows[index]
+            rest = rows[:index] + rows[index + 1:]
+            for bad in [
+                "".join(rest) + summary,
+                "".join(rest) + "test result: ok. 23 passed; 0 failed; 0 ignored;\n",
+                "".join(rows) + row + summary,
+                "".join(rest) + rows[21 + (index - 20) % 3] + summary,
+                "".join(rest) + row.replace(" ... ok", " ... ignored") + summary,
+                "".join(rest) + row.replace(" ... ok", " ... ignored")
+                + "test result: ok. 23 passed; 0 failed; 1 ignored;\n",
+                "".join(rest) + row.replace(" ... ok", " ... FAILED") + summary,
+                "".join(rest) + row.replace(" ... ok", " ... FAILED")
+                + "test result: FAILED. 23 passed; 1 failed; 0 ignored;\n",
+            ]:
+                with self.subTest(case=case, stdout=bad), self.assertRaises(ValueError):
+                    MODULE.require_rgb_tests(bad)
+        # A formerly complete registry or its old summary cannot qualify the
+        # expanded actual Rust suite, even if every emitted row says ok.
+        former_summary = "test result: ok. 21 passed; 0 failed; 0 ignored;\n"
+        for bad in ["".join(rows[:21]) + former_summary,
+                    "".join(rows[:21]) + summary,
+                    "".join(rows) + former_summary,
+                    "".join(rows) + summary + summary]:
+            with self.subTest(stdout=bad), self.assertRaises(ValueError):
+                MODULE.require_rgb_tests(bad)
 
     def test_listener_only_registry_requires_fifteenth_case_and_exact_summary(self):
         case = "listener_only_camera_cli_delivers_info_on_the_world_peer_without_a_worker"
@@ -110,7 +149,7 @@ class DisabledBackendProof(unittest.TestCase):
         old = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS[:14]) + "\n"
         full = old + "test " + case + " ... ok\n"
         full += "".join("test " + name + " ... ok\n" for name in MODULE.RGB_TESTS[15:])
-        summary = "test result: ok. 21 passed; 0 failed; 0 ignored;\n"
+        summary = "test result: ok. 24 passed; 0 failed; 0 ignored;\n"
         MODULE.require_rgb_tests(full + summary)
         complement = "\n".join("test " + name + " ... ok"
                                for name in MODULE.RGB_TESTS if name != case) + "\n"
@@ -133,7 +172,7 @@ class DisabledBackendProof(unittest.TestCase):
             old + "test " + case + " ... ignored\n"
             + "test result: ok. 14 passed; 0 failed; 1 ignored;\n",
             full + "test unexpected_case ... ok\n"
-            + "test result: ok. 21 passed; 0 failed; 0 ignored;\n",
+            + "test result: ok. 24 passed; 0 failed; 0 ignored;\n",
         ] + current_bad:
             with self.subTest(stdout=stdout), self.assertRaises(ValueError):
                 MODULE.require_rgb_tests(stdout)
@@ -750,7 +789,7 @@ class DisabledBackendProof(unittest.TestCase):
             with self.subTest(stdout=stdout), self.assertRaises(ValueError):
                 MODULE.require_rgb_tests(stdout)
         full = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS) + "\n"
-        MODULE.require_rgb_tests(full + "test result: ok. 21 passed; 0 failed; 0 ignored;\n")
+        MODULE.require_rgb_tests(full + "test result: ok. 24 passed; 0 failed; 0 ignored;\n")
 
     def test_sphere_finite_registry_preserves_prior_37_and_exact_four_static_poses(self):
         source = "examples/m66_rgb_sphere.sdf"
@@ -792,7 +831,7 @@ class DisabledBackendProof(unittest.TestCase):
             with self.subTest(stdout=stdout), self.assertRaises(ValueError):
                 MODULE.require_rgb_tests(stdout)
         full = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS) + "\n"
-        MODULE.require_rgb_tests(full + "test result: ok. 21 passed; 0 failed; 0 ignored;\n")
+        MODULE.require_rgb_tests(full + "test result: ok. 24 passed; 0 failed; 0 ignored;\n")
 
     def test_ellipsoid_finite_registry_preserves_prior_38_and_exact_four_static_poses(self):
         source = "examples/m67_rgb_ellipsoid.sdf"
@@ -835,7 +874,7 @@ class DisabledBackendProof(unittest.TestCase):
             with self.subTest(stdout=stdout), self.assertRaises(ValueError):
                 MODULE.require_rgb_tests(stdout)
         full = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS) + "\n"
-        MODULE.require_rgb_tests(full + "test result: ok. 21 passed; 0 failed; 0 ignored;\n")
+        MODULE.require_rgb_tests(full + "test result: ok. 24 passed; 0 failed; 0 ignored;\n")
 
     def test_primitive_depth_finite_registry_requires_six_exact_static_body_poses(self):
         source = "examples/m68_depth_primitives.sdf"
@@ -874,7 +913,7 @@ class DisabledBackendProof(unittest.TestCase):
             with self.subTest(stdout=stdout), self.assertRaises(ValueError):
                 MODULE.require_rgb_tests(stdout)
         full = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS) + "\n"
-        MODULE.require_rgb_tests(full + "test result: ok. 21 passed; 0 failed; 0 ignored;\n")
+        MODULE.require_rgb_tests(full + "test result: ok. 24 passed; 0 failed; 0 ignored;\n")
 
     def test_two_depth_finite_registry_preserves_40_and_exact_five_static_poses(self):
         source = "examples/m69_two_depth_cameras.sdf"
@@ -913,14 +952,14 @@ class MixedCameraQualification(unittest.TestCase):
         self.assertEqual(MODULE.RGB_TESTS[15:16], [case])
         old = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS if name != case) + "\n"
         full = old + "test " + case + " ... ok\n"
-        MODULE.require_rgb_tests(full + "test result: ok. 21 passed; 0 failed; 0 ignored;\n")
+        MODULE.require_rgb_tests(full + "test result: ok. 24 passed; 0 failed; 0 ignored;\n")
         for bad in [
             old + "test result: ok. 16 passed; 0 failed; 0 ignored;\n",
-            old + "test result: ok. 21 passed; 0 failed; 0 ignored;\n",
+            old + "test result: ok. 24 passed; 0 failed; 0 ignored;\n",
             full + "test unexpected_case ... ok\n"
-            + "test result: ok. 21 passed; 0 failed; 0 ignored;\n",
+            + "test result: ok. 24 passed; 0 failed; 0 ignored;\n",
             full + "test " + case + " ... ok\n"
-            + "test result: ok. 21 passed; 0 failed; 0 ignored;\n",
+            + "test result: ok. 24 passed; 0 failed; 0 ignored;\n",
             old + "test " + case + " ... ignored\n"
             + "test result: ok. 16 passed; 0 failed; 1 ignored;\n",
             old + "test " + case + " ... FAILED\n"
@@ -956,7 +995,7 @@ class ExplicitIntrinsicsQualification(unittest.TestCase):
         self.assertEqual(MODULE.RGB_TESTS[16:17], [case])
         old = "\n".join("test " + name + " ... ok" for name in MODULE.RGB_TESTS if name != case) + "\n"
         full = old + "test " + case + " ... ok\n"
-        summary = "test result: ok. 21 passed; 0 failed; 0 ignored;\n"
+        summary = "test result: ok. 24 passed; 0 failed; 0 ignored;\n"
         MODULE.require_rgb_tests(full + summary)
         for bad in [
             old + "test result: ok. 16 passed; 0 failed; 0 ignored;\n",
@@ -1010,9 +1049,9 @@ class ExplicitProjectionQualification(unittest.TestCase):
     def test_projection_registry_requires_every_exact_case_once_with_its_outcome(self):
         case = "explicit_projection_keeps_workers_lazy_and_refuses_invalid_selected_matrices"
         self.assertEqual(MODULE.RGB_TESTS[17:18], [case])
-        self.assertEqual(len(MODULE.RGB_TESTS), 21)
+        self.assertEqual(len(MODULE.RGB_TESTS), 24)
         rows = ["test " + name + " ... ok\n" for name in MODULE.RGB_TESTS]
-        summary = "test result: ok. 21 passed; 0 failed; 0 ignored;\n"
+        summary = "test result: ok. 24 passed; 0 failed; 0 ignored;\n"
         MODULE.require_rgb_tests("".join(rows) + summary)
         for index, row in enumerate(rows):
             rest = rows[:index] + rows[index + 1:]
@@ -1025,7 +1064,7 @@ class ExplicitProjectionQualification(unittest.TestCase):
                 with self.subTest(stdout=bad), self.assertRaises(ValueError):
                     MODULE.require_rgb_tests(bad)
         with self.assertRaises(ValueError):
-            MODULE.require_rgb_tests("".join(rows) + summary.replace("21 passed", "18 passed"))
+            MODULE.require_rgb_tests("".join(rows) + summary.replace("24 passed", "18 passed"))
 
     def test_projection_fixture_keeps_distinct_matrices_and_exact_finite_poses(self):
         source = "examples/m73_camera_projection.sdf"
@@ -1066,9 +1105,9 @@ class SignedSkewQualification(unittest.TestCase):
     def test_skew_registry_keeps_every_case_once_and_rejects_all_bad_outcomes(self):
         case="signed_skew_keeps_workers_lazy_and_preserves_projection_refusals"
         self.assertEqual(MODULE.RGB_TESTS[18:19],[case])
-        self.assertEqual(len(MODULE.RGB_TESTS),21)
+        self.assertEqual(len(MODULE.RGB_TESTS),24)
         rows=["test "+name+" ... ok\n" for name in MODULE.RGB_TESTS]
-        summary="test result: ok. 21 passed; 0 failed; 0 ignored;\n"
+        summary="test result: ok. 24 passed; 0 failed; 0 ignored;\n"
         MODULE.require_rgb_tests("".join(rows)+summary)
         for index,row in enumerate(rows):
             rest=rows[:index]+rows[index+1:]
@@ -1079,7 +1118,7 @@ class SignedSkewQualification(unittest.TestCase):
                         "".join(rest)+rows[(index+1)%len(rows)]+summary,
                         "".join(rows)+row+summary]:
                 with self.subTest(stdout=bad),self.assertRaises(ValueError):MODULE.require_rgb_tests(bad)
-        with self.assertRaises(ValueError):MODULE.require_rgb_tests("".join(rows)+summary.replace("21 passed","18 passed"))
+        with self.assertRaises(ValueError):MODULE.require_rgb_tests("".join(rows)+summary.replace("24 passed","18 passed"))
 
     def test_skew_fixture_retains_signed_intrinsics_and_exact_finite_geometry(self):
         source="examples/m74_camera_skew.sdf"
@@ -1106,9 +1145,9 @@ class CameraVisibilityQualification(unittest.TestCase):
     def test_visibility_registry_preserves_exact_names_once_and_rejects_each_bad_outcome(self):
         case = "visibility_masks_keep_workers_lazy_and_refuse_reserved_camera_bits"
         self.assertEqual(MODULE.RGB_TESTS[19:20], [case])
-        self.assertEqual(len(MODULE.RGB_TESTS), 21)
+        self.assertEqual(len(MODULE.RGB_TESTS), 24)
         rows = ["test " + name + " ... ok\n" for name in MODULE.RGB_TESTS]
-        summary = "test result: ok. 21 passed; 0 failed; 0 ignored;\n"
+        summary = "test result: ok. 24 passed; 0 failed; 0 ignored;\n"
         MODULE.require_rgb_tests("".join(rows) + summary)
         for index, row in enumerate(rows):
             rest = rows[:index] + rows[index + 1:]
@@ -1121,7 +1160,7 @@ class CameraVisibilityQualification(unittest.TestCase):
                 with self.subTest(stdout=bad), self.assertRaises(ValueError):
                     MODULE.require_rgb_tests(bad)
         with self.assertRaises(ValueError):
-            MODULE.require_rgb_tests("".join(rows) + summary.replace("21 passed", "19 passed"))
+            MODULE.require_rgb_tests("".join(rows) + summary.replace("24 passed", "19 passed"))
 
     def test_visibility_fixture_pins_camera_masks_visual_flags_and_exact_finite_geometry(self):
         source = "examples/m75_camera_visibility.sdf"
@@ -1161,10 +1200,10 @@ class CameraVisibilityQualification(unittest.TestCase):
 class ProjectionOffsetsQualification(unittest.TestCase):
     def test_projection_offsets_registry_requires_every_case_once_and_each_outcome(self):
         case = "projection_offsets_keep_workers_lazy_and_refuse_nonfinite_selected_offsets"
-        self.assertEqual(MODULE.RGB_TESTS[20:], [case])
-        self.assertEqual(len(MODULE.RGB_TESTS), 21)
+        self.assertEqual(MODULE.RGB_TESTS[20:21], [case])
+        self.assertEqual(len(MODULE.RGB_TESTS), 24)
         rows = ["test " + name + " ... ok\n" for name in MODULE.RGB_TESTS]
-        summary = "test result: ok. 21 passed; 0 failed; 0 ignored;\n"
+        summary = "test result: ok. 24 passed; 0 failed; 0 ignored;\n"
         MODULE.require_rgb_tests("".join(rows) + summary)
         for index, row in enumerate(rows):
             rest = rows[:index] + rows[index + 1:]
@@ -1178,7 +1217,7 @@ class ProjectionOffsetsQualification(unittest.TestCase):
                 with self.subTest(stdout=bad), self.assertRaises(ValueError):
                     MODULE.require_rgb_tests(bad)
         with self.assertRaises(ValueError):
-            MODULE.require_rgb_tests("".join(rows) + summary.replace("21 passed", "20 passed"))
+            MODULE.require_rgb_tests("".join(rows) + summary.replace("24 passed", "20 passed"))
 
     def test_projection_offsets_fixture_pins_metadata_and_finite_world_without_images(self):
         source = "examples/m76_camera_projection_offsets.sdf"

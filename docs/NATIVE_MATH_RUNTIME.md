@@ -3,6 +3,15 @@
 
 # Native math runtime baseline candidate
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 The selected immutable headless SDK executed all 135 configured `gz-math`
 CTest registrations successfully: 67 original gtest executables, their 67 result
 guards and the original ABI guard. The 67 fresh gtest XML files contain exactly

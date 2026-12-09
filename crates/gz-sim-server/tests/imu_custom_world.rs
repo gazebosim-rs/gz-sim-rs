@@ -16,16 +16,16 @@ use gz_sim_scene::{
 };
 use gz_sim_server::{Error, InterestPolicy, Server, ServerOptions};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
     num::NonZeroUsize,
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::{Arc, Mutex, OnceLock, mpsc},
+    sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
 };
 use zenoh::Wait;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
+#[path = "../../../tests/support/sample_history.rs"]
+mod sample_history;
+#[path = "../../../tests/support/wire_peer.rs"]
+mod wire_peer;
+use wire_peer::{Peer, Route};
 const XML: &str = include_str!("../../../examples/m45_imu_custom_world.sdf");
 fn load(xml: &str) -> Simulation {
     load_world_seeded(
@@ -60,7 +60,6 @@ fn sample(server: &Server) -> Option<Reading> {
 struct Network {
     observer: zenoh::Session,
     clients: zenoh::Config,
-    dir: tempfile::TempDir,
 }
 impl Network {
     fn new() -> Self {
@@ -85,12 +84,9 @@ impl Network {
         assert_eq!(endpoints.len(), 1);
         assert_ne!(endpoints[0], "tcp/127.0.0.1:0");
         let config = serde_json::json!({"mode":"client","listen":{"endpoints":[]},"connect":{"endpoints":endpoints,"timeout_ms":2000},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},"transport":{"shared_memory":{"enabled":false}}});
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("client.json"), config.to_string()).unwrap();
         Self {
             observer,
             clients: zenoh::Config::from_json5(&config.to_string()).unwrap(),
-            dir,
         }
     }
     fn options(&self) -> ServerOptions {
@@ -113,260 +109,8 @@ impl Network {
         )
     }
 }
-fn peer() -> &'static zenoh_peer::NativePeer {
-    static PEER: OnceLock<zenoh_peer::NativePeer> = OnceLock::new();
-    PEER.get_or_init(|| {
-        zenoh_peer::NativePeer::build(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-            "imu_custom_world",
-        )
-    })
-}
-const PEER_CHANNEL_CAP: usize = 1024 * 1024;
-#[derive(Default)]
-struct Captured {
-    bytes: Vec<u8>,
-    error: Option<String>,
-    exceeded: bool,
-}
-fn capture<R: Read + Send + 'static>(
-    stream: R,
-    state: Arc<Mutex<Captured>>,
-    lines: Option<mpsc::SyncSender<String>>,
-) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stream).take((PEER_CHANNEL_CAP + 1) as u64);
-        loop {
-            let mut line = Vec::new();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) => return,
-                Ok(_) => {
-                    let mut saved = state.lock().unwrap();
-                    let remaining = PEER_CHANNEL_CAP - saved.bytes.len();
-                    saved
-                        .bytes
-                        .extend_from_slice(&line[..line.len().min(remaining)]);
-                    if line.len() > remaining {
-                        saved.exceeded = true;
-                        return;
-                    }
-                    drop(saved);
-                    if let Some(sender) = &lines {
-                        if line.last() == Some(&b'\n') {
-                            line.pop();
-                        }
-                        let text = match String::from_utf8(line) {
-                            Ok(text) => text,
-                            Err(error) => {
-                                state.lock().unwrap().error = Some(error.to_string());
-                                return;
-                            }
-                        };
-                        if let Err(error) = sender.try_send(text) {
-                            state.lock().unwrap().error =
-                                Some(format!("bounded phase channel: {error}"));
-                            return;
-                        }
-                    }
-                }
-                Err(error) => {
-                    state.lock().unwrap().error = Some(error.to_string());
-                    return;
-                }
-            }
-        }
-    })
-}
-struct Peer {
-    child: Child,
-    lines: mpsc::Receiver<String>,
-    readers: Vec<std::thread::JoinHandle<()>>,
-    stdout: Arc<Mutex<Captured>>,
-    stderr: Arc<Mutex<Captured>>,
-    status: Option<std::process::ExitStatus>,
-    retired: bool,
-    retired_clean: bool,
-    reported: bool,
-}
-impl Peer {
-    fn diagnostics(&self) -> String {
-        let channel = |name: &str, state: &Arc<Mutex<Captured>>| {
-            let saved = state.lock().unwrap();
-            let bytes = match std::str::from_utf8(&saved.bytes) {
-                Ok(text) => format!("{text:?}"),
-                Err(_) => format!("{:?}", saved.bytes),
-            };
-            format!(
-                "{name}: captured_bytes={} exceeded={} read_error={:?} contents={bytes}",
-                saved.bytes.len(),
-                saved.exceeded,
-                saved.error
-            )
-        };
-        format!(
-            "actual_wait={:?}; {}\n{}",
-            self.status,
-            channel("stdout", &self.stdout),
-            channel("stderr", &self.stderr)
-        )
-    }
-    fn retire(&mut self, force: bool) -> String {
-        if self.retired {
-            return self.diagnostics();
-        }
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut cleanup = Vec::new();
-        if force && self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-            }
-        }
-        while self.status.is_none() && Instant::now() < deadline {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => std::thread::sleep(Duration::from_millis(1)),
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    break;
-                }
-            }
-        }
-        if self.status.is_some() {
-            while self.readers.iter().any(|reader| !reader.is_finished())
-                && Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            let readers = std::mem::take(&mut self.readers);
-            for reader in readers {
-                if reader.is_finished() {
-                    if reader.join().is_err() {
-                        cleanup.push("channel reader panicked".into());
-                    }
-                } else {
-                    cleanup.push("channel reader completion UNKNOWN at cleanup deadline".into());
-                }
-            }
-        } else {
-            cleanup.push("actual native wait UNKNOWN at cleanup deadline".into());
-        }
-        self.retired_clean = self.status.is_some() && cleanup.is_empty();
-        self.retired = true;
-        format!("{}; cleanup={cleanup:?}", self.diagnostics())
-    }
-    fn fail(&mut self, message: impl std::fmt::Display) -> ! {
-        let details = self.retire(true);
-        self.reported = true;
-        panic!("native CUSTOM/world IMU peer: {message}; {details}");
-    }
-    fn line(&mut self) -> String {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            let broken = [&self.stdout, &self.stderr].into_iter().any(|state| {
-                let saved = state.lock().unwrap();
-                saved.exceeded || saved.error.is_some()
-            });
-            if broken {
-                self.fail("bounded channel capture failed");
-            }
-            match self.lines.try_recv() {
-                Ok(value) => return value,
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(error) => self.fail(format!("phase channel closed: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged eight-second phase deadline");
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-    fn command(&mut self, command: &str) {
-        let result = self
-            .child
-            .stdin
-            .as_mut()
-            .ok_or_else(|| std::io::Error::other("missing owned stdin"))
-            .and_then(|input| {
-                writeln!(input, "{command}")?;
-                input.flush()
-            });
-        if let Err(error) = result {
-            self.fail(format!("phase input: {error}"));
-        }
-    }
-    fn finish(&mut self) -> (std::process::ExitStatus, String) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {}
-                Err(error) => self.fail(format!("exit wait: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged five-second exit deadline");
-            }
-            if self.status.is_none() {
-                std::thread::yield_now();
-            }
-        }
-        let details = self.retire(false);
-        let failed = [&self.stdout, &self.stderr].into_iter().any(|state| {
-            let saved = state.lock().unwrap();
-            saved.exceeded || saved.error.is_some()
-        });
-        if failed || !self.retired_clean {
-            self.reported = true;
-            panic!("native CUSTOM/world IMU channel capture failed: {details}");
-        }
-        let status = self.status.unwrap();
-        let stderr = String::from_utf8(self.stderr.lock().unwrap().bytes.clone())
-            .unwrap_or_else(|error| format!("non-UTF8 native stderr: {error}"));
-        (status, stderr)
-    }
-}
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if !self.retired || std::thread::panicking() && !self.reported {
-            eprintln!(
-                "native CUSTOM/world IMU retained diagnostics: {}",
-                self.retire(true)
-            );
-        }
-    }
-}
-
-fn decode_hex(value: &str) -> Vec<u8> {
-    assert!(value.len() <= 16384 && value.len().is_multiple_of(2));
-    value
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let digit = |c: u8| match c {
-                b'0'..=b'9' => c - b'0',
-                b'a'..=b'f' => c - b'a' + 10,
-                _ => panic!("noncanonical packet hex"),
-            };
-            digit(pair[0]) * 16 + digit(pair[1])
-        })
-        .collect()
-}
 fn packet_line(peer: &mut Peer) -> Vec<u8> {
-    let line = peer.line();
-    decode_hex(
-        line.strip_prefix("PACKET ")
-            .unwrap_or_else(|| panic!("{line}")),
-    )
+    peer.packet(0)
 }
 fn packet_time(bytes: &[u8]) -> Duration {
     let m = Imu::decode(bytes).unwrap();
@@ -461,13 +205,20 @@ fn check_packet(server: &Server, bytes: &[u8], s: Reading, expected_sequence: Op
     assert_eq!(bytes, expected.encode_to_vec());
     actual
 }
-fn update(server: &mut Server, peer: &mut Peer, sequence: Option<&mut u64>) -> Option<Reading> {
+fn update(
+    server: &mut Server,
+    peer: &mut Peer,
+    sequence: Option<&mut u64>,
+    history: &mut Vec<Reading>,
+) -> Option<Reading> {
+    sample_history::record(history, sample(server));
     let before = sample(server).map(|s| (s.0, s.1));
     let count = server.counters().imus_queued;
     if let Err(error) = server.update() {
         peer.fail(format!("Server update: {error}"));
     }
     let after = sample(server);
+    sample_history::record(history, after);
     let acquired = after.is_some_and(|s| before != Some((s.0, s.1)));
     assert_eq!(server.counters().imus_queued - count, u64::from(acquired));
     if acquired {
@@ -478,17 +229,21 @@ fn update(server: &mut Server, peer: &mut Peer, sequence: Option<&mut u64>) -> O
         );
     }
     if let Some(sequence) = sequence {
-        peer.command(&format!("drain {}", usize::from(acquired)));
+        peer.drain(0, usize::from(acquired));
         if acquired {
             check_packet(server, &packet_line(peer), after.unwrap(), Some(*sequence));
             *sequence += 1;
         }
-        assert_eq!(peer.line(), format!("DRAINED {}", usize::from(acquired)));
-        assert!(peer.lines.try_recv().is_err(), "unexpected phase output");
     }
     after
 }
-fn advance(server: &mut Server, peer: &mut Peer, steps: u32, mut sequence: Option<&mut u64>) {
+fn advance(
+    server: &mut Server,
+    peer: &mut Peer,
+    steps: u32,
+    mut sequence: Option<&mut u64>,
+    history: &mut Vec<Reading>,
+) {
     for _ in 0..steps {
         let t = server.simulation().elapsed();
         assert!(server.apply_local_control(WorldControl {
@@ -496,73 +251,43 @@ fn advance(server: &mut Server, peer: &mut Peer, steps: u32, mut sequence: Optio
             multi_step: 1,
             ..Default::default()
         }));
-        update(server, peer, sequence.as_deref_mut());
+        update(server, peer, sequence.as_deref_mut(), history);
         assert_eq!(server.simulation().elapsed(), t + Duration::from_millis(1));
     }
 }
-fn start_peer(network: &Network, options: &ServerOptions, enabled: bool) -> Peer {
-    let mut command = Command::new(&peer().binary);
-    command.arg(if enabled { "enabled" } else { "disabled" });
-    peer().configure_runtime(&mut command);
-    command
-        .env("GZ_PARTITION", &options.partition)
-        .env("GZ_IP", "127.0.0.1")
-        .env("ZENOH_CONFIG", network.dir.path().join("client.json"))
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env_remove("GZ_DISCOVERY_MSG_PORT")
-        .env_remove("GZ_DISCOVERY_SRV_PORT")
-        .env_remove("GZ_DISCOVERY_MULTICAST_IP")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let out = child.stdout.take().unwrap();
-    let err = child.stderr.take().unwrap();
-    let (send, lines) = mpsc::sync_channel(16);
-    let stdout = Arc::new(Mutex::new(Captured::default()));
-    let stderr = Arc::new(Mutex::new(Captured::default()));
-    let readers = vec![
-        capture(out, Arc::clone(&stdout), Some(send)),
-        capture(err, Arc::clone(&stderr), None),
-    ];
-    Peer {
-        child,
-        lines,
-        readers,
-        stdout,
-        stderr,
-        status: None,
-        retired: false,
-        retired_clean: false,
-        reported: false,
-    }
+fn start_peer(network: &Network, options: &ServerOptions, _enabled: bool, server: &Server) -> Peer {
+    let peer = Peer::new(
+        network.clients.clone(),
+        vec![Route::message::<Imu>(
+            options.topic_key("/m45/imu").unwrap(),
+            "gz.msgs.IMU",
+            Some(Duration::from_millis(10)),
+            8192,
+            |m| m.header.as_ref(),
+        )],
+    );
+    peer.ready(&server.zenoh_session());
+    peer
 }
-fn prime_and_arm(peer: &mut Peer, server: &mut Server) -> u64 {
-    peer.command("prime any");
-    assert_eq!(peer.line(), "PRIMING any");
+fn prime_and_arm(
+    peer: &mut Peer,
+    server: &mut Server,
+    phase: &'static str,
+    history: &mut Vec<Reading>,
+) -> u64 {
+    let entry_epoch = server.simulation().epoch();
+    let entry_elapsed = server.simulation().elapsed();
+    // The same lifecycle history also witnesses packets queued before reconnect.
+    sample_history::record(history, sample(server));
+    peer.ready(&server.zenoh_session());
+    peer.prime_any(0);
     let deadline = Instant::now() + Duration::from_secs(5);
-    let mut history = Vec::new();
     let mut first = None;
     for attempt in 0..256 {
-        advance(server, peer, 1, None);
-        if let Some(s) = sample(server)
-            && history.last().is_none_or(|old: &Reading| old.0 != s.0)
-        {
-            history.push(s);
-        }
-        match peer.lines.recv_timeout(Duration::from_millis(20)) {
-            Ok(line) => {
-                first = Some(decode_hex(
-                    line.strip_prefix("PACKET ")
-                        .unwrap_or_else(|| panic!("{line}")),
-                ));
-                break;
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(error) => peer.fail(format!("first acquisition channel: {error}")),
+        advance(server, peer, 1, None, history);
+        if let Some(bytes) = peer.try_prime_packet(0, Duration::from_millis(20)) {
+            first = Some(bytes);
+            break;
         }
         if attempt == 255 || Instant::now() >= deadline {
             peer.fail("actual first positive IMU receipt deadline");
@@ -570,47 +295,141 @@ fn prime_and_arm(peer: &mut Peer, server: &mut Server) -> u64 {
     }
     let first = first.unwrap();
     let at = packet_time(&first);
-    let actual = *history
-        .iter()
-        .find(|s| s.0 == at)
-        .expect("actual sample at first demand time");
+    let actual = sample_history::at(history, at, entry_epoch).unwrap_or_else(|| {
+        let packet_sequence = Imu::decode(first.as_slice())
+            .ok()
+            .and_then(|message| message.header)
+            .and_then(|header| header.data.into_iter().find(|row| row.key == "seq"))
+            .and_then(|row| row.value.first().and_then(|value| value.parse::<u64>().ok()));
+        let history_range = history.first().zip(history.last()).map(|(first, last)| {
+            ((first.1, first.0.as_nanos()), (last.1, last.0.as_nanos()))
+        });
+        peer.fail(format_args!(
+            "actual sample at first demand time: phase={phase} entry_epoch={entry_epoch} entry_elapsed_ns={} current_epoch={} current_elapsed_ns={} packet_stamp_ns={} packet_seq={packet_sequence:?} history_count={} history_epoch_stamp_range={history_range:?}",
+            entry_elapsed.as_nanos(), server.simulation().epoch(), server.simulation().elapsed().as_nanos(),
+            at.as_nanos(), history.len()
+        ));
+    });
     check_packet(server, &first, actual, None);
-    assert_eq!(peer.line(), format!("PRIMED {}", at.as_nanos()));
     // Discovery/first delivery is not a barrier. A later unique same-topic due
     // frame is an explicit cutoff before exact FIFO recording begins.
     let now = server.simulation().elapsed().as_nanos();
     let due = (now / 10_000_000 + 1) * 10_000_000;
-    peer.command(&format!("prime {due}"));
-    assert_eq!(peer.line(), format!("PRIMING {due}"));
+    peer.prime(0, Duration::from_nanos(due.try_into().unwrap()));
     advance(
         server,
         peer,
         ((due - now) / 1_000_000).try_into().unwrap(),
         None,
+        history,
     );
     let current = sample(server).unwrap();
     assert_eq!(current.0.as_nanos(), due);
+    peer.cutoff(0);
     let sequence = check_packet(server, &packet_line(peer), current, None);
-    assert_eq!(peer.line(), format!("PRIMED {due}"));
-    peer.command("arm");
-    assert_eq!(peer.line(), "ARMED");
-    peer.command("drain 0");
-    assert_eq!(peer.line(), "DRAINED 0");
+    peer.arm(0);
+    peer.drain(0, 0);
     sequence + 1
 }
+// A fixture-owned callback receipt is not a fence for the production listener.
+// The unchanged full-due acquisition/counter window remains the demand oracle.
+#[derive(Debug, Default)]
+struct MatchingReceipt {
+    callbacks: u64,
+    last: Option<bool>,
+    overflow: bool,
+}
+impl MatchingReceipt {
+    fn observe(&mut self, matching: bool) {
+        if self.callbacks == 64 {
+            self.overflow = true;
+            return;
+        }
+        self.callbacks += 1;
+        self.last = Some(matching);
+    }
+    fn acknowledges(
+        &self,
+        expected: bool,
+        after: u64,
+        snapshot: bool,
+        now: Instant,
+        deadline: Instant,
+    ) -> bool {
+        !self.overflow
+            && now < deadline
+            && self.callbacks > after
+            && self.last == Some(expected)
+            && snapshot == expected
+    }
+}
+fn drop_feedback_after_matching_callback(
+    peer: &mut Peer,
+    sender: &zenoh::Session,
+    key: &str,
+) -> (u64, u64) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let publisher = sender.declare_publisher(key.to_owned()).wait().unwrap();
+    let receipt = Arc::new((Mutex::new(MatchingReceipt::default()), Condvar::new()));
+    let observed = Arc::clone(&receipt);
+    let listener = publisher
+        .matching_listener()
+        .callback(move |status| {
+            let mut state = observed.0.lock().unwrap();
+            state.observe(status.matching());
+            observed.1.notify_all();
+        })
+        .wait()
+        .unwrap();
+    let observer = peer.session().clone();
+    let wait = |expected: bool, after: u64| {
+        loop {
+            let snapshot = publisher.matching_status().wait().unwrap().matching();
+            let mut state = receipt.0.lock().unwrap();
+            let now = Instant::now();
+            assert!(
+                !sender.is_closed() && !observer.is_closed() && !state.overflow && now < deadline,
+                "actual IMU demand callback deadline: route={key} expected={expected} snapshot={snapshot} after={after} receipt={state:?} remaining_ns={}",
+                deadline.saturating_duration_since(now).as_nanos()
+            );
+            if state.acknowledges(expected, after, snapshot, now, deadline) {
+                break state.callbacks;
+            }
+            if state.callbacks <= after || state.last != Some(expected) {
+                state = receipt
+                    .1
+                    .wait_timeout(state, deadline.saturating_duration_since(now))
+                    .unwrap()
+                    .0;
+                drop(state);
+            } else {
+                drop(state);
+                // A callback already arrived; wait only for its routing snapshot.
+                std::thread::yield_now();
+            }
+        }
+    };
+    let positive = wait(true, 0);
+    // The same handle must acknowledge true before client undeclaration. A
+    // negative receipt at or before this generation cannot satisfy retirement.
+    peer.unwatch(0);
+    let negative = wait(false, positive);
+    drop(listener);
+    drop(publisher);
+    (positive, negative)
+}
 fn drop_feedback(peer: &mut Peer) {
-    peer.command("drop");
-    assert_eq!(peer.line(), "DROPPED");
+    peer.unwatch(0);
 }
 fn watch_feedback(peer: &mut Peer) {
-    peer.command("watch");
-    assert_eq!(peer.line(), "WATCHING");
+    peer.watch(0);
 }
 fn remove_through_canonical_service(
     server: &mut Server,
     network: &Network,
     options: &ServerOptions,
     model: u64,
+    history: &mut Vec<Reading>,
 ) {
     let time = server.simulation().elapsed();
     let epoch = server.simulation().epoch();
@@ -673,7 +492,9 @@ fn remove_through_canonical_service(
             matched = true;
             break;
         }
+        sample_history::record(history, sample(server));
         server.update().unwrap();
+        sample_history::record(history, sample(server));
         assert_eq!(
             (server.simulation().elapsed(), server.simulation().epoch()),
             (time, epoch)
@@ -700,7 +521,9 @@ fn remove_through_canonical_service(
             Instant::now() < deadline,
             "actual blocking removal reply deadline"
         );
+        sample_history::record(history, sample(server));
         server.update().unwrap();
+        sample_history::record(history, sample(server));
         assert_eq!(
             (
                 server.simulation().elapsed(),
@@ -798,7 +621,7 @@ fn covariances(reading: ImuReading, noisy: bool) {
     );
 }
 #[test]
-fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_removal() {
+fn real_wire_custom_world_packets_keep_motion_noise_demand_pause_reset_and_removal() {
     for (angles, omitted, noisy) in [
         ("0 0 0", false, false),
         ("0 0 0", true, false),
@@ -818,6 +641,7 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
             queue_link_world_wrench(&mut sim, body, [8.0, -4.0, 2.0], [0.0; 3]).unwrap();
             let mut server = network.server(sim, options.clone()).unwrap();
             assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
+            let mut history = Vec::new();
             assert_eq!(metadata(&server).enable_orientation, enabled);
             // No subscriber means no acquisition/deadline or noise draw, while
             // the existing physical velocity history still advances.
@@ -827,16 +651,23 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
                     multi_step: 1,
                     ..Default::default()
                 }));
+                sample_history::record(&mut history, sample(&server));
                 server.update().unwrap();
+                sample_history::record(&mut history, sample(&server));
                 assert!(sample(&server).is_none());
             }
             assert_eq!(server.counters().imus_queued, 0);
-            let mut peer = start_peer(&network, &options, enabled);
-            assert_eq!(peer.line(), "READY imu-custom-world");
-            let mut sequence = prime_and_arm(&mut peer, &mut server);
+            let mut peer = start_peer(&network, &options, enabled, &server);
+            let mut sequence = prime_and_arm(&mut peer, &mut server, "initial", &mut history);
             let mut orientations = vec![sample(&server).unwrap().2.orientation.map(f64::to_bits)];
             for _ in 0..3 {
-                advance(&mut server, &mut peer, 10, Some(&mut sequence));
+                advance(
+                    &mut server,
+                    &mut peer,
+                    10,
+                    Some(&mut sequence),
+                    &mut history,
+                );
                 let reading = sample(&server).unwrap().2;
                 covariances(reading, noisy);
                 assert!(
@@ -853,19 +684,23 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
             );
             let held = sample(&server);
             for _ in 0..3 {
-                update(&mut server, &mut peer, Some(&mut sequence));
+                update(&mut server, &mut peer, Some(&mut sequence), &mut history);
                 assert_eq!(
                     sample(&server),
                     held,
                     "paused IMU holds the acquired sample"
                 );
             }
-            drop_feedback(&mut peer);
+            drop_feedback_after_matching_callback(
+                &mut peer,
+                &server.zenoh_session(),
+                &options.topic_key("/m45/imu").unwrap(),
+            );
             let mut no_demand = None;
             for _ in 0..16 {
                 let before = sample(&server);
                 let count = server.counters().imus_queued;
-                advance(&mut server, &mut peer, 10, None);
+                advance(&mut server, &mut peer, 10, None, &mut history);
                 if sample(&server) == before && server.counters().imus_queued == count {
                     no_demand = before;
                     break;
@@ -874,7 +709,7 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
             let no_demand =
                 no_demand.expect("an actual full due interval without acquisition is required");
             let queued = server.counters().imus_queued;
-            advance(&mut server, &mut peer, 20, None);
+            advance(&mut server, &mut peer, 20, None, &mut history);
             assert_eq!(
                 sample(&server),
                 Some(no_demand),
@@ -882,10 +717,18 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
             );
             assert_eq!(server.counters().imus_queued, queued);
             watch_feedback(&mut peer);
-            sequence = prime_and_arm(&mut peer, &mut server);
-            advance(&mut server, &mut peer, 10, Some(&mut sequence));
+            sequence = prime_and_arm(&mut peer, &mut server, "reconnect", &mut history);
+            advance(
+                &mut server,
+                &mut peer,
+                10,
+                Some(&mut sequence),
+                &mut history,
+            );
             drop_feedback(&mut peer);
+            sample_history::record(&mut history, sample(&server));
             reset_loaded(&mut server);
+            sample_history::record(&mut history, sample(&server));
             let fresh = entity_by_id(server.simulation().world(), sensor).unwrap();
             assert!(
                 server
@@ -904,7 +747,7 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
             assert_eq!(id(server.simulation(), "default::rig::body::imu"), sensor);
             assert_eq!(metadata(&server).enable_orientation, enabled);
             watch_feedback(&mut peer);
-            sequence = prime_and_arm(&mut peer, &mut server);
+            sequence = prime_and_arm(&mut peer, &mut server, "loaded-reset", &mut history);
             let reset = sample(&server).unwrap();
             assert_eq!(reset.1, 1);
             covariances(reset.2, noisy);
@@ -912,7 +755,13 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
                 assert_eq!(reset.2.angular_velocity, [0.0; 3]);
                 assert_eq!(reset.2.specific_force, [0.0; 3]);
             }
-            advance(&mut server, &mut peer, 10, Some(&mut sequence));
+            advance(
+                &mut server,
+                &mut peer,
+                10,
+                Some(&mut sequence),
+                &mut history,
+            );
             let after = sample(&server).unwrap().2;
             covariances(after, noisy);
             assert_eq!(
@@ -923,16 +772,19 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
                 assert_eq!(after, reset.2);
             }
             drop_feedback(&mut peer);
-            remove_through_canonical_service(&mut server, &network, &options, owner);
+            remove_through_canonical_service(&mut server, &network, &options, owner, &mut history);
             assert!(entity_by_id(server.simulation().world(), sensor).is_none());
             assert!(sample(&server).is_none());
+            sample_history::record(&mut history, sample(&server));
             server.update().unwrap();
-            peer.command("retired");
-            assert_eq!(peer.line(), "RETIRED");
+            sample_history::record(&mut history, sample(&server));
+            peer.assert_retired(0);
+            sample_history::record(&mut history, sample(&server));
             reset_loaded(&mut server);
+            sample_history::record(&mut history, sample(&server));
             assert_eq!(id(server.simulation(), "default::rig::body::imu"), sensor);
             watch_feedback(&mut peer);
-            sequence = prime_and_arm(&mut peer, &mut server);
+            sequence = prime_and_arm(&mut peer, &mut server, "removal-reset", &mut history);
             let after = sample(&server).unwrap().2;
             covariances(after, noisy);
             assert_eq!(
@@ -942,17 +794,15 @@ fn real_cpp_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remova
             if !noisy {
                 assert_eq!(after, reset.2);
             }
-            advance(&mut server, &mut peer, 10, Some(&mut sequence));
-            drop_feedback(&mut peer);
-            peer.command("finish");
-            assert_eq!(peer.line(), "PASS canonical CUSTOM/world IMU");
-            let (status, stderr) = peer.finish();
-            assert!(
-                status.success(),
-                "{status}: {stderr}; {}",
-                peer.diagnostics()
+            advance(
+                &mut server,
+                &mut peer,
+                10,
+                Some(&mut sequence),
+                &mut history,
             );
-            assert!(stderr.is_empty(), "{stderr}");
+            drop_feedback(&mut peer);
+            peer.finish();
             assert_eq!(server.counters().imu_failures, 0);
             assert_eq!(server.counters().invalid_imu_samples, 0);
             server.shutdown();
@@ -986,6 +836,7 @@ fn physical_bits(server: &Server) -> ([u64; 3], [u64; 4], [u64; 3], [u64; 3]) {
         bits(velocity.angular),
     )
 }
+
 #[test]
 fn custom_world_reference_keeps_same_seed_physics_motion_noise_and_healthy_reset() {
     for enabled in [false, true] {
@@ -1153,4 +1004,68 @@ fn custom_world_reference_keeps_same_seed_physics_motion_noise_and_healthy_reset
             }
         }
     }
+}
+
+#[test]
+fn imu_retirement_receipt_requires_fresh_callback_snapshot_and_deadline() {
+    let now = Instant::now();
+    let deadline = now + Duration::from_secs(1);
+    let mut receipt = MatchingReceipt::default();
+    assert!(!receipt.acknowledges(false, 0, false, now, deadline));
+    receipt.observe(false);
+    assert!(!receipt.acknowledges(true, 0, true, now, deadline));
+    receipt.observe(true);
+    assert!(!receipt.acknowledges(true, 0, false, now, deadline));
+    assert!(receipt.acknowledges(true, 0, true, now, deadline));
+    let armed = receipt.callbacks;
+    assert!(!receipt.acknowledges(false, armed, false, now, deadline));
+    receipt.observe(false);
+    assert!(!receipt.acknowledges(false, receipt.callbacks, false, now, deadline));
+    assert!(!receipt.acknowledges(false, armed, true, now, deadline));
+    assert!(!receipt.acknowledges(false, armed, false, deadline, deadline));
+    assert!(receipt.acknowledges(false, armed, false, now, deadline));
+    receipt.observe(true);
+    assert!(!receipt.acknowledges(false, armed, false, now, deadline));
+    for _ in receipt.callbacks..=64 {
+        receipt.observe(false);
+    }
+    assert!(receipt.overflow);
+    assert!(!receipt.acknowledges(false, armed, false, now, deadline));
+}
+
+#[test]
+fn imu_retirement_callback_handshake_sends_no_payload_and_does_not_advance() {
+    let network = Network::new();
+    let options = network.options();
+    let mut server = network.server(load(XML), options.clone()).unwrap();
+    assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
+    let mut peer = start_peer(&network, &options, true, &server);
+    let before = (
+        server.simulation().elapsed(),
+        server.simulation().epoch(),
+        sample(&server),
+        server.counters().imus_queued,
+    );
+    let (positive, negative) = drop_feedback_after_matching_callback(
+        &mut peer,
+        &server.zenoh_session(),
+        &options.topic_key("/m45/imu").unwrap(),
+    );
+    assert!(positive > 0 && negative > positive);
+    assert_eq!(
+        (
+            server.simulation().elapsed(),
+            server.simulation().epoch(),
+            sample(&server),
+            server.counters().imus_queued,
+        ),
+        before,
+        "no-data demand handshake must not advance or acquire"
+    );
+    assert_eq!(before.2, None);
+    assert_eq!(before.3, 0);
+    peer.assert_unwatched(0);
+    assert!(!server.zenoh_session().is_closed());
+    assert!(!peer.session().is_closed());
+    assert!(!network.observer.is_closed());
 }

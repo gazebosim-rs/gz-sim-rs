@@ -3,6 +3,14 @@
 
 # M39/M40: translation offsets and a fifteen-example preview
 
+> **Historical delivery checkpoint:** The phase narrative below records its
+> original Source and observations. Under expanded D34, its C++ source, peer/SDK
+> provisioning and dedicated execution commands are retired historical context,
+> not current instructions or newly passing checks. Keep captured data, hashes,
+> values, assertions and recorded outcomes unchanged. Retained Rust/wire behavior
+> and its required verification remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 This wave uses accepted M38 Main
 `00382fbc342ccc79a5e3c126f8bd5a41064c7a80`; see [M38 acceptance](M38_ACCEPTANCE.md).
 Implementation, meaningful regression Source, guides and the new actual native

@@ -13,18 +13,15 @@ use gz_sim_scene::{
 use gz_sim_server::{Counters, Error, Server, ServerOptions};
 use std::{
     collections::BTreeMap,
-    io::{BufRead, BufReader, Read, Write},
     num::NonZeroUsize,
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::{Arc, Mutex, OnceLock, mpsc},
     time::{Duration, Instant},
 };
 use zenoh::Wait;
 #[path = "support/odometry_routes.rs"]
 mod odometry_routes;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
+#[path = "../../../tests/support/wire_peer.rs"]
+mod wire_peer;
+use wire_peer::{Route, WrenchInput};
 const XML: &str = include_str!("../../../examples/m46_odometry_rotation_offsets.sdf");
 fn load(mode: GroundTruthOdometryDimensions) -> Simulation {
     let xml = XML.replace(
@@ -162,7 +159,6 @@ fn check_point_geometry(server: &Server, value: GroundTruthOdometrySample, body:
 struct Network {
     observer: zenoh::Session,
     clients: zenoh::Config,
-    dir: tempfile::TempDir,
 }
 impl Network {
     fn new() -> Self {
@@ -187,12 +183,9 @@ impl Network {
         assert_eq!(endpoints.len(), 1);
         assert_ne!(endpoints[0], "tcp/127.0.0.1:0");
         let config = serde_json::json!({"mode":"client","listen":{"endpoints":[]},"connect":{"endpoints":endpoints,"timeout_ms":2000},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},"transport":{"shared_memory":{"enabled":false}}});
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("client.json"), config.to_string()).unwrap();
         Self {
             observer,
             clients: zenoh::Config::from_json5(&config.to_string()).unwrap(),
-            dir,
         }
     }
     fn options(&self) -> ServerOptions {
@@ -215,263 +208,25 @@ impl Network {
         )
     }
 }
-fn peer() -> &'static zenoh_peer::NativePeer {
-    static PEER: OnceLock<zenoh_peer::NativePeer> = OnceLock::new();
-    PEER.get_or_init(|| {
-        zenoh_peer::NativePeer::build(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-            "odometry_rotation_offsets",
-        )
-    })
-}
-const PEER_CHANNEL_CAP: usize = 1024 * 1024;
-#[derive(Default)]
-struct Captured {
-    bytes: Vec<u8>,
-    error: Option<String>,
-    exceeded: bool,
-}
-fn capture<R: Read + Send + 'static>(
-    stream: R,
-    state: Arc<Mutex<Captured>>,
-    lines: Option<mpsc::SyncSender<String>>,
-) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stream).take((PEER_CHANNEL_CAP + 1) as u64);
-        loop {
-            let mut line = Vec::new();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) => return,
-                Ok(_) => {
-                    let mut saved = state.lock().unwrap();
-                    let remaining = PEER_CHANNEL_CAP - saved.bytes.len();
-                    saved
-                        .bytes
-                        .extend_from_slice(&line[..line.len().min(remaining)]);
-                    if line.len() > remaining {
-                        saved.exceeded = true;
-                        return;
-                    }
-                    drop(saved);
-                    if let Some(sender) = &lines {
-                        if line.last() == Some(&b'\n') {
-                            line.pop();
-                        }
-                        let text = match String::from_utf8(line) {
-                            Ok(text) => text,
-                            Err(error) => {
-                                state.lock().unwrap().error = Some(error.to_string());
-                                return;
-                            }
-                        };
-                        if let Err(error) = sender.try_send(text) {
-                            state.lock().unwrap().error =
-                                Some(format!("bounded phase channel: {error}"));
-                            return;
-                        }
-                    }
-                }
-                Err(error) => {
-                    state.lock().unwrap().error = Some(error.to_string());
-                    return;
-                }
-            }
-        }
-    })
-}
 struct Peer {
+    wire: wire_peer::Peer,
     output_routes: odometry_routes::OutputRoutes,
-    child: Child,
-    lines: mpsc::Receiver<String>,
-    readers: Vec<std::thread::JoinHandle<()>>,
-    stdout: Arc<Mutex<Captured>>,
-    stderr: Arc<Mutex<Captured>>,
-    status: Option<std::process::ExitStatus>,
-    retired: bool,
-    retired_clean: bool,
-    reported: bool,
+}
+impl std::ops::Deref for Peer {
+    type Target = wire_peer::Peer;
+    fn deref(&self) -> &Self::Target {
+        &self.wire
+    }
+}
+impl std::ops::DerefMut for Peer {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.wire
+    }
 }
 impl Peer {
     fn wait_for_output_routes(&mut self, connected: bool) {
-        if let Err(message) = self.output_routes.wait(connected) {
-            self.fail(message);
-        }
+        self.output_routes.wait(connected).unwrap();
     }
-
-    fn diagnostics(&self) -> String {
-        let channel = |name: &str, state: &Arc<Mutex<Captured>>| {
-            let saved = state.lock().unwrap();
-            let bytes = match std::str::from_utf8(&saved.bytes) {
-                Ok(text) => format!("{text:?}"),
-                Err(_) => format!("{:?}", saved.bytes),
-            };
-            format!(
-                "{name}: captured_bytes={} exceeded={} read_error={:?} contents={bytes}",
-                saved.bytes.len(),
-                saved.exceeded,
-                saved.error
-            )
-        };
-        format!(
-            "actual_wait={:?}; {}\n{}",
-            self.status,
-            channel("stdout", &self.stdout),
-            channel("stderr", &self.stderr)
-        )
-    }
-    fn retire(&mut self, force: bool) -> String {
-        if self.retired {
-            return self.diagnostics();
-        }
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut cleanup = Vec::new();
-        if force && self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-            }
-        }
-        while self.status.is_none() && Instant::now() < deadline {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => std::thread::sleep(Duration::from_millis(1)),
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    break;
-                }
-            }
-        }
-        if self.status.is_some() {
-            while self.readers.iter().any(|reader| !reader.is_finished())
-                && Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            let readers = std::mem::take(&mut self.readers);
-            for reader in readers {
-                if reader.is_finished() {
-                    if reader.join().is_err() {
-                        cleanup.push("channel reader panicked".into());
-                    }
-                } else {
-                    cleanup.push("channel reader completion UNKNOWN at cleanup deadline".into());
-                }
-            }
-        } else {
-            cleanup.push("actual native wait UNKNOWN at cleanup deadline".into());
-        }
-        self.retired_clean = self.status.is_some() && cleanup.is_empty();
-        self.retired = true;
-        format!("{}; cleanup={cleanup:?}", self.diagnostics())
-    }
-    fn fail(&mut self, message: impl std::fmt::Display) -> ! {
-        let details = self.retire(true);
-        self.reported = true;
-        panic!("native rotation odometry peer: {message}; {details}");
-    }
-    fn line(&mut self, server: &mut Server) -> String {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            let broken = [&self.stdout, &self.stderr].into_iter().any(|state| {
-                let saved = state.lock().unwrap();
-                saved.exceeded || saved.error.is_some()
-            });
-            if broken {
-                self.fail("bounded channel capture failed");
-            }
-            match self.lines.try_recv() {
-                Ok(value) => return value,
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(error) => self.fail(format!("phase channel closed: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged eight-second phase deadline");
-            }
-            if let Err(error) = server.update() {
-                self.fail(format!("Server update: {error}"));
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-    fn command(&mut self, command: &str) {
-        let result = self
-            .child
-            .stdin
-            .as_mut()
-            .ok_or_else(|| std::io::Error::other("missing owned stdin"))
-            .and_then(|input| {
-                writeln!(input, "{command}")?;
-                input.flush()
-            });
-        if let Err(error) = result {
-            self.fail(format!("phase input: {error}"));
-        }
-    }
-    fn finish(&mut self) -> (std::process::ExitStatus, String) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {}
-                Err(error) => self.fail(format!("exit wait: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged five-second exit deadline");
-            }
-            if self.status.is_none() {
-                std::thread::yield_now();
-            }
-        }
-        let details = self.retire(false);
-        let failed = [&self.stdout, &self.stderr].into_iter().any(|state| {
-            let saved = state.lock().unwrap();
-            saved.exceeded || saved.error.is_some()
-        });
-        if failed || !self.retired_clean {
-            self.reported = true;
-            panic!("native rotation odometry channel capture failed: {details}");
-        }
-        let status = self.status.unwrap();
-        let stderr = String::from_utf8(self.stderr.lock().unwrap().bytes.clone())
-            .unwrap_or_else(|error| format!("non-UTF8 native stderr: {error}"));
-        (status, stderr)
-    }
-}
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if !self.retired || std::thread::panicking() && !self.reported {
-            eprintln!(
-                "native rotation odometry retained diagnostics: {}",
-                self.retire(true)
-            );
-        }
-    }
-}
-
-fn decode_hex(value: &str) -> Vec<u8> {
-    assert!(value.len() <= 16384 && value.len().is_multiple_of(2));
-    value
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let digit = |c: u8| match c {
-                b'0'..=b'9' => c - b'0',
-                b'a'..=b'f' => c - b'a' + 10,
-                _ => panic!("noncanonical packet hex"),
-            };
-            digit(pair[0]) * 16 + digit(pair[1])
-        })
-        .collect()
 }
 fn check_packets(packets: &BTreeMap<String, Vec<u8>>, expected: GroundTruthOdometrySample) {
     let odom = Odometry::decode(packets["odometry"].as_slice()).unwrap();
@@ -537,29 +292,26 @@ fn check_packets(packets: &BTreeMap<String, Vec<u8>>, expected: GroundTruthOdome
     assert_eq!(tf_pose.header.take(), odom.header);
     assert_eq!(Some(tf_pose), odom.pose);
 }
-fn drain(peer: &mut Peer, server: &mut Server, expected: Option<GroundTruthOdometrySample>) {
+fn drain(peer: &mut Peer, _server: &mut Server, expected: Option<GroundTruthOdometrySample>) {
     let count = usize::from(expected.is_some());
-    peer.command(&format!("drain {count}"));
     let mut packets = BTreeMap::new();
-    for _ in 0..3 * count {
-        let line = peer.line(server);
-        let parts: Vec<_> = line.split(' ').collect();
-        assert_eq!(parts.len(), 3, "{line}");
-        assert_eq!(parts[0], "PACKET");
-        assert!(["odometry", "covariance", "transform"].contains(&parts[1]));
-        assert!(
-            packets
-                .insert(parts[1].to_owned(), decode_hex(parts[2]))
-                .is_none(),
-            "duplicate channel"
-        );
+    for (slot, channel) in ["odometry", "covariance", "transform"]
+        .into_iter()
+        .enumerate()
+    {
+        peer.drain(slot, count);
+        if count != 0 {
+            assert!(
+                packets
+                    .insert(channel.to_owned(), peer.packet(slot))
+                    .is_none()
+            );
+        }
     }
-    assert_eq!(peer.line(server), format!("DRAINED {count}"));
     assert_eq!(packets.len(), 3 * count);
     if let Some(expected) = expected {
         check_packets(&packets, expected);
     }
-    assert!(peer.lines.try_recv().is_err(), "unexpected phase remainder");
 }
 fn advance(server: &mut Server, peer: &mut Peer, steps: u32, observing: bool) {
     for _ in 0..steps {
@@ -613,12 +365,11 @@ fn advance(server: &mut Server, peer: &mut Peer, steps: u32, observing: bool) {
         }
     }
 }
-fn admission(server: &mut Server, peer: &mut Peer, command: &str, queued: u64, clears: u64) {
+fn admission(server: &mut Server, peer: &mut Peer, command: WrenchInput, queued: u64, clears: u64) {
     let before = server.counters();
     let clock = (server.simulation().epoch(), server.simulation().elapsed());
     let velocity = motion(server);
-    peer.command(command);
-    assert_eq!(peer.line(server), format!("SENT {command}"));
+    peer.send_wrench(id(server.simulation(), "default::rig::body"), command, true);
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let c = server.counters();
@@ -637,20 +388,24 @@ fn admission(server: &mut Server, peer: &mut Peer, command: &str, queued: u64, c
         }
         assert!(
             Instant::now() < deadline,
-            "actual semantic admission deadline: {command}"
+            "actual semantic admission deadline: {command:?}"
         );
         server.update().unwrap();
         std::thread::yield_now();
     }
 }
-fn drop_outputs(server: &mut Server, peer: &mut Peer) {
-    peer.command("drop");
-    assert_eq!(peer.line(server), "DROPPED");
+fn drop_outputs(_server: &mut Server, peer: &mut Peer) {
+    for slot in 0..3 {
+        peer.unwatch(slot);
+    }
     peer.wait_for_output_routes(false);
 }
-fn watch_outputs(server: &mut Server, peer: &mut Peer) {
-    peer.command("watch");
-    assert_eq!(peer.line(server), "WATCHING");
+fn watch_outputs(server: &mut Server, peer: &mut Peer, phase: &'static str) {
+    for slot in 0..3 {
+        peer.watch(slot);
+        peer.start_recording(slot);
+    }
+    peer.ready_in_phase(&server.zenoh_session(), phase);
     peer.wait_for_output_routes(true);
     drain(peer, server, None);
 }
@@ -688,8 +443,31 @@ fn reset_loaded(server: &mut Server, mode: GroundTruthOdometryDimensions) {
     );
     assert_eq!(motion(server), ([0.0; 3], [0.0; 3]));
 }
-fn start_peer(network: &Network, server: &Server, body: u64) -> Peer {
+fn start_peer(network: &Network, server: &Server, _body: u64) -> Peer {
     let options = server.options();
+    let routes = vec![
+        Route::message::<Odometry>(
+            options.topic_key("/m46/odometry").unwrap(),
+            "gz.msgs.Odometry",
+            None,
+            8192,
+            |m| m.header.as_ref(),
+        ),
+        Route::message::<OdometryWithCovariance>(
+            options.topic_key("/m46/odometry_covariance").unwrap(),
+            "gz.msgs.OdometryWithCovariance",
+            None,
+            8192,
+            |m| m.header.as_ref(),
+        ),
+        Route::message::<PoseV>(
+            options.topic_key("/m46/transform").unwrap(),
+            "gz.msgs.Pose_V",
+            None,
+            8192,
+            |m| m.pose.first().and_then(|p| p.header.as_ref()),
+        ),
+    ];
     let output_routes = odometry_routes::OutputRoutes::new(
         &server.zenoh_session(),
         options,
@@ -699,49 +477,29 @@ fn start_peer(network: &Network, server: &Server, body: u64) -> Peer {
             "/m46/transform",
         ],
     );
-    let mut command = Command::new(&peer().binary);
-    peer().configure_runtime(&mut command);
-    command
-        .arg(body.to_string())
-        .env("GZ_PARTITION", &options.partition)
-        .env("GZ_IP", "127.0.0.1")
-        .env("ZENOH_CONFIG", network.dir.path().join("client.json"))
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env_remove("GZ_DISCOVERY_MSG_PORT")
-        .env_remove("GZ_DISCOVERY_SRV_PORT")
-        .env_remove("GZ_DISCOVERY_MULTICAST_IP")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let output = child.stdout.take().unwrap();
-    let errors = child.stderr.take().unwrap();
-    let (send, lines) = mpsc::sync_channel(16);
-    let stdout = Arc::new(Mutex::new(Captured::default()));
-    let stderr = Arc::new(Mutex::new(Captured::default()));
-    let readers = vec![
-        capture(output, Arc::clone(&stdout), Some(send)),
-        capture(errors, Arc::clone(&stderr), None),
-    ];
+    let mut wire = wire_peer::Peer::new(network.clients.clone(), routes);
+    for slot in 0..3 {
+        wire.start_recording(slot);
+    }
+    wire.observe_clock(options.topic_key("/world/default/clock").unwrap());
+    wire.expect_inputs(
+        [
+            ("/world/default/wrench", "gz.msgs.EntityWrench"),
+            ("/world/default/wrench/persistent", "gz.msgs.EntityWrench"),
+            ("/world/default/wrench/clear", "gz.msgs.Entity"),
+        ]
+        .map(|(topic, name)| (options.topic_key(topic).unwrap(), name))
+        .to_vec(),
+    );
+    wire.ready_in_phase(&server.zenoh_session(), "initial");
     Peer {
+        wire,
         output_routes,
-        child,
-        lines,
-        readers,
-        stdout,
-        stderr,
-        status: None,
-        retired: false,
-        retired_clean: false,
-        reported: false,
     }
 }
 
 #[test]
-fn actual_cpp_rotated_two_and_three_streams_survive_motion_reset_and_retirement() {
+fn actual_wire_rotated_two_and_three_streams_survive_motion_reset_and_retirement() {
     for mode in [
         GroundTruthOdometryDimensions::Two,
         GroundTruthOdometryDimensions::Three,
@@ -759,7 +517,6 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     let mut server = network.server(sim, options.clone()).unwrap();
     assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
     let mut peer = start_peer(&network, &server, body);
-    assert_eq!(peer.line(&mut server), "READY rotation-offsets");
     peer.wait_for_output_routes(true);
     drain(&mut peer, &mut server, None);
     advance(&mut server, &mut peer, 20, true);
@@ -768,7 +525,7 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     assert_ne!(initial.pose.translation, [2.0, -1.0, 3.0]);
     assert_eq!(motion(&server), ([0.0; 3], [0.0; 3]));
 
-    admission(&mut server, &mut peer, "once-force", 1, 0);
+    admission(&mut server, &mut peer, WrenchInput::OnceForce, 1, 0);
     let paused_sample = sample(&server).unwrap();
     for _ in 0..3 {
         server.update().unwrap();
@@ -784,11 +541,11 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     close_vector(motion(&server).0, [0.002, 0.001, 0.003]);
     advance(&mut server, &mut peer, 19, true);
     close_vector(motion(&server).0, [0.002, 0.001, 0.003]);
-    admission(&mut server, &mut peer, "persistent-force", 2, 0);
+    admission(&mut server, &mut peer, WrenchInput::PersistentForce, 2, 0);
     advance(&mut server, &mut peer, 20, true);
     close_vector(motion(&server).0, [0.042, 0.021, 0.063]);
-    admission(&mut server, &mut peer, "once-force", 1, 0);
-    admission(&mut server, &mut peer, "clear", 0, 1);
+    admission(&mut server, &mut peer, WrenchInput::OnceForce, 1, 0);
+    admission(&mut server, &mut peer, WrenchInput::Clear, 0, 1);
     server.update().unwrap();
     advance(&mut server, &mut peer, 1, true);
     close_vector(motion(&server).0, [0.044, 0.022, 0.066]);
@@ -803,13 +560,12 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     assert_eq!(disconnected.time, Duration::from_millis(100));
     // The same WorldIO worker queues Clock before GT in each frame and waits
     // each put. Its next NONDUE 101 ms Clock follows every 100 ms GT job.
-    // Observe it on the same C++ Node/session before resubscribing. This fences
+    // Observe it on the same Rust Zenoh session before resubscribing. This fences
     // this queue boundary, not arbitrary cross-publisher callback delivery.
     advance(&mut server, &mut peer, 1, false);
     assert_eq!(server.simulation().elapsed(), Duration::from_millis(101));
-    peer.command("clock-101");
-    assert_eq!(peer.line(&mut server), "CLOCK 101000000");
-    watch_outputs(&mut server, &mut peer);
+    peer.wait_clock(Duration::from_millis(101));
+    watch_outputs(&mut server, &mut peer, "reconnect");
     advance(&mut server, &mut peer, 19, true);
     assert!(sample(&server).unwrap().time > disconnected.time);
     close_vector(motion(&server).0, [0.044, 0.022, 0.066]);
@@ -829,8 +585,8 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     assert_eq!(motion(&server).1, [0.0; 3]);
 
     // Commands are genuinely admitted before reset; neither may reach its epoch.
-    admission(&mut server, &mut peer, "once-force", 1, 0);
-    admission(&mut server, &mut peer, "persistent-force", 2, 0);
+    admission(&mut server, &mut peer, WrenchInput::OnceForce, 1, 0);
+    admission(&mut server, &mut peer, WrenchInput::PersistentForce, 2, 0);
     drop_outputs(&mut server, &mut peer);
     reset_loaded(&mut server, mode);
     assert_eq!(
@@ -840,7 +596,7 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
         ),
         (body, model)
     );
-    watch_outputs(&mut server, &mut peer);
+    watch_outputs(&mut server, &mut peer, "loaded-reset");
     advance(&mut server, &mut peer, 20, true);
     let replay = sample(&server).unwrap();
     assert_eq!(
@@ -864,15 +620,15 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     assert_eq!(replay.epoch, initial.epoch + 1);
     assert_eq!(motion(&server), ([0.0; 3], [0.0; 3]));
 
-    admission(&mut server, &mut peer, "once-torque", 1, 0);
+    admission(&mut server, &mut peer, WrenchInput::OnceTorque, 1, 0);
     advance(&mut server, &mut peer, 1, true);
     close_vector(motion(&server).1, [0.002, 0.004, 0.006]);
     advance(&mut server, &mut peer, 19, true);
     close_vector(motion(&server).1, [0.002, 0.004, 0.006]);
-    admission(&mut server, &mut peer, "persistent-torque", 2, 0);
+    admission(&mut server, &mut peer, WrenchInput::PersistentTorque, 2, 0);
     advance(&mut server, &mut peer, 20, true);
     close_vector(motion(&server).1, [0.122, 0.064, 0.126]);
-    admission(&mut server, &mut peer, "clear", 0, 1);
+    admission(&mut server, &mut peer, WrenchInput::Clear, 0, 1);
     server.update().unwrap();
     advance(&mut server, &mut peer, 20, true);
     close_vector(motion(&server).1, [0.122, 0.064, 0.126]);
@@ -886,30 +642,21 @@ fn exercise_motion(mode: GroundTruthOdometryDimensions) {
     }
     assert_ne!(sample(&server).unwrap().angular, motion(&server).1);
 
-    admission(&mut server, &mut peer, "once-torque", 1, 0);
-    admission(&mut server, &mut peer, "persistent-torque", 2, 0);
+    admission(&mut server, &mut peer, WrenchInput::OnceTorque, 1, 0);
+    admission(&mut server, &mut peer, WrenchInput::PersistentTorque, 2, 0);
     drop_outputs(&mut server, &mut peer);
     server.remove_editable_model(model).unwrap();
     assert!(gz_sim_core::entity_by_id(server.simulation().world(), body).is_none());
     assert!(sample(&server).is_none());
     assert!(!gz_sim_scene::apply_link_wrench_active(server.simulation()));
-    peer.command("retired");
-    assert_eq!(peer.line(&mut server), "RETIRED");
+    peer.assert_all_retired_in_phase("removal");
     reset_loaded(&mut server, mode);
     assert_eq!(id(server.simulation(), "default::rig::body"), body);
-    watch_outputs(&mut server, &mut peer);
+    watch_outputs(&mut server, &mut peer, "removal-reset");
     advance(&mut server, &mut peer, 20, true);
     assert_eq!(motion(&server), ([0.0; 3], [0.0; 3]));
     drop_outputs(&mut server, &mut peer);
-    peer.command("finish");
-    assert_eq!(peer.line(&mut server), "PASS rotation-offset odometry");
-    let (status, stderr) = peer.finish();
-    assert!(
-        status.success(),
-        "{status}: {stderr}; {}",
-        peer.diagnostics()
-    );
-    assert!(stderr.is_empty(), "{stderr}");
+    peer.finish();
     let counters: Counters = server.counters();
     assert_eq!(counters.wrench_messages_rejected, 0);
     assert_eq!(counters.ground_truth_odometry_failures, 0);

@@ -3,6 +3,14 @@
 
 # M33: mobile-robot IMU and lidar coexistence
 
+> **Historical delivery checkpoint:** The phase narrative below records its
+> original Source and observations. Under expanded D34, its C++ source, peer/SDK
+> provisioning and dedicated execution commands are retired historical context,
+> not current instructions or newly passing checks. Keep captured data, hashes,
+> values, assertions and recorded outcomes unchanged. Retained Rust/wire behavior
+> and its required verification remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 M32 is accepted at Main `679c99902469fdc9a39499a34b7d0222689734df`;
 release `439342072` (`m32-preview`) is verified Latest. Continue directly under
 D30–D32. This phase is budgeted at most five working days including review and

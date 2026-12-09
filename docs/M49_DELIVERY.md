@@ -3,6 +3,14 @@
 
 # M49: independent loaded altimeters
 
+> **Historical delivery checkpoint:** The phase narrative below records its
+> original Source and observations. Under expanded D34, its C++ source, peer/SDK
+> provisioning and dedicated execution commands are retired historical context,
+> not current instructions or newly passing checks. Keep captured data, hashes,
+> values, assertions and recorded outcomes unchanged. Retained Rust/wire behavior
+> and its required verification remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 One bounded increment, at most five working days including independent review
 and mandatory checks. Admit up to eight altimeters in an otherwise supported
 loaded Rapier world. Each keeps its own initial reference, acquisition schedule,

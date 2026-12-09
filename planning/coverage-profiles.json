@@ -49,7 +49,7 @@
   "test_support_packages": [
     "gz-render-test-support"
   ],
-  "native_reference": "gazebo-zenoh-client-v1",
+  "interoperability": "wire-protocol",
   "gpu_module_roots": {
     "gz-sim-scene": "gpu_scene",
     "gz-sim-server": "gpu_control"

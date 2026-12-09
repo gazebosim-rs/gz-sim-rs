@@ -91,16 +91,14 @@ shared-host measurements.
 Native shared-library and Rust static packaging/compilers differ. This is not an
 ECS/contact/sensor/transport benchmark or a whole-simulator speedup/P2 report.
 
-Reproduce against an empty build directory of pinned gz-physics
-b44cd0d0ea6606b6c98320c0c87a5670d4fc6be6, with its required dependencies installed:
-
-```sh
-cmake -S "$GZ_PHYSICS_SOURCE" -B "$TPE_BUILD" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$DEPENDENCY_PREFIX" -DBUILD_TESTING=ON -DSKIP_dartsim=ON -DSKIP_mujoco=ON -DSKIP_bullet=ON -DSKIP_bullet-featherstone=ON
-cmake --build "$TPE_BUILD" --target gz-physics-tpelib
-c++ -std=c++17 -O3 -Wall -Wextra -Werror -I"$GZ_PHYSICS_SOURCE/tpe/lib/src" -I"$TPE_BUILD/include" crates/gz-physics-tpe/tests/native_motion_benchmark.cc -L"$TPE_BUILD/lib" -lgz-physics-tpelib $(pkg-config --cflags --libs gz-math gz-utils) -o /tmp/tpe-motion-native
-cargo build --locked --release -p gz-physics-tpe --example motion_benchmark
-python3 scripts/benchmark-tpe-motion.py --native /tmp/tpe-motion-native --rust target/release/examples/motion_benchmark --reference-build "$TPE_BUILD" --dependency-lib-dir "$DEPENDENCY_PREFIX/lib" --output /tmp/tpe-motion-results.json
-```
+The former CMake/C++ reproduction recipe and dedicated
+`benchmark-tpe-motion.py` runner are retired under the expanded D34 instruction.
+Their exact originals remain in frozen `f6877006` source/Git history, with the
+pinned gz-physics revision
+`b44cd0d0ea6606b6c98320c0c87a5670d4fc6be6`. The recorded measurements above,
+inputs, Rust motion example, numeric assertions and their limited scope remain
+unchanged. No native build, comparator replay or new performance result is
+selected by this source removal.
 
 Installed dependency qualification remains explicit; these results do not close
 the complete reproduced-reference or representative robotics performance work.

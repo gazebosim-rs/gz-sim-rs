@@ -8,8 +8,6 @@ use std::{
 };
 
 mod support;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
 use support::{Network, Samples};
 
 struct Process(Option<Child>);
@@ -35,12 +33,26 @@ impl Drop for Process {
     }
 }
 
-// ZEN-01 (Root): direct root-clock election must meet this retained C++ contract.
+// ZEN-01: preserve paired-clock wire semantics; C++ SDK/process proof is cancelled.
 #[test]
-fn cpp_peer_steps_the_paused_executable_and_signals_shutdown_cleanly() {
-    use gz_sim_proto::{msgs::Clock, prost::Message};
+fn wire_peer_steps_the_paused_executable_and_signals_shutdown_cleanly() {
+    use gz_sim_proto::{
+        msgs::{Clock, WorldControl},
+        prost::Message,
+    };
+    use std::{
+        collections::VecDeque,
+        sync::{Arc, Condvar, Mutex},
+    };
+    use zenoh::Wait;
+
+    struct ClockPairs {
+        frames: [VecDeque<Vec<u8>>; 2],
+        target: i32,
+        matched: bool,
+        invalid: bool,
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let native = zenoh_peer::NativePeer::build(&root, "clock");
     for (engine, signal) in [("tpe", "-INT"), ("rapier", "-TERM")] {
         let mut network = Network::new();
         let mut command = Command::new(env!("CARGO_BIN_EXE_gz-sim-rs"));
@@ -51,28 +63,105 @@ fn cpp_peer_steps_the_paused_executable_and_signals_shutdown_cleanly() {
             .env_remove("SDF_PATH")
             .env_remove("GZ_SIM_RESOURCE_PATH");
         let mut server = Process(Some(network.spawn_server(&mut command)));
-        // Fence actual listener/publication readiness before native startup. This
-        // never advances the paused world or replaces the native paired-clock checks.
-        let readiness = network.session();
-        let clock = Samples::new(&readiness, network.key("/world/default/clock"));
-        let sample = clock.recv_timeout(Duration::from_secs(8));
-        let time = Clock::decode(sample.payload().to_bytes().as_ref())
-            .unwrap()
-            .sim
-            .unwrap();
-        assert_eq!((time.sec, time.nsec), (0, 0));
-        drop((clock, readiness));
-        let mut command = Command::new(&native.binary);
-        command.arg("--root-clock");
-        network.configure_native(&mut command, &native);
-        let mut peer = Process(Some(command.spawn().unwrap()));
-        let observed = peer.wait(Duration::from_secs(45));
-        assert!(observed.status.success(), "{observed:?}");
-        assert_eq!(
-            observed.stdout,
-            b"PASS native root clock pairs=3 final=2000000\n"
-        );
-        assert!(observed.stderr.is_empty(), "{observed:?}");
+        let session = network.session();
+        let observed = Arc::new((
+            Mutex::new(ClockPairs {
+                frames: std::array::from_fn(|_| VecDeque::new()),
+                target: 0,
+                matched: false,
+                invalid: false,
+            }),
+            Condvar::new(),
+        ));
+        let subscriptions: Vec<_> = ["/clock", "/world/default/clock"]
+            .into_iter()
+            .enumerate()
+            .map(|(endpoint, topic)| {
+                let key = network.key(topic);
+                let received = Arc::clone(&observed);
+                session
+                    .declare_subscriber(key.clone())
+                    .callback(move |sample: zenoh::sample::Sample| {
+                        let mut state = received.0.lock().unwrap();
+                        let decoded = if sample.key_expr().as_str() == key
+                            && sample.payload().len() <= 8192
+                            && sample.attachment().is_some_and(|attachment| {
+                                attachment.to_bytes().as_ref() == b"gz.msgs.Clock"
+                            }) {
+                            let wire = sample.payload().to_bytes();
+                            Clock::decode(wire.as_ref()).ok().filter(|clock| {
+                                clock.encode_to_vec() == wire.as_ref()
+                                    && clock.real.is_some()
+                                    && clock.system.is_some()
+                                    && clock.sim.as_ref().is_some_and(|time| {
+                                        time.sec == 0 && (0..=2_000_000).contains(&time.nsec)
+                                    })
+                            })
+                        } else {
+                            None
+                        };
+                        if let Some(clock) = decoded {
+                            if clock.sim.as_ref().unwrap().nsec == state.target {
+                                let bytes = clock.encode_to_vec();
+                                // Same bounded recent64 equality search as the original
+                                // wire oracle; no lossless-delivery claim is added.
+                                let matched = state.frames[1 - endpoint].contains(&bytes);
+                                state.matched |= matched;
+                                let own = &mut state.frames[endpoint];
+                                if own.len() == 64 {
+                                    own.pop_front();
+                                }
+                                own.push_back(bytes);
+                            }
+                        } else {
+                            state.invalid = true;
+                        }
+                        received.1.notify_all();
+                    })
+                    .wait()
+                    .unwrap()
+            })
+            .collect();
+        let wait_pair = || {
+            let state = observed.0.lock().unwrap();
+            let (state, _) = observed
+                .1
+                .wait_timeout_while(state, Duration::from_secs(8), |state| {
+                    !state.matched && !state.invalid
+                })
+                .unwrap();
+            assert!(!state.invalid, "invalid actual canonical Clock wire packet");
+            assert!(
+                state.matched,
+                "root/world Clock bytes did not pair at target{}",
+                state.target
+            );
+        };
+        // Actual paired zero-time delivery fences readiness without advancing
+        // the paused world, rather than emulating an external READY line.
+        wait_pair();
+        for target in [1_000_000, 2_000_000] {
+            {
+                let mut state = observed.0.lock().unwrap();
+                state.target = target;
+                state.matched = false;
+                for frames in &mut state.frames {
+                    frames.clear();
+                }
+            }
+            network.control(
+                &session,
+                WorldControl {
+                    pause: true,
+                    multi_step: 1,
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+            );
+            wait_pair();
+        }
+        // These are real Rust subscriptions, not a consumer process/SDK result.
+        drop(subscriptions);
         let child = server.0.as_mut().unwrap();
         assert!(
             child.try_wait().unwrap().is_none(),

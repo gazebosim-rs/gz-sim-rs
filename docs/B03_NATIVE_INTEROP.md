@@ -3,6 +3,14 @@
 
 # Loaded B03 native Zenoh interoperability source
 
+> **Historical delivery checkpoint:** The phase narrative below records its
+> original Source and observations. Under expanded D34, its C++ source, peer/SDK
+> provisioning and dedicated execution commands are retired historical context,
+> not current instructions or newly passing checks. Keep captured data, hashes,
+> values, assertions and recorded outcomes unchanged. Retained Rust/wire behavior
+> and its required verification remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 This completed source batch tests Gazebo C++ interoperability with the Rust
 simulator. The simulator uses upstream Rust Zenoh directly, without modification;
 C++ is only the external test peer, not a transport implementation to port.

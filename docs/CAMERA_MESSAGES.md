@@ -82,42 +82,25 @@ before allocating message data. Image output has 192-byte rows and strips alpha;
 CameraInfo uses zero plumb-bob distortion, shared fx/fy/cx/cy with zero projection
 translation, and identity rectification.
 
-The CPU-only native fixture `crates/gz-camera-output/tests/fixtures/native_camera_info.cc`
-calls pinned gz-sensors `8ddf4c17be8a434c51b51d5be7c866fb69aaa54f`
+The historical CPU-only generator
+`crates/gz-camera-output/tests/fixtures/native_camera_info.cc` called pinned
+gz-sensors `8ddf4c17be8a434c51b51d5be7c866fb69aaa54f`
 `CameraSensor::PopulateInfo` and `PublishInfo` without a rendering scene. It
-supplies K/P=(30,31,20,21), frame ID `frame` and time 4 seconds + 5 ns; its
-controlled Transport subscriber captures `native_camera_info.bin`. The Rust test
+supplied K/P=(30,31,20,21), frame ID `frame` and time 4 seconds + 5 ns; its
+controlled Transport subscriber captured `native_camera_info.bin`. The Rust test
 compares the complete serialized message and decoded fields. This checks one
 native CameraInfo layout and wire observation; it does not qualify native image
 pixels, HFOV derivation, scheduling, GPU behavior or full sensor parity.
 
-The following recipe was independently reconstructed and replayed on Linux
-with the pinned source checkout at `$SENSORS`, its generated build headers, and
-the selected SDK at `$SDK`. It compiles the three pinned source files directly;
-it is not a clean build of the complete native sensor library. The SDK uses its
-normal log location. Run from the repository root, with pkg-config able to find
-the SDK dependencies:
+The compiler/SDK recipe and `capture-camera-info.py` runner are retired with
+the owned C++ source under the expanded D34 boundary. Their exact originals
+remain in frozen `f6877006` source and recorded provenance. The captured binary
+and all existing serialized/decoded-field assertions remain unchanged; the
+retirement does not recapture data, compile a peer or qualify a new result.
 
-```sh
-SENSORS=/home/nkoenig/work/gazebo/rust/gz-sensors
-SDK=/home/nkoenig/local
-export PKG_CONFIG_PATH="$SDK/lib/pkgconfig"
-test "$(git -C "$SENSORS" rev-parse HEAD)" = 8ddf4c17be8a434c51b51d5be7c866fb69aaa54f
-g++ -std=c++17 -O2 -I"$SENSORS/include" -I"$SENSORS/build/include" \
-  crates/gz-camera-output/tests/fixtures/native_camera_info.cc \
-  "$SENSORS/src/Sensor.cc" "$SENSORS/src/CameraSensor.cc" \
-  "$SENSORS/src/CameraSensorUtil.cc" \
-  $(pkg-config --cflags --libs gz-sensors-rendering gz-transport gz-common-graphics gz-common-events) \
-  -lfmt -Wl,--disable-new-dtags,-rpath,/home/nkoenig/local/lib:/opt/ros/jazzy/opt/zenoh_cpp_vendor/lib \
-  -o /tmp/gz-camera-info-recipe
-python3 crates/gz-camera-output/tests/fixtures/capture-camera-info.py \
-  /tmp/gz-camera-info-recipe /tmp/camera-info-wire.bin /tmp/camera-info-loader.log
-cmp /tmp/camera-info-wire.bin crates/gz-camera-output/tests/fixtures/native_camera_info.bin
-```
-
-The runner holds two distinct discovery ports, selects a unique partition and
-loopback, removes loader overrides and display variables, and bounds the owned
-process group. The observed executable SHA-256 was
+The historical runner held two distinct discovery ports, selected a unique
+partition and loopback, removed loader overrides and display variables, and
+bounded the owned process group. The observed executable SHA-256 was
 `93836d779682e039083ba8ff2bc25a018a0c19b94db75525c99a445e99b04abd`;
 the fixture source SHA-256 is
 `eb30f47eed7be33e038d9ce8845bb24fb60c59220e34b78e770b37e6404c3796`
