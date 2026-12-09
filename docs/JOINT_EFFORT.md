@@ -116,40 +116,18 @@ and body retirement, stale IDs, scalar and combined overflow, zero steps, native
 refusal/retry and the explicit unsupported capability path. Existing assertions and
 solver settings are unchanged. No original-test credit is added by these controls.
 
-`tests/fixtures/joint_effort.cc` uses the actual pinned Gazebo DART plugin's
+The historical `joint_effort.cc` generator used the pinned Gazebo DART plugin's
 `SetForce`, then `ForwardStep` at 1 ms. Six positive/negative/zero force pulses
-match DART adapter joint position and velocity within 1e-12. The oracle binds its C++
-source hash and upstream physics SHA; the normal tooling suite checks both.
+matched the then-active DART adapter's position and velocity within 1e-12.
+The captured JSON retains its original source hash and upstream physics SHA.
+The historical MuJoCo 3.11.0 observation used no actuators, with a free body's
+six DOFs before the driven hinge; its six force pulses matched at 1e-12.
 
-Reproduce from the repository root with the pinned native source/build/install:
-
-```sh
-python3 scripts/probe-joint-effort.py \
-  --physics-source /path/to/gz-physics --build /path/to/gz-physics/build \
-  --prefix /path/to/installed/sdk --work-dir /tmp/gz-joint-effort-native \
-  --report artifacts/joint-effort-reference.json
-```
-
-The helper recompiles the C++ client, checks selected upstream files against the
-baseline, verifies the native build's source/install directories, rebuilds the
-plugin target, and records mapped DART/ODE/plugin hashes. DART 6.13.2 and ODE must load from their system pkg-config
-directories. The loaded plugin must come from that verified build directory. The report
-qualifies a rebuilt target against installed dependencies; it does not claim a
-fresh SDK configuration or a performance comparison.
-
-The MuJoCo C++ oracle uses the pinned 3.11.0 SDK directly, with no actuators. A
-free body occupies six DOFs before the driven hinge; six force pulses match Rust
-at 1e-12. The helper rebuilds the pinned native target, verifies source/cache and
-installed-header identities, and requires the mapped library to be that build.
-
-```sh
-python3 scripts/probe-mujoco-effort.py \
-  --sdk-root /path/to/physics-reference --work-dir /tmp/gz-mujoco-effort-native \
-  --report artifacts/mujoco-effort-reference.json
-```
-
-The SDK root is the source/build/install tree made by `bootstrap-physics.py`.
-These are functional and lifetime controls, not performance acceptance.
+D33 cancelled those product backends. D34's expanded removal also deletes the
+owned C++ generators and their compiler/SDK/probe recipes. Frozen `f6877006`
+source and recorded provenance preserve the originals; no native rebuild, replay
+or new DART/MuJoCo qualification is selected. Existing captured fixture bytes,
+source-pin assertions, Rapier comparisons and tolerances remain unchanged.
 
 The Rapier controls cover both solver representations, analytic world/fixed-parent
 rates, rotated parent/child frames, scalar and shared-child overflow, world-wrench
@@ -162,7 +140,8 @@ failure evidence, not passing acceptance or an original-test mapping.
 
 Rapier also matches the six existing DART C++ force-pulse velocities within
 1e-12 for both solver representations. Its packaged fixture is byte-identical
-to the native oracle checked against source and baseline; tooling rejects a stale copy. This
+to the recorded native oracle; retained tooling binds its historical source hash
+and baseline and rejects a stale data copy. This
 compares rates only: each engine retains its own position integration, and no
 cross-engine position equivalence is inferred from this control.
 

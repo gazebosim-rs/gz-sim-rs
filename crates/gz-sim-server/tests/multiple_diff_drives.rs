@@ -632,302 +632,68 @@ fn genuine_pair_duplicate_cross_channel_and_world_aliases_refuse_without_drive_i
     observer.close().wait().unwrap();
 }
 
-// The owned child/capture pattern follows the maintained M58 canonical peer.
-use std::{
-    io::{BufRead, BufReader, Read, Write},
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::{Arc, Mutex, OnceLock, mpsc},
-};
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
-fn peer() -> &'static zenoh_peer::NativePeer {
-    static PEER: OnceLock<zenoh_peer::NativePeer> = OnceLock::new();
-    PEER.get_or_init(|| {
-        zenoh_peer::NativePeer::build(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-            "multiple_diff_drives",
-        )
-    })
-}
-const PEER_CHANNEL_CAP: usize = 1024 * 1024;
-#[derive(Default)]
-struct Captured {
-    bytes: Vec<u8>,
-    error: Option<String>,
-    exceeded: bool,
-}
-fn capture<R: Read + Send + 'static>(
-    stream: R,
-    state: Arc<Mutex<Captured>>,
-    lines: Option<mpsc::SyncSender<String>>,
-) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stream).take((PEER_CHANNEL_CAP + 1) as u64);
-        loop {
-            let mut line = Vec::new();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) => return,
-                Ok(_) => {
-                    let mut saved = state.lock().unwrap();
-                    let remaining = PEER_CHANNEL_CAP - saved.bytes.len();
-                    saved
-                        .bytes
-                        .extend_from_slice(&line[..line.len().min(remaining)]);
-                    if line.len() > remaining {
-                        saved.exceeded = true;
-                        return;
-                    }
-                    drop(saved);
-                    if let Some(sender) = &lines {
-                        if line.last() == Some(&b'\n') {
-                            line.pop();
-                        }
-                        let text = match String::from_utf8(line) {
-                            Ok(text) => text,
-                            Err(error) => {
-                                state.lock().unwrap().error = Some(error.to_string());
-                                return;
-                            }
-                        };
-                        if let Err(error) = sender.try_send(text) {
-                            state.lock().unwrap().error =
-                                Some(format!("bounded phase channel: {error}"));
-                            return;
-                        }
-                    }
-                }
-                Err(error) => {
-                    state.lock().unwrap().error = Some(error.to_string());
-                    return;
-                }
-            }
-        }
-    })
-}
+#[path = "../../../tests/support/wire_peer.rs"]
+mod wire_peer;
 struct Peer {
-    child: Child,
-    lines: mpsc::Receiver<String>,
-    readers: Vec<std::thread::JoinHandle<()>>,
-    stdout: Arc<Mutex<Captured>>,
-    stderr: Arc<Mutex<Captured>>,
-    status: Option<std::process::ExitStatus>,
-    retired: bool,
-    retired_clean: bool,
-    reported: bool,
+    outputs: wire_peer::Peer,
+    inputs: wire_peer::Inputs,
 }
-impl Peer {
-    fn diagnostics(&self) -> String {
-        let channel = |name: &str, state: &Arc<Mutex<Captured>>| {
-            let saved = state.lock().unwrap();
-            let bytes = match std::str::from_utf8(&saved.bytes) {
-                Ok(text) => format!("{text:?}"),
-                Err(_) => format!("{:?}", saved.bytes),
-            };
-            format!(
-                "{name}: captured_bytes={} exceeded={} read_error={:?} contents={bytes}",
-                saved.bytes.len(),
-                saved.exceeded,
-                saved.error
-            )
-        };
-        format!(
-            "actual_wait={:?}; {}\n{}",
-            self.status,
-            channel("stdout", &self.stdout),
-            channel("stderr", &self.stderr)
-        )
+impl std::ops::Deref for Peer {
+    type Target = wire_peer::Peer;
+    fn deref(&self) -> &Self::Target {
+        &self.outputs
     }
-    fn retire(&mut self, force: bool) -> String {
-        if self.retired {
-            return self.diagnostics();
-        }
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut cleanup = Vec::new();
-        if force && self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-            }
-        }
-        while self.status.is_none() && Instant::now() < deadline {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => std::thread::sleep(Duration::from_millis(1)),
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    break;
-                }
-            }
-        }
-        if self.status.is_some() {
-            while self.readers.iter().any(|reader| !reader.is_finished())
-                && Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            let readers = std::mem::take(&mut self.readers);
-            for reader in readers {
-                if reader.is_finished() {
-                    if reader.join().is_err() {
-                        cleanup.push("channel reader panicked".into());
-                    }
-                } else {
-                    cleanup.push("channel reader completion UNKNOWN at cleanup deadline".into());
-                }
-            }
+}
+impl std::ops::DerefMut for Peer {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.outputs
+    }
+}
+fn start_peer(client_config: &std::path::Path, options: &ServerOptions, count: usize) -> Peer {
+    assert!(count == 2 || count == 8);
+    let config =
+        zenoh::Config::from_json5(&std::fs::read_to_string(client_config).unwrap()).unwrap();
+    let base = |owner| {
+        if count == 2 {
+            format!("/m59/{}", if owner == 0 { "left" } else { "right" })
         } else {
-            cleanup.push("actual native wait UNKNOWN at cleanup deadline".into());
+            format!("/m61/robot_{owner}")
         }
-        self.retired_clean = self.status.is_some() && cleanup.is_empty();
-        self.retired = true;
-        format!("{}; cleanup={cleanup:?}", self.diagnostics())
-    }
-    fn fail(&mut self, message: impl std::fmt::Display) -> ! {
-        let details = self.retire(true);
-        self.reported = true;
-        panic!("native multiple DiffDrive peer: {message}; {details}");
-    }
-    fn line(&mut self) -> String {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            let broken = [&self.stdout, &self.stderr].into_iter().any(|state| {
-                let saved = state.lock().unwrap();
-                saved.exceeded || saved.error.is_some()
-            });
-            if broken {
-                self.fail("bounded channel capture failed");
-            }
-            match self.lines.try_recv() {
-                Ok(value) => return value,
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(error) => self.fail(format!("phase channel closed: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged eight-second phase deadline");
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-    fn command(&mut self, command: &str) {
-        let result = self
-            .child
-            .stdin
-            .as_mut()
-            .ok_or_else(|| std::io::Error::other("missing owned stdin"))
-            .and_then(|input| {
-                writeln!(input, "{command}")?;
-                input.flush()
-            });
-        if let Err(error) = result {
-            self.fail(format!("phase input: {error}"));
-        }
-    }
-    fn finish(&mut self) -> (std::process::ExitStatus, String) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {}
-                Err(error) => self.fail(format!("exit wait: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged five-second exit deadline");
-            }
-            if self.status.is_none() {
-                std::thread::yield_now();
-            }
-        }
-        let details = self.retire(false);
-        let failed = [&self.stdout, &self.stderr].into_iter().any(|state| {
-            let saved = state.lock().unwrap();
-            saved.exceeded || saved.error.is_some()
-        });
-        if failed || !self.retired_clean {
-            self.reported = true;
-            panic!("native multiple DiffDrive channel capture failed: {details}");
-        }
-        let status = self.status.unwrap();
-        let stderr = String::from_utf8(self.stderr.lock().unwrap().bytes.clone())
-            .unwrap_or_else(|error| format!("non-UTF8 native stderr: {error}"));
-        (status, stderr)
-    }
-}
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if !self.retired || std::thread::panicking() && !self.reported {
-            eprintln!(
-                "native multiple DiffDrive retained diagnostics: {}",
-                self.retire(true)
-            );
-        }
-    }
+    };
+    let routes = (0..count)
+        .map(|owner| {
+            wire_peer::Route::message::<Odometry>(
+                options.topic_key(&format!("{}/odom", base(owner))).unwrap(),
+                "gz.msgs.Odometry",
+                None,
+                512,
+                |m| m.header.as_ref(),
+            )
+            .fifo_capacity(128)
+        })
+        .collect();
+    let outputs = wire_peer::Peer::new_unwatched(config.clone(), routes);
+    let inputs = wire_peer::Inputs::new(
+        config,
+        (0..count)
+            .map(|owner| {
+                (
+                    options
+                        .topic_key(&format!("{}/cmd_vel", base(owner)))
+                        .unwrap(),
+                    "gz.msgs.Twist",
+                )
+            })
+            .collect(),
+    );
+    inputs.wait_matching(&(0..count).collect::<Vec<_>>(), true);
+    Peer { outputs, inputs }
 }
 
-fn decode_hex(value: &str) -> Vec<u8> {
-    assert!(!value.is_empty() && value.len() <= 1024 && value.len().is_multiple_of(2));
-    value
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let digit = |c: u8| match c {
-                b'0'..=b'9' => c - b'0',
-                b'a'..=b'f' => c - b'a' + 10,
-                _ => panic!("noncanonical packet hex"),
-            };
-            digit(pair[0]) * 16 + digit(pair[1])
-        })
-        .collect()
-}
-fn start_peer(client_config: &Path, options: &ServerOptions, count: usize) -> Peer {
-    let mut command = Command::new(&peer().binary);
-    command.arg(count.to_string());
-    peer().configure_runtime(&mut command);
-    command
-        .env("GZ_PARTITION", &options.partition)
-        .env("GZ_IP", "127.0.0.1")
-        .env("ZENOH_CONFIG", client_config)
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env_remove("GZ_DISCOVERY_MSG_PORT")
-        .env_remove("GZ_DISCOVERY_SRV_PORT")
-        .env_remove("GZ_DISCOVERY_MULTICAST_IP")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let out = child.stdout.take().unwrap();
-    let err = child.stderr.take().unwrap();
-    let (send, lines) = mpsc::sync_channel(129);
-    let stdout = Arc::new(Mutex::new(Captured::default()));
-    let stderr = Arc::new(Mutex::new(Captured::default()));
-    let readers = vec![
-        capture(out, Arc::clone(&stdout), Some(send)),
-        capture(err, Arc::clone(&stderr), None),
-    ];
-    Peer {
-        child,
-        lines,
-        readers,
-        stdout,
-        stderr,
-        status: None,
-        retired: false,
-        retired_clean: false,
-        reported: false,
-    }
+fn retired(peer: &Peer, owner: usize) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    peer.inputs.wait_matching_until(&[owner], false, deadline);
+    peer.assert_publisher_retired_until(owner, deadline);
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1026,15 +792,11 @@ struct NativeSequence {
     previous: Option<(Duration, u64)>,
 }
 fn native_odometry(
-    line: &str,
+    bytes: &[u8],
     owner: usize,
     sequence: &mut NativeSequence,
 ) -> (Duration, Odometry) {
-    let words: Vec<_> = line.split(' ').collect();
-    assert_eq!(words.len(), 3, "{line}");
-    assert_eq!(words[0], "ODOM");
-    assert_eq!(words[1], owner.to_string());
-    let wire = decode_hex(words[2]);
+    let wire = bytes.to_vec();
     assert!(wire.len() <= 512);
     let message = Odometry::decode(wire.as_slice()).unwrap();
     // Reject extra/presence/noncanonical wire fields, not only numeric subsets.
@@ -1082,13 +844,12 @@ fn native_take(
         return;
     }
     assert!(expected.len() <= 128);
-    peer.command(&format!("take {owner} {}", expected.len()));
+    peer.drain(owner, expected.len());
     for value in expected {
-        let (time, message) = native_odometry(&peer.line(), owner, sequence);
+        let (time, message) = native_odometry(&peer.packet(owner), owner, sequence);
         assert_eq!(time, value.time);
         complete(message, value);
     }
-    assert_eq!(peer.line(), format!("TAKEN {owner} {}", expected.len()));
 }
 fn native_step_rows(
     server: &mut Server,
@@ -1121,8 +882,9 @@ fn native_fence(
     sequences: &mut [NativeSequence; 2],
 ) {
     assert!(!watched[owner]);
-    peer.command(&format!("watch {owner}"));
-    assert_eq!(peer.line(), format!("WATCHING {owner}"));
+    peer.watch(owner);
+    peer.start_recording(owner);
+    peer.ready(&server.zenoh_session());
     let owners = [
         model(server.simulation(), "left").0,
         model(server.simulation(), "right").0,
@@ -1131,7 +893,6 @@ fn native_fence(
     let mut rows: [Vec<Expected>; 2] = [Vec::new(), Vec::new()];
     let mut last = [None, None];
     let deadline = Instant::now() + Duration::from_secs(5);
-    peer.command(&format!("take {owner} 1"));
     pause(server, false);
     let line = loop {
         assert!(
@@ -1144,10 +905,8 @@ fn native_fence(
             "bounded warmup acquisition window"
         );
         native_step_rows(server, &owners, &mut rows, &mut last);
-        match peer.lines.try_recv() {
-            Ok(line) => break line,
-            Err(mpsc::TryRecvError::Empty) => {}
-            Err(error) => peer.fail(format!("actual output fence: {error}")),
+        if let Some(bytes) = peer.try_packet(owner) {
+            break bytes;
         }
         std::thread::sleep(Duration::from_millis(1));
     };
@@ -1162,7 +921,6 @@ fn native_fence(
         .position(|row| row.time == first_time)
         .unwrap();
     complete(first, &rows[owner][first_index]);
-    assert_eq!(peer.line(), format!("TAKEN {owner} 1"));
     let mut actual_count = 0;
     for (index, values) in rows.iter().enumerate() {
         if index == owner {
@@ -1190,17 +948,9 @@ fn native_commands(server: &mut Server, peer: &mut Peer, commands: &[(usize, f64
     let applied = server.counters().diff_drive_commands_applied;
     let rejected = server.counters().diff_drive_messages_rejected;
     for &(owner, linear, angular) in commands {
-        let linear_word = format!("{:016x}", linear.to_bits());
-        let angular_word = format!("{:016x}", angular.to_bits());
-        peer.command(&format!("send {owner} {linear_word} {angular_word}"));
-        let line = peer.line();
-        let words: Vec<_> = line.split(' ').collect();
-        assert_eq!(words.len(), 5, "{line}");
-        assert_eq!(
-            words[..4],
-            ["SENT", &owner.to_string(), &linear_word, &angular_word]
-        );
-        let wire = decode_hex(words[4]);
+        let wire = peer
+            .inputs
+            .send(owner, "gz.msgs.Twist", &twist(linear, angular));
         let message = Twist::decode(wire.as_slice()).unwrap();
         assert_eq!(message, twist(linear, angular));
         assert_eq!(message.encode_to_vec(), wire);
@@ -1286,8 +1036,7 @@ fn native_window(
 fn native_unwatch_all(peer: &mut Peer, watched: &mut [bool; 2]) {
     for (owner, watching) in watched.iter_mut().enumerate() {
         if *watching {
-            peer.command(&format!("unwatch {owner}"));
-            assert_eq!(peer.line(), format!("UNWATCHED {owner}"));
+            peer.unwatch(owner);
             *watching = false;
         }
     }
@@ -1321,7 +1070,7 @@ fn native_reset(server: &mut Server, initial: &NativePaused, ids: [u64; 2]) {
 }
 
 #[test]
-fn canonical_cpp_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset_epochs() {
+fn canonical_wire_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset_epochs() {
     const NATIVE_XML: &str = include_str!("../../../examples/m59_multiple_diff_drives.sdf");
     let observer = zenoh::open(config(&[])).wait().unwrap();
     let endpoints: Vec<_> = observer
@@ -1368,7 +1117,6 @@ fn canonical_cpp_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset_
     let initial = native_paused(&server);
     assert!(initial.samples.is_empty());
     let mut peer = start_peer(&client_config, &options, 2);
-    assert_eq!(peer.line(), "READY multiple-diff-drives 2");
     let mut watched = [false; 2];
     let mut sequences = [NativeSequence::default(), NativeSequence::default()];
 
@@ -1433,8 +1181,7 @@ fn canonical_cpp_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset_
     native_reset(&mut server, &initial, ids);
     sequences = [NativeSequence::default(), NativeSequence::default()];
     for owner in 0..2 {
-        peer.command(&format!("matched {owner}"));
-        assert_eq!(peer.line(), format!("MATCHED {owner}"));
+        peer.inputs.wait_matching(&[owner], true);
         native_fence(&mut server, &mut peer, owner, &mut watched, &mut sequences);
     }
     native_commands(&mut server, &mut peer, &[(0, 0.25, 0.0), (1, -0.5, 0.0)]);
@@ -1442,17 +1189,14 @@ fn canonical_cpp_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset_
     remove_loaded_model(&mut server, &observer, &options, ids[0]);
     server.prepare_io().unwrap();
     assert!(server.tick().unwrap().dt.is_zero());
-    peer.command("retired 0");
-    assert_eq!(peer.line(), "RETIRED 0");
-    peer.command("unwatch 0");
-    assert_eq!(peer.line(), "UNWATCHED 0");
+    retired(&peer, 0);
+    peer.unwatch(0);
     watched[0] = false;
     assert!(!server.simulation().world().iter_entities().any(|node| {
         node.get::<EntityId>()
             .is_some_and(|value| value.get() == ids[0])
     }));
-    peer.command("matched 1");
-    assert_eq!(peer.line(), "MATCHED 1");
+    peer.inputs.wait_matching(&[1], true);
     native_commands(&mut server, &mut peer, &[(1, -0.25, 0.0)]);
     native_window(&mut server, &mut peer, 200, watched, &mut sequences);
 
@@ -1460,22 +1204,16 @@ fn canonical_cpp_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset_
     native_reset(&mut server, &initial, ids);
     sequences = [NativeSequence::default(), NativeSequence::default()];
     for owner in 0..2 {
-        peer.command(&format!("matched {owner}"));
-        assert_eq!(peer.line(), format!("MATCHED {owner}"));
+        peer.inputs.wait_matching(&[owner], true);
         native_fence(&mut server, &mut peer, owner, &mut watched, &mut sequences);
     }
     native_window(&mut server, &mut peer, 40, watched, &mut sequences);
     drop(server);
     for owner in 0..2 {
-        peer.command(&format!("retired {owner}"));
-        assert_eq!(peer.line(), format!("RETIRED {owner}"));
+        retired(&peer, owner);
     }
     native_unwatch_all(&mut peer, &mut watched);
-    peer.command("finish");
-    assert_eq!(peer.line(), "PASS canonical multiple diff drives");
-    let (status, stderr) = peer.finish();
-    assert!(status.success(), "{status:?}: {stderr}");
-    assert!(stderr.is_empty(), "{stderr}");
+    peer.finish();
     observer.close().wait().unwrap();
 }
 
@@ -1641,11 +1379,8 @@ fn fleet_step(
     }
 }
 
-fn fleet_packet(line: &str, owner: usize, expected: &Expected, sequence: &mut NativeSequence) {
-    let words: Vec<_> = line.split(' ').collect();
-    assert_eq!(words.len(), 3, "{line}");
-    assert_eq!(words[..2], ["ODOM", &owner.to_string()]);
-    let wire = decode_hex(words[2]);
+fn fleet_packet(bytes: &[u8], owner: usize, expected: &Expected, sequence: &mut NativeSequence) {
+    let wire = bytes.to_vec();
     assert!(wire.len() <= 512);
     let message = Odometry::decode(wire.as_slice()).unwrap();
     assert_eq!(message.encode_to_vec(), wire);
@@ -1690,11 +1425,10 @@ fn fleet_take(peer: &mut Peer, owner: usize, rows: &[Expected], sequence: &mut N
         return;
     }
     assert!(rows.len() <= 128);
-    peer.command(&format!("take {owner} {}", rows.len()));
+    peer.drain(owner, rows.len());
     for row in rows {
-        fleet_packet(&peer.line(), owner, row, sequence);
+        fleet_packet(&peer.packet(owner), owner, row, sequence);
     }
-    assert_eq!(peer.line(), format!("TAKEN {owner} {}", rows.len()));
 }
 
 fn fleet_fence(
@@ -1705,31 +1439,27 @@ fn fleet_fence(
     sequences: &mut [NativeSequence; 8],
 ) {
     assert!(!watched[owner]);
-    peer.command(&format!("watch {owner}"));
-    assert_eq!(peer.line(), format!("WATCHING {owner}"));
+    peer.watch(owner);
+    peer.start_recording(owner);
+    peer.ready(&server.zenoh_session());
     let owners = fleet_entities(server);
     let before = server.counters().odometries_queued;
     let mut rows: [Vec<Expected>; 8] = std::array::from_fn(|_| Vec::new());
     let mut last = [None; 8];
     let until = Instant::now() + Duration::from_secs(5);
-    peer.command(&format!("take {owner} 1"));
     pause(server, false);
     let line = loop {
         assert!(Instant::now() < until, "actual owner{owner} output fence");
         assert!(rows.iter().all(|values| values.len() < 50));
         fleet_step(server, &owners, &mut rows, &mut last);
-        match peer.lines.try_recv() {
-            Ok(line) => break line,
-            Err(mpsc::TryRecvError::Empty) => {}
-            Err(error) => peer.fail(format!("fleet output fence: {error}")),
+        if let Some(bytes) = peer.try_packet(owner) {
+            break bytes;
         }
         std::thread::sleep(Duration::from_millis(1));
     };
     assert!(Instant::now() < until);
     pause(server, true);
-    let words: Vec<_> = line.split(' ').collect();
-    assert_eq!(words.len(), 3);
-    let decoded = Odometry::decode(decode_hex(words[2]).as_slice()).unwrap();
+    let decoded = Odometry::decode(line.as_slice()).unwrap();
     let stamp = decoded.header.as_ref().unwrap().stamp.as_ref().unwrap();
     assert!(stamp.sec >= 0 && stamp.nsec >= 0 && stamp.nsec < 1_000_000_000);
     let first_time = Duration::new(stamp.sec as u64, stamp.nsec as u32);
@@ -1738,7 +1468,6 @@ fn fleet_fence(
         .position(|value| value.time == first_time)
         .unwrap();
     fleet_packet(&line, owner, &rows[owner][first], &mut sequences[owner]);
-    assert_eq!(peer.line(), format!("TAKEN {owner} 1"));
     let mut count = 0;
     for (index, values) in rows.iter().enumerate() {
         if index == owner {
@@ -1799,14 +1528,9 @@ fn fleet_commands(server: &mut Server, peer: &mut Peer, commands: &[(usize, f64,
     let held = native_paused(server);
     let before = server.counters();
     for &(owner, linear, angular) in commands {
-        let a = format!("{:016x}", linear.to_bits());
-        let b = format!("{:016x}", angular.to_bits());
-        peer.command(&format!("send {owner} {a} {b}"));
-        let line = peer.line();
-        let words: Vec<_> = line.split(' ').collect();
-        assert_eq!(words.len(), 5);
-        assert_eq!(words[..4], ["SENT", &owner.to_string(), &a, &b]);
-        let wire = decode_hex(words[4]);
+        let wire = peer
+            .inputs
+            .send(owner, "gz.msgs.Twist", &twist(linear, angular));
         assert_eq!(
             Twist::decode(wire.as_slice()).unwrap(),
             twist(linear, angular)
@@ -1839,8 +1563,7 @@ fn fleet_commands(server: &mut Server, peer: &mut Peer, commands: &[(usize, f64,
 fn fleet_unwatch_all(peer: &mut Peer, watched: &mut [bool; 8]) {
     for (owner, watching) in watched.iter_mut().enumerate() {
         if *watching {
-            peer.command(&format!("unwatch {owner}"));
-            assert_eq!(peer.line(), format!("UNWATCHED {owner}"));
+            peer.unwatch(owner);
             *watching = false;
         }
     }
@@ -1871,7 +1594,7 @@ fn fleet_reset(server: &mut Server, initial: &NativePaused, ids: [u64; 8]) {
 }
 
 #[test]
-fn canonical_cpp_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_retirement() {
+fn canonical_wire_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_retirement() {
     let observer = zenoh::open(config(&[])).wait().unwrap();
     let endpoints: Vec<_> = observer
         .info()
@@ -1919,7 +1642,6 @@ fn canonical_cpp_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_
     assert!(initial.samples.is_empty());
     assert_eq!(initial.joints.len(), 16);
     let mut peer = start_peer(&client_config, &options, 8);
-    assert_eq!(peer.line(), "READY multiple-diff-drives 8");
     let mut watched = [false; 8];
     let mut sequences: [NativeSequence; 8] = std::array::from_fn(|_| NativeSequence::default());
     fleet_fence(&mut server, &mut peer, 0, &mut watched, &mut sequences);
@@ -2007,8 +1729,7 @@ fn canonical_cpp_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_
     fleet_reset(&mut server, &initial, ids);
     sequences = std::array::from_fn(|_| NativeSequence::default());
     for owner in 0..8 {
-        peer.command(&format!("matched {owner}"));
-        assert_eq!(peer.line(), format!("MATCHED {owner}"));
+        peer.inputs.wait_matching(&[owner], true);
         fleet_fence(&mut server, &mut peer, owner, &mut watched, &mut sequences);
     }
     fleet_commands(&mut server, &mut peer, &commands);
@@ -2016,10 +1737,8 @@ fn canonical_cpp_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_
     remove_loaded_model(&mut server, &observer, &options, ids[3]);
     server.prepare_io().unwrap();
     assert!(server.tick().unwrap().dt.is_zero());
-    peer.command("retired 3");
-    assert_eq!(peer.line(), "RETIRED 3");
-    peer.command("unwatch 3");
-    assert_eq!(peer.line(), "UNWATCHED 3");
+    retired(&peer, 3);
+    peer.unwatch(3);
     watched[3] = false;
     let survivors: Vec<_> = commands.iter().copied().filter(|row| row.0 != 3).collect();
     fleet_commands(&mut server, &mut peer, &survivors);
@@ -2033,10 +1752,8 @@ fn canonical_cpp_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_
         remove_loaded_model(&mut server, &observer, &options, id);
         server.prepare_io().unwrap();
         assert!(server.tick().unwrap().dt.is_zero());
-        peer.command(&format!("retired {owner}"));
-        assert_eq!(peer.line(), format!("RETIRED {owner}"));
-        peer.command(&format!("unwatch {owner}"));
-        assert_eq!(peer.line(), format!("UNWATCHED {owner}"));
+        retired(&peer, owner);
+        peer.unwatch(owner);
         watched[owner] = false;
     }
     assert!(
@@ -2048,21 +1765,15 @@ fn canonical_cpp_eight_motor_owners_keep_aggregate_budget_wire_demand_reset_and_
     fleet_reset(&mut server, &initial, ids);
     sequences = std::array::from_fn(|_| NativeSequence::default());
     for owner in 0..8 {
-        peer.command(&format!("matched {owner}"));
-        assert_eq!(peer.line(), format!("MATCHED {owner}"));
+        peer.inputs.wait_matching(&[owner], true);
         fleet_fence(&mut server, &mut peer, owner, &mut watched, &mut sequences);
     }
     fleet_window(&mut server, &mut peer, 40, watched, &mut sequences);
     drop(server);
     for owner in 0..8 {
-        peer.command(&format!("retired {owner}"));
-        assert_eq!(peer.line(), format!("RETIRED {owner}"));
+        retired(&peer, owner);
     }
     fleet_unwatch_all(&mut peer, &mut watched);
-    peer.command("finish");
-    assert_eq!(peer.line(), "PASS canonical multiple diff drives");
-    let (status, stderr) = peer.finish();
-    assert!(status.success(), "{status:?}: {stderr}");
-    assert!(stderr.is_empty(), "{stderr}");
+    peer.finish();
     observer.close().wait().unwrap();
 }

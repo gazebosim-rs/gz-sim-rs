@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use gz_sim_core::{EntityId, UpdateInfo};
 use gz_sim_proto::{
-    msgs::{Boolean, Imu, WorldControl, WorldReset},
+    msgs::{Boolean, Double, Imu, WorldControl, WorldReset},
     prost::Message,
 };
 use gz_sim_scene::{ImuPublication, PhysicsEngine, imu_rate, load_world_with_engine};
@@ -10,128 +10,164 @@ use gz_sim_server::Server;
 use gz_sim_server::ServerOptions;
 use sdformat::NoResources;
 use std::{
-    io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
     num::NonZeroUsize,
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    sync::{Arc, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
 use zenoh::Wait;
 
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
+#[path = "../../../tests/support/wire_peer.rs"]
+mod wire_peer;
 
 struct Peer {
-    child: Child,
-    lines: mpsc::Receiver<String>,
-    stderr: Option<thread::JoinHandle<String>>,
-    stdout: Option<thread::JoinHandle<()>>,
-    log_dir: PathBuf,
-    commands: std::fs::File,
-}
-impl Drop for Peer {
-    fn drop(&mut self) {
-        let status = match self.child.try_wait() {
-            Ok(Some(status)) => Some(status),
-            _ => {
-                let _ = self.child.kill();
-                self.child.wait().ok()
-            }
-        };
-        let _ = std::fs::write(
-            self.log_dir.join("exit.json"),
-            serde_json::to_vec(
-                &serde_json::json!({"status": status.map(|value| value.to_string())}),
-            )
-            .unwrap(),
-        );
-        if let Some(reader) = self.stdout.take() {
-            let _ = reader.join();
-        }
-        if let Some(reader) = self.stderr.take()
-            && let Ok(text) = reader.join()
-            && !text.is_empty()
-        {
-            eprintln!("native rate stderr: {text}");
-        }
-        if thread::panicking() {
-            eprintln!("Native rate client logs: {}", self.log_dir.display());
-        }
-    }
+    node: zenoh::Session,
+    _subscriber: zenoh::pubsub::Subscriber<()>,
+    frames: Arc<Mutex<(Vec<Imu>, Option<String>)>>,
 }
 impl Peer {
-    fn send(&mut self, command: &str) {
-        writeln!(self.commands, "{command}").unwrap();
-        writeln!(self.child.stdin.as_mut().unwrap(), "{command}").unwrap();
+    fn new(config: zenoh::Config, server: &Server, delayed: bool) -> Self {
+        let node = zenoh::open(config).wait().unwrap();
+        let frames = Arc::new(Mutex::new((Vec::new(), None)));
+        let observed = Arc::clone(&frames);
+        let first = AtomicBool::new(true);
+        let key = server.options().topic_key("/p2/imu").unwrap();
+        let subscriber = node
+            .declare_subscriber(key.clone())
+            .callback(move |sample: zenoh::sample::Sample| {
+                if delayed && first.swap(false, Ordering::AcqRel) {
+                    // Retain the original explicit 100-ms slow-consumer control.
+                    thread::sleep(Duration::from_millis(100));
+                }
+                let mut saved = observed.lock().unwrap();
+                let result = (|| -> Result<Imu, String> {
+                    if saved.0.len() >= 256 || sample.payload().len() > 8192 {
+                        return Err("bounded IMU callback exceeded".into());
+                    }
+                    if sample
+                        .attachment()
+                        .is_none_or(|value| value.to_bytes().as_ref() != b"gz.msgs.IMU")
+                    {
+                        return Err("IMU attachment differs".into());
+                    }
+                    let bytes = sample.payload().to_bytes();
+                    let frame = Imu::decode(bytes.as_ref()).map_err(|error| error.to_string())?;
+                    if frame.encode_to_vec() != bytes.as_ref() {
+                        return Err("noncanonical IMU bytes".into());
+                    }
+                    Ok(frame)
+                })();
+                match result {
+                    Ok(frame) => saved.0.push(frame),
+                    Err(error) => saved.1 = Some(error),
+                }
+            })
+            .wait()
+            .unwrap();
+        let sender = server.zenoh_session();
+        let publisher = sender.declare_publisher(key).wait().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(7);
+        while !publisher.matching_status().wait().unwrap().matching() {
+            assert!(
+                Instant::now() < deadline,
+                "actual IMU subscriber matching deadline"
+            );
+            thread::yield_now();
+        }
+        let peer = Self {
+            node,
+            _subscriber: subscriber,
+            frames,
+        };
+        peer.metadata(server, deadline);
+        peer
     }
-    fn line(&mut self, server: &mut Server) -> String {
+    fn metadata(&self, server: &Server, deadline: Instant) {
+        wire_peer::expect_discovery_until(
+            &self.node,
+            &server.options().topic_key("/p2/imu").unwrap(),
+            "MP",
+            "gz.msgs.IMU",
+            true,
+            deadline,
+        );
+        wire_peer::expect_discovery_until(
+            &self.node,
+            &server.options().topic_key("/p2/imu/set_rate").unwrap(),
+            "SS",
+            "gz.msgs.Double&gz.msgs.Empty",
+            true,
+            deadline,
+        );
+    }
+    fn snapshot(&self) -> Vec<Imu> {
+        let saved = self.frames.lock().unwrap();
+        assert!(saved.1.is_none(), "wire IMU callback: {:?}", saved.1);
+        saved.0.clone()
+    }
+    fn arm(&self, _server: &mut Server) {
+        let mut saved = self.frames.lock().unwrap();
+        assert!(saved.1.is_none(), "wire IMU callback: {:?}", saved.1);
+        saved.0.clear();
+    }
+    fn samples(&self, server: &mut Server, count: usize) -> Vec<Imu> {
         let deadline = Instant::now() + Duration::from_secs(8);
         loop {
-            match self.lines.try_recv() {
-                Ok(line) => return line,
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(error) => panic!(
-                    "native rate client closed: {error}, {:?}",
-                    self.child.try_wait()
-                ),
+            let frames = self.snapshot();
+            assert!(frames.len() <= count, "unexpected extra wire IMU frame");
+            if frames.len() == count {
+                return frames;
             }
-            assert!(Instant::now() < deadline, "native rate client timed out");
+            assert!(Instant::now() < deadline, "wire IMU frames missing");
             server.update().unwrap();
-            thread::sleep(Duration::from_millis(1));
+            thread::yield_now();
         }
     }
-    fn arm(&mut self, server: &mut Server) {
-        self.send("arm");
-        assert_eq!(self.line(server), "ARMED");
-    }
-    fn samples(&mut self, server: &mut Server, count: usize) -> Vec<Imu> {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            self.send("snapshot");
-            let line = self.line(server);
-            let wires: Vec<String> = serde_json::from_str(&line).unwrap();
-            assert!(wires.len() <= count, "unexpected extra native IMU frame");
-            if wires.len() == count {
-                return wires.iter().map(|wire| decode(wire)).collect();
-            }
-            assert!(Instant::now() < deadline, "native IMU frames missing");
-        }
-    }
-    fn rate(&mut self, server: &mut Server, id: u64, value: f64, expected: f64) {
+    fn rate(&self, server: &mut Server, id: u64, value: f64, expected: f64) {
         let counters = server.counters();
         let before =
             counters.imu_rates_applied + counters.imu_rates_ignored + counters.imu_rates_rejected;
-        self.send(&format!("rate {value}"));
-        assert_eq!(self.line(server), "SENT");
-        // Test-only completion barrier: the native outputless send has no reply.
+        let querier = self
+            .node
+            .declare_querier(server.options().topic_key("/p2/imu/set_rate").unwrap())
+            .timeout(Duration::from_secs(7))
+            .wait()
+            .unwrap();
+        let matching = Instant::now() + Duration::from_secs(7);
+        while !querier.matching_status().wait().unwrap().matching() {
+            assert!(
+                Instant::now() < matching,
+                "actual rate Queryable matching deadline"
+            );
+            thread::yield_now();
+        }
+        let _request = querier
+            .get()
+            .payload(
+                Double {
+                    data: value,
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+            )
+            .wait()
+            .unwrap();
         let deadline = Instant::now() + Duration::from_secs(8);
         loop {
             let c = server.counters();
             if c.imu_rates_applied + c.imu_rates_ignored + c.imu_rates_rejected > before {
                 break;
             }
-            assert!(
-                Instant::now() < deadline,
-                "native rate request not consumed"
-            );
+            assert!(Instant::now() < deadline, "wire rate request not consumed");
             server.update().unwrap();
             thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(imu_rate(server.simulation(), id).unwrap().rate_hz, expected);
     }
-}
-
-fn decode(wire: &str) -> Imu {
-    assert_eq!(wire.len() % 2, 0);
-    let bytes: Vec<_> = wire
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
-        .collect();
-    Imu::decode(bytes.as_slice()).unwrap()
 }
 
 fn control(
@@ -272,24 +308,16 @@ fn check_frames(frames: &[Imu], times: &serde_json::Value, sequence: usize, engi
 }
 
 #[test]
-fn actual_cpp_outputless_rate_controls_preserve_phase_and_both_reset_cadences() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let native = zenoh_peer::NativePeer::build(&root, "rate");
+fn actual_wire_outputless_rate_controls_preserve_phase_and_both_reset_cadences() {
     let reference: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/runtime_imu_rate_reset.json")).unwrap();
-    for (engine, delayed, fail) in [
-        (PhysicsEngine::Tpe, false, None),
-        (PhysicsEngine::Rapier, false, None),
-        (PhysicsEngine::Tpe, true, None),
-        (PhysicsEngine::Tpe, false, Some("exit")),
-        (PhysicsEngine::Tpe, false, Some("panic")),
+    for (engine, delayed) in [
+        (PhysicsEngine::Tpe, false),
+        (PhysicsEngine::Rapier, false),
+        (PhysicsEngine::Tpe, true),
     ] {
         let config = ServerOptions {
-            partition: format!(
-                "native-rate-{}-{engine:?}-{delayed}-{}",
-                std::process::id(),
-                fail.unwrap_or("ok")
-            ),
+            partition: format!("wire-rate-{}-{engine:?}-{delayed}", std::process::id()),
             ..ServerOptions::default()
         };
         let simulation = load_world_with_engine(
@@ -335,125 +363,17 @@ fn actual_cpp_outputless_rate_controls_preserve_phase_and_both_reset_cadences() 
             NonZeroUsize::new(4).unwrap(),
         )
         .unwrap();
-        let mut command = Command::new(&native.binary);
-        command
-            .args(delayed.then_some("--delay-first"))
-            .env("GZ_PARTITION", &config.partition)
-            .env("GZ_TRANSPORT_IMPLEMENTATION", "zenoh")
-            .env("ZENOH_CONFIG", &native_config)
-            .env("RUST_LOG", "error")
-            .env_remove("GZ_TRANSPORT_ZENOH_CONFIG_OVERRIDE")
-            .env_remove("GZ_TRANSPORT_USERNAME")
-            .env_remove("GZ_TRANSPORT_PASSWORD")
-            .env_remove("GZ_RELAY")
-            .env_remove("LD_PRELOAD")
-            .env_remove("LD_AUDIT")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        native.configure_runtime(&mut command);
-        let mut child = command.spawn().unwrap();
-        let run = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let log_dir = root.join(format!(
-            "artifacts/native-rate-peer/runs/{}-{engine:?}-{run}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&log_dir).unwrap();
-        let stdout = child.stdout.take().unwrap();
-        let (send, lines) = mpsc::channel();
-        let output = log_dir.join("stdout");
-        let stdout = thread::spawn(move || {
-            let mut reader = BufReader::new(stdout);
-            let mut file = std::fs::File::create(output).unwrap();
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).unwrap() == 0 {
-                    break;
-                }
-                file.write_all(line.as_bytes()).unwrap();
-                if send
-                    .send(line.trim_end_matches(['\n', '\r']).to_owned())
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
-        let mut stderr = child.stderr.take().unwrap();
-        let errors = log_dir.join("stderr");
-        let stderr = thread::spawn(move || {
-            let mut bytes = Vec::new();
-            stderr.read_to_end(&mut bytes).unwrap();
-            std::fs::write(errors, &bytes).unwrap();
-            String::from_utf8_lossy(&bytes).into_owned()
-        });
-        let commands = std::fs::File::create(log_dir.join("commands")).unwrap();
-        let mut peer = Peer {
-            child,
-            lines,
-            stderr: Some(stderr),
-            stdout: Some(stdout),
-            log_dir,
-            commands,
-        };
-        assert_eq!(peer.line(&mut server), "READY");
-        if let Some(failure) = fail {
-            let logs = peer.log_dir.clone();
-            if failure == "exit" {
-                peer.send("invalid-command");
-                assert_eq!(peer.child.wait().unwrap().code(), Some(7));
-                drop(peer);
-            } else {
-                peer.send("hang");
-                assert_eq!(peer.line(&mut server), "HANGING");
-                // Rust-only test unwind; no foreign fault is caught.
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-                    let _peer = peer;
-                    panic!("intentional rate-client cleanup control");
-                }));
-                assert!(result.is_err());
-            }
-            assert!(
-                std::fs::read_to_string(logs.join("stdout"))
-                    .unwrap()
-                    .starts_with("READY\n")
-            );
-            let stderr = std::fs::read_to_string(logs.join("stderr")).unwrap();
-            let command = std::fs::read_to_string(logs.join("commands")).unwrap();
-            let exit: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(logs.join("exit.json")).unwrap()).unwrap();
-            let status = exit["status"].as_str().unwrap();
-            if failure == "exit" {
-                assert_eq!(stderr, "invalid rate test command\n");
-                assert_eq!(command, "invalid-command\n");
-                assert!(status.contains('7'));
-            } else {
-                assert_eq!(stderr, "intentional rate test hang\n");
-                assert_eq!(command, "hang\n");
-                assert!(status.contains("SIGKILL"));
-                assert!(
-                    std::fs::read_to_string(logs.join("stdout"))
-                        .unwrap()
-                        .contains("HANGING\n")
-                );
-            }
-            continue;
-        }
+        let peer = Peer::new(client_config.clone(), &server, delayed);
         let node = Arc::new(zenoh::open(client_config).wait().unwrap());
         // Prove actual IMU delivery before resetting the still-live publication lease.
         let mut connected = false;
         for _ in 0..100 {
             peer.arm(&mut server);
             step(&mut server, &node, &config.partition, 1);
-            peer.send("snapshot");
-            let wires: Vec<String> = serde_json::from_str(&peer.line(&mut server)).unwrap();
-            let latest = wires
-                .iter()
-                .map(|wire| {
-                    let frame = decode(wire);
+            let latest = peer
+                .snapshot()
+                .into_iter()
+                .map(|frame| {
                     let stamp = frame.header.unwrap().stamp.unwrap();
                     stamp.sec as u64 * 1_000_000_000 + stamp.nsec as u64
                 })
@@ -466,6 +386,7 @@ fn actual_cpp_outputless_rate_controls_preserve_phase_and_both_reset_cadences() 
         assert!(connected, "native IMU connection not established");
         for case in reference["observations"].as_array().unwrap() {
             reset(&mut server, &node, &config.partition, true);
+            peer.metadata(&server, Instant::now() + Duration::from_secs(7));
             peer.arm(&mut server);
             step(&mut server, &node, &config.partition, 10);
             check_frames(
@@ -485,6 +406,7 @@ fn actual_cpp_outputless_rate_controls_preserve_phase_and_both_reset_cadences() 
             );
             peer.rate(&mut server, id, 0.0, 200.0);
             reset(&mut server, &node, &config.partition, case["mode"] == "all");
+            peer.metadata(&server, Instant::now() + Duration::from_secs(7));
             assert_eq!(imu_rate(server.simulation(), id).unwrap().rate_hz, 1000.0);
             peer.arm(&mut server);
             // Native's chunk30 contains one reset iteration, then29 advancing steps.
@@ -508,10 +430,24 @@ fn actual_cpp_outputless_rate_controls_preserve_phase_and_both_reset_cadences() 
         assert_eq!(server.counters().imu_rates_applied, 4);
         assert_eq!(server.counters().imu_rates_ignored, 2);
         assert_eq!(server.counters().imu_rates_rejected, 0);
-        peer.send("quit");
-        assert_eq!(peer.line(&mut server), "BYE");
-        assert!(peer.child.wait().unwrap().success());
-        let stderr = peer.stderr.take().unwrap().join().unwrap();
-        assert!(stderr.is_empty(), "{stderr}");
+        server.shutdown();
+        let retired_by = Instant::now() + Duration::from_secs(5);
+        wire_peer::expect_discovery_until(
+            &node,
+            &config.topic_key("/p2/imu").unwrap(),
+            "MP",
+            "gz.msgs.IMU",
+            false,
+            retired_by,
+        );
+        wire_peer::expect_discovery_until(
+            &node,
+            &config.topic_key("/p2/imu/set_rate").unwrap(),
+            "SS",
+            "gz.msgs.Double&gz.msgs.Empty",
+            false,
+            retired_by,
+        );
+        drop(peer);
     }
 }

@@ -1,5 +1,14 @@
 # Pose publication cadence
 
+> **Current D34 boundary:** Owned C++ source and dedicated C++ build, SDK,
+> provisioning, capture and comparator commands referenced below are removed.
+> Their command blocks and local C++ source links are historical records, not
+> runnable instructions or required checks; do not recreate the retired tools.
+> Captured data, hashes, numerical values, tolerances and original outcomes keep
+> their meaning. Retained Rust instructions, data regressions and wire/physics/
+> Python/GPU requirements remain applicable under [the wire contract](WIRE_INTEROPERABILITY.md).
+
+
 Server pose/info defaults to a minimum wall-time interval of 16,666,667 ns,
 matching pinned SceneBroadcaster's fixed 60 Hz Transport publisher. The first
 valid packet is eligible. A reset retains the publisher's wall timer, so a reset

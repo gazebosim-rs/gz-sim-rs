@@ -8,16 +8,12 @@ use gz_sim_proto::{
 use gz_sim_scene::{Name, PhysicsEngine, Velocity, load_world_with_sdf_step};
 use gz_sim_server::{Server, ServerOptions};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
     num::NonZeroUsize,
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::{Arc, Mutex, OnceLock, mpsc},
     time::{Duration, Instant},
 };
 use zenoh::Wait;
-#[path = "../../../tests/support/zenoh_peer.rs"]
-mod zenoh_peer;
+#[path = "../../../tests/support/wire_peer.rs"]
+mod wire_peer;
 const XML: &str = include_str!("../../../examples/m35_apply_link_wrench.sdf");
 fn load(xml: &str) -> Simulation {
     load_world_with_sdf_step(
@@ -125,7 +121,6 @@ fn reset(server: &mut Server) {
 struct Network {
     observer: zenoh::Session,
     clients: zenoh::Config,
-    dir: tempfile::TempDir,
 }
 impl Network {
     fn new() -> Self {
@@ -150,12 +145,9 @@ impl Network {
         assert_eq!(endpoints.len(), 1);
         assert_ne!(endpoints[0], "tcp/127.0.0.1:0");
         let config = serde_json::json!({"mode":"client","listen":{"endpoints":[]},"connect":{"endpoints":endpoints,"timeout_ms":2000},"scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},"transport":{"shared_memory":{"enabled":false}}});
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("client.json"), config.to_string()).unwrap();
         Self {
             observer,
             clients: zenoh::Config::from_json5(&config.to_string()).unwrap(),
-            dir,
         }
     }
     fn options(&self) -> ServerOptions {
@@ -386,303 +378,64 @@ fn all_three_keys_alias_atomically_and_absent_system_does_not_declare_inputs() {
     assert_eq!(server.counters().wrench_messages_received, 0);
     server.shutdown();
 }
-fn peer() -> &'static zenoh_peer::NativePeer {
-    static PEER: OnceLock<zenoh_peer::NativePeer> = OnceLock::new();
-    PEER.get_or_init(|| {
-        zenoh_peer::NativePeer::build(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-            "apply_link_wrench",
-        )
-    })
-}
-const PEER_CHANNEL_CAP: usize = 1024 * 1024;
-#[derive(Default)]
-struct Captured {
-    bytes: Vec<u8>,
-    error: Option<String>,
-    exceeded: bool,
-}
-fn capture<R: Read + Send + 'static>(
-    stream: R,
-    state: Arc<Mutex<Captured>>,
-    lines: Option<mpsc::SyncSender<String>>,
-) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stream).take((PEER_CHANNEL_CAP + 1) as u64);
-        loop {
-            let mut line = Vec::new();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) => return,
-                Ok(_) => {
-                    let mut saved = state.lock().unwrap();
-                    let remaining = PEER_CHANNEL_CAP - saved.bytes.len();
-                    saved
-                        .bytes
-                        .extend_from_slice(&line[..line.len().min(remaining)]);
-                    if line.len() > remaining {
-                        saved.exceeded = true;
-                        return;
-                    }
-                    drop(saved);
-                    if let Some(sender) = &lines {
-                        if line.last() == Some(&b'\n') {
-                            line.pop();
-                        }
-                        let text = match String::from_utf8(line) {
-                            Ok(text) => text,
-                            Err(error) => {
-                                state.lock().unwrap().error = Some(error.to_string());
-                                return;
-                            }
-                        };
-                        if let Err(error) = sender.try_send(text) {
-                            state.lock().unwrap().error =
-                                Some(format!("bounded phase channel: {error}"));
-                            return;
-                        }
-                    }
-                }
-                Err(error) => {
-                    state.lock().unwrap().error = Some(error.to_string());
-                    return;
-                }
-            }
-        }
-    })
-}
-struct Peer {
-    child: Child,
-    lines: mpsc::Receiver<String>,
-    readers: Vec<std::thread::JoinHandle<()>>,
-    stdout: Arc<Mutex<Captured>>,
-    stderr: Arc<Mutex<Captured>>,
-    status: Option<std::process::ExitStatus>,
-    retired: bool,
-    retired_clean: bool,
-    reported: bool,
-}
-impl Peer {
-    fn diagnostics(&self) -> String {
-        let channel = |name: &str, state: &Arc<Mutex<Captured>>| {
-            let saved = state.lock().unwrap();
-            let bytes = match std::str::from_utf8(&saved.bytes) {
-                Ok(text) => format!("{text:?}"),
-                Err(_) => format!("{:?}", saved.bytes),
-            };
-            format!(
-                "{name}: captured_bytes={} exceeded={} read_error={:?} contents={bytes}",
-                saved.bytes.len(),
-                saved.exceeded,
-                saved.error
-            )
-        };
-        format!(
-            "actual_wait={:?}; {}\n{}",
-            self.status,
-            channel("stdout", &self.stdout),
-            channel("stderr", &self.stderr)
-        )
-    }
-    fn retire(&mut self, force: bool) -> String {
-        if self.retired {
-            return self.diagnostics();
-        }
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut cleanup = Vec::new();
-        if force && self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    if let Err(error) = self.child.kill() {
-                        cleanup.push(format!("owned kill: {error}"));
-                    }
-                }
-            }
-        }
-        while self.status.is_none() && Instant::now() < deadline {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => std::thread::sleep(Duration::from_millis(1)),
-                Err(error) => {
-                    cleanup.push(format!("owned wait: {error}"));
-                    break;
-                }
-            }
-        }
-        if self.status.is_some() {
-            while self.readers.iter().any(|reader| !reader.is_finished())
-                && Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            let readers = std::mem::take(&mut self.readers);
-            for reader in readers {
-                if reader.is_finished() {
-                    if reader.join().is_err() {
-                        cleanup.push("channel reader panicked".into());
-                    }
-                } else {
-                    cleanup.push("channel reader completion UNKNOWN at cleanup deadline".into());
-                }
-            }
-        } else {
-            cleanup.push("actual native wait UNKNOWN at cleanup deadline".into());
-        }
-        self.retired_clean = self.status.is_some() && cleanup.is_empty();
-        self.retired = true;
-        format!("{}; cleanup={cleanup:?}", self.diagnostics())
-    }
-    fn fail(&mut self, message: impl std::fmt::Display) -> ! {
-        let details = self.retire(true);
-        self.reported = true;
-        panic!("native wrench peer: {message}; {details}");
-    }
-    fn line(&mut self, server: &mut Server) -> String {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            let broken = [&self.stdout, &self.stderr].into_iter().any(|state| {
-                let saved = state.lock().unwrap();
-                saved.exceeded || saved.error.is_some()
-            });
-            if broken {
-                self.fail("bounded channel capture failed");
-            }
-            match self.lines.try_recv() {
-                Ok(value) => return value,
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(error) => self.fail(format!("phase channel closed: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged eight-second phase deadline");
-            }
-            if let Err(error) = server.update() {
-                self.fail(format!("Server update: {error}"));
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-    fn next(&mut self) {
-        let result = self
-            .child
-            .stdin
-            .as_mut()
-            .ok_or_else(|| std::io::Error::other("missing owned stdin"))
-            .and_then(|input| {
-                writeln!(input, "next")?;
-                input.flush()
-            });
-        if let Err(error) = result {
-            self.fail(format!("phase input: {error}"));
-        }
-    }
-    fn finish(&mut self) -> (std::process::ExitStatus, String) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while self.status.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(status)) => self.status = Some(status),
-                Ok(None) => {}
-                Err(error) => self.fail(format!("exit wait: {error}")),
-            }
-            if Instant::now() >= deadline {
-                self.fail("unchanged five-second exit deadline");
-            }
-            if self.status.is_none() {
-                std::thread::yield_now();
-            }
-        }
-        let details = self.retire(false);
-        let failed = [&self.stdout, &self.stderr].into_iter().any(|state| {
-            let saved = state.lock().unwrap();
-            saved.exceeded || saved.error.is_some()
-        });
-        if failed || !self.retired_clean {
-            self.reported = true;
-            panic!("native wrench channel capture failed: {details}");
-        }
-        let status = self.status.unwrap();
-        let stderr = String::from_utf8(self.stderr.lock().unwrap().bytes.clone())
-            .unwrap_or_else(|error| format!("non-UTF8 native stderr: {error}"));
-        (status, stderr)
-    }
-}
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if !self.retired || std::thread::panicking() && !self.reported {
-            eprintln!("native wrench retained diagnostics: {}", self.retire(true));
-        }
-    }
-}
 #[test]
-fn actual_cpp_entity_wrench_and_clear_messages_drive_the_rust_world() {
+fn actual_wire_entity_wrench_and_clear_messages_drive_the_rust_world() {
     let network = Network::new();
     let options = network.options();
     let sim = load(XML);
     let body = id(&sim, "default::rig::body");
     let mut server = network.server(sim, options.clone()).unwrap();
     assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
-    let mut command = Command::new(&peer().binary);
-    peer().configure_runtime(&mut command);
-    command
-        .arg(body.to_string())
-        .env("GZ_PARTITION", &options.partition)
-        .env("GZ_IP", "127.0.0.1")
-        .env("ZENOH_CONFIG", network.dir.path().join("client.json"))
-        .env("GZ_TRANSPORT_TOPIC_STATISTICS", "0")
-        .env_remove("GZ_DISCOVERY_MSG_PORT")
-        .env_remove("GZ_DISCOVERY_SRV_PORT")
-        .env_remove("GZ_DISCOVERY_MULTICAST_IP")
-        .env_remove("GZ_TRANSPORT_USERNAME")
-        .env_remove("GZ_TRANSPORT_PASSWORD")
-        .env_remove("GZ_RELAY")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let output = child.stdout.take().unwrap();
-    let errors = child.stderr.take().unwrap();
-    let (send, lines) = mpsc::sync_channel(16);
-    let stdout = Arc::new(Mutex::new(Captured::default()));
-    let stderr = Arc::new(Mutex::new(Captured::default()));
-    let readers = vec![
-        capture(output, Arc::clone(&stdout), Some(send)),
-        capture(errors, Arc::clone(&stderr), None),
-    ];
-    let mut peer = Peer {
-        child,
-        lines,
-        readers,
-        stdout,
-        stderr,
-        status: None,
-        retired: false,
-        retired_clean: false,
-        reported: false,
-    };
-    assert_eq!(peer.line(&mut server), "READY wrench inputs");
-    peer.next();
-    assert_eq!(peer.line(&mut server), "SENT once");
+    let inputs = wire_peer::Inputs::new(
+        network.clients.clone(),
+        [
+            "/world/default/wrench",
+            "/world/default/wrench/persistent",
+            "/world/default/wrench/clear",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(slot, topic)| {
+            (
+                options.topic_key(topic).unwrap(),
+                if slot == 2 {
+                    "gz.msgs.Entity"
+                } else {
+                    "gz.msgs.EntityWrench"
+                },
+            )
+        })
+        .collect(),
+    );
+    inputs.wait_matching(&[0, 1, 2], true);
+    let once = wrench(body, 4.0, 2.0);
+    assert_eq!(
+        inputs.send(0, "gz.msgs.EntityWrench", &once),
+        once.encode_to_vec()
+    );
     wait(&mut server, "cpp once admission queued=1", |s| {
         s.counters().link_wrenches_queued == 1
     });
     step(&mut server, 1);
     close(motion(server.simulation()).0[0], 0.002);
     close(motion(server.simulation()).1[2], 0.002);
-    peer.next();
-    assert_eq!(peer.line(&mut server), "SENT persistent");
+    for message in [wrench(body, 1.0, 2.0), wrench(body, 3.0, 4.0)] {
+        assert_eq!(
+            inputs.send(1, "gz.msgs.EntityWrench", &message),
+            message.encode_to_vec()
+        );
+    }
     wait(&mut server, "cpp persistent admission queued=3", |s| {
         s.counters().link_wrenches_queued == 3
     });
     step(&mut server, 2);
     close(motion(server.simulation()).0[0], 0.006);
     close(motion(server.simulation()).1[2], 0.014);
-    peer.next();
-    assert_eq!(peer.line(&mut server), "SENT clear");
+    let clear = target(body);
+    assert_eq!(
+        inputs.send(2, "gz.msgs.Entity", &clear),
+        clear.encode_to_vec()
+    );
     wait(&mut server, "cpp clear admission clears=1", |s| {
         s.counters().link_wrench_clears_queued == 1
     });
@@ -690,15 +443,6 @@ fn actual_cpp_entity_wrench_and_clear_messages_drive_the_rust_world() {
     step(&mut server, 2);
     close(motion(server.simulation()).0[0], 0.006);
     close(motion(server.simulation()).1[2], 0.014);
-    peer.next();
-    assert_eq!(peer.line(&mut server), "PASS canonical ApplyLinkWrench");
-    let (status, stderr) = peer.finish();
-    assert!(
-        status.success(),
-        "{status}: {stderr}; {}",
-        peer.diagnostics()
-    );
-    assert!(stderr.is_empty(), "{stderr}");
     assert_eq!(
         (
             server.counters().wrench_messages_received,
