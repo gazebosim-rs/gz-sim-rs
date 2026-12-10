@@ -1,0 +1,1690 @@
+{
+  "command": "RUSTC_WRAPPER= cargo run --locked --release -p gz-sim-cli --example returning_ankle",
+  "output_sha256": "3dfd975c1da1f33a6b865c4366ccc98e1cb860d5cab88da3a884d5661e15aade",
+  "trials": 43,
+  "steps": 6193,
+  "strikes": 27,
+  "step_us": [
+    500,
+    1000,
+    2000,
+    4000,
+    20000,
+    100000,
+    200000
+  ],
+  "worst_absolute_errors": {
+    "max_position_m": 7.217131115673835E-14,
+    "max_velocity_m_s": 1.3033794061099293E-12,
+    "max_rotation_rad": 3.632585125455401E-13,
+    "max_spin_rad_s": 5.648404161673025E-12,
+    "max_corner_force_n": 4.438085454694374E-10,
+    "max_corner_impulse_ns": 1.3820944388953649E-11,
+    "max_traction_n": 1.690646520098685E-9,
+    "max_tangential_impulse_ns": 5.270577467365116E-12,
+    "max_cop_m": 3.369674008704955E-13,
+    "max_hinge_force_n": 1.652136377003673E-8,
+    "max_momentum_error_ns": 6.2686427276745E-12,
+    "max_angular_momentum_error_nms": 3.021146718337137E-12,
+    "max_energy_error_j": 1.5631940186722204E-12,
+    "max_duration_error_s": 0.0,
+    "impact_time_s": 4.694855615383631e-13,
+    "lift_m": 1.7392337570143468e-14,
+    "strike_normal_impulse_ns": 1.3324341630038816e-12,
+    "strike_tangential_impulse_ns": 6.62937568526635e-13,
+    "strike_corner_normal_impulse_ns": 8.510137039507981e-13,
+    "strike_hinge_impulse_ns": 1.1212148969176827e-12,
+    "strike_energy_loss_j": 5.39950029132541e-14
+  },
+  "trials_by_clock": [
+    {
+      "case": "long_grip",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229565,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": 0.0896045320523539,
+      "impact_time_s": 0.14892933049790733,
+      "expected_impact_time_s": 0.14892933049756776,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.15200000000000002,
+      "normal_impulse_ns": 0.2039885597865655,
+      "expected_normal_impulse_ns": 0.20398855978578623,
+      "corner_impulses_ns": [
+        0.11641954476014964,
+        0.08756901502641586,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475966075,
+        0.08756901502612548,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895999318,
+        -0.029318274895999315,
+        -1.734723475976807E-18,
+        0.0
+      ],
+      "outgoing_normal_m_s": [
+        -7.251144129583054E-16,
+        5.637851296924623E-16,
+        0.026120063324263226,
+        0.026120063324264517
+      ],
+      "impact_energy_loss_j": 0.002990296335730759,
+      "final_lift_m": 0.00034265541718150536,
+      "expected_final_lift_m": 0.0003426554171689425
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        -0.3,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229524,
+      "grip_time_s": 0.07264875845689504,
+      "anchor_time_s": 0.08960453205235391,
+      "impact_time_s": 0.14892933049790744,
+      "expected_impact_time_s": 0.14892933049756774,
+      "end_s": 0.2,
+      "landing_corners": [
+        2,
+        3
+      ],
+      "first_sample_s": 0.15200000000000002,
+      "normal_impulse_ns": 0.20398855978656583,
+      "expected_normal_impulse_ns": 0.20398855978578623,
+      "corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.08756901502641598,
+        0.11641954476014985
+      ],
+      "expected_corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.08756901502612734,
+        0.11641954475965889
+      ],
+      "incoming_normal_m_s": [
+        0.0,
+        -1.734723475976807E-18,
+        -0.029318274895999363,
+        -0.029318274895999367
+      ],
+      "outgoing_normal_m_s": [
+        0.026120063324264545,
+        0.026120063324263296,
+        5.499073418846478E-16,
+        -6.990935608186533E-16
+      ],
+      "impact_energy_loss_j": 0.0029902963357307695,
+      "final_lift_m": 0.00034265541718150536,
+      "expected_final_lift_m": 0.0003426554171689425
+    },
+    {
+      "case": "mirrored",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        -0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320722956,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": 0.0896045320523539,
+      "impact_time_s": 0.14892933049790727,
+      "expected_impact_time_s": 0.1489293304975677,
+      "end_s": 0.2,
+      "landing_corners": [
+        2,
+        3
+      ],
+      "first_sample_s": 0.15200000000000002,
+      "normal_impulse_ns": 0.20398855978656533,
+      "expected_normal_impulse_ns": 0.20398855978578645,
+      "corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.11641954476014954,
+        0.08756901502641577
+      ],
+      "expected_corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.116419544759659,
+        0.08756901502612745
+      ],
+      "incoming_normal_m_s": [
+        0.0,
+        0.0,
+        -0.029318274895999294,
+        -0.029318274895999294
+      ],
+      "outgoing_normal_m_s": [
+        0.02612006332426322,
+        0.026120063324264475,
+        -7.077671781985373E-16,
+        5.464378949326942E-16
+      ],
+      "impact_energy_loss_j": 0.0029902963357307548,
+      "final_lift_m": 0.0003426554171815019,
+      "expected_final_lift_m": 0.000342655417168939
+    },
+    {
+      "case": "backwards",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320722957,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": 0.08960453205235391,
+      "impact_time_s": 0.14892933049790744,
+      "expected_impact_time_s": 0.14892933049756774,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.15200000000000002,
+      "normal_impulse_ns": 0.20398855978656577,
+      "expected_normal_impulse_ns": 0.20398855978578645,
+      "corner_impulses_ns": [
+        0.08756901502641594,
+        0.11641954476014982,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.08756901502612745,
+        0.116419544759659,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895999356,
+        -0.029318274895999356,
+        0.0,
+        -1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        5.585809592645319E-16,
+        -7.077671781985373E-16,
+        0.026120063324264545,
+        0.02612006332426328
+      ],
+      "impact_energy_loss_j": 0.0029902963357307673,
+      "final_lift_m": 0.00034265541718150536,
+      "expected_final_lift_m": 0.0003426554171689425
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "edge_time_s": 0.06193071320722967,
+      "grip_time_s": 0.072648758456895,
+      "anchor_time_s": 0.08960453205235383,
+      "impact_time_s": 0.14892933049790716,
+      "expected_impact_time_s": 0.1489293304975659,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.15200000000000002,
+      "normal_impulse_ns": 0.20398855978656583,
+      "expected_normal_impulse_ns": 0.20398855978578467,
+      "corner_impulses_ns": [
+        0.11641954476014978,
+        0.08756901502641605,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475965632,
+        0.08756901502612835,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895999336,
+        -0.029318274895999332,
+        -3.469446951953614E-18,
+        1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        -6.765421556309548E-16,
+        5.412337245047638E-16,
+        0.02612006332426329,
+        0.026120063324264507
+      ],
+      "impact_energy_loss_j": 0.002990296335730766,
+      "final_lift_m": 0.00034265541718150536,
+      "expected_final_lift_m": 0.00034265541716888004
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 4000,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.04309353559773987,
+      "grip_time_s": 0.06582308323906891,
+      "anchor_time_s": 0.07462451525784615,
+      "impact_time_s": 0.15286005494303864,
+      "expected_impact_time_s": 0.1528600549425763,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.156,
+      "normal_impulse_ns": 0.25776712093653154,
+      "expected_normal_impulse_ns": 0.2577671209352337,
+      "corner_impulses_ns": [
+        0.14854776289126434,
+        0.10921935804526718,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.14854776289043467,
+        0.10921935804479903,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.03757476236156625,
+        -0.03757476236156625,
+        3.469446951953614E-18,
+        3.469446951953614E-18
+      ],
+      "outgoing_normal_m_s": [
+        -8.604228440844963E-16,
+        6.973588373426765E-16,
+        0.0334629860043823,
+        0.03346298600438386
+      ],
+      "impact_energy_loss_j": 0.00484276915690764,
+      "final_lift_m": 0.0007848671584547613,
+      "expected_final_lift_m": 0.0007848671584452689
+    },
+    {
+      "case": "free_slide",
+      "step_us": 4000,
+      "friction": 0.3,
+      "local_velocity_m_s": [
+        1.2,
+        0.9,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": null,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "tipping_only",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229565,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.07200000000000001
+    },
+    {
+      "case": "single_grip",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229565,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.08800000000000001
+    },
+    {
+      "case": "anchored_only",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229565,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": 0.0896045320523539,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "long_grip",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232396,
+      "grip_time_s": 0.07264875845689554,
+      "anchor_time_s": 0.08960453205235464,
+      "impact_time_s": 0.1489293304979014,
+      "expected_impact_time_s": 0.1489293304975678,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.15000000000000002,
+      "normal_impulse_ns": 0.20398855978653416,
+      "expected_normal_impulse_ns": 0.20398855978578756,
+      "corner_impulses_ns": [
+        0.11641954476013101,
+        0.08756901502640314,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475966142,
+        0.08756901502612614,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.02931827489599454,
+        -0.02931827489599454,
+        0.0,
+        0.0
+      ],
+      "outgoing_normal_m_s": [
+        -6.609296443471635E-16,
+        5.134781488891349E-16,
+        0.026120063324259042,
+        0.026120063324260215
+      ],
+      "impact_energy_loss_j": 0.002990296335729813,
+      "final_lift_m": 0.00034265541718118617,
+      "expected_final_lift_m": 0.0003426554171689425
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        -0.3,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232334,
+      "grip_time_s": 0.07264875845689554,
+      "anchor_time_s": 0.08960453205235464,
+      "impact_time_s": 0.14892933049790144,
+      "expected_impact_time_s": 0.14892933049756765,
+      "end_s": 0.2,
+      "landing_corners": [
+        2,
+        3
+      ],
+      "first_sample_s": 0.15000000000000002,
+      "normal_impulse_ns": 0.20398855978653407,
+      "expected_normal_impulse_ns": 0.20398855978578734,
+      "corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.08756901502640309,
+        0.11641954476013097
+      ],
+      "expected_corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.08756901502612605,
+        0.11641954475966129
+      ],
+      "incoming_normal_m_s": [
+        1.734723475976807E-18,
+        -1.734723475976807E-18,
+        -0.029318274895994548,
+        -0.029318274895994555
+      ],
+      "outgoing_normal_m_s": [
+        0.026120063324260187,
+        0.02612006332425905,
+        4.701100619897147E-16,
+        -6.678685382510707E-16
+      ],
+      "impact_energy_loss_j": 0.0029902963357298124,
+      "final_lift_m": 0.00034265541718118617,
+      "expected_final_lift_m": 0.00034265541716893555
+    },
+    {
+      "case": "mirrored",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        -0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320723239,
+      "grip_time_s": 0.07264875845689556,
+      "anchor_time_s": 0.08960453205235462,
+      "impact_time_s": 0.14892933049790127,
+      "expected_impact_time_s": 0.1489293304975677,
+      "end_s": 0.2,
+      "landing_corners": [
+        2,
+        3
+      ],
+      "first_sample_s": 0.15000000000000002,
+      "normal_impulse_ns": 0.20398855978653385,
+      "expected_normal_impulse_ns": 0.2039885597857869,
+      "corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.11641954476013083,
+        0.08756901502640303
+      ],
+      "expected_corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.11641954475965922,
+        0.08756901502612767
+      ],
+      "incoming_normal_m_s": [
+        1.734723475976807E-18,
+        1.734723475976807E-18,
+        -0.029318274895994485,
+        -0.029318274895994485
+      ],
+      "outgoing_normal_m_s": [
+        0.026120063324258973,
+        0.026120063324260215,
+        -6.817463260588852E-16,
+        5.585809592645319E-16
+      ],
+      "impact_energy_loss_j": 0.002990296335729803,
+      "final_lift_m": 0.00034265541718117923,
+      "expected_final_lift_m": 0.000342655417168939
+    },
+    {
+      "case": "backwards",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232375,
+      "grip_time_s": 0.07264875845689556,
+      "anchor_time_s": 0.08960453205235466,
+      "impact_time_s": 0.1489293304979015,
+      "expected_impact_time_s": 0.14892933049756749,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.15000000000000002,
+      "normal_impulse_ns": 0.20398855978653413,
+      "expected_normal_impulse_ns": 0.20398855978578667,
+      "corner_impulses_ns": [
+        0.0875690150264031,
+        0.11641954476013101,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.08756901502612664,
+        0.11641954475966003,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895994548,
+        -0.029318274895994544,
+        -3.469446951953614E-18,
+        -1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        5.30825383648903E-16,
+        -6.800116025829084E-16,
+        0.026120063324260236,
+        0.026120063324259025
+      ],
+      "impact_energy_loss_j": 0.002990296335729813,
+      "final_lift_m": 0.0003426554171811931,
+      "expected_final_lift_m": 0.0003426554171689286
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "edge_time_s": 0.06193071320723226,
+      "grip_time_s": 0.07264875845689552,
+      "anchor_time_s": 0.08960453205235457,
+      "impact_time_s": 0.14892933049790125,
+      "expected_impact_time_s": 0.14892933049756588,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.15000000000000002,
+      "normal_impulse_ns": 0.20398855978653405,
+      "expected_normal_impulse_ns": 0.2039885597857849,
+      "corner_impulses_ns": [
+        0.11641954476013093,
+        0.08756901502640312,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475965864,
+        0.08756901502612625,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895994534,
+        -0.029318274895994534,
+        -1.734723475976807E-18,
+        -1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        -6.973588373426765E-16,
+        5.516420653606247E-16,
+        0.026120063324259,
+        0.02612006332426025
+      ],
+      "impact_energy_loss_j": 0.002990296335729811,
+      "final_lift_m": 0.0003426554171811827,
+      "expected_final_lift_m": 0.00034265541716889045
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 2000,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0430935355977428,
+      "grip_time_s": 0.06582308323906888,
+      "anchor_time_s": 0.07462451525784573,
+      "impact_time_s": 0.1528600549430458,
+      "expected_impact_time_s": 0.15286005494257632,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.154,
+      "normal_impulse_ns": 0.25776712093656634,
+      "expected_normal_impulse_ns": 0.2577671209352339,
+      "corner_impulses_ns": [
+        0.1485477628912858,
+        0.10921935804528056,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.14854776289043478,
+        0.10921935804479913,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.03757476236157184,
+        -0.03757476236157184,
+        0.0,
+        0.0
+      ],
+      "outgoing_normal_m_s": [
+        -8.777700788442644E-16,
+        7.528699885739343E-16,
+        0.033462986004387255,
+        0.03346298600438888
+      ],
+      "impact_energy_loss_j": 0.004842769156909015,
+      "final_lift_m": 0.0007848671584550493,
+      "expected_final_lift_m": 0.0007848671584452689
+    },
+    {
+      "case": "free_slide",
+      "step_us": 2000,
+      "friction": 0.3,
+      "local_velocity_m_s": [
+        1.2,
+        0.9,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": null,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "tipping_only",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232396,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.07200000000000001
+    },
+    {
+      "case": "single_grip",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232396,
+      "grip_time_s": 0.07264875845689554,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.08800000000000001
+    },
+    {
+      "case": "anchored_only",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232396,
+      "grip_time_s": 0.07264875845689554,
+      "anchor_time_s": 0.08960453205235464,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "long_grip",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284244,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235902,
+      "impact_time_s": 0.14892933049787008,
+      "expected_impact_time_s": 0.14892933049756732,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.20398855978638383,
+      "expected_normal_impulse_ns": 0.20398855978578734,
+      "corner_impulses_ns": [
+        0.11641954476004077,
+        0.08756901502634307,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475966038,
+        0.08756901502612696,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895971407,
+        -0.0293182748959714,
+        -1.734723475976807E-18,
+        1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        -7.199102425303749E-16,
+        5.499073418846478E-16,
+        0.0261200633242384,
+        0.02612006332423967
+      ],
+      "impact_energy_loss_j": 0.0029902963357252496,
+      "final_lift_m": 0.00034265541717955206,
+      "expected_final_lift_m": 0.0003426554171689286
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        -0.3,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284216,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235902,
+      "impact_time_s": 0.14892933049787008,
+      "expected_impact_time_s": 0.14892933049756732,
+      "end_s": 0.2,
+      "landing_corners": [
+        2,
+        3
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.20398855978638403,
+      "expected_normal_impulse_ns": 0.20398855978578734,
+      "corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.08756901502634314,
+        0.11641954476004089
+      ],
+      "expected_corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.08756901502612882,
+        0.11641954475965852
+      ],
+      "incoming_normal_m_s": [
+        1.734723475976807E-18,
+        0.0,
+        -0.029318274895971393,
+        -0.029318274895971393
+      ],
+      "outgoing_normal_m_s": [
+        0.02612006332423967,
+        0.026120063324238448,
+        5.551115123125783E-16,
+        -6.661338147750939E-16
+      ],
+      "impact_energy_loss_j": 0.0029902963357252513,
+      "final_lift_m": 0.00034265541717955206,
+      "expected_final_lift_m": 0.0003426554171689286
+    },
+    {
+      "case": "mirrored",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        -0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728428,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235903,
+      "impact_time_s": 0.1489293304978701,
+      "expected_impact_time_s": 0.14892933049756737,
+      "end_s": 0.2,
+      "landing_corners": [
+        2,
+        3
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.20398855978638397,
+      "expected_normal_impulse_ns": 0.20398855978578734,
+      "corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.11641954476004084,
+        0.08756901502634314
+      ],
+      "expected_corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.11641954475965853,
+        0.08756901502612881
+      ],
+      "incoming_normal_m_s": [
+        0.0,
+        0.0,
+        -0.029318274895971413,
+        -0.029318274895971413
+      ],
+      "outgoing_normal_m_s": [
+        0.02612006332423843,
+        0.02612006332423969,
+        -7.077671781985373E-16,
+        5.516420653606247E-16
+      ],
+      "impact_energy_loss_j": 0.0029902963357252526,
+      "final_lift_m": 0.000342655417179559,
+      "expected_final_lift_m": 0.0003426554171689286
+    },
+    {
+      "case": "backwards",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728423,
+      "grip_time_s": 0.07264875845689583,
+      "anchor_time_s": 0.08960453205235902,
+      "impact_time_s": 0.14892933049787002,
+      "expected_impact_time_s": 0.14892933049756732,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.20398855978638392,
+      "expected_normal_impulse_ns": 0.20398855978578734,
+      "corner_impulses_ns": [
+        0.0875690150263431,
+        0.11641954476004082,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.08756901502612789,
+        0.11641954475965945,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895971372,
+        -0.02931827489597138,
+        1.734723475976807E-18,
+        -1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        5.84601811404184E-16,
+        -6.886852199627924E-16,
+        0.026120063324239683,
+        0.026120063324238406
+      ],
+      "impact_energy_loss_j": 0.0029902963357252474,
+      "final_lift_m": 0.00034265541717955206,
+      "expected_final_lift_m": 0.0003426554171689286
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "edge_time_s": 0.06193071320728446,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235897,
+      "impact_time_s": 0.1489293304978697,
+      "expected_impact_time_s": 0.1489293304975657,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.20398855978638253,
+      "expected_normal_impulse_ns": 0.20398855978578556,
+      "corner_impulses_ns": [
+        0.11641954476004004,
+        0.08756901502634247,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475965816,
+        0.0875690150261274,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895971212,
+        -0.02931827489597122,
+        1.734723475976807E-18,
+        -1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        -7.251144129583054E-16,
+        5.48172618408671E-16,
+        0.026120063324238243,
+        0.026120063324239516
+      ],
+      "impact_energy_loss_j": 0.002990296335725211,
+      "final_lift_m": 0.0003426554171795486,
+      "expected_final_lift_m": 0.00034265541716888004
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 1000,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.04309353559773987,
+      "grip_time_s": 0.06582308323906895,
+      "anchor_time_s": 0.07462451525784629,
+      "impact_time_s": 0.15286005494303903,
+      "expected_impact_time_s": 0.15286005494257718,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.153,
+      "normal_impulse_ns": 0.25776712093652987,
+      "expected_normal_impulse_ns": 0.25776712093523546,
+      "corner_impulses_ns": [
+        0.1485477628912636,
+        0.10921935804526627,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.14854776289043647,
+        0.10921935804479899,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.037574762361566094,
+        -0.037574762361566094,
+        3.469446951953614E-18,
+        0.0
+      ],
+      "outgoing_normal_m_s": [
+        -8.569533971325427E-16,
+        6.938893903907228E-16,
+        0.03346298600438216,
+        0.033462986004383716
+      ],
+      "impact_energy_loss_j": 0.004842769156907589,
+      "final_lift_m": 0.0007848671584547821,
+      "expected_final_lift_m": 0.0007848671584452863
+    },
+    {
+      "case": "free_slide",
+      "step_us": 1000,
+      "friction": 0.3,
+      "local_velocity_m_s": [
+        1.2,
+        0.9,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": null,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "tipping_only",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284244,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.07200000000000001
+    },
+    {
+      "case": "single_grip",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284244,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.08800000000000001
+    },
+    {
+      "case": "anchored_only",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284244,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235902,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "long_grip",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728399,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.08960453205235788,
+      "impact_time_s": 0.14892933049783952,
+      "expected_impact_time_s": 0.14892933049755852,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.20398855978593,
+      "expected_normal_impulse_ns": 0.20398855978576913,
+      "corner_impulses_ns": [
+        0.11641954475978261,
+        0.08756901502614738,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475964664,
+        0.0875690150261225,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895906438,
+        -0.029318274895906434,
+        0.0,
+        1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        -6.83481049534862E-16,
+        5.759281940243E-16,
+        0.026120063324180553,
+        0.026120063324181812
+      ],
+      "impact_energy_loss_j": 0.0029902963357119707,
+      "final_lift_m": 0.00034265541717578424,
+      "expected_final_lift_m": 0.00034265541716862677
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        -0.3,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284015,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.08960453205235788,
+      "impact_time_s": 0.14892933049783946,
+      "expected_impact_time_s": 0.14892933049755863,
+      "end_s": 0.2,
+      "landing_corners": [
+        2,
+        3
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.20398855978592959,
+      "expected_normal_impulse_ns": 0.20398855978576957,
+      "corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.08756901502614724,
+        0.11641954475978235
+      ],
+      "expected_corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.08756901502612272,
+        0.11641954475964686
+      ],
+      "incoming_normal_m_s": [
+        1.734723475976807E-18,
+        -1.734723475976807E-18,
+        -0.029318274895906396,
+        -0.029318274895906403
+      ],
+      "outgoing_normal_m_s": [
+        0.026120063324181722,
+        0.026120063324180542,
+        5.048045315092509E-16,
+        -6.74807432154978E-16
+      ],
+      "impact_energy_loss_j": 0.0029902963357119608,
+      "final_lift_m": 0.00034265541717578077,
+      "expected_final_lift_m": 0.00034265541716863024
+    },
+    {
+      "case": "mirrored",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        -0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284036,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.08960453205235788,
+      "impact_time_s": 0.14892933049783952,
+      "expected_impact_time_s": 0.1489293304975586,
+      "end_s": 0.2,
+      "landing_corners": [
+        2,
+        3
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.2039885597859299,
+      "expected_normal_impulse_ns": 0.20398855978576957,
+      "corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.11641954475978253,
+        0.08756901502614735
+      ],
+      "expected_corner_impulses_ns": [
+        0.0,
+        0.0,
+        0.11641954475964592,
+        0.08756901502612366
+      ],
+      "incoming_normal_m_s": [
+        -1.734723475976807E-18,
+        1.734723475976807E-18,
+        -0.02931827489590643,
+        -0.029318274895906424
+      ],
+      "outgoing_normal_m_s": [
+        0.026120063324180542,
+        0.0261200633241818,
+        -6.886852199627924E-16,
+        5.672545766444159E-16
+      ],
+      "impact_energy_loss_j": 0.002990296335711968,
+      "final_lift_m": 0.00034265541717578424,
+      "expected_final_lift_m": 0.00034265541716863024
+    },
+    {
+      "case": "backwards",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728406,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.0896045320523579,
+      "impact_time_s": 0.14892933049783952,
+      "expected_impact_time_s": 0.14892933049755852,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.20398855978593006,
+      "expected_normal_impulse_ns": 0.20398855978576935,
+      "corner_impulses_ns": [
+        0.08756901502614743,
+        0.11641954475978263,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.08756901502612167,
+        0.11641954475964768,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895906445,
+        -0.029318274895906445,
+        1.734723475976807E-18,
+        1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        5.464378949326942E-16,
+        -6.557254739192331E-16,
+        0.02612006332418179,
+        0.02612006332418059
+      ],
+      "impact_energy_loss_j": 0.002990296335711972,
+      "final_lift_m": 0.00034265541717578424,
+      "expected_final_lift_m": 0.00034265541716863024
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "edge_time_s": 0.061930713207283966,
+      "grip_time_s": 0.07264875845689671,
+      "anchor_time_s": 0.08960453205235774,
+      "impact_time_s": 0.148929330497839,
+      "expected_impact_time_s": 0.14892933049755638,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.14900000000000002,
+      "normal_impulse_ns": 0.2039885597859301,
+      "expected_normal_impulse_ns": 0.20398855978576536,
+      "corner_impulses_ns": [
+        0.11641954475978249,
+        0.08756901502614763,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475964578,
+        0.08756901502611958,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.0293182748959064,
+        -0.029318274895906403,
+        1.734723475976807E-18,
+        0.0
+      ],
+      "outgoing_normal_m_s": [
+        -6.539907504432563E-16,
+        5.464378949326942E-16,
+        0.026120063324180556,
+        0.026120063324181757
+      ],
+      "impact_energy_loss_j": 0.0029902963357119677,
+      "final_lift_m": 0.0003426554171757669,
+      "expected_final_lift_m": 0.0003426554171685643
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 500,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.04309353559773999,
+      "grip_time_s": 0.06582308323906916,
+      "anchor_time_s": 0.0746245152578464,
+      "impact_time_s": 0.15286005494298996,
+      "expected_impact_time_s": 0.15286005494259453,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.153,
+      "normal_impulse_ns": 0.2577671209358793,
+      "expected_normal_impulse_ns": 0.25776712093527165,
+      "corner_impulses_ns": [
+        0.14854776289088872,
+        0.10921935804499058,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.1485477628904592,
+        0.10921935804481245,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.03757476236147127,
+        -0.03757476236147127,
+        3.469446951953614E-18,
+        3.469446951953614E-18
+      ],
+      "outgoing_normal_m_s": [
+        -8.638922910364499E-16,
+        6.938893903907228E-16,
+        0.03346298600429771,
+        0.03346298600429927
+      ],
+      "impact_energy_loss_j": 0.004842769156883145,
+      "final_lift_m": 0.0007848671584529884,
+      "expected_final_lift_m": 0.0007848671584456471
+    },
+    {
+      "case": "free_slide",
+      "step_us": 500,
+      "friction": 0.3,
+      "local_velocity_m_s": [
+        1.2,
+        0.9,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": null,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "tipping_only",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728399,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.07200000000000001
+    },
+    {
+      "case": "single_grip",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728399,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": null,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.08800000000000001
+    },
+    {
+      "case": "anchored_only",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728399,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.08960453205235788,
+      "impact_time_s": null,
+      "expected_impact_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "long_grip",
+      "step_us": 20000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0619307132072549,
+      "grip_time_s": 0.07264875845689558,
+      "anchor_time_s": 0.08960453205235556,
+      "impact_time_s": 0.14892933049789817,
+      "expected_impact_time_s": 0.14892933049756502,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.16,
+      "normal_impulse_ns": 0.20398855978652802,
+      "expected_normal_impulse_ns": 0.20398855978578712,
+      "corner_impulses_ns": [
+        0.11641954476012686,
+        0.08756901502640116,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.11641954475965932,
+        0.0875690150261278,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895993438,
+        -0.029318274895993438,
+        -1.734723475976807E-18,
+        -1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        -6.643990912991171E-16,
+        5.100087019371813E-16,
+        0.026120063324258057,
+        0.02612006332425923
+      ],
+      "impact_energy_loss_j": 0.0029902963357296107,
+      "final_lift_m": 0.00034265541718106127,
+      "expected_final_lift_m": 0.0003426554171688939
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 100000,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.04309353559773869,
+      "grip_time_s": 0.06582308323906873,
+      "anchor_time_s": 0.0746245152578458,
+      "impact_time_s": 0.1528600549430369,
+      "expected_impact_time_s": 0.152860054942586,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.2,
+      "normal_impulse_ns": 0.25776712093652365,
+      "expected_normal_impulse_ns": 0.25776712093523857,
+      "corner_impulses_ns": [
+        0.14854776289125945,
+        0.10921935804526421,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.14854776289043897,
+        0.10921935804479961,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.03757476236156497,
+        -0.03757476236156497,
+        0.0,
+        0.0
+      ],
+      "outgoing_normal_m_s": [
+        -8.222589276130066E-16,
+        6.38378239159465E-16,
+        0.033462986004381204,
+        0.03346298600438266
+      ],
+      "impact_energy_loss_j": 0.004842769156907328,
+      "final_lift_m": 0.0007848671584546746,
+      "expected_final_lift_m": 0.0007848671584453348
+    },
+    {
+      "case": "long_grip",
+      "step_us": 200000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207287914,
+      "grip_time_s": 0.07264875845689579,
+      "anchor_time_s": 0.08960453205235763,
+      "impact_time_s": 0.14892933049788748,
+      "expected_impact_time_s": 0.14892933049756638,
+      "end_s": 0.2,
+      "landing_corners": [
+        0,
+        1
+      ],
+      "first_sample_s": 0.2,
+      "normal_impulse_ns": 0.20398855978648306,
+      "expected_normal_impulse_ns": 0.20398855978576758,
+      "corner_impulses_ns": [
+        0.11641954476009958,
+        0.08756901502638348,
+        0.0,
+        0.0
+      ],
+      "expected_corner_impulses_ns": [
+        0.1164195447596477,
+        0.08756901502611987,
+        0.0,
+        0.0
+      ],
+      "incoming_normal_m_s": [
+        -0.029318274895986374,
+        -0.029318274895986374,
+        1.734723475976807E-18,
+        1.734723475976807E-18
+      ],
+      "outgoing_normal_m_s": [
+        -6.140921104957897E-16,
+        5.342948306008566E-16,
+        0.026120063324251833,
+        0.02612006332425298
+      ],
+      "impact_energy_loss_j": 0.0029902963357282307,
+      "final_lift_m": 0.0003426554171805235,
+      "expected_final_lift_m": 0.00034265541716849146
+    }
+  ]
+}

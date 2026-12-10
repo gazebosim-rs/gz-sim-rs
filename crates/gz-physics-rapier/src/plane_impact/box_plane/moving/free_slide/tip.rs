@@ -51,6 +51,8 @@ impl RapierBackend {
     }
 }
 
+mod recontact;
+pub use recontact::ReturningAnkleStep;
 mod anchor;
 pub use anchor::AnchoredAnkleStep;
 mod dynamics;
@@ -85,6 +87,16 @@ impl Ankle {
         dt: f64,
         limit: Limit,
     ) -> Result<(Links, f64, AnchoredAnkleStep), PhysicsError> {
+        let (end, sweep, report) = self.edge_motion(start, dt, limit)?;
+        Ok((end, sweep, report.motion))
+    }
+
+    pub(in super::super) fn edge_motion(
+        &self,
+        start: Links,
+        dt: f64,
+        limit: Limit,
+    ) -> Result<(Links, f64, ReturningAnkleStep), PhysicsError> {
         let frame = self.slide_frame(start)?;
         let foot = start[1];
         let (edge, flat, at) =
@@ -98,15 +110,18 @@ impl Ankle {
                     return Ok((
                         end,
                         sweep,
-                        AnchoredAnkleStep {
-                            grip: GrippingAnkleStep {
-                                tipping: TippingAnkleStep {
-                                    slide,
+                        ReturningAnkleStep {
+                            impact: None,
+                            motion: AnchoredAnkleStep {
+                                grip: GrippingAnkleStep {
+                                    tipping: TippingAnkleStep {
+                                        slide,
+                                        ..Default::default()
+                                    },
                                     ..Default::default()
                                 },
                                 ..Default::default()
                             },
-                            ..Default::default()
                         },
                     ));
                 }
@@ -137,35 +152,67 @@ impl Ankle {
                 } else {
                     usize::from(y < 0.)
                 };
-                (Edge::new(frame, EDGES[i])?, Path::default(), None)
+                // At exact closure both sides are level. The closing side
+                // has negative vertical speed, the old support stays still.
+                let incoming =
+                    limit == Limit::Return && foot.q.x == 0. && foot.q.y == 0. && foot.v.z < 0.;
+                (
+                    Edge::new(frame, EDGES[i ^ usize::from(incoming)])?,
+                    Path::default(),
+                    None,
+                )
             };
         let remaining = dt - at.unwrap_or(0.);
         let roll::Interval {
             mut p,
-            last,
+            mut last,
+            return_time,
             grip_time,
             corner,
             anchor_time,
             anchored,
         } = edge.advance(remaining, flat, limit)?;
-        let end = edge.links(p);
+        let mut indices = edge.indices;
+        let mut impact = None;
+        let end = if let Some(t) = return_time {
+            let when = (at.unwrap_or(0.) + t).min(dt);
+            let (opposite, hit) = edge.transfer(p, when)?;
+            impact = Some(hit);
+            p.hinge += Vector::from(hit.strike.hinge_impulse_ns);
+            indices = opposite.indices;
+            let swept = p.turn.y;
+            let tail = opposite.advance(dt - when, p, Limit::Both)?;
+            if !tail.anchored {
+                return Err(unresolved());
+            }
+            last = tail.last;
+            p = tail.p;
+            let links = opposite.links(p);
+            p.turn.y += swept;
+            links
+        } else {
+            edge.links(p)
+        };
         p.turn.y += flat.turn.y;
         let (end, sweep, mut slide) = edge.frame.finish(end, p, last, dt, at.is_some())?;
         slide.support.sticking = anchored;
         Ok((
             end,
             sweep,
-            AnchoredAnkleStep {
-                anchored,
-                anchor_time_s: anchor_time.map(|t| (at.unwrap_or(0.) + t).min(dt)),
-                grip: GrippingAnkleStep {
-                    tipping: TippingAnkleStep {
-                        slide,
-                        edge_time_s: at,
-                        edge_corners: Some(edge.indices),
+            ReturningAnkleStep {
+                impact,
+                motion: AnchoredAnkleStep {
+                    anchored,
+                    anchor_time_s: anchor_time.map(|t| (at.unwrap_or(0.) + t).min(dt)),
+                    grip: GrippingAnkleStep {
+                        tipping: TippingAnkleStep {
+                            slide,
+                            edge_time_s: at,
+                            edge_corners: Some(indices),
+                        },
+                        grip_time_s: grip_time.map(|t| (at.unwrap_or(0.) + t).min(dt)),
+                        gripping_corner: corner.map(|i| indices[i]),
                     },
-                    grip_time_s: grip_time.map(|t| (at.unwrap_or(0.) + t).min(dt)),
-                    gripping_corner: corner.map(|i| edge.indices[i]),
                 },
             },
         ))
@@ -212,11 +259,16 @@ impl<'a> Edge<'a> {
 
     fn links(&self, p: Path) -> Links {
         let start = self.frame.start[1];
-        let pair = self.frame.pair;
         let q = (Rotation::from_rotation_z(p.turn.z)
             * start.q
             * Rotation::from_axis_angle(self.axis, p.turn.x))
         .normalize();
+        self.links_at(p, q)
+    }
+
+    fn links_at(&self, p: Path, q: Rotation) -> Links {
+        let start = self.frame.start[1];
+        let pair = self.frame.pair;
         let w = p.rate.z * Vector::Z + p.rate.x * (q * self.axis);
         let r = q * self.center;
         let center = (start.x + start.q * self.center + p.travel).with_z(pair.model[1].floor);

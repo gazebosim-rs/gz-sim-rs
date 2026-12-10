@@ -107,7 +107,16 @@ mod run;
 use run::{Tick, trial};
 const CAPTURE: bool = true;
 const ANCHOR: bool = true;
-fn unpack(h: StepReport) -> AnchoredAnkleStep {
+const RETURN: bool = false;
+fn unpack(
+    h: StepReport,
+) -> (
+    gz_physics_multifidelity::AnchoredAnkleStep,
+    Option<MovingAnkleStep>,
+) {
+    (motion(h), None)
+}
+fn motion(h: StepReport) -> AnchoredAnkleStep {
     h
 }
 fn cases() -> impl Iterator<Item = Case> {

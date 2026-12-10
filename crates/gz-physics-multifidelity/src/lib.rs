@@ -30,7 +30,7 @@ use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
     AnchoredAnkleStep, AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep,
     EdgeContact, FreeAnkleSlide, GrippingAnkleStep, HingedBoxStep, MovingAnkleSequence,
-    MovingAnkleStep, PlaneImpactStep, TippingAnkleStep,
+    MovingAnkleStep, PlaneImpactStep, ReturningAnkleStep, TippingAnkleStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -383,6 +383,19 @@ impl MultiFidelityBackend {
     ) -> Result<MovingAnkleStep, PhysicsError> {
         self.solver
             .step_moving_ankle_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Continue a sliding ankle through two stops and one rocking return.
+    /// See [`ReturningAnkleStep`] for the separate impact and support loads.
+    pub fn step_returning_ankle(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<ReturningAnkleStep, PhysicsError> {
+        self.solver
+            .step_returning_ankle(joint, plane, dt)
             .map_err(engine_error)
     }
 

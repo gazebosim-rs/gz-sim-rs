@@ -1,5 +1,17 @@
 # Local physics worklog
 
+## 2026-12-10 — Return impact on the opposite edge
+
+The opt-in `step_returning_ankle` follows the raised side back to the floor, solves the impulse across all four contacts and uses the remaining time to roll about the new edge. The ground reaction includes the strike once. Separate reports distinguish the instantaneous impulse from continuous loads. Ordinary robot stepping is unchanged. [Run the example and watch four gz-web-rs views](measurements/local-manipulation/returning-ankle.md).
+
+In the original slide the raised side landed at 148.929 ms. The heel took 0.11642 N·s and the toe took 0.08757 N·s of normal impulse. The old supporting side received none and rose 0.343 mm by 200 ms. The foot lost 2.9903 mJ at the strike. All four mirrored and side views passed playback and reset checks over 804 WebGPU frames.
+
+A closed-form angular momentum calculation checked an upright symmetric system in both directions at two speeds. For the pitched moving leg, a separate calculation projected momentum onto the two allowed motions after impact and independently integrated the smooth trajectory. Across 43 runs, 6,193 steps and 27 strikes, differences stayed below 4.70 × 10⁻¹³ s in timing, 1.34 × 10⁻¹² N·s in normal impulse and 1.57 × 10⁻¹² J in energy balance. Tests checked both sides of the predicted friction threshold and included a single 200 ms command spanning every transition, nanosecond splits, exact endpoints, five alternating returns across separate commands, pause, reset and rollback. All 273 backend tests and 166 tests across twenty CLI examples passed. All 940 previous trials reproduced byte for byte. Clippy and formatting passed.
+
+LLVM covered 219/228 changed production lines and 464/484 regions in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity, and 342/347 and 640/653 in gz-sim-cli.
+
+Next, track several returns within a single command. The new method accepts one return with both contacts fixed on either side of the impact. A second return, slip or an unsupported transfer rejects the whole command.
+
 ## 2026-12-09 — Rocking after the second corner stops
 
 The opt-in `step_anchored_ankle` follows a sliding edge through two successive stops. Both ends can then hold while the foot rocks and the ankle bends. The solver shares the force along the edge as equally as the two friction limits allow. It keeps the impulses and energy lost during earlier sliding. The fixed contacts do no work. Ordinary robot stepping is unchanged. [Run the example and watch four gz-web-rs views](measurements/local-manipulation/anchored-ankle.md).

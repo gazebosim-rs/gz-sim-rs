@@ -219,3 +219,6 @@ fn small_nonzero_slip_still_uses_kinetic_friction_until_arrest() {
 
 #[path = "anchored_tests.rs"]
 mod anchored_tests;
+
+#[path = "recontact_tests.rs"]
+mod recontact_tests;

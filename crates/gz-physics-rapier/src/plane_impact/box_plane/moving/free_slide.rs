@@ -63,9 +63,15 @@ pub(super) enum Limit {
     Sliding,
     One,
     Both,
+    Return,
+}
+impl Limit {
+    fn allows_anchor(self) -> bool {
+        matches!(self, Self::Both | Self::Return)
+    }
 }
 mod tip;
-pub use tip::{AnchoredAnkleStep, GrippingAnkleStep, TippingAnkleStep};
+pub use tip::{AnchoredAnkleStep, GrippingAnkleStep, ReturningAnkleStep, TippingAnkleStep};
 
 // Angular components are expressed about the yaw frame Y and world Z.
 // World translation follows the foot center on the flat and the edge

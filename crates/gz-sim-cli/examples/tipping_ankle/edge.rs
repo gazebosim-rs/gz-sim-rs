@@ -10,7 +10,7 @@ type Twist = [DVec3; 4];
 fn dot(a: Twist, b: Twist) -> f64 {
     a.into_iter().zip(b).map(|(x, y)| x.dot(y)).sum()
 }
-fn inertia(m: f64, h: [f64; 3], q: DQuat, w: DVec3) -> DVec3 {
+pub(super) fn inertia(m: f64, h: [f64; 3], q: DQuat, w: DVec3) -> DVec3 {
     let size = DVec3::from(h);
     let i = m / 3. * (DVec3::splat(size.length_squared()) - size * size);
     q * (i * (q.conjugate() * w))

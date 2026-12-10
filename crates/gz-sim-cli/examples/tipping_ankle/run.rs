@@ -72,6 +72,8 @@ pub(super) struct AnchorFrame {
 #[derive(Serialize)]
 pub(super) struct Tick {
     #[serde(flatten)]
+    pub(super) rebound: Option<oracle::jump::Pair>,
+    #[serde(flatten)]
     pub(super) anchor: Option<AnchorFrame>,
     #[serde(flatten)]
     pub(super) grip: Option<GripFrame>,
@@ -110,13 +112,15 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
     let mut edge = None;
     let mut grip = None;
     let mut anchor = None;
+    let mut returned = None;
     for ns in (0..=horizon(c)).step_by(c.step() as usize) {
         let step = if ns == 0 {
             StepReport::default()
         } else {
             p.advance().map_err(|e| format!("at {ns} ns: {e}"))?
         };
-        let report = unpack(step);
+        let (report, strike) = unpack(step);
+        let mut pair = oracle::jump::Pair::default();
         let corner = report.grip.gripping_corner;
         let capture = report.grip.grip_time_s;
         let step = report.grip.tipping;
@@ -138,6 +142,17 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
             let start = (ns - c.step()) as f64 * 1e-9;
             time = start + h.support.duration_s;
             expected_time = start + expected.duration;
+            pair = oracle::jump::compare(c, &expected, strike)?;
+            if let (Some(hit), Some(reference)) = (pair.impact, pair.expected_impact) {
+                if returned
+                    .replace((start + hit.time_s, start + reference.time_s))
+                    .is_some()
+                {
+                    return Err("repeated sole return".into());
+                }
+                loss += hit.energy_loss_j;
+                expected_loss += reference.energy_loss_j;
+            }
             if !p
                 .backend()?
                 .normal_reaction_on(p.body, p.plane)?
@@ -189,12 +204,13 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
         let leg = DQuat::from_array(s.leg.orientation);
         let x = q * DVec3::X;
         let z = q.conjugate() * (leg * DVec3::Z);
-        let mut frame = Frame::new(ns, s, MovingAnkleStep::default(), support, 0., 0.);
+        let mut frame = Frame::new(ns, s, strike.unwrap_or_default(), support, 0., 0.);
         frame.axis = (q * DVec3::Y).into();
         frame.anchor_m = (DVec3::from(s.leg.position) - c.leg_arm() * (leg * DVec3::Z)).into();
         frame.mean_hinge_force_n = h.mean_hinge_force_n;
         let [foot, shank] = state.bodies(c);
         samples.push(Tick {
+            rebound: RETURN.then_some(pair),
             anchor: ANCHOR.then_some(AnchorFrame {
                 times: anchor_times,
                 anchored: report.anchored,
@@ -232,6 +248,17 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
         prev = s;
     }
     let mut trace = record(c, &p, errors, edge, samples)?;
+    if RETURN {
+        if returned.is_some()
+            != (c.edge && !matches!(c.name, "tipping_only" | "single_grip" | "anchored_only"))
+        {
+            return Err("wrong sole return classification".into());
+        }
+        trace.rebound = Some(ReturnTimes {
+            impact_time_s: returned.map(|v| v.0),
+            expected_impact_time_s: returned.map(|v| v.1),
+        });
+    }
     if ANCHOR {
         if anchor.is_some() != (c.edge && !matches!(c.name, "tipping_only" | "single_grip")) {
             return Err("wrong second stop classification".into());

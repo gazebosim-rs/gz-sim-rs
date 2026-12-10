@@ -35,6 +35,9 @@ use oracle::State;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type StepReport = FreeAnkleSlide;
 impl oracle::Interval {
+    fn strike_impulse(&self) -> DVec3 {
+        DVec3::ZERO
+    }
     fn anchored(&self) -> bool {
         false
     }

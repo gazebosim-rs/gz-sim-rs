@@ -4,6 +4,8 @@
 //! coordinates at that instant, preserving all velocities and integrals.
 use super::*;
 pub(super) use edge::Edge as State;
+#[path = "../returning_ankle/jump.rs"]
+pub(super) mod jump;
 pub(super) struct Interval {
     pub initial_shank_velocity: DVec3,
     pub end: State,
@@ -12,6 +14,7 @@ pub(super) struct Interval {
     pub event: Option<f64>,
     pub capture: Option<f64>,
     pub anchor: Option<f64>,
+    pub rebound: Option<jump::Strike>,
 }
 impl State {
     fn from_com(x: flat::State) -> Self {
@@ -51,6 +54,7 @@ impl State {
         let mut event = None;
         let mut capture = None;
         let mut anchor = None;
+        let mut rebound = None;
         let mut x = Self {
             ground: [DVec3::ZERO; 4],
             angular: DVec3::ZERO,
@@ -82,6 +86,7 @@ impl State {
                     event,
                     capture,
                     anchor,
+                    rebound,
                 });
             }
             t = f.duration;
@@ -137,6 +142,27 @@ impl State {
             if x.grip.is_some() && x.v.w * next.v.w <= 0. {
                 return Err("reference reached double grip".into());
             }
+            if RETURN && x.anchored && x.side * next.rate > 0. && x.side * next.roll >= 0. {
+                if rebound.is_some() {
+                    return Err("multiple returns in one interval".into());
+                }
+                let (mut lo, mut hi) = (0., dt);
+                for _ in 0..42 {
+                    let mid = 0.5 * (lo + hi);
+                    if x.rk(c, mid)?.roll * x.side >= 0. {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                    }
+                }
+                let mut hit = x.rk(c, hi)?;
+                hit.roll = 0.;
+                t += hi;
+                let (post, receipt) = jump::project(c, hit, t)?;
+                x = post;
+                rebound = Some(receipt);
+                continue;
+            }
             x = next;
             if x.side * x.roll > 1e-12 {
                 return Err("reference returned to the sole".into());
@@ -152,10 +178,16 @@ impl State {
             event,
             capture,
             anchor,
+            rebound,
         })
     }
 }
 impl Interval {
+    pub fn strike_impulse(&self) -> DVec3 {
+        self.rebound.map_or(DVec3::ZERO, |a| {
+            DVec3::from(a.tangential_impulse_ns).with_z(a.normal_impulse_ns)
+        })
+    }
     pub fn verify_grip(&self, corner: Option<usize>, capture: Option<f64>) -> Result<()> {
         if corner != self.end.grip || capture.is_some() != self.capture.is_some() {
             return Err("wrong gripping corner or event".into());
@@ -209,6 +241,7 @@ impl Interval {
                 } else if a.corner_forces_n[i] != 0.
                     || h.slide.corner_tractions_n[i] != [0.; 3]
                     || (self.event.is_none()
+                        && self.rebound.is_none()
                         && (a.corner_impulses_ns[i] != 0.
                             || h.slide.corner_tangential_impulses_ns[i] != [0.; 3]))
                 {

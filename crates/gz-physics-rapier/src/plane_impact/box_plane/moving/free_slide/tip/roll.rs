@@ -7,6 +7,7 @@ pub(super) struct Interval {
     pub p: Path,
     pub last: Sample,
     pub grip_time: Option<f64>,
+    pub return_time: Option<f64>,
     pub anchor_time: Option<f64>,
     pub anchored: bool,
     pub corner: Option<usize>,
@@ -50,16 +51,17 @@ impl Mode {
             grip_time,
             corner,
             anchor_time,
+            return_time: None,
             anchored: matches!(self, Self::Anchored),
         }
     }
 }
 
 impl Edge<'_> {
-    fn gap(&self, p: Path) -> Result<f64, PhysicsError> {
+    pub(super) fn gap(&self, p: Path) -> Result<f64, PhysicsError> {
         let q = self.links(p)[1].q;
         let gap = -2. * (q * self.center.with_z(0.)).z;
-        if (q * Vector::Z).z <= 0. || gap < 0. {
+        if (q * Vector::Z).z <= 0. {
             return Err(unsupported());
         }
         Ok(gap)
@@ -72,7 +74,7 @@ impl Edge<'_> {
         limit: Limit,
     ) -> Result<Interval, PhysicsError> {
         let mut p = self.initial(flat);
-        let mut mode = if limit == Limit::Both && self.fixed_edge(p) {
+        let mut mode = if limit.allows_anchor() && self.fixed_edge(p) {
             Mode::Anchored
         } else if limit != Limit::Sliding {
             self.stationary(p)
@@ -85,6 +87,21 @@ impl Edge<'_> {
         p = mode.project(self, p);
         let mut a = self.sample(p, mode)?;
         let mut gap = self.gap(p)?;
+        if gap < 0. {
+            return Err(unsupported());
+        }
+        if dt == 0. {
+            return Ok(mode.finish(p, a, None, None));
+        }
+        if limit == Limit::Return
+            && matches!(mode, Mode::Anchored)
+            && gap == 0.
+            && self.gap_rate(p) < 0.
+        {
+            let mut hit = mode.finish(p, a, None, None);
+            hit.return_time = Some(0.);
+            return Ok(hit);
+        }
         let mut t = 0.;
         let mut h = dt;
         let radius = self.frame.half.length();
@@ -114,7 +131,8 @@ impl Edge<'_> {
                 }
                 h = dt - t;
             }
-            if let Mode::Held(pin, Limit::Both) = mode
+            if let Mode::Held(pin, _) = mode
+                && limit.allows_anchor()
                 && let Some(part) = self.second_stop(p, a, dt - t)
             {
                 // Keep the first endpoint fixed through the last sliding
@@ -149,9 +167,23 @@ impl Edge<'_> {
             if h <= 0. || t + h == t {
                 return Err(unresolved());
             }
-            let (coarse, _) = rk(p, a, h)?;
-            let (mid, b) = rk(p, a, 0.5 * h)?;
-            let (fine, c) = rk(mid, b, 0.5 * h)?;
+            let returning = limit == Limit::Return && matches!(mode, Mode::Anchored);
+            let trial = || {
+                let (coarse, _) = rk(p, a, h)?;
+                let (mid, b) = rk(p, a, 0.5 * h)?;
+                let (fine, c) = rk(mid, b, 0.5 * h)?;
+                Ok((coarse, mid, b, fine, c))
+            };
+            let (coarse, mid, b, fine, c) = match trial() {
+                Ok(cell) => cell,
+                // A stage beyond the strike can already have lost grip
+                // on the old edge. Retry from the last accepted state.
+                Err(_) if returning && h > 1e-13 && self.gap_rate(p) < 0. => {
+                    h *= 0.5;
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             let error = fine.error(coarse);
             let fine = mode.project(self, fine);
             if error > 2e-12 {
@@ -160,10 +192,45 @@ impl Edge<'_> {
             }
             let half_gap = self.gap(mid)?;
             let end_gap = self.gap(fine)?;
-            if (matches!(mode, Mode::Anchored) && integrate::possible_dip(a.edge, b.edge, c.edge))
-                || (0..4).any(|i| integrate::possible_dip(a.sides[i], b.sides[i], c.sides[i]))
-                || (gap > 0. && integrate::possible_dip(gap, half_gap, end_gap))
-            {
+            let reserve_dip = |b: Sample, c: Sample| {
+                (matches!(mode, Mode::Anchored) && integrate::possible_dip(a.edge, b.edge, c.edge))
+                    || (0..4).any(|i| integrate::possible_dip(a.sides[i], b.sides[i], c.sides[i]))
+            };
+            if matches!(mode, Mode::Anchored) {
+                // Reintegrate a crossing in the first half as a whole
+                // shorter cell so the bracket uses the accepted quadrature.
+                if returning && half_gap <= 0. {
+                    h *= 0.5;
+                    continue;
+                }
+                // A right boundary can round to either side of the plane.
+                // Require a closing velocity as well as a small time error.
+                let boundary = h >= dt - t
+                    && end_gap.abs() <= 1e-12 * self.frame.half.length()
+                    && end_gap.abs() <= -self.gap_rate(fine) * 5e-14
+                    && self.gap_rate(fine) < 0.;
+                if boundary && !returning {
+                    return Err(unsupported());
+                }
+                if returning && (end_gap <= 0. || boundary) {
+                    let (part, state, middle, force) = if boundary {
+                        (h, fine, b, c)
+                    } else {
+                        self.closure(p, a, h)?
+                    };
+                    if reserve_dip(middle, force) {
+                        h *= 0.5;
+                        continue;
+                    }
+                    let mut hit = mode.finish(state, force, grip_time, anchor_time);
+                    hit.return_time = Some((t + part).min(dt));
+                    return Ok(hit);
+                }
+            }
+            if half_gap < 0. || end_gap < 0. {
+                return Err(unsupported());
+            }
+            if reserve_dip(b, c) || (gap > 0. && integrate::possible_dip(gap, half_gap, end_gap)) {
                 h *= 0.5;
                 continue;
             }

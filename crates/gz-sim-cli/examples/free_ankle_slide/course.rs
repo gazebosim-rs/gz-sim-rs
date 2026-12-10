@@ -63,7 +63,14 @@ pub(super) struct GripTimes {
     pub(super) expected_grip_time_s: Option<f64>,
 }
 #[derive(Serialize)]
+pub(super) struct ReturnTimes {
+    pub(super) impact_time_s: Option<f64>,
+    pub(super) expected_impact_time_s: Option<f64>,
+}
+#[derive(Serialize)]
 pub(super) struct Trial {
+    #[serde(flatten)]
+    pub(super) rebound: Option<ReturnTimes>,
     #[serde(flatten)]
     pub(super) anchor: Option<AnchorTimes>,
     #[serde(flatten)]
@@ -123,6 +130,7 @@ pub(super) fn record(
         return Err("wrong edge classification".into());
     }
     Ok(Trial {
+        rebound: None,
         anchor: None,
         grip: None,
         case: c.name,

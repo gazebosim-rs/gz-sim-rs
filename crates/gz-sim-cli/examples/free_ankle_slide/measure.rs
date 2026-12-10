@@ -203,7 +203,8 @@ impl Errors {
             velocity.distance(vec(a.slip_velocity_m_s)),
             1e-8,
         )?;
-        check("reaction", s.normal - impulse.z, 1e-10)?;
+        let total = impulse + e.strike_impulse();
+        check("reaction", s.normal - total.z, 1e-10)?;
         check(
             "sum of normal impulses",
             a.normal_impulse_ns - impulse.z,
@@ -240,7 +241,7 @@ impl Errors {
         peak(
             &mut self.max_momentum_error_ns,
             "linear momentum",
-            (foot + shank - impulse).length(),
+            (foot + shank - total).length(),
             1e-9,
         )?;
         peak(

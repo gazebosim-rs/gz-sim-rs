@@ -89,7 +89,7 @@ impl Edge<'_> {
             let i = pin.index;
             let j = 1 - i;
             if p.rate.z * pin.yaw_sign <= 0.
-                || speed[j] <= if limit == Limit::Both { 0. } else { 1e-12 }
+                || speed[j] <= if limit.allows_anchor() { 0. } else { 1e-12 }
             {
                 return Err(unsupported());
             }
