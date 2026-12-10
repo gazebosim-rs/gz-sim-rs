@@ -75,6 +75,19 @@ fn load(xml: &str) -> Result<Simulation> {
         PhysicsEngine::MultiFidelity,
     )?)
 }
+impl Robot {
+    fn bind(sim: &mut Simulation) -> Result<Self> {
+        let robot = Self::bind_on(sim, &[])?;
+        if sim.epoch() == 0 {
+            sim.world_mut()
+                .resource_mut::<PhysicsBackend>()
+                .downcast_mut::<MultiFidelityBackend>()
+                .ok_or("missing local physics")?
+                .refine_foot_landings(&robot.feet, robot.grounds[0], 4)?;
+        }
+        Ok(robot)
+    }
+}
 fn walk(
     sim: &mut Simulation,
     ticks: usize,

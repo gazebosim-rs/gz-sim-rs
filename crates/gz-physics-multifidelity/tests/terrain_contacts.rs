@@ -1,0 +1,220 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Independent rigid box and Coulomb checks for fixed terrain.
+use gz_physics::{BodyId, BodySpec, DynamicBackend, PhysicsError, RotationSpec, Shape};
+use gz_physics_multifidelity::{
+    IsotropicFriction, MaterialLinkMotion, MultiFidelityBackend as World,
+};
+use std::time::Duration;
+
+const DT: Duration = Duration::from_millis(1);
+const G: f64 = 9.81;
+type Result<T = ()> = std::result::Result<T, PhysicsError>;
+
+fn block(position: [f64; 3], mass: Option<f64>) -> BodySpec {
+    BodySpec {
+        position,
+        mass,
+        velocity: [0.; 3],
+        shape: Shape::Box {
+            half_extents: if mass.is_some() {
+                [0.1, 0.08, 0.02]
+            } else {
+                [1., 1., 0.02]
+            },
+        },
+    }
+}
+fn add(w: &mut World, b: BodySpec, rotation: RotationSpec, mu: f64) -> Result<BodyId> {
+    w.spawn_material_link(
+        b,
+        rotation,
+        None,
+        MaterialLinkMotion::Ordinary,
+        IsotropicFriction::new(mu)?,
+    )
+}
+fn pair(mu: f64, angle: f64, speed: f64, gap: f64) -> Result<(World, BodyId, BodyId)> {
+    let mut w = World::new([0., 0., -G])?;
+    w.set_static_contact_frequency_hz(240.)?;
+    w.set_contact_linear_slop(0.0001)?;
+    let r = RotationSpec {
+        orientation: [0., (angle / 2.).sin(), 0., (angle / 2.).cos()],
+        ..Default::default()
+    };
+    let (s, c) = angle.sin_cos();
+    let ground = add(&mut w, block([-0.02 * s, 0., -0.02 * c], None), r, mu)?;
+    let mut b = block([(0.02 + gap) * s, 0., (0.02 + gap) * c], Some(2.));
+    b.velocity = [speed * c, 0., -speed * s];
+    let foot = add(&mut w, b, r, 0.9)?;
+    w.refine_terrain_landings(&[foot], &[ground], 4)?;
+    Ok((w, foot, ground))
+}
+
+#[test]
+fn rotated_face_separation_and_relative_velocity_use_world_witnesses() -> Result {
+    let (mut w, f, g) = pair(0.18, 0.3, 0.7, 0.003)?;
+    assert!(w.terrain_contact(f, g, 0.002)?.is_none());
+    let p = w.terrain_contact(f, g, 0.004)?.unwrap();
+    let (s, c) = 0.3_f64.sin_cos();
+    assert!((p.gap_m - 0.003).abs() < 1e-12);
+    assert!(p.normal_speed_m_s.abs() < 1e-12);
+    assert_eq!(p.friction, 0.18);
+    for (i, n) in [s, 0., c].into_iter().enumerate() {
+        assert!((p.normal[i] - n).abs() < 1e-12);
+        assert!((p.foot_point_m[i] - p.support_point_m[i] - p.gap_m * n).abs() < 1e-12);
+        assert!((p.slip_m_s[i] - [0.7 * c, 0., -0.7 * s][i]).abs() < 1e-12);
+    }
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 1);
+    Ok(())
+}
+
+#[test]
+fn coulomb_slide_and_static_grip_match_force_balance_on_a_slope() -> Result {
+    for (angle, mu, u) in [(0., 0.18, 1.), (0.12, 0.18, 0.8), (0.12, 0.8, 0.)] {
+        let (mut w, f, g) = pair(mu, angle, u, 0.)?;
+        let (s, c) = angle.sin_cos();
+        let mut normal = 0.;
+        for _ in 0..200 {
+            w.step(DT)?;
+            let r = w.normal_reaction_on(f, g)?.unwrap();
+            normal += s * r.impulse[0] + c * r.impulse[2];
+        }
+        let b = w.state(f).unwrap();
+        let t = 0.2;
+        let a = if u == 0. { 0. } else { G * (s - mu * c) };
+        let v = c * b.velocity[0] - s * b.velocity[2];
+        let x = c * b.position[0] - s * b.position[2];
+        let errors = [
+            normal - 2. * G * c * t,
+            v - (u + a * t),
+            x - (u * t + 0.5 * a * t * t),
+        ];
+        eprintln!("angle={angle} mu={mu} u={u} impulse, velocity, position residuals {errors:?}");
+        assert!(errors[0].abs() < 2e-6);
+        assert!(errors[1].abs() < 2e-6);
+        assert!(errors[2].abs() < 5e-5);
+        assert!(w.terrain_contact(f, g, 0.01)?.unwrap().gap_m.abs() < 0.0002);
+    }
+    Ok(())
+}
+
+#[test]
+fn edge_and_spin_select_one_coupled_grid_and_preserve_held_force() -> Result {
+    let (mut w, f, g) = pair(0.8, 0., 0., 0.0003)?;
+    let far = add(
+        &mut w,
+        block([3., 0., -0.02], None),
+        Default::default(),
+        0.4,
+    )?;
+    w.refine_terrain_landings(&[f], &[far, g], 4)?;
+    let mut b = w.state(f).unwrap();
+    b.position[0] = 1.2;
+    b.angular_velocity[1] = -2.5;
+    w.set_body_state(f, b)?;
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 1);
+    b.position[0] = 1.02;
+    w.set_body_state(f, b)?;
+    w.add_world_wrench(f, [4., 0., 0.], [0.; 3])?;
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 4);
+    let end = w.state(f).unwrap();
+    assert!((end.velocity[0] - 0.002).abs() < 1e-10);
+    w.reset()?;
+    assert_eq!(w.last_landing_substeps(), 0);
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 1);
+    assert!(w.remove(far));
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 0);
+    Ok(())
+}
+
+#[test]
+fn invalid_settings_and_replacement_leave_the_valid_policy_intact() -> Result {
+    let (mut w, f, g) = pair(0.8, 0., 0., 0.)?;
+    for hz in [f64::NAN, -10., 0., f64::INFINITY, 1e-200, 1e-145, 1e200] {
+        assert!(w.set_static_contact_frequency_hz(hz).is_err());
+    }
+    for distance in [f64::NAN, -0.01, f64::INFINITY] {
+        assert!(w.terrain_contact(f, g, distance).is_err());
+    }
+    for invalid in [&[][..], &[g, g], &[f], &[g, f]] {
+        assert!(w.refine_terrain_landings(&[f], invalid, 4).is_err());
+    }
+    assert!(w.refine_terrain_landings(&[g], &[g], 4).is_err());
+    assert!(w.refine_terrain_landings(&[f, f], &[g], 4).is_err());
+    assert!(w.refine_terrain_landings(&[f], &[g], 65).is_err());
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 4);
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 1);
+    Ok(())
+}
+
+#[test]
+fn known_torque_and_braking_are_included_in_approach() -> Result {
+    let (mut w, f, g) = pair(0.8, 0., 0., 0.00015)?;
+    w.add_world_wrench(f, [0.; 3], [0., 25., 0.])?;
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 4);
+    assert!(w.normal_reaction_on(f, g)?.unwrap().magnitude > 0.);
+    w.reset()?;
+    let mut state = w.state(f).unwrap();
+    state.velocity[2] = -0.25;
+    w.set_body_state(f, state)?;
+    w.add_world_wrench(f, [0., 0., 550.], [0.; 3])?;
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 4);
+    Ok(())
+}
+
+#[test]
+fn edge_overlap_uses_deepest_clipped_witness_and_strict_query_range() -> Result {
+    let (w, f, g) = pair(0.8, 0., 0., 1e-9)?;
+    assert!(w.terrain_contact(f, g, 0.)?.is_none());
+    let mut w = World::new([0., 0., -G])?;
+    // Replay of the shallow left edge at 6.650 s on the raised step.
+    let mut b = block(
+        [
+            0.20309796645072542,
+            0.07776834023504235,
+            0.05670452110064296,
+        ],
+        Some(2.),
+    );
+    b.shape = Shape::Box {
+        half_extents: [0.1275, 0.058, 0.05],
+    };
+    let rot = RotationSpec {
+        orientation: [
+            -0.00023987002294923593,
+            -0.019934883667624418,
+            0.02152593295432402,
+            0.9995694958760603,
+        ],
+        ..Default::default()
+    };
+    let foot = add(&mut w, b, rot, 0.5)?;
+    let mut tile = block([0.255, 0., -0.015], None);
+    tile.shape = Shape::Box {
+        half_extents: [0.095, 1., 0.02],
+    };
+    let ground = add(&mut w, tile, Default::default(), 0.8)?;
+    let hit = w.terrain_contact(foot, ground, 0.)?.unwrap();
+    // Minimum translation from independent projections onto all 15 axes.
+    assert!(
+        (hit.gap_m + 0.00007730484939817706).abs() < 1e-12,
+        "{hit:?}"
+    );
+    for i in 0..3 {
+        assert!(
+            (hit.foot_point_m[i] - hit.support_point_m[i] - hit.gap_m * hit.normal[i]).abs()
+                < 1e-12
+        );
+    }
+    Ok(())
+}

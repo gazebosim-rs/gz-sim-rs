@@ -1,0 +1,683 @@
+{
+  "courses": [
+    {
+      "course": "level",
+      "mass_kg": 74.99999999999997,
+      "steps": [
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 933,
+          "first_impact_ms": 2097,
+          "clearance_m": 0.054416231477049784,
+          "advance_m": 0.09686235526029545,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 3923,
+          "first_impact_ms": 5089,
+          "clearance_m": 0.054057194743354534,
+          "advance_m": 0.19556898968336298,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 6910,
+          "first_impact_ms": 8088,
+          "clearance_m": 0.054821856176010555,
+          "advance_m": 0.19806082574671782,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 9911,
+          "first_impact_ms": 11088,
+          "clearance_m": 0.05455158004325837,
+          "advance_m": 0.1930076267461085,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 12909,
+          "first_impact_ms": 14088,
+          "clearance_m": 0.054594797826293825,
+          "advance_m": 0.19281359810547455,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 15909,
+          "first_impact_ms": 17088,
+          "clearance_m": 0.05457568606259692,
+          "advance_m": 0.19219011395650332,
+          "opposite_support_fraction": 1.0
+        }
+      ],
+      "advance_m": 0.5352624602506392,
+      "mean_speed_m_s": 0.026763123012531958,
+      "final_lateral_m": 0.0024134845085769293,
+      "final_speed_m_s": 0.000150695627733601,
+      "peak_tilt_rad": 0.06077110681536542,
+      "peak_penetration_m": 0.0004634989326388929,
+      "peak_penetration_ms": 6965,
+      "refined_ticks": 123,
+      "final_double_support_ms": 2913,
+      "supports": [
+        {
+          "vertical_normal_impulse_ns": 14715.538301875133,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.024192950907697262
+        }
+      ],
+      "support_loss_ms": null,
+      "support_return_ms": null,
+      "reset_verified": true
+    },
+    {
+      "course": "ridge",
+      "mass_kg": 74.99999999999997,
+      "steps": [
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 933,
+          "first_impact_ms": 2082,
+          "clearance_m": 0.054352778516507175,
+          "advance_m": 0.10092685628971003,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 3933,
+          "first_impact_ms": 5077,
+          "clearance_m": 0.055761893400255766,
+          "advance_m": 0.19948126444900757,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 6941,
+          "first_impact_ms": 8083,
+          "clearance_m": 0.05628027470828102,
+          "advance_m": 0.19470108116723278,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 10023,
+          "first_impact_ms": 11082,
+          "clearance_m": 0.05696747019705646,
+          "advance_m": 0.19467034647646428,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 13014,
+          "first_impact_ms": 14058,
+          "clearance_m": 0.058963982647577184,
+          "advance_m": 0.20870623165371166,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 15944,
+          "first_impact_ms": 17083,
+          "clearance_m": 0.057500880438599695,
+          "advance_m": 0.19082317858540254,
+          "opposite_support_fraction": 1.0
+        }
+      ],
+      "advance_m": 0.5482660074051331,
+      "mean_speed_m_s": 0.027413300370256653,
+      "final_lateral_m": 0.00013792067150451582,
+      "final_speed_m_s": 0.0001892144161713072,
+      "peak_tilt_rad": 0.09736241485910171,
+      "peak_penetration_m": 0.0005407094219246934,
+      "peak_penetration_ms": 15953,
+      "refined_ticks": 493,
+      "final_double_support_ms": 2918,
+      "supports": [
+        {
+          "vertical_normal_impulse_ns": 5021.317969902303,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.0038577962013866354
+        },
+        {
+          "vertical_normal_impulse_ns": 3600.4704948207973,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.017298689098567313
+        },
+        {
+          "vertical_normal_impulse_ns": 3753.0805131404827,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.007966616022973959
+        },
+        {
+          "vertical_normal_impulse_ns": 2348.5938238576487,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.0018648686683156556
+        }
+      ],
+      "support_loss_ms": null,
+      "support_return_ms": null,
+      "reset_verified": true
+    },
+    {
+      "course": "steps",
+      "mass_kg": 74.99999999999997,
+      "steps": [
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 933,
+          "first_impact_ms": 2070,
+          "clearance_m": 0.05204412542661789,
+          "advance_m": 0.10380134104217208,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 3943,
+          "first_impact_ms": 5091,
+          "clearance_m": 0.05573025038209251,
+          "advance_m": 0.1952820692642722,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 7010,
+          "first_impact_ms": 8082,
+          "clearance_m": 0.05779924748539203,
+          "advance_m": 0.1949603153951031,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 9948,
+          "first_impact_ms": 11092,
+          "clearance_m": 0.05844610332769316,
+          "advance_m": 0.20650652358544536,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 12876,
+          "first_impact_ms": 14099,
+          "clearance_m": 0.05477604181636862,
+          "advance_m": 0.18908356059647347,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 15935,
+          "first_impact_ms": 17089,
+          "clearance_m": 0.056214998219360886,
+          "advance_m": 0.19140517552924424,
+          "opposite_support_fraction": 1.0
+        }
+      ],
+      "advance_m": 0.5291177150301505,
+      "mean_speed_m_s": 0.026455885751507525,
+      "final_lateral_m": 0.004715550389910437,
+      "final_speed_m_s": 0.00023963439885398122,
+      "peak_tilt_rad": 0.07483050429109075,
+      "peak_penetration_m": 0.0003518672228077675,
+      "peak_penetration_ms": 2519,
+      "refined_ticks": 721,
+      "final_double_support_ms": 2017,
+      "supports": [
+        {
+          "vertical_normal_impulse_ns": 3104.0747899259563,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.0009594319099382498
+        },
+        {
+          "vertical_normal_impulse_ns": 7347.769407971294,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.01654663577212754
+        },
+        {
+          "vertical_normal_impulse_ns": 3914.006754405582,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.009942805793580999
+        },
+        {
+          "vertical_normal_impulse_ns": 348.1183678443726,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.00026309626512482985
+        }
+      ],
+      "support_loss_ms": null,
+      "support_return_ms": null,
+      "reset_verified": true
+    },
+    {
+      "course": "traction",
+      "mass_kg": 74.99999999999997,
+      "steps": [
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 933,
+          "first_impact_ms": 2097,
+          "clearance_m": 0.054416698307768144,
+          "advance_m": 0.0968657976625802,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 3932,
+          "first_impact_ms": 5092,
+          "clearance_m": 0.054052139988070555,
+          "advance_m": 0.1947781643300886,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 6928,
+          "first_impact_ms": 8091,
+          "clearance_m": 0.05532565603600659,
+          "advance_m": 0.19467556035365985,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 9945,
+          "first_impact_ms": 11089,
+          "clearance_m": 0.05527281585587519,
+          "advance_m": 0.19534763834989777,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 13006,
+          "first_impact_ms": 14095,
+          "clearance_m": 0.053831489973494184,
+          "advance_m": 0.2188526659791289,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 15921,
+          "first_impact_ms": 17104,
+          "clearance_m": 0.05456654313386068,
+          "advance_m": 0.22233414868572715,
+          "opposite_support_fraction": 1.0
+        }
+      ],
+      "advance_m": 0.5151729453157801,
+      "mean_speed_m_s": 0.025758647265789004,
+      "final_lateral_m": 0.0185600967145784,
+      "final_speed_m_s": 0.00004996455228097628,
+      "peak_tilt_rad": 0.06910361145343792,
+      "peak_penetration_m": 0.00044921300314765614,
+      "peak_penetration_ms": 9988,
+      "refined_ticks": 526,
+      "final_double_support_ms": 2897,
+      "supports": [
+        {
+          "vertical_normal_impulse_ns": 4642.699697713716,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.009998583532381183
+        },
+        {
+          "vertical_normal_impulse_ns": 7148.288241805165,
+          "effective_friction": 0.18,
+          "loaded_witness_travel_m": 0.17173683110687157
+        },
+        {
+          "vertical_normal_impulse_ns": 2924.854893179291,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.008312391407422516
+        }
+      ],
+      "support_loss_ms": null,
+      "support_return_ms": null,
+      "reset_verified": true
+    },
+    {
+      "course": "push",
+      "mass_kg": 74.99999999999997,
+      "steps": [
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 933,
+          "first_impact_ms": 2097,
+          "clearance_m": 0.054416231477049784,
+          "advance_m": 0.09686235526029545,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 3923,
+          "first_impact_ms": 5089,
+          "clearance_m": 0.054057194743354534,
+          "advance_m": 0.19556898968336298,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 6910,
+          "first_impact_ms": 7602,
+          "clearance_m": 0.054821856176010555,
+          "advance_m": 0.14408465994625733,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 9975,
+          "first_impact_ms": 11118,
+          "clearance_m": 0.05544229549615881,
+          "advance_m": 0.18504608125309038,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 12915,
+          "first_impact_ms": 14079,
+          "clearance_m": 0.05513680278209154,
+          "advance_m": 0.22901670021200105,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 15925,
+          "first_impact_ms": 17091,
+          "clearance_m": 0.05614306855023111,
+          "advance_m": 0.1972143313553789,
+          "opposite_support_fraction": 1.0
+        }
+      ],
+      "advance_m": 0.5334515896032503,
+      "mean_speed_m_s": 0.026672579480162516,
+      "final_lateral_m": -0.0004822193489880437,
+      "final_speed_m_s": 0.00011158788294169716,
+      "peak_tilt_rad": 0.07077505931190214,
+      "peak_penetration_m": 0.0005077913663498017,
+      "peak_penetration_ms": 7620,
+      "refined_ticks": 139,
+      "final_double_support_ms": 2910,
+      "supports": [
+        {
+          "vertical_normal_impulse_ns": 14715.615784639447,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.03471230584778359
+        }
+      ],
+      "support_loss_ms": null,
+      "support_return_ms": null,
+      "reset_verified": true
+    },
+    {
+      "course": "drop",
+      "mass_kg": 74.99999999999997,
+      "steps": [
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 933,
+          "first_impact_ms": 2097,
+          "clearance_m": 0.054416231477049784,
+          "advance_m": 0.09686235526029545,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 3923,
+          "first_impact_ms": 5089,
+          "clearance_m": 0.054057194743354534,
+          "advance_m": 0.19556898968336298,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 6910,
+          "first_impact_ms": 8098,
+          "clearance_m": 0.05552689574816366,
+          "advance_m": 0.19665573377843934,
+          "opposite_support_fraction": 0.9848484848484849
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 9910,
+          "first_impact_ms": 11086,
+          "clearance_m": 0.05380093673863054,
+          "advance_m": 0.19244870825303942,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "right",
+          "liftoff_ms": 12913,
+          "first_impact_ms": 14088,
+          "clearance_m": 0.055080586357676736,
+          "advance_m": 0.19542656085961763,
+          "opposite_support_fraction": 1.0
+        },
+        {
+          "swing_foot": "left",
+          "liftoff_ms": 15913,
+          "first_impact_ms": 17087,
+          "clearance_m": 0.054466666524959725,
+          "advance_m": 0.19237321516852585,
+          "opposite_support_fraction": 1.0
+        }
+      ],
+      "advance_m": 0.5350525245239509,
+      "mean_speed_m_s": 0.026752626226197545,
+      "final_lateral_m": 0.002679889701751357,
+      "final_speed_m_s": 0.0001493339930157395,
+      "peak_tilt_rad": 0.06104951454390795,
+      "peak_penetration_m": 0.0004643694133534444,
+      "peak_penetration_ms": 12963,
+      "refined_ticks": 124,
+      "final_double_support_ms": 2914,
+      "supports": [
+        {
+          "vertical_normal_impulse_ns": 14715.52631475191,
+          "effective_friction": 0.5,
+          "loaded_witness_travel_m": 0.027474415340549882
+        }
+      ],
+      "support_loss_ms": 7501,
+      "support_return_ms": 7519,
+      "reset_verified": true
+    }
+  ],
+  "push_controls": [
+    {
+      "case": "level",
+      "advance_m": 0.5352624602506392,
+      "final_double_support_ticks": 2913,
+      "final_speed_m_s": 0.000150695627733601,
+      "final_y_m": 0.0024134845085769293,
+      "peak_tilt_sample": {
+        "chest_xyzw": [
+          0.004160020919886816,
+          -0.030094716595588628,
+          -0.015515545144350728,
+          0.9994179656768978
+        ],
+        "com_m": [
+          0.30013506523040395,
+          -0.07885273104809515,
+          0.8654169144805596
+        ],
+        "com_velocity_m_s": [
+          -0.0452246441339358,
+          0.002998757937760304,
+          -0.0262117139119237
+        ],
+        "feet_m": [
+          [
+            0.4529839485220408,
+            0.10016121081000673,
+            0.09526682178272511
+          ],
+          [
+            0.3147013958336682,
+            -0.0940904507584323,
+            0.04984318791768413
+          ]
+        ],
+        "normal_impulse_z_ns": [
+          0.0,
+          0.7255890713836293
+        ],
+        "substeps": 1,
+        "tick": 10890,
+        "tilt_rad": 0.06077110681536542
+      },
+      "third_step": {
+        "advance_m": 0.19806082574671782,
+        "first_impact_tick": 8088,
+        "foot": "right",
+        "liftoff_tick": 6910,
+        "vertical_impulse_ns": 0.0915833411805609
+      }
+    },
+    {
+      "case": "push",
+      "advance_m": 0.5334515896032503,
+      "final_double_support_ticks": 2910,
+      "final_speed_m_s": 0.00011158788294169716,
+      "final_y_m": -0.0004822193489880437,
+      "peak_tilt_sample": {
+        "chest_xyzw": [
+          0.0177311891785584,
+          -0.030616327994779896,
+          0.0032468941415501615,
+          0.9993686522343518
+        ],
+        "com_m": [
+          0.28868948171224823,
+          -0.05921784627966139,
+          0.8650240840248521
+        ],
+        "com_velocity_m_s": [
+          0.13404413006980342,
+          0.14785695585926945,
+          0.0051535882066175015
+        ],
+        "feet_m": [
+          [
+            0.4040629470536163,
+            0.08398103815318728,
+            0.05474544486720821
+          ],
+          [
+            0.273685225224241,
+            -0.09350916843124762,
+            0.04986513410219658
+          ]
+        ],
+        "normal_impulse_z_ns": [
+          0.08944946515859696,
+          0.6406080829491204
+        ],
+        "substeps": 1,
+        "tick": 11601,
+        "tilt_rad": 0.07077505931190214
+      },
+      "third_step": {
+        "advance_m": 0.14408465994625733,
+        "first_impact_tick": 7602,
+        "foot": "right",
+        "liftoff_tick": 6910,
+        "vertical_impulse_ns": 0.2593615385568667
+      }
+    },
+    {
+      "case": "push-no-recovery",
+      "advance_m": 0.5346239936925056,
+      "final_double_support_ticks": 2916,
+      "final_speed_m_s": 0.0001986325995095189,
+      "final_y_m": 0.02927767313609984,
+      "peak_tilt_sample": {
+        "chest_xyzw": [
+          0.059104999034896195,
+          -0.02795480143608016,
+          0.014360487748948929,
+          0.9977569366119525
+        ],
+        "com_m": [
+          0.20094052749494434,
+          0.03205795972436209,
+          0.8568616277335128
+        ],
+        "com_velocity_m_s": [
+          -0.051942841671743616,
+          -0.10168423361084393,
+          0.08936244209660058
+        ],
+        "feet_m": [
+          [
+            0.21965294722157466,
+            0.09210990719191939,
+            0.05285624747149714
+          ],
+          [
+            0.3549452878040413,
+            -0.02888557828031248,
+            0.04990736215959974
+          ]
+        ],
+        "normal_impulse_z_ns": [
+          0.28415994955621826,
+          0.5390085139428518
+        ],
+        "substeps": 1,
+        "tick": 8004,
+        "tilt_rad": 0.1308583550337866
+      },
+      "third_step": {
+        "advance_m": 0.23777094383586675,
+        "first_impact_tick": 7914,
+        "foot": "right",
+        "liftoff_tick": 6910,
+        "vertical_impulse_ns": 0.36465435548928626
+      }
+    }
+  ],
+  "focused_coverage": {
+    "base_commit": "57e9bc15bf4ce3a4754b1d61e4ede2107672530c",
+    "scope": "Changed executable lines and individual production source regions exercised across the optimized native and CLI tests plus the example binary.",
+    "coverage": {
+      "gz-physics-multifidelity": {
+        "regions": [
+          82,
+          85
+        ],
+        "lines": [
+          63,
+          63
+        ]
+      },
+      "gz-physics-rapier": {
+        "regions": [
+          204,
+          211
+        ],
+        "lines": [
+          111,
+          111
+        ]
+      },
+      "gz-sim-cli": {
+        "regions": [
+          737,
+          767
+        ],
+        "lines": [
+          446,
+          447
+        ]
+      },
+      "gz-sim-scene": {
+        "regions": [
+          215,
+          219
+        ],
+        "lines": [
+          123,
+          125
+        ]
+      }
+    }
+  }
+}

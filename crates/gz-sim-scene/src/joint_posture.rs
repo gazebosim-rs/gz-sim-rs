@@ -363,7 +363,8 @@ pub(super) fn install(
                 .iter()
                 .find(|m| m.scoped_name == plan.model)
                 .ok_or_else(|| error("missing gait model"))?;
-            let rule = footsteps::FootstepController::bind(sdf, world, model, sim, program)?;
+            let rule =
+                footsteps::FootstepController::bind_configured(sdf, world, model, sim, program)?;
             if !rule.validate_actuators(&controller) {
                 return Err(error(
                     "footstep profile needs all thirty named joint actuators",

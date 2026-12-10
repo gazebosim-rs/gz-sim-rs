@@ -13,12 +13,17 @@ pub(super) struct AxisConfig {
     pub feedback: Feedback,
     pub limits: [f64; 2],
 }
+pub(super) struct WalkConfig {
+    pub plan: footsteps::FootstepPlan,
+    pub step_ms: u64,
+    pub support_link: Option<String>,
+}
 pub(crate) struct Plan {
     pub(super) model: String,
     pub(super) links: Vec<(String, f64, DVec3)>,
     pub(super) joints: Vec<AxisConfig>,
     pub(super) gains: [f64; 2],
-    pub(super) footsteps: Option<footsteps::FootstepPlan>,
+    pub(super) footsteps: Option<WalkConfig>,
     pub(super) max_correction: [f64; 2],
 }
 pub(crate) fn is_plugin(p: &sdformat::Plugin) -> bool {
@@ -170,6 +175,8 @@ pub(crate) fn parse(
                             n,
                             &[
                                 "motion",
+                                "step_ms",
+                                "support_link",
                                 "lateral_m",
                                 "length_m",
                                 "count",
@@ -232,7 +239,20 @@ pub(crate) fn parse(
                     if !plan.valid() || motion != FootstepMotion::Walk && plan.count != 1 {
                         return Err(fault("invalid footstep count or displacement"));
                     }
-                    footsteps = Some(plan);
+                    let period = match n.attribute("step_ms") {
+                        None => footsteps::DEFAULT_STEP_MS,
+                        Some(ms) if motion == FootstepMotion::Walk => ms
+                            .parse::<u64>()
+                            .ok()
+                            .filter(|n| (3000..=footsteps::DEFAULT_STEP_MS).contains(n))
+                            .ok_or_else(|| fault("invalid walking step_ms"))?,
+                        Some(_) => return Err(fault("step_ms requires walking")),
+                    };
+                    footsteps = Some(WalkConfig {
+                        plan,
+                        step_ms: period,
+                        support_link: n.attribute("support_link").map(str::to_owned),
+                    });
                 }
                 "actuator" => {
                     let a = source_axis(model, n)?;

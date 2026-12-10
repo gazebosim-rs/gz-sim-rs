@@ -3,10 +3,41 @@
 //! Optional foot contact policies on the ordinary local simulation clock.
 use super::*;
 
+pub(super) enum Ground {
+    Plane(BodyId),
+    Terrain(Vec<BodyId>),
+}
+impl Ground {
+    fn includes(&self, id: BodyId) -> bool {
+        match self {
+            Self::Plane(plane) => *plane == id,
+            Self::Terrain(decks) => decks.contains(&id),
+        }
+    }
+
+    fn approaching(
+        &self,
+        solver: &RapierBackend,
+        foot: BodyId,
+        dt: Duration,
+    ) -> Result<bool, PhysicsError> {
+        match self {
+            Self::Plane(plane) => solver.approaching_plane(foot, *plane, dt),
+            Self::Terrain(decks) => {
+                let mut approaching = false;
+                for &deck in decks {
+                    approaching |= solver.approaching_terrain(foot, deck, dt)?;
+                }
+                Ok(approaching)
+            }
+        }
+    }
+}
+
 pub(super) enum FootContacts {
     Robot {
         feet: Vec<BodyId>,
-        plane: BodyId,
+        ground: Ground,
         calls: u32,
         last: u32,
     },
@@ -27,7 +58,7 @@ impl FootContacts {
 
     pub(super) fn includes(&self, body: BodyId) -> bool {
         match self {
-            Self::Robot { feet, plane, .. } => *plane == body || feet.contains(&body),
+            Self::Robot { feet, ground, .. } => ground.includes(body) || feet.contains(&body),
             Self::Isolated { .. } => true,
         }
     }
@@ -43,13 +74,13 @@ impl FootContacts {
             }
             Self::Robot {
                 feet,
-                plane,
+                ground,
                 calls,
                 last,
             } => {
                 let mut approaching = false;
                 for &foot in feet.iter() {
-                    approaching |= solver.approaching_plane(foot, *plane, dt)?;
+                    approaching |= ground.approaching(solver, foot, dt)?;
                 }
                 if approaching {
                     solver.step_landing_interval(dt, *calls)?;
@@ -79,6 +110,36 @@ impl MultiFidelityBackend {
         plane: BodyId,
         calls: u32,
     ) -> Result<(), PhysicsError> {
+        self.register_feet(feet, Ground::Plane(plane), calls)
+    }
+
+    /// Refine foot contact with fixed, oriented boxes on the ordinary local
+    /// clock. Each foot and each support must have a single centered box.
+    /// Registration replaces the previous policy only after validating all
+    /// pairs. Removing a registered body disables the policy.
+    pub fn refine_terrain_landings(
+        &mut self,
+        feet: &[BodyId],
+        supports: &[BodyId],
+        calls: u32,
+    ) -> Result<(), PhysicsError> {
+        if supports.is_empty()
+            || supports
+                .iter()
+                .enumerate()
+                .any(|(i, id)| supports[..i].contains(id))
+        {
+            return Err(PhysicsError::InvalidValue);
+        }
+        self.register_feet(feet, Ground::Terrain(supports.to_vec()), calls)
+    }
+
+    fn register_feet(
+        &mut self,
+        feet: &[BodyId],
+        ground: Ground,
+        calls: u32,
+    ) -> Result<(), PhysicsError> {
         if feet.is_empty() || !(2..=64).contains(&calls) {
             return Err(PhysicsError::InvalidValue);
         }
@@ -92,13 +153,13 @@ impl MultiFidelityBackend {
             if feet[..i].contains(&foot) {
                 return Err(PhysicsError::InvalidValue);
             }
-            self.solver
-                .approaching_plane(foot, plane, Duration::ZERO)
+            ground
+                .approaching(&self.solver, foot, Duration::ZERO)
                 .map_err(engine_error)?;
         }
         self.feet = Some(Box::new(FootContacts::Robot {
             feet: feet.to_vec(),
-            plane,
+            ground,
             calls,
             last: 0,
         }));
@@ -144,5 +205,26 @@ impl MultiFidelityBackend {
     /// Stop monitoring local foot contacts and discard any unread report.
     pub fn clear_foot_contacts(&mut self) {
         self.feet = None;
+    }
+}
+
+impl MultiFidelityBackend {
+    /// Set the natural frequency of fixed contacts. The default is 60 Hz.
+    pub fn set_static_contact_frequency_hz(&mut self, hz: f64) -> Result<(), PhysicsError> {
+        self.solver
+            .set_static_contact_frequency_hz(hz)
+            .map_err(engine_error)
+    }
+
+    /// Return the signed gap and relative velocity of finite box witnesses.
+    pub fn terrain_contact(
+        &self,
+        foot: BodyId,
+        support: BodyId,
+        distance_m: f64,
+    ) -> Result<Option<TerrainContact>, PhysicsError> {
+        self.solver
+            .terrain_contact(foot, support, distance_m)
+            .map_err(engine_error)
     }
 }

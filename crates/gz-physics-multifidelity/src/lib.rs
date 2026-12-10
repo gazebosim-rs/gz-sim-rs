@@ -27,6 +27,7 @@ use gz_physics::{
     PreparedPhysicsReset, RotationSpec,
 };
 use gz_physics_rapier::RapierBackend;
+pub use gz_physics_rapier::TerrainContact;
 pub use gz_physics_rapier::{
     AnchoredAnkleStep, AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep,
     EdgeContact, FreeAnkleSlide, GrippingAnkleStep, HingedBoxStep, MovingAnkleSequence,

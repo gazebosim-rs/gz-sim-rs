@@ -1,4 +1,18 @@
-## Current local physics task — Gazebo Rust 1.1.0
+## Gazebo Rust 1.2.0 — robust locomotion and terrain contact
+
+The local physics iteration starts from 1.1.0 at `57e9bc15`. It covers Rapier
+static contact response and oriented terrain queries, local multifidelity
+landing refinement, the Bevy posture system and the Rust `terrain_walk` example.
+Verify the existing six-step baseline, submillimeter penetration, speed,
+ramps, irregular steps, friction transitions, balance after a push and
+lost support. Compare analytical loads and friction, reset, replay and cost.
+Run isolated regressions, independent review and the full staged, hosted,
+packaging, installation and browser checks before the versioned release.
+See [course results](measurements/local-manipulation/terrain-walk.md) and the
+[worklog](MULTIFIDELITY_WORKLOG.md) for completed work and limits.
+
+
+## Previous local physics task — Gazebo Rust 1.1.0
 
 The [walking milestone](DELIVERY_PLAN.md) covers the Rapier plane solver,
 multifidelity contact selection and two Rust CLI examples. The repeated-impact

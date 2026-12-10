@@ -1,7 +1,20 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Local physics delivery — Gazebo Rust 1.1.0
+## Local physics delivery — Gazebo Rust 1.2.0
+
+The [terrain milestone](measurements/local-manipulation/terrain-walk.md) builds
+on Main `57e9bc15bf4ce3a4754b1d61e4ede2107672530c` and targets `v1.2.0`.
+
+1. Measure force balance, slip and signed overlap on finite angled supports.
+2. Complete six faster steps on each course, keep penetration below 1 mm,
+   recover from a push and loss of support, and reproduce every tick after reset.
+3. Preserve the original level walk, profile step cost and verify the six
+   recordings against independent geometry checks in gz-web-rs.
+4. Apply the R1 acceptance process, including strict coverage, hosted CI,
+   Ubuntu installation, independent review and public download verification.
+
+## Historical delivery — Gazebo Rust 1.1.0
 
 The local articulated-contact milestone starts at Main
 `735a059f96f59a6946b4a54dc26210b9c776ef68` and targets `v1.1.0`.

@@ -1,0 +1,276 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Measurements use every public tick. Replay decimation happens afterwards.
+use super::*;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(super) struct Frame {
+    #[serde(flatten)]
+    pub robot: Sample,
+    pub(super) deck_impulse_ns: Vec<[f64; 2]>,
+    pub(super) witness_slip_m_s: Vec<[f64; 2]>,
+    pub(super) friction: Vec<[f64; 2]>,
+}
+
+impl Frame {
+    pub fn observe(sim: &Simulation, robot: &Robot, tick: usize) -> Result<Self> {
+        let mut sample = robot.sample(sim, tick)?;
+        let backend = sim.world().resource::<PhysicsBackend>();
+        let native = backend
+            .downcast_ref::<MultiFidelityBackend>()
+            .ok_or("missing local physics")?;
+        sample.sole_clearance_m = [f64::INFINITY; 2];
+        let mut frame = Self {
+            robot: sample,
+            deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
+            witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
+            friction: vec![[0.; 2]; robot.grounds.len()],
+        };
+        for (i, &foot) in robot.feet.iter().enumerate() {
+            let mut gap = f64::INFINITY;
+            for (j, &deck) in robot.grounds.iter().enumerate() {
+                let reaction = native
+                    .normal_reaction_on(foot, deck)?
+                    .ok_or("missing support")?;
+                frame.deck_impulse_ns[j][i] = reaction.impulse[2];
+                if let Some(contact) = native.terrain_contact(foot, deck, 0.20)? {
+                    gap = gap.min(contact.gap_m);
+                    frame.witness_slip_m_s[j][i] = DVec3::from(contact.slip_m_s).length();
+                    frame.friction[j][i] = contact.friction;
+                }
+            }
+            if !gap.is_finite() {
+                return Err(format!("foot left the course at {tick}").into());
+            }
+            frame.robot.sole_clearance_m[i] = gap;
+        }
+        Ok(frame)
+    }
+
+    fn validate(&self, tick: usize, decks: &[Deck]) -> Result<()> {
+        let s = &self.robot;
+        let finite = s
+            .com_m
+            .into_iter()
+            .chain(s.velocity_m_s)
+            .chain(s.pelvis_m)
+            .chain(s.foot_centers_m.into_iter().flatten())
+            .chain(s.foot_roll_rate_rad_s)
+            .chain(s.toe_clearance_m)
+            .chain(s.heel_clearance_m)
+            .chain(s.sole_clearance_m)
+            .chain(s.floor_impulse_ns)
+            .chain([s.tilt_rad, s.peak_effort_nm, s.mass_kg])
+            .all(f64::is_finite);
+        if s.tick != tick
+            || s.time_ns != tick as u64 * 1_000_000
+            || !finite
+            || (s.mass_kg - 75.).abs() > 1e-9
+            || !(0.0..=0.65).contains(&s.tilt_rad)
+            || !matches!((tick, s.landing_substeps), (0, 0) | (1.., 1 | 4))
+            || [
+                self.deck_impulse_ns.len(),
+                self.friction.len(),
+                self.witness_slip_m_s.len(),
+            ] != [decks.len(); 3]
+        {
+            return Err(format!("invalid terrain sample at {tick}").into());
+        }
+        for i in 0..2 {
+            let mut load = 0.;
+            for (j, deck) in decks.iter().enumerate() {
+                let impulse = self.deck_impulse_ns[j][i];
+                let speed = self.witness_slip_m_s[j][i];
+                let mu = self.friction[j][i];
+                // The plain sole is limited to 0.5, combined by minimum.
+                if !impulse.is_finite()
+                    || !speed.is_finite()
+                    || speed < 0.
+                    || !mu.is_finite()
+                    || (impulse > 0.05 && mu != deck.friction.min(0.5))
+                {
+                    return Err(format!("invalid support {j} at {tick}").into());
+                }
+                load += impulse;
+            }
+            if load != s.floor_impulse_ns[i] || (load > LOADED_NS) != s.loaded[i] {
+                return Err(format!("inconsistent foot load at {tick}").into());
+            }
+        }
+        Ok(())
+    }
+
+    pub fn verify_repeat(&self, other: &Self) -> Result<()> {
+        self.robot.verify_repeat(&other.robot)?;
+        if self != other {
+            return Err(format!("reset changed terrain contact at {}", self.robot.tick).into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Debug)]
+struct Step {
+    swing_foot: &'static str,
+    liftoff_ms: usize,
+    first_impact_ms: usize,
+    clearance_m: f64,
+    advance_m: f64,
+    opposite_support_fraction: f64,
+}
+#[derive(Serialize, Debug, Default)]
+struct Support {
+    vertical_normal_impulse_ns: f64,
+    effective_friction: f64,
+    loaded_witness_travel_m: f64,
+}
+#[derive(Serialize, Debug)]
+pub(super) struct Report {
+    course: Course,
+    mass_kg: f64,
+    steps: Vec<Step>,
+    advance_m: f64,
+    mean_speed_m_s: f64,
+    final_lateral_m: f64,
+    final_speed_m_s: f64,
+    peak_tilt_rad: f64,
+    peak_penetration_m: f64,
+    peak_penetration_ms: usize,
+    refined_ticks: usize,
+    final_double_support_ms: usize,
+    supports: Vec<Support>,
+    support_loss_ms: Option<usize>,
+    support_return_ms: Option<usize>,
+    pub reset_verified: bool,
+}
+impl Report {
+    pub fn measure(course: Course, trace: &[Frame]) -> Result<Self> {
+        if trace.len() != TICKS + 1 {
+            return Err("incomplete terrain trace".into());
+        }
+        let decks = course.decks();
+        for (tick, s) in trace.iter().enumerate() {
+            s.validate(tick, &decks)?;
+        }
+        let first = &trace[0].robot;
+        let last = &trace[TICKS].robot;
+        let mut steps = Vec::new();
+        for (k, cycle) in trace.chunks_exact(CYCLE).enumerate() {
+            let foot = 1 - k % 2;
+            let flight = cycle
+                .split(|s| s.robot.loaded[foot])
+                .max_by_key(|w| w.len())
+                .ok_or("missing cycle")?;
+            let start = &flight.first().ok_or("no swing")?.robot;
+            let end = flight.last().unwrap().robot.tick + 1;
+            let clearance = flight
+                .iter()
+                .map(|s| s.robot.sole_clearance_m[foot])
+                .fold(0., f64::max);
+            let opposite = flight.iter().filter(|s| s.robot.loaded[1 - foot]).count() as f64
+                / flight.len() as f64;
+            let advance = trace[end].robot.foot_centers_m[foot][0] - start.foot_centers_m[foot][0];
+            if start.tick == k * CYCLE
+                || end >= (k + 1) * CYCLE
+                || flight.len() < 400
+                || clearance < 0.015
+                || opposite < 0.9
+                || advance < 0.04
+            {
+                return Err(format!("invalid step {k} at {}..{end}, clearance {clearance}, opposite {opposite}, advance {advance}",start.tick).into());
+            }
+            steps.push(Step {
+                swing_foot: ["left", "right"][foot],
+                liftoff_ms: start.tick,
+                first_impact_ms: end,
+                clearance_m: clearance,
+                advance_m: advance,
+                opposite_support_fraction: opposite,
+            });
+        }
+        let mut supports = vec![];
+        for j in 0..decks.len() {
+            let mut support = Support::default();
+            for s in trace {
+                for i in 0..2 {
+                    let impulse = s.deck_impulse_ns[j][i];
+                    support.vertical_normal_impulse_ns += impulse;
+                    // Count motion only under substantial load (50 N mean).
+                    if impulse > 0.05 {
+                        support.effective_friction = s.friction[j][i];
+                        support.loaded_witness_travel_m += 0.001 * s.witness_slip_m_s[j][i];
+                    }
+                }
+            }
+            if support.vertical_normal_impulse_ns < 1. || support.effective_friction <= 0. {
+                return Err("unused support".into());
+            }
+            supports.push(support);
+        }
+        if course == Course::Push
+            && !(PUSH_START + 1..=PUSH_END + 150).contains(&steps[2].first_impact_ms)
+        {
+            return Err("no early recovery landing".into());
+        }
+        let (loss, return_tick) = if course == Course::Drop {
+            let after = &trace[DROP_TICK + 1..=DROP_TICK + 100];
+            if !trace[DROP_TICK].robot.loaded[0] || after[0].robot.loaded.iter().any(|&b| b) {
+                return Err("floor did not unload".into());
+            }
+            let t = after
+                .iter()
+                .find(|s| s.robot.loaded[0])
+                .ok_or("support did not return")?
+                .robot
+                .tick;
+            (Some(DROP_TICK + 1), Some(t))
+        } else {
+            (None, None)
+        };
+        let mut peak = 0.;
+        let mut at = 0;
+        for s in trace {
+            for gap in s.robot.sole_clearance_m {
+                if -gap > peak {
+                    peak = -gap;
+                    at = s.robot.tick;
+                }
+            }
+        }
+        let report = Self {
+            course,
+            mass_kg: first.mass_kg,
+            steps,
+            advance_m: last.com_m[0] - first.com_m[0],
+            mean_speed_m_s: (last.com_m[0] - first.com_m[0]) / (TICKS as f64 * 0.001),
+            final_lateral_m: last.com_m[1],
+            final_speed_m_s: DVec3::from(last.velocity_m_s).length(),
+            peak_tilt_rad: trace.iter().map(|s| s.robot.tilt_rad).fold(0., f64::max),
+            peak_penetration_m: peak,
+            peak_penetration_ms: at,
+            refined_ticks: trace
+                .iter()
+                .filter(|s| s.robot.landing_substeps > 1)
+                .count(),
+            final_double_support_ms: trace
+                .iter()
+                .rev()
+                .take_while(|s| s.robot.loaded == [true; 2])
+                .count(),
+            supports,
+            support_loss_ms: loss,
+            support_return_ms: return_tick,
+            reset_verified: false,
+        };
+        if report.advance_m < 0.4
+            || report.peak_penetration_m >= 0.001
+            || report.final_lateral_m.abs() > 0.05
+            || report.final_speed_m_s > 0.05
+            || report.final_double_support_ms < 1000
+            || report.refined_ticks == 0
+        {
+            return Err(format!("terrain qualification failed {report:?}").into());
+        }
+        Ok(report)
+    }
+}

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Isolated rigid-body impacts against a fixed horizontal halfspace.
 use super::*;
+mod terrain;
+pub use terrain::TerrainContact;
 mod box_plane;
 mod friction;
 pub use box_plane::{

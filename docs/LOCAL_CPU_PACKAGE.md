@@ -3,7 +3,7 @@
 
 # Run local CPU robot physics on Linux x86-64
 
-Extract the archive in an empty directory. The package contains 22 Rust command binaries and runs simulation locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO. The gzweb-rs frontend is a separate installation; it is not bundled in this CPU archive.
+Extract the archive in an empty directory. The package contains 23 Rust command binaries and runs simulation locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO. The gzweb-rs frontend is a separate installation; it is not bundled in this CPU archive.
 
 ```sh
 sha256sum --quiet -c SHA256SUMS
@@ -111,6 +111,25 @@ Run the stock differential-drive robot through a straight line, a left turn and 
 ```
 
 The browser needs support for named worlds. The viewer instructions include the tested source revision, its small compatibility patch and framing controls for the vehicle. [Open the drive replay and reproduce the viewer](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/drive-view.md)
+
+## Walk over uneven ground in 1.2.0
+
+Run one course in a fresh directory. Omit `--course ridge` for all six.
+The other choices are `level`, `steps`, `traction`, `push` and `drop`.
+Each 20-second walk runs twice, checking every millisecond after reset.
+Wall times go to standard error when you request `--benchmark`.
+
+```sh
+./bin/terrain_walk courses --course ridge --benchmark
+cat courses/ridge/result.json
+./bin/gz-sim-rs courses/ridge/replay --server --replay --web-viewer 9002
+```
+
+[Open gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+and press Play. Stop the server before switching courses on this port.
+The example sets the contact stiffness and landing policy and lowers the
+platform during the drop. Use the executable to reproduce these actions.
+The exported SDF captures the initial scene. The replay contains the motion.
 
 ## Walk and inspect repeated landings in 1.1.0
 

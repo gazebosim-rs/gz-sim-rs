@@ -15,14 +15,15 @@ pub const AXES: &[(&str, f64)] = &[
     ("right_ankle_pitch", 0.),
     ("spine_roll", 0.),
 ];
-fn ramp(t: u64, start: u64, end: u64) -> f64 {
-    let progress = (t.saturating_sub(start) as f64 / (end - start) as f64).min(1.);
+fn ramp(t: f64, start: u64, end: u64) -> f64 {
+    let progress = ((t - start as f64).max(0.) / (end - start) as f64).min(1.);
     0.5 * (1. - (std::f64::consts::PI * progress).cos())
 }
 pub struct Target {
     pub balance: [f64; 2],
     pub swing_foot: usize,
     pub local_tick: u64,
+    phase: f64,
     pub lifted: bool,
     hip_roll: [f64; 2],
     footprints: [f64; 2],
@@ -40,13 +41,13 @@ impl Target {
         let error = std::array::from_fn::<_, 2, _>(|i| {
             current[i] - initial[i] - DVec2::new(self.footprints[i], 0.)
         });
-        let single = ramp(self.local_tick, 700, 2150) * (1. - ramp(self.local_tick, 5000, 6500));
+        let single = ramp(self.phase, 700, 2150) * (1. - ramp(self.phase, 5000, 6500));
         let measured = (error[stance] * single + 0.5 * (error[0] + error[1]) * (1. - single))
             .clamp_length_max(0.09);
         let pelvis = self.balance[0];
         self.balance[0] += 0.85 * measured.x;
         self.balance[1] += 0.85 * measured.y;
-        let weight = ramp(self.local_tick, 2450, 3100) * (1. - ramp(self.local_tick, 4730, 5070));
+        let weight = ramp(self.phase, 2450, 3100) * (1. - ramp(self.phase, 4730, 5070));
         let adjust = (-error[swing] * 1.5 * weight)
             .clamp(DVec2::new(-0.060, -0.030), DVec2::new(0.060, 0.030));
         self.sagittal[swing] = leg(
@@ -69,7 +70,7 @@ impl Target {
         let stance = 1 - swing;
         let offset: [DVec2; 2] =
             std::array::from_fn(|i| current[i] - initial[i] - DVec2::new(self.footprints[i], 0.));
-        let single = ramp(self.local_tick, 700, 2150) * (1. - ramp(self.local_tick, 5000, 6500));
+        let single = ramp(self.phase, 700, 2150) * (1. - ramp(self.phase, 5000, 6500));
         let measured_support =
             offset[stance] * single + 0.5 * (offset[0] + offset[1]) * (1. - single);
         let mut support_error = measured_support.clamp_length_max(0.35);
@@ -84,7 +85,7 @@ impl Target {
         }
         self.balance[0] += support_error.x;
         self.balance[1] += support_error.y;
-        let airborne = ramp(self.local_tick, 2400, 3060) * (1. - ramp(self.local_tick, 4730, 4990));
+        let airborne = ramp(self.phase, 2400, 3060) * (1. - ramp(self.phase, 4730, 4990));
         for (i, offset) in offset.into_iter().enumerate() {
             let acquisition = if i == swing { airborne } else { 0. };
             let mut planted = offset.clamp_length_max(0.35) * (1. - acquisition);
@@ -125,7 +126,7 @@ impl Target {
         if side != self.swing_foot {
             return 0.;
         }
-        ramp(self.local_tick, 2350, 3100) * (1. - ramp(self.local_tick, 4230, 4900))
+        ramp(self.phase, 2350, 3100) * (1. - ramp(self.phase, 4230, 4900))
     }
 
     pub(super) fn landing_error(&self, displacement: glam::DVec2) -> f64 {
@@ -207,26 +208,28 @@ pub fn target(
         return Err(gz_physics::PhysicsError::InvalidValue);
     }
     if mode == Motion::Walk {
-        return Ok(walk(t, lateral, length, count));
+        return Ok(walk(t, lateral, length, count, super::DEFAULT_STEP_MS));
     }
-    let shift = ramp(t, 600, 2200) * (1. - ramp(t, 5100, 6600));
-    let crouch = 0.012 * ramp(t, 200, 600);
+    let phase = t as f64;
+    let shift = ramp(phase, 600, 2200) * (1. - ramp(phase, 5100, 6600));
+    let crouch = 0.012 * ramp(phase, 200, 600);
     let lift = if mode == Motion::WeightShift {
         0.
     } else {
-        0.052 * ramp(t, 2350, 3200) * (1. - ramp(t, 4030, 4880))
+        0.052 * ramp(phase, 2350, 3200) * (1. - ramp(phase, 4030, 4880))
     };
     let foot_x = if mode == Motion::Step {
-        length * ramp(t, 3100, 4000)
+        length * ramp(phase, 3100, 4000)
     } else {
         0.
     };
-    let pelvis_x = 0.5 * foot_x * ramp(t, 5000, 6200);
+    let pelvis_x = 0.5 * foot_x * ramp(phase, 5000, 6200);
     let hip_roll = -(lateral * shift / (0.748 - crouch)).atan();
     Ok(Target {
         balance: [pelvis_x, lateral * shift],
         swing_foot: 1,
         local_tick: t,
+        phase,
         lifted: mode != Motion::WeightShift && (2440..4720).contains(&t),
         hip_roll: [hip_roll; 2],
         footprints: [0., foot_x],
@@ -240,17 +243,19 @@ pub fn target(
 }
 
 /// Alternate a planned slow transfer with a level swing, then stop in double support.
-fn walk(t: u64, lateral: f64, length: f64, count: u16) -> Target {
-    const CYCLE: u64 = 7000;
-    let step = (t / CYCLE).min(u64::from(count) - 1);
-    let phase = t - step * CYCLE;
+pub(super) fn walk(t: u64, lateral: f64, length: f64, count: u16, step_ms: u64) -> Target {
+    // Use the physical clock for boundaries and the continuous reference phase
+    // for all ramps. The default cycle preserves the original 1 ms samples.
+    let scale = |tick: u64| tick as f64 * super::DEFAULT_STEP_MS as f64 / step_ms as f64;
+    let step = (t / step_ms).min(u64::from(count) - 1);
+    let phase = scale(t - step * step_ms);
     let stance = (step % 2) as usize;
     let swing = 1 - stance;
     let sign = if stance == 0 { 1. } else { -1. };
     let transfer = ramp(phase, 600, 2200);
     let recenter = ramp(phase, 5100, 6600);
     let roll_offset = sign * lateral * transfer * (1. - recenter);
-    let crouch = 0.012 * ramp(t, 200, 600);
+    let crouch = 0.012 * ramp(scale(t), 200, 600);
     let clearance = 0.052 * ramp(phase, 2350, 3200) * (1. - ramp(phase, 4030, 4880));
     let x_stance = step as f64 * length;
     let x_previous = step.saturating_sub(1) as f64 * length;
@@ -272,8 +277,9 @@ fn walk(t: u64, lateral: f64, length: f64, count: u16) -> Target {
         crouch,
         balance: [pelvis, roll_offset],
         swing_foot: swing,
-        local_tick: phase,
-        lifted: (2440..4720).contains(&phase),
+        local_tick: phase as u64,
+        phase,
+        lifted: (2440.0..4720.0).contains(&phase),
         hip_roll: [-(roll_offset / (0.748 - crouch)).atan(); 2],
         sagittal,
     }

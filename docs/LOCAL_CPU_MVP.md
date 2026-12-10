@@ -206,6 +206,11 @@ target/release/examples/serial_switch_soak soak.json --threads 1
 
 ## Walk on level ground and check five rocking impacts
 
+Version 1.2.0 adds [six walking courses with measured contacts](measurements/local-manipulation/terrain-walk.md).
+Run `./bin/terrain_walk courses --benchmark` in the installation directory.
+Select one case with `--course ridge` or use a fresh output directory to repeat the suite.
+Replay `courses/ridge/replay` with the server command below in place of `level-walk/replay`.
+
 Version 1.1.0 includes [a six-step walking robot and an independent ankle comparison](measurements/local-manipulation/walking-robot.md).
 The installed commands are `./bin/walking_robot level-walk` and `./bin/rocking_sequence > rocking.json`.
 Use a fresh directory for the walk. See the [installed replay guide](LOCAL_CPU_PACKAGE.md#walk-and-inspect-repeated-landings-in-110)
@@ -250,7 +255,7 @@ The next fifty phases add gripper slip, a two-topology GPU batch, a bulk warehou
 
 ## Build the installable preview
 
-Run the following commands from a clean source checkout on Linux x86-64 with Bash, GNU tar, xz, the locked Rust toolchain, `protoc` 3.21.12 and its matching protobuf development includes. The build verifies `google/protobuf/any.proto` from those includes. The archive is created in a fresh staging directory and includes 22 Rust command binaries, a checksum manifest, runnable worlds and input journals, measured robot and contact-course recordings, and standalone instructions.
+Run the following commands from a clean source checkout on Linux x86-64 with Bash, GNU tar, xz, the locked Rust toolchain, `protoc` 3.21.12 and its matching protobuf development includes. The build verifies `google/protobuf/any.proto` from those includes. The archive is created in a fresh staging directory and includes 23 Rust command binaries, a checksum manifest, runnable worlds and input journals, measured robot and contact-course recordings, and standalone instructions.
 
 ```bash
 set -eu
@@ -260,7 +265,7 @@ stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example loaded_arm_grip --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --example walking_robot --example rocking_sequence --root "$stage/install" >"$stage/cli-build.jsonl"
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example loaded_arm_grip --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --example walking_robot --example rocking_sequence --example terrain_walk --root "$stage/install" >"$stage/cli-build.jsonl"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-server --no-default-features \
   --example drive_command --root "$stage/install" >>"$stage/cli-build.jsonl"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-scene --no-default-features \
@@ -317,7 +322,7 @@ tar -xJf docs/measurements/local-manipulation/mvp-robot-replays.tar.xz -C "$stag
 cp -a "$stage/recordings/switched" "$package/share/gz-sim/gripper-replay"
 git rev-parse HEAD > "$package/BUILD-INFO"
 rustc -vV >> "$package/BUILD-INFO"
-printf 'Gazebo Rust 1.1.0\n' >> "$package/BUILD-INFO"
+printf 'Gazebo Rust 1.2.0\n' >> "$package/BUILD-INFO"
 (cd "$package" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 source_time=$(git show -s --format=%ct HEAD)
 tar --sort=name --mtime="@$source_time" --owner=0 --group=0 --numeric-owner \

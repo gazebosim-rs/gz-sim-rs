@@ -1,12 +1,15 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Gazebo Rust 1.1 handoff
+# Gazebo Rust 1.2 handoff
 
-Version 1.1.0 builds on Main `735a059f96f59a6946b4a54dc26210b9c776ef68`.
-It adds [rocking impacts and a free-standing walking robot](measurements/local-manipulation/walking-robot.md)
-to the Linux x86-64 CPU package. Keep the independent ankle checks separate
-from the measured balance, foot loads and reset checks on the powered robot.
+Version 1.2.0 builds on Main `57e9bc15bf4ce3a4754b1d61e4ede2107672530c`.
+The Linux x86-64 CPU package adds [six terrain walks](measurements/local-manipulation/terrain-walk.md).
+Run `./bin/terrain_walk courses --benchmark` and compare the six result files,
+then open a native recording in gz-web-rs. Retain the [level walk and
+rocking ankle](measurements/local-manipulation/walking-robot.md) as separate
+regressions. The analytical slide and grip checks isolate the contact law.
+The powered robot has measured outcomes on the specified courses.
 See [support](SUPPORT.md) and the [delivery plan](DELIVERY_PLAN.md).
 
 Interoperability remains

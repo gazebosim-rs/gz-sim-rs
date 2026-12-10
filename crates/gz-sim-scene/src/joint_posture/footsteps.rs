@@ -1,6 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Torque-actuated flat-ground single support and slow alternating foot placements.
+//! Torque-actuated single support and alternating foot placements.
+//! The optional `step_ms` on a walking SDF program sets the time for one
+//! placement (3000–7000 ms, default 7000). The actuator clock stays at 1 ms.
+//! To start on a finite course instead of a plane, name its static box link
+//! in `support_link`. The level top must cover both initial soles at z = 0.
+//! Later load feedback accepts upward contacts on any fixed support.
 use super::{JointPostures, PostureActuation, PostureController};
 use crate::{BodyHandle, JointHandle, LoadError, Name};
 use bevy_ecs::prelude::*;
@@ -14,6 +19,7 @@ mod inverse;
 mod recovery;
 pub mod trajectory;
 use inverse::SupportControl;
+pub(super) const DEFAULT_STEP_MS: u64 = 7000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FootstepMotion {
@@ -67,6 +73,7 @@ impl FootstepPlan {
 }
 #[derive(Clone)]
 pub struct FootstepController {
+    step_ms: u64,
     plan: FootstepPlan,
     support: SupportControl,
     joints: Vec<(JointId, &'static str)>,
@@ -87,6 +94,30 @@ impl FootstepController {
         sim: &Simulation,
         plan: FootstepPlan,
     ) -> Result<Self, LoadError> {
+        Self::bind_configured(
+            sdf,
+            world,
+            model,
+            sim,
+            super::config::WalkConfig {
+                plan,
+                step_ms: DEFAULT_STEP_MS,
+                support_link: None,
+            },
+        )
+    }
+    pub(super) fn bind_configured(
+        sdf: &sdformat::Sdf,
+        world: &sdformat::World,
+        model: &sdformat::Model,
+        sim: &Simulation,
+        config: super::config::WalkConfig,
+    ) -> Result<Self, LoadError> {
+        let super::config::WalkConfig {
+            plan,
+            step_ms,
+            support_link,
+        } = config;
         let invalid = |cause: &str| LoadError::JointPosture {
             entity: model.scoped_name.clone(),
             reason: cause.into(),
@@ -108,7 +139,7 @@ impl FootstepController {
                 "footsteps require the 30-axis floating humanoid, vertical gravity, a 1 ms interval and a bounded stride",
             ));
         }
-        let mut widths = [0.; 2];
+        let mut half_sizes = [DVec3::ZERO; 2];
         for (side_index, side) in ["left", "right"].into_iter().enumerate() {
             let joint = |suffix| format!("{}::{side}_{suffix}", model.scoped_name);
             let center = |suffix| {
@@ -150,7 +181,7 @@ impl FootstepController {
                     "expected centered sole collisions in the link frame",
                 ));
             }
-            widths[side_index] = size[1] * 0.5;
+            half_sizes[side_index] = DVec3::from_array(size) * 0.5;
             if size[0] < 0.22 || size[1] < 0.104 {
                 return Err(invalid(
                     "sole is too small for the planned center-of-pressure range",
@@ -159,11 +190,40 @@ impl FootstepController {
         }
         let mut floor_count = 0;
         let mut floor_name = None;
+        let mut deck_bounds = None;
         for candidate in &world.models {
             if !candidate.is_static {
                 continue;
             }
             for link in &candidate.links {
+                if let Some(name) = &support_link {
+                    if name == &link.scoped_name {
+                        let [deck] = link.collisions.as_slice() else {
+                            return Err(invalid("starting deck requires one box"));
+                        };
+                        let sdformat::Geometry::Box { size } = deck.geometry else {
+                            return Err(invalid("starting deck requires a box"));
+                        };
+                        let p = sdf.resolve_pose(
+                            &deck.pose,
+                            &candidate.scoped_name,
+                            &link.scoped_name,
+                            &world.name,
+                        )?;
+                        let up = glam::DQuat::from_array(p.rotation) * DVec3::Z;
+                        if (up - DVec3::Z).length() > 1e-8
+                            || (p.translation[2] + 0.5 * size[2]).abs() > 1e-8
+                        {
+                            return Err(invalid(
+                                "expected a level starting deck with its top at zero",
+                            ));
+                        }
+                        deck_bounds = Some((p, DVec3::from_array(size) * 0.5));
+                        floor_count += 1;
+                        floor_name = Some(link.scoped_name.as_str());
+                    }
+                    continue;
+                }
                 for c in &link.collisions {
                     if let sdformat::Geometry::Plane { normal, .. } = c.geometry {
                         let p = sdf.resolve_pose(
@@ -247,10 +307,25 @@ impl FootstepController {
                 .ok_or_else(|| invalid("missing native gait actuator"))?;
             joints.push((h, name));
         }
-        let foot = |s| {
-            sdf.pose_of(&format!("{}::{s}_foot", model.scoped_name), &world.name)
-                .map(|pose| DVec3::from_array(pose.translation).truncate())
-        };
+        let foot = |s| sdf.pose_of(&format!("{}::{s}_foot", model.scoped_name), &world.name);
+        let poses = [foot("left")?, foot("right")?];
+        if let Some((deck, extent)) = deck_bounds {
+            let inverse = glam::DQuat::from_array(deck.rotation).conjugate();
+            for (pose, size) in poses.into_iter().zip(half_sizes) {
+                let center =
+                    DVec3::from_array(pose.translation) - DVec3::from_array(deck.translation);
+                let rotation = glam::DQuat::from_array(pose.rotation);
+                // Test all four corners in the deck frame, including yawed decks.
+                for x in [-size.x, size.x] {
+                    for y in [-size.y, size.y] {
+                        let point = inverse * (center + rotation * DVec3::new(x, y, -size.z));
+                        if point.x.abs() > extent.x + 1e-8 || point.y.abs() > extent.y + 1e-8 {
+                            return Err(invalid("starting deck does not cover both soles"));
+                        }
+                    }
+                }
+            }
+        }
         let body = |name: &str| {
             sim.world()
                 .iter_entities()
@@ -274,12 +349,13 @@ impl FootstepController {
             })
             .transpose()?;
         Ok(Self {
+            step_ms,
             foot_ids,
             heading,
             floor: body(floor_name.ok_or_else(|| invalid("missing physical ground"))?)?,
-            sole_half_width: widths,
+            sole_half_width: half_sizes.map(|size| size.y),
             level_sole_roll_limits,
-            initial_feet: [foot("left")?, foot("right")?],
+            initial_feet: poses.map(|p| DVec3::from_array(p.translation).truncate()),
             plan,
             support: SupportControl::bind(sdf, model, sim)?,
             joints,
@@ -293,14 +369,26 @@ impl FootstepController {
         be: &PhysicsBackend,
         tick: u64,
     ) -> Result<(), PhysicsError> {
-        let mut target = trajectory::target(
-            self.plan.motion,
-            tick,
-            self.plan.lateral_m,
-            self.plan.length_m,
-            self.plan.count,
-        )?;
-        if self.plan.placement_feedback && self.plan.motion == FootstepMotion::Walk && tick >= 7000
+        let mut target = if self.plan.motion == FootstepMotion::Walk {
+            trajectory::walk(
+                tick,
+                self.plan.lateral_m,
+                self.plan.length_m,
+                self.plan.count,
+                self.step_ms,
+            )
+        } else {
+            trajectory::target(
+                self.plan.motion,
+                tick,
+                self.plan.lateral_m,
+                self.plan.length_m,
+                self.plan.count,
+            )?
+        };
+        if self.plan.placement_feedback
+            && self.plan.motion == FootstepMotion::Walk
+            && tick >= self.step_ms
         {
             let feet = self.support.foot_centers(be)?;
             if self.plan.support_relative {

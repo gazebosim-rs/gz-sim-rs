@@ -777,3 +777,184 @@ fn a_support_relative_gait_requires_a_robot_actuator_set_and_a_measured_stride()
         );
     }
 }
+
+const PLANE: &str =
+    r#"<geometry><plane><normal>0 0 1</normal><size>12 12</size></plane></geometry>"#;
+const DECK: &str = r#"<pose>0.25 0 -0.02 0 0 0</pose><geometry><box><size>2.5 2 0.04</size></box></geometry><surface><friction><ode><mu>0.8</mu><mu2>0.8</mu2></ode></friction></surface>"#;
+
+fn deck_walk() -> String {
+    let plan = r#"<footsteps motion="walk" lateral_m="0.100" length_m="0.095" count="1" step_ms="3000" support_link="default::floor::ground" placement_feedback="true" support_relative="true" recovery_landing="true" heading_gain="0.15" lateral_correction_limit_m="0.014"/>"#;
+    fixture().replace(WALK, plan).replace(PLANE, DECK).replace(
+        r#"ankle_roll" reference="0" stiffness="800" damping="16""#,
+        r#"ankle_roll" reference="0" stiffness="800" damping="6""#,
+    )
+}
+
+#[test]
+fn cadence_and_finite_starting_deck_are_checked_before_actuation() -> Result<()> {
+    let xml = deck_walk();
+    let named_plane = xml.replace(DECK, PLANE);
+    let second = format!(r#"{DECK}</collision><collision name="second">{DECK}"#);
+    for bad in [
+        xml.replace("step_ms=\"3000\"", "step_ms=\"2999\""),
+        xml.replace("step_ms=\"3000\"", "step_ms=\"7001\""),
+        xml.replace("step_ms=\"3000\"", "step_ms=\"3150.5\""),
+        xml.replace(r#"motion="walk""#, r#"motion="step""#).replace(
+            r#"heading_gain="0.15" lateral_correction_limit_m="0.014""#,
+            "",
+        ),
+        xml.replace("default::floor::ground", "default::floor::absent"),
+        xml.replace("default::floor::ground", "default::humanoid::pelvis"),
+        xml.replace(DECK, &second),
+        named_plane,
+        xml.replace(DECK, &DECK.replace("-0.02 0 0 0", "-0.02 0.01 0 0")),
+        xml.replace(DECK, &DECK.replace("-0.02 0 0 0", "-0.03 0 0 0")),
+        xml.replace(DECK, &DECK.replace("2.5 2 0.04", "2.5 0.32 0.04")),
+        xml.replace(DECK, &DECK.replace("0.25 0 -0.02", "1.15 0 -0.02")),
+    ] {
+        assert!(
+            matches!(load(&bad), Err(LoadError::JointPosture { .. })),
+            "{bad}"
+        );
+    }
+    // A rotated deck is valid when it contains the complete initial footprint.
+    load(&xml.replace(
+        DECK,
+        &DECK.replace("-0.02 0 0 0", "-0.02 0 0 1.5707963267948966"),
+    ))?;
+    let mut sim = load(&xml)?;
+    let model = public_id(&sim, "default::humanoid");
+    // Controller commands at step 411 use the committed state at 410 ms.
+    // The reference phase is 956 + 2/3 ms and must never be rounded to 956.
+    sim.step_exact(411)?;
+    let offset = sim
+        .world()
+        .resource::<JointPostures>()
+        .get(model)
+        .unwrap()
+        .targets()
+        .balance_offset;
+    let fraction = (410. * 7000. / 3000. - 600.) / 1600.;
+    let expected = 0.05 * (1. - (std::f64::consts::PI * fraction).cos());
+    assert!((offset[1] - expected).abs() < 1e-13);
+    reset_loaded_world(&mut sim, |_| ())?;
+    sim.step_exact(411)?;
+    assert_eq!(
+        sim.world()
+            .resource::<JointPostures>()
+            .get(model)
+            .unwrap()
+            .targets()
+            .balance_offset,
+        offset
+    );
+    Ok(())
+}
+
+#[test]
+fn sideways_push_brings_forward_measured_contact_on_a_finite_deck() -> Result<()> {
+    use gz_physics_multifidelity::{ArticulationTier, MultiFidelityBackend};
+    use gz_sim_scene::{BodyHandle, set_model_fidelity};
+    let push = r#"<plugin filename="gz-sim-scheduled-link-force-system" name="gz::sim::systems::ScheduledLinkForce"><force link="default::humanoid::chest" begin_tick="1500" end_tick="1580" xyz="0 -120 0"/></plugin>"#;
+    let xml = deck_walk().replace("</world>", &format!("{push}</world>"));
+    let trial = |xml: &str| -> Result<_> {
+        let mut sim = load(xml)?;
+        let model = public_id(&sim, "default::humanoid");
+        let body = |name: &str| {
+            sim.world()
+                .get::<BodyHandle>(entity_by_id(sim.world(), public_id(&sim, name)).unwrap())
+                .unwrap()
+                .id()
+        };
+        let foot = body("default::humanoid::right_foot");
+        let deck = body("default::floor::ground");
+        set_model_fidelity(&mut sim, model, ArticulationTier::Dynamic)?;
+        {
+            let mut be = sim.world_mut().resource_mut::<PhysicsBackend>();
+            let solver = be.downcast_mut::<MultiFidelityBackend>().unwrap();
+            solver.use_stiff_static_contacts();
+            solver.set_contact_linear_slop(0.0001)?;
+        }
+        let reaction = |sim: &Simulation| -> Result<f64> {
+            Ok(sim
+                .world()
+                .resource::<PhysicsBackend>()
+                .downcast_ref::<MultiFidelityBackend>()
+                .unwrap()
+                .normal_reaction_on(foot, deck)?
+                .map_or(0., |r| r.impulse[2]))
+        };
+        sim.step_exact(1500)?;
+        let incoming = sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .state(foot)
+            .unwrap()
+            .position;
+        assert!(incoming[2] > 0.095 && reaction(&sim)? == 0.);
+        let mut landing = None;
+        for t in 1501..=2200 {
+            sim.step_exact(1)?;
+            if reaction(&sim)? > 0.001 {
+                landing = Some(t);
+                break;
+            }
+        }
+        Ok((incoming, landing.ok_or("missed deck")?, sim, model))
+    };
+    let (incoming, early, mut recovered, model) = trial(&xml)?;
+    let (control, late, _, _) =
+        trial(&xml.replace(r#"recovery_landing="true""#, r#"recovery_landing="false""#))?;
+    assert_eq!(incoming, control);
+    assert!((1580..1700).contains(&early) && late > early + 200);
+    recovered.step_exact(5000 - early)?;
+    let be = recovered.world().resource::<PhysicsBackend>();
+    let (com, v) = recovered
+        .world()
+        .resource::<JointPostures>()
+        .get(model)
+        .unwrap()
+        .center_of_mass(be)?;
+    assert!(com.x > 0.045 && com.y.abs() < 0.02 && com.z > 0.85 && v.length() < 0.002);
+    Ok(())
+}
+
+#[test]
+fn default_cadence_uses_the_measured_support_on_the_second_swing() -> Result<()> {
+    use gz_sim_scene::joint_posture::footsteps::trajectory;
+    let xml = fixture();
+    let sim = load(&xml)?;
+    let sdf = sdformat::load_str(&xml, "walk.sdf", &sdformat::NoResources)?;
+    let world = &sdf.worlds[0];
+    let model = world.models.iter().find(|m| m.name == "humanoid").unwrap();
+    let plan = FootstepPlan {
+        support_relative: false,
+        heading_gain: None,
+        ..walking_plan()
+    };
+    let rule = FootstepController::bind(&sdf, world, model, &sim, plan)?;
+    let mut ctl = sim
+        .world()
+        .resource::<JointPostures>()
+        .get(public_id(&sim, "default::humanoid"))
+        .unwrap()
+        .clone();
+    // Evaluate both swings against the same standing snapshot. The right
+    // support in the second swing is 100 mm behind its planned position.
+    for tick in [3500, 10500] {
+        let target = trajectory::target(
+            FootstepMotion::Walk,
+            tick,
+            plan.lateral_m,
+            plan.length_m,
+            plan.count,
+        )?;
+        assert!(target.lifted && target.local_tick == 3500);
+        rule.drive(&mut ctl, sim.world().resource::<PhysicsBackend>(), tick)?;
+        let applied = ctl.targets().balance_offset;
+        let correction = if tick == 3500 { 0. } else { 0.85 * 0.09 };
+        assert!((applied[0] - (target.balance[0] - correction)).abs() < 1e-12);
+        assert_eq!(applied[1], target.balance[1]);
+    }
+    Ok(())
+}

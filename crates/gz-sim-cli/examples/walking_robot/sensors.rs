@@ -9,8 +9,8 @@ pub(super) struct Robot {
     links: Vec<BodyId>,
     pelvis: BodyId,
     chest: BodyId,
-    floor: BodyId,
-    feet: [BodyId; 2],
+    pub(super) grounds: Vec<BodyId>,
+    pub(super) feet: [BodyId; 2],
     limits: Vec<[f64; 2]>,
     mass_kg: f64,
 }
@@ -54,7 +54,7 @@ fn clearance(z: f64, q: DQuat, x: f64) -> f64 {
 }
 
 impl Robot {
-    pub fn bind(sim: &mut Simulation) -> Result<Self> {
+    pub fn bind_on(sim: &mut Simulation, extra: &[BodyId]) -> Result<Self> {
         let world = sim.world_mut();
         let mut query = world.query::<(&Name, &EntityId, Option<&BodyHandle>)>();
         let mut named = |s: &str| {
@@ -74,13 +74,9 @@ impl Robot {
         ];
         let floor = body("default::floor::ground")?;
         set_model_fidelity(sim, id, ArticulationTier::Dynamic)?;
-        if sim.epoch() == 0 {
-            sim.world_mut()
-                .resource_mut::<PhysicsBackend>()
-                .downcast_mut::<MultiFidelityBackend>()
-                .ok_or("missing local physics")?
-                .refine_foot_landings(&feet, floor, 4)?;
-        }
+        let grounds = std::iter::once(floor)
+            .chain(extra.iter().copied())
+            .collect();
         let world = sim.world();
         let ctl = world
             .resource::<JointPostures>()
@@ -111,7 +107,7 @@ impl Robot {
             pelvis,
             chest,
             feet,
-            floor,
+            grounds,
             limits,
             mass_kg: ctl.mass(),
         })
@@ -164,9 +160,17 @@ impl Robot {
                 digest.update(v.to_le_bytes());
             }
             // Public reaction integrates all internal contact solves, even on release.
-            let load = native
-                .normal_reaction_on(link, self.floor)?
-                .map_or(0., |r| r.impulse[2]);
+            // Preserve the sign of a zero impulse for single-deck traces.
+            let mut load = -0.0;
+            for &ground in &self.grounds {
+                let reaction = native
+                    .normal_reaction_on(link, ground)?
+                    .ok_or("unavailable support impulse")?;
+                if !self.feet.contains(&link) && reaction.magnitude > 0. {
+                    return Err(format!("non-foot ground reaction at tick {tick}").into());
+                }
+                load += reaction.impulse[2];
+            }
             if let Some(i) = self.feet.iter().position(|f| *f == link) {
                 let q = DQuat::from_array(b.orientation);
                 s.foot_roll_rate_rad_s[i] = (q.conjugate() * DVec3::from(b.angular_velocity)).x;
@@ -176,8 +180,6 @@ impl Robot {
                 s.toe_clearance_m[i] = clearance(b.position[2], q, 0.1275);
                 s.heel_clearance_m[i] = clearance(b.position[2], q, -0.1275);
                 s.sole_clearance_m[i] = s.toe_clearance_m[i].min(s.heel_clearance_m[i]);
-            } else if load != 0. {
-                return Err(format!("non-foot ground reaction at tick {tick}").into());
             }
         }
         let cmds = ctl.last_commands();

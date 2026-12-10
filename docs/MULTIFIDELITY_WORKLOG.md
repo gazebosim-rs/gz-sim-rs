@@ -1,5 +1,45 @@
 # Local physics worklog
 
+## 2026-12-10 — Gazebo Rust 1.2.0 • terrain and recovery
+
+[Run the six courses and read the measurements](measurements/local-manipulation/terrain-walk.md).
+Started at v1.1.0, `57e9bc15`. Added finite oriented box queries, queued
+force and torque prediction, local landing refinement and a configurable
+static contact spring. The Bevy gait now accepts a level starting box and
+a 3–7 s step period on the unchanged 1 ms actuator clock. The new Rust
+`terrain_walk` command generates the SDF, telemetry, report and native
+replay. The Linux package now builds 23 commands.
+
+* The 7 s legacy level walk, result and archive were byte-identical.
+  Its peak penetration was 4.286 mm. Reducing slop alone left over 4 mm
+  in early trials. With 240 Hz fixed contacts, 0.1 mm slop, box decks
+  and 3 s steps the largest overlap across all six courses was 0.541 mm.
+  Mean level speed including the hold rose from 1.20 to 2.68 cm/s.
+* All six 20 s runs reproduced 20,001 samples after reset. The first
+  attempt diverged at 1 ms because scene reset restored the original
+  integration settings. The recorder now rebinds those settings per epoch.
+  A 0.075 friction pilot drifted 82 mm sideways. The 0.18 strip ended
+  18.6 mm off line. With the lateral push, recovery reduced the miss from
+  29.3 to 0.5 mm. The floor drop unloaded both feet for 18 ms.
+* Independent replay geometry caught three shallow-edge errors up to
+  44 µm. Clipping box features fixed all three. Rechecking the 4,812
+  signed distances agreed within 2 × 10⁻¹⁴ m. Six WebGPU views and all
+  2,406 recorded centers of mass were checked. The three isolated slide
+  and grip cases stayed within 0.044 mm of the analytical trajectories.
+* Focused release runs passed 6 terrain contact, 14 posture, 4 terrain
+  recorder and 9 legacy walk tests. Additional failure cases cover
+  malformed measurements, unavailable supports and interrupted exports.
+  Changed executable lines and source regions were 63/63 and 82/85 for
+  multifidelity, 111/111 and 204/211 for Rapier, 123/125 and 215/219 for
+  scene, and 446/447 and 737/767 for CLI. The [data](measurements/local-manipulation/terrain-walk.json)
+  includes the counts. The sequential benchmark measured p95 of 0.55–0.84 ms
+  and p99 up to 2.28 ms per step on a shared host.
+* The release evidence for this revision must include the staged workspace
+  gate, per-crate line and region coverage, hosted CI, fresh Ubuntu install,
+  installed browser and independent review. Publish only after those pass.
+  The next local iteration should use sensed terrain for foothold and
+  swing-height selection and test unannounced terrain beyond these fixtures.
+
 ## 2026-12-10 — Gazebo Rust 1.1.0 • articulated foot contact and walking
 
 [Run both examples](measurements/local-manipulation/walking-robot.md). The ordinary Bevy step can now follow multiple rocking returns for an isolated ankle. The separate powered-robot policy refines an approaching foot with the full joint and contact solver, holding actuator inputs fixed. Both are opt-in.
