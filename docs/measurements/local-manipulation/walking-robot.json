@@ -1,0 +1,393 @@
+{
+  "version": "1.1.0",
+  "walking_robot": {
+    "steps": 6,
+    "ticks": 44000,
+    "frames": 881,
+    "refined_ticks": 428,
+    "mass_kg": 74.99999999999997,
+    "commanded_step_length_m": 0.095,
+    "placements": [
+      {
+        "foot": "right",
+        "liftoff_tick": 2441,
+        "touchdown_tick": 4760,
+        "peak_clearance_m": 0.04936803075954775,
+        "landing_impulse_ns": 0.049718545379454734,
+        "touchdown_substeps": 4,
+        "advance_m": 0.09163083605401816,
+        "step_length_m": 0.0927942419683889,
+        "stance_drift_m": 0.000765173775113043
+      },
+      {
+        "foot": "left",
+        "liftoff_tick": 9441,
+        "touchdown_tick": 11758,
+        "peak_clearance_m": 0.049730996113680884,
+        "landing_impulse_ns": 0.044355688870033785,
+        "touchdown_substeps": 4,
+        "advance_m": 0.18741545546887114,
+        "step_length_m": 0.0973387251719131,
+        "stance_drift_m": 0.0007632253088134781
+      },
+      {
+        "foot": "right",
+        "liftoff_tick": 16441,
+        "touchdown_tick": 18759,
+        "peak_clearance_m": 0.04983157779786652,
+        "landing_impulse_ns": 0.24191664777743557,
+        "touchdown_substeps": 4,
+        "advance_m": 0.19218624649721638,
+        "step_length_m": 0.0968740066493659,
+        "stance_drift_m": 0.0008485139413144636
+      },
+      {
+        "foot": "left",
+        "liftoff_tick": 23441,
+        "touchdown_tick": 25758,
+        "peak_clearance_m": 0.04964281851371452,
+        "landing_impulse_ns": 0.23003565563348388,
+        "touchdown_substeps": 4,
+        "advance_m": 0.19068973657437055,
+        "step_length_m": 0.09586265217203432,
+        "stance_drift_m": 0.0008776843001269778
+      },
+      {
+        "foot": "right",
+        "liftoff_tick": 30441,
+        "touchdown_tick": 32758,
+        "peak_clearance_m": 0.04964203421774969,
+        "landing_impulse_ns": 0.19449481747935202,
+        "touchdown_substeps": 4,
+        "advance_m": 0.18974581000981255,
+        "step_length_m": 0.0959566336348811,
+        "stance_drift_m": 0.0008781901565849971
+      },
+      {
+        "foot": "left",
+        "liftoff_tick": 37441,
+        "touchdown_tick": 39758,
+        "peak_clearance_m": 0.04964651602434738,
+        "landing_impulse_ns": 0.206653275349974,
+        "touchdown_substeps": 4,
+        "advance_m": 0.18986554718317583,
+        "step_length_m": 0.09598519997251637,
+        "stance_drift_m": 0.0008588203170706876
+      }
+    ],
+    "forward_m": 0.5273930305281666,
+    "lateral_m": 0.0007030493768550378,
+    "peak_tilt_rad": 0.03838232826124435,
+    "peak_foot_roll_rate_rad_s": 2.412851416364491,
+    "peak_effort_nm": 84.0827688696762,
+    "min_sole_clearance_m": -0.0042861443165396005,
+    "total_floor_impulse_ns": [
+      16193.024517053696,
+      16180.321235346628
+    ],
+    "vertical_momentum_residual_ns": 0.3457204701153387,
+    "terminal_double_support_ticks": 2575,
+    "reset_verified": true
+  },
+  "walking_grid_comparison": {
+    "interval_s": 0.001,
+    "impulse_unit": "N s",
+    "time_origin": "Each landing window starts with that run’s first loaded millisecond after swing.",
+    "reference": "fine",
+    "measurements": [
+      {
+        "mode": "base",
+        "landing_ms": [
+          4760,
+          11758,
+          18759,
+          25758,
+          32758,
+          39758
+        ],
+        "first_ms_ns_rounded": [
+          0.0459,
+          0.0502,
+          0.0922,
+          0.1463,
+          0.1447,
+          0.1466
+        ],
+        "first_50ms_ns": [
+          10.104457490610704,
+          10.193136238490329,
+          10.182932158237788,
+          10.293534801890663,
+          10.292947872830133,
+          10.290349796518559
+        ],
+        "p50_step_ns": 656962,
+        "p95_step_ns": 1000753,
+        "total_step_ns": 31186669118,
+        "mae_first_ms_ns_rounded": 0.045783333333333336,
+        "mae_first_50ms_ns": 0.5852351527600268
+      },
+      {
+        "mode": "selected",
+        "landing_ms": [
+          4760,
+          11758,
+          18759,
+          25758,
+          32758,
+          39758
+        ],
+        "first_ms_ns_rounded": [
+          0.0497,
+          0.0444,
+          0.2419,
+          0.23,
+          0.1945,
+          0.2067
+        ],
+        "first_50ms_ns": [
+          10.295975617143633,
+          10.389710832625699,
+          10.369018742763554,
+          10.47876801012787,
+          10.518984378124504,
+          10.505641917004743
+        ],
+        "p50_step_ns": 661182,
+        "p95_step_ns": 986243,
+        "total_step_ns": 32243917878,
+        "mae_first_ms_ns_rounded": 0.017166666666666663,
+        "mae_first_50ms_ns": 0.38511162955805567
+      },
+      {
+        "mode": "fine",
+        "landing_ms": [
+          4759,
+          11757,
+          18759,
+          25759,
+          32759,
+          39759
+        ],
+        "first_ms_ns_rounded": [
+          0.0394,
+          0.0509,
+          0.2052,
+          0.1962,
+          0.1997,
+          0.1962
+        ],
+        "first_50ms_ns": [
+          10.590916269930704,
+          10.795662124339241,
+          10.799242173221867,
+          10.90234134399466,
+          10.891193545471543,
+          10.889413818180323
+        ],
+        "p50_step_ns": 2207227,
+        "p95_step_ns": 3704482,
+        "total_step_ns": 105896547061,
+        "mae_first_ms_ns_rounded": 0,
+        "mae_first_50ms_ns": 0
+      }
+    ]
+  },
+  "rocking_sequence": [
+    {
+      "case": "long_grip",
+      "step_us": 1000,
+      "duration_ns": 200000000,
+      "total_normal_impulse_ns": 8.335971747892366,
+      "end_position_error_m": 2.271227173641483E-14,
+      "single_step": [
+        {
+          "time_s": 0.11642314515754354,
+          "normal_impulse_ns": 0.06860869802476056,
+          "time_error_s": -3.4025560147199485E-13,
+          "impulse_error_ns": -2.385744379829191E-12
+        },
+        {
+          "time_s": 0.13994928974655638,
+          "normal_impulse_ns": 0.0584943153037437,
+          "time_error_s": -1.0449141552015817E-12,
+          "impulse_error_ns": -1.2682216388171241E-12
+        },
+        {
+          "time_s": 0.1607939481785532,
+          "normal_impulse_ns": 0.049612395184582436,
+          "time_error_s": -1.3511136653931999E-12,
+          "impulse_error_ns": -3.447242491461111E-14
+        },
+        {
+          "time_s": 0.17930772180064442,
+          "normal_impulse_ns": 0.041871179441645326,
+          "time_error_s": -1.1565193247520256E-12,
+          "impulse_error_ns": 1.3096329576356425E-12
+        },
+        {
+          "time_s": 0.19576967262000194,
+          "normal_impulse_ns": 0.03517442518409393,
+          "time_error_s": -3.14664960754385E-13,
+          "impulse_error_ns": 2.8014951469756966E-12
+        }
+      ]
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 1000,
+      "duration_ns": 200000000,
+      "total_normal_impulse_ns": 8.335971747892367,
+      "end_position_error_m": 2.2705928043334136E-14,
+      "single_step": [
+        {
+          "time_s": 0.11642314515754348,
+          "normal_impulse_ns": 0.06860869802476048,
+          "time_error_s": -3.4026947925980267E-13,
+          "impulse_error_ns": -2.385827646556038E-12
+        },
+        {
+          "time_s": 0.1399492897465563,
+          "normal_impulse_ns": 0.05849431530374356,
+          "time_error_s": -1.0449141552015817E-12,
+          "impulse_error_ns": -1.2681383720902772E-12
+        },
+        {
+          "time_s": 0.16079394817855308,
+          "normal_impulse_ns": 0.049612395184582284,
+          "time_error_s": -1.3510859098175843E-12,
+          "impulse_error_ns": -3.4514058278034554E-14
+        },
+        {
+          "time_s": 0.17930772180064425,
+          "normal_impulse_ns": 0.04187117944164518,
+          "time_error_s": -1.1564638136007943E-12,
+          "impulse_error_ns": 1.3094872408636604E-12
+        },
+        {
+          "time_s": 0.1957696726200017,
+          "normal_impulse_ns": 0.035174425184093784,
+          "time_error_s": -3.145816940275381E-13,
+          "impulse_error_ns": 2.8009053409938645E-12
+        }
+      ]
+    },
+    {
+      "case": "mirrored",
+      "step_us": 1000,
+      "duration_ns": 200000000,
+      "total_normal_impulse_ns": 8.335971747892371,
+      "end_position_error_m": 2.273878073252734E-14,
+      "single_step": [
+        {
+          "time_s": 0.11642314515754348,
+          "normal_impulse_ns": 0.06860869802476055,
+          "time_error_s": -3.4025560147199485E-13,
+          "impulse_error_ns": -2.385536213012074E-12
+        },
+        {
+          "time_s": 0.1399492897465563,
+          "normal_impulse_ns": 0.058494315303743626,
+          "time_error_s": -1.0449419107771973E-12,
+          "impulse_error_ns": -1.2681869443476046E-12
+        },
+        {
+          "time_s": 0.16079394817855308,
+          "normal_impulse_ns": 0.04961239518458235,
+          "time_error_s": -1.3510859098175843E-12,
+          "impulse_error_ns": -3.4555691641458E-14
+        },
+        {
+          "time_s": 0.17930772180064425,
+          "normal_impulse_ns": 0.041871179441645257,
+          "time_error_s": -1.1564638136007943E-12,
+          "impulse_error_ns": 1.3097856133015284E-12
+        },
+        {
+          "time_s": 0.19576967262000172,
+          "normal_impulse_ns": 0.035174425184093895,
+          "time_error_s": -3.145816940275381E-13,
+          "impulse_error_ns": 2.800794318691402E-12
+        }
+      ]
+    },
+    {
+      "case": "backwards",
+      "step_us": 1000,
+      "duration_ns": 200000000,
+      "total_normal_impulse_ns": 8.335971747892367,
+      "end_position_error_m": 2.278886680500176E-14,
+      "single_step": [
+        {
+          "time_s": 0.11642314515754351,
+          "normal_impulse_ns": 0.06860869802476052,
+          "time_error_s": -3.4025560147199485E-13,
+          "impulse_error_ns": -2.385674990890152E-12
+        },
+        {
+          "time_s": 0.13994928974655632,
+          "normal_impulse_ns": 0.05849431530374362,
+          "time_error_s": -1.0449419107771973E-12,
+          "impulse_error_ns": -1.2681938832415085E-12
+        },
+        {
+          "time_s": 0.1607939481785531,
+          "normal_impulse_ns": 0.0496123951845823,
+          "time_error_s": -1.3511414209688155E-12,
+          "impulse_error_ns": -3.450018049022674E-14
+        },
+        {
+          "time_s": 0.17930772180064428,
+          "normal_impulse_ns": 0.041871179441645257,
+          "time_error_s": -1.1565470803276412E-12,
+          "impulse_error_ns": 1.3095635686966034E-12
+        },
+        {
+          "time_s": 0.19576967262000175,
+          "normal_impulse_ns": 0.03517442518409382,
+          "time_error_s": -3.1460944960315373E-13,
+          "impulse_error_ns": 2.802050258488009E-12
+        }
+      ]
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 1000,
+      "duration_ns": 200000000,
+      "total_normal_impulse_ns": 8.335971747892367,
+      "end_position_error_m": 2.219205375351812E-14,
+      "single_step": [
+        {
+          "time_s": 0.11642314515754434,
+          "normal_impulse_ns": 0.0686086980247619,
+          "time_error_s": -3.37924133120282E-13,
+          "impulse_error_ns": -2.3816920657893093E-12
+        },
+        {
+          "time_s": 0.13994928974655765,
+          "normal_impulse_ns": 0.058494315303744666,
+          "time_error_s": -1.0411671524934718E-12,
+          "impulse_error_ns": -1.2652587311201557E-12
+        },
+        {
+          "time_s": 0.16079394817855489,
+          "normal_impulse_ns": 0.0496123951845832,
+          "time_error_s": -1.3461454173580023E-12,
+          "impulse_error_ns": -3.204381204824358E-14
+        },
+        {
+          "time_s": 0.17930772180064647,
+          "normal_impulse_ns": 0.04187117944164588,
+          "time_error_s": -1.1504130981165872E-12,
+          "impulse_error_ns": 1.3112982921725802E-12
+        },
+        {
+          "time_s": 0.1957696726200043,
+          "normal_impulse_ns": 0.035174425184094214,
+          "time_error_s": -3.074485110943215E-13,
+          "impulse_error_ns": 2.803111909255307E-12
+        }
+      ]
+    }
+  ]
+}

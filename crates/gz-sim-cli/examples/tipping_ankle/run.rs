@@ -102,6 +102,7 @@ pub(super) struct Tick {
     pub(super) expected_cumulative_slip_m: f64,
 }
 pub(super) fn trial(c: Case) -> Result<Trial> {
+    let mut count = 0;
     let mut p = Player::new(c)?;
     let mut state = State::initial(c);
     let mut errors = Errors::default();
@@ -144,12 +145,11 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
             expected_time = start + expected.duration;
             pair = oracle::jump::compare(c, &expected, strike)?;
             if let (Some(hit), Some(reference)) = (pair.impact, pair.expected_impact) {
-                if returned
-                    .replace((start + hit.time_s, start + reference.time_s))
-                    .is_some()
-                {
+                count += 1;
+                if count > MAX_IMPACTS {
                     return Err("repeated sole return".into());
                 }
+                returned.get_or_insert((start + hit.time_s, start + reference.time_s));
                 loss += hit.energy_loss_j;
                 expected_loss += reference.energy_loss_j;
             }

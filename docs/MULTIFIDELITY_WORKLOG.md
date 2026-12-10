@@ -1,5 +1,20 @@
 # Local physics worklog
 
+## 2026-12-10 — Gazebo Rust 1.1.0 • articulated foot contact and walking
+
+[Run both examples](measurements/local-manipulation/walking-robot.md). The ordinary Bevy step can now follow multiple rocking returns for an isolated ankle. The separate powered-robot policy refines an approaching foot with the full joint and contact solver, holding actuator inputs fixed. Both are opt-in.
+
+An initial walking run exposed a 5.84% shortfall in reported ground impulse. Only the last native slice reached the public query. The corrected path publishes the summed scalar and signed vector and preserves the last slice’s load flag. An independent held-torque test checks the interval receipt. A two-tick approach estimate missed the first landing during the walking experiment.
+
+
+The initial ankle damping produced rapid oscillations in swing. Reducing roll damping from 16 to 6 N·m·s/rad for this example and checking the solver’s linear tolerance brought the peak measured roll rate down to 2.41 rad/s. The controller moved the free-base humanoid 0.527 m in six alternating steps. All six touchdowns received four solves, with 428 refined ticks out of 44,000. The 50 ms landing impulse error against continuous four-way stepping fell from 0.585 to 0.385 N·s. Reset reproduced every recorded state. Sole penetration peaked at 4.29 mm. The walking evidence covers this slow level gait.
+
+The isolated 200 ms command resolved five impacts for each of five directions and orientations. Maximum discrepancies against the independently integrated calculation were 1.36 × 10⁻¹² s and 2.81 × 10⁻¹² N·s. All 275 Rapier library tests, 166 earlier CLI tests and 16 new example tests passed in release mode. The 20 prior example outputs and powered sequence reproduced byte for byte. Clippy and formatting passed. Both examples played in gz-web-rs.
+
+Focused LLVM coverage against `735a059f` measured 126/127 executable lines and 193/198 regions in gz-physics-multifidelity, 125/129 and 261/270 in gz-physics-rapier, and 471/475 and 835/877 in gz-sim-cli including the new examples. The release evidence records the separate whole-workspace checks, installation and publication status.
+
+Next, compare load transfer on uneven ground and changing traction, including the effect of reducing contact penetration.
+
 ## 2026-12-10 — Return impact on the opposite edge
 
 The opt-in `step_returning_ankle` follows the raised side back to the floor, solves the impulse across all four contacts and uses the remaining time to roll about the new edge. The ground reaction includes the strike once. Separate reports distinguish the instantaneous impulse from continuous loads. Ordinary robot stepping is unchanged. [Run the example and watch four gz-web-rs views](measurements/local-manipulation/returning-ankle.md).

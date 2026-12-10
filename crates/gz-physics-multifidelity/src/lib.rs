@@ -30,12 +30,14 @@ use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
     AnchoredAnkleStep, AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep,
     EdgeContact, FreeAnkleSlide, GrippingAnkleStep, HingedBoxStep, MovingAnkleSequence,
-    MovingAnkleStep, PlaneImpactStep, ReturningAnkleStep, TippingAnkleStep,
+    MovingAnkleStep, PlaneImpactStep, ReturningAnkleStep, RockingAnkleSequence, TippingAnkleStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
 mod contact_window;
+mod foot_contacts;
 pub use contact_window::ContactWindow;
+use foot_contacts::FootContacts;
 pub use gz_physics::NormalApproach;
 pub use gz_physics::{Bearing, PlanarImpactResponse, PlanarPatchImpact};
 pub use gz_physics::{PointImpact, PointImpactResponse};
@@ -248,6 +250,7 @@ impl MultiFidelityBackend {
         cold: bool,
     ) -> Result<Self, PhysicsError> {
         Ok(Self {
+            feet: None,
             solver: self.solver.copy_airborne_landing(root, pad, cold)?,
         })
     }
@@ -282,6 +285,7 @@ const ENGINE: &str = "multifidelity";
 /// One shared collision domain with stable body and joint identifiers across tiers.
 pub struct MultiFidelityBackend {
     solver: RapierBackend,
+    feet: Option<Box<FootContacts>>,
 }
 
 impl MultiFidelityBackend {
@@ -383,6 +387,18 @@ impl MultiFidelityBackend {
     ) -> Result<MovingAnkleStep, PhysicsError> {
         self.solver
             .step_moving_ankle_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Advance through repeated rocking transfers in one command.
+    pub fn step_rocking_sequence(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: Duration,
+    ) -> Result<RockingAnkleSequence, PhysicsError> {
+        self.solver
+            .step_rocking_sequence(joint, plane, dt)
             .map_err(engine_error)
     }
 
@@ -749,6 +765,7 @@ impl MultiFidelityBackend {
     #[cfg(feature = "partition-checkpoint")]
     pub fn from_trajectory_construction(bytes: &[u8]) -> Result<Self, PhysicsError> {
         Ok(Self {
+            feet: None,
             solver: RapierBackend::from_trajectory_construction(bytes).map_err(engine_error)?,
         })
     }
@@ -966,6 +983,7 @@ impl MultiFidelityBackend {
 
     pub fn new(gravity: [f64; 3]) -> Result<Self, PhysicsError> {
         Ok(Self {
+            feet: None,
             solver: RapierBackend::new_multifidelity(gravity)?,
         })
     }
@@ -978,6 +996,7 @@ impl MultiFidelityBackend {
     /// Select a Coulomb constraint per point on local rigid contacts.
     pub fn new_per_point_coulomb(gravity: [f64; 3]) -> Result<Self, PhysicsError> {
         Ok(Self {
+            feet: None,
             solver: RapierBackend::new_multifidelity_with_friction(
                 gravity,
                 gz_physics_rapier::NativeFrictionModel::PerPoint,
@@ -992,6 +1011,7 @@ impl MultiFidelityBackend {
         profile: NativeSolverProfile,
     ) -> Result<Self, PhysicsError> {
         Ok(Self {
+            feet: None,
             solver: RapierBackend::new_multifidelity_with_profile(gravity, profile)?,
         })
     }
@@ -1700,7 +1720,7 @@ impl MultiFidelityBackend {
             .solver
             .join_box_solvers_with_profile(&solvers, profile)
             .map_err(engine_error)?;
-        Ok((Self { solver }, maps))
+        Ok((Self { solver, feet: None }, maps))
     }
 
     /// Capture a complete worker solver, including prescribed members or a singleton.
@@ -1723,6 +1743,7 @@ impl MultiFidelityBackend {
         profile: NativeSolverProfile,
     ) -> Result<Self, PhysicsError> {
         Ok(Self {
+            feet: None,
             solver: RapierBackend::restore_solver_with_profile(bytes, profile)?,
         })
     }
@@ -1731,6 +1752,7 @@ impl MultiFidelityBackend {
     #[cfg(feature = "partition-checkpoint")]
     pub fn restore_trusted_solver(bytes: &[u8]) -> Result<Self, PhysicsError> {
         Ok(Self {
+            feet: None,
             solver: RapierBackend::restore_trusted_solver(bytes)?,
         })
     }
@@ -1739,6 +1761,7 @@ impl MultiFidelityBackend {
     #[cfg(feature = "partition-checkpoint")]
     pub fn restore_trusted_boxes(bytes: &[u8]) -> Result<Self, PhysicsError> {
         Ok(Self {
+            feet: None,
             solver: RapierBackend::restore_trusted_boxes(bytes)?,
         })
     }
@@ -2340,7 +2363,11 @@ impl DynamicBackend for MultiFidelityBackend {
     }
 
     fn remove(&mut self, id: BodyId) -> bool {
-        self.solver.remove(id)
+        let removed = self.solver.remove(id);
+        if removed && self.feet.as_deref().is_some_and(|f| f.includes(id)) {
+            self.clear_foot_contacts();
+        }
+        removed
     }
 
     fn validate_body_state(&self, id: BodyId, state: BodyState) -> Result<(), PhysicsError> {
@@ -2397,11 +2424,21 @@ impl DynamicBackend for MultiFidelityBackend {
     }
 
     fn reset(&mut self) -> Result<(), PhysicsError> {
-        self.solver.reset().map_err(engine_error)
+        self.solver.reset().map_err(engine_error)?;
+        if let Some(feet) = &mut self.feet {
+            feet.reset();
+        }
+        Ok(())
     }
 
     fn step(&mut self, dt: Duration) -> Result<(), PhysicsError> {
-        self.solver.step(dt).map_err(engine_error)?;
+        if !dt.is_zero()
+            && let Some(feet) = &mut self.feet
+        {
+            feet.advance(&mut self.solver, dt).map_err(engine_error)?;
+        } else {
+            self.solver.step(dt).map_err(engine_error)?;
+        }
         if !dt.is_zero() && self.solver.last_step_quarantined() {
             return Err(PhysicsError::NonFiniteStep { engine: ENGINE });
         }
@@ -2526,7 +2563,13 @@ impl DynamicBackend for MultiFidelityBackend {
     }
 
     fn remove_joint(&mut self, id: JointId) -> bool {
-        self.solver.remove_joint(id)
+        let removed = self.solver.remove_joint(id);
+        if removed
+            && matches!(self.feet.as_deref(), Some(FootContacts::Isolated {joint, ..}) if *joint == id)
+        {
+            self.clear_foot_contacts();
+        }
+        removed
     }
 
     fn is_jointed(&self, id: BodyId) -> Option<bool> {
@@ -2549,7 +2592,11 @@ impl DynamicBackend for MultiFidelityBackend {
     }
 
     fn apply_initial(&mut self, prepared: PreparedPhysicsReset) -> Result<(), PhysicsError> {
-        self.solver.apply_initial(prepared).map_err(engine_error)
+        self.solver.apply_initial(prepared).map_err(engine_error)?;
+        if let Some(feet) = &mut self.feet {
+            feet.reset();
+        }
+        Ok(())
     }
 
     fn as_any(&self) -> &dyn Any {

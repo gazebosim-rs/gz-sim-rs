@@ -9,7 +9,8 @@ mod departure;
 mod diagonal;
 mod free_slide;
 pub use free_slide::{
-    AnchoredAnkleStep, FreeAnkleSlide, GrippingAnkleStep, ReturningAnkleStep, TippingAnkleStep,
+    AnchoredAnkleStep, FreeAnkleSlide, GrippingAnkleStep, ReturningAnkleStep, RockingAnkleSequence,
+    TippingAnkleStep,
 };
 mod edge;
 pub use diagonal::BrakedAnkleStep;

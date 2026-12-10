@@ -14,7 +14,58 @@ pub struct ReturningAnkleStep {
     pub impact: Option<MovingAnkleStep>,
 }
 
+/// A command with up to 64 alternating inelastic rocking impacts.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct RockingAnkleSequence {
+    /// Integrated support omits instantaneous ground impulses. Mean hinge
+    /// force includes both the support intervals and every impact.
+    pub motion: AnchoredAnkleStep,
+    /// Chronological impacts, timed from the beginning of this command.
+    pub impacts: Vec<MovingAnkleStep>,
+}
+
 impl RapierBackend {
+    /// Check the topology and materials before enabling ordinary rocking steps.
+    pub fn validate_rocking_ankle(
+        &self,
+        joint: JointId,
+        plane: BodyId,
+    ) -> Result<(), PhysicsError> {
+        self.ankle_pair(joint, plane, Duration::from_nanos(1))
+            .map(|_| ())
+    }
+
+    /// Follow an isolated, unpowered ankle across repeated changes of edge.
+    /// Each transfer must grip on the arriving edge and lift off the old
+    /// one. A loss of grip, unresolved event or a 65th impact rejects the
+    /// entire command before any link, joint or reaction is published.
+    pub fn step_rocking_sequence(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: Duration,
+    ) -> Result<RockingAnkleSequence, PhysicsError> {
+        if dt.is_zero() {
+            return Ok(RockingAnkleSequence::default());
+        }
+        let (pair, start, ids) = self.ankle_pair(joint, plane, dt)?;
+        if self.pending_joint_effort(joint).is_some() {
+            return Err(unsupported());
+        }
+        let mut impacts = Vec::new();
+        let (end, sweep, report) =
+            pair.integrate_edges(start, dt.as_secs_f64(), Limit::Return, Some(&mut impacts))?;
+        let motion = report.motion;
+        let mut normal = motion.grip.tipping.slide.support.normal_impulse_ns;
+        for hit in &impacts {
+            normal += hit.strike.impact.ok_or_else(unresolved)?.normal_impulse_ns;
+        }
+        self.write_links(ids, end);
+        self.publish_plane_hinge(joint, sweep);
+        self.finish_plane_step(ids[1], plane, dt, normal, true);
+        Ok(RockingAnkleSequence { motion, impacts })
+    }
+
     /// Continue an isolated unpowered ankle through one rocking return
     /// on a level floor. Both corners must hold before and after the
     /// strike, with the old edge lifting clear. Requires positive friction

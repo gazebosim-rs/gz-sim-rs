@@ -103,6 +103,7 @@ fn horizon(c: Case) -> u64 {
 }
 #[path = "tipping_ankle/run.rs"]
 mod run;
+const MAX_IMPACTS: usize = 1;
 use run::{Tick, trial};
 const CAPTURE: bool = true;
 const ANCHOR: bool = true;

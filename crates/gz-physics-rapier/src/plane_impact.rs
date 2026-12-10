@@ -7,7 +7,7 @@ mod friction;
 pub use box_plane::{
     AnchoredAnkleStep, AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep,
     EdgeContact, FreeAnkleSlide, GrippingAnkleStep, HingedBoxStep, MovingAnkleSequence,
-    MovingAnkleStep, ReturningAnkleStep, TippingAnkleStep,
+    MovingAnkleStep, ReturningAnkleStep, RockingAnkleSequence, TippingAnkleStep,
 };
 
 /// Reaction integrated over one advancing interval. An impact at the exact
@@ -149,7 +149,7 @@ impl RapierBackend {
     fn single_shape(
         &self,
         id: BodyId,
-        jointed: bool,
+        isolated: Option<bool>,
     ) -> Result<(&RigidBody, &Collider), PhysicsError> {
         let (h, spec, _, inertia, _) = self.bodies.get(&id).ok_or(PhysicsError::MissingBody)?;
         let b = &self.world.bodies[*h];
@@ -158,11 +158,11 @@ impl RapierBackend {
         };
         let shape = &self.world.colliders[*c];
         if !b.is_enabled()
-            || spec.articulation.is_some()
+            || (isolated.is_some() && spec.articulation.is_some())
             || inertia.is_some_and(|i| i.center != [0.; 3])
             || shape.position_wrt_parent() != Some(&Pose::IDENTITY)
             || shape.contact_skin() != 0.
-            || self.has_joint(id) != Some(jointed)
+            || isolated.is_some_and(|jointed| self.has_joint(id) != Some(jointed))
         {
             return Err(unsupported());
         }
@@ -189,8 +189,8 @@ impl RapierBackend {
         plane: BodyId,
         jointed: bool,
     ) -> Result<PlanePair<'_>, PhysicsError> {
-        let (b, c) = self.single_shape(id, jointed)?;
-        let (floor, p) = self.single_shape(plane, false)?;
+        let (b, c) = self.single_shape(id, Some(jointed))?;
+        let (floor, p) = self.single_shape(plane, Some(false))?;
         let n = p.shape().as_halfspace().ok_or_else(unsupported)?.normal;
         if !b.is_dynamic()
             || !b.locked_axes().is_empty()
@@ -366,3 +366,78 @@ impl RapierBackend {
 #[cfg(test)]
 #[path = "plane_impact_tests.rs"]
 mod tests;
+
+impl RapierBackend {
+    /// Refine a normal robot tick and expose interval impulses through the
+    /// same queries as an ordinary solve. Only the final solve determines
+    /// whether the pair is still carrying load at the tick boundary.
+    pub fn step_landing_interval(&mut self, dt: Duration, calls: u32) -> Result<(), PhysicsError> {
+        let receipt = self.step_contact_interval(dt, calls, self.ordinary_contact_iterations())?;
+        if !dt.is_zero() {
+            let mut rows = BTreeMap::new();
+            for pair in receipt.pairs {
+                let (a, b) = (pair.a, pair.b);
+                let loaded_at_end = self
+                    .normal_reaction_on(a, b)?
+                    .is_some_and(|n| n.loaded_at_end);
+                let scalar = RigidContactObservation {
+                    a,
+                    b,
+                    active: pair.active_at_end || pair.first_positive_end.is_some(),
+                    normal_impulse: pair.normal_impulse,
+                };
+                let vector = NormalReaction {
+                    impulse: pair.normal_impulse_on_a,
+                    magnitude: pair.normal_impulse,
+                    loaded_at_end,
+                };
+                rows.insert((a, b), (scalar, vector));
+            }
+            self.exchange_reactions = Some(rows);
+        }
+        Ok(())
+    }
+
+    /// Estimate whether a descending box can enter the plane's contact
+    /// margin during this tick. This only selects a finer native time grid.
+    /// The coupled solver still decides contact, loading and separation.
+    pub fn approaching_plane(
+        &self,
+        foot: BodyId,
+        plane: BodyId,
+        dt: Duration,
+    ) -> Result<bool, PhysicsError> {
+        let (b, c) = self.single_shape(foot, None)?;
+        let (floor, p) = self.single_shape(plane, Some(false))?;
+        let h = c.shape().as_cuboid().ok_or_else(unsupported)?.half_extents;
+        let n = p.shape().as_halfspace().ok_or_else(unsupported)?.normal;
+        if !b.is_dynamic()
+            || !floor.is_fixed()
+            || *floor.rotation() * n != Vector::Z
+            || !collision::can_exchange_impulses(c, p, RigidBodyType::Fixed)
+        {
+            return Err(unsupported());
+        }
+        if self
+            .normal_reaction_on(foot, plane)?
+            .is_some_and(|r| r.loaded_at_end)
+        {
+            return Ok(false);
+        }
+        let t = dt.as_secs_f64();
+        let a = self.world.gravity.z * b.gravity_scale() + b.user_force().z / b.mass();
+        // Use the solver's linear tolerance. A slow swing can spend a
+        // long time in the much wider speculative broad-phase margin.
+        // Joint accelerations are unknown until the coupled solve.
+        let margin = self.world.integration_parameters.allowed_linear_error();
+        // Check all vertices. A rotating foot may be descending at just
+        // one toe while its centre is moving upwards.
+        Ok((0..8).any(|i| {
+            let sign = |bit| if i & bit == 0 { -1. } else { 1. };
+            let r = *b.rotation() * (h * Vector::new(sign(1), sign(2), sign(4)));
+            let gap = b.translation().z + r.z - floor.translation().z;
+            let dz = (b.linvel().z + b.angvel().cross(r).z + a * t) * t;
+            dz < 0. && gap + dz <= margin
+        }))
+    }
+}

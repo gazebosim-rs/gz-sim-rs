@@ -71,7 +71,10 @@ impl Limit {
     }
 }
 mod tip;
-pub use tip::{AnchoredAnkleStep, GrippingAnkleStep, ReturningAnkleStep, TippingAnkleStep};
+pub use tip::{
+    AnchoredAnkleStep, GrippingAnkleStep, ReturningAnkleStep, RockingAnkleSequence,
+    TippingAnkleStep,
+};
 
 // Angular components are expressed about the yaw frame Y and world Z.
 // World translation follows the foot center on the flat and the edge

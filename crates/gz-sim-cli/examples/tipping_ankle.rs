@@ -129,6 +129,7 @@ fn main() -> Result<()> {
 }
 #[path = "tipping_ankle/run.rs"]
 mod run;
+const MAX_IMPACTS: usize = 1;
 use run::{Tick, trial};
 const CAPTURE: bool = false;
 const ANCHOR: bool = false;

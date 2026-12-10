@@ -3,7 +3,7 @@
 
 # Run local CPU robot physics on Linux x86-64
 
-Extract the archive in an empty directory. The package contains 20 Rust command binaries and runs simulation locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO. The gzweb-rs frontend is a separate installation; it is not bundled in this CPU archive.
+Extract the archive in an empty directory. The package contains 22 Rust command binaries and runs simulation locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO. The gzweb-rs frontend is a separate installation; it is not bundled in this CPU archive.
 
 ```sh
 sha256sum --quiet -c SHA256SUMS
@@ -111,6 +111,34 @@ Run the stock differential-drive robot through a straight line, a left turn and 
 ```
 
 The browser needs support for named worlds. The viewer instructions include the tested source revision, its small compatibility patch and framing controls for the vehicle. [Open the drive replay and reproduce the viewer](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/drive-view.md)
+
+## Walk and inspect repeated landings in 1.1.0
+
+Run the six-step walk with a fresh output directory. The robot balances under
+motor torques. A second run checks that reset reproduces all 44,001 samples.
+The result file records the first ground impulse at each landing and the
+number of native solves used. The trace is sampled at the replay cadence.
+
+```sh
+./bin/walking_robot level-walk
+cat level-walk/result.json
+./bin/rocking_sequence > rocking.json
+./bin/gz-sim-rs level-walk/replay --server --replay --web-viewer 9002
+```
+
+[Open gz-web-rs on port 8082](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+and press Play. To watch the isolated ankle instead, stop that replay server
+and run the following command. Substitute `mirrored` for `long_grip` to reverse
+the sideways motion.
+
+```sh
+./bin/gz-sim-rs share/gz-sim/rocking-sequence-view/long_grip/replay --server --replay --web-viewer 9002
+```
+
+The isolated comparison records five impacts per 200 ms command under
+`trials[].single_step`. Its analytical solution assumes two rigid links,
+a frictional level plane, no motor effort and no bounce. The walking robot
+uses the coupled solver for the complete powered mechanism.
 
 ## Turn and brake on changing traction
 

@@ -238,3 +238,78 @@ fn an_invalid_plane_does_not_consume_the_command() {
     assert_eq!(initial, r.ids.map(|id| r.w.state(id)));
     assert!(step(&mut r, DT).is_ok());
 }
+
+#[test]
+fn repeated_impacts_conserve_momentum_and_account_for_each_loss() {
+    for v in [V, -V, V.with_y(-V.y), V.with_x(-V.x)] {
+        let mut r = rig(v, MU);
+        let before = r.states();
+        let dt = Duration::from_millis(200);
+        let sequence = r.w.step_rocking_sequence(r.j, r.plane, dt).unwrap();
+        let after = r.states();
+        let slide = sequence.motion.grip.tipping.slide;
+        let mut ground = Vector::from(slide.support.tangential_impulse_ns)
+            + slide.support.normal_impulse_ns * Vector::Z;
+        let mut loss = slide.support.friction_loss_j;
+        let mut last = sequence.motion.anchor_time_s.unwrap();
+        let mut side = usize::from(v.y < 0.);
+        assert_eq!(sequence.impacts.len(), 5);
+        for event in sequence.impacts {
+            let strike = event.strike.impact.unwrap();
+            assert!(strike.time_s > last && strike.time_s <= dt.as_secs_f64());
+            last = strike.time_s;
+            let mut normal = 0.;
+            for (i, contact) in event.sole.unwrap().iter().enumerate() {
+                let hit = contact.impact;
+                assert_eq!(hit.normal_impulse_ns > 0., i / 2 == side);
+                assert_eq!(contact.sticking, i / 2 == side);
+                normal += hit.normal_impulse_ns;
+                loss -= 0.5 * hit.normal_impulse_ns * hit.incoming_speed_m_s;
+            }
+            near(normal, strike.normal_impulse_ns);
+            ground += normal * Vector::Z + Vector::from(event.tangential_impulse_ns);
+            side ^= 1;
+        }
+        let published = r.w.normal_reaction_on(r.ids[1], r.plane).unwrap().unwrap();
+        near(published.magnitude, ground.z);
+        small(totals(after).0 - totals(before).0 + M * G * dt.as_secs_f64() * Vector::Z - ground);
+        small(
+            MASS[0] * (after[0].v - before[0].v + G * dt.as_secs_f64() * Vector::Z)
+                + dt.as_secs_f64() * Vector::from(slide.mean_hinge_force_n),
+        );
+        let rise: f64 = (0..2)
+            .map(|i| MASS[i] * G * (after[i].x.z - before[i].x.z))
+            .sum();
+        near(totals(before).2 - totals(after).2 - rise, loss);
+    }
+}
+
+#[test]
+fn unresolved_late_motion_never_commits_a_partial_sequence() {
+    let mut r = rig(V, MU);
+    let scope = |r: &Rig| {
+        (
+            r.ids.map(|i| r.w.state(i)),
+            r.w.joint_state(r.j),
+            r.w.normal_reaction_on(r.ids[1], r.plane),
+        )
+    };
+    let initial = scope(&r);
+    assert!(
+        r.w.step_rocking_sequence(r.j, r.plane, Duration::from_secs(1))
+            .is_err()
+    );
+    assert_eq!(scope(&r), initial);
+    r.w.step_rocking_sequence(r.j, r.plane, Duration::from_millis(160))
+        .unwrap();
+    let previous = scope(&r);
+    r.w.add_joint_effort(r.j, 1.).unwrap();
+    assert_eq!(
+        r.w.step_rocking_sequence(r.j, r.plane, Duration::ZERO)
+            .unwrap(),
+        Default::default()
+    );
+    assert!(r.w.step_rocking_sequence(r.j, r.plane, DT).is_err());
+    assert_eq!(scope(&r), previous);
+    assert_eq!(r.w.pending_joint_effort(r.j), Some(1.));
+}

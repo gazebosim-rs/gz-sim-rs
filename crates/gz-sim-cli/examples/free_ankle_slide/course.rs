@@ -160,9 +160,9 @@ pub(super) fn record(
     })
 }
 #[derive(Serialize)]
-struct Report {
+struct Report<T> {
     plane_z_m: f64,
-    trials: Vec<Trial>,
+    trials: Vec<T>,
 }
 pub(super) fn write_report(out: &mut dyn Write, cases: impl Iterator<Item = Case>) -> Result<()> {
     let trials = cases

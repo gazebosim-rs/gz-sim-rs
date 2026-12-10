@@ -18,6 +18,7 @@ use serde::Serialize;
 use std::{error::Error, io::Write, time::Duration};
 #[path = "stance_ankle/common.rs"]
 mod common;
+const ML: f64 = 6.;
 #[path = "stance_ankle/frictionless.rs"]
 mod frictionless;
 use common::*;
@@ -176,7 +177,7 @@ fn trial(c: Case) -> Result<Trial> {
         torque_nm: c.torque,
         tip_threshold_nm: threshold(),
         foot_mass_kg: 2.,
-        shank_mass_kg: 6.,
+        shank_mass_kg: ML,
         foot_half_extents_m: FOOT,
         shank_half_extents_m: LEG,
         foot_anchor_local_m: [0., 0., A],

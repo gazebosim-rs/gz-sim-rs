@@ -5,12 +5,13 @@
 
 Gazebo Rust runs supported SDF worlds with Bevy ECS, f64 physics, built-in
 simulation systems and Gazebo protobuf messages over upstream Rust Zenoh.
-The 1.0 release packages the Linux x86-64 local CPU simulator, robot controls
+The 1.1 release packages the Linux x86-64 local CPU simulator, robot controls
 and recording/replay tools. The separate gzweb-rs frontend displays live worlds
 and recordings.
 
 [Download and run a robot](docs/LOCAL_CPU_MVP.md) ·
-[1.0 support matrix](docs/SUPPORT.md) ·
+[Watch the walking robot and rocking foot](docs/measurements/local-manipulation/walking-robot.md) ·
+[1.1 support matrix](docs/SUPPORT.md) ·
 [Releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
 
 Support is defined by the selected backend, build features and admitted world

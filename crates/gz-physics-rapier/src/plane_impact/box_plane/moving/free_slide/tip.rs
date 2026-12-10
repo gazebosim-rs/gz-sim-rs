@@ -52,7 +52,7 @@ impl RapierBackend {
 }
 
 mod recontact;
-pub use recontact::ReturningAnkleStep;
+pub use recontact::{ReturningAnkleStep, RockingAnkleSequence};
 mod anchor;
 pub use anchor::AnchoredAnkleStep;
 mod dynamics;
@@ -97,9 +97,19 @@ impl Ankle {
         dt: f64,
         limit: Limit,
     ) -> Result<(Links, f64, ReturningAnkleStep), PhysicsError> {
+        self.integrate_edges(start, dt, limit, None)
+    }
+
+    fn integrate_edges(
+        &self,
+        start: Links,
+        dt: f64,
+        limit: Limit,
+        mut sequence: Option<&mut Vec<MovingAnkleStep>>,
+    ) -> Result<(Links, f64, ReturningAnkleStep), PhysicsError> {
         let frame = self.slide_frame(start)?;
         let foot = start[1];
-        let (edge, flat, at) =
+        let (mut edge, flat, at) =
             if foot.q.x == 0. && foot.q.y == 0. && foot.w.with_z(0.) == Vector::ZERO {
                 let p = frame.flat_path()?;
                 let tol = 1e-12 * self.mass * (-self.model[1].acceleration.z);
@@ -166,33 +176,50 @@ impl Ankle {
         let roll::Interval {
             mut p,
             mut last,
-            return_time,
+            mut return_time,
             grip_time,
             corner,
             anchor_time,
             anchored,
         } = edge.advance(remaining, flat, limit)?;
-        let mut indices = edge.indices;
         let mut impact = None;
-        let end = if let Some(t) = return_time {
-            let when = (at.unwrap_or(0.) + t).min(dt);
+        let mut elapsed = at.unwrap_or(0.);
+        let mut swept = 0.;
+        while let Some(t) = return_time {
+            let when = (elapsed + t).min(dt);
+            // The very first event may lie at the left boundary. Do not
+            // silently exhaust the command on an accumulation of bounces.
+            if impact.is_some() && when <= elapsed {
+                return Err(unresolved());
+            }
             let (opposite, hit) = edge.transfer(p, when)?;
             impact = Some(hit);
+            if let Some(events) = &mut sequence {
+                if events.len() == 64 {
+                    return Err(unresolved());
+                }
+                events.push(hit);
+            }
             p.hinge += Vector::from(hit.strike.hinge_impulse_ns);
-            indices = opposite.indices;
-            let swept = p.turn.y;
-            let tail = opposite.advance(dt - when, p, Limit::Both)?;
+            swept += p.turn.y;
+            edge = opposite;
+            elapsed = when;
+            let next = if sequence.is_some() {
+                Limit::Return
+            } else {
+                Limit::Both
+            };
+            let tail = edge.advance(dt - when, p, next)?;
             if !tail.anchored {
                 return Err(unresolved());
             }
             last = tail.last;
             p = tail.p;
-            let links = opposite.links(p);
-            p.turn.y += swept;
-            links
-        } else {
-            edge.links(p)
-        };
+            return_time = tail.return_time;
+        }
+        let indices = edge.indices;
+        let end = edge.links(p);
+        p.turn.y += swept;
         p.turn.y += flat.turn.y;
         let (end, sweep, mut slide) = edge.frame.finish(end, p, last, dt, at.is_some())?;
         slide.support.sticking = anchored;

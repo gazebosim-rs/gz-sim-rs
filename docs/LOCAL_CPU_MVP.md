@@ -204,6 +204,13 @@ arm=target/release/examples/serial_transfer
 target/release/examples/serial_switch_soak soak.json --threads 1
 ```
 
+## Walk on level ground and check five rocking impacts
+
+Version 1.1.0 includes [a six-step walking robot and an independent ankle comparison](measurements/local-manipulation/walking-robot.md).
+The installed commands are `./bin/walking_robot level-walk` and `./bin/rocking_sequence > rocking.json`.
+Use a fresh directory for the walk. See the [installed replay guide](LOCAL_CPU_PACKAGE.md#walk-and-inspect-repeated-landings-in-110)
+to inspect the motion in gz-web-rs.
+
 ## Walk a humanoid over a raised platform
 
 Run four torque-controlled steps onto a 5 mm platform and apply an 80 ms sideways push to the chest. Each fresh output directory contains the exact SDF, a per-millisecond trace of foot reactions and body motion, an outcome report and a gz-web-rs recording. Use `--height-mm 0` to repeat the trial on level ground and `--continuous --reference-substeps 2` for a 0.5 ms contact step with the same 1 ms controller clock. [Terrain and gait measurements](measurements/local-manipulation/humanoid-terrain.md) · [Measured pushes](measurements/local-manipulation/humanoid-push-envelope.md) · [Watch in gz-web-rs](measurements/local-manipulation/humanoid-terrain-view.md)
@@ -243,7 +250,7 @@ The next fifty phases add gripper slip, a two-topology GPU batch, a bulk warehou
 
 ## Build the installable preview
 
-Run the following commands from a clean source checkout on Linux x86-64 with Bash, GNU tar, xz, the locked Rust toolchain, `protoc` 3.21.12 and its matching protobuf development includes. The build verifies `google/protobuf/any.proto` from those includes. The archive is created in a fresh staging directory and includes 20 Rust command binaries, a checksum manifest, runnable worlds and input journals, measured robot and contact-course recordings, and standalone instructions.
+Run the following commands from a clean source checkout on Linux x86-64 with Bash, GNU tar, xz, the locked Rust toolchain, `protoc` 3.21.12 and its matching protobuf development includes. The build verifies `google/protobuf/any.proto` from those includes. The archive is created in a fresh staging directory and includes 22 Rust command binaries, a checksum manifest, runnable worlds and input journals, measured robot and contact-course recordings, and standalone instructions.
 
 ```bash
 set -eu
@@ -253,7 +260,7 @@ stage=$(mktemp -d "$PWD/target/local-physics-preview.XXXXXXXX")
 package="$stage/package"
 mkdir -p "$package/share/gz-sim" "$stage/recordings"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-cli --no-default-features \
-  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example loaded_arm_grip --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --root "$stage/install" >"$stage/cli-build.jsonl"
+  --bin gz-sim-rs --bin gz-sim-control --bin gz-sim-local-replay --example serial_transfer --example serial_switch_soak --example humanoid_terrain --example traction_course --example loaded_arm_grip --example moving_grip_catch --example parcel_first_touch --example serial_cable --example local_robot_foundations --example kinematic_gates --example walking_robot --example rocking_sequence --root "$stage/install" >"$stage/cli-build.jsonl"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-server --no-default-features \
   --example drive_command --root "$stage/install" >>"$stage/cli-build.jsonl"
 RUSTC_WRAPPER= cargo install --message-format=json --locked --path crates/gz-sim-scene --no-default-features \
@@ -285,6 +292,7 @@ cp examples/multifidelity_{rocking_foot,two_support_foot}.sdf examples/worlds/lo
 cp examples/worlds/{local_robot_serial_obstacle,local_robot_serial_shared_shelf,loaded_joint_chain}.sdf "$package/share/gz-sim/"
 cp examples/worlds/local_wheel_turn_stop.sdf examples/m8_diff_drive.sdf "$package/share/gz-sim/"
 cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/share/gz-sim/"
+tar -xJf docs/measurements/local-manipulation/rocking-sequence-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-recovery-view.tar.xz -C "$package/share/gz-sim"
@@ -309,6 +317,7 @@ tar -xJf docs/measurements/local-manipulation/mvp-robot-replays.tar.xz -C "$stag
 cp -a "$stage/recordings/switched" "$package/share/gz-sim/gripper-replay"
 git rev-parse HEAD > "$package/BUILD-INFO"
 rustc -vV >> "$package/BUILD-INFO"
+printf 'Gazebo Rust 1.1.0\n' >> "$package/BUILD-INFO"
 (cd "$package" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 source_time=$(git show -s --format=%ct HEAD)
 tar --sort=name --mtime="@$source_time" --owner=0 --group=0 --numeric-owner \

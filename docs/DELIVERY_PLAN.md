@@ -1,7 +1,24 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Current delivery R1: Gazebo Rust 1.0
+## Local physics delivery — Gazebo Rust 1.1.0
+
+The local articulated-contact milestone starts at Main
+`735a059f96f59a6946b4a54dc26210b9c776ef68` and targets `v1.1.0`.
+The [walking and impact examples](measurements/local-manipulation/walking-robot.md)
+ship alongside the 20 original CPU commands.
+
+1. Compare successive landings in one command with independent angular
+   momentum calculations and smaller steps. Reject unresolved motion atomically.
+2. Run the isolated solver and the powered robot through ordinary Bevy steps.
+   Keep commands fixed across native subdivisions and expose total impulse.
+3. Walk six alternating steps on level ground, check both feet and balance,
+   then reproduce the motion after reset. Verify both recordings in gz-web-rs.
+4. Apply the R1 review, staged coverage, hosted CI, package, relocation,
+   Ubuntu installation, live viewer and public download checks to this source.
+   Publish the matching Linux x86-64 assets and evidence under the new tag.
+
+## Historical delivery R1 — Gazebo Rust 1.0
 
 Selected on 2026-12-09 from accepted Main
 `8d29774eeaa89d8f923e184de52f758cb78c06bd`, after owned C++ source and dedicated

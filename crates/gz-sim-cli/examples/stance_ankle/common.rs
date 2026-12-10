@@ -70,7 +70,7 @@ impl Scene {
             )
         };
         let body = spawn(FOOT, 2., foot_z)?;
-        let leg = spawn(LEG, 6., leg_z)?;
+        let leg = spawn(LEG, ML, leg_z)?;
         world.set_initial_restitution(body, Restitution::new(0.)?)?;
         let joint =
             world.add_revolute(leg, body, [0., 0., anchor_z], (rotation * DVec3::Y).into())?;

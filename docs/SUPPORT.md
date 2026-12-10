@@ -1,18 +1,19 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Gazebo Rust 1.0 support
+# Gazebo Rust 1.1 support
 
-1.0 releases the existing bounded simulator behavior. A supported configuration
+Version 1.1 adds [level walking and repeated foot impacts](measurements/local-manipulation/walking-robot.md). A supported configuration
 must satisfy its backend, feature, topology, geometry, rate and resource limits.
 Parsing an SDF element alone does not establish simulation or wire support.
 The matrix describes source capabilities; the package section identifies what
-is selected for the 1.0 binary distribution. Release acceptance requires the
+is selected for the 1.1 binary distribution. Release acceptance requires the
 recorded checks and publication evidence for the exact released source.
 
 | Area | Admitted behavior | Boundary and guide |
 | --- | --- | --- |
 | Local CPU physics | f64 rigid-body simulation, local multi-fidelity scheduling, articulated robot controls and contact observations; bounded XPBD deformable examples | Fixed, revolute, prismatic, ball, universal and screw joints belong to the admitted local robot configurations. They are not a common guarantee for every backend. [Run local robots](LOCAL_CPU_MVP.md), [robot examples](LOCAL_RIGID_ROBOT.md), [measurements](PHYSICS_RELEASE_ROADMAP.md) |
+| Articulated foot contact | Configured local steps resolve multiple returns of an isolated passive ankle or refine the coupled robot during approach to a fixed horizontal plane. | The analytical comparison covers a box foot with a single hinge, zero bounce and sticking transfers. The full humanoid uses the native coupled solver and is qualified for the supplied level walk. |
 | Rapier | Full-f64 solver with supported loaded shapes, joints and inputs | Scene admission remains selective. Local multi-fidelity articulation coverage does not expand Rapier topology support. [Initial scene contract](SCENE.md), [joint contract](JOINTS.md), [inputs](PHYSICS_INPUTS.md) |
 | TPE | Selected model kinematics and overlap observations | Top-level unjointed model subset; no gravity acceleration or collision response. [TPE loaded worlds](TPE_SCENE.md) |
 | SDF and resources | Validated world construction, semantic frames, local resources and cache-only Fuel includes; admitted primitive and local mesh paths | Unsupported configurations fail explicitly. No general SDF/plugin compatibility or online asset-download promise. [Local assets](LOCAL_ASSETS.md), [robot inputs](LOCAL_RIGID_ROBOT.md) |
@@ -25,7 +26,7 @@ recorded checks and publication evidence for the exact released source.
 
 ## Binary distribution
 
-The 1.0 distribution selects the Linux x86-64 local CPU package and its maintained
+The 1.1 distribution selects the Linux x86-64 local CPU package and its maintained
 robot/control/replay tools. Follow [installation and runnable tasks](LOCAL_CPU_MVP.md).
 The artifact's build identity, checksums and release evidence identify its exact
 contents and supported runtime. A checkout, compiler, C++ SDK or Ruby runtime is
@@ -35,7 +36,7 @@ The CPU package does not imply an RGB/depth renderer worker, optional GPU course
 binary, Vulkan driver or gzweb-rs frontend is bundled. Build or install each
 separate profile using its guide. The historical `m70-preview` camera package and
 `physics-mvp-v0.1.*` packages keep their original source identities and contents;
-they are not relabeled as 1.0 binaries. Historical capability guides describe
+they are not relabeled as 1.1 binaries. Historical capability guides describe
 those exact generations even when they use the word “Latest”.
 
 ## Retained limits and remaining work
@@ -43,7 +44,7 @@ those exact generations even when they use the word “Latest”.
 Loaded ContactSensor wire publication remains unsupported. Local contact forces,
 pressure studies and collision response are separate capabilities. The old
 mixed-weld Rapier reference case is outside the current admitted loaded-world
-contract; 1.0 does not claim that case has been fixed or qualified. These retained
+contract; 1.1 does not claim that case has been fixed or qualified. These retained
 feature intentions are not cancelled by the release boundary.
 
 The release does not establish complete upstream test parity, arbitrary robot
@@ -54,5 +55,5 @@ DART, MuJoCo and C++ product/client infrastructure are retired scope, not passin
 checks. Historical reference data, provenance and original outcomes are preserved.
 
 Earlier delivery documents retain historical source and qualification checkpoints.
-Use this matrix for the 1.0 boundary, their detailed contracts for exact admission,
+Use this matrix for the 1.1 boundary, their detailed contracts for exact admission,
 and the release's actual qualification evidence for pass/fail claims.

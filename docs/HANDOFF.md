@@ -1,15 +1,15 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Gazebo Rust 1.0 handoff
+# Gazebo Rust 1.1 handoff
 
-The current bounded delivery releases the existing Linux x86-64 local CPU
-simulator and documents the retained source profiles. Read [support](SUPPORT.md)
-for the public boundary and [the delivery plan](DELIVERY_PLAN.md) for scope,
-dependencies and acceptance. This is not a full-parity implementation wave.
+Version 1.1.0 builds on Main `735a059f96f59a6946b4a54dc26210b9c776ef68`.
+It adds [rocking impacts and a free-standing walking robot](measurements/local-manipulation/walking-robot.md)
+to the Linux x86-64 CPU package. Keep the independent ankle checks separate
+from the measured balance, foot loads and reset checks on the powered robot.
+See [support](SUPPORT.md) and the [delivery plan](DELIVERY_PLAN.md).
 
-The selected base is Main `8d29774eeaa89d8f923e184de52f758cb78c06bd`, after
-accepted owned C++ source/infrastructure retirement. Interoperability remains
+Interoperability remains
 [wire-only](WIRE_INTEROPERABILITY.md). Preserve Rapier f64, TPE, local CPU
 multi-fidelity/XPBD, optional GPU and renderer checks. DART/MuJoCo and dedicated
 C++ obligations remain cancelled; cancellation is not a passing test.

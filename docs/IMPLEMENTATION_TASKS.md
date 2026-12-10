@@ -1,3 +1,13 @@
+## Current local physics task — Gazebo Rust 1.1.0
+
+The [walking milestone](DELIVERY_PLAN.md) covers the Rapier plane solver,
+multifidelity contact selection and two Rust CLI examples. The repeated-impact
+checks in `recontact_tests` and `rocking_sequence` cover momentum, loss,
+held effort and reset. The `walking_robot` checks use the existing SDF humanoid,
+Bevy posture controller and native replay. Review both examples, the
+[measurements](measurements/local-manipulation/walking-robot.md) and the
+[worklog](MULTIFIDELITY_WORKLOG.md) before the full release checks.
+
 ## Current development: M75 per-camera visibility masks
 
 [M75](M75_DELIVERY.md) selects camera masks and visual flags for existing 64 by 64 RGB/depth
