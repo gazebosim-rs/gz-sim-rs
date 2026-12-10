@@ -1,5 +1,17 @@
 # Local physics worklog
 
+## 2026-12-09 — Rocking after the second corner stops
+
+The opt-in `step_anchored_ankle` follows a sliding edge through two successive stops. Both ends can then hold while the foot rocks and the ankle bends. The solver shares the force along the edge as equally as the two friction limits allow. It keeps the impulses and energy lost during earlier sliding. The fixed contacts do no work. Ordinary robot stepping is unchanged. [Run the example and watch four gz-web-rs views](measurements/local-manipulation/anchored-ankle.md).
+
+In the mirrored high-friction slides the heel stopped at 73.411 ms and the toe at 76.990 ms. The free side rose from 1.108 mm at 77 ms to 3.533 mm near 171 ms and descended to 3.341 mm by 200 ms. All four views passed playback and reset checks over 804 WebGPU frames. A separate test reached one corner's friction limit at 202.5 ms and verified rollback when both contacts could no longer hold through 203 ms.
+
+An independent integration checked 47 trials and 5,887 steps, including 35 second stops. The largest errors were below 1.32 × 10⁻¹³ s in the second stop, 1.67 × 10⁻¹⁴ m in lift and 3.91 × 10⁻¹² N·s in tangential impulse. A symmetric case matched the compound pendulum equation. Review caught a rounding error when one contact carried almost no load. Computing its share directly made both orderings and both force directions agree. Tests covered nanosecond timing, reduced gravity, motion reversal, energy and momentum balance, coarse and split commands, pause, reset and rejection of a return strike. All 266 backend tests and 159 tests across nineteen CLI examples passed. All 893 earlier trials reproduced byte for byte. Clippy and formatting passed.
+
+LLVM covered 203/206 changed production lines and 461/468 regions in gz-physics-rapier, 10/10 and 8/8 in gz-physics-multifidelity, and 243/244 and 311/315 in gz-sim-cli.
+
+Next, resolve the impact when the raised side returns to the floor and continue the remainder of that command. Simultaneous arrest from sliding, renewed slip and unloading of a supporting corner also remain outside this mode.
+
 ## 2026-12-09 — Turning around a gripping heel or toe
 
 The opt-in `step_gripping_ankle` follows a sliding foot onto one edge and through the first corner coming to rest. It solves for the force needed to hold that corner, checks the available friction and continues the other corner's slide for the rest of the command. Ordinary robot stepping is unchanged. [Run the comparison and watch four gz-web-rs views](measurements/local-manipulation/gripping-ankle.md).

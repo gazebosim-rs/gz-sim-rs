@@ -63,7 +63,16 @@ impl GripFrame {
     }
 }
 #[derive(Serialize)]
+pub(super) struct AnchorFrame {
+    #[serde(flatten)]
+    pub(super) times: AnchorTimes,
+    pub(super) anchored: bool,
+    expected_anchored: bool,
+}
+#[derive(Serialize)]
 pub(super) struct Tick {
+    #[serde(flatten)]
+    pub(super) anchor: Option<AnchorFrame>,
     #[serde(flatten)]
     pub(super) grip: Option<GripFrame>,
     #[serde(flatten)]
@@ -100,13 +109,21 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
     let mut samples = Vec::new();
     let mut edge = None;
     let mut grip = None;
+    let mut anchor = None;
     for ns in (0..=horizon(c)).step_by(c.step() as usize) {
         let step = if ns == 0 {
             StepReport::default()
         } else {
             p.advance().map_err(|e| format!("at {ns} ns: {e}"))?
         };
-        let (step, corner, capture) = unpack(step);
+        let report = unpack(step);
+        let corner = report.grip.gripping_corner;
+        let capture = report.grip.grip_time_s;
+        let step = report.grip.tipping;
+        let mut anchor_times = AnchorTimes {
+            anchor_time_s: report.anchor_time_s,
+            expected_anchor_time_s: None,
+        };
         let h = step.slide;
         let s = p.read()?;
         let (mut time, mut expected_time) = (0., 0.);
@@ -137,6 +154,13 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
             event = expected.event;
             times.expected_grip_time_s = expected.capture;
             expected.verify_grip(corner, capture)?;
+            expected.verify_anchor(report.anchored, report.anchor_time_s)?;
+            anchor_times.expected_anchor_time_s = expected.anchor;
+            if let (Some(t), Some(r)) = (report.anchor_time_s, expected.anchor)
+                && anchor.replace((start + t, start + r)).is_some()
+            {
+                return Err("repeated second stop".into());
+            }
             if let (Some(t), Some(r)) = (capture, expected.capture)
                 && grip.replace((start + t, start + r)).is_some()
             {
@@ -171,6 +195,11 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
         frame.mean_hinge_force_n = h.mean_hinge_force_n;
         let [foot, shank] = state.bodies(c);
         samples.push(Tick {
+            anchor: ANCHOR.then_some(AnchorFrame {
+                times: anchor_times,
+                anchored: report.anchored,
+                expected_anchored: state.anchored,
+            }),
             grip: if CAPTURE {
                 Some(GripFrame::new(c, s, state, &h, corner, times)?)
             } else {
@@ -203,6 +232,15 @@ pub(super) fn trial(c: Case) -> Result<Trial> {
         prev = s;
     }
     let mut trace = record(c, &p, errors, edge, samples)?;
+    if ANCHOR {
+        if anchor.is_some() != (c.edge && !matches!(c.name, "tipping_only" | "single_grip")) {
+            return Err("wrong second stop classification".into());
+        }
+        trace.anchor = Some(AnchorTimes {
+            anchor_time_s: anchor.map(|x| x.0),
+            expected_anchor_time_s: anchor.map(|x| x.1),
+        });
+    }
     if CAPTURE {
         if grip.is_some() != (c.edge && c.name != "tipping_only") {
             return Err("wrong capture classification".into());

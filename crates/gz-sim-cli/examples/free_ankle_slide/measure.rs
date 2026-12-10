@@ -111,10 +111,13 @@ impl Errors {
         if h.reached_edge != e.edge
             || dt <= 0.
             || dt > c.step() as f64 * 1e-9 + 1e-14
-            || a.sticking
+            || a.sticking != e.anchored()
             || a.motor_work_j != 0.
-            || a.friction_loss_j <= 0.
-            || a.slip_distance_m <= 0.
+            || (if e.end.slip == 0. {
+                a.friction_loss_j != 0. || a.slip_distance_m != 0.
+            } else {
+                a.friction_loss_j <= 0. || a.slip_distance_m <= 0.
+            })
         {
             return Err("invalid release, work or slip".into());
         }
@@ -144,12 +147,12 @@ impl Errors {
             if n < -1e-10 || k < -1e-12 || t.z != 0. || u.z != 0. || u.length() > c.mu * k + 1e-10 {
                 return Err("invalid corner load, direction or slip".into());
             }
-            if e.gripping_corner() == Some(i) {
+            if e.fixed(i) {
                 check("gripping velocity", velocity.length(), 1e-10)?;
                 if n <= 0. || t.length() > c.mu * n + 1e-10 {
                     return Err("infeasible static traction".into());
                 }
-            } else {
+            } else if !e.anchored() || n > 0. {
                 if velocity.length() < 1e-8 {
                     return Err("unexpected stationary corner".into());
                 }
@@ -262,7 +265,7 @@ impl Errors {
                 expected_tangential_impulse_ns: tangents(j.into_iter().sum()),
                 expected_tangential_force_n: tangents(f.into_iter().sum()),
                 expected_slip_velocity_m_s: velocity.into(),
-                expected_sticking: false,
+                expected_sticking: e.anchored(),
             },
             corner_tractions_n: h.corner_tractions_n,
             expected_corner_tractions_n: f.map(tangents),

@@ -11,6 +11,7 @@ pub(super) struct Interval {
     pub edge: bool,
     pub event: Option<f64>,
     pub capture: Option<f64>,
+    pub anchor: Option<f64>,
 }
 impl State {
     fn from_com(x: flat::State) -> Self {
@@ -49,6 +50,7 @@ impl State {
         let mut t = 0.;
         let mut event = None;
         let mut capture = None;
+        let mut anchor = None;
         let mut x = Self {
             ground: [DVec3::ZERO; 4],
             angular: DVec3::ZERO,
@@ -79,6 +81,7 @@ impl State {
                     edge: false,
                     event,
                     capture,
+                    anchor,
                 });
             }
             t = f.duration;
@@ -92,7 +95,22 @@ impl State {
         }
         loop {
             let mut dt = h.min(duration - t);
-            if CAPTURE && x.grip.is_none() {
+            if ANCHOR && x.grip.is_some() {
+                // Once the first corner is pinned, the other travels on
+                // a circle of radius 2*HX. Resolve its stop from yaw alone.
+                let speed = 2. * HX * x.v.w.abs();
+                if speed < 5e-13 {
+                    x.anchored = true;
+                    x.grip = None;
+                    x.v.x = 0.;
+                    x.v.y = 0.;
+                    x.v.w = 0.;
+                    anchor = (t > 0.).then_some(t);
+                    x.rates(c)?;
+                } else {
+                    dt = dt.min(speed / 150.);
+                }
+            } else if CAPTURE && !x.anchored && x.grip.is_none() {
                 // As speed tends to zero its direction can change rapidly.
                 // Integrate on successively shorter intervals without
                 // crossing the singularity in the kinetic friction law.
@@ -133,6 +151,7 @@ impl State {
             edge: event.is_some(),
             event,
             capture,
+            anchor,
         })
     }
 }
@@ -149,8 +168,23 @@ impl Interval {
         }
         Ok(())
     }
-    pub fn gripping_corner(&self) -> Option<usize> {
-        self.end.grip
+    pub fn anchored(&self) -> bool {
+        self.end.anchored
+    }
+    pub fn fixed(&self, i: usize) -> bool {
+        self.end.grip == Some(i) || (self.anchored() && self.end.corners().contains(&i))
+    }
+    pub fn verify_anchor(&self, anchored: bool, anchor: Option<f64>) -> Result<()> {
+        if anchored != self.anchored() || anchor.is_some() != self.anchor.is_some() {
+            return Err("wrong stationary edge or event".into());
+        }
+        if let (Some(t), Some(r)) = (anchor, self.anchor) {
+            if t <= self.capture.unwrap_or(0.) || t > self.duration {
+                return Err("second stop outside interval".into());
+            }
+            check("anchor time", t - r, 1e-10)?;
+        }
+        Ok(())
     }
     pub fn verify(&self, c: Case, h: &TippingAnkleStep) -> Result<Option<f64>> {
         let corners = (self.end.side != 0.).then(|| self.end.corners());

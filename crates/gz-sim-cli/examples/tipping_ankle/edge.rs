@@ -25,6 +25,7 @@ pub(super) struct Edge {
     pub rate: f64,
     pub side: f64,
     pub grip: Option<usize>,
+    pub anchored: bool,
     pub ground: [DVec3; 4],
     pub angular: DVec3,
     pub loss: f64,
@@ -133,7 +134,7 @@ impl Edge {
         let grip = self.grip.map(|i| i % 2);
         let minimum_speed = if CAPTURE { 1e-15 } else { 1e-8 };
         for j in 0..2 {
-            if grip == Some(j) {
+            if self.anchored || grip == Some(j) {
                 slip[j] = zero;
             } else if !slip[j].is_finite() || slip[j].length() < minimum_speed {
                 return Err("reference left kinetic sliding".into());
@@ -152,8 +153,29 @@ impl Edge {
             }
             row[7] = -dot(axis, residual);
         }
-        let mut static_force = zero;
-        let [ax, ay, ap, aw, ar, n0, n1] = if let Some(j) = grip {
+        let mut static_force = [zero; 2];
+        let [ax, ay, ap, aw, ar, n0, n1] = if self.anchored {
+            // The midpoint and yaw are now fixed. Two accelerations remain
+            // (pitch, roll), leaving five independent components of force.
+            let across = z.cross(x);
+            for (row, axis) in system.iter_mut().zip(axes) {
+                let [u, v] = endpoints.map(|d| axis[0] + axis[1].cross(d - r));
+                *row = [
+                    row[2],
+                    row[4],
+                    row[5],
+                    row[6],
+                    -u.dot(x),
+                    -u.dot(across),
+                    -v.dot(across),
+                    row[7],
+                ];
+            }
+            let [ap, ar, n0, n1, total, a, b] = linear::solve(system)?;
+            let along = split(c.mu, [n0, n1], [a, b], total)?;
+            static_force = [x * along[0] + across * a, x * along[1] + across * b];
+            [0., 0., ap, 0., ar, n0, n1]
+        } else if let Some(j) = grip {
             // Two extra unknowns for the stationary endpoint's tangential
             // reaction, with two equations for zero horizontal acceleration.
             let mut full = [[0.; 10]; 9];
@@ -172,8 +194,8 @@ impl Edge {
                 full[7 + k][9] = self.v.w.powi(2) * d[k];
             }
             let [ax, ay, ap, aw, ar, n0, n1, fx, fy] = linear::solve(full)?;
-            static_force = DVec3::new(fx, fy, 0.);
-            if static_force.length() > c.mu * [n0, n1][j] + 1e-10 {
+            static_force[j] = DVec3::new(fx, fy, 0.);
+            if static_force[j].length() > c.mu * [n0, n1][j] + 1e-10 {
                 return Err("reference lost static grip".into());
             }
             [ax, ay, ap, aw, ar, n0, n1]
@@ -187,9 +209,7 @@ impl Edge {
         let mut angular = G * z.cross(MF * p + ML * l);
         for (j, i) in self.corners().into_iter().enumerate() {
             ground[i] = [n0, n1][j] * friction[j];
-            if grip == Some(j) {
-                ground[i] += static_force;
-            }
+            ground[i] += static_force[j];
             angular += (self.point() + endpoints[j]).cross(ground[i]);
         }
         let weighted = n0 * slip[0].length() + n1 * slip[1].length();
@@ -235,4 +255,25 @@ impl Edge {
             .add(d, h / 3.)
             .add(e, h / 6.))
     }
+}
+
+// Only the sum along the edge affects the wrench. Among all admissible
+// splits the minimum squared force is closest to the equal split.
+pub(super) fn split(mu: f64, normal: [f64; 2], across: [f64; 2], total: f64) -> Result<[f64; 2]> {
+    let mut capacity = [0.; 2];
+    for j in 0..2 {
+        let radius = normal[j] * mu;
+        if across[j].abs() > radius + 1e-11 {
+            return Err("transverse force exceeds cone".into());
+        }
+        capacity[j] = (radius * radius - across[j].powi(2)).max(0.).sqrt();
+    }
+    let [a, b] = capacity;
+    let lo = (-a).max(total - b);
+    let hi = a.min(total + b);
+    if lo > hi + 1e-11 {
+        return Err("insufficient combined grip".into());
+    }
+    let left = (0.5 * total).max(lo).min(hi);
+    Ok([left, total - left])
 }

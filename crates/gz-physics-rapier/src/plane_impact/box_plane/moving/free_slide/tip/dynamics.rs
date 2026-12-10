@@ -82,10 +82,15 @@ impl Edge<'_> {
             )
         };
         let bias = r.map(|arm| free.at(arm) + wf.cross(wf.cross(arm)));
-        let (forces, result, min_speed, margin) = if let roll::Mode::Held(pin) = mode {
+        let (forces, result, min_speed, margins) = if matches!(mode, roll::Mode::Anchored) {
+            let (forces, accel, margins) = anchored_response(column, free, r, bias, pair.mu)?;
+            (forces, accel, f64::INFINITY, Some(margins))
+        } else if let roll::Mode::Held(pin, limit) = mode {
             let i = pin.index;
             let j = 1 - i;
-            if p.rate.z * pin.yaw_sign <= 0. || speed[j] <= 1e-12 {
+            if p.rate.z * pin.yaw_sign <= 0.
+                || speed[j] <= if limit == Limit::Both { 0. } else { 1e-12 }
+            {
                 return Err(unsupported());
             }
             let direction = Vector::Z - pair.mu * slip[j].normalize();
@@ -97,7 +102,7 @@ impl Edge<'_> {
             let mut forces = [Vector::ZERO; 2];
             forces[i] = fixed;
             forces[j] = moving;
-            (forces, accel, speed[j], margin.max(0.))
+            (forces, accel, speed[j], Some([margin.max(0.), 0., 0.]))
         } else {
             let min_speed = speed[0].min(speed[1]);
             if min_speed
@@ -117,7 +122,7 @@ impl Edge<'_> {
                 [traction[0] * n[0], traction[1] * n[1]],
                 accel,
                 min_speed,
-                0.,
+                None,
             )
         };
         let n = forces.map(|f| f.z);
@@ -138,7 +143,8 @@ impl Edge<'_> {
             impulse[self.indices[i]] = forces[i];
         }
         let travel = match mode {
-            roll::Mode::Held(pin) => n[1 - pin.index] * speed[1 - pin.index],
+            roll::Mode::Anchored => 0.,
+            roll::Mode::Held(pin, _) => n[1 - pin.index] * speed[1 - pin.index],
             _ => n[0] * speed[0] + n[1] * speed[1],
         };
         if !accel.is_finite()
@@ -149,16 +155,24 @@ impl Edge<'_> {
         {
             return Err(unresolved());
         }
+        let [a, b, axial] = margins.unwrap_or_default();
+        let fixed = matches!(mode, roll::Mode::Anchored);
         Ok(Sample {
-            edge: n[0].min(n[1]),
-            sides: [n[0], n[1], margin, 0.],
+            // On a fixed edge monitor each normal and each transverse
+            // reserve separately, plus the shared axial reserve.
+            edge: if fixed { axial } else { n[0].min(n[1]) },
+            sides: [n[0], n[1], a, b],
             clearance,
             min_speed,
             slope: Path {
                 travel: p.velocity,
-                velocity: accel.with_z(0.),
+                velocity: if fixed {
+                    Vector::ZERO
+                } else {
+                    accel.with_z(0.)
+                },
                 turn: p.rate,
-                rate: angular,
+                rate: if fixed { angular.with_z(0.) } else { angular },
                 impulse,
                 hinge: result.hinge,
                 loss: pair.mu * travel,
@@ -247,4 +261,43 @@ fn held_response(
         .add(cols[2], force.z)
         .add(slide, n);
     Ok((force, n * direction, result))
+}
+
+// Each endpoint contributes a normal row and one transverse row.
+// Their along-edge accelerations are identical at zero yaw rate.
+fn anchored_response(
+    column: impl Fn(usize, Vector) -> Acceleration,
+    free: Acceleration,
+    r: [Vector; 2],
+    bias: [Vector; 2],
+    mu: f64,
+) -> Result<([Vector; 2], Acceleration, [f64; 3]), PhysicsError> {
+    use rapier3d_f64::na::{SMatrix, SVector};
+    let axis = (r[1] - r[0]).with_z(0.).normalize();
+    let side = axis.cross(Vector::Z);
+    let rows = [
+        (0, Vector::Z),
+        (1, Vector::Z),
+        (0, side),
+        (1, side),
+        (0, axis),
+    ];
+    let cols = rows.map(|(i, v)| column(i, v));
+    let w = SMatrix::<f64, 5, 5>::from_fn(|i, j| {
+        let (k, v) = rows[i];
+        v.dot(cols[j].at(r[k]))
+    });
+    let rhs = SVector::from(rows.map(|(i, v)| -v.dot(bias[i])));
+    let reaction = w.cholesky().ok_or_else(unresolved)?.solve(&rhs);
+    let (forces, margin) = edge::static_pair(reaction, axis, side, mu).ok_or_else(unsupported)?;
+    let [a, b] = [0, 1].map(|i| column(i, forces[i]));
+    for i in 0..2 {
+        let x = a.at(r[i]);
+        let y = b.at(r[i]);
+        let error = (bias[i] + x + y).length();
+        if !error.is_finite() || error > 1e-11 * (bias[i].length() + x.length() + y.length()) {
+            return Err(unresolved());
+        }
+    }
+    Ok((forces, free.add(a, 1.).add(b, 1.), margin))
 }

@@ -53,12 +53,19 @@ pub(super) fn check(name: &str, error: f64, limit: f64) -> Result<()> {
     Ok(())
 }
 #[derive(Serialize)]
+pub(super) struct AnchorTimes {
+    pub(super) anchor_time_s: Option<f64>,
+    pub(super) expected_anchor_time_s: Option<f64>,
+}
+#[derive(Serialize)]
 pub(super) struct GripTimes {
     pub(super) grip_time_s: Option<f64>,
     pub(super) expected_grip_time_s: Option<f64>,
 }
 #[derive(Serialize)]
 pub(super) struct Trial {
+    #[serde(flatten)]
+    pub(super) anchor: Option<AnchorTimes>,
     #[serde(flatten)]
     pub(super) grip: Option<GripTimes>,
     pub(super) case: &'static str,
@@ -116,6 +123,7 @@ pub(super) fn record(
         return Err("wrong edge classification".into());
     }
     Ok(Trial {
+        anchor: None,
         grip: None,
         case: c.name,
         step_us: c.step_us,

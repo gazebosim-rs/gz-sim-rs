@@ -131,6 +131,13 @@ fn main() -> Result<()> {
 mod run;
 use run::{Tick, trial};
 const CAPTURE: bool = false;
-fn unpack(h: StepReport) -> (TippingAnkleStep, Option<usize>, Option<f64>) {
-    (h, None, None)
+const ANCHOR: bool = false;
+fn unpack(h: StepReport) -> gz_physics_multifidelity::AnchoredAnkleStep {
+    gz_physics_multifidelity::AnchoredAnkleStep {
+        grip: gz_physics_multifidelity::GrippingAnkleStep {
+            tipping: h,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

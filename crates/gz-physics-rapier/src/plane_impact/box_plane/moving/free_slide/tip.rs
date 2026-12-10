@@ -51,6 +51,8 @@ impl RapierBackend {
     }
 }
 
+mod anchor;
+pub use anchor::AnchoredAnkleStep;
 mod dynamics;
 mod pin;
 pub use pin::GrippingAnkleStep;
@@ -73,16 +75,16 @@ impl Ankle {
         start: Links,
         dt: f64,
     ) -> Result<(Links, f64, TippingAnkleStep), PhysicsError> {
-        let (end, sweep, report) = self.edge_step(start, dt, false)?;
-        Ok((end, sweep, report.tipping))
+        let (end, sweep, report) = self.advance_edge(start, dt, Limit::Sliding)?;
+        Ok((end, sweep, report.grip.tipping))
     }
 
-    pub(in super::super) fn edge_step(
+    pub(in super::super) fn advance_edge(
         &self,
         start: Links,
         dt: f64,
-        allow_grip: bool,
-    ) -> Result<(Links, f64, GrippingAnkleStep), PhysicsError> {
+        limit: Limit,
+    ) -> Result<(Links, f64, AnchoredAnkleStep), PhysicsError> {
         let frame = self.slide_frame(start)?;
         let foot = start[1];
         let (edge, flat, at) =
@@ -96,9 +98,12 @@ impl Ankle {
                     return Ok((
                         end,
                         sweep,
-                        GrippingAnkleStep {
-                            tipping: TippingAnkleStep {
-                                slide,
+                        AnchoredAnkleStep {
+                            grip: GrippingAnkleStep {
+                                tipping: TippingAnkleStep {
+                                    slide,
+                                    ..Default::default()
+                                },
                                 ..Default::default()
                             },
                             ..Default::default()
@@ -140,21 +145,28 @@ impl Ankle {
             last,
             grip_time,
             corner,
-        } = edge.advance(remaining, flat, allow_grip)?;
+            anchor_time,
+            anchored,
+        } = edge.advance(remaining, flat, limit)?;
         let end = edge.links(p);
         p.turn.y += flat.turn.y;
-        let (end, sweep, slide) = edge.frame.finish(end, p, last, dt, at.is_some())?;
+        let (end, sweep, mut slide) = edge.frame.finish(end, p, last, dt, at.is_some())?;
+        slide.support.sticking = anchored;
         Ok((
             end,
             sweep,
-            GrippingAnkleStep {
-                tipping: TippingAnkleStep {
-                    slide,
-                    edge_time_s: at,
-                    edge_corners: Some(edge.indices),
+            AnchoredAnkleStep {
+                anchored,
+                anchor_time_s: anchor_time.map(|t| (at.unwrap_or(0.) + t).min(dt)),
+                grip: GrippingAnkleStep {
+                    tipping: TippingAnkleStep {
+                        slide,
+                        edge_time_s: at,
+                        edge_corners: Some(edge.indices),
+                    },
+                    grip_time_s: grip_time.map(|t| (at.unwrap_or(0.) + t).min(dt)),
+                    gripping_corner: corner.map(|i| edge.indices[i]),
                 },
-                grip_time_s: grip_time.map(|t| (at.unwrap_or(0.) + t).min(dt)),
-                gripping_corner: corner.map(|i| edge.indices[i]),
             },
         ))
     }

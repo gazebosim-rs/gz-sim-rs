@@ -35,8 +35,11 @@ use oracle::State;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type StepReport = FreeAnkleSlide;
 impl oracle::Interval {
-    fn gripping_corner(&self) -> Option<usize> {
-        None
+    fn anchored(&self) -> bool {
+        false
+    }
+    fn fixed(&self, _: usize) -> bool {
+        false
     }
 }
 const MF: f64 = 2.;

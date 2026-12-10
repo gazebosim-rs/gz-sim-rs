@@ -6,8 +6,8 @@ use super::*;
 /// Reactions over a full command, including any flat and sliding phases.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct GrippingAnkleStep {
-    /// Whole-step impulses and final forces. The sole as a whole is
-    /// still sliding, so `support.sticking` remains false.
+    /// Whole-step impulses and final forces. The support sticks only
+    /// when both endpoints are stationary.
     pub tipping: TippingAnkleStep,
     /// Seconds into this command at first grip, including a stop at
     /// the right endpoint. Absent if the corner was already stationary.
@@ -28,21 +28,31 @@ impl RapierBackend {
         plane: BodyId,
         dt: Duration,
     ) -> Result<GrippingAnkleStep, PhysicsError> {
+        Ok(self.advance_grip(joint, plane, dt, Limit::One)?.grip)
+    }
+
+    pub(super) fn advance_grip(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: Duration,
+        limit: Limit,
+    ) -> Result<AnchoredAnkleStep, PhysicsError> {
         if dt.is_zero() {
-            return Ok(GrippingAnkleStep::default());
+            return Ok(AnchoredAnkleStep::default());
         }
         let (pair, start, ids) = self.ankle_pair(joint, plane, dt)?;
         if self.pending_joint_effort(joint).is_some() {
             return Err(unsupported());
         }
-        let (end, sweep, report) = pair.edge_step(start, dt.as_secs_f64(), true)?;
+        let (end, sweep, report) = pair.advance_edge(start, dt.as_secs_f64(), limit)?;
         self.write_links(ids, end);
         self.publish_plane_hinge(joint, sweep);
         self.finish_plane_step(
             ids[1],
             plane,
             dt,
-            report.tipping.slide.support.normal_impulse_ns,
+            report.grip.tipping.slide.support.normal_impulse_ns,
             true,
         );
         Ok(report)

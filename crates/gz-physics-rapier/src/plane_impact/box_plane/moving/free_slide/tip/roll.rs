@@ -7,6 +7,8 @@ pub(super) struct Interval {
     pub p: Path,
     pub last: Sample,
     pub grip_time: Option<f64>,
+    pub anchor_time: Option<f64>,
+    pub anchored: bool,
     pub corner: Option<usize>,
 }
 
@@ -14,18 +16,30 @@ pub(super) struct Interval {
 pub(super) enum Mode {
     Sliding,
     Seeking,
-    Held(pin::Pin),
+    Held(pin::Pin, Limit),
+    Anchored,
 }
 impl Mode {
     pub(super) fn project(self, edge: &Edge<'_>, p: Path) -> Path {
         match self {
-            Self::Held(pin) => edge.constrain(p, pin),
+            Self::Anchored => Path {
+                velocity: Vector::ZERO,
+                rate: p.rate.with_z(0.),
+                ..p
+            },
+            Self::Held(pin, _) => edge.constrain(p, pin),
             _ => p,
         }
     }
 
-    fn finish(self, p: Path, last: Sample, grip_time: Option<f64>) -> Interval {
-        let corner = if let Self::Held(pin) = self {
+    fn finish(
+        self,
+        p: Path,
+        last: Sample,
+        grip_time: Option<f64>,
+        anchor_time: Option<f64>,
+    ) -> Interval {
+        let corner = if let Self::Held(pin, _) = self {
             Some(pin.index)
         } else {
             None
@@ -35,6 +49,8 @@ impl Mode {
             last,
             grip_time,
             corner,
+            anchor_time,
+            anchored: matches!(self, Self::Anchored),
         }
     }
 }
@@ -53,15 +69,19 @@ impl Edge<'_> {
         &self,
         dt: f64,
         flat: Path,
-        allow_grip: bool,
+        limit: Limit,
     ) -> Result<Interval, PhysicsError> {
         let mut p = self.initial(flat);
-        let mut mode = if allow_grip {
-            self.stationary(p).map_or(Mode::Seeking, Mode::Held)
+        let mut mode = if limit == Limit::Both && self.fixed_edge(p) {
+            Mode::Anchored
+        } else if limit != Limit::Sliding {
+            self.stationary(p)
+                .map_or(Mode::Seeking, |pin| Mode::Held(pin, limit))
         } else {
             Mode::Sliding
         };
         let mut grip_time = None;
+        let mut anchor_time = None;
         p = mode.project(self, p);
         let mut a = self.sample(p, mode)?;
         let mut gap = self.gap(p)?;
@@ -81,7 +101,7 @@ impl Edge<'_> {
                 // stationary constraint. No impact impulse is added.
                 p = p.add(a.slope, part);
                 t = (t + part).min(dt);
-                mode = Mode::Held(self.pin(p, index));
+                mode = Mode::Held(self.pin(p, index), limit);
                 p = mode.project(self, p);
                 a = self.sample(p, mode)?;
                 gap = self.gap(p)?;
@@ -90,7 +110,27 @@ impl Edge<'_> {
                 }
                 grip_time = Some(t);
                 if t == dt {
-                    return Ok(mode.finish(p, a, grip_time));
+                    return Ok(mode.finish(p, a, grip_time, anchor_time));
+                }
+                h = dt - t;
+            }
+            if let Mode::Held(pin, Limit::Both) = mode
+                && let Some(part) = self.second_stop(p, a, dt - t)
+            {
+                // Keep the first endpoint fixed through the last sliding
+                // segment. Its partner stops without an impact impulse.
+                p = self.constrain(p.add(a.slope, part), pin);
+                t = (t + part).min(dt);
+                mode = Mode::Anchored;
+                p = mode.project(self, p);
+                a = self.sample(p, mode)?;
+                gap = self.gap(p)?;
+                if gap <= 0. {
+                    return Err(unsupported());
+                }
+                anchor_time = Some(t);
+                if t == dt {
+                    return Ok(mode.finish(p, a, grip_time, anchor_time));
                 }
                 h = dt - t;
             }
@@ -120,7 +160,8 @@ impl Edge<'_> {
             }
             let half_gap = self.gap(mid)?;
             let end_gap = self.gap(fine)?;
-            if (0..3).any(|i| integrate::possible_dip(a.sides[i], b.sides[i], c.sides[i]))
+            if (matches!(mode, Mode::Anchored) && integrate::possible_dip(a.edge, b.edge, c.edge))
+                || (0..4).any(|i| integrate::possible_dip(a.sides[i], b.sides[i], c.sides[i]))
                 || (gap > 0. && integrate::possible_dip(gap, half_gap, end_gap))
             {
                 h *= 0.5;
@@ -130,7 +171,7 @@ impl Edge<'_> {
                 if end_gap <= 0. {
                     return Err(unsupported());
                 }
-                return Ok(mode.finish(fine, c, grip_time));
+                return Ok(mode.finish(fine, c, grip_time, anchor_time));
             }
             t += h;
             p = fine;

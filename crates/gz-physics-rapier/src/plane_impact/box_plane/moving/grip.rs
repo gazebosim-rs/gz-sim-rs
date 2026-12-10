@@ -40,30 +40,9 @@ impl Pair {
         ]);
         let factor = w.cholesky()?;
         let p = factor.solve(&target);
-        // Equal and opposite forces along the edge do no work. Choose the
-        // minimum-norm split of the total within both friction disks.
-        // At the exact grip threshold both the linear solve and the
-        // disk radius round. Keep the allowance relative to the impulse.
         let slack = 128. * f64::EPSILON;
-        let capacity = |i: usize| {
-            let radius = self.mu * p[i];
-            let across = p[i + 2].abs();
-            if across > (1. + slack) * radius {
-                return None;
-            }
-            Some(((radius - across).max(0.) * (radius + across)).sqrt())
-        };
-        if p[0] > 0.
-            && p[1] > 0.
-            && let (Some(left), Some(right)) = (capacity(0), capacity(1))
-            && p[4].abs() <= (1. + slack) * (left + right)
-        {
-            let share = (0.5 * p[4]).clamp(-left, left);
-            let other = (p[4] - share).clamp(-right, right);
-            let along = [p[4] - other, other];
-            return Some(std::array::from_fn(|i| {
-                (Vector::Z * p[i] + side * p[i + 2] + axis * along[i], true)
-            }));
+        if let Some((forces, _)) = static_pair(p, axis, side, self.mu) {
+            return Some(forces.map(|f| (f, true)));
         }
 
         // When just one end slips, its slip can only be perpendicular to
@@ -152,4 +131,61 @@ impl Pair {
         }
         None
     }
+}
+
+// With both ends fixed the along-edge row is shared. Select the
+// minimum-norm split inside both friction disks. Return the transverse
+// reserves and the shared axial reserve for sustained contact checks.
+pub(in super::super) fn static_pair(
+    p: SVector<f64, 5>,
+    axis: Vector,
+    side: Vector,
+    mu: f64,
+) -> Option<([Vector; 2], [f64; 3])> {
+    let slack = 128. * f64::EPSILON;
+    if !p.iter().all(|x| x.is_finite()) || !axis.is_finite() || !side.is_finite() {
+        return None;
+    }
+    let capacity = |i: usize| {
+        let radius = mu * p[i];
+        let across = p[i + 2].abs();
+        if !radius.is_finite() || p[i] <= 0. || across > (1. + slack) * radius {
+            return None;
+        }
+        let margin = (radius - across).max(0.);
+        // Scale extreme radii before squaring to avoid overflow or underflow.
+        let square = margin * (radius + across);
+        let span = if margin == 0. {
+            0.
+        } else if square.is_normal() {
+            square.sqrt()
+        } else {
+            radius * ((margin / radius) * (1. + across / radius)).sqrt()
+        };
+        Some((span, margin))
+    };
+    let (left, a) = capacity(0)?;
+    let (right, b) = capacity(1)?;
+    if !(left + right).is_finite() || p[4].abs() > (1. + slack) * (left + right) {
+        return None;
+    }
+    // Assign the smaller share directly. Computing it as the difference
+    // of two large loads can exceed a lightly loaded endpoint's limit.
+    let half = 0.5 * p[4];
+    let along = if half.abs() <= left.min(right) {
+        [half, p[4] - half]
+    } else if left < right {
+        let fixed = left.copysign(p[4]);
+        [fixed, p[4] - fixed]
+    } else {
+        let fixed = right.copysign(p[4]);
+        [p[4] - fixed, fixed]
+    };
+    let forces = std::array::from_fn(|i| Vector::Z * p[i] + side * p[i + 2] + axis * along[i]);
+    if (0..2)
+        .any(|i| !forces[i].is_finite() || p[i + 2].hypot(along[i]) > (1. + slack) * (mu * p[i]))
+    {
+        return None;
+    }
+    Some((forces, [a, b, (left + right - p[4].abs()).max(0.)]))
 }

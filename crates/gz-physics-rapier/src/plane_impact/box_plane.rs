@@ -7,8 +7,8 @@ mod hinge;
 mod moving;
 pub use hinge::HingedBoxStep;
 pub use moving::{
-    AnkleSupport, AnkleTail, BrakedAnkleStep, EdgeContact, FreeAnkleSlide, GrippingAnkleStep,
-    MovingAnkleSequence, MovingAnkleStep, TippingAnkleStep,
+    AnchoredAnkleStep, AnkleSupport, AnkleTail, BrakedAnkleStep, EdgeContact, FreeAnkleSlide,
+    GrippingAnkleStep, MovingAnkleSequence, MovingAnkleStep, TippingAnkleStep,
 };
 
 // Quaternion chord distance, compared on successively doubled grids.

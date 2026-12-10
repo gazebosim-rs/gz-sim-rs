@@ -1,0 +1,1422 @@
+{
+  "command": "RUSTC_WRAPPER= cargo run --locked --release -p gz-sim-cli --example anchored_ankle",
+  "output_sha256": "36d618492359c1b7cf6089f327b9c7383513d2b5409aa4dbe1b92779b44fe641",
+  "trials": 47,
+  "steps": 5887,
+  "edge_events": 43,
+  "grip_events": 39,
+  "anchor_events": 35,
+  "step_us": [
+    500,
+    1000,
+    2000,
+    4000,
+    36000,
+    100000,
+    144000
+  ],
+  "worst_absolute_errors": {
+    "max_position_m": 7.239793839938135E-14,
+    "max_velocity_m_s": 7.509871093003908E-13,
+    "max_rotation_rad": 3.36945133644551E-13,
+    "max_spin_rad_s": 7.057864653963076E-12,
+    "max_corner_force_n": 5.117684054312122E-10,
+    "max_corner_impulse_ns": 2.7919888623273437E-12,
+    "max_traction_n": 3.070492654836624E-9,
+    "max_tangential_impulse_ns": 3.9086418628619594E-12,
+    "max_cop_m": 3.369674008704955E-13,
+    "max_hinge_force_n": 5.359951262637515E-9,
+    "max_momentum_error_ns": 5.670686368119917E-12,
+    "max_angular_momentum_error_nms": 5.208502951837171E-13,
+    "max_energy_error_j": 1.5916157281026244E-12,
+    "max_duration_error_s": 2.7755575615628914E-17,
+    "grip_time_s": 1.1803058530546195e-13,
+    "anchor_time_s": 1.3165857293273575e-13,
+    "lift_m": 1.6677631498041023e-14,
+    "drift_m": 9.027231622811333e-17
+  },
+  "trials_by_clock": [
+    {
+      "case": "long_grip",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229565,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": 0.0896045320523539,
+      "expected_anchor_time_s": 0.08960453205223044,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09200000000000001,
+      "first_fixed_lift_m": 0.0002572965921628263,
+      "max_drift_m": 3.1031676915590914e-17,
+      "max_sampled_lift_m": 0.0004900077029898094,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879983,
+      "final_lift_m": 0.00013370051938979555,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.45083623585333454,
+        0.7231951861071544
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        -0.3,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229524,
+      "grip_time_s": 0.07264875845689504,
+      "anchor_time_s": 0.08960453205235391,
+      "expected_anchor_time_s": 0.08960453205223044,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.09200000000000001,
+      "first_fixed_lift_m": 0.0002572965921628263,
+      "max_drift_m": 5.721958498152797e-17,
+      "max_sampled_lift_m": 0.0004900077029898094,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879948,
+      "final_lift_m": 0.00013370051938980249,
+      "final_friction_fractions": [
+        0.7231951861071547,
+        0.4508362358533342,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "mirrored",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        -0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320722956,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": 0.0896045320523539,
+      "expected_anchor_time_s": 0.08960453205223043,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.09200000000000001,
+      "first_fixed_lift_m": 0.0002572965921628263,
+      "max_drift_m": 5.561946577567963e-17,
+      "max_sampled_lift_m": 0.0004900077029898094,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879948,
+      "final_lift_m": 0.00013370051938979555,
+      "final_friction_fractions": [
+        0.4508362358533354,
+        0.7231951861071552,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "backwards",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320722957,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": 0.08960453205235391,
+      "expected_anchor_time_s": 0.08960453205223042,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09200000000000001,
+      "first_fixed_lift_m": 0.0002572965921628263,
+      "max_drift_m": 3.122502256758253e-17,
+      "max_sampled_lift_m": 0.0004900077029898094,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879983,
+      "final_lift_m": 0.00013370051938980249,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.7231951861071548,
+        0.4508362358533342
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "edge_time_s": 0.06193071320722967,
+      "grip_time_s": 0.072648758456895,
+      "anchor_time_s": 0.08960453205235383,
+      "expected_anchor_time_s": 0.08960453205222961,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09200000000000001,
+      "first_fixed_lift_m": 0.0002572965921628263,
+      "max_drift_m": 5.561946577567963e-17,
+      "max_sampled_lift_m": 0.0004900077029898094,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879775,
+      "final_lift_m": 0.00013370051938979208,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.45083623585333504,
+        0.7231951861071546
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 4000,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.04309353559773987,
+      "grip_time_s": 0.06582308323906891,
+      "anchor_time_s": 0.07462451525784615,
+      "expected_anchor_time_s": 0.074624515257768,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.07600000000000001,
+      "first_fixed_lift_m": 0.0003176779938753767,
+      "max_drift_m": 3.94053425015214e-17,
+      "max_sampled_lift_m": 0.0008014699624136201,
+      "peak_sample_s": 0.10800000000000001,
+      "reference_lift_at_peak_sample_m": 0.0008014699624087109,
+      "final_lift_m": 0.00029757989145976285,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.3949124827408115,
+        0.6445335513251815
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip",
+      "step_us": 4000,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0013078791970858703,
+      "grip_time_s": 0.07341140805462534,
+      "anchor_time_s": 0.07699003094029225,
+      "expected_anchor_time_s": 0.07699003094022283,
+      "end_s": 0.2,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.08,
+      "first_fixed_lift_m": 0.0012697200138748685,
+      "max_drift_m": 5.594315114139762e-17,
+      "max_sampled_lift_m": 0.0035324188160759315,
+      "peak_sample_s": 0.17200000000000001,
+      "reference_lift_at_peak_sample_m": 0.003532418816080119,
+      "final_lift_m": 0.0033408513492202453,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.6903905384147304,
+        0.9613978068182355
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip_mirrored",
+      "step_us": 4000,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        -0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.001307879197085872,
+      "grip_time_s": 0.07341140805462536,
+      "anchor_time_s": 0.07699003094029228,
+      "expected_anchor_time_s": 0.07699003094022282,
+      "end_s": 0.2,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.08,
+      "first_fixed_lift_m": 0.001269720013874865,
+      "max_drift_m": 5.732467154385379e-17,
+      "max_sampled_lift_m": 0.003532418816075942,
+      "peak_sample_s": 0.17200000000000001,
+      "reference_lift_at_peak_sample_m": 0.003532418816080119,
+      "final_lift_m": 0.003340851349220259,
+      "final_friction_fractions": [
+        0.690390538414727,
+        0.9613978068182348,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "tipping_only",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229565,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.07200000000000001
+    },
+    {
+      "case": "free_slide",
+      "step_us": 4000,
+      "friction": 0.3,
+      "local_velocity_m_s": [
+        1.2,
+        0.9,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": null,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "single_grip",
+      "step_us": 4000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207229565,
+      "grip_time_s": 0.07264875845689506,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.08800000000000001
+    },
+    {
+      "case": "long_grip",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232396,
+      "grip_time_s": 0.07264875845689554,
+      "anchor_time_s": 0.08960453205235464,
+      "expected_anchor_time_s": 0.08960453205223032,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361613695,
+      "max_drift_m": 5.721958498152797e-17,
+      "max_sampled_lift_m": 0.0004900077029896498,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879983,
+      "final_lift_m": 0.000133700519389629,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.4508362358533348,
+        0.723195186107159
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        -0.3,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232334,
+      "grip_time_s": 0.07264875845689554,
+      "anchor_time_s": 0.08960453205235464,
+      "expected_anchor_time_s": 0.0896045320522303,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361613695,
+      "max_drift_m": 5.721958498152797e-17,
+      "max_sampled_lift_m": 0.0004900077029896498,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879983,
+      "final_lift_m": 0.000133700519389629,
+      "final_friction_fractions": [
+        0.7231951861071588,
+        0.450836235853335,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "mirrored",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        -0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320723239,
+      "grip_time_s": 0.07264875845689556,
+      "anchor_time_s": 0.08960453205235462,
+      "expected_anchor_time_s": 0.08960453205223032,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361613695,
+      "max_drift_m": 6.938893903907228e-17,
+      "max_sampled_lift_m": 0.0004900077029896498,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879983,
+      "final_lift_m": 0.00013370051938962207,
+      "final_friction_fractions": [
+        0.45083623585333465,
+        0.7231951861071589,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "backwards",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232375,
+      "grip_time_s": 0.07264875845689556,
+      "anchor_time_s": 0.08960453205235466,
+      "expected_anchor_time_s": 0.08960453205223033,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361613695,
+      "max_drift_m": 5.561946577567963e-17,
+      "max_sampled_lift_m": 0.0004900077029896532,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.0004900077029879948,
+      "final_lift_m": 0.000133700519389629,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.7231951861071589,
+        0.45083623585333454
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "edge_time_s": 0.06193071320723226,
+      "grip_time_s": 0.07264875845689552,
+      "anchor_time_s": 0.08960453205235457,
+      "expected_anchor_time_s": 0.08960453205222953,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361613695,
+      "max_drift_m": 7.076311083754595e-17,
+      "max_sampled_lift_m": 0.0004900077029896532,
+      "peak_sample_s": 0.116,
+      "reference_lift_at_peak_sample_m": 0.000490007702987981,
+      "final_lift_m": 0.00013370051938962207,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.45083623585333443,
+        0.7231951861071598
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 2000,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0430935355977428,
+      "grip_time_s": 0.06582308323906888,
+      "anchor_time_s": 0.07462451525784573,
+      "expected_anchor_time_s": 0.074624515257768,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.07600000000000001,
+      "first_fixed_lift_m": 0.00031767799387560913,
+      "max_drift_m": 6.216025217875883e-17,
+      "max_sampled_lift_m": 0.0008026330824989804,
+      "peak_sample_s": 0.11000000000000001,
+      "reference_lift_at_peak_sample_m": 0.000802633082493398,
+      "final_lift_m": 0.00029757989146002653,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.3949124827408085,
+        0.6445335513251794
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip",
+      "step_us": 2000,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0013078791970858703,
+      "grip_time_s": 0.07341140805462677,
+      "anchor_time_s": 0.07699003094029183,
+      "expected_anchor_time_s": 0.07699003094022283,
+      "end_s": 0.2,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.078,
+      "first_fixed_lift_m": 0.0011625949732368968,
+      "max_drift_m": 4.3885418357208765e-17,
+      "max_sampled_lift_m": 0.003532418816076223,
+      "peak_sample_s": 0.17200000000000001,
+      "reference_lift_at_peak_sample_m": 0.0035324188160801642,
+      "final_lift_m": 0.0033408513492206374,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.6903905384149244,
+        0.9613978068182786
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip_mirrored",
+      "step_us": 2000,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        -0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.001307879197085872,
+      "grip_time_s": 0.07341140805462677,
+      "anchor_time_s": 0.07699003094029183,
+      "expected_anchor_time_s": 0.07699003094022283,
+      "end_s": 0.2,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.078,
+      "first_fixed_lift_m": 0.0011625949732368968,
+      "max_drift_m": 4.3885418357208765e-17,
+      "max_sampled_lift_m": 0.003532418816076223,
+      "peak_sample_s": 0.17200000000000001,
+      "reference_lift_at_peak_sample_m": 0.0035324188160801642,
+      "final_lift_m": 0.0033408513492206374,
+      "final_friction_fractions": [
+        0.6903905384149244,
+        0.9613978068182786,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "tipping_only",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232396,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.07200000000000001
+    },
+    {
+      "case": "free_slide",
+      "step_us": 2000,
+      "friction": 0.3,
+      "local_velocity_m_s": [
+        1.2,
+        0.9,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": null,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "single_grip",
+      "step_us": 2000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207232396,
+      "grip_time_s": 0.07264875845689554,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.08800000000000001
+    },
+    {
+      "case": "long_grip",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284244,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235902,
+      "expected_anchor_time_s": 0.08960453205223019,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361545,
+      "max_drift_m": 5.732467154385379e-17,
+      "max_sampled_lift_m": 0.0004902069803557167,
+      "peak_sample_s": 0.115,
+      "reference_lift_at_peak_sample_m": 0.0004902069803550367,
+      "final_lift_m": 0.0001337005193887339,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.450836235853341,
+        0.7231951861071695
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        -0.3,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284216,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235902,
+      "expected_anchor_time_s": 0.08960453205223019,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361545,
+      "max_drift_m": 6.216025217875883e-17,
+      "max_sampled_lift_m": 0.0004902069803557167,
+      "peak_sample_s": 0.115,
+      "reference_lift_at_peak_sample_m": 0.0004902069803550367,
+      "final_lift_m": 0.0001337005193887339,
+      "final_friction_fractions": [
+        0.7231951861071694,
+        0.4508362358533406,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "mirrored",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        -0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728428,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235903,
+      "expected_anchor_time_s": 0.0896045320522302,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361545,
+      "max_drift_m": 5.732467154385379e-17,
+      "max_sampled_lift_m": 0.0004902069803557167,
+      "peak_sample_s": 0.115,
+      "reference_lift_at_peak_sample_m": 0.0004902069803550367,
+      "final_lift_m": 0.0001337005193887339,
+      "final_friction_fractions": [
+        0.4508362358533412,
+        0.7231951861071694,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "backwards",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728423,
+      "grip_time_s": 0.07264875845689583,
+      "anchor_time_s": 0.08960453205235902,
+      "expected_anchor_time_s": 0.08960453205223019,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361545,
+      "max_drift_m": 6.206335383118183e-17,
+      "max_sampled_lift_m": 0.0004902069803557167,
+      "peak_sample_s": 0.115,
+      "reference_lift_at_peak_sample_m": 0.0004902069803550367,
+      "final_lift_m": 0.00013370051938873043,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.7231951861071696,
+        0.45083623585334176
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "edge_time_s": 0.06193071320728446,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": 0.08960453205235897,
+      "expected_anchor_time_s": 0.0896045320522295,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361545,
+      "max_drift_m": 8.886119947416683e-17,
+      "max_sampled_lift_m": 0.0004902069803557133,
+      "peak_sample_s": 0.115,
+      "reference_lift_at_peak_sample_m": 0.0004902069803550263,
+      "final_lift_m": 0.00013370051938872002,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.4508362358533395,
+        0.7231951861071713
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 1000,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.04309353559773987,
+      "grip_time_s": 0.06582308323906895,
+      "anchor_time_s": 0.07462451525784629,
+      "expected_anchor_time_s": 0.07462451525776807,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.07500000000000001,
+      "first_fixed_lift_m": 0.000288325968265897,
+      "max_drift_m": 8.469999434971913e-17,
+      "max_sampled_lift_m": 0.000802633082498734,
+      "peak_sample_s": 0.11000000000000001,
+      "reference_lift_at_peak_sample_m": 0.0008026330824934119,
+      "final_lift_m": 0.00029757989145977326,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.3949124827408103,
+        0.6445335513251839
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip",
+      "step_us": 1000,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0013078791970858753,
+      "grip_time_s": 0.07341140805462645,
+      "anchor_time_s": 0.07699003094029186,
+      "expected_anchor_time_s": 0.07699003094022284,
+      "end_s": 0.2,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.077,
+      "first_fixed_lift_m": 0.001107977037373805,
+      "max_drift_m": 5.561946577567963e-17,
+      "max_sampled_lift_m": 0.003532481469385833,
+      "peak_sample_s": 0.171,
+      "reference_lift_at_peak_sample_m": 0.0035324814693899233,
+      "final_lift_m": 0.003340851349220811,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.6903905384151184,
+        0.961397806818323
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip_mirrored",
+      "step_us": 1000,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        -0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0013078791970858724,
+      "grip_time_s": 0.07341140805462651,
+      "anchor_time_s": 0.07699003094029191,
+      "expected_anchor_time_s": 0.07699003094022284,
+      "end_s": 0.2,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.077,
+      "first_fixed_lift_m": 0.0011079770373737946,
+      "max_drift_m": 5.594315114139762e-17,
+      "max_sampled_lift_m": 0.0035324814693858085,
+      "peak_sample_s": 0.171,
+      "reference_lift_at_peak_sample_m": 0.0035324814693899233,
+      "final_lift_m": 0.003340851349220783,
+      "final_friction_fractions": [
+        0.6903905384151363,
+        0.9613978068183267,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "tipping_only",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284244,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.07200000000000001
+    },
+    {
+      "case": "free_slide",
+      "step_us": 1000,
+      "friction": 0.3,
+      "local_velocity_m_s": [
+        1.2,
+        0.9,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": null,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "single_grip",
+      "step_us": 1000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284244,
+      "grip_time_s": 0.07264875845689582,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.08800000000000001
+    },
+    {
+      "case": "long_grip",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728399,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.08960453205235788,
+      "expected_anchor_time_s": 0.08960453205222849,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361600165,
+      "max_drift_m": 6.938893903907228e-17,
+      "max_sampled_lift_m": 0.0004902147580977158,
+      "peak_sample_s": 0.1155,
+      "reference_lift_at_peak_sample_m": 0.0004902147580962309,
+      "final_lift_m": 0.00013370051938820307,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.45083623585334526,
+        0.7231951861073126
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "long_grip_reversed",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        -0.3,
+        -0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284015,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.08960453205235788,
+      "expected_anchor_time_s": 0.08960453205222851,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361600165,
+      "max_drift_m": 6.938893903907228e-17,
+      "max_sampled_lift_m": 0.0004902147580977158,
+      "peak_sample_s": 0.1155,
+      "reference_lift_at_peak_sample_m": 0.0004902147580962309,
+      "final_lift_m": 0.00013370051938820307,
+      "final_friction_fractions": [
+        0.7231951861073131,
+        0.4508362358533459,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "mirrored",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        -0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207284036,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.08960453205235788,
+      "expected_anchor_time_s": 0.08960453205222847,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361600165,
+      "max_drift_m": 6.938893903907228e-17,
+      "max_sampled_lift_m": 0.0004902147580977158,
+      "peak_sample_s": 0.1155,
+      "reference_lift_at_peak_sample_m": 0.0004902147580962309,
+      "final_lift_m": 0.00013370051938820307,
+      "final_friction_fractions": [
+        0.4508362358533456,
+        0.7231951861073131,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "backwards",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        -0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728406,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": 0.0896045320523579,
+      "expected_anchor_time_s": 0.08960453205222849,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361600165,
+      "max_drift_m": 6.938893903907228e-17,
+      "max_sampled_lift_m": 0.0004902147580977158,
+      "peak_sample_s": 0.1155,
+      "reference_lift_at_peak_sample_m": 0.0004902147580962309,
+      "final_lift_m": 0.00013370051938820654,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.7231951861073134,
+        0.4508362358533456
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "yawed_edge",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.43,
+      "edge_time_s": 0.061930713207283966,
+      "grip_time_s": 0.07264875845689671,
+      "anchor_time_s": 0.08960453205235774,
+      "expected_anchor_time_s": 0.08960453205222771,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.09000000000000001,
+      "first_fixed_lift_m": 0.00021544018361600165,
+      "max_drift_m": 9.027231622811333e-17,
+      "max_sampled_lift_m": 0.0004902147580977088,
+      "peak_sample_s": 0.1155,
+      "reference_lift_at_peak_sample_m": 0.0004902147580962066,
+      "final_lift_m": 0.0001337005193881892,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.4508362358533469,
+        0.7231951861073124
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "edge_crossing",
+      "step_us": 500,
+      "friction": 0.55,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.04309353559773999,
+      "grip_time_s": 0.06582308323906916,
+      "anchor_time_s": 0.0746245152578464,
+      "expected_anchor_time_s": 0.07462451525777054,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.07500000000000001,
+      "first_fixed_lift_m": 0.00028832596826591436,
+      "max_drift_m": 6.216025217875883e-17,
+      "max_sampled_lift_m": 0.0008026617443941918,
+      "peak_sample_s": 0.10950000000000001,
+      "reference_lift_at_peak_sample_m": 0.0008026617443888835,
+      "final_lift_m": 0.0002975798914587498,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.39491248274081514,
+        0.6445335513253524
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip",
+      "step_us": 500,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0013078791970858716,
+      "grip_time_s": 0.07341140805462534,
+      "anchor_time_s": 0.0769900309402912,
+      "expected_anchor_time_s": 0.07699003094022279,
+      "end_s": 0.2,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.077,
+      "first_fixed_lift_m": 0.0011079770373740548,
+      "max_drift_m": 5.732467154385379e-17,
+      "max_sampled_lift_m": 0.003532510125976048,
+      "peak_sample_s": 0.1715,
+      "reference_lift_at_peak_sample_m": 0.003532510125966313,
+      "final_lift_m": 0.0033408513492372213,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.6903905384204251,
+        0.9613978068195419
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip_mirrored",
+      "step_us": 500,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        -0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.00130787919708587,
+      "grip_time_s": 0.07341140805462534,
+      "anchor_time_s": 0.0769900309402912,
+      "expected_anchor_time_s": 0.07699003094022276,
+      "end_s": 0.2,
+      "fixed_corners": [
+        0,
+        1
+      ],
+      "first_fixed_sample_s": 0.077,
+      "first_fixed_lift_m": 0.0011079770373740548,
+      "max_drift_m": 5.732467154385379e-17,
+      "max_sampled_lift_m": 0.003532510125976048,
+      "peak_sample_s": 0.1715,
+      "reference_lift_at_peak_sample_m": 0.003532510125966313,
+      "final_lift_m": 0.0033408513492372213,
+      "final_friction_fractions": [
+        0.6903905384204251,
+        0.9613978068195419,
+        0.0,
+        0.0
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "tipping_only",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728399,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.07200000000000001
+    },
+    {
+      "case": "free_slide",
+      "step_us": 500,
+      "friction": 0.3,
+      "local_velocity_m_s": [
+        1.2,
+        0.9,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": null,
+      "grip_time_s": null,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.14400000000000002
+    },
+    {
+      "case": "single_grip",
+      "step_us": 500,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.06193071320728399,
+      "grip_time_s": 0.07264875845689679,
+      "anchor_time_s": null,
+      "expected_anchor_time_s": null,
+      "end_s": 0.08800000000000001
+    },
+    {
+      "case": "long_grip",
+      "step_us": 36000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0619307132072879,
+      "grip_time_s": 0.07264875845689589,
+      "anchor_time_s": 0.08960453205235763,
+      "expected_anchor_time_s": 0.08960453205222597,
+      "end_s": 0.14400000000000002,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.10800000000000001,
+      "first_fixed_lift_m": 0.00046754273455773196,
+      "max_drift_m": 3.122502256758253e-17,
+      "max_sampled_lift_m": 0.00046754273455773196,
+      "peak_sample_s": 0.10800000000000001,
+      "reference_lift_at_peak_sample_m": 0.0004675427345578152,
+      "final_lift_m": 0.00013370051938924737,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.4508362358533389,
+        0.7231951861071565
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "long_grip",
+      "step_us": 144000,
+      "friction": 0.48,
+      "local_velocity_m_s": [
+        0.7,
+        0.3,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.061930713207287914,
+      "grip_time_s": 0.07264875845689579,
+      "anchor_time_s": 0.08960453205235763,
+      "expected_anchor_time_s": 0.08960453205223455,
+      "end_s": 0.144,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.144,
+      "first_fixed_lift_m": 0.00013370051938920574,
+      "max_drift_m": 0,
+      "max_sampled_lift_m": 0.00013370051938920574,
+      "peak_sample_s": 0.144,
+      "reference_lift_at_peak_sample_m": 0.00013370051938127112,
+      "final_lift_m": 0.00013370051938920574,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.4508362358533403,
+        0.7231951861071578
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    },
+    {
+      "case": "high_grip",
+      "step_us": 100000,
+      "friction": 0.67,
+      "local_velocity_m_s": [
+        0.9,
+        0.4,
+        0.0
+      ],
+      "yaw_rad": 0.0,
+      "edge_time_s": 0.0013078791970858703,
+      "grip_time_s": 0.07341140805462466,
+      "anchor_time_s": 0.07699003094029189,
+      "expected_anchor_time_s": 0.07699003094022368,
+      "end_s": 0.2,
+      "fixed_corners": [
+        2,
+        3
+      ],
+      "first_fixed_sample_s": 0.1,
+      "first_fixed_lift_m": 0.002191320406113032,
+      "max_drift_m": 7.076311083754595e-17,
+      "max_sampled_lift_m": 0.0033408513492201655,
+      "peak_sample_s": 0.2,
+      "reference_lift_at_peak_sample_m": 0.0033408513492194612,
+      "final_lift_m": 0.0033408513492201655,
+      "final_friction_fractions": [
+        0.0,
+        0.0,
+        0.6903905384147506,
+        0.9613978068182433
+      ],
+      "loss_after_first_fixed_sample_j": 0
+    }
+  ]
+}

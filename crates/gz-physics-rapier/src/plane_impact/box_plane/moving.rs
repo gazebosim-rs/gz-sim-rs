@@ -8,7 +8,7 @@ mod coulomb;
 mod departure;
 mod diagonal;
 mod free_slide;
-pub use free_slide::{FreeAnkleSlide, GrippingAnkleStep, TippingAnkleStep};
+pub use free_slide::{AnchoredAnkleStep, FreeAnkleSlide, GrippingAnkleStep, TippingAnkleStep};
 mod edge;
 pub use diagonal::BrakedAnkleStep;
 mod sequence;

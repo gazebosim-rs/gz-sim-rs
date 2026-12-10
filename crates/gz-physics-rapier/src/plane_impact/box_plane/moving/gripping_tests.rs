@@ -148,7 +148,10 @@ fn a_stop_on_the_right_boundary_belongs_to_the_ending_tick() {
     let mut r = rig(V, MU);
     grip(&mut r, Duration::from_millis(82)).unwrap();
     let (pair, start, _) = r.w.ankle_pair(r.j, r.plane, DT).unwrap();
-    let solve = |s, t| pair.edge_step(s, t, true).unwrap();
+    let solve = |s, t| {
+        let (end, sweep, step) = pair.advance_edge(s, t, free_slide::Limit::One).unwrap();
+        (end, sweep, step.grip)
+    };
     let (_, _, long) = solve(start, 0.002);
     let t = long.grip_time_s.unwrap();
     let (before, _, pre) = solve(start, t - 1e-9);
@@ -196,16 +199,23 @@ fn small_nonzero_slip_still_uses_kinetic_friction_until_arrest() {
         for link in &mut perturbed {
             link.v += 5e-10 * direction;
         }
-        let (end, _, early) = pair.edge_step(perturbed, 1e-12, true).unwrap();
-        assert_eq!(early.gripping_corner, None);
+        let (end, _, early) = pair
+            .advance_edge(perturbed, 1e-12, free_slide::Limit::One)
+            .unwrap();
+        assert_eq!(early.grip.gripping_corner, None);
         let v = vertex(end[1], 2).1;
         assert!(v.dot(direction) > 4e-10);
-        let slide = early.tipping.slide;
+        let slide = early.grip.tipping.slide;
         let traction = Vector::from(slide.corner_tractions_n[2]);
         near(traction.length(), MU * slide.support.corner_forces_n[2]);
         assert!(traction.dot(v) < 0.);
-        let (_, _, later) = pair.edge_step(perturbed, 1e-9, true).unwrap();
-        assert_eq!(later.gripping_corner, Some(2));
-        assert!(later.grip_time_s.unwrap() > 1e-12);
+        let (_, _, later) = pair
+            .advance_edge(perturbed, 1e-9, free_slide::Limit::One)
+            .unwrap();
+        assert_eq!(later.grip.gripping_corner, Some(2));
+        assert!(later.grip.grip_time_s.unwrap() > 1e-12);
     }
 }
+
+#[path = "anchored_tests.rs"]
+mod anchored_tests;

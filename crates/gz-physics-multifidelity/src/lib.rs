@@ -28,9 +28,9 @@ use gz_physics::{
 };
 use gz_physics_rapier::RapierBackend;
 pub use gz_physics_rapier::{
-    AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep, EdgeContact,
-    FreeAnkleSlide, GrippingAnkleStep, HingedBoxStep, MovingAnkleSequence, MovingAnkleStep,
-    PlaneImpactStep, TippingAnkleStep,
+    AnchoredAnkleStep, AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep,
+    EdgeContact, FreeAnkleSlide, GrippingAnkleStep, HingedBoxStep, MovingAnkleSequence,
+    MovingAnkleStep, PlaneImpactStep, TippingAnkleStep,
 };
 pub use gz_physics_rapier::{CoatedAnkle, CoatedAnkleStep, ExchangeInputs, ShankContact};
 pub use gz_physics_rapier::{StepEstimate, StepTolerance};
@@ -383,6 +383,19 @@ impl MultiFidelityBackend {
     ) -> Result<MovingAnkleStep, PhysicsError> {
         self.solver
             .step_moving_ankle_plane(joint, plane, dt)
+            .map_err(engine_error)
+    }
+
+    /// Continue through both ends gripping and rolling about the fixed
+    /// edge. See [`AnchoredAnkleStep`] for event timing and reactions.
+    pub fn step_anchored_ankle(
+        &mut self,
+        joint: JointId,
+        plane: BodyId,
+        dt: std::time::Duration,
+    ) -> Result<AnchoredAnkleStep, PhysicsError> {
+        self.solver
+            .step_anchored_ankle(joint, plane, dt)
             .map_err(engine_error)
     }
 

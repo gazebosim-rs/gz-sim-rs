@@ -58,8 +58,14 @@ impl RapierBackend {
 
 mod balance;
 mod integrate;
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Limit {
+    Sliding,
+    One,
+    Both,
+}
 mod tip;
-pub use tip::{GrippingAnkleStep, TippingAnkleStep};
+pub use tip::{AnchoredAnkleStep, GrippingAnkleStep, TippingAnkleStep};
 
 // Angular components are expressed about the yaw frame Y and world Z.
 // World translation follows the foot center on the flat and the edge
@@ -88,7 +94,7 @@ struct Slide<'a> {
 #[derive(Clone, Copy)]
 struct Sample {
     slope: Path,
-    // Smaller of the normal loads on any pair of adjacent vertices.
+    // Minimum side load on the flat sole, or shared axial reserve on a fixed edge.
     edge: f64,
     sides: [f64; 4],
     clearance: f64,

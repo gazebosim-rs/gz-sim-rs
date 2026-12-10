@@ -5,6 +5,7 @@
 use super::*;
 #[path = "grip.rs"]
 mod grip;
+pub(super) use grip::static_pair;
 #[path = "sole.rs"]
 mod sole;
 
