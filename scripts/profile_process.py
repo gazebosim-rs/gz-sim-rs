@@ -36,12 +36,15 @@ def _retire(process, grace):
 
 
 def run(command, *, cwd, env, directory, label, timeout=3600,
-        output_limit=64 * 1024 * 1024, termination_grace=5):
+        output_limit=64 * 1024 * 1024, termination_grace=5, on_start=None):
     """Return ordinary captured output; timeout or overflow is always failure.
 
     Both pipes are drained concurrently into exclusive files before command
     completion. Bounds apply to these transcripts, not Cargo's object files.
     No tests, assertions, environment choices or coverage thresholds change.
+    An optional trusted observer may record the assigned child's identity after
+    exec. It must not reap, signal or mutate the child. Observer failure uses the
+    same owned cleanup path and can never produce successful command evidence.
     """
     if timeout <= 0 or output_limit <= 0 or termination_grace < 0:
         raise ValueError("invalid profile command bounds")
@@ -85,6 +88,8 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
                     stream = getattr(process, name)
                     os.set_blocking(stream.fileno(), False)
                     selector.register(stream, selectors.EVENT_READ, name)
+                if on_start is not None:
+                    on_start(process)
                 while selector.get_map():
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
@@ -116,7 +121,36 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
             except BaseException as error:
                 retiring = True
                 if process is not None:
-                    _retire(process, termination_grace)
+                    try:
+                        _retire(process, termination_grace)
+                    except BaseException as cleanup_error:
+                        error.add_note(f"owned cleanup failed: {cleanup_error!r}")
+                    # An observer can fail before the regular drain loop starts.
+                    # Preserve already-available partial bytes without waiting on
+                    # a surviving descendant or exceeding either channel bound.
+                    for key in list(selector.get_map().values()):
+                        name = key.data
+                        while sizes[name] < output_limit:
+                            try:
+                                chunk = os.read(key.fd, min(65536, output_limit - sizes[name] + 1))
+                            except BlockingIOError:
+                                break
+                            except OSError as capture_error:
+                                error.add_note(f"partial {name} capture failed: {capture_error!r}")
+                                break
+                            if not chunk:
+                                break
+                            available = output_limit - sizes[name]
+                            try:
+                                files[name].write(chunk[:available])
+                                files[name].flush()
+                            except OSError as capture_error:
+                                error.add_note(f"partial {name} write failed: {capture_error!r}")
+                                break
+                            sizes[name] += min(len(chunk), available)
+                            if len(chunk) > available:
+                                error.add_note(f"partial {name} exceeded {output_limit} bytes")
+                                break
                 if first_signal is not None:
                     error.add_note(f"first profile interruption signal: {first_signal}")
                 raise

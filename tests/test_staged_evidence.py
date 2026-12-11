@@ -124,5 +124,67 @@ sys.exit(7 if mode == 'failure' else 0)
             self.assertEqual(report['missing_artifacts'], ['test-output.log', 'evidence.json', 'summary.json'])
             self.assertEqual(list(output.iterdir()), [output / 'stage-result.json'])
 
+    def test_python_wire_proof_retains_closed_originals_without_live_venv_links(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate, output = root / 'candidate', root / 'retained'
+            (candidate / 'scripts').mkdir(parents=True)
+            output.mkdir()
+            directory = candidate / 'artifacts/coverage/python-wire-client'
+            directory.mkdir(parents=True)
+            # A normal venv link is not replayed or copied out of the source
+            # export; the ordinary archive and decoder snapshot are retained.
+            (directory / 'prefix').mkdir()
+            (directory / 'prefix/python').symlink_to('/usr/bin/python3')
+            (directory / 'prepare-work').mkdir()
+            (directory / 'environment').mkdir()
+            blobs = {'runtime-environment.tar.gz': b'original environment archive',
+                     'environment/decoder.py': b'ordinary retained decoder',
+                     'result.json': b'{"actual_reader_exit_code":0}\n'}
+            expected = {}
+            for name, blob in blobs.items():
+                (directory / name).write_bytes(blob)
+                expected[name] = hashlib.sha256(blob).hexdigest()
+            (candidate / 'scripts/python_wire_client_evidence.py').write_text(
+                'def validate_evidence(root, directory):\n'
+                '    return ' + repr({'artifacts_sha256': expected}) + '\n')
+            spec = importlib.util.spec_from_file_location('wire_retention_verifier', VERIFIER)
+            verify = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(verify)
+            hashes, missing = {}, []
+            verify.retain_python_wire_evidence(candidate, output, hashes, missing)
+            self.assertEqual(missing, [])
+            self.assertEqual(hashes, {'python-wire-client/' + k: v for k, v in expected.items()})
+            self.assertFalse((output / 'python-wire-client/prefix').exists())
+            for name, blob in blobs.items():
+                self.assertEqual((output / 'python-wire-client' / name).read_bytes(), blob)
+            (directory / 'unexpected').write_bytes(b'unbound data')
+            with self.assertRaisesRegex(ValueError, 'changed during retention'):
+                verify.retain_python_wire_evidence(candidate, root / 'extra', {}, [])
+
+    def test_failed_python_wire_proof_keeps_partial_channels_and_missing_state(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate, output = root / 'candidate', root / 'retained'
+            (candidate / 'scripts').mkdir(parents=True)
+            (candidate / 'scripts/python_wire_client_evidence.py').write_text(
+                'def validate_evidence(root, directory):\n'
+                '    raise ValueError("actual course failed")\n')
+            directory = candidate / 'artifacts/coverage/python-wire-client'
+            (directory / 'channels').mkdir(parents=True)
+            (directory / 'channels/course.stderr').write_bytes(b'actual partial failure\n')
+            output.mkdir()
+            spec = importlib.util.spec_from_file_location('wire_partial_verifier', VERIFIER)
+            verify = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(verify)
+            hashes, missing = {}, []
+            verify.retain_python_wire_evidence(candidate, output, hashes, missing)
+            self.assertEqual(missing, ['python-wire-client: actual course failed'])
+            self.assertEqual((output / 'python-wire-client/channels/course.stderr').read_bytes(),
+                             b'actual partial failure\n')
+            (directory / 'channels/unsafe').symlink_to('/etc/passwd')
+            with self.assertRaisesRegex(ValueError, 'unsafe Python wire-client artifact'):
+                verify.retain_python_wire_evidence(candidate, root / 'unsafe', {}, [])
+
 if __name__ == '__main__':
     unittest.main()

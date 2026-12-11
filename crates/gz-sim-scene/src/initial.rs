@@ -74,6 +74,8 @@ struct Node {
     altimeter_publication: Option<AltimeterPublication>,
     air_speed: Option<crate::air_speed::AirSpeed>,
     air_speed_publication: Option<AirSpeedPublication>,
+    contact_sensor: Option<crate::contact_sensor::ContactSensor>,
+    contact_publication: Option<ContactPublication>,
     logical_camera: Option<crate::logical_camera::LogicalCamera>,
     logical_camera_publication: Option<LogicalCameraPublication>,
     pose_publisher: Option<crate::pose_publisher::Publisher>,
@@ -278,6 +280,10 @@ pub(super) fn capture(sim: &mut Simulation) {
             altimeter_publication: entity.get::<AltimeterPublication>().cloned(),
             air_speed: entity.get::<crate::air_speed::AirSpeed>().cloned(),
             air_speed_publication: entity.get::<AirSpeedPublication>().cloned(),
+            contact_sensor: entity
+                .get::<crate::contact_sensor::ContactSensor>()
+                .cloned(),
+            contact_publication: entity.get::<ContactPublication>().cloned(),
             logical_camera: entity
                 .get::<crate::logical_camera::LogicalCamera>()
                 .cloned(),
@@ -978,6 +984,12 @@ pub fn reset_loaded_world<R>(
         if let Some(publication) = &node.air_speed_publication {
             entity.insert(publication.clone());
         }
+        if let Some(sensor) = &node.contact_sensor {
+            entity.insert(sensor.clone());
+        }
+        if let Some(publication) = &node.contact_publication {
+            entity.insert(publication.clone());
+        }
         if let Some(sensor) = &node.logical_camera {
             entity.insert(sensor.clone());
         }
@@ -1094,6 +1106,7 @@ pub fn reset_loaded_world<R>(
     crate::air_pressure::install(sim);
     crate::air_speed::install(sim);
     crate::logical_camera::install(sim);
+    crate::contact_sensor::install(sim);
     crate::pose_publisher::install(sim);
     crate::odometry_publisher::install(sim);
     crate::apply_link_wrench::install(sim);
@@ -1123,3 +1136,32 @@ pub fn reset_loaded_world<R>(
 #[cfg(test)]
 #[path = "../tests/private/initial.rs"]
 mod tests;
+
+/// Immutable original contact metadata, including removed sensors restored by reset.
+pub fn initial_contact_publications(
+    sim: &Simulation,
+) -> Result<impl Iterator<Item = &ContactPublication>, SceneResetError> {
+    let initial = sim
+        .world()
+        .get_resource::<InitialScene>()
+        .ok_or(SceneResetError::MissingInitialState)?;
+    Ok(initial
+        .0
+        .nodes
+        .iter()
+        .filter_map(|node| node.contact_publication.as_ref()))
+}
+/// Immutable original contact sensor identities; names include world scope.
+pub fn initial_contact_publications_with_identity(
+    sim: &Simulation,
+) -> Result<impl Iterator<Item = (u64, EntityKind, &str, &ContactPublication)>, SceneResetError> {
+    let initial = sim
+        .world()
+        .get_resource::<InitialScene>()
+        .ok_or(SceneResetError::MissingInitialState)?;
+    Ok(initial.0.nodes.iter().filter_map(|node| {
+        node.contact_publication
+            .as_ref()
+            .map(|m| (node.id.get(), node.kind, node.name.as_str(), m))
+    }))
+}

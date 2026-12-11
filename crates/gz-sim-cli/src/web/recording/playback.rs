@@ -18,6 +18,7 @@ pub(super) struct Presentation {
 }
 
 pub(super) struct Player {
+    origins: web::OriginPolicy,
     archive: Archive,
     clock: Clock,
     assets: Option<PlaybackAssets>,
@@ -52,9 +53,25 @@ struct Status<'a> {
 
 impl Player {
     pub fn open(path: &Path, now: Instant) -> io::Result<Self> {
+        Self::with_origins(path, now, web::OriginPolicy::default())
+    }
+
+    pub(super) fn origin_policy(&self) -> web::OriginPolicy {
+        self.origins
+    }
+
+    pub(super) fn with_origins(
+        path: &Path,
+        now: Instant,
+        origins: web::OriginPolicy,
+    ) -> io::Result<Self> {
         let archive = Archive::open(path)?;
         let clock = Clock::from_origin(Arc::clone(&archive.stamps), archive.origin, now)?;
-        let assets = PlaybackAssets::new(archive.assets.clone())?;
+        let assets = if origins.0.is_none() {
+            PlaybackAssets::new(archive.assets.clone())?
+        } else {
+            PlaybackAssets::with_origins(archive.assets.clone(), origins)?
+        };
         let prefix = assets.as_ref().map(PlaybackAssets::prefix);
         // Validate the largest possible transport counters and rewritten asset
         // URLs for every frame before exposing even the initial presentation.
@@ -68,6 +85,7 @@ impl Player {
             frame.catalog.replay_encode()?;
         }
         Ok(Self {
+            origins,
             archive,
             clock,
             assets,

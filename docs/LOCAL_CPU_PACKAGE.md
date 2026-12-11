@@ -5,6 +5,12 @@
 
 Extract the archive in an empty directory. The package contains 23 Rust command binaries and runs simulation locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO. The gzweb-rs frontend is a separate installation; it is not bundled in this CPU archive.
 
+This guide describes the 23-command CPU-only 1.2 recipe. The separately selected
+[next-major R8 CPU/viewer candidate](R8_CPU_VIEWER_INSTALL.md) has a closed
+twenty-tool catalogue, six pinned frontend files and its own launcher and
+qualification requirements. Its explicit profile does not replace the 1.2
+walking, rocking or terrain commands or silently include them in the twenty-tool payload.
+
 ```sh
 sha256sum --quiet -c SHA256SUMS
 ./bin/gz-sim-rs share/gz-sim/upstream_joint_force.sdf --physics-engine multifidelity --iterations 250

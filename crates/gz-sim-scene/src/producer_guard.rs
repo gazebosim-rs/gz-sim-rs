@@ -71,6 +71,11 @@ fn validate_model(model: &sdformat::Model, allow_local_robot: bool) -> Result<()
         require(link.projectors.is_empty(), name, "projectors")?;
         for collision in &link.collisions {
             require(
+                collision.surface.bounce.is_none(),
+                name,
+                "collision bounce metadata",
+            )?;
+            require(
                 collision
                     .density
                     .is_none_or(|density| density.is_finite() && density > 0.0),
@@ -118,6 +123,8 @@ fn validate_sensor(sensor: &sdformat::Sensor, parent: &str) -> Result<(), LoadEr
     require(sensor.extensions.is_empty(), &name, "sensor extensions")?;
     require(
         sensor.imu().is_some()
+            // The loader runs strict ContactSensor preflight before this guard.
+            || sensor.contact().is_some()
             || sensor.altimeter().is_some()
             || sensor.air_pressure().is_some()
             || sensor.air_speed().is_some()

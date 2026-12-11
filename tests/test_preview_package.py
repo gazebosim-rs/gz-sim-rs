@@ -1340,5 +1340,231 @@ class M70PreviewPackage(unittest.TestCase):
         self.assertIn('raw package IDs and the complete notice graph', capabilities)
         self.assertIn('no new depth browser panel', preview)
 
+class CpuViewerPackage(unittest.TestCase):
+    """Synthetic closed-role/Source admission; no actual binary/browser pass."""
+    binary_record = PreviewPackage.binary_record
+    refuse = PreviewPackage.refuse
+
+    def setUp(self):
+        import base64
+        import io
+        PreviewPackage.setUp(self)
+        for name in package.cpu_source_names():
+            path = self.source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not name.endswith('.tar.xz'):
+                path.write_text('synthetic Source ' + name)
+        shutil.copyfile(ROOT / 'scripts/preview_runtime.py', self.source / 'scripts/preview_runtime.py')
+        for name in package.CPU_ARCHIVES:
+            path = self.source / 'docs/measurements/local-manipulation' / (name + '.tar.xz')
+            with tarfile.open(path, 'w:xz') as archive:
+                directory = tarfile.TarInfo('./'); directory.type = tarfile.DIRTYPE
+                archive.addfile(directory)
+                directory = tarfile.TarInfo('./switched/' if name == 'mvp-robot-replays'
+                                            else './' + name + '/')
+                directory.type = tarfile.DIRTYPE; archive.addfile(directory)
+                member = tarfile.TarInfo('switched/frames.jsonl' if name == 'mvp-robot-replays'
+                                         else name + '/frames.jsonl')
+                member.size = 3; member.mode = 0o644
+                archive.addfile(member, io.BytesIO(b'[]\n'))
+        publishers, locked = [], []
+        for name in ('plotters', 'plotters-backend', 'plotters-svg'):
+            directory = self.directory / 'registry/src/index' / (name + '-0.3.7'); directory.mkdir(parents=True)
+            (directory / 'Cargo.toml').write_text('synthetic manifest')
+            (directory / 'LICENSE').write_bytes(b'../LICENSE')
+            (directory / '.cargo_vcs_info.json').write_text(json.dumps({
+                'git': {'sha1': package.PLOTTERS_PIN}, 'path_in_vcs': name}))
+            cache = self.directory / 'registry/cache/index'; cache.mkdir(parents=True, exist_ok=True)
+            crate = cache / (name + '-0.3.7.crate')
+            with tarfile.open(crate, 'w:gz') as stream:
+                for filename in ('LICENSE', '.cargo_vcs_info.json'):
+                    data = (directory / filename).read_bytes()
+                    member = tarfile.TarInfo(name + '-0.3.7/' + filename); member.size = len(data)
+                    stream.addfile(member, io.BytesIO(data))
+            locked.append('[[package]]\nname = ' + json.dumps(name) + '\nversion = "0.3.7"\n'
+                'source = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "' + sha(crate) + '"\n')
+            publishers.append({'id': 'registry+https://github.com/rust-lang/crates.io-index#' + name + '@0.3.7',
+                'name': name, 'version': '0.3.7', 'source': 'registry+https://github.com/rust-lang/crates.io-index',
+                'license': 'MIT', 'manifest_path': str(directory / 'Cargo.toml'),
+                'repository': 'https://github.com/plotters-rs/plotters' + ('.git' if name == 'plotters-svg' else '')})
+        packages, events, grouped = {}, {}, {}
+        binaries = {}
+        for name, role in package.CPU_VIEWER_BINARY_ROLES.items():
+            audit = role['package'] == 'gz-physics-audit-checks'
+            root = self.source / ('tools/physics-audit/numerics' if audit else 'crates/' + role['package'])
+            root.mkdir(parents=True, exist_ok=True); (root / 'Cargo.toml').write_text('synthetic Cargo manifest')
+            identity = 'path+file://' + str(root) + '#' + role['package'] + '@1.0.0'
+            packages[identity] = {'id': identity, 'name': role['package'], 'version': '1.0.0',
+                'source': None, 'license': 'Apache-2.0', 'manifest_path': str(root / 'Cargo.toml')}
+            path = self.directory / ('cpu-' + name)
+            header = bytearray(64); header[:6] = b'\x7fELF\x02\x01'; struct.pack_into('<H', header, 18, 62)
+            path.write_bytes(header); path.chmod(0o755)
+            group = 'numerics' if audit else role['package']
+            events.setdefault(group, []).append({'reason': 'compiler-artifact', 'executable': str(path),
+                'package_id': identity, 'target': {'name': name, 'kind': [role['kind']],
+                    'crate_types': ['bin'], 'src_path': str(self.source / role['source'])},
+                'features': [], 'profile': {'test': False, 'opt_level': '3'}})
+            grouped[name] = group
+            binaries[name] = {'path': str(path), 'sha256': sha(path)}
+        for group in ('gz-sim-cli', 'numerics'):
+            for row in publishers:
+                events[group].append({'reason': 'compiler-artifact', 'package_id': row['id'],
+                    'executable': None, 'target': {'name': row['name']}})
+        for group, rows in events.items():
+            path = self.directory / (group + '.jsonl')
+            path.write_text(''.join(json.dumps(row) + '\n' for row in [*rows, {'reason': 'build-finished', 'success': True}]))
+            stderr = self.directory / (group + '.stderr'); stderr.write_text('synthetic Cargo stderr\n')
+            for name, selected in grouped.items():
+                if selected == group:
+                    binaries[name].update(cargo_messages=str(path), cargo_messages_sha256=sha(path),
+                        cargo_stderr=str(stderr), cargo_stderr_sha256=sha(stderr), cargo_exit_code=0)
+        metadata = []
+        for label in ('native', 'numerics'):
+            selected = {event['package_id'] for group, rows in events.items()
+                        if (group == 'numerics') == (label == 'numerics') for event in rows}
+            rows = [p for p in [*packages.values(), *publishers] if p['id'] in selected]
+            path = self.directory / ('cpu-' + label + '-metadata.json')
+            root = self.source if label == 'native' else self.source / 'tools/physics-audit/numerics'
+            # Standalone local packages inherit their own root's Apache text.
+            if label == 'numerics': (root / 'LICENSE').write_text('synthetic Apache license')
+            path.write_text(json.dumps({'workspace_root': str(root), 'packages': rows}))
+            metadata.append({'path': str(path), 'sha256': sha(path), 'configuration': label,
+                'repository': 'gz-sim-rs', 'commit': 'a' * 40, 'selected_package_ids': sorted(selected)})
+        metadata += [r for r in self.spec['cargo_metadata'] if r['configuration'].startswith('viewer-')]
+        (self.source / 'Cargo.lock').write_text('\n'.join(locked))
+        body = ROOT / 'tests/fixtures/plotters-0.3.7-LICENSE-MIT.txt'
+        response = self.directory / 'publisher.json'
+        response.write_text(json.dumps({'type': 'file', 'path': 'LICENSE', 'encoding': 'base64',
+            'url': 'https://api.github.com/repos/plotters-rs/plotters/contents/LICENSE?ref=' + package.PLOTTERS_PIN,
+            'sha': package.PLOTTERS_BLOB, 'content': base64.b64encode(body.read_bytes()).decode()}))
+        version = self.directory / 'rustc.txt'; version.write_text('rustc fixture\nhost: x86_64-unknown-linux-gnu\n')
+        self.spec.update(profile=package.CPU_VIEWER_PROFILE, binaries=binaries, cargo_metadata=metadata,
+            source_files={name: sha(self.source / name) for name in package.cpu_source_names()},
+            rustc_version={'path': str(version), 'sha256': sha(version)},
+            plotters_publisher={'license': {'path': str(body), 'sha256': sha(body)},
+                               'response': {'path': str(response), 'sha256': sha(response)}})
+
+    def test_cpu_exact_roles_notice_completion_and_relocated_closed_prefix(self):
+        archive = self.directory / 'cpu.tar.gz'
+        manifest = package.assemble(self.spec, self.output, archive)
+        self.assertEqual(manifest['binary_roles'], runtime.CPU_VIEWER_BINARY_ROLES)
+        self.assertEqual(len([n for n in manifest['files'] if n.startswith('bin/')]), 21)
+        self.assertNotIn('bin/gz-joint-command', manifest['files'])
+        self.assertNotIn('bin/gz-render-worker', manifest['files'])
+        notices = json.loads((self.output / 'notices.json').read_text())
+        for row in notices['packages']:
+            if row['name'].startswith('plotters'):
+                self.assertEqual(row['texts'], ['Plotters-0.3.7-LICENSE-MIT.txt'])
+                self.assertTrue(row['source_references'])
+                for name in row['source_references']:
+                    self.assertEqual((self.output / 'notices' / name).read_bytes(), b'../LICENSE')
+        moved = self.directory / 'relocated'; shutil.move(self.output, moved)
+        self.assertEqual(runtime.verify_prefix(moved), manifest)
+        with tarfile.open(archive) as stream:
+            root = stream.getmember(self.output.name)
+            self.assertTrue(root.isdir()); self.assertEqual(root.mode, 0o755)
+            self.assertTrue(all(not m.issym() and not m.islnk() for m in stream.getmembers()))
+
+    def test_cpu_missing_role_refuses(self):
+        self.spec['binaries'].pop('gz-sim-control'); self.refuse('twenty')
+
+    def test_cpu_source_change_is_not_rebound_by_matching_other_inputs(self):
+        (self.source / 'Cargo.lock').write_text('changed Source')
+        self.refuse('hash')
+
+    def test_cpu_graph_must_equal_actual_compiler_ids(self):
+        record = self.spec['cargo_metadata'][0]
+        record['selected_package_ids'].pop()
+        self.refuse('exactly cover')
+
+    def test_cpu_one_terminal_per_original_build_invocation(self):
+        name = 'drive_command'; record = self.spec['binaries'][name]
+        path = Path(record['cargo_messages']); path.write_text(path.read_text() + json.dumps({'reason': 'build-finished', 'success': True}) + '\n')
+        record['cargo_messages_sha256'] = sha(path)
+        self.refuse('exactly one terminal')
+
+    def test_cpu_actual_exit_and_original_stderr_are_required(self):
+        self.spec['binaries']['drive_command']['cargo_exit_code'] = False
+        self.refuse('actual exit')
+
+    def test_cpu_original_stderr_hash_cannot_drift(self):
+        Path(self.spec['binaries']['drive_command']['cargo_stderr']).write_text('changed stderr')
+        self.refuse('hash')
+
+    def test_cpu_non_json_channel_cannot_be_silently_skipped(self):
+        record = self.spec['binaries']['drive_command']; path = Path(record['cargo_messages'])
+        path.write_text('unstructured text\n' + path.read_text())
+        record['cargo_messages_sha256'] = sha(path)
+        self.refuse('Expecting value')
+
+    def test_cpu_target_kind_and_source_are_bound_to_each_role(self):
+        record = self.spec['binaries']['drive_command']; path = Path(record['cargo_messages'])
+        events = [json.loads(line) for line in path.read_text().splitlines()]
+        events[0]['target']['kind'] = ['bin']
+        path.write_text(''.join(json.dumps(row) + '\n' for row in events))
+        record['cargo_messages_sha256'] = sha(path)
+        self.refuse('kind or source')
+
+    def test_cpu_viewer_requires_six_files_and_actual_wasm_header(self):
+        name = next(name for name in package.VIEWER_FILES if name.endswith('.wasm'))
+        path = self.viewer / name; path.write_bytes(b'not wasm')
+        self.spec['viewer_files'][name] = sha(path)
+        self.refuse('Wasm')
+
+    def test_cpu_crate_reference_must_match_locked_original_archive(self):
+        crate = self.directory / 'registry/cache/index/plotters-svg-0.3.7.crate'
+        crate.write_bytes(b'changed original crate')
+        self.refuse('checksum')
+
+    def test_cpu_wasm_and_elf_target_modes_are_not_guessed(self):
+        Path(self.spec['binaries']['gz-sim-rs']['path']).chmod(0o644)
+        self.refuse('ELF')
+
+    def test_cpu_missing_project_notice_refuses_before_destination_creation(self):
+        self.spec['extra_notices'].pop('Geist-OFL.txt')
+        self.refuse('notices are required')
+
+    def test_cpu_archive_escape_and_nonregular_members_never_publish_prefix(self):
+        import io
+        path = self.source / 'docs/measurements/local-manipulation/cloth-course-replays.tar.xz'
+        with tarfile.open(path, 'w:xz') as stream:
+            member = tarfile.TarInfo('../escape'); member.size = 1
+            stream.addfile(member, io.BytesIO(b'x'))
+        self.spec['source_files'][str(path.relative_to(self.source))] = sha(path)
+        self.refuse('unsafe'); self.assertFalse(self.output.exists())
+
+    def test_cpu_archive_colon_destination_is_refused_before_prefix_publication(self):
+        import io
+        path = self.source / 'docs/measurements/local-manipulation/cloth-course-replays.tar.xz'
+        with tarfile.open(path, 'w:xz') as stream:
+            member = tarfile.TarInfo('bad:name.json'); member.size = 1
+            stream.addfile(member, io.BytesIO(b'x'))
+        self.spec['source_files'][str(path.relative_to(self.source))] = sha(path)
+        self.refuse('unsafe')
+
+    def test_cpu_archive_header_bound_stops_iteration_without_materializing_all_headers(self):
+        consumed = []
+        class Headers:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def getmembers(self):
+                raise AssertionError('must not allocate the unbounded header list')
+            def __iter__(self):
+                for number in range(100000):
+                    consumed.append(number)
+                    member = tarfile.TarInfo('directory-' + str(number)); member.type = tarfile.DIRTYPE
+                    yield member
+        with patch.object(package.tarfile, 'open', return_value=Headers()):
+            self.refuse('member bound')
+        self.assertEqual(len(consumed), 16385)
+
+    def test_cpu_publisher_body_and_raw_reference_remain_separate(self):
+        response = self.spec['plotters_publisher']['response']; path = Path(response['path'])
+        data = json.loads(path.read_text()); data['sha'] = '0' * 40; path.write_text(json.dumps(data)); response['sha256'] = sha(path)
+        self.refuse('publisher'); self.assertFalse(self.output.exists())
+
+
 if __name__ == '__main__':
     unittest.main()

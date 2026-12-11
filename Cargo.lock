@@ -5170,7 +5170,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "sdformat"
 version = "0.1.0"
-source = "git+https://github.com/gazebosim-rs/sdformat-rs?rev=82c35f24f36d0b443cb078c02e0b844804d454e5#82c35f24f36d0b443cb078c02e0b844804d454e5"
+source = "git+https://github.com/gazebosim-rs/sdformat-rs?rev=9d9c8bb1efedc13d0676bf3a078be3374218d1d5#9d9c8bb1efedc13d0676bf3a078be3374218d1d5"
 dependencies = [
  "errno",
  "glam 0.30.9",

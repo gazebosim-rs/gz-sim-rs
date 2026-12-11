@@ -1,0 +1,15 @@
+<?xml version='1.0'?>
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<sdf version='1.12'><world name='default'>
+<gravity>0 0 0</gravity><physics name='step' type='ode'><max_step_size>0.001</max_step_size></physics>
+<model name='support'><static>true</static><link name='body'>
+<collision name='floor'><geometry><box><size>4 4 1</size></box></geometry></collision>
+</link></model>
+<model name='rig'><pose>0 0 0.95 0 0 0</pose><link name='body'>
+<inertial><mass>1</mass><inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz></inertia></inertial>
+<collision name='shape'><geometry><sphere><radius>0.5</radius></sphere></geometry></collision>
+<sensor name='touch' type='contact'><update_rate>100</update_rate>
+<contact><collision>shape</collision><topic>/r2/contacts</topic></contact></sensor>
+</link></model>
+</world></sdf>

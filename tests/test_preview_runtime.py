@@ -11,6 +11,8 @@ import shutil
 import signal
 import socket
 import subprocess
+import stat
+import struct
 import sys
 import tempfile
 import threading
@@ -187,6 +189,69 @@ class InstalledPreview(unittest.TestCase):
         unexpected.symlink_to(external)
         with self.assertRaisesRegex(ValueError, 'linked'):
             preview.verify_prefix(self.prefix)
+
+    def stopped_preview_outcome(self, outcome):
+        child = Mock(pid=123, returncode=None)
+        child.poll.return_value = None
+        stopping = threading.Event()
+        stopping.set()
+
+        def reaped(_child):
+            self.assertIs(_child, child)
+            child.returncode = outcome
+            child.poll.return_value = outcome
+
+        with patch.object(preview, 'check_port'), \
+                patch.object(preview.http.server, 'ThreadingHTTPServer') as http, \
+                patch.object(preview.threading, 'Thread') as thread, \
+                patch.object(preview.threading, 'Event', return_value=stopping), \
+                patch.object(preview.subprocess, 'Popen', return_value=child), \
+                patch.object(preview, 'stop_child', side_effect=reaped) as stop, \
+                patch('builtins.print'):
+            result = preview.serve(self.prefix, 8081, 9014, 'shutdown-result')
+        stop.assert_called_once_with(child)
+        http.return_value.shutdown.assert_called_once_with()
+        http.return_value.server_close.assert_called_once_with()
+        thread.return_value.join.assert_called_once_with(timeout=5)
+        return result
+
+    def test_owner_stop_preserves_actual_nonzero_child_exit(self):
+        self.assertEqual(self.stopped_preview_outcome(23), 23)
+
+    def test_owner_stop_distinguishes_clean_and_signal_retirement(self):
+        self.assertEqual(self.stopped_preview_outcome(0), 0)
+        self.assertEqual(self.stopped_preview_outcome(-signal.SIGINT), 130)
+        self.assertEqual(self.stopped_preview_outcome(-signal.SIGKILL), 137)
+
+    def test_owner_stop_does_not_invent_an_unknown_child_exit(self):
+        with self.assertRaisesRegex(RuntimeError, 'exit outcome is unconfirmed'):
+            self.stopped_preview_outcome(None)
+
+    def test_real_child_shutdown_records_clean_and_failed_sigint_handlers(self):
+        # Readiness is a pipe handshake, not a timing guess; only owned children
+        # receive SIGINT. The alarm is a fault watchdog for this finite test.
+        for outcome in (0, 23):
+            with self.subTest(outcome=outcome):
+                source = ("import os, signal\n"
+                          "signal.alarm(15)\n"
+                          f"signal.signal(signal.SIGINT, lambda *_: os._exit({outcome}))\n"
+                          "os.write(1, b'ready\\n')\n"
+                          "signal.pause()\n")
+                child = subprocess.Popen([sys.executable, '-c', source],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    start_new_session=True)
+                try:
+                    self.assertEqual(child.stdout.readline(), b'ready\n')
+                    preview.stop_child(child)
+                    self.assertEqual(child.returncode, outcome)
+                    self.assertEqual(child.poll(), outcome)
+                    self.assertEqual(child.stderr.read(), b'')
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=5)
+                    child.stdout.close()
+                    child.stderr.close()
 
     def test_child_exit_signal_race_still_waits_for_reaping(self):
         child = Mock(pid=123)
@@ -1155,6 +1220,183 @@ class InstalledPreview(unittest.TestCase):
             self.assertEqual(headers['Cache-Control'], 'no-store')
 
         self.launch_static_viewer(visit)
+
+
+
+class CpuInstalledPreview(unittest.TestCase):
+    """Synthetic installed profile/owned config; actual browser proof is separate."""
+    def setUp(self):
+        InstalledPreview.setUp(self)
+        for name in ('bin/gz-drive-command', 'bin/gz-joint-command', 'share/robot.sdf',
+                     'share/zenoh.json5', 'M12_INSTALL.md', 'M12_CAPABILITIES.md'):
+            (self.prefix / name).unlink(); self.files.pop(name)
+        for name in ('INSTALL.md', 'physics-notice-supplement.json',
+                     'share/gz-sim/m8_diff_drive.sdf', 'share/gz-sim/upstream_joint_force.sdf',
+                     'share/gz-sim/upstream_joint_force.json', 'BUILD-INFO'):
+            body = ('a' * 40 + '\nrustc fixture\n' if name == 'BUILD-INFO' else 'fixture ' + name).encode()
+            self.put(name, body, 0o644)
+        for role in preview.CPU_VIEWER_BINARY_ROLES.values():
+            header = bytearray(64); header[:6] = b'\x7fELF\x02\x01'
+            struct.pack_into('<H', header, 18, 62)
+            self.put(role['path'], header, 0o755)
+        self.save_manifest()
+
+    def put(self, name, body, mode):
+        path = self.prefix / name; path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body); path.chmod(mode)
+        self.files[name] = {'bytes': len(body), 'sha256': hashlib.sha256(body).hexdigest(), 'mode': mode}
+
+    def save_manifest(self):
+        # Called once by retained fixture setup before CPU roles exist.
+        if not (self.prefix / 'BUILD-INFO').exists():
+            return InstalledPreview.save_manifest(self)
+        self.prefix.chmod(0o755)
+        directories = {'': 0o755}
+        for path in self.prefix.rglob('*'):
+            if path.is_dir():
+                path.chmod(0o755); directories[path.relative_to(self.prefix).as_posix()] = 0o755
+        self.manifest = {'schema_version': 1, 'profile': preview.CPU_VIEWER_PROFILE,
+            'guide_generation': preview.CPU_VIEWER_PROFILE, 'target': 'ubuntu-24.04-x86_64',
+            'repositories': {'gz-sim-rs': 'a' * 40, 'gzweb-rs': 'b' * 40},
+            'binary_roles': preview.CPU_VIEWER_BINARY_ROLES,
+            'cargo_metadata_sha256': {name: 'c' * 64 for name in
+                ('native', 'numerics', 'viewer-webgpu', 'viewer-webgl2')},
+            'cargo_transcripts_sha256': ['d' * 64],
+            'cargo_invocations': [{'stdout_sha256': 'd' * 64, 'stderr_sha256': 'e' * 64,
+                                   'actual_exit_code': 0}],
+            'source_files': {role['source']: 'f' * 64 for role in preview.CPU_VIEWER_BINARY_ROLES.values()},
+            'build_artifacts': {name: {'sha256': self.files[role['path']]['sha256'],
+                'source_sha256': 'f' * 64, 'cargo_messages_sha256': 'd' * 64,
+                'configuration': 'numerics' if role['package'] == 'gz-physics-audit-checks' else 'native',
+                'profile': {'test': False, 'opt_level': '3'}}
+                for name, role in preview.CPU_VIEWER_BINARY_ROLES.items()},
+            'files': self.files, 'directories': directories}
+        (self.prefix / 'manifest.json').write_text(json.dumps(self.manifest))
+
+    def test_cpu_relocation_needs_twenty_real_roles_and_no_unused_joint_helper(self):
+        moved = self.directory / 'relocated cpu'; shutil.move(self.prefix, moved)
+        self.assertEqual(preview.verify_prefix(moved), self.manifest)
+        self.assertFalse((moved / 'bin/gz-joint-command').exists())
+        self.assertEqual(preview.example_path(moved, self.manifest, 'm8_diff_drive.sdf'),
+                         moved / 'share/gz-sim/m8_diff_drive.sdf')
+
+    def test_cpu_role_provenance_elf_and_directory_mode_cannot_drift(self):
+        target = self.prefix / 'bin/drive_command'
+        original = target.read_bytes(); target.write_bytes(b'not an ELF')
+        self.files['bin/drive_command'].update(bytes=10, sha256=hashlib.sha256(b'not an ELF').hexdigest())
+        self.save_manifest()
+        with self.assertRaisesRegex(ValueError, 'ELF'):
+            preview.verify_prefix(self.prefix)
+        self.put('bin/drive_command', original, 0o755); self.save_manifest()
+        (self.prefix / 'share/gz-sim').chmod(0o700)
+        with self.assertRaisesRegex(ValueError, 'directory inventory'):
+            preview.verify_prefix(self.prefix)
+
+    def test_cpu_drive_uses_installed_role_selected_port_and_clean_environment(self):
+        with patch.dict(os.environ, {'LD_PRELOAD': '/foreign', 'HOME': '/foreign',
+                                     'ZENOH_CONFIG': '/foreign', 'GZ_PARTITION': 'foreign'}, clear=True), \
+                patch.object(preview.os, 'execve', return_value=17) as replace:
+            self.assertEqual(preview.main(['--partition', 'cpu-test', '--zenoh-port', '17449',
+                'drive', '0.4', '0', '3', '--topic', '/model/robot/cmd_vel'], self.prefix), 17)
+        helper = str(self.prefix / 'bin/drive_command')
+        replace.assert_called_once_with(helper, [helper, 'tcp/127.0.0.1:17449', '0.4', '0', '3',
+            '--topic', '/model/robot/cmd_vel'], preview.cpu_environment('cpu-test'))
+        self.assertEqual(set(replace.call_args.args[2]), {'PATH', 'LANG', 'LC_ALL', 'HOME', 'GZ_PARTITION'})
+
+    def test_cpu_private_config_is_outside_prefix_shared_with_child_and_removed_after_retirement(self):
+        captured = []
+        def owned_run(prefix, http_port, ws_port, partition, **options):
+            env = options['child_environment']; runtime = Path(env['ZENOH_CONFIG']).parent
+            captured.append(runtime)
+            self.assertFalse(runtime.is_relative_to(prefix))
+            self.assertEqual(stat.S_IMODE(runtime.stat().st_mode), 0o700)
+            self.assertEqual(options['zenoh_port'], 17449); self.assertTrue(options['cpu_profile'])
+            self.assertEqual(json.loads(Path(env['ZENOH_CONFIG']).read_text())['listen']['endpoints'],
+                             ['tcp/127.0.0.1:17449'])
+            self.assertFalse(any(k.startswith(('LD_', 'VK_', 'WGPU_', 'GZ_'))
+                                 for k in env if k != 'GZ_PARTITION'))
+            for key in ('HOME', 'XDG_RUNTIME_DIR', 'TMPDIR'):
+                self.assertTrue(Path(env[key]).is_relative_to(runtime))
+                self.assertEqual(stat.S_IMODE(Path(env[key]).stat().st_mode), 0o700)
+            return 13
+        before = {p.relative_to(self.prefix): p.read_bytes() for p in self.prefix.rglob('*') if p.is_file()}
+        with patch.object(preview, '_serve', side_effect=owned_run):
+            self.assertEqual(preview.serve_cpu(self.prefix, 8081, 19014, 'cpu-test', 17449), 13)
+        self.assertFalse(captured[0].exists())
+        self.assertEqual(before, {p.relative_to(self.prefix): p.read_bytes()
+                                  for p in self.prefix.rglob('*') if p.is_file()})
+
+    def test_cpu_uncertain_child_retirement_retains_its_owned_configuration(self):
+        retained = []
+        def uncertain(_prefix, *_args, **options):
+            runtime = Path(options['child_environment']['ZENOH_CONFIG']).parent
+            retained.append(runtime); self.addCleanup(shutil.rmtree, runtime)
+            options['retirement']['confirmed'] = False
+            raise OSError('spawn outcome uncertain')
+        with patch.object(preview, '_serve', side_effect=uncertain):
+            with self.assertRaisesRegex(RuntimeError, 'retirement unconfirmed'):
+                preview.serve_cpu(self.prefix, 8081, 19014, 'cpu-test', 17449)
+        self.assertTrue((retained[0] / 'zenoh.json5').is_file())
+
+    def test_cpu_occupied_selected_zenoh_port_is_not_signalled_or_reused(self):
+        with socket.socket() as listener, socket.socket() as free:
+            listener.bind(('127.0.0.1', 0)); listener.listen()
+            free.bind(('127.0.0.1', 0)); ws_port = free.getsockname()[1]; free.close()
+            port = listener.getsockname()[1]
+            with patch.object(preview.subprocess, 'Popen') as spawn:
+                with self.assertRaises(OSError):
+                    preview.serve_cpu(self.prefix, 8081, ws_port, 'cpu-test', port)
+                spawn.assert_not_called()
+            with socket.create_connection(('127.0.0.1', port), timeout=1):
+                pass
+
+    def test_cpu_run_routes_only_to_cpu_runtime_and_refuses_camera_worker(self):
+        with patch.object(preview, 'serve_cpu', return_value=9) as serve:
+            self.assertEqual(preview.main(['--zenoh-port', '17449', 'run', '--ws-port', '19014'], self.prefix), 9)
+            serve.assert_called_once_with(self.prefix, 8081, 19014, 'gz-preview', 17449)
+        with patch.object(preview.subprocess, 'Popen') as spawn:
+            self.assertEqual(preview.main(['run', '--camera-output'], self.prefix), 1)
+            spawn.assert_not_called()
+
+    def test_cpu_http_port_can_be_selected_without_changing_legacy_port_contract(self):
+        with patch.object(preview, 'serve_cpu', return_value=0) as serve:
+            self.assertEqual(preview.main(['--zenoh-port', '17449', 'run',
+                '--http-port', '18081', '--ws-port', '19014'], self.prefix), 0)
+            serve.assert_called_once_with(self.prefix, 18081, 19014, 'gz-preview', 17449)
+
+    def test_cpu_child_origin_argument_matches_actual_http_listener_and_printed_url(self):
+        child = Mock(pid=123, returncode=0); child.poll.return_value = 0
+        server, thread = Mock(), Mock()
+        with patch.object(preview, 'check_port') as check, \
+                patch.object(preview.http.server, 'ThreadingHTTPServer', return_value=server) as http, \
+                patch.object(preview.threading, 'Thread', return_value=thread), \
+                patch.object(preview.subprocess, 'Popen', return_value=child) as spawn, \
+                patch('builtins.print') as printed:
+            self.assertEqual(preview.serve_cpu(self.prefix, 18081, 19014, 'cpu-test', 17449), 0)
+        self.assertEqual(spawn.call_args.args[0], [str(self.prefix / 'bin/gz-sim-rs'),
+            str(self.prefix / 'share/gz-sim/m8_diff_drive.sdf'), '--server', '--web-viewer', '19014',
+            '--web-http-port', '18081'])
+        self.assertEqual(http.call_args.args[0], ('127.0.0.1', 18081))
+        self.assertEqual(urlsplit(printed.call_args_list[0].args[0].removeprefix('Open ')).port, 18081)
+        self.assertEqual([call.args for call in check.call_args_list], [(19014,), (17449,)])
+        self.assertEqual(spawn.call_args.kwargs['env']['GZ_PARTITION'], 'cpu-test')
+        server.server_close.assert_called_once_with()
+
+    def test_cpu_invalid_or_aliased_ports_fail_before_runtime_or_child_effects(self):
+        cases = [(1023, 19014, 17449), (65536, 19014, 17449),
+                 (18081, 1023, 17449), (18081, 19014, 65536),
+                 (18081, 18081, 17449), (18081, 19014, 18081), (18081, 19014, 19014)]
+        for http, ws, zenoh in cases:
+            with self.subTest(ports=(http, ws, zenoh)), \
+                    patch.object(preview.tempfile, 'mkdtemp') as temporary, \
+                    patch.object(preview.subprocess, 'Popen') as spawn:
+                with self.assertRaisesRegex(ValueError, 'ports'):
+                    preview.serve_cpu(self.prefix, http, ws, 'cpu-test', zenoh)
+                temporary.assert_not_called(); spawn.assert_not_called()
+                self.assertEqual(preview.main(['--zenoh-port', str(zenoh), 'run',
+                    '--http-port', str(http), '--ws-port', str(ws)], self.prefix), 1)
+                temporary.assert_not_called(); spawn.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

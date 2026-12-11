@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::{Network, Process, candidate_port, listen_line};
 
+#[path = "local_robot_operator/automation.rs"]
+mod automation;
 #[path = "local_robot_operator/interrupted_step.rs"]
 mod interrupted_step;
 use gz_sim_scene::{EntityKind, Name, PhysicsEngine, WorldPose, load_world_with_sdf_step};
@@ -21,6 +23,14 @@ fn start(path: &Path) -> (Network, Process, u16) {
 }
 
 fn start_server(path: &Path, executable: &Path) -> (Network, Process, u16) {
+    start_server_with_engine(path, executable, "multifidelity")
+}
+
+fn start_server_with_engine(
+    path: &Path,
+    executable: &Path,
+    engine: &str,
+) -> (Network, Process, u16) {
     for _ in 0..4 {
         let port = candidate_port();
         let mut network = Network::new();
@@ -28,7 +38,7 @@ fn start_server(path: &Path, executable: &Path) -> (Network, Process, u16) {
         cmd.arg(path).args([
             "--server",
             "--physics-engine",
-            "multifidelity",
+            engine,
             "--web-viewer",
             &port.to_string(),
         ]);

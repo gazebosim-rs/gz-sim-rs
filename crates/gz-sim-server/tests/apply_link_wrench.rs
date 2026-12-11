@@ -93,7 +93,12 @@ fn wait(server: &mut Server, phase: &'static str, mut ready: impl FnMut(&Server)
                 server.simulation().epoch()
             );
         }
-        std::thread::yield_now();
+        if !ready(server) {
+            // Paused updates publish clocks; let network callbacks run between polls.
+            std::thread::sleep(
+                Duration::from_millis(1).min(deadline.saturating_duration_since(Instant::now())),
+            );
+        }
     }
 }
 fn step(server: &mut Server, n: u32) {

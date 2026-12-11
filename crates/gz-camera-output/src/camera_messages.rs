@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! CPU-only messages for the bounded 64×64 RGB and metric-depth camera domain.
+//! CPU-only messages for the bounded64×64/scalar320×240 RGB and metric-depth camera domain.
 //!
 //! These functions do not schedule sensors, create publishers or start a renderer.
 
@@ -27,10 +27,10 @@ pub struct IntrinsicValues {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum CameraMessageError {
-    #[error("expected exactly one 64×64 RGBA frame")]
+    #[error("expected one admitted target with an exact RGBA byte count")]
     InvalidFrame,
     #[error(
-        "expected one 64×64 little-endian f32 depth frame with positive metres or positive infinity"
+        "expected one admitted little-endian f32 depth target with positive metres or positive infinity"
     )]
     InvalidDepthFrame,
     #[error("camera intrinsics must be finite with positive focal lengths")]
@@ -73,19 +73,41 @@ pub fn image_packet(
     frame_id: &str,
     sequence: u64,
 ) -> Result<Image, CameraMessageError> {
-    if rgba.len() != RGBA_BYTES {
+    image_packet_at_size(rgba, acquisition, frame_id, sequence, [WIDTH, HEIGHT])
+}
+
+/// Dimension-aware scalar image; only the two admitted targets are accepted.
+pub fn image_packet_at_size(
+    rgba: &[u8],
+    acquisition: Duration,
+    frame_id: &str,
+    sequence: u64,
+    [width, height]: [u32; 2],
+) -> Result<Image, CameraMessageError> {
+    if !gz_render_protocol::supported_dimensions(width, height)
+        || rgba.len()
+            != if width == WIDTH {
+                RGBA_BYTES
+            } else {
+                (width * height * 4) as usize
+            }
+    {
         return Err(CameraMessageError::InvalidFrame);
     }
     let stamp = stamp(acquisition)?;
-    let mut data = Vec::with_capacity(RGB_BYTES);
+    let mut data = Vec::with_capacity(if width == WIDTH {
+        RGB_BYTES
+    } else {
+        (width * height * 3) as usize
+    });
     for pixel in rgba.chunks_exact(4) {
         data.extend_from_slice(&pixel[..3]);
     }
     Ok(Image {
         header: Some(header(stamp, frame_id, Some(sequence))),
-        width: WIDTH,
-        height: HEIGHT,
-        step: WIDTH * 3,
+        width,
+        height,
+        step: width * 3,
         data,
         pixel_format_type: PixelFormatType::RgbInt8 as i32,
     })
@@ -99,7 +121,19 @@ pub fn depth_image_packet(
     frame_id: &str,
     sequence: u64,
 ) -> Result<Image, CameraMessageError> {
-    if metres_le.len() != 64 * 64 * 4
+    depth_image_packet_at_size(metres_le, acquisition, frame_id, sequence, [WIDTH, HEIGHT])
+}
+
+/// Dimension-aware scalar metric depth with the legacy value semantics.
+pub fn depth_image_packet_at_size(
+    metres_le: &[u8],
+    acquisition: Duration,
+    frame_id: &str,
+    sequence: u64,
+    [width, height]: [u32; 2],
+) -> Result<Image, CameraMessageError> {
+    if !gz_render_protocol::supported_dimensions(width, height)
+        || metres_le.len() != (width * height * 4) as usize
         || metres_le.chunks_exact(4).any(|word| {
             let value = f32::from_le_bytes(word.try_into().expect("four-byte chunk"));
             value.is_nan() || value <= 0.0
@@ -109,9 +143,9 @@ pub fn depth_image_packet(
     }
     Ok(Image {
         header: Some(header(stamp(acquisition)?, frame_id, Some(sequence))),
-        width: WIDTH,
-        height: HEIGHT,
-        step: WIDTH * 4,
+        width,
+        height,
+        step: width * 4,
         data: metres_le.to_vec(),
         pixel_format_type: PixelFormatType::RFloat32 as i32,
     })
@@ -160,6 +194,30 @@ pub fn camera_info_packet_with_projection_offsets(
     tx: f64,
     ty: f64,
 ) -> Result<CameraInfo, CameraMessageError> {
+    camera_info_packet_at_size(
+        acquisition,
+        frame_id,
+        intrinsics,
+        projection,
+        tx,
+        ty,
+        [WIDTH, HEIGHT],
+    )
+}
+
+/// Dimension-aware scalar CameraInfo, preserving K/P and native skew omissions.
+pub fn camera_info_packet_at_size(
+    acquisition: Duration,
+    frame_id: &str,
+    intrinsics: IntrinsicValues,
+    projection: IntrinsicValues,
+    tx: f64,
+    ty: f64,
+    [width, height]: [u32; 2],
+) -> Result<CameraInfo, CameraMessageError> {
+    if !gz_render_protocol::supported_dimensions(width, height) {
+        return Err(CameraMessageError::InvalidFrame);
+    }
     let IntrinsicValues { fx, fy, cx, cy } = intrinsics;
     if ![fx, fy, cx, cy].iter().all(|value| value.is_finite()) || fx <= 0.0 || fy <= 0.0 {
         return Err(CameraMessageError::InvalidIntrinsics);
@@ -179,8 +237,8 @@ pub fn camera_info_packet_with_projection_offsets(
     let stamp = stamp(acquisition)?;
     Ok(CameraInfo {
         header: Some(header(stamp, frame_id, None)),
-        width: WIDTH,
-        height: HEIGHT,
+        width,
+        height,
         distortion: Some(Distortion {
             model: DistortionModelType::PlumbBob as i32,
             k: vec![0.0; 5],

@@ -2188,3 +2188,6 @@ fn worker_sphere_snapshot_keeps_mixed_geometry_atomic_refusal_and_epoch_reset() 
     }
     worker.finish();
 }
+
+#[path = "private/scalar_resolution.rs"]
+mod scalar_resolution;

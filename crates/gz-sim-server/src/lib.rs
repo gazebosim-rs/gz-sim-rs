@@ -10,6 +10,8 @@ mod altimeter;
 mod altimeter_io;
 mod apply_link_wrench;
 mod apply_link_wrench_io;
+mod contact;
+mod contact_io;
 mod diff_drive;
 mod diff_drive_io;
 mod force_io;
@@ -95,6 +97,10 @@ pub enum Error {
     AltimeterIdentity,
     #[error("reset handler changed the prepared altimeter stream configuration")]
     ResetAltimeters,
+    #[error("contact publication lacks its unique supported identity or metadata")]
+    ContactIdentity,
+    #[error("reset changed contact stream configuration")]
+    ResetContacts,
     #[error("air-pressure publication lacks its unique supported identity or metadata")]
     AirPressureIdentity,
     #[error("air-speed publication lacks its unique supported identity or metadata")]
@@ -191,6 +197,9 @@ pub struct Counters {
     pub altimeters_queued: u64,
     pub altimeter_failures: u64,
     pub invalid_altimeter_samples: u64,
+    pub contacts_queued: u64,
+    pub contact_failures: u64,
+    pub invalid_contact_samples: u64,
     pub logical_camera_images_queued: u64,
     pub logical_camera_frustums_queued: u64,
     pub logical_camera_image_failures: u64,
@@ -367,6 +376,7 @@ fn sensor_reserved_keys_with_peer_inputs(
 // peers. A removed peer cannot donate a key that loaded reset will restore.
 #[derive(Clone, Copy, PartialEq)]
 enum PublicationFamily {
+    Contact,
     Lidar,
     Altimeter,
     AirPressure,
@@ -451,6 +461,32 @@ fn new_system_roles(
         Ok(None) => {}
         Err(gz_sim_scene::SceneResetError::MissingInitialState) => {}
         Err(error) => return Err(error.into()),
+    }
+    for entity in sim
+        .world()
+        .iter_entities()
+        .filter(|e| !e.contains::<gz_sim_scene::PendingResetRemoval>())
+    {
+        if let Some(m) = entity.get::<gz_sim_scene::ContactPublication>() {
+            roles.push((
+                PublicationFamily::Contact,
+                entity
+                    .get::<EntityId>()
+                    .ok_or(Error::ContactIdentity)?
+                    .get(),
+                0,
+                m.topic.clone(),
+            ));
+        }
+    }
+    match gz_sim_scene::initial_contact_publications_with_identity(sim) {
+        Ok(values) => {
+            for (id, _, _, m) in values {
+                roles.push((PublicationFamily::Contact, id, 0, m.topic.clone()));
+            }
+        }
+        Err(gz_sim_scene::SceneResetError::MissingInitialState) => {}
+        Err(e) => return Err(e.into()),
     }
     Ok(roles)
 }
@@ -627,6 +663,7 @@ fn validate_new_system_topics(
 ) -> Result<(), Error> {
     let roles = new_system_roles(sim)?;
     for family in [
+        PublicationFamily::Contact,
         PublicationFamily::GroundTruthOdometry,
         PublicationFamily::LinkWrench,
     ] {
@@ -640,6 +677,8 @@ fn validate_new_system_topics(
             let error = || {
                 if family == PublicationFamily::GroundTruthOdometry {
                     Error::GroundTruthOdometryIdentity
+                } else if family == PublicationFamily::Contact {
+                    Error::ContactIdentity
                 } else {
                     Error::ApplyLinkWrenchIdentity
                 }
@@ -862,6 +901,13 @@ fn altimeter_reserved_keys(
     config: &ServerOptions,
 ) -> Result<BTreeSet<String>, Error> {
     typed_reserved_keys(simulation, io, config, PublicationFamily::Altimeter)
+}
+fn contact_reserved_keys(
+    simulation: &Simulation,
+    io: &world_io::WorldIo,
+    config: &ServerOptions,
+) -> Result<BTreeSet<String>, Error> {
+    typed_reserved_keys(simulation, io, config, PublicationFamily::Contact)
 }
 fn air_pressure_reserved_keys(
     simulation: &Simulation,
@@ -1341,6 +1387,7 @@ pub struct Server {
     imus: Vec<ImuStream>,
     lidars: Vec<lidar::Stream>,
     altimeters: Vec<altimeter::Stream>,
+    contacts: Vec<contact::Stream>,
     air_pressures: Vec<air_pressure::Stream>,
     air_speeds: Vec<air_speed::Stream>,
     logical_cameras: Vec<logical_camera::Stream>,
@@ -1739,6 +1786,16 @@ impl Server {
         } else {
             Vec::new()
         };
+        let contacts = if simulation
+            .world()
+            .iter_entities()
+            .any(|entity| entity.contains::<gz_sim_scene::ContactPublication>())
+        {
+            let occupied = contact_reserved_keys(&simulation, &world_io, &config)?;
+            contact::streams(&simulation, &world_io, &config, &occupied, None)?
+        } else {
+            Vec::new()
+        };
         let air_pressures = if simulation
             .world()
             .iter_entities()
@@ -1859,6 +1916,7 @@ impl Server {
             imus,
             lidars,
             altimeters,
+            contacts,
             air_pressures,
             air_speeds,
             logical_cameras,
@@ -2087,6 +2145,9 @@ impl Server {
         counters.odometry_failures = counters
             .odometry_failures
             .saturating_add(failures[5].load(std::sync::atomic::Ordering::Relaxed));
+        counters.contact_failures = counters.contact_failures.saturating_add(
+            failures[world_io::CONTACT_FAILURE_INDEX].load(std::sync::atomic::Ordering::Relaxed),
+        );
         counters.altimeter_failures = counters
             .altimeter_failures
             .saturating_add(failures[6].load(std::sync::atomic::Ordering::Relaxed));
@@ -2193,6 +2254,9 @@ impl Server {
         if !self.altimeters.is_empty() {
             self.refresh_altimeter_interest();
         }
+        if !self.contacts.is_empty() {
+            self.refresh_contact_interest();
+        }
         if !self.air_pressures.is_empty() {
             self.refresh_air_pressure_interest();
         }
@@ -2252,6 +2316,9 @@ impl Server {
         if !self.altimeters.is_empty() {
             self.publish_altimeters();
         }
+        if !self.contacts.is_empty() {
+            self.publish_contacts();
+        }
         if !self.air_pressures.is_empty() {
             self.publish_air_pressures();
         }
@@ -2288,6 +2355,9 @@ impl Server {
         self.retire_lidars();
         if !self.altimeters.is_empty() {
             self.retire_altimeters();
+        }
+        if !self.contacts.is_empty() {
+            self.retire_contacts();
         }
         if !self.air_pressures.is_empty() {
             self.retire_air_pressures();
@@ -2598,6 +2668,7 @@ impl Server {
         self.imus = Vec::new();
         self.lidars = Vec::new();
         self.altimeters = Vec::new();
+        self.contacts = Vec::new();
         self.air_pressures = Vec::new();
         self.air_speeds = Vec::new();
         self.logical_cameras = Vec::new();

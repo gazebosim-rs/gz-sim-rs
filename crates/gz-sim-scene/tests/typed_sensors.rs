@@ -38,6 +38,8 @@ fn parsed_sensor_capabilities_admit_named_increments_and_preserve_other_refusals
     let mut admitted_air_pressure = 0;
     let mut admitted_magnetometers = 0;
     let mut admitted_air_speeds = 0;
+    let mut admitted_contacts = 0;
+    let mut refused_tpe_contacts = 0;
     for (kind, configuration) in cases {
         let xml = scene(&format!(
             "<sensor name='unsupported' type='{kind}'><always_on>true</always_on>{configuration}</sensor>"
@@ -58,6 +60,78 @@ fn parsed_sensor_capabilities_admit_named_increments_and_preserve_other_refusals
                 &NoResources,
                 engine,
             );
+            if kind == "contact" {
+                if matches!(engine, PhysicsEngine::Rapier) {
+                    let mut sim = result.unwrap();
+                    let publications = sim
+                        .world()
+                        .iter_entities()
+                        .filter_map(|entity| {
+                            entity
+                                .get::<gz_sim_scene::ContactPublication>()
+                                .map(|p| (entity.id(), p.clone()))
+                        })
+                        .collect::<Vec<_>>();
+                    assert_eq!(publications.len(), 1);
+                    let (sensor, publication) = &publications[0];
+                    assert_eq!(publication.entity_name, "ball::body::unsupported");
+                    assert_eq!(
+                        publication.topic,
+                        "/world/default/model/ball/link/body/sensor/unsupported/contact"
+                    );
+                    assert_eq!(publication.world.name, "default");
+                    assert_eq!(publication.collision.name, "ball::body::shape");
+                    for (id, kind, name) in [
+                        (
+                            publication.world.id,
+                            gz_sim_scene::EntityKind::World,
+                            "default",
+                        ),
+                        (
+                            publication.collision.id,
+                            gz_sim_scene::EntityKind::Collision,
+                            "default::ball::body::shape",
+                        ),
+                    ] {
+                        let entity = gz_sim_core::entity_by_id(sim.world(), id).unwrap();
+                        assert_eq!(
+                            sim.world().get::<gz_sim_scene::EntityKind>(entity),
+                            Some(&kind)
+                        );
+                        assert_eq!(
+                            sim.world().get::<gz_sim_scene::Name>(entity).unwrap().0,
+                            name
+                        );
+                    }
+                    assert!(
+                        sim.world()
+                            .get::<gz_sim_scene::ContactSample>(*sensor)
+                            .is_none()
+                    );
+                    sim.step_exact(1).unwrap();
+                    let sample = sim
+                        .world()
+                        .get::<gz_sim_scene::ContactSample>(*sensor)
+                        .unwrap();
+                    assert_eq!((sample.epoch, sample.time), (0, Duration::from_millis(1)));
+                    assert_eq!(sim.elapsed(), sample.time);
+                    assert!(
+                        sample.reading.is_empty(),
+                        "the sphere starts above the floor"
+                    );
+                    admitted_contacts += 1;
+                } else {
+                    match result {
+                        Err(LoadError::Unsupported { entity, feature }) => {
+                            assert_eq!(entity, "default");
+                            assert_eq!(feature, "one Rapier contact sensor");
+                        }
+                        _ => panic!("Contact must remain refused on TPE before lowering"),
+                    }
+                    refused_tpe_contacts += 1;
+                }
+                continue;
+            }
             if kind == "lidar" && matches!(engine, PhysicsEngine::Rapier) {
                 lidar_admission::assert_cpu_lidar(
                     result.unwrap(),
@@ -195,6 +269,8 @@ fn parsed_sensor_capabilities_admit_named_increments_and_preserve_other_refusals
     assert_eq!(admitted_air_pressure, 1);
     assert_eq!(admitted_magnetometers, 1);
     assert_eq!(admitted_air_speeds, 1);
+    assert_eq!(admitted_contacts, 1);
+    assert_eq!(refused_tpe_contacts, 1);
 }
 
 #[test]

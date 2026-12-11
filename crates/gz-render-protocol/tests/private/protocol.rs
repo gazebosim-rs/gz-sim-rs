@@ -287,7 +287,7 @@ fn oversized_serialization_and_input_errors_are_explicit() {
         io::ErrorKind::PermissionDenied
     );
     assert_eq!(
-        read_reply(&mut (MAX_MESSAGE as u32 + 1).to_le_bytes().as_slice())
+        read_reply(&mut (MAX_REPLY as u32 + 1).to_le_bytes().as_slice())
             .unwrap_err()
             .kind(),
         io::ErrorKind::InvalidData
@@ -559,8 +559,8 @@ fn reject_depth_reply(reply: &Reply) {
 
 #[test]
 fn calibrated_depth_snapshot_preserves_all_wire_fields_and_version_three() {
-    // Historical test ID is retained; its depth payload is unchanged in version5.
-    assert_eq!(PROTOCOL_VERSION, 7);
+    // Historical test ID is retained; the version-eight handshake keeps this payload unchanged.
+    assert_eq!(PROTOCOL_VERSION, 8);
     let request = depth_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -806,7 +806,7 @@ fn shape_snapshot() -> Request {
 }
 #[test]
 fn version_four_shapes_preserve_explicit_geometry_and_all_f64_fields() {
-    assert_eq!(PROTOCOL_VERSION, 7);
+    assert_eq!(PROTOCOL_VERSION, 8);
     let request = shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -973,7 +973,7 @@ fn sphere_shape_snapshot() -> Request {
 
 #[test]
 fn version_five_sphere_wire_preserves_mixed_shapes_and_exact_old_payloads() {
-    assert_eq!(PROTOCOL_VERSION, 7);
+    assert_eq!(PROTOCOL_VERSION, 8);
     let request = sphere_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1114,7 +1114,7 @@ fn ellipsoid_shape_snapshot() -> Request {
 
 #[test]
 fn version_six_ellipsoid_wire_preserves_semiaxes_and_every_old_shape_payload() {
-    assert_eq!(PROTOCOL_VERSION, 7);
+    assert_eq!(PROTOCOL_VERSION, 8);
     let request = ellipsoid_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1240,7 +1240,7 @@ fn depth_shape_snapshot() -> Request {
 
 #[test]
 fn version_seven_depth_shapes_preserve_all_geometries_and_legacy_depth_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 7);
+    assert_eq!(PROTOCOL_VERSION, 8);
     let request = depth_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1381,5 +1381,255 @@ fn depth_shapes_share_visual_cap_and_keep_finite_only_wire_admission() {
                 "renderer owns finite semantic dimension refusal"
             );
         }
+    }
+}
+
+#[test]
+fn scalar_320_replies_fit_the_bounded_wire_with_exact_size_and_valid_depth() {
+    let stamp = Stamp {
+        epoch: 7,
+        seconds: 2,
+        nanoseconds: 3,
+    };
+    for depth in [false, true] {
+        let reply = if depth {
+            Reply::SizedDepthFrame {
+                request_id: 9,
+                stamp,
+                width: 320,
+                height: 240,
+                metres_le: f32::INFINITY.to_le_bytes().repeat(320 * 240),
+            }
+        } else {
+            Reply::SizedFrame {
+                request_id: 9,
+                stamp,
+                width: 320,
+                height: 240,
+                rgba: vec![255; 320 * 240 * 4],
+            }
+        };
+        let mut wire = Vec::new();
+        write_reply(&mut wire, &reply).unwrap();
+        assert!(wire.len() > MAX_MESSAGE && wire.len() <= MAX_REPLY + 4);
+        assert_eq!(read_reply(&mut wire.as_slice()).unwrap(), Some(reply));
+    }
+    for (width, height, bytes) in [
+        (64, 64, 64 * 64 * 4),
+        (640, 480, 0),
+        (320, 240, 320 * 240 * 4 - 1),
+        (320, 240, 320 * 240 * 4 + 1),
+    ] {
+        let reply = Reply::SizedFrame {
+            request_id: 1,
+            stamp,
+            width,
+            height,
+            rgba: vec![0; bytes],
+        };
+        assert!(write_reply(&mut Vec::new(), &reply).is_err());
+    }
+    for value in [f32::NAN, f32::NEG_INFINITY, 0.0, -1.0] {
+        let reply = Reply::SizedDepthFrame {
+            request_id: 1,
+            stamp,
+            width: 320,
+            height: 240,
+            metres_le: value.to_le_bytes().repeat(320 * 240),
+        };
+        assert!(write_reply(&mut Vec::new(), &reply).is_err());
+    }
+    assert!(read_reply(&mut ((MAX_REPLY + 1) as u32).to_le_bytes().as_slice()).is_err());
+    assert!(read_request(&mut ((MAX_MESSAGE + 1) as u32).to_le_bytes().as_slice()).is_err());
+}
+
+#[test]
+fn scalar_image_targets_are_an_exact_whitelist_not_independent_axis_limits() {
+    for (width, height) in [(64, 64), (320, 240)] {
+        assert!(supported_dimensions(width, height));
+    }
+    for (width, height) in [
+        (0, 0),
+        (0, 64),
+        (64, 0),
+        (64, 240),
+        (320, 64),
+        (240, 320),
+        (320, 320),
+        (640, 480),
+        (63, 64),
+        (64, 65),
+        (319, 240),
+        (320, 241),
+        (u32::MAX, u32::MAX),
+    ] {
+        assert!(
+            !supported_dimensions(width, height),
+            "unexpected scalar target {width}x{height}"
+        );
+    }
+}
+
+#[test]
+fn every_snapshot_keeps_its_target_metadata_across_the_wire_and_controls_have_none() {
+    let stamp = Stamp {
+        epoch: 7,
+        seconds: 2,
+        nanoseconds: 3,
+    };
+    // Wire metadata remains observable even when renderer target admission will refuse it.
+    for target in [[64, 64], [320, 240], [17, 9]] {
+        let Request::CalibratedDepthSnapshot { mut camera, .. } = depth_snapshot() else {
+            panic!("expected calibrated fixture");
+        };
+        camera.width = target[0];
+        camera.height = target[1];
+        let requests = [
+            (
+                Request::Snapshot {
+                    request_id: 9,
+                    stamp,
+                    origin: [0.0; 3],
+                    visuals: vec![],
+                },
+                [64, 64],
+            ),
+            (
+                Request::CalibratedSnapshot {
+                    request_id: 9,
+                    stamp,
+                    origin: [0.0; 3],
+                    visuals: vec![],
+                    camera: camera.clone(),
+                },
+                target,
+            ),
+            (
+                Request::CalibratedDepthSnapshot {
+                    request_id: 9,
+                    stamp,
+                    origin: [0.0; 3],
+                    visuals: vec![],
+                    camera: camera.clone(),
+                },
+                target,
+            ),
+            (
+                Request::CalibratedShapeSnapshot {
+                    request_id: 9,
+                    stamp,
+                    origin: [0.0; 3],
+                    visuals: vec![],
+                    camera: camera.clone(),
+                },
+                target,
+            ),
+            (
+                Request::CalibratedDepthShapeSnapshot {
+                    request_id: 9,
+                    stamp,
+                    origin: [0.0; 3],
+                    visuals: vec![],
+                    camera,
+                },
+                target,
+            ),
+        ];
+        for (request, expected) in requests {
+            assert_eq!(request.dimensions(), Some(expected), "{request:?}");
+            let mut wire = Vec::new();
+            write_request(&mut wire, &request).unwrap();
+            let decoded = read_request(&mut wire.as_slice()).unwrap().unwrap();
+            assert_eq!(decoded.dimensions(), Some(expected), "{decoded:?}");
+            assert_eq!(decoded, request);
+        }
+    }
+    for request in [
+        Request::Capture { request_id: 9 },
+        Request::Cancel { request_id: 9 },
+        Request::Shutdown,
+    ] {
+        assert_eq!(request.dimensions(), None, "{request:?}");
+        let mut wire = Vec::new();
+        write_request(&mut wire, &request).unwrap();
+        let decoded = read_request(&mut wire.as_slice()).unwrap().unwrap();
+        assert_eq!(decoded.dimensions(), None, "{decoded:?}");
+        assert_eq!(decoded, request);
+    }
+}
+
+#[test]
+fn image_reply_dimensions_survive_the_wire_without_leaking_into_acknowledgments() {
+    let stamp = Stamp {
+        epoch: 7,
+        seconds: 2,
+        nanoseconds: 3,
+    };
+    for (reply, expected) in [
+        (
+            Reply::Frame {
+                request_id: 9,
+                stamp,
+                rgba: vec![255; 64 * 64 * 4],
+            },
+            [64, 64],
+        ),
+        (
+            Reply::DepthFrame {
+                request_id: 9,
+                stamp,
+                metres_le: 1.25f32.to_le_bytes().repeat(64 * 64),
+            },
+            [64, 64],
+        ),
+        (
+            Reply::SizedFrame {
+                request_id: 9,
+                stamp,
+                width: 320,
+                height: 240,
+                rgba: vec![255; 320 * 240 * 4],
+            },
+            [320, 240],
+        ),
+        (
+            Reply::SizedDepthFrame {
+                request_id: 9,
+                stamp,
+                width: 320,
+                height: 240,
+                metres_le: 1.25f32.to_le_bytes().repeat(320 * 240),
+            },
+            [320, 240],
+        ),
+    ] {
+        assert_eq!(reply.dimensions(), Some(expected));
+        let mut wire = Vec::new();
+        write_reply(&mut wire, &reply).unwrap();
+        let decoded = read_reply(&mut wire.as_slice()).unwrap().unwrap();
+        assert_eq!(decoded.dimensions(), Some(expected));
+        assert_eq!(decoded, reply);
+    }
+    for reply in [
+        Reply::Ready {
+            version: PROTOCOL_VERSION,
+        },
+        Reply::CancelAccepted { request_id: 9 },
+        Reply::SnapshotAccepted { request_id: 9 },
+        Reply::Busy { request_id: 9 },
+        Reply::SnapshotBusy { request_id: 9 },
+        Reply::Cancelled { request_id: 9 },
+        Reply::Error {
+            kind: FailureKind::Capture,
+            request_id: Some(9),
+            message: "capture failed".into(),
+        },
+    ] {
+        assert_eq!(reply.dimensions(), None, "{reply:?}");
+        let mut wire = Vec::new();
+        write_reply(&mut wire, &reply).unwrap();
+        let decoded = read_reply(&mut wire.as_slice()).unwrap().unwrap();
+        assert_eq!(decoded.dimensions(), None, "{decoded:?}");
+        assert_eq!(decoded, reply);
     }
 }

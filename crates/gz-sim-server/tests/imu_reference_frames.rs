@@ -17,6 +17,7 @@ use gz_sim_scene::{
 use gz_sim_server::{Error, InterestPolicy, Server, ServerOptions};
 use std::{
     num::NonZeroUsize,
+    sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
 };
 use zenoh::Wait;
@@ -330,6 +331,93 @@ fn prime_and_arm(
     peer.drain(0, 0);
     sequence + 1
 }
+// A fixture-owned callback receipt is not a fence for the production listener.
+// The unchanged full-due acquisition/counter window remains the demand oracle.
+#[derive(Debug, Default)]
+struct MatchingReceipt {
+    callbacks: u64,
+    last: Option<bool>,
+    overflow: bool,
+}
+impl MatchingReceipt {
+    fn observe(&mut self, matching: bool) {
+        if self.callbacks == 64 {
+            self.overflow = true;
+            return;
+        }
+        self.callbacks += 1;
+        self.last = Some(matching);
+    }
+    fn acknowledges(
+        &self,
+        expected: bool,
+        after: u64,
+        snapshot: bool,
+        now: Instant,
+        deadline: Instant,
+    ) -> bool {
+        !self.overflow
+            && now < deadline
+            && self.callbacks > after
+            && self.last == Some(expected)
+            && snapshot == expected
+    }
+}
+fn drop_feedback_after_matching_callback(
+    peer: &mut Peer,
+    sender: &zenoh::Session,
+    key: &str,
+) -> (u64, u64) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let publisher = sender.declare_publisher(key.to_owned()).wait().unwrap();
+    let receipt = Arc::new((Mutex::new(MatchingReceipt::default()), Condvar::new()));
+    let observed = Arc::clone(&receipt);
+    let listener = publisher
+        .matching_listener()
+        .callback(move |status| {
+            let mut state = observed.0.lock().unwrap();
+            state.observe(status.matching());
+            observed.1.notify_all();
+        })
+        .wait()
+        .unwrap();
+    let observer = peer.session().clone();
+    let wait = |expected: bool, after: u64| {
+        loop {
+            let snapshot = publisher.matching_status().wait().unwrap().matching();
+            let mut state = receipt.0.lock().unwrap();
+            let now = Instant::now();
+            assert!(
+                !sender.is_closed() && !observer.is_closed() && !state.overflow && now < deadline,
+                "actual IMU demand callback deadline: route={key} expected={expected} snapshot={snapshot} after={after} receipt={state:?} remaining_ns={}",
+                deadline.saturating_duration_since(now).as_nanos()
+            );
+            if state.acknowledges(expected, after, snapshot, now, deadline) {
+                break state.callbacks;
+            }
+            if state.callbacks <= after || state.last != Some(expected) {
+                state = receipt
+                    .1
+                    .wait_timeout(state, deadline.saturating_duration_since(now))
+                    .unwrap()
+                    .0;
+                drop(state);
+            } else {
+                drop(state);
+                // A callback already arrived; wait only for its routing snapshot.
+                std::thread::yield_now();
+            }
+        }
+    };
+    let positive = wait(true, 0);
+    // The same handle must acknowledge true before client undeclaration. A
+    // negative receipt at or before this generation cannot satisfy retirement.
+    peer.unwatch(0);
+    let negative = wait(false, positive);
+    drop(listener);
+    drop(publisher);
+    (positive, negative)
+}
 fn drop_feedback(peer: &mut Peer) {
     peer.unwatch(0);
 }
@@ -584,7 +672,11 @@ fn real_wire_named_imu_packets_keep_motion_channels_through_demand_pause_reset_a
                     "paused IMU holds the acquired sample"
                 );
             }
-            drop_feedback(&mut peer);
+            drop_feedback_after_matching_callback(
+                &mut peer,
+                &server.zenoh_session(),
+                &options.topic_key("/m43/imu").unwrap(),
+            );
             let mut no_demand = None;
             for _ in 0..16 {
                 let before = sample(&server);
@@ -881,4 +973,31 @@ fn reference_selection_preserves_same_seed_motion_noise_covariances_and_default_
             }
         }
     }
+}
+
+#[test]
+fn imu_retirement_receipt_requires_fresh_callback_snapshot_and_deadline() {
+    let now = Instant::now();
+    let deadline = now + Duration::from_secs(1);
+    let mut receipt = MatchingReceipt::default();
+    assert!(!receipt.acknowledges(false, 0, false, now, deadline));
+    receipt.observe(false);
+    assert!(!receipt.acknowledges(true, 0, true, now, deadline));
+    receipt.observe(true);
+    assert!(!receipt.acknowledges(true, 0, false, now, deadline));
+    assert!(receipt.acknowledges(true, 0, true, now, deadline));
+    let armed = receipt.callbacks;
+    assert!(!receipt.acknowledges(false, armed, false, now, deadline));
+    receipt.observe(false);
+    assert!(!receipt.acknowledges(false, receipt.callbacks, false, now, deadline));
+    assert!(!receipt.acknowledges(false, armed, true, now, deadline));
+    assert!(!receipt.acknowledges(false, armed, false, deadline, deadline));
+    assert!(receipt.acknowledges(false, armed, false, now, deadline));
+    receipt.observe(true);
+    assert!(!receipt.acknowledges(false, armed, false, now, deadline));
+    for _ in receipt.callbacks..=64 {
+        receipt.observe(false);
+    }
+    assert!(receipt.overflow);
+    assert!(!receipt.acknowledges(false, armed, false, now, deadline));
 }

@@ -33,6 +33,28 @@ fails on any test failure; coverage, assertions, thresholds and required jobs st
 unchanged. Inspect all available failures and batch their corrections before the
 next required pass.
 
+## Bounded wire-test observation
+
+In `apply_link_wrench.rs`, the canonical-command wait updates the server and,
+only while its original predicate remains false, sleeps for at most one
+millisecond capped by the remaining absolute five-second deadline. This paces
+paused clock publication so callbacks have an opportunity to run. The command
+is sent once; its counters, payload, physics, reset and shutdown assertions are
+unchanged. This does not establish the cause of the earlier hosted failure.
+
+In `imu_reference_frames.rs`, withdrawal uses the maintained fixture-owned
+matching receipt: observe a positive callback, then a newer negative callback
+consistent with the same handle's routing snapshot, within five seconds and the
+64-callback bound. This is not a fence for the production listener. The original
+16-by-10-step search for a complete due interval without acquisition, followed
+by the 20-step held-sample/counter window, remains the demand-absence oracle.
+The receipt regression rejects absent, stale, mismatched, expired,
+renewed-positive and overflow observations; packet, reconnect, reset and removal
+assertions remain unchanged. Original failed runs stay failed. Complete the
+whole correction/regression/documentation batch and independent Source review
+before one consolidated required verification cycle; no test or command retries
+convert a failure into a pass.
+
 ## Retained staged evidence
 
 Staged runs retain raw Rust test output and available coverage summaries under

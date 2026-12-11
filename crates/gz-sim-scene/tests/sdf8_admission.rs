@@ -1,7 +1,11 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use gz_sim_scene::{LoadError, Name, PhysicsEngine, load_world_with_sdf_step, reset_loaded_world};
+use gz_sim_scene::{
+    CameraSensor, EntityKind, LoadError, Name, PhysicsEngine, load_world_with_sdf_step,
+    reset_loaded_world,
+};
 use sdformat::{NoResources, Resource, ResourceResolver};
+use std::{sync::Arc, time::Duration};
 #[path = "support/collision_density.rs"]
 mod density;
 #[path = "support/world_light.rs"]
@@ -22,7 +26,10 @@ fn world(
 fn rejected(xml: &str, feature: &'static str) {
     let result = load_world_with_sdf_step(xml, "sdf8", "default", &NoResources, PhysicsEngine::Tpe);
     assert!(
-        matches!(result, Err(LoadError::Unsupported { feature: actual, .. }) if actual == feature)
+        matches!(&result, Err(LoadError::Unsupported { feature: actual, .. }) if *actual == feature),
+        "expected unsupported {feature:?}; actual error: {:?}; loaded: {}; XML: {xml}",
+        result.as_ref().err(),
+        result.is_ok(),
     );
 }
 #[test]
@@ -92,14 +99,86 @@ fn newly_parsed_runtime_effects_are_rejected_before_scene_creation() {
         ),
         "sensor plugins",
     );
+    let camera_xml = world(
+        "",
+        "",
+        "",
+        "",
+        "",
+        "<sensor name='camera' type='camera'><camera><image/><clip/></camera></sensor>",
+    );
+    let mut sim = load_world_with_sdf_step(
+        &camera_xml,
+        "sdf8",
+        "default",
+        &NoResources,
+        PhysicsEngine::Tpe,
+    )
+    .unwrap();
+    let metadata = |sim: &gz_sim_core::Simulation| {
+        let cameras: Vec<_> = sim
+            .world()
+            .iter_entities()
+            .filter(|entity| entity.contains::<CameraSensor>())
+            .collect();
+        assert_eq!(cameras.len(), 1);
+        let entity = &cameras[0];
+        assert_eq!(
+            entity.get::<Name>().unwrap().0,
+            "default::robot::body::camera"
+        );
+        assert_eq!(entity.get::<EntityKind>(), Some(&EntityKind::Sensor));
+        entity.get::<CameraSensor>().unwrap().0.clone()
+    };
+    let original = metadata(&sim);
+    assert_eq!(original.name, "camera");
+    assert_eq!(original.kind, "camera");
+    assert_eq!(
+        original.effective_type(),
+        Some(sdformat::SensorType::Camera)
+    );
+    assert_eq!(original.pose, sdformat::Pose::default());
+    assert_eq!(original.update_rate, 0.0);
+    assert!(!original.always_on && !original.visualize && !original.enable_metrics);
+    assert!(original.plugins.is_empty() && original.extensions.is_empty());
+    assert!(original.topic.is_empty() && original.frame_id.is_empty());
+    assert_eq!(original.gz_frame_id, None);
+    assert_eq!(
+        original.configuration_xml,
+        "<camera><image/><clip/></camera>"
+    );
+    assert_eq!(original.source.uri, "sdf8");
+    let camera = original.camera().unwrap();
+    assert_eq!((camera.image_width, camera.image_height), (320, 240));
+    assert_eq!(camera.pixel_format, sdformat::CameraPixelFormat::RgbInt8);
+    assert_eq!(camera.anti_aliasing, 4);
+    assert_eq!(
+        (camera.horizontal_fov, camera.near_clip, camera.far_clip),
+        (1.047, 0.1, 100.0)
+    );
+    let expected = sdformat::Camera {
+        name: "__default__".into(),
+        lens: sdformat::CameraLens {
+            has_intrinsics: false,
+            has_projection: false,
+            ..Default::default()
+        },
+        source: camera.source.clone(),
+        ..Default::default()
+    };
+    assert_eq!(camera.source.as_ref().unwrap().uri, "sdf8");
+    assert_eq!(camera, &expected);
+    let step = sim.step_duration();
+    sim.step_exact(2).unwrap();
+    assert_eq!(sim.elapsed(), step * 2);
+    assert!(Arc::ptr_eq(&original, &metadata(&sim)));
+    reset_loaded_world(&mut sim, |_| ()).unwrap();
+    assert_eq!(sim.elapsed(), Duration::ZERO);
+    assert!(Arc::ptr_eq(&original, &metadata(&sim)));
     rejected(
-        &world(
-            "",
-            "",
-            "",
-            "",
-            "",
-            "<sensor name='camera' type='camera'><camera><image/><clip/></camera></sensor>",
+        &camera_xml.replace(
+            "<image/>",
+            "<image><width>320</width><height>241</height></image>",
         ),
         "non-IMU sensors",
     );

@@ -9,6 +9,7 @@ use tungstenite::{
 };
 
 struct LocalViewer {
+    origins: OriginPolicy,
     scan: Arc<AtomicBool>,
     lifecycle: Arc<AtomicBool>,
     lifecycle_enabled: bool,
@@ -19,17 +20,12 @@ struct LocalViewer {
 
 impl Callback for LocalViewer {
     fn on_request(self, request: &Request, response: Response) -> Result<Response, ErrorResponse> {
-        let valid_origin = request.headers().get("origin").is_none_or(|origin| {
-            matches!(
-                origin.to_str(),
-                Ok("http://127.0.0.1:8080"
-                    | "http://localhost:8080"
-                    | "http://127.0.0.1:8081"
-                    | "http://localhost:8081"
-                    | "http://127.0.0.1:8082"
-                    | "http://localhost:8082")
-            )
-        });
+        let valid_origin = request.headers().get_all("origin").iter().count() <= 1
+            && request.headers().get("origin").is_none_or(|origin| {
+                origin
+                    .to_str()
+                    .is_ok_and(|value| self.origins.allows(value))
+            });
         if request.uri().path() != "/" || !valid_origin {
             let mut rejected =
                 ErrorResponse::new(Some("local viewer origin or path rejected".into()));
@@ -123,7 +119,15 @@ pub(super) fn replay_handshake(
     stream: TcpStream,
     stop: &AtomicBool,
 ) -> Option<WebSocket<TcpStream>> {
-    handshake_mode(stream, stop, true, true, None).map(|(socket, _, _, _)| socket)
+    replay_handshake_with_origins(stream, stop, OriginPolicy::default())
+}
+
+pub(super) fn replay_handshake_with_origins(
+    stream: TcpStream,
+    stop: &AtomicBool,
+    origins: OriginPolicy,
+) -> Option<WebSocket<TcpStream>> {
+    handshake_mode(stream, stop, true, true, None, origins).map(|(socket, _, _, _)| socket)
 }
 
 pub(super) fn parked_handshake(stream: TcpStream) -> Option<(WebSocket<TcpStream>, bool)> {
@@ -134,6 +138,7 @@ pub(super) fn parked_handshake(stream: TcpStream) -> Option<(WebSocket<TcpStream
         false,
         false,
         Some(offered.clone()),
+        OriginPolicy::default(),
     )?;
     let operator = offered.load(Ordering::Acquire);
     if operator {
@@ -148,6 +153,7 @@ fn handshake_mode(
     lifecycle_enabled: bool,
     replay_enabled: bool,
     operator: Option<Arc<AtomicBool>>,
+    origins: OriginPolicy,
 ) -> Option<(WebSocket<TcpStream>, bool, bool, bool)> {
     stream.set_nonblocking(true).ok()?;
     let config = WebSocketConfig::default()
@@ -162,6 +168,7 @@ fn handshake_mode(
     let mut result = tungstenite::accept_hdr_with_config(
         stream,
         LocalViewer {
+            origins,
             operator,
             scan: opted_in.clone(),
             lifecycle: lifecycle.clone(),
@@ -509,6 +516,7 @@ impl Peer {
 }
 
 pub(super) struct Modes {
+    pub origins: OriginPolicy,
     pub credit_connected: Arc<AtomicBool>,
     pub lifecycle: bool,
     pub recording: bool,
@@ -524,6 +532,7 @@ pub(super) fn serve(
     modes: Modes,
 ) {
     let Modes {
+        origins,
         lifecycle: lifecycle_enabled,
         recording,
         credit_connected,
@@ -543,6 +552,7 @@ pub(super) fn serve(
                         lifecycle_enabled,
                         false,
                         Some(offered.clone()),
+                        origins,
                     ) else {
                         continue;
                     };

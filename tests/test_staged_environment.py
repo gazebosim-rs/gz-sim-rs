@@ -1,18 +1,140 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
 import json
+import importlib.util
+import io
 import os
+from contextlib import redirect_stderr
 from pathlib import Path
 import shlex
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 VERIFIER = Path(__file__).resolve().parents[1] / 'scripts/verify.py'
 
 
+def load_verifier():
+    spec = importlib.util.spec_from_file_location('wire_input_verify', VERIFIER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class StagedEnvironment(unittest.TestCase):
+    def test_wire_input_paths_fail_before_any_verifier_command(self):
+        verify = load_verifier()
+        with tempfile.TemporaryDirectory(prefix='gz-wire-input-selection-') as directory:
+            root = Path(directory)
+            valid = root / 'originals'
+            valid.mkdir()
+            (valid / 'child').mkdir()
+            ordinary_file = root / 'file'
+            ordinary_file.write_text('not a directory')
+            linked = root / 'linked'
+            linked.symlink_to(valid, target_is_directory=True)
+            invalid = ['relative', str(root / 'missing'), str(ordinary_file), str(linked),
+                       str(linked / 'child'), str(valid / '..' / 'originals')]
+            for selected in invalid:
+                with self.subTest(selected=selected), \
+                        patch.dict(os.environ, {'GZ_PYTHON_WIRE_INPUTS': str(valid)}, clear=True), \
+                        patch.object(sys, 'argv', [str(VERIFIER), '--python-wire-inputs', selected]), \
+                        patch.object(verify, 'run') as run, \
+                        patch.object(verify.local_release_scope, 'check_upstream_port_history') as history, \
+                        redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as error:
+                        verify.main()
+                    self.assertEqual(error.exception.code, 2)
+                    run.assert_not_called()
+                    history.assert_not_called()
+            with patch.object(verify, 'run') as run:
+                with self.assertRaises(verify.argparse.ArgumentTypeError):
+                    verify.staged(root / 'missing')
+                run.assert_not_called()
+
+    def test_invalid_environment_default_cannot_fall_back_to_acquisition(self):
+        verify = load_verifier()
+        with tempfile.TemporaryDirectory(prefix='gz-wire-input-default-') as directory:
+            for value in ('', 'relative', str(Path(directory) / 'missing')):
+                with self.subTest(value=value), \
+                        patch.dict(os.environ, {'GZ_PYTHON_WIRE_INPUTS': value}, clear=True), \
+                        patch.object(sys, 'argv', [str(VERIFIER)]), \
+                        patch.object(verify, 'run') as run, \
+                        patch.object(verify.local_release_scope, 'check_upstream_port_history') as history, \
+                        redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as error:
+                        verify.main()
+                    self.assertEqual(error.exception.code, 2)
+                    run.assert_not_called()
+                    history.assert_not_called()
+
+    def test_staged_cli_forwards_selected_originals_to_exported_verifier(self):
+        verify = load_verifier()
+        with tempfile.TemporaryDirectory(prefix='gz-wire-staged-inputs-') as directory:
+            root = Path(directory)
+            inputs = root / 'original wheels and compiler'
+            inputs.mkdir()
+            source = root / 'source'
+            source.mkdir()
+            tree = 'a' * 40
+
+            def git(command, **kwargs):
+                self.assertIn(command, (['git', 'write-tree'], ['git', 'rev-parse', '--local-env-vars']))
+                stdout = tree if command[1] == 'write-tree' else 'GIT_DIR\nGIT_INDEX_FILE\n'
+                return subprocess.CompletedProcess(command, 0, stdout=stdout)
+
+            def export(actual_tree, candidate):
+                self.assertEqual(actual_tree, tree)
+                (candidate / 'scripts').mkdir(parents=True)
+                (candidate / 'scripts/verify.py').write_text('owned exported fixture; not executed\n')
+
+            with patch.dict(os.environ, {'GZ_PYTHON_WIRE_INPUTS': 'bad-default',
+                                        'GIT_DIR': 'caller-git', 'GIT_INDEX_FILE': 'caller-index'}, clear=True), \
+                    patch.object(sys, 'argv', [str(VERIFIER), '--staged', '--python-wire-inputs', str(inputs)]), \
+                    patch.object(verify, 'ROOT', source), patch.object(verify, 'run', side_effect=git), \
+                    patch.object(verify.local_release_scope, 'check_upstream_port_history'), \
+                    patch.object(verify, 'export_snapshot', side_effect=export), \
+                    patch.object(verify, 'changed_sources', return_value={}), \
+                    patch.object(verify, 'retain_staged_evidence') as retain, \
+                    patch.object(verify.subprocess, 'run') as child:
+                verify.main()
+            child.assert_called_once()
+            command = child.call_args.args[0]
+            candidate = child.call_args.kwargs['cwd']
+            self.assertEqual(command, [sys.executable, str(candidate / 'scripts/verify.py'),
+                                      '--changed-lines', str(candidate.parent / 'changed-lines.json'),
+                                      '--python-wire-inputs', str(inputs)])
+            self.assertTrue(child.call_args.kwargs['check'])
+            self.assertNotIn('GIT_DIR', child.call_args.kwargs['env'])
+            self.assertNotIn('GIT_INDEX_FILE', child.call_args.kwargs['env'])
+            self.assertEqual(retain.call_args.args, (tree, candidate, 'passed'))
+
+    def test_normal_input_selection_keeps_native_client_and_coverage_mandatory(self):
+        verify = load_verifier()
+        with tempfile.TemporaryDirectory(prefix='gz-wire-normal-inputs-') as directory:
+            inputs = Path(directory) / 'originals'
+            inputs.mkdir()
+            cases = [([], {}, None), ([], {'GZ_PYTHON_WIRE_INPUTS': str(inputs)}, inputs),
+                     (['--python-wire-inputs', str(inputs)], {'GZ_PYTHON_WIRE_INPUTS': 'bad-default'}, inputs)]
+            for arguments, environment, expected in cases:
+                calls = []
+                with self.subTest(arguments=arguments, environment=environment), \
+                        patch.dict(os.environ, environment, clear=True), \
+                        patch.object(sys, 'argv', [str(VERIFIER), *arguments]), \
+                        patch.object(verify.local_release_scope, 'check_upstream_port_history'), \
+                        patch.object(verify, 'run', side_effect=lambda command, **kwargs: calls.append(command)), \
+                        patch.object(verify, 'coverage', side_effect=lambda changed: calls.append(('coverage', changed))):
+                    verify.main()
+                client_command = [sys.executable, 'scripts/qualify-python-wire-client.py']
+                if expected is not None:
+                    client_command += ['--offline-inputs', str(expected)]
+                self.assertEqual(calls[-3:], [[sys.executable, 'scripts/qualify-rapier-runtime.py'],
+                                             client_command, ('coverage', None)])
+                self.assertIn(['cargo', 'fmt', '--all', '--', '--check'], calls)
+                self.assertIn([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'], calls)
+
     def test_worktree_hook_preserves_alternate_index_and_isolates_child_git(self):
         with tempfile.TemporaryDirectory(prefix='gz-sim-hook-') as directory:
             root = Path(directory)

@@ -24,6 +24,29 @@ import profile_process
 ROOT = Path(__file__).resolve().parents[1]
 WIRE_HELPER_INPUTS = ("tests/support/wire_peer.rs",
                       "crates/gz-render-worker/tests/support/camera_wire.rs")
+PYTHON_WIRE_INPUTS = (
+    "scripts/prepare-python-wire-client.py", "scripts/qualify-python-wire-client.py",
+    "scripts/python_wire_client_evidence.py", "docs/R9_PYTHON_WIRE_CLIENT.md",
+    "examples/python-wire-client/client.py", "examples/python-wire-client/inputs.json",
+    "examples/python-wire-client/requirements.txt", "examples/python-wire-client/BUILD.md",
+    "examples/python-wire-client/USAGE.md", "examples/python-wire-client/tests/test_client.py",
+    "examples/python-wire-client/tests/test_live.py", "tests/test_python_wire_client_prepare.py",
+    "tests/test_python_wire_client_qualification.py", "tests/test_python_wire_client_evidence.py",
+    "tests/test_profile_process.py", "tests/test_staged_evidence.py",
+    "tests/test_selected_native_gate.py", "tests/test_staged_environment.py", ".github/workflows/ci.yml",
+)
+
+
+def python_wire_inputs(root):
+    """Close the external example's Source without changing Rust ownership."""
+    marker = root / "scripts/qualify-python-wire-client.py"
+    if not marker.exists():
+        return []  # Older retained fixtures predate this mandatory component.
+    paths = [root / name for name in PYTHON_WIRE_INPUTS]
+    if any(path.is_symlink() or not path.is_file()
+           or not path.resolve().is_relative_to(root.resolve()) for path in paths):
+        raise ValueError("missing or unsafe Python wire-client Source input")
+    return paths
 
 
 def run(command, **kwargs):
@@ -930,6 +953,7 @@ def coverage(changed_file=None, *, renderer_companion=False):
     inputs = list(dict.fromkeys([*audit_sources, ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml",
                                  ROOT / ".cargo/config.toml",
                                  *[ROOT / name for name in WIRE_HELPER_INPUTS],
+                                 *python_wire_inputs(ROOT),
                                  wrapper, ROOT / "scripts/verify.py", ROOT / "scripts/profile_process.py",
                                  ROOT / "scripts/coverage-test-runner.rs", ROOT / "scripts/local_scene_courses.py",
                                  *local_scene_courses.sources(ROOT),
@@ -1072,7 +1096,7 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             if data.get("inputs", {}).get(filename) != local_release_scope.digest(candidate / filename):
                 raise ValueError(f"staged local input differs: {filename}")
     for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs", "scripts/local_scene_courses.py",
-                   *WIRE_HELPER_INPUTS):
+                   *WIRE_HELPER_INPUTS, *[str(path.relative_to(candidate)) for path in python_wire_inputs(candidate)]):
         helper = candidate / source
         required_wire = (source in WIRE_HELPER_INPUTS and contract_path.is_file()
                          and contract.get("interoperability") == "wire-protocol")
@@ -1180,6 +1204,59 @@ def retain_rapier_evidence(candidate, output, hashes, missing):
         raise ValueError("native-off artifact disappeared during retention")
 
 
+def retain_python_wire_evidence(candidate, output, hashes, missing):
+    """Retain ordinary R9 proof, including failures, without its live venv."""
+    marker = candidate / "scripts/python_wire_client_evidence.py"
+    if not marker.exists():
+        return  # Legacy fixtures do not claim this component.
+    if marker.is_symlink() or not marker.resolve().is_relative_to(candidate.resolve()):
+        raise ValueError("unsafe Python wire-client reader Source")
+    spec = importlib.util.spec_from_file_location("retained_python_wire_reader", marker)
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    directory = candidate / "artifacts/coverage/python-wire-client"
+    report = None
+    try:
+        report = reader.validate_evidence(candidate, directory)
+    except (ValueError, FileNotFoundError) as error:
+        missing.append("python-wire-client: " + str(error))
+    if not directory.exists():
+        return
+    if directory.is_symlink() or not directory.resolve().is_relative_to(candidate.resolve()):
+        raise ValueError("unsafe Python wire-client evidence directory")
+    expected = report["artifacts_sha256"] if report is not None else None
+    pending, copied, total = [directory], set(), 0
+    while pending:
+        parent = pending.pop()
+        for source in sorted(parent.iterdir()):
+            relative = source.relative_to(directory).as_posix()
+            if relative in {"prefix", "prepare-work", "cwd", "tmp", "cache"}:
+                continue  # Closed full originals survive in runtime-environment.tar.gz.
+            if source.is_symlink() or not source.resolve().is_relative_to(directory.resolve()):
+                raise ValueError("unsafe Python wire-client artifact during retention")
+            if source.is_dir():
+                pending.append(source)
+                continue
+            if not source.is_file():
+                raise ValueError("nonregular Python wire-client artifact")
+            total += source.stat().st_size
+            if total > 2 * 1024**3 or len(copied) >= 50000:
+                raise ValueError("Python wire-client retained proof exceeds bound")
+            blob = source.read_bytes()
+            digest = hashlib.sha256(blob).hexdigest()
+            if expected is not None and digest != expected.get(relative):
+                raise ValueError("Python wire-client artifact changed during retention")
+            name = "python-wire-client/" + relative
+            target = output / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+            target.chmod(source.stat().st_mode & 0o777)
+            hashes[name] = digest
+            copied.add(relative)
+    if expected is not None and copied != set(expected):
+        raise ValueError("Python wire-client artifact disappeared during retention")
+
+
 def retain_staged_evidence(tree, candidate, state):
     directory = ROOT / "artifacts/staged"
     directory.mkdir(parents=True, exist_ok=True)
@@ -1200,6 +1277,7 @@ def retain_staged_evidence(tree, candidate, state):
         missing.append("profile-index.json")
     retain_profile_evidence(candidate, output, hashes, missing)
     retain_rapier_evidence(candidate, output, hashes, missing)
+    retain_python_wire_evidence(candidate, output, hashes, missing)
     profile_missing = missing[profile_missing_at:]
     (output / "stage-result.json").write_text(json.dumps({
         "tree": tree, "checks_state": state,
@@ -1212,7 +1290,22 @@ def retain_staged_evidence(tree, candidate, state):
         raise ValueError(f"missing retained profile evidence: {profile_missing}")
 
 
-def staged():
+def python_wire_input_directory(value):
+    """Select only an explicit ordinary directory; never recover by acquisition."""
+    path = Path(value)
+    try:
+        if (not path.is_absolute() or not path.is_dir() or path.is_symlink()
+                or path.resolve(strict=True) != path
+                or any(parent.is_symlink() for parent in path.parents)):
+            raise ValueError("not an ordinary canonical absolute directory")
+    except (OSError, ValueError) as error:
+        raise argparse.ArgumentTypeError("invalid Python wire-client originals directory: " + str(path)) from error
+    return path
+
+
+def staged(wire_inputs=None):
+    if wire_inputs is not None:
+        wire_inputs = python_wire_input_directory(wire_inputs)
     tree = run(["git", "write-tree"], capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory(prefix="gz-sim-index-") as directory:
         candidate = Path(directory) / "repo"
@@ -1229,7 +1322,10 @@ def staged():
             for key in keys:
                 env.pop(key, None)
             state = "checks_failed"
-            subprocess.run([sys.executable, str(candidate / "scripts/verify.py"), "--changed-lines", str(manifest)], cwd=candidate, env=env, check=True)
+            command = [sys.executable, str(candidate / "scripts/verify.py"), "--changed-lines", str(manifest)]
+            if wire_inputs is not None:
+                command += ["--python-wire-inputs", str(wire_inputs)]
+            subprocess.run(command, cwd=candidate, env=env, check=True)
             state = "index_changed"
             if run(["git", "write-tree"], capture_output=True, text=True).stdout.strip() != tree:
                 raise ValueError("index changed during verification")
@@ -1254,6 +1350,9 @@ def main():
     parser.add_argument("--renderer-companion", action="store_true",
                         help="run the complete independent renderer profile on a second runner")
     parser.add_argument("--changed-lines", help=argparse.SUPPRESS)
+    parser.add_argument("--python-wire-inputs", type=python_wire_input_directory,
+                        default=os.environ.get("GZ_PYTHON_WIRE_INPUTS"),
+                        help="exact retained Python client originals directory (default: GZ_PYTHON_WIRE_INPUTS)")
     args = parser.parse_args()
     # A staged child is a plain source export. Its Git parent checks upstream before export.
     if not args.changed_lines or (ROOT / ".git").exists():
@@ -1264,7 +1363,7 @@ def main():
         coverage(args.changed_lines, renderer_companion=True)
         return
     if args.staged:
-        staged()
+        staged(args.python_wire_inputs)
         return
     if not args.coverage_only:
         run(["cargo", "fmt", "--all", "--", "--check"])
@@ -1284,6 +1383,10 @@ def main():
              "--", "--ignored", "--exact", "ordinary_build_rejects_the_software_qualification_selector"],
             env=dict(os.environ, GZ_GPU_TEST_SOFTWARE="llvmpipe", RUSTC_WORKSPACE_WRAPPER=""))
     run([sys.executable, "scripts/qualify-rapier-runtime.py"])
+    client_command = [sys.executable, "scripts/qualify-python-wire-client.py"]
+    if args.python_wire_inputs is not None:
+        client_command += ["--offline-inputs", str(args.python_wire_inputs)]
+    run(client_command)
     coverage(args.changed_lines)
 
 

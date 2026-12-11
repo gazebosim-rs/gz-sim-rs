@@ -859,3 +859,216 @@ fn actual_cli_camera_worker_publishes_depth_and_finishes_its_exact_iteration_bud
     );
     assert!(!stderr.contains("Error:"), "{stderr}");
 }
+
+#[test]
+fn scalar_320_publication_is_lazy_bounded_and_reset_cancels_ready_pixels() {
+    if isolation::child(
+        "m6_depth::scalar_320_publication_is_lazy_bounded_and_reset_cancels_ready_pixels",
+        90,
+    ) {
+        return;
+    }
+    let xml = XML
+        .replace("<width>64</width>", "<width>320</width>")
+        .replace("<height>64</height>", "<height>240</height>");
+    let mut rig = Rig::with_xml(&xml);
+    let id = rig
+        .app
+        .server()
+        .simulation()
+        .world()
+        .iter_entities()
+        .find(|node| node.contains::<gz_sim_scene::CameraSensor>())
+        .unwrap()
+        .get::<EntityId>()
+        .unwrap()
+        .get();
+    let infos = rig
+        .observer
+        .declare_subscriber(rig.info.clone())
+        .wait()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while rig.app.camera_demand().unwrap() != Some((false, true)) {
+        assert!(Instant::now() < deadline);
+        thread::yield_now();
+    }
+    let first = rig.app.update(&rig.settings).unwrap();
+    assert_eq!(first.info.sim_time, Duration::from_millis(1));
+    assert!(rig.app.camera_worker_diagnostics(id).is_none());
+    let packet = infos.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!(
+        packet.attachment().unwrap().to_bytes().as_ref(),
+        b"gz.msgs.CameraInfo"
+    );
+    let calibration = CameraInfo::decode(packet.payload().to_bytes().as_ref()).unwrap();
+    assert_eq!((calibration.width, calibration.height), (320, 240));
+    let expected = [160., 0., 160., 0., 160., 120., 0., 0., 1.];
+    for (a, b) in calibration.intrinsics.unwrap().k.iter().zip(expected) {
+        assert!((*a - b).abs() < 1e-12);
+    }
+    let images = rig
+        .observer
+        .declare_subscriber(rig.image.clone())
+        .wait()
+        .unwrap();
+    rig.matching();
+    for _ in 1..100 {
+        rig.app.tick(&rig.settings).unwrap();
+    }
+    assert_eq!(rig.app.capture().unwrap().1, Some(Progress::Pending));
+    for _ in 100..200 {
+        rig.app.server_mut().update().unwrap();
+    }
+    assert!(matches!(
+        rig.app.capture(),
+        Err(CameraServerError::Camera(CameraOutputError::Busy))
+    ));
+    rig.frame_ready();
+    assert_eq!(
+        rig.app.server().simulation().elapsed(),
+        Duration::from_millis(200)
+    );
+    assert_eq!(rig.app.pump().unwrap(), Some(Progress::ImagePublished));
+    let sample = images
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        sample.attachment().unwrap().to_bytes().as_ref(),
+        b"gz.msgs.Image"
+    );
+    let image = Image::decode(sample.payload().to_bytes().as_ref()).unwrap();
+    assert_eq!(
+        (image.width, image.height, image.step, image.data.len()),
+        (320, 240, 1280, 320 * 240 * 4)
+    );
+    assert_eq!(image.pixel_format_type, PixelFormatType::RFloat32 as i32);
+    header(
+        image.header.clone().unwrap(),
+        Duration::from_millis(100),
+        Some(0),
+    );
+    let offset = (120 * 320 + 160) * 4;
+    assert!(
+        (f32::from_le_bytes(image.data[offset..offset + 4].try_into().unwrap()) - 4.).abs() < 1e-4
+    );
+    assert_eq!(
+        f32::from_le_bytes(image.data[..4].try_into().unwrap()),
+        f32::INFINITY
+    );
+    // Hold a second completed320 image through reset; it must never publish.
+    for _ in 200..300 {
+        rig.app.tick(&rig.settings).unwrap();
+    }
+    assert_eq!(rig.app.capture().unwrap().1, Some(Progress::Pending));
+    rig.frame_ready();
+    rig.control(true, true);
+    assert!(matches!(
+        rig.app.pump(),
+        Err(CameraServerError::Server(
+            gz_sim_server::Error::IoPreparationRequired
+        ))
+    ));
+    assert!(images.try_recv().unwrap().is_none());
+    rig.app.prepare_io(&rig.settings).unwrap();
+    let reset = rig.app.update(&rig.settings).unwrap();
+    assert_eq!((reset.info.epoch, reset.info.sim_time), (1, Duration::ZERO));
+    rig.matching();
+    rig.control(false, false);
+    let resumed = rig.app.update(&rig.settings).unwrap();
+    assert_eq!(
+        (resumed.info.epoch, resumed.info.sim_time),
+        (1, Duration::from_millis(1))
+    );
+    rig.frame_ready();
+    assert_eq!(rig.app.pump().unwrap(), Some(Progress::ImagePublished));
+    let fresh = Image::decode(
+        images
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .unwrap()
+            .payload()
+            .to_bytes()
+            .as_ref(),
+    )
+    .unwrap();
+    header(fresh.header.unwrap(), Duration::from_millis(1), Some(0));
+    assert_eq!(fresh.data, image.data);
+    drop(images);
+    drop(infos);
+    rig.app.shutdown();
+    assert!(!rig.app.has_camera_output());
+}
+
+#[test]
+fn scalar_320_rgb_reaches_canonical_image_and_camera_info_topics() {
+    if isolation::child(
+        "m6_depth::scalar_320_rgb_reaches_canonical_image_and_camera_info_topics",
+        90,
+    ) {
+        return;
+    }
+    let xml = XML
+        .replace("<width>64</width>", "<width>320</width>")
+        .replace("<height>64</height>", "<height>240</height>")
+        .replace("type=\"depth_camera\"", "type=\"camera\"");
+    let mut rig = Rig::with_xml(&xml);
+    let images = rig
+        .observer
+        .declare_subscriber(rig.image.clone())
+        .wait()
+        .unwrap();
+    let infos = rig
+        .observer
+        .declare_subscriber(rig.info.clone())
+        .wait()
+        .unwrap();
+    rig.matching();
+    let committed = rig.app.update(&rig.settings).unwrap();
+    assert_eq!(committed.requested, Some(Progress::Pending));
+    let info = CameraInfo::decode(
+        infos
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .unwrap()
+            .payload()
+            .to_bytes()
+            .as_ref(),
+    )
+    .unwrap();
+    assert_eq!((info.width, info.height), (320, 240));
+    header(info.header.unwrap(), committed.info.sim_time, None);
+    rig.frame_ready();
+    assert_eq!(rig.app.pump().unwrap(), Some(Progress::ImagePublished));
+    let sample = images
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        sample.attachment().unwrap().to_bytes().as_ref(),
+        b"gz.msgs.Image"
+    );
+    let image = Image::decode(sample.payload().to_bytes().as_ref()).unwrap();
+    assert_eq!(
+        (image.width, image.height, image.step, image.data.len()),
+        (320, 240, 960, 320 * 240 * 3)
+    );
+    assert_eq!(image.pixel_format_type, PixelFormatType::RgbInt8 as i32);
+    header(image.header.unwrap(), committed.info.sim_time, Some(0));
+    // Independent literal red box spans x/y pixel offsets less than160/4=40.
+    for y in 90..150 {
+        for x in 130..190 {
+            let p = &image.data[(y * 320 + x) * 3..][..3];
+            assert!(p[0] > p[1] && p[0] > p[2]);
+        }
+    }
+    rig.control(true, false);
+    for _ in 0..3 {
+        let paused = rig.app.update(&rig.settings).unwrap();
+        assert!(paused.info.paused && paused.info.dt.is_zero());
+    }
+    assert!(images.try_recv().unwrap().is_none());
+    rig.app.shutdown();
+    assert!(!rig.app.has_camera_output());
+}

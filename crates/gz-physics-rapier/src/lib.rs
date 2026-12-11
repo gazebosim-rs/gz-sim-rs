@@ -28,9 +28,11 @@ mod support_loss;
 pub use support_loss::{SupportLoss, SupportLossReason};
 mod box_features;
 mod contact_dispatcher;
+mod contact_geometry;
 #[cfg(feature = "landing-audit")]
 pub use box_features::ReturnFeatureMode;
 pub use box_features::{ReturnFeatureCounts, ReturnPlaneEvidence, ReturningBoxFeatureReceipt};
+pub use contact_geometry::ContactGeometry;
 mod approach_clearance;
 mod box_timing;
 pub use articulation_support::{HeldSupportStatus, SupportExpiry};

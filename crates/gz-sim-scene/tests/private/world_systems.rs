@@ -443,3 +443,84 @@ fn logical_camera_system_metadata_is_closed_unique_and_inert_without_a_sensor() 
         assert!(validate(&parsed.worlds[0]).is_err(), "{plugins}");
     }
 }
+
+#[test]
+fn scalar_camera_presets_do_not_expand_any_loaded_pair() {
+    let xml = include_str!("../fixtures/camera-binding.sdf");
+    let large = xml
+        .replace("<width>64</width>", "<width>320</width>")
+        .replace("<height>64</height>", "<height>240</height>");
+    let sim = load_world_with_sdf_step(
+        &large,
+        "scalar320",
+        "default",
+        &sdformat::NoResources,
+        PhysicsEngine::Tpe,
+    )
+    .unwrap();
+    let camera = sim
+        .world()
+        .iter_entities()
+        .find_map(|node| node.get::<CameraSensor>())
+        .unwrap();
+    assert_eq!(
+        (
+            camera.0.camera().unwrap().image_width,
+            camera.0.camera().unwrap().image_height
+        ),
+        (320, 240)
+    );
+    for dimensions in [(319, 240), (320, 239), (640, 480)] {
+        let bad = large
+            .replace(
+                "<width>320</width>",
+                &format!("<width>{}</width>", dimensions.0),
+            )
+            .replace(
+                "<height>240</height>",
+                &format!("<height>{}</height>", dimensions.1),
+            );
+        assert!(
+            load_world_with_sdf_step(
+                &bad,
+                "bad-scalar",
+                "default",
+                &sdformat::NoResources,
+                PhysicsEngine::Tpe
+            )
+            .is_err()
+        );
+    }
+    for fixture in [
+        include_str!("../../../../examples/m63_two_rgb_cameras.sdf"),
+        include_str!("../../../../examples/m69_two_depth_cameras.sdf"),
+        include_str!("../../../../examples/m71_mixed_cameras.sdf"),
+    ] {
+        assert!(
+            load_world_with_sdf_step(
+                fixture,
+                "small-pair",
+                "default",
+                &sdformat::NoResources,
+                PhysicsEngine::Rapier
+            )
+            .is_ok()
+        );
+        let large = fixture
+            .replacen("<width>64</width>", "<width>320</width>", 1)
+            .replacen("<height>64</height>", "<height>240</height>", 1);
+        assert!(matches!(
+            load_world_with_sdf_step(
+                &large,
+                "large-pair",
+                "default",
+                &sdformat::NoResources,
+                PhysicsEngine::Rapier
+            ),
+            Err(LoadError::Unsupported {
+                feature: "paired cameras require 64 by 64 targets",
+                ..
+            })
+        ));
+    }
+}

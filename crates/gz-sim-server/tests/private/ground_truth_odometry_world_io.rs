@@ -18,7 +18,8 @@ fn world_owner_routes_three_ground_truth_types_with_disjoint_failure_slots() {
         config,
     )
     .unwrap();
-    assert_eq!(io.publication_failures.len(), 17);
+    // Contact appends slot 17; all retained family indexes remain unchanged.
+    assert_eq!(io.publication_failures.len(), 18);
     let slots = [
         GROUND_TRUTH_ODOMETRY_FAILURE_INDEX,
         GROUND_TRUTH_ODOMETRY_COVARIANCE_FAILURE_INDEX,

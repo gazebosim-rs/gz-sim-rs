@@ -296,3 +296,68 @@ fn finite_wind_requires_air_speed_admission_and_never_bypasses_nonfinite_refusal
         ));
     }
 }
+
+#[test]
+fn contact_preflight_and_generic_guard_admit_the_real_fixture_without_dropping_producers() {
+    let xml = include_str!("../fixtures/r2_contact.sdf");
+    let source = sdformat::load_str(xml, "contact-guard", &sdformat::NoResources).unwrap();
+    let original = &source.worlds[0];
+    let fresh_world = || {
+        sdformat::load_str(xml, "contact-guard", &sdformat::NoResources)
+            .expect("same contact fixture")
+            .worlds
+            .remove(0)
+    };
+    assert!(
+        crate::contact_sensor::preflight(&source, original, crate::PhysicsEngine::Rapier).is_ok()
+    );
+    assert!(validate(original, false, false).is_ok());
+    assert!(
+        crate::load_world_with_sdf_step(
+            xml,
+            "contact-guard",
+            "default",
+            &sdformat::NoResources,
+            crate::PhysicsEngine::Rapier
+        )
+        .is_ok()
+    );
+    for case in 0..3 {
+        let mut world = fresh_world();
+        let sensor = &mut world.models[1].links[0].sensors[0];
+        match case {
+            0 => sensor.visualize = true,
+            1 => sensor.plugins.push(Plugin {
+                name: "p".into(),
+                filename: "p.so".into(),
+                xml: "<plugin/>".into(),
+            }),
+            _ => sensor.extensions.push(extension(sensor.source.clone())),
+        }
+        failure(
+            &world,
+            [
+                "sensor visualization",
+                "sensor plugins",
+                "sensor extensions",
+            ][case],
+        );
+    }
+    let mut world = fresh_world();
+    world.models[1].links[0].sensors[0].kind = "imu".into();
+    assert!(
+        crate::contact_sensor::preflight(&source, &world, crate::PhysicsEngine::Rapier).is_err()
+    );
+}
+
+#[test]
+fn typed_default_source_less_bounce_is_not_generic_surface_or_isotropic_friction() {
+    let mut value = world();
+    let collision = &mut value.models[0].links[0].collisions[0];
+    collision.surface.friction.ode.source = Some(collision.source.clone());
+    assert!(crate::local_isotropic_friction(&collision.surface).is_some());
+    collision.surface.bounce = Some(sdformat::Bounce::default());
+    assert!(collision.surface.source.is_none());
+    assert!(crate::local_isotropic_friction(&collision.surface).is_none());
+    failure(&value, "collision bounce metadata");
+}

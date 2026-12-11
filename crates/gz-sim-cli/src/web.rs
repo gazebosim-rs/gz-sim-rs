@@ -27,6 +27,37 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Immutable browser permission shared by WebSocket and asset workers.
+#[derive(Clone, Copy, Default)]
+pub(super) struct OriginPolicy(Option<u16>);
+
+impl OriginPolicy {
+    pub(super) fn selected(port: u16) -> io::Result<Self> {
+        if port < 1024 {
+            return Err(io::Error::other("viewer HTTP port must be in 1024..=65535"));
+        }
+        Ok(Self(Some(port)))
+    }
+
+    fn allows(self, origin: &str) -> bool {
+        match self.0 {
+            Some(port) => {
+                origin == format!("http://127.0.0.1:{port}")
+                    || origin == format!("http://localhost:{port}")
+            }
+            None => matches!(
+                origin,
+                "http://127.0.0.1:8080"
+                    | "http://localhost:8080"
+                    | "http://127.0.0.1:8081"
+                    | "http://localhost:8081"
+                    | "http://127.0.0.1:8082"
+                    | "http://localhost:8082"
+            ),
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Action {
@@ -176,6 +207,25 @@ fn next_scene_sequence(current: u64) -> io::Result<u64> {
 }
 
 impl Bridge {
+    pub(super) fn with_http_port(
+        sim: &Simulation,
+        world: &str,
+        port: u16,
+        sdf: Option<&sdformat::Sdf>,
+        recording_path: Option<&std::path::Path>,
+        http_port: u16,
+    ) -> io::Result<Self> {
+        let origins = OriginPolicy::selected(http_port)?;
+        Self::with_origin_options(
+            sim,
+            world,
+            TcpListener::bind((Ipv4Addr::LOCALHOST, port))?,
+            sdf,
+            recording_path,
+            origins,
+        )
+    }
+
     pub(super) fn new(sim: &Simulation, world: &str, port: u16) -> io::Result<Self> {
         Self::with_recording_options(
             sim,
@@ -237,12 +287,33 @@ impl Bridge {
         sdf: Option<&sdformat::Sdf>,
         recording_path: Option<&std::path::Path>,
     ) -> io::Result<Self> {
+        Self::with_origin_options(
+            sim,
+            world,
+            listener,
+            sdf,
+            recording_path,
+            OriginPolicy::default(),
+        )
+    }
+
+    fn with_origin_options(
+        sim: &Simulation,
+        world: &str,
+        listener: TcpListener,
+        sdf: Option<&sdformat::Sdf>,
+        recording_path: Option<&std::path::Path>,
+        origins: OriginPolicy,
+    ) -> io::Result<Self> {
         if recording_path.is_some() && (sdf.is_none() || world != "default") {
             return Err(io::Error::other(
                 "recording requires the default lifecycle world",
             ));
         }
-        let assets = assets::Assets::new(sim)?;
+        let assets = match origins.0 {
+            None => assets::Assets::new(sim)?,
+            Some(_) => assets::Assets::with_origins(sim, origins)?,
+        };
         let scene = match &assets {
             Some(assets) => snapshot::extract_with_assets(sim, world, 0, Some(assets))?,
             None => snapshot::extract(sim, world, 0)?,
@@ -296,6 +367,7 @@ impl Bridge {
                         &scan_connected,
                         &sender,
                         socket::Modes {
+                            origins,
                             lifecycle: lifecycle_enabled,
                             recording: recording_enabled,
                             credit_connected,
@@ -304,7 +376,10 @@ impl Bridge {
                 })?
         };
         eprintln!(
-            "gzweb-rs WebSocket: ws://127.0.0.1:{port}/ (viewer HTTP origin port 8080, 8081 or 8082)"
+            "gzweb-rs WebSocket: ws://127.0.0.1:{port}/ (viewer HTTP ports {:?})",
+            origins
+                .0
+                .map_or_else(|| vec![8080, 8081, 8082], |port| vec![port])
         );
         Ok(Self {
             paused_view: None,
@@ -614,6 +689,15 @@ mod lifecycle_tests;
 
 pub(super) fn replay(path: &std::path::Path, port: u16, stop: &AtomicBool) -> io::Result<()> {
     recording::replay(path, port, stop)
+}
+
+pub(super) fn replay_with_http_port(
+    path: &std::path::Path,
+    port: u16,
+    stop: &AtomicBool,
+    http_port: u16,
+) -> io::Result<()> {
+    recording::replay_with_origins(path, port, stop, OriginPolicy::selected(http_port)?)
 }
 
 /// Immutable visual resources for an offline recording. Building this table opens no listener.
