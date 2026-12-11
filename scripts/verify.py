@@ -24,6 +24,29 @@ import profile_process
 ROOT = Path(__file__).resolve().parents[1]
 WIRE_HELPER_INPUTS = ("tests/support/wire_peer.rs",
                       "crates/gz-render-worker/tests/support/camera_wire.rs")
+PYTHON_WIRE_INPUTS = (
+    "scripts/prepare-python-wire-client.py", "scripts/qualify-python-wire-client.py",
+    "scripts/python_wire_client_evidence.py", "docs/R9_PYTHON_WIRE_CLIENT.md",
+    "examples/python-wire-client/client.py", "examples/python-wire-client/inputs.json",
+    "examples/python-wire-client/requirements.txt", "examples/python-wire-client/BUILD.md",
+    "examples/python-wire-client/USAGE.md", "examples/python-wire-client/tests/test_client.py",
+    "examples/python-wire-client/tests/test_live.py", "tests/test_python_wire_client_prepare.py",
+    "tests/test_python_wire_client_qualification.py", "tests/test_python_wire_client_evidence.py",
+    "tests/test_profile_process.py", "tests/test_staged_evidence.py",
+    "tests/test_selected_native_gate.py", "tests/test_staged_environment.py", ".github/workflows/ci.yml",
+)
+
+
+def python_wire_inputs(root):
+    """Close the external example's Source without changing Rust ownership."""
+    marker = root / "scripts/qualify-python-wire-client.py"
+    if not marker.exists():
+        return []  # Older retained fixtures predate this mandatory component.
+    paths = [root / name for name in PYTHON_WIRE_INPUTS]
+    if any(path.is_symlink() or not path.is_file()
+           or not path.resolve().is_relative_to(root.resolve()) for path in paths):
+        raise ValueError("missing or unsafe Python wire-client Source input")
+    return paths
 
 
 def run(command, **kwargs):
@@ -558,9 +581,15 @@ def headless_test_groups(prepared):
             for group, roots in groups.items()]
 
 
-def headless_test_execution(command, prepared_output, directory, env):
-    if command.count("--all-targets") != 1 or "--" in command:
-        raise ValueError("unexpected headless Cargo target selection")
+def headless_test_execution(command, prepared_output, directory, env, *, profile="headless"):
+    """Run the same prepared target partition for either complete profile."""
+    if profile not in ("headless", "renderer") or command.count("--all-targets") != 1:
+        raise ValueError("unexpected grouped Cargo target selection")
+    boundary = command.index("--") if "--" in command else len(command)
+    cargo_args, test_args = command[:boundary], command[boundary:]
+    if ((profile == "headless" and test_args)
+            or (profile == "renderer" and test_args != ["--", "--nocapture"])):
+        raise ValueError("unexpected grouped libtest arguments")
     prepared = cargo_build_rows(prepared_output)
     groups = headless_test_groups(prepared)
     # The exact output filenames bind Cargo's dependency fingerprints. Verify
@@ -570,13 +599,16 @@ def headless_test_execution(command, prepared_output, directory, env):
         return json.dumps({k: v for k, v in row.items() if k != "fresh"}, sort_keys=True)
 
     expected = {identity(row) for row in prepared}
+    if len(expected) != len(prepared):
+        raise ValueError("duplicate prepared Cargo artifact")
     seen = set()
+    actual_records = {}
     results = []
     plan = []
     for group, selectors, roots in groups:
-        args = [arg for arg in command if arg != "--all-targets"] + selectors
+        args = [arg for arg in cargo_args if arg != "--all-targets"] + selectors + test_args
         plan.append({"name": group, "command": args, "test_executables": roots})
-    (directory / "headless-test-groups.json").write_text(json.dumps(plan, indent=2) + "\n")
+    (directory / f"{profile}-test-groups.json").write_text(json.dumps(plan, indent=2) + "\n")
     for item in plan:
         result = profile_process.run(item["command"], cwd=ROOT, env=env, directory=directory,
                                      label="tests-" + item["name"])
@@ -587,14 +619,24 @@ def headless_test_execution(command, prepared_output, directory, env):
         rows = cargo_build_rows(result.stdout)
         roots = sorted(row["executable"] for row in rows if row["profile"]["test"] and row.get("executable"))
         actual = {identity(row) for row in rows}
-        if roots != item["test_executables"] or not actual <= expected:
-            raise ValueError(f"headless group {item['name']} changed the prepared Cargo graph")
+        if (roots != item["test_executables"] or len(actual) != len(rows)
+                or not actual <= expected):
+            raise ValueError(f"{profile} group {item['name']} changed the prepared Cargo graph")
         seen.update(actual)
+        for row in rows:
+            actual_records.setdefault(identity(row), row)
     status = next((result.returncode for result in results if result.returncode), 0)
     if not status and seen != expected:
-        raise ValueError("headless test groups omitted prepared Cargo artifacts")
-    return subprocess.CompletedProcess(command, status, "".join(r.stdout for r in results),
-                                      "".join(r.stderr for r in results))
+        raise ValueError(f"{profile} test groups omitted prepared Cargo artifacts")
+    result = subprocess.CompletedProcess(command, status, "".join(r.stdout for r in results),
+                                         "".join(r.stderr for r in results))
+    # Raw channels remain unchanged. Only this validated compiler-record view
+    # removes identical records repeated by separate Cargo groups.
+    result.cargo_stdout = ("\n".join(json.dumps(actual_records[key], sort_keys=True)
+                                    for key in sorted(actual_records)) if not status else "")
+    (directory / "tests.stdout").write_text(result.stdout)
+    (directory / "tests.stderr").write_text(result.stderr)
+    return result
 
 
 def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None):
@@ -654,9 +696,9 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if name == "renderer":
         # Preserve adapter identity in evidence, including for successful tests.
         test_command += ["--", "--nocapture"]
-    grouped = name == "headless" and {"gz-sim-cli", "gz-sim-scene"} <= crates.keys()
+    grouped = name in ("headless", "renderer") and {"gz-sim-cli", "gz-sim-scene"} <= crates.keys()
     if grouped:
-        result = headless_test_execution(test_command, preparation.stdout, directory, env)
+        result = headless_test_execution(test_command, preparation.stdout, directory, env, profile=name)
     else:
         result = profile_process.run(test_command, cwd=ROOT, env=env, directory=directory, label="tests")
     (directory / "test-output.log").write_text(result.stdout + result.stderr)
@@ -664,7 +706,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
     if prepared_executables is not None:
         same_renderer_executables(prepared_executables,
-                                  renderer_executables(result.stdout, env["CARGO_TARGET_DIR"]))
+                                  renderer_executables(result.cargo_stdout if grouped else result.stdout,
+                                                       env["CARGO_TARGET_DIR"]))
     contract_path = ROOT / "planning/coverage-profiles.json"
     objects = []
     artifacts = []
@@ -885,8 +928,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     evidence["gpu_module_ownership"] = module_proof
     evidence["test_profile"] = {"opt_level": 1, "debug_assertions": True, "overflow_checks": True}
     if grouped:
-        evidence["headless_test_groups_sha256"] = hashlib.sha256(
-            (directory / "headless-test-groups.json").read_bytes()).hexdigest()
+        evidence[f"{name}_test_groups_sha256"] = hashlib.sha256(
+            (directory / f"{name}-test-groups.json").read_bytes()).hexdigest()
     if prepared_executables is not None:
         evidence["prepared_executables"] = prepared_executables
     (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -930,6 +973,7 @@ def coverage(changed_file=None, *, renderer_companion=False):
     inputs = list(dict.fromkeys([*audit_sources, ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml",
                                  ROOT / ".cargo/config.toml",
                                  *[ROOT / name for name in WIRE_HELPER_INPUTS],
+                                 *python_wire_inputs(ROOT),
                                  wrapper, ROOT / "scripts/verify.py", ROOT / "scripts/profile_process.py",
                                  ROOT / "scripts/coverage-test-runner.rs", ROOT / "scripts/local_scene_courses.py",
                                  *local_scene_courses.sources(ROOT),
@@ -960,8 +1004,9 @@ def coverage(changed_file=None, *, renderer_companion=False):
              "sources": hashes, "inputs": input_hashes,
              "physics_hardware_adapter": os.environ.get("GZ_GPU_ADAPTER") or None,
              "interoperability": "wire-protocol"}
-    if "headless" in selected and {"gz-sim-cli", "gz-sim-scene"} <= selected["headless"][0].keys():
-        index["headless_test_groups"] = list(HEADLESS_TEST_GROUPS)
+    for name, (crates, _) in selected.items():
+        if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
+            index[f"{name}_test_groups"] = list(HEADLESS_TEST_GROUPS)
     (out / "profile-index.json").write_text(json.dumps(index, indent=2) + "\n")
     audit_target = ROOT / "target/production-coverage-audit"
     audit_args = ["--locked", "--release", "--manifest-path", str(audit_root / "Cargo.toml"), "--target-dir", str(audit_target)]
@@ -1072,7 +1117,7 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             if data.get("inputs", {}).get(filename) != local_release_scope.digest(candidate / filename):
                 raise ValueError(f"staged local input differs: {filename}")
     for source in ("scripts/profile_process.py", "scripts/coverage-test-runner.rs", "scripts/local_scene_courses.py",
-                   *WIRE_HELPER_INPUTS):
+                   *WIRE_HELPER_INPUTS, *[str(path.relative_to(candidate)) for path in python_wire_inputs(candidate)]):
         helper = candidate / source
         required_wire = (source in WIRE_HELPER_INPUTS and contract_path.is_file()
                          and contract.get("interoperability") == "wire-protocol")
@@ -1083,6 +1128,9 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             missing.append(f"{helper.stem} source input")
         elif data.get("inputs", {}).get(source) != hashlib.sha256(helper.read_bytes()).hexdigest():
             missing.append(f"{helper.stem} input binding")
+    grouped_sources = {Path(path).parts[1] for path in data.get("sources", {})
+                       if path.startswith("crates/") and len(Path(path).parts) > 2}
+    require_groups = {"gz-sim-cli", "gz-sim-scene"} <= grouped_sources
     for profile in data["profiles"]:
         base = coverage / run_name / profile
         required = ["test-output.log", "coverage.json", "coverage.lcov", "summary.json",
@@ -1090,14 +1138,18 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                     "proto-facade-audit.json", "proto-facade-audit-output.log", "proto-generated.rs", "proto-descriptor.pb", "proto-coverage.json", "coverage-unfiltered.lcov"]
         if local_product:
             required.extend(local_release_scope.receipt_files(candidate, base, profile))
-        if profile == "headless" and "headless_test_groups" in data:
-            if data["headless_test_groups"] != list(HEADLESS_TEST_GROUPS):
-                raise ValueError("unexpected staged headless test groups")
-            required.append("headless-test-groups.json")
+        group_key = f"{profile}_test_groups"
+        if require_groups and group_key not in data:
+            missing.append(f"{run_name}/{profile}/{group_key} index")
+        if group_key in data:
+            if data[group_key] != list(HEADLESS_TEST_GROUPS):
+                raise ValueError(f"unexpected staged {profile} test groups")
+            required.append(f"{profile}-test-groups.json")
             required.extend(f"tests-{name}.{stream}" for name in HEADLESS_TEST_GROUPS
                             for stream in ("stdout", "stderr"))
+            required.extend(("tests.stdout", "tests.stderr"))
         for diagnostic in ("tests.stdout", "tests.stderr", f"{profile}-build.stdout", f"{profile}-build.stderr"):
-            if (base / diagnostic).is_file():
+            if diagnostic not in required and (base / diagnostic).is_file():
                 required.append(diagnostic)
         if (contract_path.is_file() and contract.get("gpu_module_roots")
                 and any(path.startswith("crates/gz-sim-scene/src/gpu_scene") for path in data.get("sources", {}))):
@@ -1134,6 +1186,17 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             blob = source.read_bytes()
             target.write_bytes(blob)
             hashes[name] = hashlib.sha256(blob).hexdigest()
+        if require_groups and group_key in data:
+            plan_name = f"{run_name}/{profile}/{profile}-test-groups.json"
+            evidence_name = f"{run_name}/{profile}/evidence.json"
+            if plan_name in hashes and evidence_name in hashes:
+                try:
+                    evidence = json.loads((output / evidence_name).read_text())
+                except (ValueError, UnicodeError):
+                    evidence = None
+                if (not isinstance(evidence, dict)
+                        or evidence.get(f"{profile}_test_groups_sha256") != hashes[plan_name]):
+                    missing.append(f"{run_name}/{profile}/{group_key} proof")
 
 
 def retain_rapier_evidence(candidate, output, hashes, missing):
@@ -1180,6 +1243,59 @@ def retain_rapier_evidence(candidate, output, hashes, missing):
         raise ValueError("native-off artifact disappeared during retention")
 
 
+def retain_python_wire_evidence(candidate, output, hashes, missing):
+    """Retain ordinary R9 proof, including failures, without its live venv."""
+    marker = candidate / "scripts/python_wire_client_evidence.py"
+    if not marker.exists():
+        return  # Legacy fixtures do not claim this component.
+    if marker.is_symlink() or not marker.resolve().is_relative_to(candidate.resolve()):
+        raise ValueError("unsafe Python wire-client reader Source")
+    spec = importlib.util.spec_from_file_location("retained_python_wire_reader", marker)
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    directory = candidate / "artifacts/coverage/python-wire-client"
+    report = None
+    try:
+        report = reader.validate_evidence(candidate, directory)
+    except (ValueError, FileNotFoundError) as error:
+        missing.append("python-wire-client: " + str(error))
+    if not directory.exists():
+        return
+    if directory.is_symlink() or not directory.resolve().is_relative_to(candidate.resolve()):
+        raise ValueError("unsafe Python wire-client evidence directory")
+    expected = report["artifacts_sha256"] if report is not None else None
+    pending, copied, total = [directory], set(), 0
+    while pending:
+        parent = pending.pop()
+        for source in sorted(parent.iterdir()):
+            relative = source.relative_to(directory).as_posix()
+            if relative in {"prefix", "prepare-work", "cwd", "tmp", "cache"}:
+                continue  # Closed full originals survive in runtime-environment.tar.gz.
+            if source.is_symlink() or not source.resolve().is_relative_to(directory.resolve()):
+                raise ValueError("unsafe Python wire-client artifact during retention")
+            if source.is_dir():
+                pending.append(source)
+                continue
+            if not source.is_file():
+                raise ValueError("nonregular Python wire-client artifact")
+            total += source.stat().st_size
+            if total > 2 * 1024**3 or len(copied) >= 50000:
+                raise ValueError("Python wire-client retained proof exceeds bound")
+            blob = source.read_bytes()
+            digest = hashlib.sha256(blob).hexdigest()
+            if expected is not None and digest != expected.get(relative):
+                raise ValueError("Python wire-client artifact changed during retention")
+            name = "python-wire-client/" + relative
+            target = output / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+            target.chmod(source.stat().st_mode & 0o777)
+            hashes[name] = digest
+            copied.add(relative)
+    if expected is not None and copied != set(expected):
+        raise ValueError("Python wire-client artifact disappeared during retention")
+
+
 def retain_staged_evidence(tree, candidate, state):
     directory = ROOT / "artifacts/staged"
     directory.mkdir(parents=True, exist_ok=True)
@@ -1200,6 +1316,7 @@ def retain_staged_evidence(tree, candidate, state):
         missing.append("profile-index.json")
     retain_profile_evidence(candidate, output, hashes, missing)
     retain_rapier_evidence(candidate, output, hashes, missing)
+    retain_python_wire_evidence(candidate, output, hashes, missing)
     profile_missing = missing[profile_missing_at:]
     (output / "stage-result.json").write_text(json.dumps({
         "tree": tree, "checks_state": state,
@@ -1212,7 +1329,22 @@ def retain_staged_evidence(tree, candidate, state):
         raise ValueError(f"missing retained profile evidence: {profile_missing}")
 
 
-def staged():
+def python_wire_input_directory(value):
+    """Select only an explicit ordinary directory; never recover by acquisition."""
+    path = Path(value)
+    try:
+        if (not path.is_absolute() or not path.is_dir() or path.is_symlink()
+                or path.resolve(strict=True) != path
+                or any(parent.is_symlink() for parent in path.parents)):
+            raise ValueError("not an ordinary canonical absolute directory")
+    except (OSError, ValueError) as error:
+        raise argparse.ArgumentTypeError("invalid Python wire-client originals directory: " + str(path)) from error
+    return path
+
+
+def staged(wire_inputs=None):
+    if wire_inputs is not None:
+        wire_inputs = python_wire_input_directory(wire_inputs)
     tree = run(["git", "write-tree"], capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory(prefix="gz-sim-index-") as directory:
         candidate = Path(directory) / "repo"
@@ -1229,7 +1361,10 @@ def staged():
             for key in keys:
                 env.pop(key, None)
             state = "checks_failed"
-            subprocess.run([sys.executable, str(candidate / "scripts/verify.py"), "--changed-lines", str(manifest)], cwd=candidate, env=env, check=True)
+            command = [sys.executable, str(candidate / "scripts/verify.py"), "--changed-lines", str(manifest)]
+            if wire_inputs is not None:
+                command += ["--python-wire-inputs", str(wire_inputs)]
+            subprocess.run(command, cwd=candidate, env=env, check=True)
             state = "index_changed"
             if run(["git", "write-tree"], capture_output=True, text=True).stdout.strip() != tree:
                 raise ValueError("index changed during verification")
@@ -1254,6 +1389,9 @@ def main():
     parser.add_argument("--renderer-companion", action="store_true",
                         help="run the complete independent renderer profile on a second runner")
     parser.add_argument("--changed-lines", help=argparse.SUPPRESS)
+    parser.add_argument("--python-wire-inputs", type=python_wire_input_directory,
+                        default=os.environ.get("GZ_PYTHON_WIRE_INPUTS"),
+                        help="exact retained Python client originals directory (default: GZ_PYTHON_WIRE_INPUTS)")
     args = parser.parse_args()
     # A staged child is a plain source export. Its Git parent checks upstream before export.
     if not args.changed_lines or (ROOT / ".git").exists():
@@ -1264,7 +1402,7 @@ def main():
         coverage(args.changed_lines, renderer_companion=True)
         return
     if args.staged:
-        staged()
+        staged(args.python_wire_inputs)
         return
     if not args.coverage_only:
         run(["cargo", "fmt", "--all", "--", "--check"])
@@ -1284,6 +1422,10 @@ def main():
              "--", "--ignored", "--exact", "ordinary_build_rejects_the_software_qualification_selector"],
             env=dict(os.environ, GZ_GPU_TEST_SOFTWARE="llvmpipe", RUSTC_WORKSPACE_WRAPPER=""))
     run([sys.executable, "scripts/qualify-rapier-runtime.py"])
+    client_command = [sys.executable, "scripts/qualify-python-wire-client.py"]
+    if args.python_wire_inputs is not None:
+        client_command += ["--offline-inputs", str(args.python_wire_inputs)]
+    run(client_command)
     coverage(args.changed_lines)
 
 

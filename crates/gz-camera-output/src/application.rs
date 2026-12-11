@@ -1153,6 +1153,21 @@ fn prepare_pair_kind(
         }
         .into());
     }
+    // Validate the complete pair before any worker-path admission or owner preparation.
+    for &entity in &cameras {
+        let sensor = world.get::<CameraSensor>(entity).expect("selected camera");
+        if !sensor
+            .0
+            .camera()
+            .is_some_and(|camera| camera.image_width == 64 && camera.image_height == 64)
+        {
+            let id = world
+                .get::<gz_sim_core::EntityId>(entity)
+                .ok_or(CameraOutputError::OwnerInvalid)?
+                .get();
+            return Err(CameraOutputError::Snapshot(SnapshotError::InvalidCamera(id)).into());
+        }
+    }
     let mut keys = BTreeSet::new();
     let mut ids = BTreeSet::new();
     let mut result = Vec::with_capacity(2);

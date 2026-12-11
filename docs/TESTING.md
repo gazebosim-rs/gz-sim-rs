@@ -33,6 +33,51 @@ fails on any test failure; coverage, assertions, thresholds and required jobs st
 unchanged. Inspect all available failures and batch their corrections before the
 next required pass.
 
+## Bounded coverage test groups
+
+Renderer execution uses the same prepared `primary`, `cli` and `scene` target
+grouping as headless execution. The full feature-aware Cargo preparation selects
+all retained targets first; grouping changes scheduling, not workloads, flags,
+features, dependency identity, assertions or strict coverage requirements. The
+group plan records the actual commands and prepared executable identities.
+Retain `{profile}-test-groups.json`, the six `tests-{group}.stdout`/`.stderr`
+channels and combined `tests.stdout`/`tests.stderr`; the coverage index and
+evidence bind the profile-specific group plan and its hash.
+Execution must reconcile each successful group's Cargo records with preparation
+and require complete prepared-artifact coverage before the profile can pass.
+
+Each Cargo command keeps the maintained 3,600-second deadline, 64 MiB limit for
+each output channel and owned-process cleanup. A timeout, overflow or nonzero
+exit remains a failure; splitting groups does not retry failed work. Retain the
+group plan, original per-group stdout/stderr and coverage index for independent
+local and official audits, including partial evidence on failure. All groups
+contribute to one profile RAW cohort and one merge; no separately passing group
+substitutes for the complete renderer profile. The full normal operation retains
+its four-hour bound and existing initial/dynamic resource and fault guards.
+Source preparation supplies no new test, coverage or hosted passing result.
+
+## Bounded wire-test observation
+
+In `apply_link_wrench.rs`, the canonical-command wait updates the server and,
+only while its original predicate remains false, sleeps for at most one
+millisecond capped by the remaining absolute five-second deadline. This paces
+paused clock publication so callbacks have an opportunity to run. The command
+is sent once; its counters, payload, physics, reset and shutdown assertions are
+unchanged. This does not establish the cause of the earlier hosted failure.
+
+In `imu_reference_frames.rs`, withdrawal uses the maintained fixture-owned
+matching receipt: observe a positive callback, then a newer negative callback
+consistent with the same handle's routing snapshot, within five seconds and the
+64-callback bound. This is not a fence for the production listener. The original
+16-by-10-step search for a complete due interval without acquisition, followed
+by the 20-step held-sample/counter window, remains the demand-absence oracle.
+The receipt regression rejects absent, stale, mismatched, expired,
+renewed-positive and overflow observations; packet, reconnect, reset and removal
+assertions remain unchanged. Original failed runs stay failed. Complete the
+whole correction/regression/documentation batch and independent Source review
+before one consolidated required verification cycle; no test or command retries
+convert a failure into a pass.
+
 ## Retained staged evidence
 
 Staged runs retain raw Rust test output and available coverage summaries under

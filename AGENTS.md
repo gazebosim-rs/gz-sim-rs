@@ -1,32 +1,45 @@
-# Current delivery: Gazebo Rust 1.0
+# Current delivery: next-major release, R2–R9
 
-Release the bounded existing Linux x86-64 local CPU simulator from Main
-`8d29774eeaa89d8f923e184de52f758cb78c06bd`. Version the workspace as 1.0.0 and
-publish tag `v1.0.0` only after exact-source acceptance. Read docs/SUPPORT.md,
-docs/DELIVERY_PLAN.md and docs/HANDOFF.md for the current scope.
+Gazebo Rust 1.0.0 is accepted and published at commit
+`13d674dde599afb8f93580b9e2168053c55e05bb`. Keep its source, assets and evidence
+frozen. The owner authorized parallel next-major implementation on 2026-12-09
+and selected the independent R9 wire client on 2026-12-10.
+Read docs/NEXT_MAJOR_RELEASE.md, docs/DELIVERY_PLAN.md and docs/HANDOFF.md.
 
-Preserve the existing Rapier f64, TPE, local multi-fidelity/XPBD, optional GPU,
-renderer, Python and wire checks. DART, MuJoCo and dedicated C++ client/SDK
-requirements are retired by D33/D34; cancelled work is not passing evidence.
-The separately queued optional Python delivery is not included. Historical
-reference data and original failed outcomes remain unchanged.
+The first wave covers contact sensing, explicit URDF loading, exact-step
+automation and truthful installed shutdown. The second integrates qualified URDF
+trees, scalar 320x240 cameras and the unified twenty-tool CPU/viewer installation.
+The parser producer is qualified at `9d9c8bb1efedc13d0676bf3a078be3374218d1d5`;
+simulator consumers and packages require their own exact-source qualification.
+Keep all phase guides' limits; in particular, scalar cameras admit 64x64 and
+320x240, every pair stays 64x64, and the CPU package ships no camera worker.
 
-Complete the bounded version/docs/package batch and independent source review,
-then run one consolidated full staged hook and strict coverage cycle. Exact
-hosted CI, independent retained/official review, fresh source-bound release
-builds, complete notices, actual ELF dependency closure, relocated package,
-clean Ubuntu 24.04 installation and real browser proof precede publication.
-Use maintained procedures; do not add qualification/reporting frameworks or
-repeat unchanged successful checks. Batch actual failures before affected reruns.
+R9 depends only on accepted R1. Read docs/R9_PYTHON_WIRE_CLIENT.md: one thin
+external Python example uses upstream Zenoh and eleven canonical generated
+schemas for finite Twist/zero braking, paired root/world Clock, physical M8 pose,
+pause/reset and three sequential one-step controls with observed cuts. Explicit
+endpoint/partition are mandatory; the client never owns server startup/shutdown.
+No R8, browser, HTTP or in-process SDK prerequisite is introduced. Its prepared
+venv and retained runtime evidence are separate from the R8 package.
 
-Root owns shared integration and serial heavy execution. Preserve Fuel, pending
-and frozen trees, and the persistent demo. Do not stop/restart that demo without
-owner confirmation; manual demos have no automatic expiry. New qualification
-runs keep their real fault/resource guards and finite cleanup watchdogs.
+Root integrates shared contracts and owns heavy verification releases. Finish
+code, meaningful regression source, documentation and whole independent review.
+After the active Core run retires and its complete available failure batch is
+reviewed, integrate corrected R2–R8 and reviewed R9 for one consolidated required
+normal cycle. No intermediate Core acceptance or gate reduction is required.
+Preserve mandatory staged hooks, strict coverage, exact hosted CI and local/
+official audits. The normal gate requires actual client proof on its retained
+source-bound server; a separate fresh-client run against immutable 13d is
+mandatory before claiming minimum 1.0 support. R8 package, clean installation,
+installed controls and browser/lifecycle proofs remain separate obligations.
+No source review or old evidence grants new acceptance. No per-edit checks,
+inherited qualification, new reporting framework or weakened admission.
+Continue to the next useful bounded phase after acceptance.
 
-Earlier development scopes remain in the
-[pre-1.0 instructions](https://github.com/gazebosim-rs/gz-sim-rs/blob/8d29774eeaa89d8f923e184de52f758cb78c06bd/AGENTS.md).
-Their former current labels do not select work or revive retired obligations.
+Preserve Fuel, frozen/pending trees, original evidence and the persistent manual
+demo. Never stop/restart that demo without owner confirmation. DART, MuJoCo, Ruby
+and owned C++ interoperability/infrastructure remain retired under current owner
+guidance; historical statements below do not revive them.
 
 ## Architecture
 

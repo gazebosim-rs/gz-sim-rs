@@ -16,6 +16,113 @@ VERIFIER = Path(__file__).resolve().parents[1] / 'scripts/verify.py'
 
 
 class StagedEvidence(unittest.TestCase):
+    def grouped_profile_fixture(self):
+        temporary = tempfile.TemporaryDirectory(prefix='gz-renderer-group-retention-')
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        candidate = root / 'candidate'
+        coverage = candidate / 'artifacts/coverage'
+        run = coverage / 'profiles-grouped'
+        run.mkdir(parents=True)
+        spec = importlib.util.spec_from_file_location('grouped_retention_verifier', VERIFIER)
+        verify = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(verify)
+        index = {'run': run.name, 'profiles': ['headless', 'renderer'],
+                 'sources': {'crates/gz-sim-cli/src/main.rs': '0' * 64,
+                             'crates/gz-sim-scene/src/lib.rs': '1' * 64}}
+        required = ['test-output.log', 'coverage.json', 'coverage.lcov', 'summary.json',
+                    'evidence.json', 'merged.profdata', 'proto-generated.json',
+                    'proto-facade-audit.json', 'proto-facade-audit-output.log',
+                    'proto-generated.rs', 'proto-descriptor.pb', 'proto-coverage.json',
+                    'coverage-unfiltered.lcov']
+        for profile in index['profiles']:
+            base = run / profile
+            (base / 'raw').mkdir(parents=True)
+            for name in required + (['facade-audit.json'] if profile == 'renderer' else []):
+                (base / name).write_bytes((profile + ':' + name + '\n').encode())
+            (base / 'raw/actual.profraw').write_bytes(b'synthetic RAW; never merged')
+            index[profile + '_test_groups'] = list(verify.HEADLESS_TEST_GROUPS)
+            plan = [{'name': name, 'command': ['cargo', 'test', '--' + name],
+                     'test_executables': ['/not-executed/' + name]}
+                    for name in verify.HEADLESS_TEST_GROUPS]
+            plan_path = base / (profile + '-test-groups.json')
+            plan_path.write_text(json.dumps(plan) + '\n')
+            (base / 'evidence.json').write_text(json.dumps({profile + '_test_groups_sha256':
+                hashlib.sha256(plan_path.read_bytes()).hexdigest()}))
+            for stream in ('stdout', 'stderr'):
+                combined = b''
+                for group in verify.HEADLESS_TEST_GROUPS:
+                    blob = f'{profile}/{group} original {stream}\n'.encode()
+                    (base / f'tests-{group}.{stream}').write_bytes(blob)
+                    combined += blob
+                (base / f'tests.{stream}').write_bytes(combined)
+        (coverage / 'profile-index.json').write_text(json.dumps(index))
+        return verify, root, candidate, coverage, run, index
+
+    def test_grouped_renderer_retains_original_plan_channels_and_combined_views(self):
+        verify, root, candidate, _, run, _ = self.grouped_profile_fixture()
+        output = root / 'retained'
+        output.mkdir()
+        hashes, missing = {}, []
+        verify.retain_profile_evidence(candidate, output, hashes, missing)
+        self.assertEqual(missing, [])
+        for profile in ('headless', 'renderer'):
+            names = [profile + '-test-groups.json', 'tests.stdout', 'tests.stderr']
+            names += [f'tests-{group}.{stream}' for group in verify.HEADLESS_TEST_GROUPS
+                      for stream in ('stdout', 'stderr')]
+            for name in names:
+                relative = f'{run.name}/{profile}/{name}'
+                blob = (run / profile / name).read_bytes()
+                self.assertEqual((output / relative).read_bytes(), blob)
+                self.assertEqual(hashes[relative], hashlib.sha256(blob).hexdigest())
+
+    def test_grouped_renderer_requires_each_original_member_and_keeps_other_partial_channels(self):
+        names = ['renderer-test-groups.json', 'tests.stdout', 'tests.stderr']
+        names += [f'tests-{group}.{stream}' for group in ('primary', 'cli', 'scene')
+                  for stream in ('stdout', 'stderr')]
+        for absent in names:
+            verify, root, candidate, _, run, _ = self.grouped_profile_fixture()
+            (run / 'renderer' / absent).unlink()
+            output = root / 'partial'
+            output.mkdir()
+            hashes, missing = {}, []
+            with self.subTest(absent=absent):
+                verify.retain_profile_evidence(candidate, output, hashes, missing)
+                relative = f'{run.name}/renderer/{absent}'
+                self.assertIn(relative, missing)
+                self.assertNotIn(relative, hashes)
+                preserved = 'tests-primary.stdout' if absent != 'tests-primary.stdout' else 'tests-cli.stderr'
+                self.assertEqual((output / run.name / 'renderer' / preserved).read_bytes(),
+                                 (run / 'renderer' / preserved).read_bytes())
+
+    def test_real_renderer_roster_requires_index_and_bound_plan_proof(self):
+        for alteration in ('missing_index', 'wrong_index', 'missing_hash', 'wrong_hash', 'changed_plan'):
+            verify, root, candidate, coverage, run, index = self.grouped_profile_fixture()
+            proof = run / 'renderer/evidence.json'
+            if alteration == 'missing_index':
+                index.pop('renderer_test_groups')
+            elif alteration == 'wrong_index':
+                index['renderer_test_groups'] = ['primary', 'cli']
+            elif alteration == 'missing_hash':
+                proof.write_text('{}')
+            elif alteration == 'wrong_hash':
+                proof.write_text(json.dumps({'renderer_test_groups_sha256': '0' * 64}))
+            else:
+                plan = run / 'renderer/renderer-test-groups.json'
+                plan.write_bytes(plan.read_bytes() + b'\n')
+            (coverage / 'profile-index.json').write_text(json.dumps(index))
+            output = root / 'partial'
+            output.mkdir()
+            hashes, missing = {}, []
+            with self.subTest(alteration=alteration):
+                if alteration == 'wrong_index':
+                    with self.assertRaisesRegex(ValueError, 'unexpected staged renderer test groups'):
+                        verify.retain_profile_evidence(candidate, output, hashes, missing)
+                else:
+                    verify.retain_profile_evidence(candidate, output, hashes, missing)
+                    self.assertTrue(missing, 'unbound renderer grouping must remain incomplete')
+                    self.assertTrue(any('renderer' in name for name in missing), missing)
+
     def check_run(self, mode, state, retention_failure=False):
         with tempfile.TemporaryDirectory(prefix='gz-sim-stage-evidence-') as temporary:
             root = Path(temporary)
@@ -123,6 +230,68 @@ sys.exit(7 if mode == 'failure' else 0)
             self.assertEqual(report['artifacts_sha256'], {})
             self.assertEqual(report['missing_artifacts'], ['test-output.log', 'evidence.json', 'summary.json'])
             self.assertEqual(list(output.iterdir()), [output / 'stage-result.json'])
+
+    def test_python_wire_proof_retains_closed_originals_without_live_venv_links(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate, output = root / 'candidate', root / 'retained'
+            (candidate / 'scripts').mkdir(parents=True)
+            output.mkdir()
+            directory = candidate / 'artifacts/coverage/python-wire-client'
+            directory.mkdir(parents=True)
+            # A normal venv link is not replayed or copied out of the source
+            # export; the ordinary archive and decoder snapshot are retained.
+            (directory / 'prefix').mkdir()
+            (directory / 'prefix/python').symlink_to('/usr/bin/python3')
+            (directory / 'prepare-work').mkdir()
+            (directory / 'environment').mkdir()
+            blobs = {'runtime-environment.tar.gz': b'original environment archive',
+                     'environment/decoder.py': b'ordinary retained decoder',
+                     'result.json': b'{"actual_reader_exit_code":0}\n'}
+            expected = {}
+            for name, blob in blobs.items():
+                (directory / name).write_bytes(blob)
+                expected[name] = hashlib.sha256(blob).hexdigest()
+            (candidate / 'scripts/python_wire_client_evidence.py').write_text(
+                'def validate_evidence(root, directory):\n'
+                '    return ' + repr({'artifacts_sha256': expected}) + '\n')
+            spec = importlib.util.spec_from_file_location('wire_retention_verifier', VERIFIER)
+            verify = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(verify)
+            hashes, missing = {}, []
+            verify.retain_python_wire_evidence(candidate, output, hashes, missing)
+            self.assertEqual(missing, [])
+            self.assertEqual(hashes, {'python-wire-client/' + k: v for k, v in expected.items()})
+            self.assertFalse((output / 'python-wire-client/prefix').exists())
+            for name, blob in blobs.items():
+                self.assertEqual((output / 'python-wire-client' / name).read_bytes(), blob)
+            (directory / 'unexpected').write_bytes(b'unbound data')
+            with self.assertRaisesRegex(ValueError, 'changed during retention'):
+                verify.retain_python_wire_evidence(candidate, root / 'extra', {}, [])
+
+    def test_failed_python_wire_proof_keeps_partial_channels_and_missing_state(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate, output = root / 'candidate', root / 'retained'
+            (candidate / 'scripts').mkdir(parents=True)
+            (candidate / 'scripts/python_wire_client_evidence.py').write_text(
+                'def validate_evidence(root, directory):\n'
+                '    raise ValueError("actual course failed")\n')
+            directory = candidate / 'artifacts/coverage/python-wire-client'
+            (directory / 'channels').mkdir(parents=True)
+            (directory / 'channels/course.stderr').write_bytes(b'actual partial failure\n')
+            output.mkdir()
+            spec = importlib.util.spec_from_file_location('wire_partial_verifier', VERIFIER)
+            verify = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(verify)
+            hashes, missing = {}, []
+            verify.retain_python_wire_evidence(candidate, output, hashes, missing)
+            self.assertEqual(missing, ['python-wire-client: actual course failed'])
+            self.assertEqual((output / 'python-wire-client/channels/course.stderr').read_bytes(),
+                             b'actual partial failure\n')
+            (directory / 'channels/unsafe').symlink_to('/etc/passwd')
+            with self.assertRaisesRegex(ValueError, 'unsafe Python wire-client artifact'):
+                verify.retain_python_wire_evidence(candidate, root / 'unsafe', {}, [])
 
 if __name__ == '__main__':
     unittest.main()

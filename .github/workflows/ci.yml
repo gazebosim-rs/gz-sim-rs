@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo apt-get update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1
+          sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
       - name: Enable isolated process-limit controls on the hosted runner
         id: userns
         shell: bash
@@ -86,5 +86,13 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/coverage/
+          # The R9 qualifier retains the complete environment as an ordinary
+          # archive and closed DATA snapshot, not a portable live venv.
+          path: |
+            artifacts/coverage/
+            !artifacts/coverage/python-wire-client/prefix/**
+            !artifacts/coverage/python-wire-client/prepare-work/**
+            !artifacts/coverage/python-wire-client/cwd/**
+            !artifacts/coverage/python-wire-client/tmp/**
+            !artifacts/coverage/python-wire-client/cache/**
           if-no-files-found: error

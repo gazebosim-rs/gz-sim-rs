@@ -462,3 +462,89 @@ fn paused_uncredited_viewer_gets_one_scene_until_visible_state_changes() {
     assert_ne!(changed["visuals"], initial["visuals"]);
     assert!(changed["sequence"].as_u64() > initial["sequence"].as_u64());
 }
+
+#[test]
+fn bridge_selected_http_port_reaches_its_owned_websocket_worker() {
+    use tungstenite::client::IntoClientRequest;
+    let sim = simulation();
+    assert!(Bridge::with_http_port(&sim, "default", 0, None, None, 1023).is_err());
+    for (origin, allowed) in [
+        (None, true),
+        (Some("http://127.0.0.1:18081"), true),
+        (Some("http://localhost:18081"), true),
+        (Some("http://127.0.0.1:8081"), false),
+    ] {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let _bridge = Bridge::with_origin_options(
+            &sim,
+            "default",
+            listener,
+            None,
+            None,
+            OriginPolicy::selected(18081).unwrap(),
+        )
+        .unwrap();
+        let mut request = format!("ws://{address}/").into_client_request().unwrap();
+        if let Some(origin) = origin {
+            request
+                .headers_mut()
+                .insert("origin", origin.parse().unwrap());
+        }
+        let stream = std::net::TcpStream::connect(address).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        stream
+            .set_write_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        assert_eq!(
+            tungstenite::client(request, stream).is_ok(),
+            allowed,
+            "{origin:?}"
+        );
+    }
+}
+
+#[test]
+fn invalid_live_http_origin_port_precedes_socket_and_runtime_startup() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+    let sim = simulation();
+    let before = frame(&sim, 0);
+    let error = Bridge::with_http_port(&sim, "default", port, None, None, 1023)
+        .err()
+        .unwrap();
+    assert_eq!(
+        error.to_string(),
+        "viewer HTTP port must be in 1024..=65535"
+    );
+    assert_eq!(frame(&sim, 0), before);
+    let error = crate::live::run_with_camera_http_port(
+        sim,
+        "default",
+        false,
+        1,
+        crate::live::CameraOptions {
+            worker: None,
+            mixed_pair: false,
+        },
+        crate::live::ViewerOptions {
+            port: Some(port),
+            lifecycle_sdf: None,
+            recording_path: None,
+        },
+        Some(1023),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(
+        error.to_string(),
+        "viewer HTTP port must be in 1024..=65535"
+    );
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+}

@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u16 = 7;
+pub const PROTOCOL_VERSION: u16 = 8;
 const MAX_MESSAGE: usize = 131_072;
+const MAX_REPLY: usize = 2 * 1024 * 1024;
 const MAX_VISUALS: usize = 128;
 const PIXELS: usize = 64 * 64 * 4;
 
@@ -44,7 +45,7 @@ pub struct Stamp {
 /// Pinhole calibration and Gazebo-frame world pose for one snapshot.
 ///
 /// Pixels start at the upper left. The pose uses Gazebo's +X forward,
-/// +Y left, +Z up camera axes. This worker currently supports 64×64 output
+/// +Y left, +Z up camera axes. This worker supports64×64 and scalar320×240 output
 /// with finite representable signed intrinsic skew; projection translation is rejected.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Camera {
@@ -150,6 +151,21 @@ pub enum Reply {
         stamp: Stamp,
         metres_le: Vec<u8>,
     },
+    /// Explicit calibrated scalar target; legacy frames remain exactly 64 by 64.
+    SizedFrame {
+        request_id: u64,
+        stamp: Stamp,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
+    SizedDepthFrame {
+        request_id: u64,
+        stamp: Stamp,
+        width: u32,
+        height: u32,
+        metres_le: Vec<u8>,
+    },
     Error {
         kind: FailureKind,
         request_id: Option<u64>,
@@ -222,7 +238,25 @@ fn valid_camera(camera: &Camera) -> bool {
     .chain(&camera.rotation)
     .all(|x| x.is_finite())
 }
+/// The two admitted scalar image targets. Paired owners retain 64 by 64.
+pub fn supported_dimensions(width: u32, height: u32) -> bool {
+    matches!((width, height), (64, 64) | (320, 240))
+}
 impl Request {
+    /// Dimensions committed by a snapshot, before capture admission.
+    pub fn dimensions(&self) -> Option<[u32; 2]> {
+        match self {
+            Self::Snapshot { .. } => Some([64, 64]),
+            Self::CalibratedSnapshot { camera, .. }
+            | Self::CalibratedDepthSnapshot { camera, .. }
+            | Self::CalibratedShapeSnapshot { camera, .. }
+            | Self::CalibratedDepthShapeSnapshot { camera, .. } => {
+                Some([camera.width, camera.height])
+            }
+            _ => None,
+        }
+    }
+
     /// Checks wire bounds and finite values; the renderer validates scene semantics separately.
     pub fn wire_valid(&self) -> bool {
         match self {
@@ -266,6 +300,14 @@ impl Request {
     }
 }
 impl Reply {
+    pub fn dimensions(&self) -> Option<[u32; 2]> {
+        match self {
+            Self::Frame { .. } | Self::DepthFrame { .. } => Some([64, 64]),
+            Self::SizedFrame { width, height, .. }
+            | Self::SizedDepthFrame { width, height, .. } => Some([*width, *height]),
+            _ => None,
+        }
+    }
     fn valid(&self) -> bool {
         match self {
             Self::Frame {
@@ -285,6 +327,33 @@ impl Reply {
                         .chunks_exact(4)
                         .all(|word| f32::from_le_bytes([word[0], word[1], word[2], word[3]]) > 0.0)
             }
+            Self::SizedFrame {
+                request_id,
+                stamp,
+                width,
+                height,
+                rgba,
+            } => {
+                *request_id != 0
+                    && valid_stamp(stamp)
+                    && (*width, *height) == (320, 240)
+                    && rgba.len() == (*width as usize) * (*height as usize) * 4
+            }
+            Self::SizedDepthFrame {
+                request_id,
+                stamp,
+                width,
+                height,
+                metres_le,
+            } => {
+                *request_id != 0
+                    && valid_stamp(stamp)
+                    && (*width, *height) == (320, 240)
+                    && metres_le.len() == (*width as usize) * (*height as usize) * 4
+                    && metres_le
+                        .chunks_exact(4)
+                        .all(|word| f32::from_le_bytes([word[0], word[1], word[2], word[3]]) > 0.0)
+            }
             Self::CancelAccepted { request_id }
             | Self::SnapshotAccepted { request_id }
             | Self::SnapshotBusy { request_id }
@@ -296,14 +365,27 @@ impl Reply {
     }
 }
 fn encode<T: Serialize>(output: &mut impl Write, message: &T) -> io::Result<()> {
+    encode_bounded(output, message, MAX_MESSAGE)
+}
+fn encode_bounded<T: Serialize>(
+    output: &mut impl Write,
+    message: &T,
+    limit: usize,
+) -> io::Result<()> {
     let bytes = serde_json::to_vec(message).map_err(io::Error::other)?;
-    if bytes.len() > MAX_MESSAGE {
+    if bytes.len() > limit {
         return Err(invalid("message too large"));
     }
     output.write_all(&(bytes.len() as u32).to_le_bytes())?;
     output.write_all(&bytes)
 }
 fn decode<T: for<'a> Deserialize<'a>>(input: &mut impl Read) -> io::Result<Option<T>> {
+    decode_bounded(input, MAX_MESSAGE)
+}
+fn decode_bounded<T: for<'a> Deserialize<'a>>(
+    input: &mut impl Read,
+    limit: usize,
+) -> io::Result<Option<T>> {
     let mut header = [0; 4];
     loop {
         match input.read(&mut header[..1]) {
@@ -315,7 +397,7 @@ fn decode<T: for<'a> Deserialize<'a>>(input: &mut impl Read) -> io::Result<Optio
     }
     input.read_exact(&mut header[1..])?;
     let size = u32::from_le_bytes(header) as usize;
-    if size > MAX_MESSAGE {
+    if size > limit {
         return Err(invalid("message too large"));
     }
     let mut bytes = vec![0; size];
@@ -341,10 +423,10 @@ pub fn write_reply(output: &mut impl Write, reply: &Reply) -> io::Result<()> {
     if !reply.valid() {
         return Err(invalid("invalid reply"));
     }
-    encode(output, reply)
+    encode_bounded(output, reply, MAX_REPLY)
 }
 pub fn read_reply(input: &mut impl Read) -> io::Result<Option<Reply>> {
-    let reply: Option<Reply> = decode(input)?;
+    let reply: Option<Reply> = decode_bounded(input, MAX_REPLY)?;
     if reply.as_ref().is_some_and(|r| !r.valid()) {
         return Err(invalid("invalid reply"));
     }

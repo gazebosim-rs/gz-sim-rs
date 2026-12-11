@@ -2071,3 +2071,65 @@ fn invalid_signed_skew_refuses_before_projection_or_scene_mutation_even_when_p_w
         }
     }
 }
+
+#[test]
+fn scalar_non_square_calibration_preserves_intrinsic_projection_precedence() {
+    let mut camera = Camera {
+        image_width: 320,
+        image_height: 240,
+        horizontal_fov: std::f64::consts::FRAC_PI_2,
+        ..Default::default()
+    };
+    camera.lens.has_intrinsics = false;
+    camera.lens.has_projection = false;
+    let mut sensor = Sensor {
+        kind: "camera".into(),
+        config: SensorConfig::Camera(Box::new(camera)),
+        ..Default::default()
+    };
+    let fov = gz_render_scene::camera_calibrations(&sensor, 1).unwrap();
+    let k = fov.intrinsics.config();
+    assert_eq!((k.width, k.height), (320, 240));
+    assert!((k.fx - 160.).abs() < 1e-12);
+    assert_eq!((k.cx, k.cy), (160., 120.));
+    let SensorConfig::Camera(camera) = &mut sensor.config else {
+        panic!("camera");
+    };
+    camera.lens.has_intrinsics = true;
+    camera.lens.intrinsics.fx = 180.;
+    camera.lens.intrinsics.fy = 170.;
+    camera.lens.intrinsics.cx = 151.;
+    camera.lens.intrinsics.cy = 113.;
+    camera.lens.intrinsics.skew = 7.;
+    camera.lens.has_projection = true;
+    camera.lens.projection.fx = 190.;
+    camera.lens.projection.fy = 175.;
+    camera.lens.projection.cx = 149.;
+    camera.lens.projection.cy = 111.;
+    camera.lens.projection.tx = 2.;
+    camera.lens.projection.ty = -3.;
+    let explicit = gz_render_scene::camera_calibrations(&sensor, 1).unwrap();
+    assert_eq!(
+        (
+            explicit.intrinsics.config().fx,
+            explicit.intrinsics.config().skew
+        ),
+        (180., 7.)
+    );
+    assert_eq!(
+        (
+            explicit.projection.config().fx,
+            explicit.projection.config().fy,
+            explicit.projection.config().skew
+        ),
+        (190., 175., 0.)
+    );
+    assert_eq!(explicit.projection_offsets, [2., -3.]);
+    assert_eq!(
+        (
+            explicit.projection.config().width,
+            explicit.projection.config().height
+        ),
+        (320, 240)
+    );
+}

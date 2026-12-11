@@ -60,7 +60,21 @@ pub(in crate::web) fn replay(
     port: u16,
     stop: &std::sync::atomic::AtomicBool,
 ) -> std::io::Result<()> {
-    let mut player = playback::Player::open(path, std::time::Instant::now())?;
+    replay_with_origins(path, port, stop, super::OriginPolicy::default())
+}
+
+pub(in crate::web) fn replay_with_origins(
+    path: &std::path::Path,
+    port: u16,
+    stop: &std::sync::atomic::AtomicBool,
+    origins: super::OriginPolicy,
+) -> std::io::Result<()> {
+    let now = std::time::Instant::now();
+    let mut player = if origins.0.is_none() {
+        playback::Player::open(path, now)?
+    } else {
+        playback::Player::with_origins(path, now, origins)?
+    };
     let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))?;
     eprintln!(
         "gzweb-rs read-only playback: ws://127.0.0.1:{}/ (explicit replay/lifecycle/publication-credit opt-ins required)",

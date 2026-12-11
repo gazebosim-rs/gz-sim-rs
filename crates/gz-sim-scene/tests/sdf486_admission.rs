@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Pin-readiness regressions; these do not add a Scene URDF entry point.
+//! Pin-readiness regressions; ordinary SDF entry points never infer URDF conversion.
 use gz_sim_core::Simulation;
 use gz_sim_scene::{
     ImuSample, JointDefinition, LoadError, Name, PhysicsEngine, Velocity, WorldPhysics, WorldPose,
@@ -277,7 +277,7 @@ fn explicit_sdf_projection(urdf: &str) -> String {
 
 #[test]
 fn explicit_converted_sdf_retains_existing_joint_metadata_guards() {
-    // Explicit diagnostic bridge only; Scene itself still has no URDF entry point.
+    // Preserve the existing SDF admission guard independently of explicit URDF input.
     let xml = explicit_sdf_projection(&articulated_urdf(""));
     {
         let engine = PhysicsEngine::Rapier;

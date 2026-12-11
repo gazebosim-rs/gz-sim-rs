@@ -76,6 +76,8 @@ pub(super) fn retire_unused_systems(sim: &mut Simulation) -> Result<(), SystemRe
                 .contains_resource::<crate::odometry_publisher::Installed>(),
             sim.world()
                 .contains_resource::<crate::apply_link_wrench::Installed>(),
+            sim.world()
+                .contains_resource::<crate::contact_sensor::Installed>(),
         ];
         crate::fidelity_zone::retire_if_unused(sim)?;
         crate::contact_promotion::retire_if_unused(sim)?;
@@ -88,6 +90,7 @@ pub(super) fn retire_unused_systems(sim: &mut Simulation) -> Result<(), SystemRe
         crate::joint_state_publisher::retire_if_unused(sim)?;
         crate::air_speed::retire_if_unused(sim)?;
         crate::logical_camera::retire_if_unused(sim)?;
+        crate::contact_sensor::retire_if_unused(sim)?;
         crate::pose_publisher::retire_if_unused(sim)?;
         crate::odometry_publisher::retire_if_unused(sim)?;
         crate::apply_link_wrench::retire_if_unused(sim)?;
@@ -125,6 +128,8 @@ pub(super) fn retire_unused_systems(sim: &mut Simulation) -> Result<(), SystemRe
                 .contains_resource::<crate::odometry_publisher::Installed>(),
             sim.world()
                 .contains_resource::<crate::apply_link_wrench::Installed>(),
+            sim.world()
+                .contains_resource::<crate::contact_sensor::Installed>(),
         ];
         if before == after {
             if sim.world().iter_entities().any(|entity| {
@@ -142,6 +147,7 @@ pub(super) fn retire_unused_systems(sim: &mut Simulation) -> Result<(), SystemRe
                     || !after[11] && entity.contains::<crate::pose_publisher::Publisher>()
                     || !after[12] && entity.contains::<crate::logical_camera::LogicalCamera>()
                     || !after[13] && entity.contains::<crate::odometry_publisher::Publisher>()
+                    || !after[15] && entity.contains::<crate::contact_sensor::ContactSensor>()
             }) || !after[14] && crate::apply_link_wrench::needs_activation(sim.world())
             {
                 return Err(SystemRetirementError::AddedConsumer);
@@ -149,7 +155,7 @@ pub(super) fn retire_unused_systems(sim: &mut Simulation) -> Result<(), SystemRe
             return Ok(());
         }
         // A schedule build may remove another family's last consumer.
-        // Markers only retire here, so at most fifteen rounds can change them.
+        // Markers only retire here, so at most sixteen rounds can change them.
     }
 }
 
@@ -266,6 +272,10 @@ fn remove_model_checked(
         && !world.iter_entities().any(|entity| {
             entity.contains::<crate::air_speed::AirSpeed>() && !subtree.contains(&entity.id())
         });
+    let retire_contact = world.contains_resource::<crate::contact_sensor::Installed>()
+        && !world.iter_entities().any(|e| {
+            e.contains::<crate::contact_sensor::ContactSensor>() && !subtree.contains(&e.id())
+        });
     let retire_logical_camera = world.contains_resource::<crate::logical_camera::Installed>()
         && !world.iter_entities().any(|entity| {
             entity.contains::<crate::logical_camera::LogicalCamera>()
@@ -292,6 +302,7 @@ fn remove_model_checked(
         || retire_joint_state
         || retire_air_speed
         || retire_logical_camera
+        || retire_contact
         || retire_pose_publisher
         || retire_ground_truth
         || retire_link_wrench)

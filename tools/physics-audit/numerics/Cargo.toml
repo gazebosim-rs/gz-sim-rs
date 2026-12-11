@@ -4,6 +4,7 @@
 [package]
 name = "gz-physics-audit-checks"
 version = "0.1.0"
+license = "Apache-2.0"
 edition = "2024"
 publish = false
 

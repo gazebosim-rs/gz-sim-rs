@@ -145,7 +145,7 @@ enum CaptureKind {
 }
 
 #[derive(Default)]
-struct CaptureSlot(Option<Capture>, CaptureKind);
+struct CaptureSlot(Option<Capture>, CaptureKind, [u32; 2]);
 impl CaptureSlot {
     fn begin(&mut self, request_id: u64) -> bool {
         if self.0.is_some() {
@@ -156,6 +156,7 @@ impl CaptureSlot {
             cancelled: false,
         });
         self.1 = CaptureKind::Rgba;
+        self.2 = [64, 64];
         true
     }
     fn begin_with_kind(&mut self, request_id: u64, kind: CaptureKind) -> bool {
@@ -196,14 +197,30 @@ impl CaptureSlot {
     ) -> ReadbackOutcome {
         let capture = self.0.expect("readback requires an active capture");
         let reply = result.map(|frame| {
-            frame.map(|frame| Reply::Frame {
-                request_id: capture.request_id,
-                stamp: Stamp {
-                    epoch: frame.epoch,
-                    seconds: frame.time.as_secs(),
-                    nanoseconds: frame.time.subsec_nanos(),
-                },
-                rgba: frame.rgba,
+            frame.map(|frame| {
+                if self.2 == [64, 64] {
+                    Reply::Frame {
+                        request_id: capture.request_id,
+                        stamp: Stamp {
+                            epoch: frame.epoch,
+                            seconds: frame.time.as_secs(),
+                            nanoseconds: frame.time.subsec_nanos(),
+                        },
+                        rgba: frame.rgba,
+                    }
+                } else {
+                    Reply::SizedFrame {
+                        request_id: capture.request_id,
+                        stamp: Stamp {
+                            epoch: frame.epoch,
+                            seconds: frame.time.as_secs(),
+                            nanoseconds: frame.time.subsec_nanos(),
+                        },
+                        width: self.2[0],
+                        height: self.2[1],
+                        rgba: frame.rgba,
+                    }
+                }
             })
         });
         self.finish_readback(reply, in_flight)
@@ -215,18 +232,38 @@ impl CaptureSlot {
     ) -> ReadbackOutcome {
         let capture = self.0.expect("readback requires an active capture");
         let reply = result.map(|frame| {
-            frame.map(|frame| Reply::DepthFrame {
-                request_id: capture.request_id,
-                stamp: Stamp {
-                    epoch: frame.epoch,
-                    seconds: frame.time.as_secs(),
-                    nanoseconds: frame.time.subsec_nanos(),
-                },
-                metres_le: frame
-                    .metres
-                    .into_iter()
-                    .flat_map(f32::to_le_bytes)
-                    .collect(),
+            frame.map(|frame| {
+                if self.2 == [64, 64] {
+                    Reply::DepthFrame {
+                        request_id: capture.request_id,
+                        stamp: Stamp {
+                            epoch: frame.epoch,
+                            seconds: frame.time.as_secs(),
+                            nanoseconds: frame.time.subsec_nanos(),
+                        },
+                        metres_le: frame
+                            .metres
+                            .into_iter()
+                            .flat_map(f32::to_le_bytes)
+                            .collect(),
+                    }
+                } else {
+                    Reply::SizedDepthFrame {
+                        request_id: capture.request_id,
+                        stamp: Stamp {
+                            epoch: frame.epoch,
+                            seconds: frame.time.as_secs(),
+                            nanoseconds: frame.time.subsec_nanos(),
+                        },
+                        width: self.2[0],
+                        height: self.2[1],
+                        metres_le: frame
+                            .metres
+                            .into_iter()
+                            .flat_map(f32::to_le_bytes)
+                            .collect(),
+                    }
+                }
             })
         });
         self.finish_readback(reply, in_flight)
@@ -613,8 +650,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         (Some(reply), false)
                     }
                     WorkerRequest::Capture { request_id } => {
-                        let reply = (!capture.begin_with_kind(request_id, snapshot_kind))
-                            .then_some(Reply::Busy { request_id });
+                        let admitted = capture.begin_with_kind(request_id, snapshot_kind);
+                        if admitted {
+                            capture.2 = renderer.dimensions();
+                        }
+                        let reply = (!admitted).then_some(Reply::Busy { request_id });
                         (reply, false)
                     }
                     WorkerRequest::Cancel { request_id } => {

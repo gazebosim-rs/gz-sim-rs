@@ -145,6 +145,9 @@ pub fn prepare_model_template(
         return Err(unsupported());
     };
     let collision = &link.collisions[0];
+    if collision.surface.bounce.is_some() {
+        return Err(unsupported());
+    }
     if backend.engine() == "multifidelity"
         && collision.surface.source.is_some()
         && super::local_isotropic_friction(&collision.surface).is_none()

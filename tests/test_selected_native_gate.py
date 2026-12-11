@@ -12,6 +12,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -28,6 +29,204 @@ def digest(data):
 
 
 class SelectedNativeGate(unittest.TestCase):
+    def renderer_group_fixture(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        target = root / 'target/coverage'
+        prepared = []
+        roots = {'primary': [], 'cli': [], 'scene': []}
+
+        def artifact(package, name, kind, test):
+            base = root / 'crates' / package
+            source = base / ('src/main.rs' if kind == 'bin' else f'{kind}/{name}.rs')
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text('// synthetic Cargo identity; never compiled\n')
+            manifest = base / 'Cargo.toml'
+            manifest.write_text(f'[package]\nname="{package}"\nversion="0.1.0"\n')
+            binary = target / (package + '-' + name + ('-test' if test else ''))
+            binary.parent.mkdir(parents=True, exist_ok=True)
+            binary.write_bytes(b'\x7fELF' + name.encode())
+            binary.chmod(0o700)
+            return {'reason': 'compiler-artifact', 'package_id': 'path+' + base.as_uri() + '#0.1.0',
+                    'manifest_path': str(manifest), 'target': {'name': name, 'kind': [kind],
+                        'crate_types': ['bin'] if kind == 'bin' else ['lib'], 'src_path': str(source)},
+                    'profile': {'test': test}, 'features': ['rgb-camera'] if package == 'gz-sim-cli' else [],
+                    'executable': str(binary), 'filenames': [str(binary)], 'fresh': False}
+
+        for package, group in (('gz-sim-cli', 'cli'), ('gz-sim-scene', 'scene')):
+            library = artifact(package, package.replace('-', '_'), 'lib', True)
+            prepared.append(library)
+            roots['primary'].append(library)
+            for kind, name in (('test', group + '_native'), ('example', group + '_demo')):
+                row = artifact(package, name, kind, True)
+                prepared.append(row)
+                roots[group].append(row)
+        for package, name in (('gz-sim-cli', 'gz-sim-rs'), ('gz-render-worker', 'gz-render-worker')):
+            prepared.append(artifact(package, name, 'bin', False))
+        dependency = artifact('gz-render-protocol', 'gz_render_protocol', 'lib', False)
+        dependency['executable'] = None
+        prepared.append(dependency)
+        common = [row for row in prepared if not row['profile']['test']]
+        output = root / 'profile'
+        output.mkdir()
+        command = ['cargo', 'test', '--locked', '--workspace', '--all-targets', '--no-fail-fast',
+                   '--features', 'gz-sim-cli/rgb-camera', '--message-format=json', '--config',
+                   'target.x86_64-unknown-linux-gnu.runner=["/owned/coverage-test-runner"]',
+                   '--', '--nocapture']
+        env = {'CARGO_TARGET_DIR': str(target), 'LLVM_PROFILE_FILE': str(output / 'raw/%p-%m.profraw'),
+               'GZ_RENDER_CLI_PATH': common[0]['executable'],
+               'GZ_RENDER_WORKER_PATH': common[1]['executable'],
+               'GZ_RENDER_EXECUTABLES_JSON': 'unchanged prepared executable binding'}
+        return root, output, target, prepared, common, roots, command, env
+
+    def renderer_group_run(self, fixture, mutation=None, failed_group=None):
+        root, output, _, prepared, common, roots, command, env = fixture
+        calls = []
+
+        def run(args, **kwargs):
+            group = kwargs['label'].removeprefix('tests-')
+            calls.append(group)
+            self.assertEqual(kwargs['cwd'], root)
+            self.assertIs(kwargs['env'], env)
+            self.assertEqual(kwargs['directory'], output)
+            selectors = {'primary': ['--lib'],
+                         'cli': ['--example', 'cli_demo', '--test', 'cli_native'],
+                         'scene': ['--example', 'scene_demo', '--test', 'scene_native']}
+            base = [arg for arg in command[:-2] if arg != '--all-targets']
+            self.assertEqual(args, base + selectors[group] + ['--', '--nocapture'])
+            rows = json.loads(json.dumps(common + roots[group]))
+            for row in rows:
+                row['fresh'] = True
+            if mutation is not None:
+                mutation(group, rows)
+            status = 7 if group == failed_group else 0
+            stdout = '\n'.join(map(json.dumps, rows)) + '\n' + f'{group}: actual libtest output\n'
+            stderr = f'{group}: original stderr\n'
+            for stream, text in (('stdout', stdout), ('stderr', stderr)):
+                (output / f'tests-{group}.{stream}').write_text(text)
+            return subprocess.CompletedProcess(args, status, stdout, stderr)
+
+        with patch.object(verify, 'ROOT', root), patch.object(verify.profile_process, 'run', side_effect=run):
+            result = verify.headless_test_execution(command, '\n'.join(map(json.dumps, prepared)),
+                                                  output, env, profile='renderer')
+        return result, calls
+
+    def test_renderer_groups_preserve_tail_runner_and_complete_actual_artifact_union(self):
+        fixture = self.renderer_group_fixture()
+        root, output, target, prepared, _, roots, command, _ = fixture
+        result, calls = self.renderer_group_run(fixture)
+        self.assertEqual(calls, ['primary', 'cli', 'scene'])
+        self.assertEqual(result.returncode, 0)
+        plan = json.loads((output / 'renderer-test-groups.json').read_text())
+        self.assertEqual([item['name'] for item in plan], calls)
+        self.assertEqual([item['test_executables'] for item in plan],
+                         [sorted(row['executable'] for row in roots[name]) for name in calls])
+        self.assertEqual([item['command'][-2:] for item in plan], [['--', '--nocapture']] * 3)
+        for stream in ('stdout', 'stderr'):
+            expected = ''.join((output / f'tests-{name}.{stream}').read_text() for name in calls)
+            self.assertEqual(getattr(result, stream), expected)
+            self.assertEqual((output / f'tests.{stream}').read_text(), expected)
+        actual = verify.cargo_build_rows(result.cargo_stdout)
+        identity = lambda row: {key: value for key, value in row.items() if key != 'fresh'}
+        canonical_key = lambda row: json.dumps(row, sort_keys=True)
+        self.assertEqual(sorted(map(identity, actual), key=canonical_key),
+                         sorted(map(identity, prepared), key=canonical_key))
+        self.assertEqual(len(actual), len(prepared))
+        with patch.object(verify, 'ROOT', root):
+            bound = verify.renderer_executables('\n'.join(map(json.dumps, prepared)), target)
+            verify.same_renderer_executables(bound, verify.renderer_executables(result.cargo_stdout, target))
+            with self.assertRaisesRegex(ValueError, 'renderer executable binding'):
+                verify.renderer_executables(result.stdout, target)
+            binary = Path(bound['gz-sim-rs']['cargo_artifact']['executable'])
+            binary.write_bytes(binary.read_bytes() + b'changed after execution')
+            with self.assertRaisesRegex(ValueError, 'changed between'):
+                verify.same_renderer_executables(bound, verify.renderer_executables(result.cargo_stdout, target))
+
+    def test_renderer_groups_reject_missing_extra_drifted_and_duplicate_records(self):
+        def missing_root(group, rows):
+            if group == 'cli':
+                rows.pop()
+
+        def missing_dependency(group, rows):
+            rows[:] = [row for row in rows if row['executable'] is not None]
+
+        def extra(group, rows):
+            if group == 'primary':
+                extra_row = json.loads(json.dumps(rows[0]))
+                extra_row['package_id'] += '-unprepared'
+                rows.append(extra_row)
+
+        def drift(group, rows):
+            if group == 'scene':
+                rows[0]['features'].append('unprepared-feature')
+
+        def duplicate(group, rows):
+            if group == 'primary':
+                rows.append(json.loads(json.dumps(rows[0])))
+
+        for mutate in (missing_root, missing_dependency, extra, drift, duplicate):
+            with self.subTest(mutation=mutate.__name__), self.assertRaises(ValueError):
+                self.renderer_group_run(self.renderer_group_fixture(), mutation=mutate)
+
+    def test_renderer_groups_collect_remaining_original_channels_after_nonzero_exit(self):
+        fixture = self.renderer_group_fixture()
+        result, calls = self.renderer_group_run(fixture, failed_group='primary')
+        self.assertEqual(result.returncode, 7)
+        self.assertEqual(calls, ['primary', 'cli', 'scene'])
+        for group in calls:
+            self.assertIn(f'{group}: actual libtest output', result.stdout)
+            self.assertIn(f'{group}: original stderr', result.stderr)
+        self.assertFalse(getattr(result, 'cargo_stdout', ''))
+
+    def test_renderer_groups_refuse_unreviewed_harness_tails_before_child_start(self):
+        root, output, _, prepared, _, _, command, env = self.renderer_group_fixture()
+        for tail in (['--', '--ignored'], ['--', '--nocapture', '--skip', 'physics']):
+            with self.subTest(tail=tail), patch.object(verify, 'ROOT', root), patch.object(verify.profile_process, 'run') as child:
+                with self.assertRaises(ValueError):
+                    verify.headless_test_execution(command[:-2] + tail,
+                                                  '\n'.join(map(json.dumps, prepared)), output, env,
+                                                  profile='renderer')
+                child.assert_not_called()
+
+    def test_renderer_profile_selects_grouped_execution_with_actual_prepared_bindings(self):
+        root, output, _, prepared, _, _, command, _ = self.renderer_group_fixture()
+        output.rmdir()
+        build = subprocess.CompletedProcess(command, 0, '\n'.join(map(json.dumps, prepared)), 'build stderr')
+        failure = subprocess.CompletedProcess(command, 3, 'all three group channels', 'failed tests')
+        crates = {package: [root / 'crates' / package / 'src/main.rs']
+                  for package in ('gz-sim-cli', 'gz-sim-scene', 'gz-render-worker')}
+        (root / 'crates/gz-sim-scene/src').mkdir()
+        (root / 'crates/gz-sim-scene/src/main.rs').write_text('// synthetic scene source; never compiled\n')
+        base = command[:command.index('--message-format=json')]
+        with patch.object(verify, 'ROOT', root), patch.object(verify, 'run') as compile_runner, patch.object(
+                verify.profile_process, 'run', return_value=build) as owner, patch.object(
+                verify, 'headless_test_execution', return_value=failure) as grouped:
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                verify.profile_coverage('renderer', crates, base, output, {}, root / 'wrapper', root,
+                                        'rustc\nhost: x86_64-unknown-linux-gnu\n')
+        self.assertEqual(error.exception.returncode, 3)
+        self.assertEqual(owner.call_count, 1)
+        self.assertEqual(owner.call_args.kwargs['label'], 'renderer-build')
+        self.assertIn('--no-run', owner.call_args.args[0])
+        self.assertEqual(grouped.call_count, 1)
+        args = grouped.call_args.args
+        self.assertEqual(grouped.call_args.kwargs, {'profile': 'renderer'})
+        self.assertEqual(args[0][-2:], ['--', '--nocapture'])
+        self.assertIn('--all-targets', args[0])
+        runner = str((output / 'coverage-test-runner').resolve())
+        self.assertIn('target.x86_64-unknown-linux-gnu.runner=' + json.dumps([runner]), args[0])
+        self.assertEqual(compile_runner.call_args.args[0][-2:], ['-o', runner])
+        environment = args[3]
+        self.assertEqual(environment['CARGO_PROFILE_TEST_OPT_LEVEL'], '1')
+        self.assertEqual(environment['CARGO_PROFILE_TEST_DEBUG_ASSERTIONS'], 'true')
+        self.assertEqual(environment['CARGO_PROFILE_TEST_OVERFLOW_CHECKS'], 'true')
+        self.assertEqual(environment['RUSTC_WORKSPACE_WRAPPER'], str(root / 'wrapper'))
+        bindings = json.loads(environment['GZ_RENDER_EXECUTABLES_JSON'])
+        self.assertEqual(environment['GZ_RENDER_CLI_PATH'], bindings['gz-sim-rs']['cargo_artifact']['executable'])
+        self.assertEqual(environment['GZ_RENDER_WORKER_PATH'], bindings['gz-render-worker']['cargo_artifact']['executable'])
+        self.assertEqual((output / 'test-output.log').read_text(), failure.stdout + failure.stderr)
+
     def coverage_fixture(self, mutate=False):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -39,7 +238,7 @@ class SelectedNativeGate(unittest.TestCase):
                                    'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
                                    'crates', 'tools/coverage-audit', 'tests/support',
                                    verify.local_release_scope.GPU_REFERENCE, *worlds,
-                                   *verify.local_scene_courses.FIXTURES]):
+                                   *verify.local_scene_courses.FIXTURES, *verify.PYTHON_WIRE_INPUTS]):
             source, target = ROOT / name, root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
@@ -114,7 +313,7 @@ class SelectedNativeGate(unittest.TestCase):
             key = 'examples/' + name
             self.assertEqual(index['inputs'][key], digest((root / key).read_bytes()))
         for name in ('scripts/profile_process.py', 'scripts/coverage-test-runner.rs',
-                     *verify.WIRE_HELPER_INPUTS):
+                     *verify.WIRE_HELPER_INPUTS, *verify.PYTHON_WIRE_INPUTS):
             self.assertEqual(index['inputs'][name], digest((root / name).read_bytes()))
         self.assertEqual(index['interoperability'], 'wire-protocol')
         self.assertNotIn('zenoh_reference', index)
@@ -139,6 +338,13 @@ class SelectedNativeGate(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
                 execute()
             self.assertEqual(profiles, ['headless', 'renderer'])
+
+    def test_python_wire_client_source_drift_fails_integrated_coverage(self):
+        _, profiles, execute = self.coverage_fixture(
+            mutate='examples/python-wire-client/client.py')
+        with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
+            execute()
+        self.assertEqual(profiles, ['headless', 'renderer'])
 
     def staged_fixture(self):
         temporary = tempfile.TemporaryDirectory()

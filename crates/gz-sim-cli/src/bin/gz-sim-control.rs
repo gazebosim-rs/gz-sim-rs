@@ -29,8 +29,14 @@ enum Command {
         tick: u64,
         token: String,
     },
-    /// Advance exactly one millisecond, only if the server is paused at this exact cut.
-    Step { epoch: u64, tick: u64 },
+    /// Advance checked millisecond intervals from this exact paused cut.
+    Step {
+        epoch: u64,
+        tick: u64,
+        /// Number of sequential checked steps; prints one receipt per step.
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=10_000))]
+        count: u32,
+    },
     /// Start the live drive at its current cut.
     Play,
     /// Pause the live drive at its next boundary.
@@ -69,6 +75,12 @@ fn send_and_receive(
     request: &Value,
     deadline: Instant,
 ) -> Result<(Value, bool)> {
+    // Do not issue a later step after the shared operation deadline has expired.
+    let timeout = deadline
+        .checked_duration_since(Instant::now())
+        .filter(|time| !time.is_zero())
+        .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut))?;
+    ws.get_ref().set_write_timeout(Some(timeout))?;
     ws.send(Message::Text(request.to_string().into()))?;
     let (kind, outcome) = if request["kind"] == "recover_workers" {
         ("operator_reply", "accepted")
@@ -145,8 +157,41 @@ fn connect_operator(port: u16) -> Result<WebSocket<TcpStream>> {
     }
 }
 
+fn validate_step_range(tick: u64, count: u32) -> Result<()> {
+    tick.checked_add(u64::from(count))
+        .ok_or("step range exceeds the millisecond tick limit")?;
+    Ok(())
+}
+
+fn command_receipt(
+    ws: &mut WebSocket<TcpStream>,
+    request: &Value,
+    until: Instant,
+    port: u16,
+) -> Result<()> {
+    let (reply, accepted) = send_and_receive(ws, request, until).map_err(|error| {
+        format!(
+            "Command outcome unknown. Reconnect with gz-sim-control --port {port} status before issuing another command. ({error})"
+        )
+    })?;
+    print_json(&reply).map_err(|error| {
+        let outcome = if accepted { "accepted" } else { "refused" };
+        format!(
+            "Server {outcome} the command. Could not write its receipt to stdout ({error}). Check gz-sim-control --port {port} status before issuing another command."
+        )
+    })?;
+    if accepted {
+        Ok(())
+    } else {
+        Err("operator command refused".into())
+    }
+}
+
 fn main() -> Result<()> {
     let a = Args::parse();
+    if let Command::Step { tick, count, .. } = &a.command {
+        validate_step_range(*tick, *count)?;
+    }
     let mut ws = connect_operator(a.port)?;
     let until = Instant::now() + Duration::from_secs(60);
     let mut fence = None;
@@ -181,29 +226,21 @@ fn main() -> Result<()> {
         _ if fence.is_some() => {
             return Err("parked workers cannot advance or change transport mode".into());
         }
-        Command::Step { epoch, tick } => {
-            json!({"version":1,"kind":"operator_step","request_id":1,"epoch":epoch,"tick":tick})
+        Command::Step { epoch, tick, count } => {
+            for offset in 0..count {
+                let request = json!({"version":1,"kind":"operator_step","request_id":u64::from(offset)+1,"epoch":epoch,"tick":tick+u64::from(offset)});
+                command_receipt(&mut ws, &request, until, a.port)
+                    .map_err(|error| format!("Step {} of {count} stopped: {error}", offset + 1))?;
+            }
+            return Ok(());
         }
         Command::Play => json!({"version":1,"kind":"control","request_id":1,"action":"resume"}),
         Command::Pause => json!({"version":1,"kind":"control","request_id":1,"action":"pause"}),
         Command::Reset => json!({"version":1,"kind":"control","request_id":1,"action":"reset"}),
     };
-    let (reply, accepted) = send_and_receive(&mut ws, &request, until).map_err(|error| {
-        format!(
-            "Command outcome unknown. Reconnect with gz-sim-control --port {} status before issuing another command. ({error})",
-            a.port
-        )
-    })?;
-    print_json(&reply).map_err(|error| {
-        let outcome = if accepted { "accepted" } else { "refused" };
-        format!(
-            "Server {outcome} the command. Could not write its receipt to stdout ({error}). Check gz-sim-control --port {} status before issuing another command.",
-            a.port
-        )
-    })?;
-    if accepted {
-        Ok(())
-    } else {
-        Err("operator command refused".into())
-    }
+    command_receipt(&mut ws, &request, until, a.port)
 }
+
+#[cfg(test)]
+#[path = "../../tests/private/control_args.rs"]
+mod tests;

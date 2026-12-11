@@ -616,10 +616,13 @@ fn joint_state_removed_or_reused_joint_identity_cannot_publish_or_retain_old_str
 }
 
 // These helpers serve the retained seven-family fixture below. New-system
-// endpoint interactions have their own M34/M35 fixture and controls.
+// endpoint interactions have their own M34/M35 fixture and controls. Contact's
+// finite unjointed admission cannot join this jointed fixture; its real peer,
+// remap and removed-original/reset controls live in tests/private/contact.rs.
 fn family_key(server: &Server, family: PublicationFamily) -> String {
     match family {
-        PublicationFamily::Lidar
+        PublicationFamily::Contact
+        | PublicationFamily::Lidar
         | PublicationFamily::GroundTruthOdometry
         | PublicationFamily::LinkWrench
         | PublicationFamily::JointController
@@ -642,7 +645,8 @@ fn family_key(server: &Server, family: PublicationFamily) -> String {
 }
 fn topic_mut(server: &mut Server, family: PublicationFamily, value: String) {
     match family {
-        PublicationFamily::Lidar
+        PublicationFamily::Contact
+        | PublicationFamily::Lidar
         | PublicationFamily::GroundTruthOdometry
         | PublicationFamily::LinkWrench
         | PublicationFamily::JointController
@@ -758,7 +762,8 @@ fn assert_family_refuses(
     options: &ServerOptions,
 ) {
     match family {
-        PublicationFamily::Lidar
+        PublicationFamily::Contact
+        | PublicationFamily::Lidar
         | PublicationFamily::GroundTruthOdometry
         | PublicationFamily::LinkWrench
         | PublicationFamily::JointController

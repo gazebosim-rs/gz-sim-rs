@@ -1,6 +1,34 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
+## Current delivery: next-major release, R2–R9
+
+The owner authorized parallel implementation after accepted Gazebo Rust 1.0 on
+2026-12-09. [The next-major roadmap](NEXT_MAJOR_RELEASE.md) selects loaded contact
+sensing, explicit URDF loading, verified exact-step automation and installed
+shutdown semantics. Each bounded phase depends on R1, has at most five working
+days including review/checks, and remains unaccepted until exact-source gates pass.
+One integrator merges disjoint candidates before consolidated final verification.
+The planning mirror records current development separately from accepted R1.
+
+The second wave selects R6 continuous-joint URDF trees through the qualified
+parser `9d9c8bb1efedc13d0676bf3a078be3374218d1d5`, R7 scalar 320x240 RGB/depth
+with all pairs still 64x64, and R8 one twenty-tool CPU/viewer installation.
+The completed source waves are integrated on the same selected Main base for
+one consolidated qualification cycle, after independent review of their seams.
+Parser acceptance alone supplies no simulator, camera or installation acceptance;
+retain their backend admission limits and actual application proof requirements.
+
+R1 is public at [v1.0.0](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v1.0.0).
+Its source `13d674dde599afb8f93580b9e2168053c55e05bb`, tag and assets stay frozen.
+The R1 selection below is historical; its original acceptance requirements remain
+unchanged. New source does not inherit qualification from the released tree.
+
+R9 selects the independent [Python wire client](R9_PYTHON_WIRE_CLIENT.md).
+Its current-server course and separate immutable 1.0 support proof remain required;
+neither the incoming 1.x CPU package nor R8 installation evidence substitutes
+for those checks.
+
 ## Local physics delivery — Gazebo Rust 1.2.0
 
 The [terrain milestone](measurements/local-manipulation/terrain-walk.md) builds
@@ -13,6 +41,11 @@ on Main `57e9bc15bf4ce3a4754b1d61e4ede2107672530c` and targets `v1.2.0`.
    recordings against independent geometry checks in gz-web-rs.
 4. Apply the R1 acceptance process, including strict coverage, hosted CI,
    Ubuntu installation, independent review and public download verification.
+
+The 1.2 CPU-only recipe installs 23 commands. R8 retains its separate closed
+twenty-tool CPU/viewer catalogue; preserve the incoming terrain and walking
+Source without silently adding tools or qualification to that profile. The
+combined R2–R9 candidate still requires its own complete acceptance gates.
 
 ## Historical delivery — Gazebo Rust 1.1.0
 
@@ -30,6 +63,11 @@ ship alongside the 20 original CPU commands.
 4. Apply the R1 review, staged coverage, hosted CI, package, relocation,
    Ubuntu installation, live viewer and public download checks to this source.
    Publish the matching Linux x86-64 assets and evidence under the new tag.
+
+The 1.1 CPU-only recipe installs 22 commands. The separately selected
+[R8 CPU/viewer profile](R8_CPU_VIEWER_INSTALL.md) retains its closed twenty-tool
+catalogue, fixtures and recordings. Preserve the new walking and rocking Source
+and 1.1 assets without silently adding them to R8 package qualification.
 
 ## Historical delivery R1 — Gazebo Rust 1.0
 

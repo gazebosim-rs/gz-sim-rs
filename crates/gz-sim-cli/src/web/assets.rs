@@ -387,11 +387,17 @@ impl PlaybackAssets {
     /// Empty recordings allocate no listener, runtime or worker. Nonempty input
     /// is moved into the existing server, without filesystem or native access.
     pub(super) fn new(files: Files) -> io::Result<Option<Self>> {
+        Self::with_origins(files, super::OriginPolicy::default())
+    }
+    pub(super) fn with_origins(
+        files: Files,
+        origins: super::OriginPolicy,
+    ) -> io::Result<Option<Self>> {
         validate_files(&files)?;
         if files.is_empty() {
             return Ok(None);
         }
-        let (port, stop, worker) = start_server(Arc::new(files))?;
+        let (port, stop, worker) = start_server(Arc::new(files), origins)?;
         Ok(Some(Self {
             port,
             stop,
@@ -417,7 +423,10 @@ impl Drop for PlaybackAssets {
     }
 }
 
-fn start_server(files: Arc<Files>) -> io::Result<(u16, Arc<AtomicBool>, JoinHandle<()>)> {
+fn start_server(
+    files: Arc<Files>,
+    origins: super::OriginPolicy,
+) -> io::Result<(u16, Arc<AtomicBool>, JoinHandle<()>)> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
@@ -430,7 +439,7 @@ fn start_server(files: Arc<Files>) -> io::Result<(u16, Arc<AtomicBool>, JoinHand
     let worker = thread::Builder::new()
         .name("gzweb-assets".into())
         .spawn(move || {
-            runtime.block_on(serve(listener, files, worker_stop));
+            runtime.block_on(serve(listener, files, worker_stop, origins));
         })?;
     Ok((port, stop, worker))
 }
@@ -443,10 +452,17 @@ pub(super) struct Alias {
 
 impl Assets {
     pub(super) fn new(sim: &Simulation) -> io::Result<Option<Self>> {
+        Self::with_origins(sim, super::OriginPolicy::default())
+    }
+
+    pub(super) fn with_origins(
+        sim: &Simulation,
+        origins: super::OriginPolicy,
+    ) -> io::Result<Option<Self>> {
         let Some(mut assets) = Self::offline(sim)? else {
             return Ok(None);
         };
-        let (port, stop, worker) = start_server(Arc::clone(&assets.files))?;
+        let (port, stop, worker) = start_server(Arc::clone(&assets.files), origins)?;
         eprintln!("gzweb-rs local glTF resources: http://127.0.0.1:{port}/assets/");
         assets.port = port;
         assets.stop = stop;
@@ -638,22 +654,21 @@ impl Drop for Assets {
 }
 
 fn reply<B>(request: Request<B>, files: &Files) -> Response<Full<Bytes>> {
+    reply_with_origins(request, files, super::OriginPolicy::default())
+}
+
+fn reply_with_origins<B>(
+    request: Request<B>,
+    files: &Files,
+    origins: super::OriginPolicy,
+) -> Response<Full<Bytes>> {
     let origin = request
         .headers()
         .get("origin")
         .and_then(|value| value.to_str().ok());
-    let allowed = !request.headers().contains_key("origin")
-        || matches!(
-            origin,
-            Some(
-                "http://127.0.0.1:8080"
-                    | "http://127.0.0.1:8081"
-                    | "http://localhost:8080"
-                    | "http://localhost:8081"
-                    | "http://127.0.0.1:8082"
-                    | "http://localhost:8082"
-            )
-        );
+    let allowed = request.headers().get_all("origin").iter().count() <= 1
+        && (!request.headers().contains_key("origin")
+            || origin.is_some_and(|value| origins.allows(value)));
     let path = request.uri().path();
     let admissible = allowed
         && request.method() == hyper::Method::GET
@@ -713,7 +728,12 @@ fn reply<B>(request: Request<B>, files: &Files) -> Response<Full<Bytes>> {
     response
 }
 
-async fn serve(listener: TcpListener, files: Arc<Files>, stop: Arc<AtomicBool>) {
+async fn serve(
+    listener: TcpListener,
+    files: Arc<Files>,
+    stop: Arc<AtomicBool>,
+    origins: super::OriginPolicy,
+) {
     let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
         return;
     };
@@ -724,7 +744,11 @@ async fn serve(listener: TcpListener, files: Arc<Files>, stop: Arc<AtomicBool>) 
         };
         let files = files.clone();
         let service = service_fn(move |request: Request<Incoming>| {
-            let response = reply(request, &files);
+            let response = if origins.0.is_none() {
+                reply(request, &files)
+            } else {
+                reply_with_origins(request, &files, origins)
+            };
             std::future::ready(Ok::<_, Infallible>(response))
         });
         let mut http = hyper::server::conn::http1::Builder::new();

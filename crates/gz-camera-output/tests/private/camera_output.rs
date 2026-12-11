@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+use crate::camera_messages::{depth_image_packet, image_packet};
 use gz_sim_core::EntityId;
 use gz_sim_proto::prost::Message;
 use gz_sim_scene::{Name, PhysicsEngine, load_world_with_sdf_step};

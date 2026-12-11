@@ -519,3 +519,52 @@ fn full_projection_packets_keep_intrinsics_projection_then_time_error_order() {
         Err(CameraMessageError::TimeRange)
     );
 }
+
+#[test]
+fn scalar_320_packets_keep_exact_dimensions_stride_channels_and_depth_words() {
+    let rgba = [11, 22, 33, 255].repeat(320 * 240);
+    let image =
+        image_packet_at_size(&rgba, Duration::from_millis(5), "scalar", 6, [320, 240]).unwrap();
+    assert_eq!((image.width, image.height, image.step), (320, 240, 960));
+    assert_eq!(image.data, [11, 22, 33].repeat(320 * 240));
+    let depth = f32::INFINITY.to_le_bytes().repeat(320 * 240);
+    let image =
+        depth_image_packet_at_size(&depth, Duration::ZERO, "scalar", 1, [320, 240]).unwrap();
+    assert_eq!((image.width, image.height, image.step), (320, 240, 1280));
+    assert_eq!(image.data, depth);
+    for size in [[0, 0], [64, 240], [640, 480], [319, 240]] {
+        assert!(image_packet_at_size(&rgba, Duration::ZERO, "scalar", 0, size).is_err());
+        assert!(depth_image_packet_at_size(&depth, Duration::ZERO, "scalar", 0, size).is_err());
+    }
+    assert!(
+        image_packet_at_size(
+            &rgba[..rgba.len() - 1],
+            Duration::ZERO,
+            "scalar",
+            0,
+            [320, 240]
+        )
+        .is_err()
+    );
+    let k = IntrinsicValues {
+        fx: 160.,
+        fy: 160.,
+        cx: 160.,
+        cy: 120.,
+    };
+    let info =
+        camera_info_packet_at_size(Duration::ZERO, "scalar", k, k, 2., -3., [320, 240]).unwrap();
+    assert_eq!((info.width, info.height), (320, 240));
+    assert_eq!(
+        info.intrinsics.unwrap().k,
+        [160., 0., 160., 0., 160., 120., 0., 0., 1.]
+    );
+    assert_eq!(
+        info.projection.unwrap().p,
+        [160., 0., 160., 2., 0., 160., 120., -3., 0., 0., 1., 0.]
+    );
+    assert_eq!(
+        image_packet(&vec![0; RGBA_BYTES], Duration::ZERO, "old", 1).unwrap(),
+        image_packet_at_size(&vec![0; RGBA_BYTES], Duration::ZERO, "old", 1, [64, 64]).unwrap()
+    );
+}

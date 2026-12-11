@@ -8,6 +8,8 @@ import hashlib
 import http.server
 import json
 import os
+import re
+import struct
 from pathlib import Path, PurePosixPath
 import signal
 import secrets
@@ -20,6 +22,50 @@ import threading
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+
+CPU_VIEWER_PROFILE = 'local-cpu-viewer-v1'
+CPU_VIEWER_BINARY_ROLES = {
+    'gz-sim-rs': {'path': 'bin/gz-sim-rs', 'package': 'gz-sim-cli',
+        'target': 'gz-sim-rs', 'kind': 'bin', 'source': 'crates/gz-sim-cli/src/main.rs', 'features': []},
+    'gz-sim-control': {'path': 'bin/gz-sim-control', 'package': 'gz-sim-cli',
+        'target': 'gz-sim-control', 'kind': 'bin', 'source': 'crates/gz-sim-cli/src/bin/gz-sim-control.rs', 'features': []},
+    'gz-sim-local-replay': {'path': 'bin/gz-sim-local-replay', 'package': 'gz-sim-cli',
+        'target': 'gz-sim-local-replay', 'kind': 'bin', 'source': 'crates/gz-sim-cli/src/bin/gz-sim-local-replay.rs', 'features': []},
+    'serial_transfer': {'path': 'bin/serial_transfer', 'package': 'gz-sim-cli',
+        'target': 'serial_transfer', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/serial_transfer.rs', 'features': []},
+    'serial_switch_soak': {'path': 'bin/serial_switch_soak', 'package': 'gz-sim-cli',
+        'target': 'serial_switch_soak', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/serial_switch_soak.rs', 'features': []},
+    'humanoid_terrain': {'path': 'bin/humanoid_terrain', 'package': 'gz-sim-cli',
+        'target': 'humanoid_terrain', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/humanoid_terrain.rs', 'features': []},
+    'traction_course': {'path': 'bin/traction_course', 'package': 'gz-sim-cli',
+        'target': 'traction_course', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/traction_course.rs', 'features': []},
+    'loaded_arm_grip': {'path': 'bin/loaded_arm_grip', 'package': 'gz-sim-cli',
+        'target': 'loaded_arm_grip', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/loaded_arm_grip.rs', 'features': []},
+    'moving_grip_catch': {'path': 'bin/moving_grip_catch', 'package': 'gz-sim-cli',
+        'target': 'moving_grip_catch', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/moving_grip_catch.rs', 'features': []},
+    'parcel_first_touch': {'path': 'bin/parcel_first_touch', 'package': 'gz-sim-cli',
+        'target': 'parcel_first_touch', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/parcel_first_touch.rs', 'features': []},
+    'serial_cable': {'path': 'bin/serial_cable', 'package': 'gz-sim-cli',
+        'target': 'serial_cable', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/serial_cable.rs', 'features': []},
+    'local_robot_foundations': {'path': 'bin/local_robot_foundations', 'package': 'gz-sim-cli',
+        'target': 'local_robot_foundations', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/local_robot_foundations.rs', 'features': []},
+    'kinematic_gates': {'path': 'bin/kinematic_gates', 'package': 'gz-sim-cli',
+        'target': 'kinematic_gates', 'kind': 'example', 'source': 'crates/gz-sim-cli/examples/kinematic_gates.rs', 'features': []},
+    'drive_command': {'path': 'bin/drive_command', 'package': 'gz-sim-server',
+        'target': 'drive_command', 'kind': 'example', 'source': 'crates/gz-sim-server/examples/drive_command.rs', 'features': []},
+    'loaded_joint_chain': {'path': 'bin/loaded_joint_chain', 'package': 'gz-sim-scene',
+        'target': 'loaded_joint_chain', 'kind': 'example', 'source': 'crates/gz-sim-scene/examples/loaded_joint_chain.rs', 'features': []},
+    'cable_support_reference': {'path': 'bin/cable_support_reference', 'package': 'gz-sim-scene',
+        'target': 'cable_support_reference', 'kind': 'example', 'source': 'crates/gz-sim-scene/examples/cable_support_reference.rs', 'features': []},
+    'local_cpu_smoke': {'path': 'bin/local_cpu_smoke', 'package': 'gz-physics-audit-checks',
+        'target': 'local_cpu_smoke', 'kind': 'bin', 'source': 'tools/physics-audit/numerics/src/bin/local_cpu_smoke.rs', 'features': []},
+    'turn_stop_trace': {'path': 'bin/turn_stop_trace', 'package': 'gz-physics-audit-checks',
+        'target': 'turn_stop_trace', 'kind': 'bin', 'source': 'tools/physics-audit/numerics/src/bin/turn_stop_trace.rs', 'features': []},
+    'loaded_grip_force': {'path': 'bin/loaded_grip_force', 'package': 'gz-physics-audit-checks',
+        'target': 'loaded_grip_force', 'kind': 'bin', 'source': 'tools/physics-audit/numerics/src/bin/loaded_grip_force.rs', 'features': []},
+    'humanoid_foot_pressure': {'path': 'bin/humanoid_foot_pressure', 'package': 'gz-physics-audit-checks',
+        'target': 'humanoid_foot_pressure', 'kind': 'bin', 'source': 'tools/physics-audit/numerics/src/bin/humanoid_foot_pressure.rs', 'features': []},
+}
 
 M70_PROFILE = ('release; no-default-features; simulator rgb-camera; helpers native-free; '
                'optional packaged GPU worker')
@@ -66,6 +112,57 @@ def verify_prefix(prefix):
             or not 1 <= len(manifest['files']) <= 16384):
         raise ValueError('unsupported or incomplete preview manifest')
     files = manifest['files']
+    cpu_profile = manifest.get('profile') == CPU_VIEWER_PROFILE
+    if manifest.get('guide_generation') == CPU_VIEWER_PROFILE and not cpu_profile:
+        raise ValueError('CPU installation profile differs')
+    if cpu_profile:
+        repositories = manifest.get('repositories', {})
+        if (manifest.get('target') != 'ubuntu-24.04-x86_64'
+                or manifest.get('guide_generation') != CPU_VIEWER_PROFILE
+                or manifest.get('binary_roles') != CPU_VIEWER_BINARY_ROLES
+                or set(repositories) != {'gz-sim-rs', 'gzweb-rs'}
+                or not all(isinstance(v, str) and re.fullmatch('[0-9a-f]{40}', v)
+                           for v in repositories.values())
+                or set(manifest.get('cargo_metadata_sha256', {})) != {
+                    'native', 'numerics', 'viewer-webgpu', 'viewer-webgl2'}
+                or any(not isinstance(v, str) or not re.fullmatch('[0-9a-f]{64}', v)
+                       for v in manifest['cargo_metadata_sha256'].values())):
+            raise ValueError('CPU installation requires exact roles, Sources and four graphs')
+        expected_bin = {'bin/gz-preview', *(r['path'] for r in CPU_VIEWER_BINARY_ROLES.values())}
+        if {n for n in files if n.startswith('bin/')} != expected_bin:
+            raise ValueError('CPU installation requires exactly twenty ELF tools and its launcher')
+        artifacts = manifest.get('build_artifacts', {})
+        if set(artifacts) != set(CPU_VIEWER_BINARY_ROLES):
+            raise ValueError('CPU installed artifact provenance is incomplete')
+        invocations = manifest.get('cargo_invocations', [])
+        if (not isinstance(invocations, list) or not 1 <= len(invocations) <= 20
+                or any(not isinstance(r, dict) or set(r) != {
+                    'stdout_sha256', 'stderr_sha256', 'actual_exit_code'}
+                    or type(r['actual_exit_code']) is not int or r['actual_exit_code'] != 0
+                    or any(not isinstance(r[k], str) or not re.fullmatch('[0-9a-f]{64}', r[k])
+                           for k in ('stdout_sha256', 'stderr_sha256')) for r in invocations)
+                or set(manifest.get('cargo_transcripts_sha256', [])) != {
+                    r['stdout_sha256'] for r in invocations}):
+            raise ValueError('CPU original Cargo invocation channel/exit bindings differ')
+        for name, role in CPU_VIEWER_BINARY_ROLES.items():
+            artifact = artifacts[name]
+            path = prefix / role['path']; entry = files.get(role['path'], {})
+            if path.resolve() != prefix.resolve() / role['path'] or not path.is_file():
+                raise ValueError('linked or missing CPU binary role')
+            if (artifact.get('sha256') != entry.get('sha256')
+                    or not isinstance(artifact.get('source_sha256'), str)
+                    or not re.fullmatch('[0-9a-f]{64}', artifact['source_sha256'])
+                    or artifact.get('source_sha256') != manifest.get('source_files', {}).get(role['source'])
+                    or artifact.get('cargo_messages_sha256') not in manifest.get('cargo_transcripts_sha256', [])
+                    or artifact.get('profile') != {'test': False, 'opt_level': '3'}
+                    or artifact.get('configuration') != ('numerics' if role['package'] == 'gz-physics-audit-checks' else 'native')):
+                raise ValueError('CPU installed artifact provenance differs')
+            if entry.get('mode') != 0o755 or not 0 < entry.get('bytes', 0) <= 256 * 1024**2:
+                raise ValueError('invalid CPU binary role size or mode')
+            with path.open('rb') as stream:
+                header = stream.read(64)
+            if len(header) != 64 or header[:6] != b'\x7fELF\x02\x01' or struct.unpack_from('<H', header, 18)[0] != 62:
+                raise ValueError('CPU binary role is not Linux x86_64 ELF')
     camera_generation = manifest.get('guide_generation') == 'M70'
     if camera_generation and (manifest.get('target') != 'ubuntu-24.04-x86_64'
                               or manifest.get('profile') != M70_PROFILE
@@ -81,6 +178,13 @@ def verify_prefix(prefix):
                 *{'notices/' + name for name in ('licenses/Apache-2.0.txt', 'OSRF-NOTICE.txt',
                   'Geist-OFL.txt', 'Rust-COPYRIGHT.html', 'Rust-LICENSE-APACHE.txt',
                   'Rust-LICENSE-MIT.txt', 'Viewer-mesh-loader-LICENSE.txt', 'Viewer-proto-LICENSE.txt')}}
+    if cpu_profile:
+        required.difference_update({'bin/gz-drive-command', 'bin/gz-joint-command',
+                                    'share/robot.sdf', 'share/zenoh.json5'})
+        required.update({'BUILD-INFO', 'INSTALL.md', 'physics-notice-supplement.json',
+            'share/gz-sim/m8_diff_drive.sdf', 'share/gz-sim/upstream_joint_force.sdf',
+            'share/gz-sim/upstream_joint_force.json',
+            *(r['path'] for r in CPU_VIEWER_BINARY_ROLES.values())})
     if camera_generation:
         required.update({'bin/gz-render-worker', 'INSTALL.md', 'CAPABILITIES.md', 'PREVIEW.md'})
         for role in M70_BINARY_ROLES.values():
@@ -90,13 +194,14 @@ def verify_prefix(prefix):
                 raise ValueError('M70 requires four bounded executable binary files')
     guide_pairs = ({'INSTALL.md', 'CAPABILITIES.md'},
                    {'M12_INSTALL.md', 'M12_CAPABILITIES.md'})
-    if not required <= files.keys() or not any(pair <= files.keys() for pair in guide_pairs):
+    if not required <= files.keys() or (not cpu_profile and not any(pair <= files.keys() for pair in guide_pairs)):
         raise ValueError('preview manifest omits required runtime, guide pair or notice files')
     directories = {'.'}
     for name in files:
         relative = relative_file(name)
         directories.update(str(parent) for parent in relative.parents)
     actual_files = set()
+    actual_directories = {'': stat.S_IMODE(prefix.stat().st_mode)}
     for directory, children, names in os.walk(prefix, followlinks=False):
         parent = Path(directory)
         for name in [*children, *names]:
@@ -105,12 +210,15 @@ def verify_prefix(prefix):
             if stat.S_ISLNK(info.st_mode):
                 raise ValueError('linked installed file or directory: ' + str(path.relative_to(prefix)))
             if stat.S_ISDIR(info.st_mode):
+                actual_directories[path.relative_to(prefix).as_posix()] = stat.S_IMODE(info.st_mode)
                 if path.relative_to(prefix).as_posix() not in directories:
                     raise ValueError('unlisted installed directory')
             elif stat.S_ISREG(info.st_mode):
                 actual_files.add(path.relative_to(prefix).as_posix())
             else:
                 raise ValueError('unsupported installed file type')
+    if cpu_profile and actual_directories != manifest.get('directories'):
+        raise ValueError('CPU installed directory inventory or modes differ')
     if actual_files != set(files) | {'manifest.json'}:
         raise ValueError('installed file inventory differs from manifest')
     for name, entry in files.items():
@@ -133,6 +241,8 @@ def verify_prefix(prefix):
             raise ValueError('installed notice differs from its inventory')
     if notice_names != {name for name in files if name.startswith('notices/')}:
         raise ValueError('incomplete installed notice inventory')
+    if cpu_profile and (prefix / 'BUILD-INFO').read_text().splitlines()[0] != repositories['gz-sim-rs']:
+        raise ValueError('CPU build identity differs from manifest')
     return manifest
 
 
@@ -141,7 +251,7 @@ def example_path(prefix, manifest, basename):
     relative = relative_file(basename)
     if relative.parts != (basename,) or not basename.endswith('.sdf'):
         raise ValueError('example must be a direct SDF basename')
-    name = 'share/examples/' + basename
+    name = ('share/gz-sim/' if manifest.get('profile') == CPU_VIEWER_PROFILE else 'share/examples/') + basename
     if name not in manifest['files']:
         raise ValueError('example is not listed in the installed manifest')
     return prefix / name
@@ -152,6 +262,50 @@ def environment(prefix, partition):
     result['GZ_PARTITION'] = partition
     result['ZENOH_CONFIG'] = str(prefix / 'share/zenoh.json5')
     return result
+
+
+def cpu_environment(partition, runtime=None):
+    """CPU tools inherit no loader, SDK, transport or user configuration overrides."""
+    result = {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C',
+              'HOME': '/nonexistent', 'GZ_PARTITION': partition}
+    if runtime is not None:
+        result.update(HOME=str(runtime / 'home'), XDG_RUNTIME_DIR=str(runtime / 'runtime'),
+                      TMPDIR=str(runtime / 'tmp'), ZENOH_CONFIG=str(runtime / 'zenoh.json5'))
+    return result
+
+
+def cpu_ports(http_port, ws_port, zenoh_port):
+    ports = (http_port, ws_port, zenoh_port)
+    if any(type(port) is not int or not 1024 <= port <= 65535 for port in ports):
+        raise ValueError('CPU HTTP, WebSocket and Zenoh ports must be in 1024..=65535')
+    if len(set(ports)) != 3:
+        raise ValueError('CPU HTTP, WebSocket and Zenoh ports must be distinct')
+
+
+def serve_cpu(prefix, http_port, ws_port, partition, zenoh_port, **options):
+    """Use an exclusive user-owned config outside the verified read-only prefix."""
+    cpu_ports(http_port, ws_port, zenoh_port)
+    if verify_prefix(prefix).get('profile') != CPU_VIEWER_PROFILE:
+        raise ValueError('CPU runtime requires the CPU viewer profile')
+    runtime = Path(tempfile.mkdtemp(prefix='gz-preview-cpu-', dir='/tmp'))
+    info = runtime.lstat()
+    retirement = {'confirmed': True}
+    try:
+        for name in ('home', 'runtime', 'tmp'):
+            (runtime / name).mkdir(mode=0o700)
+        config = {'listen': {'endpoints': [f'tcp/127.0.0.1:{zenoh_port}']},
+                  'scouting': {'multicast': {'enabled': False}, 'gossip': {'enabled': False}}}
+        (runtime / 'zenoh.json5').write_text(json.dumps(config) + '\n')
+        return _serve(prefix, http_port, ws_port, partition, zenoh_port=zenoh_port, cpu_profile=True,
+                      child_environment=cpu_environment(partition, runtime),
+                      retirement=retirement, **options)
+    finally:
+        current = runtime.lstat()
+        if ((current.st_dev, current.st_ino, current.st_uid, stat.S_IMODE(current.st_mode))
+                != (info.st_dev, info.st_ino, info.st_uid, 0o700)
+                or not stat.S_ISDIR(current.st_mode) or not retirement['confirmed']):
+            raise RuntimeError('CPU child/config retirement unconfirmed; runtime retained: ' + str(runtime))
+        shutil.rmtree(runtime)
 
 
 def refuse_camera_overrides():
@@ -357,14 +511,16 @@ class ViewerHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def _serve(prefix, http_port, ws_port, partition, *, lifecycle=False, example=None,
-           worker=None, child_environment=None, retirement=None):
-    world = prefix / 'share/robot.sdf'
+           worker=None, child_environment=None, retirement=None, zenoh_port=7449, cpu_profile=False):
+    if cpu_profile:
+        cpu_ports(http_port, ws_port, zenoh_port)
+    world = prefix / ('share/gz-sim/m8_diff_drive.sdf' if cpu_profile else 'share/robot.sdf')
     if example is not None:
         world = example_path(prefix, verify_prefix(prefix), example)
-    if http_port == ws_port or ws_port == 7449:
+    if len({http_port, ws_port, zenoh_port}) != 3:
         raise ValueError('HTTP, WebSocket and Zenoh ports must be distinct')
     check_port(ws_port)
-    check_port(7449)
+    check_port(zenoh_port)
     asset_prefix = '/__gz_preview__/' + secrets.token_hex(16) + '/'
     handler = functools.partial(ViewerHTTPRequestHandler, directory=str(prefix / 'web'),
                                 asset_prefix=asset_prefix)
@@ -383,6 +539,8 @@ def _serve(prefix, http_port, ws_port, partition, *, lifecycle=False, example=No
             previous[signum] = signal.signal(signum, interrupt)
         command = [str(prefix / 'bin/gz-sim-rs'), str(world),
                    '--server', '--web-viewer', str(ws_port)]
+        if cpu_profile:
+            command.extend(['--web-http-port', str(http_port)])
         if lifecycle:
             command.append('--web-lifecycle')
         if worker is not None:
@@ -405,9 +563,6 @@ def _serve(prefix, http_port, ws_port, partition, *, lifecycle=False, example=No
         print('The robot starts paused. Use Play before sending a finite drive command.', flush=True)
         while child.poll() is None and not stopping.wait(0.1):
             pass
-        if stopping.is_set():
-            return 0
-        return child.returncode if child.returncode >= 0 else 128 - child.returncode
     finally:
         primary = sys.exception()
         errors = []
@@ -446,13 +601,20 @@ def _serve(prefix, http_port, ws_port, partition, *, lifecycle=False, example=No
             for error in errors:
                 primary.add_note('cleanup failure: ' + repr(error))
 
+    # The stop request says why we retired the child, not whether it succeeded.
+    # Read the reaped outcome after cleanup, including any watchdog escalation.
+    if child is None or type(child.returncode) is not int:
+        raise RuntimeError('owned simulator exit outcome is unconfirmed')
+    return child.returncode if child.returncode >= 0 else 128 - child.returncode
+
 
 def main(argv=None, prefix=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--partition', default='gz-preview')
+    parser.add_argument('--zenoh-port', type=int, default=7449)
     commands = parser.add_subparsers(dest='command', required=True)
     run = commands.add_parser('run', help='start the paused robot and local browser server')
-    run.add_argument('--http-port', type=int, choices=(8080, 8081, 8082), default=8081)
+    run.add_argument('--http-port', type=int, default=8081)
     run.add_argument('--ws-port', type=int, default=9014)
     run.add_argument('--camera-output', action='store_true',
                      help='use the manifest-verified M70 camera worker and system lavapipe')
@@ -473,17 +635,27 @@ def main(argv=None, prefix=None):
         manifest = verify_prefix(root)
         if not args.partition or any(character.isspace() for character in args.partition):
             raise ValueError('a nonempty partition without whitespace is required')
+        cpu_profile = manifest.get('profile') == CPU_VIEWER_PROFILE
+        if not 1024 <= args.zenoh_port <= 65535 or (not cpu_profile and args.zenoh_port != 7449):
+            raise ValueError('custom Zenoh ports require the CPU viewer profile and 1024..65535')
         if args.command == 'verify':
             print('Installed preview files verified.')
             return 0
         if args.command == 'drive':
             # Replace the wrapper so a signal cannot orphan a still-driving helper.
-            helper = str(root / 'bin/gz-drive-command')
-            command = [helper, 'tcp/127.0.0.1:7449', args.linear_m_per_s,
+            helper = str(root / (manifest['binary_roles']['drive_command']['path']
+                                 if cpu_profile else 'bin/gz-drive-command'))
+            command = [helper, f'tcp/127.0.0.1:{args.zenoh_port}', args.linear_m_per_s,
                        args.yaw_rad_per_s, args.duration_seconds]
             if args.topic is not None:
                 command.extend(['--topic', args.topic])
-            return os.execve(helper, command, environment(root, args.partition))
+            return os.execve(helper, command, cpu_environment(args.partition) if cpu_profile
+                             else environment(root, args.partition))
+        if cpu_profile:
+            cpu_ports(args.http_port, args.ws_port, args.zenoh_port)
+        elif args.http_port not in (8080, 8081, 8082):
+            parser.error('argument --http-port: invalid choice: ' + str(args.http_port)
+                         + ' (choose from 8080, 8081, 8082)')
         if not 1024 <= args.ws_port <= 65535:
             raise ValueError('WebSocket port must be in 1024..=65535')
         if args.camera_output and args.lifecycle:
@@ -498,6 +670,8 @@ def main(argv=None, prefix=None):
         if args.example is not None:
             example_path(root, manifest, args.example)
             options['example'] = args.example
+        if cpu_profile:
+            return serve_cpu(root, args.http_port, args.ws_port, args.partition, args.zenoh_port, **options)
         return serve(root, args.http_port, args.ws_port, args.partition, **options)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print('Preview failed: ' + str(error), file=sys.stderr)
