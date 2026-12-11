@@ -14,12 +14,15 @@ use std::{
     time::Duration,
 };
 
-/// Run a supported SDF world headlessly, offline or as a transport server.
+/// Run a supported SDF world or explicitly selected URDF model.
 #[derive(Parser)]
 #[command(name = "gz-sim-rs", version)]
 struct Args {
-    /// Local SDF world file/directory, or finalized recording directory with --replay.
+    /// Local SDF world file/directory, explicit URDF file with --urdf, or recording with --replay.
     file: PathBuf,
+    /// Import the locked, bounded URDF subset; ordinary SDF and includes stay SDF-only.
+    #[arg(long, conflicts_with_all = ["replay", "web_lifecycle"])]
+    urdf: bool,
     /// Additional resource roots, appended after environment roots.
     #[arg(long)]
     resource_path: Vec<PathBuf>,
@@ -65,9 +68,12 @@ struct Args {
     /// Override the SDF physics step, in nanoseconds.
     #[arg(long)]
     step_ns: Option<NonZeroU64>,
-    /// Serve one local gzweb-rs WebSocket client; viewer HTTP origin is port 8080 or 8081.
+    /// Serve one local gzweb-rs WebSocket client; default HTTP ports are 8080, 8081 and 8082.
     #[arg(long, requires = "server", value_parser = clap::value_parser!(u16).range(1..))]
     web_viewer: Option<u16>,
+    /// Admit only this loopback HTTP Origin port for WebSocket and visual assets.
+    #[arg(long, requires = "web_viewer", value_parser = clap::value_parser!(u16).range(1024..))]
+    web_http_port: Option<u16>,
     /// Enable bounded local template spawn/remove and entity-state editing.
     /// Camera-owned scene mutation requires a later renderer admission phase.
     #[arg(long, requires = "web_viewer", conflicts_with = "camera_worker")]
@@ -99,6 +105,9 @@ fn parse_engine(value: &str) -> Result<PhysicsEngine, String> {
 
 fn run(args: Args) -> Result<(), Box<dyn Error>> {
     let engine = args.physics_engine;
+    if args.urdf && !args.file.is_file() {
+        return Err("--urdf requires an explicit local file".into());
+    }
     if args.rapier_per_point_friction && !engine.supports_per_point_friction() {
         return Err(
             "--rapier-per-point-friction requires local Rapier or local multi-fidelity".into(),
@@ -108,10 +117,17 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
         if args.world != "default" {
             return Err("--replay accepts the recorded default world".into());
         }
-        return live::replay(
-            &args.file,
-            args.web_viewer.expect("clap requires viewer for replay"),
-        );
+        return match args.web_http_port {
+            None => live::replay(
+                &args.file,
+                args.web_viewer.expect("clap requires viewer for replay"),
+            ),
+            Some(http_port) => live::replay_with_http_port(
+                &args.file,
+                args.web_viewer.expect("clap requires viewer for replay"),
+                Some(http_port),
+            ),
+        };
     }
     if args.record_scene.is_some() && args.world != "default" {
         return Err("--record-scene requires the admitted default viewer world".into());
@@ -172,7 +188,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             gpu_adapter: args.gpu_adapter.as_deref(),
             ..Default::default()
         };
-        let simulation = gz_sim_scene::load_world_with_runtime(
+        let loader = if args.urdf {
+            gz_sim_scene::load_urdf_world_with_runtime
+        } else {
+            gz_sim_scene::load_world_with_runtime
+        };
+        let simulation = loader(
             &resource.xml,
             &resource.canonical_uri,
             &args.world,
@@ -196,7 +217,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     }
     let (mut simulation, lifecycle_sdf) = loaded?;
     let iterations = if args.server {
-        let result = live::run_with_camera(
+        let result = live::run_with_camera_http_port(
             simulation,
             &args.world,
             args.run,
@@ -210,6 +231,7 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 lifecycle_sdf,
                 recording_path: args.record_scene,
             },
+            args.web_http_port,
         )?;
         simulation = result.0;
         result.1

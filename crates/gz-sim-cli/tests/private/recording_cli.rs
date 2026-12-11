@@ -70,3 +70,111 @@ fn local_recording_rejects_a_remote_pool_checkpoint() {
         .is_err()
     );
 }
+
+#[test]
+fn explicit_viewer_http_origin_port_requires_viewer_and_nonprivileged_port() {
+    use clap::Parser;
+    for port in ["1024", "18081", "65535"] {
+        let args = Args::try_parse_from([
+            "gz-sim-rs",
+            "world.sdf",
+            "--server",
+            "--web-viewer",
+            "19014",
+            "--web-http-port",
+            port,
+        ])
+        .unwrap();
+        assert_eq!(args.web_http_port, Some(port.parse().unwrap()));
+        let args = Args::try_parse_from([
+            "gz-sim-rs",
+            "recording",
+            "--server",
+            "--web-viewer",
+            "19014",
+            "--replay",
+            "--web-http-port",
+            port,
+        ])
+        .unwrap();
+        assert!(args.replay);
+        assert_eq!(args.web_http_port, Some(port.parse().unwrap()));
+    }
+    for port in ["0", "1023", "65536", "-1", "localhost:18081"] {
+        assert!(
+            Args::try_parse_from([
+                "gz-sim-rs",
+                "world.sdf",
+                "--server",
+                "--web-viewer",
+                "19014",
+                "--web-http-port",
+                port
+            ])
+            .is_err()
+        );
+    }
+    assert!(
+        Args::try_parse_from([
+            "gz-sim-rs",
+            "world.sdf",
+            "--server",
+            "--web-http-port",
+            "18081"
+        ])
+        .is_err()
+    );
+    let legacy = Args::try_parse_from([
+        "gz-sim-rs",
+        "world.sdf",
+        "--server",
+        "--web-viewer",
+        "19014",
+    ])
+    .unwrap();
+    assert_eq!(legacy.web_http_port, None);
+}
+
+#[test]
+fn selected_replay_dispatch_propagates_archive_admission_before_binding() {
+    use std::{io, net::TcpListener};
+
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("manifest.json");
+    std::fs::write(&manifest, b"{}").unwrap();
+    let viewer = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let http = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let viewer_address = viewer.local_addr().unwrap();
+    let http_address = http.local_addr().unwrap();
+    let args = Args::try_parse_from([
+        "gz-sim-rs".into(),
+        directory.path().as_os_str().to_owned(),
+        "--server".into(),
+        "--replay".into(),
+        "--web-viewer".into(),
+        viewer_address.port().to_string().into(),
+        "--web-http-port".into(),
+        http_address.port().to_string().into(),
+    ])
+    .unwrap();
+    // Run the real public dispatch. The process-wide Termination registrations
+    // are intentionally retained by live.rs; this test never sends a signal.
+    let error = run(args).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<io::Error>().unwrap().kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(
+        error.to_string(),
+        "manifest.json: missing field `version` at line 1 column 2"
+    );
+    assert_eq!(std::fs::read(&manifest).unwrap(), b"{}");
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    // Both ordinary reservations remain ours: startup did not replace a
+    // listener or start playback after the archive failed admission.
+    assert_eq!(viewer.local_addr().unwrap(), viewer_address);
+    assert_eq!(http.local_addr().unwrap(), http_address);
+    drop((viewer, http));
+    let _viewer = TcpListener::bind(viewer_address).unwrap();
+    let _http = TcpListener::bind(http_address).unwrap();
+}

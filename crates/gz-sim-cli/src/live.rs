@@ -213,8 +213,24 @@ impl Runtime {
 /// Playback uses the same termination owner and local viewer IO, without loading
 /// SDF or constructing Simulation, Server, Zenoh, physics or sensor resources.
 pub fn replay(path: &std::path::Path, port: u16) -> Result<(), Box<dyn Error>> {
+    replay_with_http_port(path, port, None)
+}
+
+pub fn replay_with_http_port(
+    path: &std::path::Path,
+    port: u16,
+    http_port: Option<u16>,
+) -> Result<(), Box<dyn Error>> {
+    if let Some(port) = http_port {
+        super::web::OriginPolicy::selected(port)?;
+    }
     let termination = Termination::install()?;
-    super::web::replay(path, port, &termination.requested)?;
+    match http_port {
+        Some(http_port) => {
+            super::web::replay_with_http_port(path, port, &termination.requested, http_port)?
+        }
+        None => super::web::replay(path, port, &termination.requested)?,
+    }
     Ok(())
 }
 
@@ -252,13 +268,28 @@ pub fn run(
 }
 
 pub fn run_with_camera(
-    mut simulation: Simulation,
+    simulation: Simulation,
     world: &str,
     running: bool,
     iterations: u64,
     camera: CameraOptions,
     viewer: ViewerOptions,
 ) -> Result<(Simulation, u64), Box<dyn Error>> {
+    run_with_camera_http_port(simulation, world, running, iterations, camera, viewer, None)
+}
+
+pub fn run_with_camera_http_port(
+    mut simulation: Simulation,
+    world: &str,
+    running: bool,
+    iterations: u64,
+    camera: CameraOptions,
+    viewer: ViewerOptions,
+    http_port: Option<u16>,
+) -> Result<(Simulation, u64), Box<dyn Error>> {
+    if let Some(port) = http_port {
+        super::web::OriginPolicy::selected(port)?;
+    }
     let termination = Termination::install()?;
     let ViewerOptions {
         port: web_viewer,
@@ -279,8 +310,16 @@ pub fn run_with_camera(
     let mut runtime = Runtime::new(simulation, world, camera.worker, camera.mixed_pair)?;
     runtime.server_mut().prepare_run(Duration::from_secs(5))?;
     let mut viewer = web_viewer
-        .map(|port| match lifecycle_sdf.as_ref() {
-            Some(sdf) => match recording_path.as_deref() {
+        .map(|port| match (http_port, lifecycle_sdf.as_ref()) {
+            (Some(http_port), sdf) => super::web::Bridge::with_http_port(
+                runtime.server().simulation(),
+                world,
+                port,
+                sdf,
+                recording_path.as_deref(),
+                http_port,
+            ),
+            (None, Some(sdf)) => match recording_path.as_deref() {
                 Some(path) => super::web::Bridge::new_recording(
                     runtime.server().simulation(),
                     world,
@@ -295,7 +334,7 @@ pub fn run_with_camera(
                     sdf,
                 ),
             },
-            None => super::web::Bridge::new(runtime.server().simulation(), world, port),
+            (None, None) => super::web::Bridge::new(runtime.server().simulation(), world, port),
         })
         .transpose()?;
     let mut completed = 0_u64;

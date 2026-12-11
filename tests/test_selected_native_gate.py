@@ -39,7 +39,7 @@ class SelectedNativeGate(unittest.TestCase):
                                    'scripts', 'planning', 'third_party', 'reference', 'LICENSE', 'NOTICE',
                                    'crates', 'tools/coverage-audit', 'tests/support',
                                    verify.local_release_scope.GPU_REFERENCE, *worlds,
-                                   *verify.local_scene_courses.FIXTURES]):
+                                   *verify.local_scene_courses.FIXTURES, *verify.PYTHON_WIRE_INPUTS]):
             source, target = ROOT / name, root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
@@ -114,7 +114,7 @@ class SelectedNativeGate(unittest.TestCase):
             key = 'examples/' + name
             self.assertEqual(index['inputs'][key], digest((root / key).read_bytes()))
         for name in ('scripts/profile_process.py', 'scripts/coverage-test-runner.rs',
-                     *verify.WIRE_HELPER_INPUTS):
+                     *verify.WIRE_HELPER_INPUTS, *verify.PYTHON_WIRE_INPUTS):
             self.assertEqual(index['inputs'][name], digest((root / name).read_bytes()))
         self.assertEqual(index['interoperability'], 'wire-protocol')
         self.assertNotIn('zenoh_reference', index)
@@ -139,6 +139,13 @@ class SelectedNativeGate(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
                 execute()
             self.assertEqual(profiles, ['headless', 'renderer'])
+
+    def test_python_wire_client_source_drift_fails_integrated_coverage(self):
+        _, profiles, execute = self.coverage_fixture(
+            mutate='examples/python-wire-client/client.py')
+        with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
+            execute()
+        self.assertEqual(profiles, ['headless', 'renderer'])
 
     def staged_fixture(self):
         temporary = tempfile.TemporaryDirectory()

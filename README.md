@@ -20,6 +20,24 @@ profiles; their availability in source does not put them in every packaged
 executable. Read the support matrix before selecting a profile. This release
 does not claim complete Gazebo feature or SDF parity.
 
+Next-major development follows the [application roadmap](docs/NEXT_MAJOR_RELEASE.md)
+and [2.0 milestone](https://github.com/gazebosim-rs/gz-sim-rs/milestone/2).
+The first parallel wave covers contact sensing, explicit URDF loading, checked
+step automation and installed shutdown. The following wave integrates bounded
+URDF trees, scalar 320x240 cameras and a unified CPU/viewer installation. The
+selected [Python wire client](docs/R9_PYTHON_WIRE_CLIENT.md) is independent of
+that installation and targets the accepted 1.0 wire surface. Reviewed R2–R9
+source will share one consolidated qualification cycle after the active Core
+run retires and its complete failure batch is reviewed. Separate actual 1.0
+client support and R8 package/install/browser proofs remain required. Source
+review and old evidence do not qualify these changes or alter the frozen 1.0
+package, and the complete 2.0 application targets are not yet delivered.
+
+The 1.1 CPU-only recipe installs 22 commands. The separately selected
+[R8 CPU/viewer candidate](docs/R8_CPU_VIEWER_INSTALL.md) keeps its explicit
+twenty-tool catalogue and awaits its own exact-source installation proofs.
+The walking and rocking examples remain in Source and the 1.1 CPU recipe.
+
 For a source checkout, use the pinned Rust toolchain and locked dependencies:
 
 ```sh

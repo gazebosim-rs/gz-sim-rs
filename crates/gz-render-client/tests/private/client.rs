@@ -623,7 +623,29 @@ fn depth_submission_retains_mode_and_same_snapshot_backpressure() {
 #[cfg(unix)]
 #[test]
 fn live_peer_cannot_reply_with_the_other_capture_kind() {
-    for request in [snapshot(), depth_snapshot(), shape_snapshot()] {
+    let mut sized_rgb = shape_snapshot();
+    let mut sized_depth = depth_shape_snapshot();
+    for request in [&mut sized_rgb, &mut sized_depth] {
+        let (Request::CalibratedShapeSnapshot { camera, .. }
+        | Request::CalibratedDepthShapeSnapshot { camera, .. }) = request
+        else {
+            panic!("expected calibrated shape camera");
+        };
+        camera.width = 320;
+        camera.height = 240;
+        camera.fx = 160.;
+        camera.fy = 160.;
+        camera.cx = 160.;
+        camera.cy = 120.;
+    }
+    for (request, depth, dimensions) in [
+        (snapshot(), false, [64, 64]),
+        (depth_snapshot(), true, [64, 64]),
+        (shape_snapshot(), false, [64, 64]),
+        (sized_rgb, false, [320, 240]),
+        (sized_depth, true, [320, 240]),
+    ] {
+        assert_eq!(request.dimensions(), Some(dimensions));
         let path = fixture_peer("wrong-kind-peer.py");
         let mut client = Client::start(TrustedWorker::from_operator_config(path).unwrap()).unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -649,11 +671,156 @@ fn live_peer_cannot_reply_with_the_other_capture_kind() {
                 other => panic!("unexpected snapshot reply: {other:?}"),
             }
         }
+        let stamp = {
+            let state = client.snapshots.lock().unwrap();
+            assert_eq!(state.pending_id, None);
+            assert_eq!(state.pending_dimensions, None);
+            assert_eq!(state.committed_dimensions, dimensions);
+            assert_eq!(state.committed_depth, depth);
+            state.committed_stamp.expect("accepted snapshot stamp")
+        };
         client.try_send(Request::Capture { request_id: 2 }).unwrap();
         wait_error(&client, |error| {
             matches!(error, ClientError::ProtocolCorrelation)
         });
+        {
+            let state = client.snapshots.lock().unwrap();
+            assert_eq!(state.committed_dimensions, dimensions);
+            assert_eq!(state.committed_depth, depth);
+            assert_eq!(state.pending_capture, Some((2, stamp, false)));
+        }
         client.shutdown(Duration::from_secs(5)).unwrap();
+        assert!(client.is_stopping());
+        assert_eq!(client.worker_pid(), None);
+        assert!(client.diagnostic_shutdown_complete());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn live_matching_frames_release_the_capture_slot_without_losing_snapshot_identity() {
+    fn next(client: &Client) -> Reply {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match client.try_reply() {
+                Ok(Some(reply)) => return reply,
+                Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+                other => panic!("unexpected matching-frame peer reply: {other:?}"),
+            }
+        }
+    }
+
+    for (depth, dimensions) in [
+        (false, [64, 64]),
+        (true, [64, 64]),
+        (false, [320, 240]),
+        (true, [320, 240]),
+    ] {
+        let mut request = if depth {
+            depth_shape_snapshot()
+        } else {
+            shape_snapshot()
+        };
+        let stamp = Stamp {
+            epoch: 6,
+            seconds: 2,
+            nanoseconds: 3,
+        };
+        let (Request::CalibratedShapeSnapshot {
+            camera,
+            stamp: time,
+            ..
+        }
+        | Request::CalibratedDepthShapeSnapshot {
+            camera,
+            stamp: time,
+            ..
+        }) = &mut request
+        else {
+            panic!("expected calibrated shape camera");
+        };
+        *time = stamp;
+        camera.width = dimensions[0];
+        camera.height = dimensions[1];
+        camera.fx = f64::from(dimensions[0]) / 2.;
+        camera.fy = camera.fx;
+        camera.cx = camera.fx;
+        camera.cy = f64::from(dimensions[1]) / 2.;
+        let path = fixture_peer("matching-frame-peer.py");
+        let mut client = Client::start(TrustedWorker::from_operator_config(path).unwrap()).unwrap();
+        assert_eq!(
+            next(&client),
+            Reply::Ready {
+                version: PROTOCOL_VERSION
+            }
+        );
+        assert!(client.worker_pid().is_some());
+        client.try_send(request).unwrap();
+        assert_eq!(next(&client), Reply::SnapshotAccepted { request_id: 1 });
+        {
+            let state = client.snapshots.lock().unwrap();
+            assert_eq!(state.pending_id, None);
+            assert_eq!(state.pending_stamp, None);
+            assert_eq!(state.pending_dimensions, None);
+            assert_eq!(state.pending_depth, None);
+            assert_eq!(state.committed_stamp, Some(stamp));
+            assert_eq!(state.committed_dimensions, dimensions);
+            assert_eq!(state.committed_depth, depth);
+        }
+        // The second capture uses the same accepted snapshot and a new request ID.
+        // A matching frame must release its slot without clearing the snapshot.
+        for id in [2, 3] {
+            client
+                .try_send(Request::Capture { request_id: id })
+                .unwrap();
+            let bytes = dimensions[0] as usize * dimensions[1] as usize;
+            let expected = match (depth, dimensions) {
+                (false, [64, 64]) => Reply::Frame {
+                    request_id: id,
+                    stamp,
+                    rgba: [17, 34, 51, 255].repeat(bytes),
+                },
+                (true, [64, 64]) => Reply::DepthFrame {
+                    request_id: id,
+                    stamp,
+                    metres_le: 1.25_f32.to_le_bytes().repeat(bytes),
+                },
+                (false, [320, 240]) => Reply::SizedFrame {
+                    request_id: id,
+                    stamp,
+                    width: 320,
+                    height: 240,
+                    rgba: [17, 34, 51, 255].repeat(bytes),
+                },
+                (true, [320, 240]) => Reply::SizedDepthFrame {
+                    request_id: id,
+                    stamp,
+                    width: 320,
+                    height: 240,
+                    metres_le: 1.25_f32.to_le_bytes().repeat(bytes),
+                },
+                _ => unreachable!("closed test target matrix"),
+            };
+            assert_eq!(next(&client), expected);
+            {
+                let state = client.snapshots.lock().unwrap();
+                assert_eq!(state.pending_capture, None);
+                assert!(!state.pending_capture_depth);
+                assert_eq!(state.pending_cancel, None);
+                assert_eq!(state.committed_stamp, Some(stamp));
+                assert_eq!(state.committed_dimensions, dimensions);
+                assert_eq!(state.committed_depth, depth);
+                assert_eq!(state.last_capture_id, id);
+            }
+            assert!(matches!(
+                client.try_send(Request::Capture { request_id: id }),
+                Err(SubmitError::Stale(Request::Capture { request_id })) if request_id == id
+            ));
+        }
+        client.shutdown(Duration::from_secs(5)).unwrap();
+        assert!(client.is_stopping());
+        assert_eq!(client.worker_pid(), None);
+        assert!(client.diagnostic_shutdown_complete());
     }
 }
 
@@ -1009,6 +1176,55 @@ fn live_depth_shape_peer_cannot_substitute_an_rgb_capture() {
             Ok(Some(Reply::SnapshotAccepted { request_id: 1 })) => break,
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
             other => panic!("unexpected depth shape acceptance: {other:?}"),
+        }
+    }
+    client.try_send(Request::Capture { request_id: 2 }).unwrap();
+    wait_error(&client, |error| {
+        matches!(error, ClientError::ProtocolCorrelation)
+    });
+    client.shutdown(Duration::from_secs(5)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn former_version_seven_worker_and_wrong_sized_capture_are_refused() {
+    let mut old = Client::start(
+        TrustedWorker::from_operator_config(fixture_peer("version-seven-peer.sh")).unwrap(),
+    )
+    .unwrap();
+    wait_error(&old, |error| matches!(error, ClientError::ProtocolVersion));
+    old.shutdown(Duration::from_secs(5)).unwrap();
+    let mut client = Client::start(
+        TrustedWorker::from_operator_config(fixture_peer("wrong-size-peer.py")).unwrap(),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match client.try_reply() {
+            Ok(Some(Reply::Ready {
+                version: PROTOCOL_VERSION,
+            })) => break,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            other => panic!("unexpected startup {other:?}"),
+        }
+    }
+    let mut request = shape_snapshot();
+    if let Request::CalibratedShapeSnapshot { camera, .. } = &mut request {
+        camera.width = 320;
+        camera.height = 240;
+        camera.fx = 160.;
+        camera.fy = 160.;
+        camera.cx = 160.;
+        camera.cy = 120.;
+    } else {
+        panic!("expected calibrated snapshot");
+    }
+    client.try_send(request).unwrap();
+    loop {
+        match client.try_reply() {
+            Ok(Some(Reply::SnapshotAccepted { request_id: 1 })) => break,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            other => panic!("unexpected snapshot {other:?}"),
         }
     }
     client.try_send(Request::Capture { request_id: 2 }).unwrap();

@@ -1,0 +1,15 @@
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<robot name="tree">
+  <link name="tip">
+    <inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <collision><geometry><sphere radius="0.1"/></geometry></collision>
+    <visual name="marker"><origin xyz="0.2 -0.1 0.3" rpy="0.1 0.2 -0.3"/><geometry><box size="0.2 0.3 0.4"/></geometry></visual>
+  </link>
+  <joint name="end" type="continuous"><parent link="mid"/><child link="tip"/><origin xyz="-0.4 0.5 0.7" rpy="-0.5 0.6 -0.1"/></joint>
+  <link name="side"><inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial><collision><geometry><sphere radius="0.1"/></geometry></collision></link>
+  <joint name="branch" type="continuous"><parent link="base"/><child link="side"/><origin xyz="2 -1 0.2" rpy="0.2 0.1 -0.3"/><axis xyz="0 3 4"/></joint>
+  <link name="mid"><inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial><collision><geometry><sphere radius="0.1"/></geometry></collision></link>
+  <joint name="start" type="continuous"><parent link="base"/><child link="mid"/><origin xyz="1 2 3" rpy="0.3 -0.2 0.4"/><axis xyz="0 0 2"/></joint>
+  <link name="base"><inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial><collision><geometry><sphere radius="0.1"/></geometry></collision></link>
+</robot>

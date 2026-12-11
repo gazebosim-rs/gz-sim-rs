@@ -225,7 +225,7 @@ pub enum RenderError {
     ReadbackPoisoned,
     #[error("no scene snapshot is installed")]
     NoSnapshot,
-    #[error("this renderer supports only a 64 by 64 calibrated target")]
+    #[error("this renderer supports only 64 by 64 or scalar 320 by 240 calibrated targets")]
     InvalidCameraDimensions,
     #[error("metric depth requires every box strictly beyond the calibrated near plane")]
     DepthNearClip,
@@ -256,7 +256,7 @@ impl CameraProjection for CalibratedProjection {
     }
 
     fn update(&mut self, _width: f32, _height: f32) {
-        // The renderer's target and calibrated dimensions are fixed at 64×64.
+        // The calibrated projection keeps the admitted target's explicit dimensions.
     }
 
     fn far(&self) -> f32 {
@@ -310,13 +310,14 @@ pub enum UpdateStatus {
 
 /// Owns all renderer state. Drive it outside simulation stepping.
 ///
-/// The target is fixed at 64×64. The default camera looks from (0,0,5) toward
+/// Legacy targets are 64×64; calibrated scalar targets also admit320×240. The default camera looks from (0,0,5) toward
 /// the render origin; calibrated RGB snapshots also support cylinders, spheres and ellipsoids.
 /// Legacy snapshots support boxes with optional directional illumination. This is not a sensor API.
 pub struct Renderer {
     app: App,
     camera: Entity,
     target: Handle<Image>,
+    target_dimensions: [u32; 2],
     mesh: Handle<Mesh>,
     cylinder_mesh: Option<Handle<Mesh>>,
     sphere_mesh: Option<Handle<Mesh>>,
@@ -420,6 +421,7 @@ impl Renderer {
             app,
             camera,
             target,
+            target_dimensions: [WIDTH, HEIGHT],
             mesh,
             cylinder_mesh: None,
             sphere_mesh: None,
@@ -435,6 +437,34 @@ impl Renderer {
             in_flight: None,
             snapshot_dirty: false,
         })
+    }
+
+    /// The validated target dimensions currently installed in this renderer.
+    pub fn dimensions(&self) -> [u32; 2] {
+        self.target_dimensions
+    }
+
+    fn resize_target(&mut self, dimensions: [u32; 2]) {
+        if self.target_dimensions == dimensions {
+            return;
+        }
+        let mut image = Image::new_target_texture(
+            dimensions[0],
+            dimensions[1],
+            TextureFormat::Rgba8UnormSrgb,
+            None,
+        );
+        image.asset_usage = RenderAssetUsages::RENDER_WORLD;
+        self.target = self
+            .app
+            .world_mut()
+            .resource_mut::<Assets<Image>>()
+            .add(image);
+        self.app
+            .world_mut()
+            .entity_mut(self.camera)
+            .insert(RenderTarget::Image(self.target.clone().into()));
+        self.target_dimensions = dimensions;
     }
 
     /// Identity and type of the selected adapter, including whether it is CPU based.
@@ -463,6 +493,15 @@ impl Renderer {
         snapshot: &Snapshot,
         light: Option<&DirectionalWorldLight>,
     ) -> Result<(), RenderError> {
+        self.set_snapshot_at_size(snapshot, light, [WIDTH, HEIGHT])
+    }
+
+    fn set_snapshot_at_size(
+        &mut self,
+        snapshot: &Snapshot,
+        light: Option<&DirectionalWorldLight>,
+        dimensions: [u32; 2],
+    ) -> Result<(), RenderError> {
         let primitives = PrimitiveSnapshot {
             epoch: snapshot.epoch,
             time: snapshot.time,
@@ -476,15 +515,19 @@ impl Renderer {
                 .map(PrimitiveVisual::Box)
                 .collect(),
         };
-        self.set_primitive_snapshot_with_light(&primitives, light)
+        self.set_primitive_snapshot_with_light(&primitives, light, dimensions)
     }
 
     fn set_primitive_snapshot_with_light(
         &mut self,
         snapshot: &PrimitiveSnapshot,
         light: Option<&DirectionalWorldLight>,
+        dimensions: [u32; 2],
     ) -> Result<(), RenderError> {
         self.check_device()?;
+        if !matches!(dimensions, [64, 64] | [320, 240]) {
+            return Err(RenderError::InvalidCameraDimensions);
+        }
         let derived_light = light.map(derive_light).transpose()?;
         if snapshot.visuals.len() > MAX_OBJECTS {
             return Err(RenderError::InvalidIds);
@@ -612,6 +655,7 @@ impl Renderer {
         let was_lit = self.light.is_some();
         let lit = light.is_some();
         self.cancel_readback();
+        self.resize_target(dimensions);
         match (light, derived_light) {
             (Some(light), Some(derived)) => {
                 if let Some((id, entity)) = self.light {
@@ -750,7 +794,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// Install a calibrated 64×64 camera with this complete scene snapshot.
+    /// Install a calibrated64×64 or320×240 camera with this complete scene snapshot.
     /// The pose is a Gazebo camera world pose, rebased at the snapshot origin.
     pub fn set_calibrated_snapshot(
         &mut self,
@@ -781,11 +825,11 @@ impl Renderer {
     ) -> Result<(), RenderError> {
         self.check_device()?;
         let config = calibration.config();
-        if config.width != WIDTH || config.height != HEIGHT {
+        if !matches!((config.width, config.height), (64, 64) | (320, 240)) {
             return Err(RenderError::InvalidCameraDimensions);
         }
         let camera = to_render_camera_pose(pose, snapshot.origin)?;
-        self.set_snapshot_with_light(snapshot, light)?;
+        self.set_snapshot_at_size(snapshot, light, [config.width, config.height])?;
         self.app.world_mut().entity_mut(self.camera).insert((
             Transform::from_translation(camera.translation).with_rotation(camera.rotation),
             Projection::custom(CalibratedProjection(calibration)),
@@ -803,11 +847,11 @@ impl Renderer {
     ) -> Result<(), RenderError> {
         self.check_device()?;
         let config = calibration.config();
-        if config.width != WIDTH || config.height != HEIGHT {
+        if !matches!((config.width, config.height), (64, 64) | (320, 240)) {
             return Err(RenderError::InvalidCameraDimensions);
         }
         let camera = to_render_camera_pose(pose, snapshot.origin)?;
-        self.set_primitive_snapshot_with_light(snapshot, None)?;
+        self.set_primitive_snapshot_with_light(snapshot, None, [config.width, config.height])?;
         self.app.world_mut().entity_mut(self.camera).insert((
             Transform::from_translation(camera.translation).with_rotation(camera.rotation),
             Projection::custom(CalibratedProjection(calibration)),
@@ -825,7 +869,10 @@ impl Renderer {
         pose: WorldPose,
     ) -> Result<(), RenderError> {
         self.check_device()?;
-        if calibration.config().width != WIDTH || calibration.config().height != HEIGHT {
+        if !matches!(
+            (calibration.config().width, calibration.config().height),
+            (64, 64) | (320, 240)
+        ) {
             return Err(RenderError::InvalidCameraDimensions);
         }
         if snapshot.visuals.len() > MAX_OBJECTS {
@@ -856,7 +903,10 @@ impl Renderer {
         pose: WorldPose,
     ) -> Result<(), RenderError> {
         self.check_device()?;
-        if calibration.config().width != WIDTH || calibration.config().height != HEIGHT {
+        if !matches!(
+            (calibration.config().width, calibration.config().height),
+            (64, 64) | (320, 240)
+        ) {
             return Err(RenderError::InvalidCameraDimensions);
         }
         if snapshot.visuals.len() > MAX_OBJECTS {

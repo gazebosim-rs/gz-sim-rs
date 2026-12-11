@@ -18,6 +18,7 @@ pub struct DepthFrame {
 pub(super) struct DepthPending {
     pub pending: Pending,
     inverse_projection: DMat4,
+    dimensions: [u32; 2],
 }
 
 // This is a geometric admission restriction, not an analytic depth renderer.
@@ -51,11 +52,23 @@ pub(super) fn validate_near(
     Ok(())
 }
 
+#[cfg(test)]
 pub(super) fn decode(bytes: &[u8], inverse: DMat4) -> Result<Vec<f32>, RenderError> {
-    if bytes.len() != (WIDTH * HEIGHT * 4) as usize || !inverse.is_finite() {
+    decode_at_size(bytes, inverse, [WIDTH, HEIGHT])
+}
+
+pub(super) fn decode_at_size(
+    bytes: &[u8],
+    inverse: DMat4,
+    [width, height]: [u32; 2],
+) -> Result<Vec<f32>, RenderError> {
+    if !matches!((width, height), (64, 64) | (320, 240))
+        || bytes.len() != (width * height * 4) as usize
+        || !inverse.is_finite()
+    {
         return Err(RenderError::ReadbackFailed);
     }
-    let mut metres = Vec::with_capacity((WIDTH * HEIGHT) as usize);
+    let mut metres = Vec::with_capacity((width * height) as usize);
     for (index, bytes) in bytes.chunks_exact(4).enumerate() {
         let depth = f32::from_le_bytes(bytes.try_into().expect("four-byte chunk"));
         if !depth.is_finite() || !(0.0..=1.0).contains(&depth) {
@@ -65,11 +78,11 @@ pub(super) fn decode(bytes: &[u8], inverse: DMat4) -> Result<Vec<f32>, RenderErr
             metres.push(f32::INFINITY);
             continue;
         }
-        let x = (index % WIDTH as usize) as f64 + 0.5;
-        let y = (index / WIDTH as usize) as f64 + 0.5;
+        let x = (index % width as usize) as f64 + 0.5;
+        let y = (index / width as usize) as f64 + 0.5;
         let point = inverse.project_point3(DVec3::new(
-            2.0 * x / f64::from(WIDTH) - 1.0,
-            1.0 - 2.0 * y / f64::from(HEIGHT),
+            2.0 * x / f64::from(width) - 1.0,
+            1.0 - 2.0 * y / f64::from(height),
             f64::from(depth),
         ));
         let axial = -point.z as f32;
@@ -88,18 +101,23 @@ pub(super) fn request(
     stamp: (u64, Duration),
     calibration: Calibration,
 ) -> Result<DepthPending, RenderError> {
+    let width = calibration.config().width;
+    let height = calibration.config().height;
+    if !matches!((width, height), (64, 64) | (320, 240)) {
+        return Err(RenderError::InvalidCameraDimensions);
+    }
     if texture.format() != TextureFormat::Depth32Float
         || texture.sample_count() != 1
-        || texture.width() != WIDTH
-        || texture.height() != HEIGHT
+        || texture.width() != width
+        || texture.height() != height
         || !texture.usage().contains(wgpu::TextureUsages::COPY_SRC)
     {
         return Err(RenderError::NotReady);
     }
-    // Width64 * sizeof(f32) is exactly wgpu's 256-byte row alignment.
+    // Both admitted widths have four-byte rows aligned to wgpu's 256-byte boundary.
     let buffer = device.create_buffer(&BufferDescriptor {
         label: Some("metric_depth_readback"),
-        size: u64::from(WIDTH) * u64::from(HEIGHT) * 4,
+        size: u64::from(width) * u64::from(height) * 4,
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -117,13 +135,13 @@ pub(super) fn request(
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(WIDTH * 4),
-                rows_per_image: Some(HEIGHT),
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
             },
         },
         wgpu::Extent3d {
-            width: WIDTH,
-            height: HEIGHT,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
     );
@@ -157,6 +175,7 @@ pub(super) fn request(
             pixels,
         },
         // Use the exact narrowed matrix sent to Bevy, not a separate ideal camera.
+        dimensions: [width, height],
         inverse_projection: calibration.render_projection().as_dmat4().inverse(),
     })
 }
@@ -175,9 +194,10 @@ impl DepthPending {
         if !self.pending.valid {
             return Ok(None);
         }
-        let metres = decode(
+        let metres = decode_at_size(
             &bytes.ok_or(RenderError::ReadbackFailed)?,
             self.inverse_projection,
+            self.dimensions,
         )?;
         Ok(Some(DepthFrame {
             epoch: self.pending.epoch,

@@ -85,6 +85,55 @@ class ProfileProcessTests(unittest.TestCase):
                 self.invoke("raise SystemExit('must not execute')", directory)
             self.assertEqual(path.read_text(), "original")
 
+    def test_start_observer_sees_the_owned_child_before_its_handshake(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            observations = []
+            source = ("import os,time; from pathlib import Path; "
+                      "deadline=time.monotonic()+5\n"
+                      "while not Path('observed').exists():\n"
+                      " if time.monotonic()>=deadline: raise SystemExit(17)\n"
+                      " time.sleep(0.01)\n"
+                      "print(os.getpid())")
+
+            def observed(process):
+                observations.append((process.pid, os.getpgid(process.pid), process.returncode))
+                (root / "observed").write_text(str(process.pid))
+
+            result = self.invoke(source, directory, timeout=10, on_start=observed)
+            self.assertEqual(result.returncode, 0)
+            pid = int(result.stdout.strip())
+            self.assertEqual(observations, [(pid, pid, None)])
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+
+    def test_start_observer_failure_retires_and_reaps_its_child(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            observed = []
+
+            def refused(process):
+                observed.append(process)
+                deadline = time.monotonic() + 5
+                while not (root / "printed").exists():
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.01)
+                raise ValueError("identity observation failed")
+
+            with self.assertRaisesRegex(ValueError, "identity observation failed"):
+                self.invoke("import os,time; from pathlib import Path; "
+                            "os.write(1,b'partial before observation failed\\n'); "
+                            "Path('printed').write_text('ready'); time.sleep(60)", directory, timeout=10,
+                            termination_grace=0.1, on_start=refused)
+            self.assertEqual(len(observed), 1)
+            self.assertIsNotNone(observed[0].returncode)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(observed[0].pid, 0)
+            self.assertTrue((Path(directory) / "control.stdout").is_file())
+            self.assertTrue((Path(directory) / "control.stderr").is_file())
+            self.assertEqual((root / "control.stdout").read_text(),
+                             "partial before observation failed\n")
+
     def test_controller_term_and_repeated_hup_retire_the_child_before_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -22,6 +22,11 @@ pub use articulation::{
     ArticulationTier, FidelityError, articulation_root_pose, begin_model_free_coast,
     model_fidelity, set_model_fidelity, validate_model_demotion,
 };
+mod contact_sensor;
+pub use contact_sensor::{
+    ContactIdentity, ContactPublication, ContactReading, ContactSample, MAX_CONTACT_POINTS,
+    clear_contact_interest, set_contact_interest,
+};
 mod contact_material;
 mod joint_controller;
 pub mod joint_posture;
@@ -71,10 +76,12 @@ pub use joint_forces::JointForceConfiguration;
 mod joints;
 mod local_replay;
 mod noise;
+mod urdf;
 pub use joints::{
     BallJointSample, JointDefinition, JointHandle, JointSample, UniversalJointSample,
 };
 pub use local_replay::{load_local_replay_world, load_local_replay_world_with_runtime};
+pub use urdf::{load_urdf_world, load_urdf_world_with_runtime};
 
 mod inputs;
 pub use inputs::{
@@ -144,6 +151,7 @@ pub use initial::{
     initial_air_pressure_publications_with_identity, initial_air_speed_publications,
     initial_air_speed_publications_with_identity, initial_altimeter_publications,
     initial_altimeter_publications_with_identity, initial_apply_link_wrench_configuration,
+    initial_contact_publications, initial_contact_publications_with_identity,
     initial_diff_drive_configurations, initial_diff_drive_configurations_with_identity,
     initial_ground_truth_odometry_publications,
     initial_ground_truth_odometry_publications_with_identity, initial_imu_publications,
@@ -258,7 +266,7 @@ pub fn supports_camera_visibility_bits(value: u32) -> bool {
     value == u32::MAX || value & !0x0FFF_FFFF == 0
 }
 
-/// Whether RGB/depth metadata is in the bounded 64×64 calibrated camera domain.
+/// Whether RGB/depth metadata uses the admitted 64×64 or scalar 320×240 target.
 /// This admits metadata only and does not schedule or publish sensor samples.
 pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
     let Some(camera) = sensor.camera() else {
@@ -271,8 +279,10 @@ pub fn supports_camera_sensor(sensor: &sdformat::Sensor) -> bool {
         && !sensor.enable_metrics
         && sensor.plugins.is_empty()
         && sensor.extensions.is_empty()
-        && camera.image_width == 64
-        && camera.image_height == 64
+        && matches!(
+            (camera.image_width, camera.image_height),
+            (64, 64) | (320, 240)
+        )
         && camera.pixel_format == sdformat::CameraPixelFormat::RgbInt8
         && camera.anti_aliasing == 4
         && !camera.triggered
@@ -804,6 +814,7 @@ fn load_world_with_automatic_owner(
     let magnetic_consumer = magnetometer::preflight(&sdf, world, engine)?;
     let air_speed_consumer = air_speed::preflight(&sdf, world, engine)?;
     logical_camera::preflight(&sdf, world, engine)?;
+    contact_sensor::preflight(&sdf, world, engine)?;
     producer_guard::validate_for_engine(
         world,
         magnetic_consumer,
@@ -1113,6 +1124,7 @@ fn load_world_with_automatic_owner(
     air_pressure::install(&mut sim);
     air_speed::install(&mut sim);
     logical_camera::install(&mut sim);
+    contact_sensor::install(&mut sim);
     magnetometer::install(&mut sim);
     joint_lifecycle::install(&mut sim);
     joint_force_lifecycle::install(&mut sim);
@@ -1194,6 +1206,7 @@ fn local_isotropic_friction(surface: &sdformat::Surface) -> Option<IsotropicFric
     let law = &surface.friction;
     let ode = &law.ode;
     (ode.source.is_some()
+        && surface.bounce.is_none()
         && ode.mu == ode.mu2
         && ode.fdir1 == [0.; 3]
         && ode.slip1 == 0.
@@ -1883,6 +1896,10 @@ fn build_model(
         for sensor in &link.sensors {
             let name = format!("{}::{}", link.scoped_name, sensor.name);
             require(!sensor.enable_metrics, &name, "sensor metrics")?;
+            if sensor.contact().is_some() {
+                contact_sensor::spawn(sdf, model, sensor, context, sim, link, link_entity)?;
+                continue;
+            }
             if sensor.camera().is_some() {
                 let local = sdf.resolve_pose(
                     &sensor.pose,

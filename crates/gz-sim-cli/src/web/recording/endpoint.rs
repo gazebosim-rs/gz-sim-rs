@@ -8,7 +8,7 @@ use super::{
 use crate::web::{
     Control,
     lifecycle::Request,
-    socket::{PublicationCredit, replay_handshake},
+    socket::{PublicationCredit, replay_handshake, replay_handshake_with_origins},
 };
 use std::{
     io,
@@ -148,7 +148,13 @@ pub(super) fn serve(
                 let _ = stream.shutdown(Shutdown::Both);
             }
             Ok((stream, _)) => {
-                if let Some(socket) = replay_handshake(stream, stop) {
+                let origins = player.origin_policy();
+                let accepted = if origins.0.is_none() {
+                    replay_handshake(stream, stop)
+                } else {
+                    replay_handshake_with_origins(stream, stop, origins)
+                };
+                if let Some(socket) = accepted {
                     player.disconnect(Instant::now());
                     peer = Some(Peer {
                         socket,

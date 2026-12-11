@@ -1,0 +1,46 @@
+{
+  "platform": "CPython3.12 Linux x86_64 glibc",
+  "artifacts": [
+    {
+      "role": "zenoh",
+      "filename": "eclipse_zenoh-1.10.2-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/8c/cb/f8fe2e8a8cc4129797667429484bf978c9821aca4efe25f5f7b30f7c0fae/eclipse_zenoh-1.10.2-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "cd3c922c9f018568f9c7c8747f1aad81b646f5d8e98cc24bfa4aa160f35cdb96",
+      "bytes": 10324413,
+      "max_bytes": 16777216
+    },
+    {
+      "role": "protobuf",
+      "filename": "protobuf-6.33.5-cp39-abi3-manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/9b/53/a9443aa3ca9ba8724fdfa02dd1887c1bcd8e89556b715cfbacca6b63dbec/protobuf-6.33.5-cp39-abi3-manylinux2014_x86_64.whl",
+      "sha256": "cbf16ba3350fb7b889fca858fb215967792dc125b35c7976ca4818bee3521cf0",
+      "bytes": 323465,
+      "max_bytes": 1048576
+    },
+    {
+      "role": "protoc",
+      "filename": "protoc-33.5-linux-x86_64.zip",
+      "url": "https://github.com/protocolbuffers/protobuf/releases/download/v33.5/protoc-33.5-linux-x86_64.zip",
+      "sha256": "24e58fb231d50306ee28491f33a170301e99540f7e29ca461e0e80fd1239f8d1",
+      "bytes": null,
+      "max_bytes": 16777216
+    }
+  ],
+  "schema_manifest_sha256": "4762e2101674aa2cdd3a6518f8a71a50acde2ce417452e46b44f42e9d02c1d39",
+  "schema_only_revision": "d030d06e7d2b83bdd251a24a6e851605ee35a633",
+  "upstream_schema_revision": "89c0c3d1474f545cb889335daf930bfdab6ab852",
+  "schemas": {
+    "gz/msgs/boolean.proto": "6da43729bbcb12442a7191f169d6a44eae15c848dca92f40251fbfe594a96fb5",
+    "gz/msgs/clock.proto": "0c4c09348e4fecd10cff7286ec340fa1e177c391a4690e7bffad75a0efe24ce5",
+    "gz/msgs/header.proto": "d2c2ec8cec48a020825d3d6d871fe70a0942ee05ab0d3ddb28f98b87cef5481f",
+    "gz/msgs/pose.proto": "14674323d955042fc361cf6a8bdf48370b9888323aeac47d06f8f7d3bc69c7ef",
+    "gz/msgs/pose_v.proto": "16e559038aab91953a4a0cd27db0ac034c1463ee644bd110081a224bf2c8da35",
+    "gz/msgs/quaternion.proto": "7e805b9a62f7ee265dd2e797204dc060306c9ef70bd353f7447605ec70cac76e",
+    "gz/msgs/time.proto": "f797892ab6d1194fd72812d24c0fa4d13e7f752e7379c249ba5be63621d47a6d",
+    "gz/msgs/twist.proto": "5c729143f18a5fe9ee6ef36a4b5ca403590176b85625de4559d8c6d298a925f4",
+    "gz/msgs/vector3d.proto": "1de6693c4d1c6520e25c1a310e667155df3bd0ef36e86d5988f5acd0ef81bf8c",
+    "gz/msgs/world_control.proto": "ed3e825c4a0df67b0fad78e60db6c122fcefe399e85ec5b687b67fa8c5347c02",
+    "gz/msgs/world_reset.proto": "74783e9726038250923c48c060a1ea787e528a9adb656bfed250b061b8321f57"
+  },
+  "limits": "Selection metadata only. Protoc byte count is measured at authorized acquisition; its published hash and hard cap are mandatory. No installation or interoperability claim follows from these pins."
+}

@@ -326,6 +326,12 @@ mod local_contact_replay;
 #[path = "private/local_robot_operator.rs"]
 mod local_robot_operator;
 
+#[path = "private/urdf_loading.rs"]
+mod urdf_loading;
+
+#[path = "private/web_live_cli.rs"]
+mod web_live_cli;
+
 fn candidate_port() -> u16 {
     use std::net::{Ipv4Addr, TcpListener};
     TcpListener::bind((Ipv4Addr::LOCALHOST, 0))

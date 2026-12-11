@@ -2677,3 +2677,58 @@ mod skew;
 
 #[path = "visibility.rs"]
 mod visibility;
+
+#[test]
+fn larger_pair_metadata_is_refused_before_session_or_worker_setup() {
+    let source = pair_xml();
+    let second = source.find("<model name=\"robot_b\"").unwrap();
+    let mixed = source[..second].to_owned()
+        + &source[second..].replacen("type=\"camera\"", "type=\"depth_camera\"", 1);
+    for (source, kind) in [
+        (pair_xml(), PairKind::Rgb),
+        (depth_pair_xml(), PairKind::Depth),
+        (mixed, PairKind::Mixed),
+    ] {
+        for position in 0..2 {
+            let mut sim = load(&source);
+            let cameras: Vec<_> = sim
+                .world()
+                .iter_entities()
+                .filter(|node| node.contains::<CameraSensor>())
+                .map(|node| node.id())
+                .collect();
+            assert_eq!(cameras.len(), 2);
+            let entity = cameras[position];
+            let id = sim
+                .world()
+                .get::<gz_sim_core::EntityId>(entity)
+                .unwrap()
+                .get();
+            let mut sensor = sim
+                .world()
+                .get::<CameraSensor>(entity)
+                .unwrap()
+                .0
+                .as_ref()
+                .clone();
+            let camera = match &mut sensor.config {
+                sdformat::SensorConfig::Camera(camera) => camera,
+                other => panic!("expected camera configuration {other:?}"),
+            };
+            camera.image_width = 320;
+            camera.image_height = 240;
+            sim.world_mut().get_mut::<CameraSensor>(entity).unwrap().0 =
+                std::sync::Arc::new(sensor);
+            // A relative path would fail TrustedWorker admission on the first
+            // valid owner if the second target had not already been checked.
+            let mut settings = settings();
+            settings.worker_path = "relative-r7-worker".into();
+            assert!(matches!(
+                prepare_pair_kind(&sim, &options(), &settings, kind),
+                Err(CameraServerError::Camera(CameraOutputError::Snapshot(
+                    SnapshotError::InvalidCamera(actual)
+                ))) if actual == id
+            ));
+        }
+    }
+}

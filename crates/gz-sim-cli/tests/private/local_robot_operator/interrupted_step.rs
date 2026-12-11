@@ -254,6 +254,15 @@ fn installed_rotor_preserves_the_known_command_outcome_when_receipt_output_fills
     assert_eq!(retry["epoch"], committed["epoch"]);
     assert_eq!(retry["nanoseconds"], committed["nanoseconds"]);
     assert_eq!(retry["visuals"], committed["visuals"]);
+
+    let counted = full_output(&["step", "0", "1", "--count", "3"]);
+    assert!(counted.contains("Server accepted the command"), "{counted}");
+    assert!(counted.contains("Step 1 of 3 stopped"), "{counted}");
+    // A failed receipt sink must stop the sequence after its first committed interval.
+    let stopped = status();
+    assert_eq!(stopped["epoch"], 0);
+    assert_eq!(stopped["nanoseconds"], 2_000_000);
+    assert_eq!(stopped["paused"], true);
     let pid = rustix::process::Pid::from_child(server.0.as_ref().unwrap());
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
     assert!(server.wait(TIMEOUT).status.success());

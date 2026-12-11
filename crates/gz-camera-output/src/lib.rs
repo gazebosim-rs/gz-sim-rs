@@ -18,8 +18,8 @@ mod scheduled;
 pub use scheduled::ScheduledCameraOutput;
 
 use crate::camera_messages::{
-    CameraMessageError, IntrinsicValues, camera_info_packet_with_projection_offsets,
-    depth_image_packet, image_packet,
+    CameraMessageError, IntrinsicValues, camera_info_packet_at_size, depth_image_packet_at_size,
+    image_packet_at_size,
 };
 use gz_render_client::{Client, ClientError, SubmitError, TrustedWorker};
 use gz_render_protocol::{FailureKind, Reply, Request, Stamp};
@@ -467,7 +467,7 @@ impl CameraOutput {
         let acquisition = Duration::new(stamp.seconds, stamp.nanoseconds);
         let calibrations = camera_calibrations(&self.bound_sensor.0, self.sensor_id)?;
         let intrinsics = calibrations.intrinsics.config();
-        let info = camera_info_packet_with_projection_offsets(
+        let info = camera_info_packet_at_size(
             acquisition,
             &self.frame_id,
             IntrinsicValues {
@@ -484,6 +484,7 @@ impl CameraOutput {
             },
             calibrations.projection_offsets[0],
             calibrations.projection_offsets[1],
+            [camera.width, camera.height],
         )?;
         if info_demand {
             publish(&self.info, info, self.max_message_bytes)?;
@@ -610,11 +611,19 @@ impl CameraOutput {
                         self.acquisition = Some(acquisition);
                         return Ok(Progress::SnapshotAccepted);
                     }
-                    Some(Reply::Frame {
-                        request_id,
-                        stamp,
-                        rgba,
-                    }) if !snapshot_phase
+                    Some(
+                        Reply::Frame {
+                            request_id,
+                            stamp,
+                            rgba,
+                        }
+                        | Reply::SizedFrame {
+                            request_id,
+                            stamp,
+                            rgba,
+                            ..
+                        },
+                    ) if !snapshot_phase
                         && !acquisition.depth
                         && request_id == acquisition.capture_id
                         && stamp == acquisition.stamp =>
@@ -623,11 +632,19 @@ impl CameraOutput {
                         self.acquisition = Some(acquisition);
                         return Ok(Progress::FrameReady);
                     }
-                    Some(Reply::DepthFrame {
-                        request_id,
-                        stamp,
-                        metres_le,
-                    }) if !snapshot_phase
+                    Some(
+                        Reply::DepthFrame {
+                            request_id,
+                            stamp,
+                            metres_le,
+                        }
+                        | Reply::SizedDepthFrame {
+                            request_id,
+                            stamp,
+                            metres_le,
+                            ..
+                        },
+                    ) if !snapshot_phase
                         && acquisition.depth
                         && request_id == acquisition.capture_id
                         && stamp == acquisition.stamp =>
@@ -659,22 +676,24 @@ impl CameraOutput {
                 }
             }
             Phase::PublishDepthFrame { stamp, metres_le } => {
-                let image = depth_image_packet(
+                let image = depth_image_packet_at_size(
                     &metres_le,
                     Duration::new(stamp.seconds, stamp.nanoseconds),
                     &self.frame_id,
                     self.sequence,
+                    self.bound_dimensions(),
                 )?;
                 self.sequence = self.sequence.wrapping_add(1);
                 publish(&self.image, image, self.max_message_bytes)?;
                 return Ok(Progress::ImagePublished);
             }
             Phase::PublishFrame { stamp, rgba } => {
-                let image = image_packet(
+                let image = image_packet_at_size(
                     &rgba,
                     Duration::new(stamp.seconds, stamp.nanoseconds),
                     &self.frame_id,
                     self.sequence,
+                    self.bound_dimensions(),
                 )?;
                 self.sequence = self.sequence.wrapping_add(1);
                 publish(&self.image, image, self.max_message_bytes)?;
@@ -683,6 +702,15 @@ impl CameraOutput {
         }
         self.acquisition = Some(acquisition);
         Ok(Progress::Pending)
+    }
+
+    fn bound_dimensions(&self) -> [u32; 2] {
+        let camera = self
+            .bound_sensor
+            .0
+            .camera()
+            .expect("bound supported camera");
+        [camera.image_width, camera.image_height]
     }
 
     /// Retire the worker outside a latency-sensitive step. A hard kernel stall

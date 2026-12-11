@@ -276,7 +276,12 @@ fn real_http_resource_and_partial_peer_have_bounded_shutdown() {
             .enable_all()
             .build()
             .unwrap()
-            .block_on(serve(listener, files, worker_stop));
+            .block_on(serve(
+                listener,
+                files,
+                worker_stop,
+                super::super::OriginPolicy::default(),
+            ));
     });
     let mut stream = std::net::TcpStream::connect(address).unwrap();
     stream
@@ -1215,4 +1220,118 @@ fn cylinder_visuals_share_recordable_geometry_per_material_and_keep_instance_sca
     }
     assert_eq!(routes["top"], routes["foot"]);
     assert_ne!(routes["top"], routes["post"]);
+}
+
+#[test]
+fn selected_http_port_real_asset_cors_is_exact_and_keeps_native_reads() {
+    let data = Files::from([(
+        "/assets/0/a.bin".into(),
+        Bytes::from_static(b"selected bytes"),
+    )]);
+    for (origins, selected) in [
+        (super::super::OriginPolicy::default(), false),
+        (super::super::OriginPolicy::selected(18081).unwrap(), true),
+    ] {
+        let server = PlaybackAssets::with_origins(data.clone(), origins)
+            .unwrap()
+            .unwrap();
+        for origin in [
+            None,
+            Some("http://127.0.0.1:18081"),
+            Some("http://localhost:18081"),
+            Some("http://127.0.0.1:8080"),
+            Some("http://localhost:8080"),
+            Some("http://127.0.0.1:8081"),
+            Some("http://localhost:8081"),
+            Some("http://127.0.0.1:8082"),
+            Some("http://localhost:8082"),
+            Some("http://localhost:18082"),
+            Some("https://localhost:18081"),
+            Some("null"),
+            Some("http://foreign:18081"),
+            Some("http://localhost.example:18081"),
+            Some("http://localhost:18081/"),
+            Some("http://localhost:18081/path"),
+            Some("http://localhost:18081?query"),
+            Some("not an origin"),
+            Some(""),
+        ] {
+            let mut stream =
+                std::net::TcpStream::connect((Ipv4Addr::LOCALHOST, server.port)).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            stream
+                .set_write_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let header = origin.map_or(String::new(), |origin| format!("Origin: {origin}\r\n"));
+            write!(
+                stream,
+                "GET /assets/0/a.bin HTTP/1.1\r\nHost: localhost\r\n{header}\r\n"
+            )
+            .unwrap();
+            let mut raw = Vec::new();
+            stream.read_to_end(&mut raw).unwrap();
+            let response = String::from_utf8(raw).unwrap();
+            let allowed = match origin {
+                None => true,
+                Some(value) if selected => {
+                    matches!(value, "http://127.0.0.1:18081" | "http://localhost:18081")
+                }
+                Some(value) => matches!(
+                    value,
+                    "http://127.0.0.1:8080"
+                        | "http://localhost:8080"
+                        | "http://127.0.0.1:8081"
+                        | "http://localhost:8081"
+                        | "http://127.0.0.1:8082"
+                        | "http://localhost:8082"
+                ),
+            };
+            assert!(
+                response.starts_with(if allowed {
+                    "HTTP/1.1 200"
+                } else {
+                    "HTTP/1.1 400"
+                }),
+                "{origin:?}: {response}"
+            );
+            let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+            if let Some(origin) = origin.filter(|_| allowed) {
+                assert!(
+                    headers
+                        .lines()
+                        .any(|line| line == format!("access-control-allow-origin: {origin}"))
+                );
+                assert!(headers.contains("vary: Origin"));
+            } else {
+                assert!(!headers.contains("access-control-allow-origin"));
+            }
+            assert_eq!(
+                body,
+                if allowed {
+                    "selected bytes"
+                } else {
+                    "Unsupported local asset request"
+                }
+            );
+        }
+    }
+    let request = Request::builder()
+        .uri("/assets/0/a.bin")
+        .header("Origin", "http://localhost:18081")
+        .header("Origin", "http://localhost:8081")
+        .body(())
+        .unwrap();
+    let response = reply_with_origins(
+        request,
+        &data,
+        super::super::OriginPolicy::selected(18081).unwrap(),
+    );
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(
+        !response
+            .headers()
+            .contains_key("access-control-allow-origin")
+    );
 }
