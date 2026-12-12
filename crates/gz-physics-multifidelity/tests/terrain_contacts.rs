@@ -218,3 +218,72 @@ fn edge_overlap_uses_deepest_clipped_witness_and_strict_query_range() -> Result 
     }
     Ok(())
 }
+
+#[test]
+fn terrain_height_at_resolves_tilted_deck_above_a_plane_and_ignores_robot_links() -> Result {
+    let mut world = World::new([0., 0., -G])?;
+    world.spawn_static_plane(gz_physics::PlaneSpec {
+        position: [0., 0., -0.75],
+        orientation: [0., 0., 0., 1.],
+        size: [10.; 2],
+    })?;
+    let pitch = 0.2_f64;
+    let deck = block([0., 0., 0.3], None);
+    let orientation = RotationSpec {
+        orientation: [0., (pitch / 2.).sin(), 0., (pitch / 2.).cos()],
+        ..RotationSpec::default()
+    };
+    let support = world.spawn_link(deck, orientation, None)?;
+    world.spawn_link(
+        block([0., 0., 1.5], Some(1.)),
+        RotationSpec::default(),
+        None,
+    )?;
+    world.spawn_kinematic_link(block([0., 0., 2.], None), RotationSpec::default(), None)?;
+    // The upper tilted face has normal (sin(pitch), 0, cos(pitch)).
+    let expected_height = |x: f64| 0.3 + 0.02 / pitch.cos() - x * pitch.tan();
+    for x in [-0.6, 0., 0.6] {
+        let height = world.terrain_height_at(x, 0., 3., 4.)?.unwrap();
+        assert!((height - expected_height(x)).abs() < 1e-12);
+    }
+    assert_eq!(world.terrain_height_at(1.5, 0., 3., 3.75)?, Some(-0.75));
+    assert_eq!(world.terrain_height_at(1.5, 0., 3., 3.74)?, None);
+    assert_eq!(world.terrain_height_at(0., 0., 0.3, 4.)?, Some(0.3));
+
+    // Query immediately following a fixed body pose edit and then after reset.
+    let mut state = world.state(support).unwrap();
+    state.position[0] = 5.;
+    world.set_body_state(support, state)?;
+    assert_eq!(world.terrain_height_at(0., 0., 3., 4.)?, Some(-0.75));
+    assert!(
+        (world.terrain_height_at(5., 0., 3., 4.)?.unwrap() - expected_height(0.)).abs() < 1e-12
+    );
+    world.reset()?;
+    assert!(
+        (world.terrain_height_at(0., 0., 3., 4.)?.unwrap() - expected_height(0.)).abs() < 1e-12
+    );
+    assert!(world.remove(support));
+    assert_eq!(world.terrain_height_at(0., 0., 3., 4.)?, Some(-0.75));
+    Ok(())
+}
+
+#[test]
+fn terrain_height_at_validates_the_entire_finite_segment() -> Result {
+    let world = World::new([0.; 3])?;
+    for [x, y, z, range] in [
+        [f64::NAN, 0., 0., 1.],
+        [0., f64::INFINITY, 0., 1.],
+        [0., 0., f64::NEG_INFINITY, 1.],
+        [0., 0., 1., f64::NAN],
+        [0., 0., 1., 0.],
+        [0., 0., 1., -1.],
+        [0., 0., -f64::MAX, f64::MAX],
+    ] {
+        assert_eq!(
+            world.terrain_height_at(x, y, z, range),
+            Err(PhysicsError::InvalidValue)
+        );
+    }
+    assert_eq!(world.terrain_height_at(0., 0., -1., 0.001)?, None);
+    Ok(())
+}

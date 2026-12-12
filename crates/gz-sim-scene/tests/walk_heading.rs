@@ -958,3 +958,68 @@ fn default_cadence_uses_the_measured_support_on_the_second_swing() -> Result<()>
     }
     Ok(())
 }
+
+#[test]
+fn sensed_footprints_hold_until_the_next_swing_and_clear_on_reset() -> Result<()> {
+    let xml = deck_walk().replace("count=\"1\"", "count=\"2\" sense_terrain=\"true\"");
+    let mut sim = load(&xml)?;
+    let robot = public_id(&sim, "default::humanoid");
+    let decision = |s: &Simulation| {
+        s.world()
+            .resource::<JointPostures>()
+            .get(robot)
+            .unwrap()
+            .foothold_decision()
+            .copied()
+    };
+    sim.set_paused(true);
+    sim.tick()?;
+    assert!(decision(&sim).is_none());
+    sim.step_exact(1)?;
+    let first = decision(&sim).unwrap();
+    assert_eq!((first.step_index, first.swing_foot), (0, 1));
+    assert_eq!(first.nominal_x_m, first.chosen_x_m);
+    assert!(first.relief_m.abs() < 1e-12);
+    // Move the live support during the first transfer. Its decision stays latched
+    // even though the next swing must now sense a different physical elevation.
+    sim.step_exact(2998)?;
+    let floor = public_id(&sim, "default::floor");
+    let mut deck = gz_sim_scene::model_state(&sim, floor)?;
+    deck.translation[2] -= 0.005;
+    gz_sim_scene::set_model_state(&mut sim, floor, deck)?;
+    sim.step_exact(1)?;
+    sim.tick()?;
+    assert_eq!(decision(&sim), Some(first));
+    sim.step_exact(1)?;
+    let second = decision(&sim).unwrap();
+    assert_eq!((second.step_index, second.swing_foot), (1, 0));
+    assert!((second.support_z_m + 0.005).abs() < 1e-12);
+    assert!((second.nominal_x_m - first.nominal_x_m - 0.095).abs() < 1e-12);
+    reset_loaded_world(&mut sim, |_| ())?;
+    assert!(decision(&sim).is_none());
+    sim.step_exact(1)?;
+    assert_eq!(decision(&sim), Some(first));
+    reset_loaded_world(&mut sim, |_| ())?;
+    let mut deck = gz_sim_scene::model_state(&sim, floor)?;
+    deck.translation[2] -= 1.;
+    gz_sim_scene::set_model_state(&mut sim, floor, deck)?;
+    assert!(sim.step_exact(1).is_err());
+    assert!(decision(&sim).is_none());
+
+    // The report's field names are also the public JSON recording contract.
+    assert_eq!(
+        serde_json::to_value(first)?["lift_height_m"],
+        first.lift_height_m
+    );
+    let unsupported = deck_walk().replace(
+        "motion=\"walk\"",
+        "motion=\"walk\" sense_terrain=\"sometimes\"",
+    );
+    assert!(matches!(
+        load(&unsupported),
+        Err(LoadError::JointPosture { .. })
+    ));
+    let single = fixture().replace(WALK, r#"<footsteps motion="step" sense_terrain="true" length_m="0.06" lateral_m="0.08" count="1"/>"#);
+    assert!(matches!(load(&single), Err(LoadError::JointPosture { .. })));
+    Ok(())
+}

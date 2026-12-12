@@ -1,0 +1,773 @@
+[
+  {
+    "seed": 127,
+    "steps": [
+      {
+        "step": 1,
+        "commanded_shift_m": 0.01200000000000001,
+        "touchdown_shift_m": -0.0032396121509868925,
+        "sensed_tracking_error_m": -0.003381171333516453,
+        "fixed_tracking_error_m": 0.01185844081747045,
+        "extra_sole_rise_m": 0.008006640117406587
+      },
+      {
+        "step": 2,
+        "commanded_shift_m": 0.01200000000000001,
+        "touchdown_shift_m": 0.005504087197631624,
+        "sensed_tracking_error_m": -0.0035526472170276935,
+        "fixed_tracking_error_m": 0.002943265585340693,
+        "extra_sole_rise_m": 0.0044404685997387755
+      },
+      {
+        "step": 3,
+        "commanded_shift_m": 0.02400000000000002,
+        "touchdown_shift_m": 0.027147079519175388,
+        "sensed_tracking_error_m": 0.002988174106939079,
+        "fixed_tracking_error_m": -0.00015890541223628762,
+        "extra_sole_rise_m": 0.0006312394244900252
+      },
+      {
+        "step": 4,
+        "commanded_shift_m": -0.01200000000000001,
+        "touchdown_shift_m": -0.024672522333337332,
+        "sensed_tracking_error_m": 0.0006185925042603846,
+        "fixed_tracking_error_m": 0.013291114837597706,
+        "extra_sole_rise_m": 8.334686076486714e-05
+      },
+      {
+        "step": 5,
+        "commanded_shift_m": -0.01200000000000001,
+        "touchdown_shift_m": 0.0037829543947737188,
+        "sensed_tracking_error_m": 0.0153247988611791,
+        "fixed_tracking_error_m": -0.00045815553359462857,
+        "extra_sole_rise_m": 0.004911561761675995
+      },
+      {
+        "step": 6,
+        "commanded_shift_m": -0.01200000000000001,
+        "touchdown_shift_m": -0.010871647046819866,
+        "sensed_tracking_error_m": -0.0008095746096172807,
+        "fixed_tracking_error_m": -0.0019379275627974257,
+        "extra_sole_rise_m": -8.695622441153017e-05
+      },
+      {
+        "step": 7,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": 0.010919079647014662,
+        "sensed_tracking_error_m": 0.015588726108138995,
+        "fixed_tracking_error_m": 0.004669646461124333,
+        "extra_sole_rise_m": 0.0012330223937291607
+      },
+      {
+        "step": 8,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": -0.0007396991605715941,
+        "sensed_tracking_error_m": 0.00689081494832533,
+        "fixed_tracking_error_m": 0.007630514108896924,
+        "extra_sole_rise_m": 0.0007353705238992078
+      }
+    ],
+    "fixed": {
+      "advance_m": 0.7246194254153699,
+      "final_lateral_m": 0.003970889586409557,
+      "peak_tilt_rad": 0.10581546736119599,
+      "peak_penetration_m": 0.00048532628961802174,
+      "final_double_support_ms": 2923,
+      "reset_verified": true,
+      "landings": [
+        {
+          "tick": 2054,
+          "touchdown_x_m": 0.13185844081747045,
+          "sole_rise_m": 0.05441734858448124,
+          "decision": null
+        },
+        {
+          "tick": 5083,
+          "touchdown_x_m": 0.2179432655853407,
+          "sole_rise_m": 0.05860590011349613,
+          "decision": null
+        },
+        {
+          "tick": 8093,
+          "touchdown_x_m": 0.30984109458776377,
+          "sole_rise_m": 0.062338726082835035,
+          "decision": null
+        },
+        {
+          "tick": 11069,
+          "touchdown_x_m": 0.41829111483759773,
+          "sole_rise_m": 0.05853307560190769,
+          "decision": null
+        },
+        {
+          "tick": 14096,
+          "touchdown_x_m": 0.49954184446640537,
+          "sole_rise_m": 0.05705569924962854,
+          "decision": null
+        },
+        {
+          "tick": 17069,
+          "touchdown_x_m": 0.5930620724372027,
+          "sole_rise_m": 0.05297302355206645,
+          "decision": null
+        },
+        {
+          "tick": 20094,
+          "touchdown_x_m": 0.6946696464611244,
+          "sole_rise_m": 0.056394292232179705,
+          "decision": null
+        },
+        {
+          "tick": 23078,
+          "touchdown_x_m": 0.792630514108897,
+          "sole_rise_m": 0.0530531631988129,
+          "decision": null
+        }
+      ]
+    },
+    "sensed": {
+      "advance_m": 0.7275928718291519,
+      "final_lateral_m": 0.004080124628869754,
+      "peak_tilt_rad": 0.11848651701633883,
+      "peak_penetration_m": 0.0004778172460694515,
+      "final_double_support_ms": 2918,
+      "reset_verified": true,
+      "landings": [
+        {
+          "tick": 2106,
+          "touchdown_x_m": 0.12861882866648355,
+          "sole_rise_m": 0.062423988701887825,
+          "decision": {
+            "step_index": 0,
+            "swing_foot": 1,
+            "nominal_x_m": 0.12,
+            "chosen_x_m": 0.132,
+            "takeoff_z_m": 0.0,
+            "support_z_m": 0.00799999999999998,
+            "relief_m": 0.00799999999999998,
+            "lift_height_m": 0.05999999999999998
+          }
+        },
+        {
+          "tick": 5071,
+          "touchdown_x_m": 0.2234473527829723,
+          "sole_rise_m": 0.06304636871323491,
+          "decision": {
+            "step_index": 1,
+            "swing_foot": 0,
+            "nominal_x_m": 0.215,
+            "chosen_x_m": 0.227,
+            "takeoff_z_m": 0.0,
+            "support_z_m": 0.00799999999999998,
+            "relief_m": 0.00799999999999998,
+            "lift_height_m": 0.05999999999999998
+          }
+        },
+        {
+          "tick": 8123,
+          "touchdown_x_m": 0.33698817410693915,
+          "sole_rise_m": 0.06296996550732506,
+          "decision": {
+            "step_index": 2,
+            "swing_foot": 1,
+            "nominal_x_m": 0.31000000000000005,
+            "chosen_x_m": 0.3340000000000001,
+            "takeoff_z_m": 0.00799999999999998,
+            "support_z_m": 0.00799999999999998,
+            "relief_m": 0.00799999999999998,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 11061,
+          "touchdown_x_m": 0.3936185925042604,
+          "sole_rise_m": 0.058616422462672554,
+          "decision": {
+            "step_index": 3,
+            "swing_foot": 0,
+            "nominal_x_m": 0.405,
+            "chosen_x_m": 0.393,
+            "takeoff_z_m": 0.00799999999999998,
+            "support_z_m": 0.00799999999999998,
+            "relief_m": 0.00799999999999998,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 14081,
+          "touchdown_x_m": 0.5033247988611791,
+          "sole_rise_m": 0.061967261011304536,
+          "decision": {
+            "step_index": 4,
+            "swing_foot": 1,
+            "nominal_x_m": 0.5,
+            "chosen_x_m": 0.488,
+            "takeoff_z_m": 0.00799999999999998,
+            "support_z_m": 0.002999999999999975,
+            "relief_m": 0.00799999999999998,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 17083,
+          "touchdown_x_m": 0.5821904253903828,
+          "sole_rise_m": 0.05288606732765492,
+          "decision": {
+            "step_index": 5,
+            "swing_foot": 0,
+            "nominal_x_m": 0.5950000000000001,
+            "chosen_x_m": 0.5830000000000001,
+            "takeoff_z_m": 0.00799999999999998,
+            "support_z_m": 0.0030000000000000027,
+            "relief_m": 0.00799999999999998,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 20084,
+          "touchdown_x_m": 0.705588726108139,
+          "sole_rise_m": 0.057627314625908865,
+          "decision": {
+            "step_index": 6,
+            "swing_foot": 1,
+            "nominal_x_m": 0.6900000000000001,
+            "chosen_x_m": 0.6900000000000001,
+            "takeoff_z_m": 0.002999999999999975,
+            "support_z_m": 0.0,
+            "relief_m": 0.002999999999999975,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 23083,
+          "touchdown_x_m": 0.7918908149483254,
+          "sole_rise_m": 0.053788533722712105,
+          "decision": {
+            "step_index": 7,
+            "swing_foot": 0,
+            "nominal_x_m": 0.785,
+            "chosen_x_m": 0.785,
+            "takeoff_z_m": 0.002999999999999975,
+            "support_z_m": 0.0,
+            "relief_m": 0.002999999999999975,
+            "lift_height_m": 0.052
+          }
+        }
+      ]
+    }
+  },
+  {
+    "seed": 701,
+    "steps": [
+      {
+        "step": 1,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": -0.010590818925055201,
+        "sensed_tracking_error_m": -0.002190262786364805,
+        "fixed_tracking_error_m": 0.008400556138690396,
+        "extra_sole_rise_m": 0.0048625565118673095
+      },
+      {
+        "step": 2,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": -0.003303145268134522,
+        "sensed_tracking_error_m": 0.002213571781410517,
+        "fixed_tracking_error_m": 0.005516717049545039,
+        "extra_sole_rise_m": 0.0035617093140455636
+      },
+      {
+        "step": 3,
+        "commanded_shift_m": 0.01200000000000001,
+        "touchdown_shift_m": -0.0014384479769535274,
+        "sensed_tracking_error_m": 0.007914983037955736,
+        "fixed_tracking_error_m": 0.021353431014909274,
+        "extra_sole_rise_m": 0.0015469507668323806
+      },
+      {
+        "step": 4,
+        "commanded_shift_m": -0.02400000000000002,
+        "touchdown_shift_m": -0.024407747298235083,
+        "sensed_tracking_error_m": 0.004914617595361215,
+        "fixed_tracking_error_m": 0.005322364893596276,
+        "extra_sole_rise_m": 0.00696594587295761
+      },
+      {
+        "step": 5,
+        "commanded_shift_m": -0.02400000000000002,
+        "touchdown_shift_m": -0.029604133969181545,
+        "sensed_tracking_error_m": 0.00020561035505811676,
+        "fixed_tracking_error_m": 0.005809744324239641,
+        "extra_sole_rise_m": 0.0036323818765368956
+      },
+      {
+        "step": 6,
+        "commanded_shift_m": -0.02400000000000002,
+        "touchdown_shift_m": -0.022741811093656694,
+        "sensed_tracking_error_m": 0.009491385176637057,
+        "fixed_tracking_error_m": 0.00823319627029373,
+        "extra_sole_rise_m": -0.0012601238663020112
+      },
+      {
+        "step": 7,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": 0.01175817606032592,
+        "sensed_tracking_error_m": 0.015659895469995355,
+        "fixed_tracking_error_m": 0.003901719409669435,
+        "extra_sole_rise_m": 0.0012794054136243196
+      },
+      {
+        "step": 8,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": 0.0015324312536251217,
+        "sensed_tracking_error_m": 0.00799053721538956,
+        "fixed_tracking_error_m": 0.006458105961764438,
+        "extra_sole_rise_m": -0.0040208952204434725
+      }
+    ],
+    "fixed": {
+      "advance_m": 0.7227377007227889,
+      "final_lateral_m": 0.005896999795528347,
+      "peak_tilt_rad": 0.09944205879246805,
+      "peak_penetration_m": 0.0005091188771636813,
+      "final_double_support_ms": 2931,
+      "reset_verified": true,
+      "landings": [
+        {
+          "tick": 2071,
+          "touchdown_x_m": 0.1284005561386904,
+          "sole_rise_m": 0.05441734858448105,
+          "decision": null
+        },
+        {
+          "tick": 5091,
+          "touchdown_x_m": 0.22051671704954504,
+          "sole_rise_m": 0.05667900686215071,
+          "decision": null
+        },
+        {
+          "tick": 8132,
+          "touchdown_x_m": 0.3313534310149093,
+          "sole_rise_m": 0.06200399311703528,
+          "decision": null
+        },
+        {
+          "tick": 11072,
+          "touchdown_x_m": 0.4103223648935963,
+          "sole_rise_m": 0.05936977261004435,
+          "decision": null
+        },
+        {
+          "tick": 14085,
+          "touchdown_x_m": 0.5058097443242396,
+          "sole_rise_m": 0.0575251671093184,
+          "decision": null
+        },
+        {
+          "tick": 17088,
+          "touchdown_x_m": 0.6032331962702938,
+          "sole_rise_m": 0.0550218455626102,
+          "decision": null
+        },
+        {
+          "tick": 20090,
+          "touchdown_x_m": 0.6939017194096695,
+          "sole_rise_m": 0.054370612759574416,
+          "decision": null
+        },
+        {
+          "tick": 23070,
+          "touchdown_x_m": 0.7914581059617645,
+          "sole_rise_m": 0.058050905013788935,
+          "decision": null
+        }
+      ]
+    },
+    "sensed": {
+      "advance_m": 0.727010908578998,
+      "final_lateral_m": 0.004646323349105455,
+      "peak_tilt_rad": 0.10531263783636825,
+      "peak_penetration_m": 0.00048290533822075224,
+      "final_double_support_ms": 2918,
+      "reset_verified": true,
+      "landings": [
+        {
+          "tick": 2104,
+          "touchdown_x_m": 0.11780973721363519,
+          "sole_rise_m": 0.05927990509634836,
+          "decision": {
+            "step_index": 0,
+            "swing_foot": 1,
+            "nominal_x_m": 0.12,
+            "chosen_x_m": 0.12,
+            "takeoff_z_m": 0.0,
+            "support_z_m": 0.0050000000000000044,
+            "relief_m": 0.0050000000000000044,
+            "lift_height_m": 0.057
+          }
+        },
+        {
+          "tick": 5079,
+          "touchdown_x_m": 0.2172135717814105,
+          "sole_rise_m": 0.06024071617619627,
+          "decision": {
+            "step_index": 1,
+            "swing_foot": 0,
+            "nominal_x_m": 0.215,
+            "chosen_x_m": 0.215,
+            "takeoff_z_m": 0.0,
+            "support_z_m": 0.004999999999999977,
+            "relief_m": 0.004999999999999977,
+            "lift_height_m": 0.056999999999999974
+          }
+        },
+        {
+          "tick": 8171,
+          "touchdown_x_m": 0.3299149830379558,
+          "sole_rise_m": 0.06355094388386766,
+          "decision": {
+            "step_index": 2,
+            "swing_foot": 1,
+            "nominal_x_m": 0.31000000000000005,
+            "chosen_x_m": 0.32200000000000006,
+            "takeoff_z_m": 0.004999999999999977,
+            "support_z_m": 0.005999999999999978,
+            "relief_m": 0.005999999999999978,
+            "lift_height_m": 0.053
+          }
+        },
+        {
+          "tick": 11069,
+          "touchdown_x_m": 0.3859146175953612,
+          "sole_rise_m": 0.06633571848300196,
+          "decision": {
+            "step_index": 3,
+            "swing_foot": 0,
+            "nominal_x_m": 0.405,
+            "chosen_x_m": 0.381,
+            "takeoff_z_m": 0.004999999999999977,
+            "support_z_m": 0.005999999999999978,
+            "relief_m": 0.005999999999999978,
+            "lift_height_m": 0.053
+          }
+        },
+        {
+          "tick": 14108,
+          "touchdown_x_m": 0.4762056103550581,
+          "sole_rise_m": 0.06115754898585529,
+          "decision": {
+            "step_index": 4,
+            "swing_foot": 1,
+            "nominal_x_m": 0.5,
+            "chosen_x_m": 0.476,
+            "takeoff_z_m": 0.005999999999999978,
+            "support_z_m": 0.005999999999999978,
+            "relief_m": 0.005999999999999978,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 17087,
+          "touchdown_x_m": 0.5804913851766371,
+          "sole_rise_m": 0.05376172169630819,
+          "decision": {
+            "step_index": 5,
+            "swing_foot": 0,
+            "nominal_x_m": 0.5950000000000001,
+            "chosen_x_m": 0.5710000000000001,
+            "takeoff_z_m": 0.005999999999999978,
+            "support_z_m": 0.005999999999999978,
+            "relief_m": 0.005999999999999978,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 20076,
+          "touchdown_x_m": 0.7056598954699954,
+          "sole_rise_m": 0.055650018173198736,
+          "decision": {
+            "step_index": 6,
+            "swing_foot": 1,
+            "nominal_x_m": 0.6900000000000001,
+            "chosen_x_m": 0.6900000000000001,
+            "takeoff_z_m": 0.005999999999999978,
+            "support_z_m": 0.0,
+            "relief_m": 0.005999999999999978,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 23083,
+          "touchdown_x_m": 0.7929905372153896,
+          "sole_rise_m": 0.05403000979334546,
+          "decision": {
+            "step_index": 7,
+            "swing_foot": 0,
+            "nominal_x_m": 0.785,
+            "chosen_x_m": 0.785,
+            "takeoff_z_m": 0.005999999999999978,
+            "support_z_m": 0.0,
+            "relief_m": 0.005999999999999978,
+            "lift_height_m": 0.052
+          }
+        }
+      ]
+    }
+  },
+  {
+    "seed": 2027,
+    "steps": [
+      {
+        "step": 1,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": -0.010414061869113936,
+        "sensed_tracking_error_m": -0.0021933629197250087,
+        "fixed_tracking_error_m": 0.008220698949388927,
+        "extra_sole_rise_m": 0.004862556511866775
+      },
+      {
+        "step": 2,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": -0.0031846001381358735,
+        "sensed_tracking_error_m": 0.0023703764206793043,
+        "fixed_tracking_error_m": 0.005554976558815178,
+        "extra_sole_rise_m": 0.0036330185730072545
+      },
+      {
+        "step": 3,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": 0.011107540230178514,
+        "sensed_tracking_error_m": 0.01949944903228723,
+        "fixed_tracking_error_m": 0.008391908802108716,
+        "extra_sole_rise_m": 0.0006268778318785362
+      },
+      {
+        "step": 4,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": -0.003983247470260187,
+        "sensed_tracking_error_m": 0.00418318807947865,
+        "fixed_tracking_error_m": 0.008166435549738837,
+        "extra_sole_rise_m": -0.0009250860418752935
+      },
+      {
+        "step": 5,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": 0.0016688700127354128,
+        "sensed_tracking_error_m": 0.006753786014428109,
+        "fixed_tracking_error_m": 0.005084916001692696,
+        "extra_sole_rise_m": 0.002107839700192564
+      },
+      {
+        "step": 6,
+        "commanded_shift_m": -0.02400000000000002,
+        "touchdown_shift_m": -0.022988396372914055,
+        "sensed_tracking_error_m": 0.00942845059521591,
+        "fixed_tracking_error_m": 0.008416846968129943,
+        "extra_sole_rise_m": 0.00019069000904391176
+      },
+      {
+        "step": 7,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": 0.01702788951544798,
+        "sensed_tracking_error_m": 0.015331528555284968,
+        "fixed_tracking_error_m": -0.0016963609601630125,
+        "extra_sole_rise_m": 0.00037926522252946376
+      },
+      {
+        "step": 8,
+        "commanded_shift_m": 0.0,
+        "touchdown_shift_m": 0.00025105347594867045,
+        "sensed_tracking_error_m": 0.009878246923200829,
+        "fixed_tracking_error_m": 0.009627193447252158,
+        "extra_sole_rise_m": 0.0009454828357376849
+      }
+    ],
+    "fixed": {
+      "advance_m": 0.7206711130973733,
+      "final_lateral_m": 0.003208721668263273,
+      "peak_tilt_rad": 0.09895853910434144,
+      "peak_penetration_m": 0.0004798022756818711,
+      "final_double_support_ms": 2931,
+      "reset_verified": true,
+      "landings": [
+        {
+          "tick": 2072,
+          "touchdown_x_m": 0.12822069894938892,
+          "sole_rise_m": 0.05441734858448124,
+          "decision": null
+        },
+        {
+          "tick": 5091,
+          "touchdown_x_m": 0.22055497655881517,
+          "sole_rise_m": 0.056649698281065815,
+          "decision": null
+        },
+        {
+          "tick": 8099,
+          "touchdown_x_m": 0.31839190880210877,
+          "sole_rise_m": 0.061834603849173234,
+          "decision": null
+        },
+        {
+          "tick": 11065,
+          "touchdown_x_m": 0.41316643554973886,
+          "sole_rise_m": 0.059262380952001974,
+          "decision": null
+        },
+        {
+          "tick": 14091,
+          "touchdown_x_m": 0.5050849160016927,
+          "sole_rise_m": 0.05565566169996296,
+          "decision": null
+        },
+        {
+          "tick": 17086,
+          "touchdown_x_m": 0.60341684696813,
+          "sole_rise_m": 0.05346667541653474,
+          "decision": null
+        },
+        {
+          "tick": 20101,
+          "touchdown_x_m": 0.688303639039837,
+          "sole_rise_m": 0.054556910874752146,
+          "decision": null
+        },
+        {
+          "tick": 23070,
+          "touchdown_x_m": 0.7946271934472522,
+          "sole_rise_m": 0.05376748507908877,
+          "decision": null
+        }
+      ]
+    },
+    "sensed": {
+      "advance_m": 0.7275174621722961,
+      "final_lateral_m": 0.004981826625203881,
+      "peak_tilt_rad": 0.09598930652060438,
+      "peak_penetration_m": 0.0004758660841034136,
+      "final_double_support_ms": 2920,
+      "reset_verified": true,
+      "landings": [
+        {
+          "tick": 2104,
+          "touchdown_x_m": 0.11780663708027499,
+          "sole_rise_m": 0.059279905096348014,
+          "decision": {
+            "step_index": 0,
+            "swing_foot": 1,
+            "nominal_x_m": 0.12,
+            "chosen_x_m": 0.12,
+            "takeoff_z_m": 0.0,
+            "support_z_m": 0.0050000000000000044,
+            "relief_m": 0.0050000000000000044,
+            "lift_height_m": 0.057
+          }
+        },
+        {
+          "tick": 5079,
+          "touchdown_x_m": 0.2173703764206793,
+          "sole_rise_m": 0.06028271685407307,
+          "decision": {
+            "step_index": 1,
+            "swing_foot": 0,
+            "nominal_x_m": 0.215,
+            "chosen_x_m": 0.215,
+            "takeoff_z_m": 0.0,
+            "support_z_m": 0.004999999999999977,
+            "relief_m": 0.004999999999999977,
+            "lift_height_m": 0.056999999999999974
+          }
+        },
+        {
+          "tick": 8145,
+          "touchdown_x_m": 0.3294994490322873,
+          "sole_rise_m": 0.06246148168105177,
+          "decision": {
+            "step_index": 2,
+            "swing_foot": 1,
+            "nominal_x_m": 0.31000000000000005,
+            "chosen_x_m": 0.31000000000000005,
+            "takeoff_z_m": 0.004999999999999977,
+            "support_z_m": 0.004999999999999977,
+            "relief_m": 0.004999999999999977,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 11065,
+          "touchdown_x_m": 0.4091831880794787,
+          "sole_rise_m": 0.05833729491012668,
+          "decision": {
+            "step_index": 3,
+            "swing_foot": 0,
+            "nominal_x_m": 0.405,
+            "chosen_x_m": 0.405,
+            "takeoff_z_m": 0.004999999999999977,
+            "support_z_m": 0.004999999999999977,
+            "relief_m": 0.004999999999999977,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 14092,
+          "touchdown_x_m": 0.5067537860144281,
+          "sole_rise_m": 0.05776350140015552,
+          "decision": {
+            "step_index": 4,
+            "swing_foot": 1,
+            "nominal_x_m": 0.5,
+            "chosen_x_m": 0.5,
+            "takeoff_z_m": 0.0050000000000000044,
+            "support_z_m": 0.0040000000000000036,
+            "relief_m": 0.0050000000000000044,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 17077,
+          "touchdown_x_m": 0.580428450595216,
+          "sole_rise_m": 0.053657365425578654,
+          "decision": {
+            "step_index": 5,
+            "swing_foot": 0,
+            "nominal_x_m": 0.5950000000000001,
+            "chosen_x_m": 0.5710000000000001,
+            "takeoff_z_m": 0.004999999999999977,
+            "support_z_m": 0.003999999999999976,
+            "relief_m": 0.004999999999999977,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 20080,
+          "touchdown_x_m": 0.705331528555285,
+          "sole_rise_m": 0.05493617609728161,
+          "decision": {
+            "step_index": 6,
+            "swing_foot": 1,
+            "nominal_x_m": 0.6900000000000001,
+            "chosen_x_m": 0.6900000000000001,
+            "takeoff_z_m": 0.003999999999999976,
+            "support_z_m": 0.0,
+            "relief_m": 0.003999999999999976,
+            "lift_height_m": 0.052
+          }
+        },
+        {
+          "tick": 23081,
+          "touchdown_x_m": 0.7948782469232009,
+          "sole_rise_m": 0.05471296791482645,
+          "decision": {
+            "step_index": 7,
+            "swing_foot": 0,
+            "nominal_x_m": 0.785,
+            "chosen_x_m": 0.785,
+            "takeoff_z_m": 0.0040000000000000036,
+            "support_z_m": 0.0,
+            "relief_m": 0.0040000000000000036,
+            "lift_height_m": 0.052
+          }
+        }
+      ]
+    }
+  }
+]

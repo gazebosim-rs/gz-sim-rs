@@ -12,6 +12,9 @@ the step. It has no terrain map or autonomous foothold planner.
 
 ![Six native replays in gz-web-rs at 7.75 seconds](terrain-walk.jpg)
 
+The subsequent [sensed foothold example](sensed-footholds.md) compares fixed
+and terrain-responsive foot placements on independently generated steps.
+
 ## Run and replay
 
 Choose a fresh directory. Remove `--course push` to produce all six directories.

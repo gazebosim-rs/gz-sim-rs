@@ -1,5 +1,43 @@
 # Local physics worklog
 
+## 2026-12-12 — Sensed footholds on unseen steps
+
+[Run both gaits and inspect the measurements](measurements/local-manipulation/sensed-footholds.md).
+This source iteration starts from v1.2.0 and integrates concurrent Main
+`a2f7c607`. The robot samples the live collision world through downward
+range rays. It ranks reachable, level sole footprints and selects a forward
+target and swing height at each step. Measurement, planning and actuation
+use the Rust Bevy posture system and local f64 physics.
+
+* Seed 73 was the development course. Its initial six-step test left the
+  robot upright on the last elevated tread, so it did not prove descent.
+  Eight steps give both gaits enough distance to reach and load the exit
+  deck. The two intermediate treads now always have distinct heights.
+* The walking policy was frozen before running seeds 127, 701 and 2027.
+  Both gaits completed all 24 held-out steps and reproduced every sample
+  after reset. Sensing changed 11 horizontal targets and selected lifts of
+  52–60 mm. Physical touchdown moved in the chosen direction eight times
+  and in the opposite direction three times. An additional paused-world
+  test raised a tread by 6 mm and observed the change on the next step.
+* The largest held-out increase in physical sole rise was 8.01 mm. The
+  largest touchdown shift was 29.60 mm. Peak overlap stayed below 0.49 mm
+  in sensed runs. Mean absolute touchdown error was 7.06 mm sensed and
+  6.80 mm fixed. The next local phase should isolate swing and touchdown
+  tracking before increasing terrain height.
+* Independent checks recomputed all 24 decisions and 120 candidate scores
+  from SDF and replay geometry. The range sensor covers immediate pose
+  edits, finite endpoints, sensor and moving-body exclusion, and an origin
+  on a vertical half-space. Regression tests also cover held commands,
+  reset and recording failed walks. The course guide links the measured
+  comparisons and gives the gz-web-rs playback commands. All six browser
+  playbacks and resets passed, covering 3,126 recorded frames, 109,410
+  shape and pose comparisons and 6,252 signed foot gaps.
+* Focused optimized tests covered every changed sensor line and source
+  region. Changed controller coverage was 193/194 lines and 323/336
+  instantiated regions. Changed recorder coverage was 208/208 lines and
+  336/352 source regions. All 9 recorder tests passed, including saving
+  incomplete physical runs and rejecting invalid paired measurements.
+
 ## 2026-12-10 — Gazebo Rust 1.2.0 • terrain and recovery
 
 [Run the six courses and read the measurements](measurements/local-manipulation/terrain-walk.md).

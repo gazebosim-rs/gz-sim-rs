@@ -34,6 +34,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const BASE: &str = include_str!("../../../examples/humanoid_stand.sdf");
 const STEPS: usize = 6;
 const CYCLE: usize = 3000;
+#[cfg(test)]
 const TICKS: usize = CYCLE * STEPS + 2000;
 const FRAME_PERIOD: usize = 50;
 const LENGTH: f64 = 0.095;
@@ -48,6 +49,9 @@ struct Args {
     /// Select a single course.
     #[arg(long)]
     course: Option<Course>,
+    /// Generate an unseen step course for each seed and compare sensed and fixed gaits.
+    #[arg(long, value_name = "U64", conflicts_with = "course")]
+    unseen_seed: Vec<u64>,
     /// Print wall time per physics tick separately from the recordings.
     #[arg(long)]
     benchmark: bool,
@@ -121,6 +125,18 @@ fn walk(
         record(sim, Frame::observe(sim, &robot, tick)?)?;
     }
     if !costs.is_empty() {
+        if matches!(course, Course::Unseen { .. }) {
+            // PreStep computes its placement on the first tick of each cycle.
+            let samples = costs
+                .iter()
+                .step_by(CYCLE)
+                .take(course.step_count())
+                .collect::<Vec<_>>();
+            eprintln!(
+                "{} first tick of each placement, ns {samples:?}",
+                course.name()
+            );
+        }
         costs.sort_unstable();
         eprintln!(
             "{} {} ticks, p50 {} ns, p95 {} ns, p99 {} ns, total {} ns",
@@ -136,14 +152,26 @@ fn walk(
 }
 
 fn run(output: &Path, course: Course, benchmark: bool) -> Result<(Report, Vec<Frame>)> {
+    simulate(output, course, benchmark, course.world())
+}
+
+fn simulate(
+    output: &Path,
+    course: Course,
+    benchmark: bool,
+    xml: String,
+) -> Result<(Report, Vec<Frame>)> {
     let output = output.join(course.name());
     fs::create_dir(&output)?;
-    let xml = course.world();
+    // Leave the starting geometry available even if a generated walk fails.
+    if matches!(course, Course::Unseen { .. }) {
+        fs::write(output.join("world.sdf"), &xml)?;
+    }
     let sdf = sdformat::load_str(&xml, "terrain_walk.sdf", &sdformat::NoResources)?;
     let mut sim = load(&xml)?;
-    let mut trace = Vec::with_capacity(TICKS + 1);
+    let mut trace = Vec::with_capacity(course.ticks() + 1);
     let mut frames = Vec::new();
-    walk(&mut sim, course, TICKS, benchmark, |sim, s| {
+    let walked = walk(&mut sim, course, course.ticks(), benchmark, |sim, s| {
         if s.robot.tick.is_multiple_of(FRAME_PERIOD) {
             frames.push(gz_sim_cli::primitive_frame(
                 sim,
@@ -154,13 +182,25 @@ fn run(output: &Path, course: Course, benchmark: bool) -> Result<(Report, Vec<Fr
         }
         trace.push(s);
         Ok(())
-    })?;
-    let mut report = Report::measure(course, &trace)?;
-    reset_loaded_world(&mut sim, |_| ())?;
-    walk(&mut sim, course, TICKS, false, |_, s| {
-        trace[s.robot.tick].verify_repeat(&s)
-    })?;
-    report.reset_verified = true;
+    });
+    let measured = walked.and_then(|()| {
+        let mut report = Report::measure(course, &trace)?;
+        reset_loaded_world(&mut sim, |_| ())?;
+        walk(&mut sim, course, course.ticks(), false, |_, sample| {
+            trace[sample.robot.tick].verify_repeat(&sample)
+        })?;
+        report.reset_verified = true;
+        Ok(report)
+    });
+    let report = match measured {
+        Ok(report) => report,
+        Err(err) => {
+            if matches!(course, Course::Unseen { .. }) && !frames.is_empty() {
+                save_recording(&output, &trace, frames)?;
+            }
+            return Err(err);
+        }
+    };
     save(&output, &xml, &trace, frames, &report)?;
     Ok((report, trace))
 }
@@ -173,10 +213,15 @@ fn save(
     report: &Report,
 ) -> Result<()> {
     fs::write(output.join("world.sdf"), xml)?;
+    save_recording(output, trace, frames)?;
+    serde_json::to_writer_pretty(File::create(output.join("result.json"))?, report)?;
+    Ok(())
+}
+
+fn save_recording(output: &Path, trace: &[Frame], frames: Vec<(String, String)>) -> Result<()> {
     let mut out = BufWriter::new(File::create(output.join("trace.jsonl"))?);
     write_trace(&mut out, trace)?;
     gz_sim_cli::export_archive(&output.join("replay"), Default::default(), frames)?;
-    serde_json::to_writer_pretty(File::create(output.join("result.json"))?, report)?;
     Ok(())
 }
 
@@ -194,10 +239,63 @@ fn main() -> Result<()> {
 
 fn execute(args: Args) -> Result<()> {
     ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
+    if args
+        .unseen_seed
+        .iter()
+        .enumerate()
+        .any(|(i, seed)| args.unseen_seed[..i].contains(seed))
+    {
+        return Err("each unseen seed must be unique".into());
+    }
     fs::create_dir(&args.output)?;
+    if !args.unseen_seed.is_empty() {
+        return compare_seeds(
+            &args.output,
+            &args.unseen_seed,
+            args.benchmark,
+            Course::world,
+        );
+    }
     for course in args.course.map_or_else(|| ALL.to_vec(), |c| vec![c]) {
         let (report, _) = run(&args.output, course, args.benchmark)?;
         println!("{}", serde_json::to_string_pretty(&report)?);
+    }
+    Ok(())
+}
+
+fn compare_seeds(
+    output: &Path,
+    seeds: &[u64],
+    benchmark: bool,
+    world: fn(Course) -> String,
+) -> Result<()> {
+    let mut failures = Vec::new();
+    for &seed in seeds {
+        let path = output.join(format!("seed-{seed}"));
+        fs::create_dir(&path)?;
+        let mut pair = Vec::new();
+        for sensed in [false, true] {
+            let course = Course::Unseen { seed, sensed };
+            match simulate(&path, course, benchmark, world(course)) {
+                Ok((report, trace)) => {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                    pair.push((report, trace[0].clone()));
+                }
+                Err(err) => {
+                    let reason = format!("seed {seed} {}: {err}", course.name());
+                    fs::write(path.join(course.name()).join("failure.txt"), &reason)?;
+                    failures.push(reason);
+                }
+            }
+        }
+        if let [(fixed, start_fixed), (sensed, start_sensed)] = pair.as_slice() {
+            start_fixed.verify_repeat(start_sensed)?;
+            let output = Report::compare_landings(fixed, sensed)?;
+            serde_json::to_writer_pretty(File::create(path.join("comparison.json"))?, &output)?;
+        }
+    }
+    if !failures.is_empty() {
+        return Err(failures.join("\n").into());
     }
     Ok(())
 }
