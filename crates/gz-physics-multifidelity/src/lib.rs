@@ -290,6 +290,22 @@ pub struct MultiFidelityBackend {
 }
 
 impl MultiFidelityBackend {
+    /// Return the world Z (metres) of the nearest enabled fixed collision solid below
+    /// `(x, y, top_z)`, using current poses. Moving bodies and sensors are excluded.
+    /// The positive finite range includes both ends. Starting inside a solid returns
+    /// `top_z`, and an unobstructed segment returns `None`.
+    pub fn terrain_height_at(
+        &self,
+        x: f64,
+        y: f64,
+        top_z: f64,
+        range_m: f64,
+    ) -> Result<Option<f64>, PhysicsError> {
+        self.solver
+            .terrain_height_at(x, y, top_z, range_m)
+            .map_err(engine_error)
+    }
+
     pub fn validate_coated_ankle_edge(
         &self,
         ankle: CoatedAnkle,

@@ -151,6 +151,23 @@ impl SolidRay {
         self.closest
     }
 
+    fn include_collider(
+        &mut self,
+        backend: &RapierBackend,
+        collider: &Collider,
+    ) -> Result<(), PhysicsError> {
+        // Collider world poses can lag a body edit until the next pipeline run.
+        // Compose the current body and collider frames for read-only sensor queries.
+        let pose = if let Some(parent) = collider.parent() {
+            let body = &backend.world.bodies[parent];
+            Pose::from_parts(backend.current_translation(parent, body), *body.rotation())
+                * collider.position_wrt_parent().expect("parented collider")
+        } else {
+            *collider.position()
+        };
+        self.include(&pose, collider.shape())
+    }
+
     fn include(
         &mut self,
         pose: &Pose,
@@ -166,6 +183,10 @@ impl SolidRay {
                 cylinder.half_height,
                 self.limit,
             )?
+        } else if shape.as_halfspace().is_some() && shape.contains_point(pose, self.ray.origin) {
+            // Parry divides by the normal speed for a ray on the boundary.
+            // A coplanar ray already touches the closed solid at its origin.
+            Some(0.)
         } else {
             shape.cast_ray(pose, &self.ray, self.limit, true)
         };
@@ -392,6 +413,36 @@ fn body_overlaps(
     }))
 }
 
+impl RapierBackend {
+    /// Cast down from world position `(x, y, top_z)` over a positive range in metres.
+    /// Returns the world Z of the closest fixed solid, including unattached colliders.
+    /// Both endpoints count. Starting inside a solid returns `top_z`.
+    /// The ray uses the current poses and hits enabled, non-sensor colliders
+    /// that interact with the all-groups collision filter.
+    pub fn terrain_height_at(
+        &self,
+        x: f64,
+        y: f64,
+        top_z: f64,
+        range_m: f64,
+    ) -> Result<Option<f64>, PhysicsError> {
+        let mut ray = SolidRay::new([x, y, top_z], [0., 0., -1.], range_m)?;
+        for (_, collider) in self.world.colliders.iter() {
+            if collider.is_enabled()
+                && !collider.is_sensor()
+                && collider.collision_groups().test(InteractionGroups::all())
+                && collider.parent().is_none_or(|handle| {
+                    let body = &self.world.bodies[handle];
+                    body.is_fixed() && body.is_enabled()
+                })
+            {
+                ray.include_collider(self, collider)?;
+            }
+        }
+        Ok(ray.distance().map(|distance| top_z - distance))
+    }
+}
+
 pub(super) fn cast(
     backend: &RapierBackend,
     origin: [f64; 3],
@@ -415,17 +466,7 @@ pub(super) fn cast(
         if excluded.is_some_and(|body| collider.parent() == Some(body)) {
             return Ok(());
         }
-        // Collider world poses can lag a body edit until the next pipeline run.
-        // Compose current body/local frames rather than mutating contact or BVH
-        // state merely to answer a sensor query, including immediately after reset.
-        let pose = if let Some(parent) = collider.parent() {
-            let body = &backend.world.bodies[parent];
-            Pose::from_parts(backend.current_translation(parent, body), *body.rotation())
-                * collider.position_wrt_parent().expect("parented collider")
-        } else {
-            *collider.position()
-        };
-        ray.include(&pose, collider.shape())
+        ray.include_collider(backend, collider)
     };
     let mut visit = |handle| {
         let body: &RigidBody = &backend.world.bodies[handle];

@@ -117,3 +117,71 @@ fn pending_support_impulse_discard_preserves_clearance_queries_and_the_pending_p
     crate::query_parity::assert_native_queries(&NativeContacts(pending.clone()));
     assert_eq!(pending.remaining(), [(bodies[0], bodies[1])]);
 }
+
+#[test]
+fn terrain_height_at_checks_live_collider_pose_and_enabled_state() {
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    backend.world.insert_collider(
+        ColliderBuilder::new(SharedShape::halfspace(Vector::Z)).translation(-Vector::Z),
+        None,
+    );
+    let id = backend
+        .spawn(BodySpec {
+            shape: Shape::Sphere { radius: 0.5 },
+            position: [2., 0., 1.],
+            velocity: [0.; 3],
+            mass: None,
+        })
+        .unwrap();
+    let body = backend.bodies[&id].0;
+    let shape = backend.world.bodies[body].colliders()[0];
+    // Shift only the collider's local origin. Its cached broad-phase pose may lag.
+    backend.world.colliders[shape].set_position_wrt_parent(Pose::translation(1., 0., 0.5));
+    let height =
+        |backend: &RapierBackend| backend.terrain_height_at(3.3, 0., 3., 5.).unwrap().unwrap();
+    // Section through a radius-0.5 sphere at offset 0.3 has half-height 0.4.
+    assert!((height(&backend) - 1.9).abs() < 1e-12);
+    assert_eq!(backend.terrain_height_at(2., 0., 3., 5.), Ok(Some(-1.)));
+    backend.world.colliders[shape].set_sensor(true);
+    assert_eq!(height(&backend), -1.);
+    backend.world.colliders[shape].set_sensor(false);
+    backend.world.colliders[shape].set_enabled(false);
+    assert_eq!(height(&backend), -1.);
+    backend.world.colliders[shape].set_enabled(true);
+    backend.world.colliders[shape].set_collision_groups(InteractionGroups::none());
+    assert_eq!(height(&backend), -1.);
+    backend.world.colliders[shape].set_collision_groups(InteractionGroups::all());
+    backend.world.bodies[body].set_enabled(false);
+    assert_eq!(height(&backend), -1.);
+    backend.world.bodies[body].set_enabled(true);
+    assert!((height(&backend) - 1.9).abs() < 1e-12);
+}
+
+#[test]
+fn terrain_height_at_rejects_corrupt_fixed_world_poses() {
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    let handle = backend
+        .world
+        .insert_collider(ColliderBuilder::ball(0.5), None);
+    backend.world.colliders[handle].set_position(Pose::translation(0., 0., f64::NAN));
+    assert_eq!(
+        backend.terrain_height_at(0., 0., 1., 5.),
+        Err(PhysicsError::InvalidValue)
+    );
+}
+
+#[test]
+fn terrain_height_at_includes_the_vertical_halfspace_boundary() {
+    let mut backend = RapierBackend::new([0.; 3]).unwrap();
+    backend.world.insert_collider(
+        ColliderBuilder::new(SharedShape::halfspace(Vector::X)),
+        None,
+    );
+    for x in [0., -f64::EPSILON] {
+        assert_eq!(backend.terrain_height_at(x, 0., 2., 3.), Ok(Some(2.)));
+    }
+    assert_eq!(
+        backend.terrain_height_at(f64::EPSILON, 0., 2., 3.),
+        Ok(None)
+    );
+}

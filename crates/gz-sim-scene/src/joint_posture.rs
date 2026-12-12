@@ -79,6 +79,7 @@ pub struct PostureController {
     max_correction: [f64; 2],
     mode: PostureMode,
     last: Vec<PostureCommand>,
+    foothold: Option<footsteps::SensedStep>,
 }
 impl PostureController {
     fn balance_law(&self) -> MassCenterFeedback {
@@ -112,6 +113,10 @@ impl PostureController {
                 .map(PostureAxis::setting)
                 .collect(),
         }
+    }
+    /// Footprint selected for the current transfer using the terrain sensed before swing.
+    pub fn foothold_decision(&self) -> Option<&footsteps::FootholdDecision> {
+        self.foothold.as_ref().map(|step| &step.decision)
     }
     pub fn axes(&self) -> &[PostureAxis] {
         &self.axes
@@ -354,6 +359,7 @@ pub(super) fn install(
             max_correction: plan.max_correction,
             mode: PostureMode::Balance,
             last: Vec::new(),
+            foothold: None,
         };
         controller.reference_com = controller.center_of_mass(be)?.0;
         let owner = find(&plan.model)?.0;
@@ -400,6 +406,7 @@ fn act(world: &mut World) {
 fn clear(mut postures: ResMut<JointPostures>) {
     for p in postures.0.values_mut() {
         p.last.clear();
+        p.foothold = None;
         p.balance_offset = [0.; 2];
         for a in &mut p.axes {
             a.goal = a.initial_goal;

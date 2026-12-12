@@ -16,6 +16,7 @@ pub(super) struct AxisConfig {
 pub(super) struct WalkConfig {
     pub plan: footsteps::FootstepPlan,
     pub step_ms: u64,
+    pub sense_terrain: bool,
     pub support_link: Option<String>,
 }
 pub(crate) struct Plan {
@@ -177,6 +178,7 @@ pub(crate) fn parse(
                                 "motion",
                                 "step_ms",
                                 "support_link",
+                                "sense_terrain",
                                 "lateral_m",
                                 "length_m",
                                 "count",
@@ -248,7 +250,17 @@ pub(crate) fn parse(
                             .ok_or_else(|| fault("invalid walking step_ms"))?,
                         Some(_) => return Err(fault("step_ms requires walking")),
                     };
+                    let sense_terrain = n
+                        .attribute("sense_terrain")
+                        .map(str::parse::<bool>)
+                        .transpose()
+                        .map_err(|_| fault("invalid terrain sensing switch"))?
+                        .unwrap_or(false);
+                    if sense_terrain && motion != FootstepMotion::Walk {
+                        return Err(fault("terrain sensing requires walking"));
+                    }
                     footsteps = Some(WalkConfig {
+                        sense_terrain,
                         plan,
                         step_ms: period,
                         support_link: n.attribute("support_link").map(str::to_owned),

@@ -9,6 +9,7 @@ license.workspace = true
 gpu-batch = ["dep:gz-physics-gpu", "gz-physics-gpu/native-handoff"]
 
 [dependencies]
+serde = { version = "=1.0.229", features = ["derive"] }
 sha2 = "=0.10.9"
 gz-physics-gpu = { path = "../gz-physics-gpu", optional = true }
 gz-physics-xpbd = { path = "../gz-physics-xpbd", features = ["prescribed-translation"] }
@@ -32,7 +33,6 @@ gz-assets = { path = "../gz-assets" }
 [dev-dependencies]
 # Walking regressions compare full native snapshots and ground impulses after reset.
 gz-physics-multifidelity = { path = "../gz-physics-multifidelity", features = ["partition-checkpoint"] }
-serde = { version = "=1.0.229", features = ["derive"] }
 rapier3d-f64.workspace = true
 gz-fuel-tools.workspace = true
 tempfile = "=3.25.0"

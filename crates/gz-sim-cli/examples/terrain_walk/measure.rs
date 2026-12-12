@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Measurements use every public tick. Replay decimation happens afterwards.
 use super::*;
+use gz_sim_scene::joint_posture::footsteps::FootholdDecision;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(super) struct Frame {
     #[serde(flatten)]
     pub robot: Sample,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) foothold: Option<FootholdDecision>,
     pub(super) deck_impulse_ns: Vec<[f64; 2]>,
     pub(super) witness_slip_m_s: Vec<[f64; 2]>,
     pub(super) friction: Vec<[f64; 2]>,
@@ -22,6 +25,12 @@ impl Frame {
         sample.sole_clearance_m = [f64::INFINITY; 2];
         let mut frame = Self {
             robot: sample,
+            foothold: sim
+                .world()
+                .resource::<JointPostures>()
+                .get(robot.id)
+                .and_then(|posture| posture.foothold_decision())
+                .cloned(),
             deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
             witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
             friction: vec![[0.; 2]; robot.grounds.len()],
@@ -117,7 +126,63 @@ struct Step {
     clearance_m: f64,
     advance_m: f64,
     opposite_support_fraction: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    landing: Option<MeasuredLanding>,
 }
+#[derive(Serialize, Debug)]
+pub(super) struct MeasuredLanding {
+    /// Absolute foot-center X on the first tick with upward normal impulse.
+    touchdown_x_m: f64,
+    /// Peak height of the lowest sole corner above its height at liftoff.
+    sole_rise_m: f64,
+    decision: Option<FootholdDecision>,
+}
+
+impl MeasuredLanding {
+    pub(super) fn observe(
+        course: Course,
+        k: usize,
+        foot: usize,
+        flight: &[Frame],
+        impact: &Frame,
+    ) -> Result<Option<Self>> {
+        let Course::Unseen { sensed, .. } = course else {
+            return Ok(None);
+        };
+        let decision = &impact.foothold;
+        if sensed != decision.is_some()
+            || decision.as_ref().is_some_and(|p| {
+                usize::from(p.step_index) != k
+                    || p.swing_foot != foot
+                    || [
+                        p.nominal_x_m,
+                        p.chosen_x_m,
+                        p.takeoff_z_m,
+                        p.support_z_m,
+                        p.relief_m,
+                        p.lift_height_m,
+                    ]
+                    .iter()
+                    .any(|n| !n.is_finite())
+            })
+            || flight.iter().any(|f| f.foothold != *decision)
+        {
+            return Err(format!("inconsistent foothold decision on step {k}").into());
+        }
+        let height =
+            |sample: &Sample| sample.toe_clearance_m[foot].min(sample.heel_clearance_m[foot]);
+        let peak = flight
+            .iter()
+            .map(|f| height(&f.robot))
+            .fold(f64::NEG_INFINITY, f64::max);
+        Ok(Some(Self {
+            touchdown_x_m: impact.robot.foot_centers_m[foot][0],
+            sole_rise_m: peak - height(&flight[0].robot),
+            decision: *decision,
+        }))
+    }
+}
+
 #[derive(Serialize, Debug, Default)]
 struct Support {
     vertical_normal_impulse_ns: f64,
@@ -143,9 +208,54 @@ pub(super) struct Report {
     support_return_ms: Option<usize>,
     pub reset_verified: bool,
 }
+#[derive(Debug, Serialize)]
+pub(super) struct LandingDifference {
+    step: usize,
+    commanded_shift_m: f64,
+    touchdown_shift_m: f64,
+    sensed_tracking_error_m: f64,
+    fixed_tracking_error_m: f64,
+    extra_sole_rise_m: f64,
+}
 impl Report {
+    /// Compare physical foot positions from the two native runs of one course.
+    pub fn compare_landings(fixed: &Self, sensed: &Self) -> Result<Vec<LandingDifference>> {
+        match (fixed.course, sensed.course) {
+            (
+                Course::Unseen {
+                    seed: a,
+                    sensed: false,
+                },
+                Course::Unseen {
+                    seed: b,
+                    sensed: true,
+                },
+            ) if a == b && fixed.steps.len() == sensed.steps.len() => {}
+            _ => return Err("expected the fixed and sensed runs of the same course".into()),
+        }
+        fixed
+            .steps
+            .iter()
+            .zip(&sensed.steps)
+            .enumerate()
+            .map(|(i, (a, b))| {
+                let fixed = a.landing.as_ref().ok_or("missing fixed landing")?;
+                let sensed = b.landing.as_ref().ok_or("missing sensed landing")?;
+                let target = sensed.decision.ok_or("missing sensed position")?;
+                Ok(LandingDifference {
+                    step: i + 1,
+                    commanded_shift_m: target.chosen_x_m - target.nominal_x_m,
+                    touchdown_shift_m: sensed.touchdown_x_m - fixed.touchdown_x_m,
+                    sensed_tracking_error_m: sensed.touchdown_x_m - target.chosen_x_m,
+                    fixed_tracking_error_m: fixed.touchdown_x_m - target.nominal_x_m,
+                    extra_sole_rise_m: sensed.sole_rise_m - fixed.sole_rise_m,
+                })
+            })
+            .collect()
+    }
+
     pub fn measure(course: Course, trace: &[Frame]) -> Result<Self> {
-        if trace.len() != TICKS + 1 {
+        if trace.len() != course.ticks() + 1 {
             return Err("incomplete terrain trace".into());
         }
         let decks = course.decks();
@@ -153,7 +263,7 @@ impl Report {
             s.validate(tick, &decks)?;
         }
         let first = &trace[0].robot;
-        let last = &trace[TICKS].robot;
+        let last = &trace[course.ticks()].robot;
         let mut steps = Vec::new();
         for (k, cycle) in trace.chunks_exact(CYCLE).enumerate() {
             let foot = 1 - k % 2;
@@ -180,6 +290,7 @@ impl Report {
                 return Err(format!("invalid step {k} at {}..{end}, clearance {clearance}, opposite {opposite}, advance {advance}",start.tick).into());
             }
             steps.push(Step {
+                landing: MeasuredLanding::observe(course, k, foot, flight, &trace[end])?,
                 swing_foot: ["left", "right"][foot],
                 liftoff_ms: start.tick,
                 first_impact_ms: end,
@@ -242,7 +353,7 @@ impl Report {
             mass_kg: first.mass_kg,
             steps,
             advance_m: last.com_m[0] - first.com_m[0],
-            mean_speed_m_s: (last.com_m[0] - first.com_m[0]) / (TICKS as f64 * 0.001),
+            mean_speed_m_s: (last.com_m[0] - first.com_m[0]) / (course.ticks() as f64 * 0.001),
             final_lateral_m: last.com_m[1],
             final_speed_m_s: DVec3::from(last.velocity_m_s).length(),
             peak_tilt_rad: trace.iter().map(|s| s.robot.tilt_rad).fold(0., f64::max),

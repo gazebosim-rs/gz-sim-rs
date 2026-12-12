@@ -13,6 +13,11 @@ pub enum Course {
     Traction,
     Push,
     Drop,
+    #[value(skip)]
+    Unseen {
+        seed: u64,
+        sensed: bool,
+    },
 }
 
 pub const ALL: [Course; 6] = [
@@ -83,6 +88,18 @@ impl Deck {
 }
 
 impl Course {
+    pub fn step_count(self) -> usize {
+        if matches!(self, Self::Unseen { .. }) {
+            8
+        } else {
+            STEPS
+        }
+    }
+
+    pub fn ticks(self) -> usize {
+        self.step_count() * CYCLE + 2000
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Level => "level",
@@ -91,6 +108,13 @@ impl Course {
             Self::Traction => "traction",
             Self::Push => "push",
             Self::Drop => "drop",
+            Self::Unseen { sensed, .. } => {
+                if sensed {
+                    "sensed"
+                } else {
+                    "fixed"
+                }
+            }
         }
     }
     pub fn decks(self) -> Vec<Deck> {
@@ -120,6 +144,36 @@ impl Course {
                 add(0.50, 0.002, 0.002, GRIP);
                 add(1.5, 0., 0., GRIP);
             }
+            Self::Unseen { seed, .. } => {
+                // Generate only the SDF. The gait is given neither the seed
+                // nor this deck list. Ranges are integer millimeters.
+                let mut state = seed;
+                let mut draw = |lo: u32, hi: u32| {
+                    // SplitMix64, reduced to a small inclusive integer range.
+                    state = state.wrapping_add(0x9e3779b97f4a7c15);
+                    let mut value = state;
+                    value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+                    value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
+                    let mm = lo + ((value ^ (value >> 31)) % u64::from(hi - lo + 1)) as u32;
+                    f64::from(mm) / 1000.
+                };
+                let edge = draw(160, 190);
+                let second_edge = edge + draw(140, 220);
+                let third_edge = second_edge + draw(130, 190);
+                let first_height = draw(3, 8);
+                let mut second_height = draw(1, 7);
+                if first_height == second_height {
+                    second_height = if first_height < 0.007 {
+                        first_height + 0.001
+                    } else {
+                        0.001
+                    };
+                }
+                add(edge, 0., 0., GRIP);
+                add(second_edge, first_height, first_height, GRIP);
+                add(third_edge, second_height, second_height, GRIP);
+                add(1.5, 0., 0., GRIP);
+            }
             Self::Traction => {
                 add(0.16, 0., 0., GRIP);
                 add(0.45, 0., 0., SLICK);
@@ -146,9 +200,15 @@ impl Course {
         } else {
             String::new()
         };
+        let sensing = if matches!(self, Self::Unseen { sensed: true, .. }) {
+            r#" sense_terrain="true""#
+        } else {
+            ""
+        };
+        let count = self.step_count();
         let gait = format!(
-            r#"<footsteps motion="walk" step_ms="{CYCLE}" support_link="default::floor::ground"
-            lateral_m="0.100" length_m="{LENGTH}" count="{STEPS}" placement_feedback="true"
+            r#"<footsteps motion="walk"{sensing} step_ms="{CYCLE}" support_link="default::floor::ground"
+            lateral_m="0.100" length_m="{LENGTH}" count="{count}" placement_feedback="true"
             support_relative="true" recovery_landing="true" heading_gain="0.15" lateral_correction_limit_m="0.014"/>
       <balance "#
         );

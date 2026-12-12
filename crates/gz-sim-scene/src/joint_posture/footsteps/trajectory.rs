@@ -32,6 +32,40 @@ pub struct Target {
     sagittal: [[f64; 3]; 2],
 }
 impl Target {
+    pub(super) fn adapt_to_terrain(&mut self, step: &super::SensedStep) {
+        let d = &step.decision;
+        let swing = self.swing_foot;
+        let stance = 1 - swing;
+        let dx = d.chosen_x_m - d.nominal_x_m;
+        // Footprint and pelvis corrections use the same smooth phases as the base gait.
+        let forward = ramp(self.phase, 3100, 4000);
+        let transfer = ramp(self.phase, 600, 2200);
+        let settle = ramp(self.phase, 5000, 6200);
+        let mix = |a: f64, b: f64, weight: f64| a + (b - a) * weight;
+        let pelvis = |old: f64, planted: f64, next: f64| {
+            mix(0.5 * (old + planted), planted, transfer) + 0.5 * (next - planted) * settle
+        };
+        let old = step.previous_offset[swing];
+        let planted = step.previous_offset[stance];
+        self.balance[0] += pelvis(old, planted, dx);
+        self.footprints[stance] += planted;
+        self.footprints[swing] += mix(old, dx, forward);
+        // Reconcile the previous target and the observed landing before weight transfer.
+        // Transition from the measured takeoff elevation to the new touchdown elevation,
+        // maintaining clearance over the highest intermediate part of the corridor.
+        let acquire = ramp(self.phase, 0, 600);
+        let old_z = mix(step.previous_z[swing], d.takeoff_z_m, acquire);
+        let planted_z = mix(step.previous_z[stance], step.stance_z, acquire);
+        let pelvis_z = pelvis(old_z, planted_z, d.support_z_m);
+        let nominal_z = mix(old_z, d.support_z_m, forward);
+        let peak_surface = d.takeoff_z_m + d.lift_height_m - 0.052;
+        let lift = ramp(self.phase, 2350, 3200) * (1. - ramp(self.phase, 4030, 4880));
+        self.swing_shorten += nominal_z - pelvis_z + lift * (peak_surface - nominal_z);
+        self.crouch += planted_z - pelvis_z;
+        self.sagittal[stance] = leg(self.footprints[stance] - self.balance[0], self.crouch);
+        self.sagittal[swing] = leg(self.footprints[swing] - self.balance[0], self.swing_shorten);
+    }
+
     /// Use the measured supporting foothold for the balance reference. The airborne leg
     /// tracks the authored world footprint within bounded kinematic corrections.
     pub(super) fn track_feet(&mut self, current: [glam::DVec2; 2], initial: [glam::DVec2; 2]) {

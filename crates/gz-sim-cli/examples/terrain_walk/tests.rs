@@ -27,6 +27,7 @@ fn delayed_recontact_replays_and_corrupt_measurements_fail_closed() -> Result<()
     let course = Course::Drop;
     let (report, mut trace) = run(output.path(), course, true)?;
     assert!(report.reset_verified);
+    assert!(Report::compare_landings(&report, &report).is_err());
     let data = serde_json::to_value(&report)?;
     assert_eq!(data["support_loss_ms"], 7501);
     let regain = data["support_return_ms"].as_u64().unwrap();
@@ -153,6 +154,7 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
         execute(Args {
             output: dir.path().to_owned(),
             course: None,
+            unseen_seed: vec![],
             benchmark: false
         })
         .is_err()
@@ -209,5 +211,222 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
         .unwrap();
     model.into_inner().0 = "other".to_string();
     assert!(bind(&mut sim, Course::Level).is_err());
+    Ok(())
+}
+
+#[test]
+fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()> {
+    let seed = 73;
+    let fixed = Course::Unseen {
+        seed,
+        sensed: false,
+    }
+    .world();
+    let sensed = Course::Unseen { seed, sensed: true }.world();
+    assert_eq!(fixed, sensed.replace(r#" sense_terrain="true""#, ""));
+    assert_eq!(
+        fixed,
+        Course::Unseen {
+            seed,
+            sensed: false
+        }
+        .world()
+    );
+    assert_ne!(
+        fixed,
+        Course::Unseen {
+            seed: 74,
+            sensed: false
+        }
+        .world()
+    );
+    let args = Args::try_parse_from([
+        "terrain_walk",
+        "output",
+        "--unseen-seed",
+        "73",
+        "--unseen-seed",
+        "74",
+    ])?;
+    assert_eq!(args.unseen_seed, vec![73, 74]);
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("duplicate");
+    assert!(
+        execute(Args {
+            output: path.clone(),
+            course: None,
+            unseen_seed: vec![73, 73],
+            benchmark: false
+        })
+        .is_err()
+    );
+    assert!(!path.exists());
+    assert!(
+        Args::try_parse_from([
+            "terrain_walk",
+            "output",
+            "--unseen-seed",
+            "73",
+            "--course",
+            "steps"
+        ])
+        .is_err()
+    );
+    let decks = Course::Unseen { seed, sensed: true }.decks();
+    for seed in 0..256 {
+        let sample = Course::Unseen {
+            seed,
+            sensed: false,
+        }
+        .decks();
+        assert!((0.003..=0.008).contains(&sample[1].start_z));
+        assert!((0.001..=0.007).contains(&sample[2].start_z));
+        assert!((sample[1].start_z - sample[2].start_z).abs() >= 0.00099);
+    }
+    assert_eq!(decks.len(), 4);
+    for pair in decks.windows(2) {
+        assert_eq!(pair[0].end_x, pair[1].start_x);
+    }
+    assert!(decks[0].end_x >= 0.16 && decks[0].end_x <= 0.19);
+    assert!((0.003..=0.008).contains(&decks[1].start_z));
+    assert!((0.001..=0.007).contains(&decks[2].start_z));
+    Ok(())
+}
+
+#[test]
+fn generated_walk_rejects_stale_or_invalid_landing_decisions() -> Result<()> {
+    let course = Course::Unseen {
+        seed: 73,
+        sensed: true,
+    };
+    let mut sim = load(&course.world())?;
+    let mut frames = Vec::new();
+    walk(&mut sim, course, 1, false, |_, f| {
+        frames.push(f);
+        Ok(())
+    })?;
+    let first = frames.pop().unwrap();
+    measure::MeasuredLanding::observe(course, 0, 1, std::slice::from_ref(&first), &first)?;
+    assert!(measure::MeasuredLanding::observe(course, 0, 1, &frames, &first).is_err());
+    assert!(
+        measure::MeasuredLanding::observe(course, 1, 1, std::slice::from_ref(&first), &first)
+            .is_err()
+    );
+    assert!(
+        measure::MeasuredLanding::observe(course, 0, 0, std::slice::from_ref(&first), &first)
+            .is_err()
+    );
+    let mut bad = first.clone();
+    bad.foothold.as_mut().unwrap().lift_height_m = f64::NAN;
+    assert!(
+        measure::MeasuredLanding::observe(course, 0, 1, std::slice::from_ref(&first), &bad)
+            .is_err()
+    );
+    let fixed = Course::Unseen {
+        seed: 73,
+        sensed: false,
+    };
+    assert!(
+        measure::MeasuredLanding::observe(fixed, 0, 1, std::slice::from_ref(&first), &first)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn moving_a_tread_while_paused_changes_the_next_sensed_placement() -> Result<()> {
+    let course = Course::Unseen {
+        seed: 73,
+        sensed: true,
+    };
+    let mut sim = load(&course.world())?;
+    let (robot, _) = bind(&mut sim, course)?;
+    let world = sim.world_mut();
+    let tile = world
+        .query::<(&Name, &EntityId)>()
+        .iter(world)
+        .find(|(n, _)| n.0 == "default::tile1")
+        .unwrap()
+        .1
+        .get();
+    let decision = |sim: &Simulation| {
+        sim.world()
+            .resource::<JointPostures>()
+            .get(robot.id)
+            .unwrap()
+            .foothold_decision()
+            .copied()
+    };
+    sim.set_paused(true);
+    sim.step_exact(CYCLE as u64)?;
+    let prior = decision(&sim).unwrap();
+    sim.step_exact(1)?;
+    let original = decision(&sim).unwrap();
+    reset_loaded_world(&mut sim, |_| ())?;
+    bind(&mut sim, course)?;
+    sim.set_paused(true);
+    sim.step_exact(CYCLE as u64)?;
+    assert_eq!(decision(&sim), Some(prior));
+    let mut surface = gz_sim_scene::model_state(&sim, tile)?;
+    surface.translation[2] += 0.006;
+    gz_sim_scene::set_model_state(&mut sim, tile, surface)?;
+    sim.tick()?;
+    assert_eq!(decision(&sim), Some(prior));
+    sim.step_exact(1)?;
+    let updated = decision(&sim).unwrap();
+    assert_eq!(updated.step_index, 1);
+    assert!(updated.support_z_m - original.support_z_m > 0.0059);
+    Ok(())
+}
+
+#[test]
+fn incomplete_walks_retain_both_recordings_and_report_each_failure() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    // A strong lateral push takes the robot outside its valid walking envelope.
+    let err=compare_seeds(dir.path(),&[73],false,|course|{
+        let impulse=r#"<plugin filename="gz-sim-scheduled-link-force-system" name="gz::sim::systems::ScheduledLinkForce"><force link="default::humanoid::chest" begin_tick="10" end_tick="210" xyz="0 4000 0"/></plugin>"#;
+        course.world().replace("</world>",&format!("{impulse}</world>"))
+    }).unwrap_err();
+    for mode in ["fixed", "sensed"] {
+        assert!(err.to_string().contains(&format!("seed 73 {mode}:")));
+        let path = dir.path().join("seed-73").join(mode);
+        assert!(path.join("failure.txt").is_file());
+        let manifest: serde_json::Value =
+            serde_json::from_reader(File::open(path.join("replay/manifest.json"))?)?;
+        assert_eq!(manifest["complete"], true);
+        assert!(manifest["frames"].as_u64().unwrap() > 0);
+        assert!(!path.join("result.json").exists());
+    }
+    assert!(!dir.path().join("seed-73/comparison.json").exists());
+    assert!(compare_seeds(dir.path(), &[73], false, Course::world).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_missing_deck_and_an_incomplete_gait_are_distinguishable() -> Result<()> {
+    let generated = Course::Unseen {
+        seed: 73,
+        sensed: true,
+    };
+    let dir = tempfile::tempdir()?;
+    let missing = simulate(dir.path(), generated, false, Course::Level.world()).unwrap_err();
+    assert!(
+        missing
+            .to_string()
+            .contains("missing default::tile1::ground")
+    );
+    assert!(!dir.path().join("sensed/replay").exists());
+    let dir = tempfile::tempdir()?;
+    let xml = generated.world().replace("count=\"8\"", "count=\"6\"");
+    let err = simulate(dir.path(), generated, false, xml).unwrap_err();
+    assert!(
+        err.to_string().contains("no swing") || err.to_string().contains("invalid step"),
+        "{err}"
+    );
+    let folder = dir.path().join("sensed");
+    let manifest: serde_json::Value =
+        serde_json::from_reader(File::open(folder.join("replay/manifest.json"))?)?;
+    assert_eq!(manifest["frames"], 521);
+    assert!(!folder.join("result.json").exists());
     Ok(())
 }

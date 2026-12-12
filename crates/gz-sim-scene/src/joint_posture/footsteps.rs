@@ -17,6 +17,9 @@ use std::{collections::BTreeMap, time::Duration};
 mod heading;
 mod inverse;
 mod recovery;
+mod terrain;
+pub use terrain::FootholdDecision;
+pub(super) use terrain::SensedStep;
 pub mod trajectory;
 use inverse::SupportControl;
 pub(super) const DEFAULT_STEP_MS: u64 = 7000;
@@ -82,6 +85,7 @@ pub struct FootstepController {
     foot_ids: [BodyId; 2],
     floor: BodyId,
     sole_half_width: [f64; 2],
+    sensed_soles: Option<[DVec3; 2]>,
     level_sole_roll_limits: [[f64; 2]; 2],
     heading: Option<heading::HeadingControl>,
 }
@@ -102,6 +106,7 @@ impl FootstepController {
             super::config::WalkConfig {
                 plan,
                 step_ms: DEFAULT_STEP_MS,
+                sense_terrain: false,
                 support_link: None,
             },
         )
@@ -117,6 +122,7 @@ impl FootstepController {
             plan,
             step_ms,
             support_link,
+            sense_terrain,
         } = config;
         let invalid = |cause: &str| LoadError::JointPosture {
             entity: model.scoped_name.clone(),
@@ -353,6 +359,7 @@ impl FootstepController {
             foot_ids,
             heading,
             floor: body(floor_name.ok_or_else(|| invalid("missing physical ground"))?)?,
+            sensed_soles: sense_terrain.then_some(half_sizes),
             sole_half_width: half_sizes.map(|size| size.y),
             level_sole_roll_limits,
             initial_feet: poses.map(|p| DVec3::from_array(p.translation).truncate()),
@@ -386,6 +393,12 @@ impl FootstepController {
                 self.plan.count,
             )?
         };
+        if let Some(soles) = self.sensed_soles {
+            self.sense_foothold(ctl, be, tick, soles)?;
+            if let Some(step) = &ctl.foothold {
+                target.adapt_to_terrain(step);
+            }
+        }
         if self.plan.placement_feedback
             && self.plan.motion == FootstepMotion::Walk
             && tick >= self.step_ms
