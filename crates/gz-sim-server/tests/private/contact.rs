@@ -221,7 +221,7 @@ fn server(xml: &str) -> (Server, zenoh::Session, String) {
 #[test]
 fn real_wire_selected_collision_geometry_pause_reset_demand_and_retirement() {
     let (mut server, peer, key) = server(XML);
-    let subscriber = peer.declare_subscriber(key).wait().unwrap();
+    let subscriber = peer.declare_subscriber(key.clone()).wait().unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !server.contacts[0].publisher.matching().unwrap() {
         assert!(Instant::now() < deadline);
@@ -313,6 +313,48 @@ fn real_wire_selected_collision_geometry_pause_reset_demand_and_retirement() {
     server.update().unwrap();
     assert!(server.contacts.is_empty() && server.contacts.capacity() == 0);
     assert!(weak.upgrade().is_none());
+
+    // Keep an observer on the original topic while reset restores its removed owner.
+    let subscriber = peer.declare_subscriber(key.as_str()).wait().unwrap();
+    let info = server.reset_scene().unwrap();
+    assert_eq!((info.epoch, info.sim_time), (2, Duration::ZERO));
+    assert_eq!(server.contacts.len(), 1);
+    let restored = &server.contacts[0];
+    assert_eq!(restored.identity, owner);
+    assert_eq!(restored.endpoint, key);
+    assert_eq!(restored.metadata, metadata);
+    assert!(!weak.ptr_eq(&Arc::downgrade(&restored.publisher)));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !restored.publisher.matching().unwrap() {
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    server.set_paused(false);
+    server.update().unwrap();
+    let received = subscriber
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        received.attachment().unwrap().to_bytes().as_ref(),
+        b"gz.msgs.Contacts"
+    );
+    assert_eq!(
+        Contacts::decode(received.payload().to_bytes().as_ref()).unwrap(),
+        frame
+    );
+
+    // A closed session cannot restore the missing publisher. Refuse before rewinding.
+    remove_model(&mut server.simulation, rig).unwrap();
+    server.update().unwrap();
+    assert!(server.contacts.is_empty());
+    server.world_io.session.close().wait().unwrap();
+    let before = refusal_boundary_snapshot(&server);
+    assert!(
+        matches!(server.reset_scene(), Err(Error::WorldNetwork(ref why)) if why.contains("world session is closed"))
+    );
+    assert_eq!(refusal_boundary_snapshot(&server), before);
+    assert!(entity_by_id(server.simulation.world(), owner).is_none());
     server.shutdown();
     peer.close().wait().unwrap();
 }
