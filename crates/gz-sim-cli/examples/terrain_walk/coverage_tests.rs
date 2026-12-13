@@ -153,11 +153,11 @@ pub(super) fn reject_inconsistent_recordings(report: &Report, trace: &[Frame]) -
     let views = comparison_view::capture(report, first, &[frame])?;
     let later = comparison_view::capture(report, &[later], &[other])?;
     let dst = tmp.path().join("unpaired");
-    assert!(comparison_view::write(&dst, &views, &[]).is_err());
-    assert!(comparison_view::write(&dst, &views, &later).is_err());
+    assert!(comparison_view::write(&dst, &views, &[], Pair::Tracking).is_err());
+    assert!(comparison_view::write(&dst, &views, &later, Pair::Tracking).is_err());
     assert!(!dst.exists());
     fs::write(&dst, "occupied")?;
-    assert!(comparison_view::write(&dst, &views, &views).is_err());
+    assert!(comparison_view::write(&dst, &views, &views, Pair::Tracking).is_err());
     assert_eq!(fs::read_to_string(&dst)?, "occupied");
     // Non-generated worlds have measured steps but no sensed target.
     assert!(report.touchdown(0).is_none());
@@ -207,5 +207,69 @@ pub(super) fn reject_inconsistent_recordings(report: &Report, trace: &[Frame]) -
             .to_string()
             .contains("unexpected touchdown feedback")
     );
+    let s = bad.iter_mut().find(|s| s.tracking.is_some()).unwrap();
+    s.tracking = None;
+    s.soft_touchdown = Some(gz_sim_scene::joint_posture::footsteps::SoftTouchdown {
+        step_index: 0,
+        swing_foot: foot,
+        height_adjustment_m: -0.001,
+    });
+    assert!(
+        Report::measure(Course::Drop, &bad)
+            .unwrap_err()
+            .to_string()
+            .contains("unexpected soft approach")
+    );
+    let i = bad.iter().position(|s| s.soft_touchdown.is_some()).unwrap();
+    for (side, height) in [(1 - foot, -0.001), (foot, f64::NAN)] {
+        let command = bad[i].soft_touchdown.as_mut().unwrap();
+        command.swing_foot = side;
+        command.height_adjustment_m = height;
+        assert!(
+            Report::measure(Course::Drop, &bad)
+                .unwrap_err()
+                .to_string()
+                .contains("invalid terrain sample")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn softened_walk_rejects_a_stale_or_loaded_surface_reading() -> Result<()> {
+    let change = TreadChange::Raise;
+    let course = Course::ChangingSoft { change };
+    let mut sim = load(&course.world())?;
+    let mut trace = Vec::new();
+    walk(&mut sim, course, 1500, false, |_, f| {
+        trace.push(f);
+        Ok(())
+    })?;
+    assert!(changed::first_reading(&trace[..1200], change).is_err());
+    let (tick, measured) = changed::first_reading(&trace, change)?;
+    assert_eq!(tick, 1459);
+    assert!((measured.measured_z_m - 0.010).abs() < 1e-12);
+    assert!(changed::first_reading(&trace, TreadChange::Steady).is_err());
+    for loaded_tick in [changed::EDIT_MS, tick - 1] {
+        trace[loaded_tick].robot.loaded[1] = true;
+        assert!(changed::first_reading(&trace, change).is_err());
+        trace[loaded_tick].robot.loaded[1] = false;
+    }
+    let mut invalid = measured;
+    invalid.measured_z_m = f64::NAN;
+    trace[tick].surface = Some(invalid);
+    assert!(changed::first_reading(&trace, change).is_err());
+    invalid = measured;
+    invalid.queried_x_m += 0.01;
+    trace[tick].surface = Some(invalid);
+    assert!(changed::first_reading(&trace, change).is_err());
+    invalid = measured;
+    invalid.planned_z_m += 0.01;
+    invalid.measured_z_m += 0.01;
+    trace[tick].surface = Some(invalid);
+    assert!(changed::first_reading(&trace, change).is_err());
+    trace[tick].surface = None;
+    trace[tick + 1].surface.as_mut().unwrap().actuator_tick += 1;
+    assert!(changed::first_reading(&trace, change).is_err());
     Ok(())
 }

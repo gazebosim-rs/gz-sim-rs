@@ -14,6 +14,8 @@ pub(super) struct Frame {
     pub(super) tracking: Option<gz_sim_scene::joint_posture::footsteps::TouchdownTracking>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) surface: Option<gz_sim_scene::joint_posture::footsteps::TouchdownSurface>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) soft_touchdown: Option<gz_sim_scene::joint_posture::footsteps::SoftTouchdown>,
     pub(super) foot_com_velocity_m_s: [[f64; 3]; 2],
     pub(super) deck_impulse_ns: Vec<[f64; 2]>,
     pub(super) witness_slip_m_s: Vec<[f64; 2]>,
@@ -28,26 +30,13 @@ impl Frame {
             .downcast_ref::<MultiFidelityBackend>()
             .ok_or("missing local physics")?;
         sample.sole_clearance_m = [f64::INFINITY; 2];
+        let posture = sim.world().resource::<JointPostures>().get(robot.id);
         let mut frame = Self {
             robot: sample,
-            foothold: sim
-                .world()
-                .resource::<JointPostures>()
-                .get(robot.id)
-                .and_then(|posture| posture.foothold_decision())
-                .cloned(),
-            tracking: sim
-                .world()
-                .resource::<JointPostures>()
-                .get(robot.id)
-                .and_then(|posture| posture.touchdown_tracking())
-                .copied(),
-            surface: sim
-                .world()
-                .resource::<JointPostures>()
-                .get(robot.id)
-                .and_then(|ctl| ctl.touchdown_surface())
-                .copied(),
+            foothold: posture.and_then(|p| p.foothold_decision()).copied(),
+            tracking: posture.and_then(|p| p.touchdown_tracking()).copied(),
+            surface: posture.and_then(|p| p.touchdown_surface()).copied(),
+            soft_touchdown: posture.and_then(|p| p.soft_touchdown()).copied(),
             foot_com_velocity_m_s: [[0.; 3]; 2],
             deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
             witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
@@ -103,6 +92,12 @@ impl Frame {
             .all(f64::is_finite);
         if s.tick != tick
             || s.time_ns != tick as u64 * 1_000_000
+            || self.soft_touchdown.is_some_and(|soft| {
+                !soft.height_adjustment_m.is_finite()
+                    || self.foothold.is_none_or(|d| {
+                        d.step_index != soft.step_index || d.swing_foot != soft.swing_foot
+                    })
+            })
             || !tracking_ok
             || !finite
             || (s.mass_kg - 75.).abs() > 1e-9
@@ -160,12 +155,15 @@ struct Step {
     /// Actuator samples with touchdown feedback during the measured unloaded interval.
     tracking_ticks: usize,
     peak_tracking_correction_m: f64,
+    soft_approach_ticks: usize,
     /// Swing-foot velocity on the last unloaded public tick, in world axes.
     incoming_foot_com_velocity_m_s: [f64; 3],
     /// Upward normal impulse delivered to this foot in the first loaded millisecond.
     impact_impulse_ns: f64,
     /// Sum over the first twenty milliseconds including the first loaded interval.
     impulse_20ms_ns: f64,
+    /// Includes early weight transfer and any secondary contacts.
+    impulse_100ms_ns: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     landing: Option<MeasuredLanding>,
 }
@@ -268,6 +266,12 @@ impl Report {
         Some((step.first_impact_ms, step.landing.as_ref()?.touchdown_x_m))
     }
 
+    pub(super) fn landed_load(&self, index: usize, tick: usize) -> Option<(f64, f64)> {
+        let step = self.steps.get(index)?;
+        let x = step.landing.as_ref()?.touchdown_x_m;
+        (tick >= step.first_impact_ms + 19).then_some((x, step.impulse_20ms_ns))
+    }
+
     /// Compare physical foot positions from the two native runs of one course.
     pub fn compare_landings(fixed: &Self, sensed: &Self) -> Result<Vec<LandingDifference>> {
         match (fixed.course, sensed.course) {
@@ -346,12 +350,26 @@ impl Report {
                 peak_tracking_correction_m =
                     peak_tracking_correction_m.max(feedback.correction_m.abs());
             }
-            if matches!(course, Course::Tracked { .. } | Course::Changing { .. })
-                != (tracking_ticks > 0)
+            if matches!(
+                course,
+                Course::Tracked { .. }
+                    | Course::Changing { .. }
+                    | Course::Softened { .. }
+                    | Course::ChangingSoft { .. }
+            ) != (tracking_ticks > 0)
             {
                 return Err(format!("unexpected touchdown feedback on step {k}").into());
             }
+            let soft_approach_ticks = flight.iter().filter(|f| f.soft_touchdown.is_some()).count();
+            if matches!(
+                course,
+                Course::Softened { .. } | Course::ChangingSoft { .. }
+            ) != (soft_approach_ticks > 0)
+            {
+                return Err(format!("unexpected soft approach on step {k}").into());
+            }
             steps.push(Step {
+                soft_approach_ticks,
                 landing: MeasuredLanding::observe(course, k, foot, flight, &trace[end])?,
                 swing_foot: ["left", "right"][foot],
                 liftoff_ms: start.tick,
@@ -363,6 +381,10 @@ impl Report {
                 peak_tracking_correction_m,
                 incoming_foot_com_velocity_m_s: trace[end - 1].foot_com_velocity_m_s[foot],
                 impact_impulse_ns: trace[end].robot.floor_impulse_ns[foot],
+                impulse_100ms_ns: trace[end..end + 100]
+                    .iter()
+                    .map(|f| f.robot.floor_impulse_ns[foot])
+                    .sum(),
                 impulse_20ms_ns: trace[end..end + 20]
                     .iter()
                     .map(|frame| frame.robot.floor_impulse_ns[foot])
@@ -479,6 +501,35 @@ pub(super) fn write_touchdowns(mut out: impl Write, trace: &[Frame]) -> Result<(
                 out.write_all(b"\n")?;
             }
         }
+    }
+    out.flush()?;
+    Ok(())
+}
+
+/// Retain each per-deck reaction before any contact threshold or display decimation.
+pub(super) fn write_loads(mut out: impl Write, trace: &[Frame]) -> Result<()> {
+    #[derive(Serialize)]
+    struct Row<'a> {
+        tick_ms: usize,
+        com_z_m: f64,
+        com_vz_m_s: f64,
+        upward_impulse_ns: [f64; 2],
+        deck_impulse_ns: &'a [[f64; 2]],
+        foot_x_m: [f64; 2],
+        foot_vz_m_s: [f64; 2],
+    }
+    for f in trace {
+        let row = Row {
+            tick_ms: f.robot.tick,
+            com_z_m: f.robot.com_m[2],
+            com_vz_m_s: f.robot.velocity_m_s[2],
+            upward_impulse_ns: f.robot.floor_impulse_ns,
+            deck_impulse_ns: &f.deck_impulse_ns,
+            foot_x_m: f.robot.foot_centers_m.map(|p| p[0]),
+            foot_vz_m_s: f.foot_com_velocity_m_s.map(|v| v[2]),
+        };
+        serde_json::to_writer(&mut out, &row)?;
+        out.write_all(b"\n")?;
     }
     out.flush()?;
     Ok(())

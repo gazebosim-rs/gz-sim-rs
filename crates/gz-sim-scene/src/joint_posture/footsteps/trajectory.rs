@@ -66,12 +66,12 @@ impl Target {
         self.sagittal[swing] = leg(self.footprints[swing] - self.balance[0], self.swing_shorten);
     }
 
-    /// Modify horizontal reach without changing the existing vertical reference.
-    pub(super) fn correct_swing_reach(&mut self, dx: f64) {
+    /// Adjust the swing leg in the sagittal plane. Positive dz raises the foot.
+    pub(super) fn adjust_swing_reach(&mut self, dx: f64, dz: f64) {
         let [hip, knee, _] = self.sagittal[self.swing_foot];
         let x = -0.377 * hip.sin() - 0.371 * (hip + knee).sin();
         let z = 0.377 * hip.cos() + 0.371 * (hip + knee).cos();
-        self.sagittal[self.swing_foot] = leg(x + dx, 0.748 - z);
+        self.sagittal[self.swing_foot] = leg(x + dx, 0.748 - z + dz);
     }
 
     /// Use the measured supporting foothold for the balance reference. The airborne leg

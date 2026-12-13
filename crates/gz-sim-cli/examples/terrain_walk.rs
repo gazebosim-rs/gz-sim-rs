@@ -56,16 +56,29 @@ struct Args {
     #[arg(long)]
     course: Option<Course>,
     /// Generate an unseen step course for each seed and compare sensed and fixed gaits.
-    #[arg(long, value_name = "U64", conflicts_with = "course")]
+    #[arg(
+        long,
+        value_name = "U64",
+        conflicts_with = "course",
+        group = "landing_course"
+    )]
     unseen_seed: Vec<u64>,
     /// Compare the original sensed walker with late-swing touchdown tracking.
-    #[arg(long, requires = "unseen_seed")]
+    #[arg(long, requires = "unseen_seed", group = "landing_pair")]
     track_touchdown: bool,
+    /// Compare tracked feet with a controller that cushions touchdown.
+    #[arg(
+        long,
+        conflicts_with = "course",
+        group = "landing_pair",
+        requires = "landing_course"
+    )]
+    soft_touchdown: bool,
     /// Run the tracked arm first for counterbalanced timing comparisons.
-    #[arg(long, requires = "track_touchdown")]
+    #[arg(long, requires = "landing_pair")]
     tracked_first: bool,
     /// Recheck a landing patch after a 6 mm rise, 3 mm drop, or unchanged control.
-    #[arg(long, conflicts_with_all = ["unseen_seed","course"])]
+    #[arg(long, conflicts_with_all = ["unseen_seed","course"],group="landing_course")]
     tread_change: Option<TreadChange>,
     /// Print wall time per physics tick separately from the recordings.
     #[arg(long)]
@@ -86,7 +99,7 @@ fn walk(
     let mut costs = Vec::new();
     for tick in 0..=ticks {
         if tick == changed::EDIT_MS + 1
-            && let Course::Changing { change, .. } = course
+            && let Course::Changing { change, .. } | Course::ChangingSoft { change } = course
         {
             changed::edit(sim, change)?;
         }
@@ -151,7 +164,7 @@ fn simulate(
     benchmark: bool,
     xml: String,
 ) -> Result<(Report, Vec<Frame>)> {
-    simulate_capturing(output, course, benchmark, xml, |_, _, _| Ok(()))
+    simulate_capturing(output, course, benchmark, xml, false, |_, _, _| Ok(()))
 }
 
 fn simulate_capturing(
@@ -159,6 +172,7 @@ fn simulate_capturing(
     course: Course,
     benchmark: bool,
     xml: String,
+    record_loads: bool,
     capture: impl FnOnce(&Report, &[Frame], &[(String, String)]) -> Result<()>,
 ) -> Result<(Report, Vec<Frame>)> {
     let output = output.join(course.name());
@@ -183,6 +197,10 @@ fn simulate_capturing(
         trace.push(s);
         Ok(())
     });
+    if record_loads {
+        let out = BufWriter::new(File::create(output.join("contact-loads.jsonl"))?);
+        measure::write_loads(out, &trace)?;
+    }
     let measured = walked.and_then(|timing| {
         if let Some(timing) = timing {
             eprintln!("{} {timing:?}", course.name());
@@ -257,8 +275,32 @@ fn execute(args: Args) -> Result<()> {
     {
         return Err("each unseen seed must be unique".into());
     }
+    let comparison = if args.soft_touchdown {
+        Pair::Soft
+    } else if args.track_touchdown {
+        Pair::Tracking
+    } else {
+        Pair::Fixed
+    };
     fs::create_dir(&args.output)?;
     if let Some(change) = args.tread_change {
+        if comparison == Pair::Soft {
+            let courses = [
+                Course::Changing {
+                    change,
+                    refresh: true,
+                },
+                Course::ChangingSoft { change },
+            ];
+            return compare_pair(
+                &args.output,
+                courses,
+                comparison,
+                args.tracked_first,
+                args.benchmark,
+                Course::world,
+            );
+        }
         return changed::compare(&args.output, change, args.benchmark);
     }
     if !args.unseen_seed.is_empty() {
@@ -266,7 +308,7 @@ fn execute(args: Args) -> Result<()> {
             &args.output,
             &args.unseen_seed,
             args.benchmark,
-            args.track_touchdown,
+            comparison,
             args.tracked_first,
             Course::world,
         );
@@ -278,11 +320,18 @@ fn execute(args: Args) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pair {
+    Fixed,
+    Tracking,
+    Soft,
+}
+
 fn compare_seeds(
     output: &Path,
     seeds: &[u64],
     benchmark: bool,
-    track_touchdown: bool,
+    pair: Pair,
     tracked_first: bool,
     world: fn(Course) -> String,
 ) -> Result<()> {
@@ -290,64 +339,102 @@ fn compare_seeds(
     for &seed in seeds {
         let path = output.join(format!("seed-{seed}"));
         fs::create_dir(&path)?;
-        let mut pair = Vec::new();
         let sensed = Course::Unseen { seed, sensed: true };
-        let mut courses = if track_touchdown {
-            [sensed, Course::Tracked { seed }]
-        } else {
-            [
+        let courses = match pair {
+            Pair::Fixed => [
                 Course::Unseen {
                     seed,
                     sensed: false,
                 },
                 sensed,
-            ]
+            ],
+            Pair::Tracking => [sensed, Course::Tracked { seed }],
+            Pair::Soft => [Course::Tracked { seed }, Course::Softened { seed }],
         };
-        if tracked_first {
-            courses.reverse();
-        }
-        let mut lanes = Vec::new();
-        for course in courses {
-            let trial = simulate_capturing(
-                &path,
-                course,
-                benchmark,
-                world(course),
-                |report, trace, frames| {
-                    if track_touchdown {
-                        lanes.push(comparison_view::capture(report, trace, frames)?);
-                    }
-                    Ok(())
-                },
+        if let Err(e) = compare_pair(&path, courses, pair, tracked_first, benchmark, world) {
+            failures.extend(
+                e.to_string()
+                    .lines()
+                    .map(|reason| format!("seed {seed} {reason}")),
             );
-            match trial {
-                Ok((report, trace)) => {
-                    println!("{}", serde_json::to_string_pretty(&report)?);
-                    pair.push((report, trace[0].clone()));
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n").into())
+    }
+}
+
+fn compare_pair(
+    path: &Path,
+    mut courses: [Course; 2],
+    pair: Pair,
+    tracked_first: bool,
+    benchmark: bool,
+    world: fn(Course) -> String,
+) -> Result<()> {
+    let mut outcomes = Vec::new();
+    let mut failures = Vec::new();
+    let mut lanes = Vec::new();
+    // Tracked is the candidate in the old comparison and the baseline in the soft comparison.
+    let reverse = match pair {
+        Pair::Soft => !tracked_first,
+        _ => tracked_first,
+    };
+    if reverse {
+        courses.reverse();
+    }
+    for course in courses {
+        let trial = simulate_capturing(
+            path,
+            course,
+            benchmark,
+            world(course),
+            pair == Pair::Soft,
+            |report, trace, frames| {
+                if let Course::Changing {
+                    change,
+                    refresh: true,
                 }
-                Err(err) => {
-                    let reason = format!("seed {seed} {}: {err}", course.name());
-                    fs::write(path.join(course.name()).join("failure.txt"), &reason)?;
-                    failures.push(reason);
+                | Course::ChangingSoft { change } = course
+                {
+                    changed::first_reading(trace, change)?;
                 }
+                if pair != Pair::Fixed {
+                    lanes.push(comparison_view::capture(report, trace, frames)?);
+                }
+                Ok(())
+            },
+        );
+        match trial {
+            Ok((report, trace)) => {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+                outcomes.push((report, trace[0].clone()));
             }
-        }
-        if tracked_first {
-            lanes.reverse();
-            pair.reverse();
-        }
-        if let [(baseline, baseline_start), (candidate, candidate_start)] = pair.as_slice() {
-            baseline_start.verify_repeat(candidate_start)?;
-            if let [original, tracked] = lanes.as_slice() {
-                comparison_view::write(&path.join("comparison-replay"), original, tracked)?;
-            } else {
-                let output = Report::compare_landings(baseline, candidate)?;
-                serde_json::to_writer_pretty(File::create(path.join("comparison.json"))?, &output)?;
+            Err(err) => {
+                let reason = format!("{}: {err}", course.name());
+                fs::write(path.join(course.name()).join("failure.txt"), &reason)?;
+                failures.push(reason);
             }
         }
     }
     if !failures.is_empty() {
         return Err(failures.join("\n").into());
+    }
+    if reverse {
+        outcomes.reverse();
+        lanes.reverse();
+    }
+    let [(base, start), (candidate, other_start)] = outcomes.as_slice() else {
+        unreachable!("two successful runs")
+    };
+    start.verify_repeat(other_start)?;
+    if let [a, b] = lanes.as_slice() {
+        comparison_view::write(&path.join("comparison-replay"), a, b, pair)?;
+    } else {
+        let result = Report::compare_landings(base, candidate)?;
+        serde_json::to_writer_pretty(File::create(path.join("comparison.json"))?, &result)?;
     }
     Ok(())
 }

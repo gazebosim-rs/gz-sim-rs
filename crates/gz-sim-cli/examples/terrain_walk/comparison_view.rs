@@ -26,6 +26,8 @@ pub(super) struct View {
     scene: NativeScene,
     target: Option<(u16, f64, f64)>,
     arrival: Option<f64>,
+    landed_load: Option<(f64, f64)>,
+    surface_z: Option<f64>,
 }
 
 pub(super) fn capture(
@@ -56,17 +58,20 @@ pub(super) fn capture(
                 scene,
                 target,
                 arrival,
+                landed_load: decision
+                    .and_then(|d| report.landed_load(usize::from(d.step_index), sample.robot.tick)),
+                surface_z: sample.surface.map(|reading| reading.measured_z_m),
             })
         })
         .collect()
 }
 
 impl View {
-    fn draw(&self, frame: &mut soft_replay::Frame, tracked: bool) {
-        let (lane, y, tint) = if tracked {
-            ("Tracked", -0.35, [0.10, 0.74, 0.76, 1.])
+    fn draw(&self, frame: &mut soft_replay::Frame, tracked: bool, lane: &str) {
+        let (y, tint) = if tracked {
+            (-0.35, [0.10, 0.74, 0.76, 1.])
         } else {
-            ("Original", 0.35, [0.89, 0.49, 0.18, 1.])
+            (0.35, [0.89, 0.49, 0.18, 1.])
         };
         for v in &self.scene.visuals {
             let (label, shift, color) = match v.name.strip_prefix("default::humanoid::") {
@@ -92,12 +97,35 @@ impl View {
         }
     }
 
-    fn markers(&self, frame: &mut soft_replay::Frame, tracked: bool) {
-        let (lane, y) = if tracked {
-            ("Tracked", -0.57)
-        } else {
-            ("Original", 0.57)
-        };
+    fn load_gauge(&self, frame: &mut soft_replay::Frame, secondary: bool, name: &str) {
+        if let (Some((step, _, planned_z)), Some((x, impulse))) = (self.target, self.landed_load) {
+            let height = 0.02 * impulse;
+            if height == 0. {
+                return;
+            }
+            let y = if secondary { -0.71 } else { 0.71 };
+            let tint = if secondary {
+                [0.10, 0.74, 0.76, 1.]
+            } else {
+                [0.89, 0.49, 0.18, 1.]
+            };
+            frame.add_with_id(
+                (1 << 20) + 4 * u64::from(step) + 2 * u64::from(secondary),
+                &format!("{name} step {} 20 ms upward impulse", step + 1),
+                DVec3::new(
+                    x,
+                    y,
+                    self.surface_z.unwrap_or(planned_z) + 0.006 + height / 2.,
+                ),
+                DQuat::IDENTITY,
+                json!({"kind":"box","size":[0.018,0.018,height.abs()]}),
+                tint,
+            );
+        }
+    }
+
+    fn markers(&self, frame: &mut soft_replay::Frame, tracked: bool, lane: &str) {
+        let y = if tracked { -0.57 } else { 0.57 };
         if let Some((step, x, z)) = self.target {
             // Native IDs cannot be recycled after a marker retires. Reserve two
             // model/visual pairs per lane per step, above the 66 scene shapes.
@@ -125,7 +153,17 @@ impl View {
     }
 }
 
-pub(super) fn write(path: &Path, original: &[View], tracked: &[View]) -> Result<()> {
+pub(super) fn write(
+    path: &Path,
+    original: &[View],
+    tracked: &[View],
+    comparison: Pair,
+) -> Result<()> {
+    let names = if comparison == Pair::Soft {
+        ["Tracked", "Softened"]
+    } else {
+        ["Original", "Tracked"]
+    };
     if original.len() != tracked.len() {
         return Err("comparison recordings have different lengths".into());
     }
@@ -135,8 +173,8 @@ pub(super) fn write(path: &Path, original: &[View], tracked: &[View]) -> Result<
             return Err("comparison recordings have different times".into());
         }
         let mut frame = soft_replay::Frame::default();
-        a.draw(&mut frame, false);
-        b.draw(&mut frame, true);
+        a.draw(&mut frame, false, names[0]);
+        b.draw(&mut frame, true, names[1]);
         // A fixed 100 mm scale beside the start of the two lanes.
         frame.edge(
             "100 mm scale",
@@ -146,8 +184,12 @@ pub(super) fn write(path: &Path, original: &[View], tracked: &[View]) -> Result<
             0.004,
             [0.8, 0.8, 0.8, 1.],
         );
-        a.markers(&mut frame, false);
-        b.markers(&mut frame, true);
+        a.markers(&mut frame, false, names[0]);
+        b.markers(&mut frame, true, names[1]);
+        if comparison == Pair::Soft {
+            a.load_gauge(&mut frame, false, names[0]);
+            b.load_gauge(&mut frame, true, names[1]);
+        }
         frames.push(frame.finish(
             Duration::new(a.scene.seconds, a.scene.nanoseconds),
             index + 1,
@@ -155,4 +197,36 @@ pub(super) fn write(path: &Path, original: &[View], tracked: &[View]) -> Result<
     }
     gz_sim_cli::export_archive(path, Default::default(), frames)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod gauge_tests {
+    use super::*;
+    #[test]
+    fn gauge_displays_signed_impulse_and_uses_the_current_surface() {
+        let mut view = View {
+            scene: NativeScene {
+                seconds: 2,
+                nanoseconds: 0,
+                visuals: vec![],
+            },
+            target: Some((0, 0.14, 0.004)),
+            arrival: Some(0.141),
+            landed_load: None,
+            surface_z: Some(0.010),
+        };
+        let mut f = soft_replay::Frame::default();
+        view.load_gauge(&mut f, true, "Softened");
+        view.landed_load = Some((0.141, 0.));
+        view.load_gauge(&mut f, true, "Softened");
+        assert!(f.visuals.is_empty());
+        for (i, j) in [1.5, -1.5].into_iter().enumerate() {
+            view.landed_load = Some((0.141, j));
+            view.load_gauge(&mut f, true, "Softened");
+            assert_eq!(f.visuals[i]["shape"]["size"][2], 0.03);
+            assert_eq!(f.visuals[i]["translation"][0], 0.141);
+            let z = f.visuals[i]["translation"][2].as_f64().unwrap();
+            assert!((z - (0.016 + 0.01 * j)).abs() < 1e-14);
+        }
+    }
 }

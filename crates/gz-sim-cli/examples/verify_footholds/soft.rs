@@ -1,0 +1,149 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Qualify complete paired cohorts independently of the terrain recorder.
+use super::{Args, Cohort, Lane, Result, Run, STEPS, Value, errors, json};
+use std::path::Path;
+#[path = "soft/loads.rs"]
+mod loads;
+#[path = "soft/transfer.rs"]
+mod transfer;
+use loads::Landing;
+
+struct Trial {
+    run: Run,
+    landings: Vec<Landing>,
+}
+impl Trial {
+    fn read(dir: &Path, seed: u64, lane: Lane) -> Result<Self> {
+        let run = Run::read(dir, seed, lane)?;
+        let landings = loads::read(dir, &run, lane == Lane::Softened)?;
+        Ok(Self { run, landings })
+    }
+    fn status(result: &Result<Self>) -> Value {
+        match result {
+            Ok(trial) => trial.run.status_ok(),
+            Err(e) => json!({"valid":false,"failure":e.to_string()}),
+        }
+    }
+}
+
+fn summarize(landings: &[Landing]) -> Value {
+    let mean = |metric: &dyn Fn(&Landing) -> f64| {
+        landings.iter().map(metric).sum::<f64>() / landings.len() as f64
+    };
+    let biggest =
+        |metric: &dyn Fn(&Landing) -> f64| landings.iter().map(metric).fold(0.0, f64::max);
+    let placement_errors = landings
+        .iter()
+        .map(|l| l.signed_error_m)
+        .collect::<Vec<_>>();
+    let d = [0, 1, 2];
+    json!({
+        "placements": landings.len(), "placement_error":errors(&placement_errors),
+        "mean_landing_1_20_100ms_ns":d.map(|i| mean(&|l| l.landing_1_20_100ms_ns[i])),
+        "worst_landing_1_20_100ms_ns":d.map(|i| biggest(&|l| l.landing_1_20_100ms_ns[i])),
+        "mean_other_foot_1_20_100ms_ns":d.map(|i| mean(&|l| l.other_1_20_100ms_ns[i])),
+        "mean_both_feet_1_20_100ms_ns":d.map(|i| mean(&|l| l.both_feet_1_20_100ms_ns[i])),
+        "mean_peak_1ms_within_100ms_ns":mean(&|l| l.peak_1ms_within_100ms_ns),
+        "worst_peak_1ms_within_100ms_ns":biggest(&|l| l.peak_1ms_within_100ms_ns),
+        "mean_peak_20ms_within_100ms_ns":mean(&|l| l.peak_20ms_within_100ms_ns),
+        "worst_peak_20ms_within_100ms_ns":biggest(&|l| l.peak_20ms_within_100ms_ns),
+        "largest_absolute_100ms_vertical_momentum_residual_ns":biggest(&|l| l.vertical_momentum_residual_100ms_ns.abs()),
+        "both_unloaded_ms_within_100ms":landings.iter().map(|l| l.both_unloaded_ms_within_100ms).sum::<usize>(),
+        "transfer":{
+            "unresolved_at_400ms":landings.iter().filter(|l|l.transfer.sustained_start_offset_ms.is_none()).count(),
+            "max_resolved_sustained_start_offset_ms":landings.iter().filter_map(|l|l.transfer.sustained_start_offset_ms).max(),
+            "minimum_initial_contact_dwell_ms":landings.iter().map(|l|l.transfer.initial_contact_dwell_ms).min(),
+            "total_reloads":landings.iter().map(|l|l.transfer.reload_count).sum::<usize>(),
+            "max_reloads_one_placement":landings.iter().map(|l|l.transfer.reload_count).max(),
+            "longest_unloaded_gap_ms":landings.iter().map(|l|l.transfer.longest_unloaded_gap_ms).max(),
+            "worst_reload_1ms_ns":landings.iter().filter_map(|l|l.transfer.worst_reload_1ms_ns).max_by(f64::total_cmp),
+            "worst_reload_20ms_ns":landings.iter().filter_map(|l|l.transfer.worst_reload_20ms_ns).max_by(f64::total_cmp),
+            "worst_1ms_within_400ms_ns":biggest(&|l|l.transfer.peak_1ms_within_400ms_ns),
+            "worst_20ms_within_400ms_ns":biggest(&|l|l.transfer.peak_20ms_within_400ms_ns)
+        }
+    })
+}
+fn compare(base: &[Landing], soft: &[Landing]) -> (bool, Value) {
+    let n = base.len() as f64;
+    let avg = |s: &[Landing], f: &dyn Fn(&Landing) -> f64| s.iter().map(f).sum::<f64>() / n;
+    let delta = [0, 1, 2].map(|i| {
+        avg(soft, &|l| l.landing_1_20_100ms_ns[i]) - avg(base, &|l| l.landing_1_20_100ms_ns[i])
+    });
+    let lower = [0, 1, 2].map(|i| {
+        base.iter()
+            .zip(soft)
+            .filter(|(a, b)| b.landing_1_20_100ms_ns[i] < a.landing_1_20_100ms_ns[i])
+            .count()
+    });
+    let base_error = avg(base, &|l| l.signed_error_m.abs());
+    let new_error = avg(soft, &|l| l.signed_error_m.abs());
+    let accuracy_pass = new_error < 0.001 && new_error <= base_error + 0.0001;
+    let pass = delta[0] < 0. && delta[1] < 0. && accuracy_pass;
+    (
+        pass,
+        json!({"tracked":summarize(base),"softened":summarize(soft),
+        "mean_landing_impulse_change_1_20_100ms_ns":delta,
+        "lower_landing_impulse_count_1_20_100ms":lower,
+         "mean_absolute_placement_error_change_m":new_error-base_error,
+        "higher_reload_count_placements":base.iter().zip(soft).filter(|(a,b)|b.transfer.reload_count>a.transfer.reload_count).count(),
+        "shorter_initial_contact_dwell_count":base.iter().zip(soft).filter(|(a,b)|b.transfer.initial_contact_dwell_ms<a.transfer.initial_contact_dwell_ms).count(),
+        "placement_criterion_met":accuracy_pass,"mean_1ms_and_20ms_lower":delta[0]<0. && delta[1]<0.}),
+    )
+}
+
+pub(super) fn verify(args: Args) -> (bool, Value) {
+    let seeds: &[u64] = match args.cohort {
+        Cohort::Holdout => &[907, 2081, 5927],
+        Cohort::Previous => &[529, 1601, 4093],
+        Cohort::Development => &[73],
+    };
+    let mut courses = Vec::new();
+    let mut tracked = Vec::new();
+    let mut softened = Vec::new();
+    let mut cost = Vec::new();
+    for &seed in seeds {
+        let dir = args.root.join(format!("seed-{seed}"));
+        let a = Trial::read(&dir.join("tracked"), seed, Lane::Tracked);
+        let b = Trial::read(&dir.join("softened"), seed, Lane::Softened);
+        let mut course = json!({"seed":seed,"pair_valid":false,"tracked":Trial::status(&a),"softened":Trial::status(&b)});
+        if let (Ok(a), Ok(b)) = (a, b) {
+            match a.run.pair(&b.run, args.require_timing) {
+                Ok(()) => {
+                    let (meets, detail) = compare(&a.landings, &b.landings);
+                    course["comparison"] = detail;
+                    course["meets_cohort_criteria_on_this_course"] = json!(meets);
+                    course["pair_valid"] = json!(true);
+                    course["placements"] = json!(a.landings.iter().zip(&b.landings).enumerate().map(|(i,(x,y))|
+                        json!({"step":i+1,"swing_foot":a.run.report.steps[i].swing_foot,"tracked":x,"softened":y,
+                                 "first_1ms_impulse_increased":y.landing_1_20_100ms_ns[0]>x.landing_1_20_100ms_ns[0],
+                                 "first_20ms_impulse_increased":y.landing_1_20_100ms_ns[1]>x.landing_1_20_100ms_ns[1],
+                                 "initial_contact_dwell_shortened":y.transfer.initial_contact_dwell_ms<x.transfer.initial_contact_dwell_ms
+                                 })
+                    ).collect::<Vec<_>>());
+                    if let (Some(x), Some(y)) = (&a.run.timing, &b.run.timing) {
+                        let change = i128::from(y.p95_ns) - i128::from(x.p95_ns);
+                        course["p95_tick_change_ns"] = json!(change);
+                        cost.push(change);
+                    }
+                    tracked.extend(a.landings);
+                    softened.extend(b.landings);
+                }
+                Err(e) => course["failure"] = json!(e.to_string()),
+            }
+        }
+        courses.push(course);
+    }
+    let complete = tracked.len() == seeds.len() * STEPS;
+    let comparison = complete.then(|| compare(&tracked, &softened));
+    let qualified = comparison.as_ref().is_some_and(|(p, _)| *p);
+    let report = json!({"cohort":args.cohort,"evidence_complete":complete,"qualified":qualified,
+        "expected_paired_placements":seeds.len()*STEPS,"verified_paired_placements":tracked.len(),
+        "comparison":comparison.map(|(_,s)|s),"courses":courses,
+        "mean_of_paired_p95_tick_changes_ns":(cost.len()==seeds.len()).then(|| cost.iter().sum::<i128>() as f64 / cost.len() as f64)});
+    (qualified, report)
+}
+
+#[cfg(test)]
+#[path = "soft/metrics_tests.rs"]
+mod metrics_tests;

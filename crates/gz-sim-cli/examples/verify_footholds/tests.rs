@@ -108,6 +108,7 @@ fn args(path: &Path, cohort: Cohort) -> Args {
         root: path.to_owned(),
         cohort,
         require_timing: true,
+        soft_touchdown: false,
     }
 }
 #[test]
@@ -176,8 +177,8 @@ fn mismatched_world_start_or_timing_cannot_make_an_accuracy_claim() {
     let b = root.path().join("tracked");
     fixture(&a, 73, false, 0.01);
     fixture(&b, 73, true, 0.);
-    let load = || Run::read(&a, 73, false).unwrap();
-    let load_b = || Run::read(&b, 73, true).unwrap();
+    let load = || Run::read(&a, 73, Lane::Sensed).unwrap();
+    let load_b = || Run::read(&b, 73, Lane::Tracked).unwrap();
     fs::remove_file(b.join("timing.json")).unwrap();
     assert!(load().pair(&load_b(), false).is_err());
     fs::remove_file(a.join("timing.json")).unwrap();
@@ -207,7 +208,7 @@ fn physical_integrity_and_timing_failures_are_visible() {
     let root = tempdir().unwrap();
     let dir = root.path();
     fixture(dir, 73, true, 0.);
-    let load = || Run::read(dir, 73, true);
+    let load = || Run::read(dir, 73, Lane::Tracked);
     let path = dir.join("result.json");
     let original: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     for (key, value) in [
@@ -225,7 +226,7 @@ fn physical_integrity_and_timing_failures_are_visible() {
     save(&path, &r);
     assert!(load().is_err());
     save(&path, &original);
-    assert!(Run::read(dir, 74, true).is_err());
+    assert!(Run::read(dir, 74, Lane::Tracked).is_err());
     let t = dir.join("timing.json");
     let mut r: Value = serde_json::from_slice(&fs::read(&t).unwrap()).unwrap();
     r["p99_ns"] = json!(1);
@@ -253,10 +254,10 @@ fn sampled_contact_and_terminal_motion_cross_check_the_full_rate_report() {
         frame[key] = value;
         lines[i] = frame.to_string();
         fs::write(&path, lines.join("\n")).unwrap();
-        assert!(Run::read(dir, 73, true).is_err(), "{key}");
+        assert!(Run::read(dir, 73, Lane::Tracked).is_err(), "{key}");
     }
     fs::write(&path, bytes.lines().next().unwrap()).unwrap();
-    assert!(Run::read(dir, 73, true).is_err());
+    assert!(Run::read(dir, 73, Lane::Tracked).is_err());
 }
 
 #[test]
@@ -292,7 +293,7 @@ fn millisecond_events_identify_the_longest_flight_and_first_impulse() {
         rows[0] = original.clone();
         rows[0][field] = val;
         write(&rows);
-        assert!(Run::read(dir, 73, true).is_err(), "{field}");
+        assert!(Run::read(dir, 73, Lane::Tracked).is_err(), "{field}");
     }
     rows[0] = original.clone();
     let mut short = original.clone();
@@ -300,12 +301,12 @@ fn millisecond_events_identify_the_longest_flight_and_first_impulse() {
     short["touchdown_ms"] = json!(614);
     rows.insert(0, short);
     write(&rows);
-    assert!(Run::read(dir, 73, true).is_ok());
+    assert!(Run::read(dir, 73, Lane::Tracked).is_ok());
     rows[0]["touchdown_ms"] = json!(1000);
     write(&rows);
-    assert!(Run::read(dir, 73, true).is_err());
+    assert!(Run::read(dir, 73, Lane::Tracked).is_err());
     write(&rows[2..]);
-    assert!(Run::read(dir, 73, true).is_err());
+    assert!(Run::read(dir, 73, Lane::Tracked).is_err());
 }
 #[test]
 fn bad_terrain_cannot_be_relabelled_as_a_fresh_seed() {
@@ -322,11 +323,11 @@ fn bad_terrain_cannot_be_relabelled_as_a_fresh_seed() {
         xml.replace("<geometry>", "<pose>1 0 0 0 0 0</pose><geometry>"),
     ] {
         fs::write(&path, bad).unwrap();
-        assert!(Run::read(dir, 529, false).is_err());
+        assert!(Run::read(dir, 529, Lane::Sensed).is_err());
     }
     fixture(dir, 1601, false, 0.);
     fs::write(&path, xml).unwrap();
-    assert!(Run::read(dir, 1601, false).is_err());
+    assert!(Run::read(dir, 1601, Lane::Sensed).is_err());
 }
 
 #[test]
@@ -368,11 +369,11 @@ fn a_relabelled_open_loop_recording_cannot_pass_as_active_feedback() {
     let original = r.clone();
     r["steps"][0]["tracking_ticks"] = json!(0);
     save(&report, &r);
-    assert!(Run::read(&b, 73, true).is_err());
+    assert!(Run::read(&b, 73, Lane::Tracked).is_err());
     save(&report, &original);
     let trace = b.join("trace.jsonl");
     fs::copy(a.join("trace.jsonl"), &trace).unwrap();
-    assert!(Run::read(&b, 73, true).is_err());
+    assert!(Run::read(&b, 73, Lane::Tracked).is_err());
     fixture(&b, 73, true, 0.01);
     let text = fs::read_to_string(&trace).unwrap();
     for field in [
@@ -386,6 +387,9 @@ fn a_relabelled_open_loop_recording_cannot_pass_as_active_feedback() {
         f["tracking"][field.0] = field.1;
         lines[24] = f.to_string();
         fs::write(&trace, lines.join("\n")).unwrap();
-        assert!(Run::read(&b, 73, true).is_err(), "{}", field.0);
+        assert!(Run::read(&b, 73, Lane::Tracked).is_err(), "{}", field.0);
     }
 }
+
+#[path = "soft/tests.rs"]
+mod soft_touchdown;

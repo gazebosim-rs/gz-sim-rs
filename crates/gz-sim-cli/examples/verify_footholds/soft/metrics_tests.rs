@@ -1,0 +1,64 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use super::*;
+
+fn measured(one: f64, twenty: f64, error: f64) -> Landing {
+    Landing {
+        landing_1_20_100ms_ns: [one, twenty, 90.],
+        signed_error_m: error,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn qualification_requires_two_lower_impulses_and_preserves_submillimetre_accuracy() {
+    let base = [measured(0.4, 5., -0.0006), measured(0.6, 7., 0.0004)];
+    // The complete course is better on average even though one placement gets worse.
+    let mut soft = [measured(0.45, 6., 0.0005), measured(0.3, 4., -0.0006)];
+    let (qualified, summary) = compare(&base, &soft);
+    assert!(qualified);
+    assert_eq!(
+        summary["lower_landing_impulse_count_1_20_100ms"],
+        json!([1, 1, 0])
+    );
+    // Better first impulses alone do not qualify a heavier 20 ms landing.
+    soft[1].landing_1_20_100ms_ns[1] = 7.;
+    assert!(!compare(&base, &soft).0);
+    soft[1].landing_1_20_100ms_ns[1] = 4.;
+    soft[1].landing_1_20_100ms_ns[0] = 0.7;
+    assert!(!compare(&base, &soft).0);
+    soft[1].landing_1_20_100ms_ns[0] = 0.3;
+    soft[1].signed_error_m = 0.0008;
+    assert!(!compare(&base, &soft).0); // still <1 mm, but worsened by more than 0.10 mm.
+    let pathological = [measured(0.6, 8., 0.002)];
+    assert!(!compare(&pathological, &[measured(0.1, 2., 0.001)]).0);
+}
+
+#[test]
+fn late_reloads_keep_their_whole_impulse_and_unresolved_transfers_stay_explicit() {
+    use super::transfer::{HORIZON, Transfer};
+    let mut load = [0.; HORIZON + 19];
+    load[0] = 0.01;
+    load[7] = 1.;
+    load[10..39].fill(0.10); // 29 samples cannot establish sustained support.
+    load[399..].fill(2.);
+    let t = Transfer::measure(&load);
+    assert_eq!(t.sustained_start_offset_ms, None);
+    assert_eq!(t.initial_contact_dwell_ms, 1);
+    assert_eq!(t.reload_count, 3);
+    assert_eq!(t.longest_unloaded_gap_ms, 360);
+    assert_eq!(t.worst_reload_1ms_ns, Some(2.));
+    assert_eq!(t.worst_reload_20ms_ns, Some(40.)); // Includes 19 ticks after observation horizon.
+    assert_eq!(t.peak_1ms_within_400ms_ns, 2.);
+    assert!(t.peak_20ms_within_400ms_ns < 4.);
+    load[200..230].fill(0.10);
+    let t = Transfer::measure(&load);
+    assert_eq!(t.sustained_start_offset_ms, Some(200));
+    assert_eq!(t.worst_reload_1ms_ns, Some(1.)); // The reload at 399 ms no longer precedes transfer.
+    assert_eq!(t.longest_unloaded_gap_ms, 161);
+    assert!(t.worst_reload_20ms_ns.unwrap() < 4.);
+    let t = Transfer::measure(&[0.2; HORIZON + 19]);
+    assert_eq!(t.sustained_start_offset_ms, Some(0));
+    assert_eq!(t.initial_contact_dwell_ms, 400);
+    assert_eq!(t.worst_reload_1ms_ns, None);
+}

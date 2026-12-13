@@ -15,9 +15,17 @@ use evidence::{Contacts, check_terrain};
 
 pub(super) const STEPS: usize = 8;
 const CYCLE: usize = 3000;
-const TICKS: usize = CYCLE * STEPS + 2000;
+pub(super) const TICKS: usize = CYCLE * STEPS + 2000;
 const PERIOD: usize = 50;
 const FRAMES: usize = TICKS / PERIOD + 1;
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Lane {
+    Sensed,
+    Tracked,
+    Softened,
+}
+
+const SOFT: &str = r#" soft_touchdown="true""#;
 const TRACKING: &str = r#" track_touchdown="true""#;
 fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
     Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
@@ -33,14 +41,14 @@ pub(super) struct Report {
     peak_tilt_rad: f64,
     peak_penetration_m: f64,
     peak_penetration_ms: usize,
-    final_double_support_ms: usize,
+    pub final_double_support_ms: usize,
     refined_ticks: usize,
     reset_verified: bool,
-    supports: Vec<Support>,
+    pub supports: Vec<Support>,
 }
 #[derive(Deserialize)]
-struct Support {
-    vertical_normal_impulse_ns: f64,
+pub(super) struct Support {
+    pub vertical_normal_impulse_ns: f64,
 }
 #[derive(Deserialize)]
 pub(super) struct Step {
@@ -49,12 +57,14 @@ pub(super) struct Step {
     pub first_impact_ms: usize,
     clearance_m: f64,
     advance_m: f64,
-    opposite_support_fraction: f64,
+    pub opposite_support_fraction: f64,
     pub tracking_ticks: usize,
+    pub soft_approach_ticks: Option<usize>,
     pub peak_tracking_correction_m: f64,
     pub incoming_foot_com_velocity_m_s: [f64; 3],
     pub impact_impulse_ns: f64,
     pub impulse_20ms_ns: f64,
+    pub impulse_100ms_ns: Option<f64>,
     pub landing: Landing,
 }
 #[derive(Deserialize)]
@@ -108,17 +118,20 @@ struct Sample {
     tracking: Option<Tracking>,
 }
 pub(super) struct Run {
+    lane: Lane,
+    contacts: Contacts,
     pub report: Report,
     pub timing: Option<Timing>,
     world: String,
     start: Value,
 }
 impl Report {
-    fn validate(&self, seed: u64, tracked: bool) -> Result<()> {
-        let expected = if tracked {
-            json!({"tracked":{"seed":seed}})
-        } else {
-            json!({"unseen":{"seed":seed,"sensed":true}})
+    fn validate(&self, seed: u64, lane: Lane) -> Result<()> {
+        let tracked = lane != Lane::Sensed;
+        let expected = match lane {
+            Lane::Sensed => json!({"unseen":{"seed":seed,"sensed":true}}),
+            Lane::Tracked => json!({"tracked":{"seed":seed}}),
+            Lane::Softened => json!({"softened":{"seed":seed}}),
         };
         if expected != self.course {
             return Err("incorrect recorded seed or gait".into());
@@ -265,15 +278,16 @@ impl Report {
     }
 }
 impl Run {
-    pub fn read(dir: &Path, seed: u64, tracked: bool) -> Result<Self> {
+    pub fn read(dir: &Path, seed: u64, lane: Lane) -> Result<Self> {
         let failure = dir.join("failure.txt");
         if failure.try_exists()? {
             return Err(format!("recorder failed: {}", fs::read_to_string(failure)?.trim()).into());
         }
         let report: Report = read(&dir.join("result.json"))?;
-        report.validate(seed, tracked)?;
+        report.validate(seed, lane)?;
         let contacts = Contacts::read(&dir.join("touchdowns.jsonl"), &report.steps)?;
-        let start = report.check_trace(&dir.join("trace.jsonl"), &contacts, tracked)?;
+        let start =
+            report.check_trace(&dir.join("trace.jsonl"), &contacts, lane != Lane::Sensed)?;
         let world = fs::read_to_string(dir.join("world.sdf"))?;
         check_terrain(&world, seed)?;
         let replay = dir.join("replay");
@@ -324,6 +338,8 @@ impl Run {
             None
         };
         Ok(Self {
+            lane,
+            contacts,
             report,
             timing,
             world,
@@ -331,12 +347,22 @@ impl Run {
         })
     }
     pub fn pair(&self, other: &Self, require_timing: bool) -> Result<()> {
-        if self.world.contains(TRACKING)
-            || other.world.matches(TRACKING).count() != 1
-            || !other
-                .world
-                .contains(r#"<footsteps motion="walk" sense_terrain="true" track_touchdown="true""#)
-            || other.world.replacen(TRACKING, "", 1) != self.world
+        let attribute = match (self.lane, other.lane) {
+            (Lane::Sensed, Lane::Tracked) => TRACKING,
+            (Lane::Tracked, Lane::Softened) => SOFT,
+            _ => return Err("unexpected lane pairing".into()),
+        };
+        let parsed = roxmltree::Document::parse(&other.world)?;
+        let gait = parsed.descendants().find(|n| n.has_tag_name("footsteps"));
+        if self.world.contains(attribute)
+            || other.world.matches(attribute).count() != 1
+            || !gait.is_some_and(|n| {
+                n.attribute("motion") == Some("walk")
+                    && n.attribute("sense_terrain") == Some("true")
+                    && n.attribute("track_touchdown") == Some("true")
+                    && (attribute != SOFT || n.attribute("soft_touchdown") == Some("true"))
+            })
+            || other.world.replacen(attribute, "", 1) != self.world
             || self.start != other.start
             || self
                 .report
@@ -354,6 +380,9 @@ impl Run {
         }
         Ok(())
     }
+    pub fn loaded(&self, tick: usize) -> [bool; 2] {
+        self.contacts.loaded(tick)
+    }
     pub fn tracking_errors(&self) -> Vec<f64> {
         self.report
             .steps
@@ -363,15 +392,19 @@ impl Run {
     }
     pub fn status(run: &Result<Self>) -> Value {
         match run {
-            Ok(r) => json!({
-                "valid": true, "placements":r.report.steps.len(), "advance_m":r.report.advance_m,
-                "peak_overlap_m":r.report.peak_penetration_m,"peak_overlap_ms":r.report.peak_penetration_ms,
-                "peak_tilt_rad":r.report.peak_tilt_rad, "final_double_support_ms":r.report.final_double_support_ms,
-                "final_speed_m_s":r.report.final_speed_m_s, "final_lateral_m":r.report.final_lateral_m,
-                "refined_ticks":r.report.refined_ticks, "reset_verified":r.report.reset_verified,
-                "timing":r.timing
-            }),
+            Ok(r) => r.status_ok(),
             Err(e) => json!({"valid":false, "failure":e.to_string()}),
         }
+    }
+    pub fn status_ok(&self) -> Value {
+        let r = self;
+        json!({
+            "valid": true, "placements":r.report.steps.len(), "advance_m":r.report.advance_m,
+            "peak_overlap_m":r.report.peak_penetration_m,"peak_overlap_ms":r.report.peak_penetration_ms,
+            "peak_tilt_rad":r.report.peak_tilt_rad, "final_double_support_ms":r.report.final_double_support_ms,
+            "final_speed_m_s":r.report.final_speed_m_s, "final_lateral_m":r.report.final_lateral_m,
+            "refined_ticks":r.report.refined_ticks, "reset_verified":r.report.reset_verified,
+            "timing":r.timing
+        })
     }
 }

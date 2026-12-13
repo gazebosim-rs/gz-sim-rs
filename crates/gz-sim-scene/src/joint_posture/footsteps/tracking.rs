@@ -23,16 +23,41 @@ impl TouchdownTracking {
     pub const MAX_CORRECTION_M: f64 = 0.050;
 }
 
+/// Change to the swing leg's vertical motor reference on the latest actuator tick.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct SoftTouchdown {
+    pub step_index: u16,
+    pub swing_foot: usize,
+    /// Signed change from the original sensed trajectory in metres. Positive raises the foot.
+    pub height_adjustment_m: f64,
+}
+
 #[derive(Clone, Default)]
 pub(super) struct StepTracking {
     pub(super) components: Option<[bool; 2]>,
-    enabled: Option<bool>,
+    enabled: bool,
+    soft_enabled: Option<bool>,
+    soft: Option<SoftTouchdown>,
     last: Option<TouchdownTracking>,
     landed: bool,
     finished: bool,
 }
 
+impl StepTracking {
+    pub(super) fn configured(track: bool) -> Self {
+        Self {
+            enabled: track,
+            ..Default::default()
+        }
+    }
+}
+
 impl PostureController {
+    /// Signed vertical adjustment while the tracked swing uses the softer descent.
+    pub fn soft_touchdown(&self) -> Option<&SoftTouchdown> {
+        self.foothold.as_ref()?.tracking.soft.as_ref()
+    }
+
     pub fn touchdown_tracking(&self) -> Option<&TouchdownTracking> {
         self.foothold.as_ref()?.tracking.last.as_ref()
     }
@@ -56,13 +81,27 @@ impl PostureController {
         Ok(())
     }
 
+    /// Override the softer descent for one sensed step of the tracked walking controller.
+    pub fn set_soft_touchdown_for_step(
+        &mut self,
+        step_index: u16,
+        enabled: bool,
+    ) -> Result<(), PhysicsError> {
+        let step = self.current_step(step_index)?;
+        if enabled && !step.tracking.enabled {
+            return Err(PhysicsError::InvalidValue);
+        }
+        step.tracking.soft_enabled = Some(enabled);
+        Ok(())
+    }
+
     /// Enable or disable touchdown feedback for the current sensed placement only.
     pub fn set_touchdown_tracking_for_step(
         &mut self,
         step_index: u16,
         enabled: bool,
     ) -> Result<(), PhysicsError> {
-        self.current_step(step_index)?.tracking.enabled = Some(enabled);
+        self.current_step(step_index)?.tracking.enabled = enabled;
         Ok(())
     }
 }
@@ -82,10 +121,29 @@ impl FootstepController {
     ) -> Result<(), PhysicsError> {
         step.tracking.last = None;
         step.tracking.finished = target.phase >= super::DEFAULT_STEP_MS as f64;
-        if !step.tracking.enabled.unwrap_or(self.track_touchdown)
-            || !(3800.0..5500.0).contains(&target.phase)
-            || step.tracking.landed
-        {
+        step.tracking.soft = None;
+        let tracking = step.tracking.enabled;
+        let soft = tracking && step.tracking.soft_enabled.unwrap_or(self.soft_touchdown);
+        if soft && !recovering && (3400.0..4880.0).contains(&target.phase) {
+            let d = step.swing_command(target.phase);
+            // Transfer more of the descent to the unloaded part of the swing.
+            // Both cosine profiles have zero slope at the apex and at their endpoint.
+            // Keep following the same vertical reference across the first ground load.
+            // abruptly restoring the longer trajectory would pull the leg back up.
+            let height = d.takeoff_z_m + d.lift_height_m - d.support_z_m;
+            let original = 1. - trajectory::ramp(target.phase, 4030, 4880);
+            let eased = 1. - trajectory::ramp(target.phase, 3400, 4730);
+            let dz = height * (eased - original);
+            if dz != 0. {
+                target.adjust_swing_reach(0., dz);
+                step.tracking.soft = Some(SoftTouchdown {
+                    step_index: step.decision.step_index,
+                    swing_foot: target.swing_foot,
+                    height_adjustment_m: dz,
+                });
+            }
+        }
+        if !tracking || !(3800.0..5500.0).contains(&target.phase) || step.tracking.landed {
             return Ok(());
         }
         let side = target.swing_foot;
@@ -107,12 +165,15 @@ impl FootstepController {
         let forward = DQuat::from_array(state.orientation) * DVec3::X;
         let projection = forward.truncate().normalize_or_zero().x;
         let weight = trajectory::ramp(target.phase, 3800, 4200);
-        let correction = (8. * (chosen - x) - 0.30 * vx).clamp(
+        // The earlier descent shortens the time available to acquire the foothold.
+        // Keep the same reach cap while closing the horizontal error more promptly.
+        let (kp, kd) = if soft { (28., 0.25) } else { (8., 0.30) };
+        let correction = (kp * (chosen - x) - kd * vx).clamp(
             -TouchdownTracking::MAX_CORRECTION_M,
             TouchdownTracking::MAX_CORRECTION_M,
         ) * weight
             * projection;
-        target.correct_swing_reach(correction);
+        target.adjust_swing_reach(correction, 0.);
         step.tracking.last = Some(TouchdownTracking {
             step_index: step.decision.step_index,
             swing_foot: side,

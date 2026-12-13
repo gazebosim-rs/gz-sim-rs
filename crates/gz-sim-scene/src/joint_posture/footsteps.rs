@@ -21,7 +21,7 @@ mod terrain;
 mod tracking;
 pub(super) use terrain::SensedStep;
 pub use terrain::{FootholdDecision, TouchdownSurface};
-pub use tracking::TouchdownTracking;
+pub use tracking::{SoftTouchdown, TouchdownTracking};
 pub mod trajectory;
 use inverse::SupportControl;
 pub(super) const DEFAULT_STEP_MS: u64 = 7000;
@@ -88,6 +88,7 @@ pub struct FootstepController {
     floor: BodyId,
     sole_half_width: [f64; 2],
     track_touchdown: bool,
+    soft_touchdown: bool,
     refresh_touchdown_height: bool,
     sensed_soles: Option<[DVec3; 2]>,
     level_sole_roll_limits: [[f64; 2]; 2],
@@ -112,6 +113,7 @@ impl FootstepController {
                 step_ms: DEFAULT_STEP_MS,
                 sense_terrain: false,
                 track_touchdown: false,
+                soft_touchdown: false,
                 refresh_touchdown_height: false,
                 support_link: None,
             },
@@ -130,6 +132,7 @@ impl FootstepController {
             support_link,
             sense_terrain,
             track_touchdown,
+            soft_touchdown,
             refresh_touchdown_height,
         } = config;
         let invalid = |cause: &str| LoadError::JointPosture {
@@ -368,6 +371,7 @@ impl FootstepController {
             heading,
             floor: body(floor_name.ok_or_else(|| invalid("missing physical ground"))?)?,
             track_touchdown,
+            soft_touchdown,
             refresh_touchdown_height,
             sensed_soles: sense_terrain.then_some(half_sizes),
             sole_half_width: half_sizes.map(|size| size.y),

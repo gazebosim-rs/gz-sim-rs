@@ -18,6 +18,7 @@ pub(super) struct WalkConfig {
     pub step_ms: u64,
     pub sense_terrain: bool,
     pub track_touchdown: bool,
+    pub soft_touchdown: bool,
     pub refresh_touchdown_height: bool,
     pub support_link: Option<String>,
 }
@@ -182,6 +183,7 @@ pub(crate) fn parse(
                                 "support_link",
                                 "sense_terrain",
                                 "track_touchdown",
+                                "soft_touchdown",
                                 "refresh_touchdown_height",
                                 "lateral_m",
                                 "length_m",
@@ -272,6 +274,15 @@ pub(crate) fn parse(
                     if track_touchdown && !sense_terrain {
                         return Err(fault("touchdown tracking requires terrain sensing"));
                     }
+                    let soft_touchdown = n
+                        .attribute("soft_touchdown")
+                        .map(str::parse::<bool>)
+                        .transpose()
+                        .map_err(|_| fault("invalid soft touchdown switch"))?
+                        .unwrap_or(false);
+                    if soft_touchdown && !track_touchdown {
+                        return Err(fault("soft touchdown requires touchdown tracking"));
+                    }
                     let refresh_touchdown_height = n
                         .attribute("refresh_touchdown_height")
                         .map(str::parse::<bool>)
@@ -284,6 +295,7 @@ pub(crate) fn parse(
                     footsteps = Some(WalkConfig {
                         refresh_touchdown_height,
                         track_touchdown,
+                        soft_touchdown,
                         sense_terrain,
                         plan,
                         step_ms: period,

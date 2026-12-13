@@ -1,5 +1,32 @@
 # Local physics worklog
 
+## 2026-12-13 — Softer local humanoid landings
+
+The starting point is main `c5ad39b3`, including bounded compound contact attribution.
+Compare the current tracked gait against a torque-controlled landing on the same terrain.
+The matched trials use development course 73 and the previous high-impact landing on
+course 1601. Compare both the first loaded millisecond and the first 20 ms, inspect
+100 ms load transfer and the other foot, then recheck reset, stability and timing.
+The three previously reported courses (529, 1601 and 4093) and three reserved courses
+(907, 2081 and 5927) are separate cohorts. Before opening the reserved courses we
+require a reduction in both pooled early impulses on each cohort, all walks completed
+and reset, mean placement error below 1 mm and within 0.10 mm of its tracked baseline.
+
+The control law was fixed before the reserved walks. It keeps the same angular
+actuators, joint limits, horizontal correction cap and native contact refinement.
+Development used seed 73 and earlier diagnostic courses 127, 701 and 2027.
+The approach starts descending earlier and takes longer. A bounded horizontal
+correction keeps the foot near its target during this longer descent. Full-rate
+records retain both feet and each native deck reaction. The verifier also
+checks late peaks and recontacts over 400 ms.
+
+* [Run the two walkers and inspect the measured feet in gz-web-rs](measurements/local-manipulation/soft-touchdown.md). On the 24 fresh placements, the mean landing-foot impulse fell from 0.475 to 0.250 N·s at 1 ms and 3.729 to 1.711 N·s at 20 ms. Mean forward miss fell from 0.350 to 0.321 mm. On the 24 repeat placements, the corresponding 20 ms mean fell from 4.228 to 1.673 N·s and mean miss moved from 0.452 to 0.469 mm. All walks completed and repeated after reset. [Independent scorecard](measurements/local-manipulation/soft-touchdown-validation.md)
+* From identical states at liftoff, the previously hard impact on course 1601 touched 151 ms earlier. Its first 20 ms carried 0.333 N·s. The largest 20 ms pulse in the first 100 ms came after recontact and carried 4.696 N·s, down from the baseline's 10.379 N·s. The standing foot carried more of the load. [Matched-state probe and replays](measurements/local-manipulation/soft-touchdown-probe.md)
+* Raising the first tread by 6 mm, lowering it by 3 mm or leaving it steady yielded a smaller first 20 ms impulse in all three cases. The archived baseline replays matched the previous iteration byte for byte for the moving treads and the three repeat courses.
+* On fresh terrain, reloads rose from 12 to 24 and five softened placements, versus three tracked placements, had yet to establish 30 ms of sustained support at the 400 ms cutoff. At the same time the largest 20 ms pulse in that window fell from 6.972 to 3.571 N·s. The next local iteration targets sustained weight transfer.
+* Reversing run order reproduced all 48 fresh output files excluding wall-clock timing. Mean paired p95 step cost increased by 1.02 ms in one order and 0.87 ms in the other. Course 907 accounted for most of the increase as more than 5% of its ticks activated contact refinement. Ten gz-web-rs recordings played and reset, including matched states and the three changing-tread comparisons.
+* All 429 scene tests passed. Focused production coverage was 61/61 lines and 101/102 regions for the controller, 224/226 lines and 393/411 regions for the terrain recorder, 287/290 lines and 537/561 regions for the matched probe, and 400/401 lines and 864/875 regions for the independent verifier. The stricter terrain recorder reproduced all 96 non-timing files for the fresh and moving courses.
+
 ## 2026-12-12 — Touchdown tracking on sensed steps
 
 Started from main `574f78e2`. [Run the ten local phases and inspect the walks](measurements/local-manipulation/touchdown-tracking.md).

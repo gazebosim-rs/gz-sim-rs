@@ -1133,3 +1133,169 @@ fn touchdown_feedback_uses_committed_state_on_each_swing_and_resets() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn softer_descent_requires_tracking_and_obeys_swing_pause_override_and_reset() -> Result<()> {
+    use gz_physics_multifidelity::ArticulationTier;
+    use gz_sim_scene::set_model_fidelity;
+
+    let xml = deck_walk().replace(
+        r#"count="1""#,
+        r#"count="2" sense_terrain="true" track_touchdown="true" soft_touchdown="true""#,
+    );
+    for bad in [
+        xml.replace(r#"soft_touchdown="true""#, r#"soft_touchdown="yes""#),
+        xml.replace(r#"track_touchdown="true""#, ""),
+    ] {
+        assert!(matches!(load(&bad), Err(LoadError::JointPosture { .. })));
+    }
+    let mut sim = load(&xml)?;
+    let model = public_id(&sim, "default::humanoid");
+    let soft = |sim: &Simulation| {
+        sim.world()
+            .resource::<JointPostures>()
+            .get(model)
+            .unwrap()
+            .soft_touchdown()
+            .copied()
+    };
+    let mut history = Vec::new();
+    for epoch in 0..2 {
+        set_model_fidelity(&mut sim, model, ArticulationTier::Dynamic)?;
+        sim.set_paused(true);
+        let mut run = Vec::new();
+        let mut observed_loaded_transition = false;
+        for (step, swing) in [(0, 1), (1, 0)] {
+            let tick = u64::from(step) * 3000 + 1350;
+            sim.step_exact(tick - sim.elapsed().as_millis() as u64)?;
+            assert!(soft(&sim).is_none());
+            sim.step_exact(350)?;
+            let active = soft(&sim).ok_or("descending leg has no soft reference")?;
+            assert_eq!((active.step_index, active.swing_foot), (step, swing));
+            assert!((-0.052..0.).contains(&active.height_adjustment_m));
+            sim.tick()?;
+            assert_eq!(soft(&sim), Some(active));
+            run.push(active);
+            let mut postures = sim.world_mut().resource_mut::<JointPostures>();
+            let c = postures.get_mut(model).unwrap();
+            assert!(c.set_soft_touchdown_for_step(step + 1, true).is_err());
+            c.set_soft_touchdown_for_step(step, false)?;
+            sim.step_exact(1)?;
+            assert!(soft(&sim).is_none());
+            let mut postures = sim.world_mut().resource_mut::<JointPostures>();
+            let c = postures.get_mut(model).unwrap();
+            c.set_touchdown_tracking_for_step(step, false)?;
+            assert!(c.set_soft_touchdown_for_step(step, true).is_err());
+            c.set_touchdown_tracking_for_step(step, true)?;
+            c.set_soft_touchdown_for_step(step, true)?;
+            sim.step_exact(1)?;
+            assert!(soft(&sim).is_some());
+            let side = ["left", "right"][swing];
+            let foot = public_id(&sim, &format!("default::humanoid::{side}_foot"));
+            let foot = sim
+                .world()
+                .get::<gz_sim_scene::BodyHandle>(entity_by_id(sim.world(), foot).unwrap())
+                .unwrap()
+                .id();
+            let mut landed = false;
+            for _ in 0..540 {
+                let loaded = sim
+                    .world()
+                    .resource::<PhysicsBackend>()
+                    .downcast_ref::<gz_physics_multifidelity::MultiFidelityBackend>()
+                    .unwrap()
+                    .has_upward_fixed_contact(foot, 1.)?;
+                sim.step_exact(1)?;
+                if loaded && !landed {
+                    let ctl = sim.world().resource::<JointPostures>().get(model).unwrap();
+                    assert!(ctl.touchdown_tracking().is_none());
+                    // The swing leg completes the continuous vertical curve through contact.
+                    if let Some(s) = ctl.soft_touchdown() {
+                        let phase = ((sim.elapsed().as_millis() - 1) % 3000) as f64 * 7. / 3.;
+                        let height_fraction = |start: f64, end: f64| {
+                            let u = ((phase - start) / (end - start)).clamp(0., 1.);
+                            (1. + (std::f64::consts::PI * u).cos()) / 2.
+                        };
+                        let d = ctl.foothold_decision().unwrap();
+                        let expected = (d.takeoff_z_m + d.lift_height_m - d.support_z_m)
+                            * (height_fraction(3400., 4730.) - height_fraction(4030., 4880.));
+                        assert!((expected - s.height_adjustment_m).abs() < 1e-13);
+                        observed_loaded_transition = true;
+                    }
+                    landed = true;
+                }
+            }
+            assert!(landed);
+            assert!(soft(&sim).is_none());
+        }
+        assert!(
+            observed_loaded_transition,
+            "expected a first load during the descent"
+        );
+        if epoch == 0 {
+            history = run;
+        } else {
+            assert_eq!(run, history);
+        }
+        reset_loaded_world(&mut sim, |_| ())?;
+        assert!(soft(&sim).is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn soft_descent_yields_to_an_early_recovery_from_a_lateral_push() -> Result<()> {
+    use gz_physics_multifidelity::{ArticulationTier, MultiFidelityBackend};
+    use gz_sim_scene::{BodyHandle, set_model_fidelity};
+
+    let push = r#"<plugin filename="gz-sim-scheduled-link-force-system" name="gz::sim::systems::ScheduledLinkForce"><force link="default::humanoid::chest" begin_tick="1470" end_tick="1570" xyz="0 -150 0"/></plugin>"#;
+    let world = deck_walk().replace(
+        r#"count="1""#,
+        r#"count="1" sense_terrain="true" track_touchdown="true" soft_touchdown="true""#,
+    );
+    let active = |xml: &str| -> Result<Vec<(bool, bool, bool)>> {
+        let mut sim = load(xml)?;
+        let model = public_id(&sim, "default::humanoid");
+        set_model_fidelity(&mut sim, model, ArticulationTier::Dynamic)?;
+        let foot = sim
+            .world()
+            .get::<BodyHandle>(
+                entity_by_id(
+                    sim.world(),
+                    public_id(&sim, "default::humanoid::right_foot"),
+                )
+                .unwrap(),
+            )
+            .unwrap()
+            .id();
+        sim.step_exact(1630)?;
+        let mut observed = Vec::new();
+        for _ in 0..170 {
+            let loaded = sim
+                .world()
+                .resource::<PhysicsBackend>()
+                .downcast_ref::<MultiFidelityBackend>()
+                .unwrap()
+                .has_upward_fixed_contact(foot, 1.)?;
+            sim.step_exact(1)?;
+            let controller = sim.world().resource::<JointPostures>().get(model).unwrap();
+            observed.push((
+                loaded,
+                controller.touchdown_tracking().is_some(),
+                controller.soft_touchdown().is_some(),
+            ));
+        }
+        Ok(observed)
+    };
+    let unperturbed = active(&world)?;
+    let pushed = active(&world.replacen("<plugin ", &format!("{push}<plugin "), 1))?;
+    // During this interval both policies normally track the unloaded foot. A
+    // capture response takes precedence while the pushed foot is still airborne.
+    assert!(
+        unperturbed
+            .iter()
+            .zip(pushed)
+            .any(|(normal, push)| *normal == (false, true, true) && push == (false, false, false))
+    );
+    Ok(())
+}

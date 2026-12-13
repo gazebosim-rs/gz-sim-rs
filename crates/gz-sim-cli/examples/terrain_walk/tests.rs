@@ -158,6 +158,7 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
             unseen_seed: vec![],
             tracked_first: false,
             tread_change: None,
+            soft_touchdown: false,
             track_touchdown: false,
             benchmark: false
         })
@@ -262,6 +263,7 @@ fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()>
             unseen_seed: vec![73, 73],
             tracked_first: false,
             tread_change: None,
+            soft_touchdown: false,
             track_touchdown: false,
             benchmark: false
         })
@@ -390,7 +392,7 @@ fn moving_a_tread_while_paused_changes_the_next_sensed_placement() -> Result<()>
 fn incomplete_walks_retain_both_recordings_and_report_each_failure() -> Result<()> {
     let dir = tempfile::tempdir()?;
     // A strong lateral push takes the robot outside its valid walking envelope.
-    let err=compare_seeds(dir.path(),&[73],false,false,false,|course|{
+    let err=compare_seeds(dir.path(),&[73],false,Pair::Fixed,false,|course|{
         let impulse=r#"<plugin filename="gz-sim-scheduled-link-force-system" name="gz::sim::systems::ScheduledLinkForce"><force link="default::humanoid::chest" begin_tick="10" end_tick="210" xyz="0 4000 0"/></plugin>"#;
         course.world().replace("</world>",&format!("{impulse}</world>"))
     }).unwrap_err();
@@ -405,7 +407,7 @@ fn incomplete_walks_retain_both_recordings_and_report_each_failure() -> Result<(
         assert!(!path.join("result.json").exists());
     }
     assert!(!dir.path().join("seed-73/comparison.json").exists());
-    assert!(compare_seeds(dir.path(), &[73], false, false, false, Course::world).is_err());
+    assert!(compare_seeds(dir.path(), &[73], false, Pair::Fixed, false, Course::world).is_err());
     Ok(())
 }
 
@@ -481,6 +483,7 @@ fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() ->
         benchmark: true,
         tread_change: None,
         tracked_first: true,
+        soft_touchdown: false,
         track_touchdown: true,
     })?;
     let out = out.join("seed-73");
@@ -520,6 +523,87 @@ fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() ->
                     >= step["impact_impulse_ns"].as_f64().unwrap()
             );
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn soft_landing_pairs_keep_all_physical_inputs_and_require_a_course() -> Result<()> {
+    let seed = 73;
+    let old = Course::Tracked { seed };
+    let new = Course::Softened { seed };
+    assert_eq!(
+        new.world().replace(r#" soft_touchdown="true""#, ""),
+        old.world()
+    );
+    for change in [TreadChange::Raise, TreadChange::Lower, TreadChange::Steady] {
+        let held = Course::Changing {
+            change,
+            refresh: true,
+        };
+        let soft = Course::ChangingSoft { change };
+        assert_eq!(
+            soft.world().replace(r#" soft_touchdown="true""#, ""),
+            held.world()
+        );
+        assert_eq!(held.ticks(), soft.ticks());
+    }
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("missing");
+    for option in ["--soft-touchdown", "--tracked-first"] {
+        assert!(Args::try_parse_from(["terrain_walk", path.to_str().unwrap(), option]).is_err());
+        assert!(!path.exists());
+    }
+    assert!(
+        Args::try_parse_from([
+            "terrain_walk",
+            "out",
+            "--soft-touchdown",
+            "--track-touchdown",
+            "--unseen-seed",
+            "73"
+        ])
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn native_contact_history_retains_both_feet_and_every_deck_even_below_threshold() -> Result<()> {
+    let course = Course::Tracked { seed: 73 };
+    let mut sim = load(&course.world())?;
+    let mut frames = vec![];
+    walk(&mut sim, course, 32, false, |_, f| {
+        frames.push(f);
+        Ok(())
+    })?;
+    let mut bytes = Vec::new();
+    measure::write_loads(&mut bytes, &frames)?;
+    let lines = std::str::from_utf8(&bytes)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<std::result::Result<Vec<serde_json::Value>, _>>()?;
+    assert_eq!(lines.len(), 33);
+    for (f, line) in frames.iter().zip(&lines) {
+        assert_eq!(line["tick_ms"], f.robot.tick);
+        assert_eq!(
+            line["deck_impulse_ns"],
+            serde_json::to_value(&f.deck_impulse_ns)?
+        );
+        assert_eq!(
+            line["upward_impulse_ns"],
+            serde_json::to_value(f.robot.floor_impulse_ns)?
+        );
+        assert_eq!(
+            line["foot_vz_m_s"],
+            serde_json::to_value(f.foot_com_velocity_m_s.map(|v| v[2]))?
+        );
+        assert_eq!(line["com_vz_m_s"], f.robot.velocity_m_s[2]);
+    }
+    let first_len = std::str::from_utf8(&bytes)?.lines().next().unwrap().len();
+    for capacity in [0, first_len] {
+        let mut out = vec![0; capacity];
+        assert!(measure::write_loads(&mut out[..], &frames).is_err());
     }
     Ok(())
 }

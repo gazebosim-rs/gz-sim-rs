@@ -206,7 +206,7 @@ target/release/examples/serial_switch_soak soak.json --threads 1
 
 ## Walk on level ground and check five rocking impacts
 
-The source example can also track the chosen foothold through touchdown and remeasure terrain that moves while a foot is airborne. [Run both walkers in gz-web-rs](measurements/local-manipulation/touchdown-tracking.md).
+The source example can also track the chosen foothold through touchdown and remeasure terrain that moves while a foot is airborne. [Run touchdown tracking](measurements/local-manipulation/touchdown-tracking.md). An optional softer descent reduces the first impact on the landing foot. [Compare the landing forces in gz-web-rs](measurements/local-manipulation/soft-touchdown.md).
 
 Version 1.2.0 adds [six walking courses with measured contacts](measurements/local-manipulation/terrain-walk.md).
 Run `./bin/terrain_walk courses --benchmark` in the installation directory.

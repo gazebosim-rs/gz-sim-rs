@@ -1,0 +1,1087 @@
+{
+  "units": {
+    "impulse": "N s",
+    "distance": "m",
+    "public_tick": "1 ms",
+    "timing": "ns"
+  },
+  "development_seed": 73,
+  "fresh": {
+    "qualified": true,
+    "verified_paired_placements": 24,
+    "smaller_landing_impulse_counts_1_20_100ms": [
+      15,
+      22,
+      22
+    ],
+    "shorter_initial_contact_dwell_count": 6,
+    "p95_cost_change_ns_mean_across_courses": {
+      "tracked_first": 1019731.3333333334,
+      "softened_first": 869890.6666666666
+    },
+    "full_report_sha256": {
+      "tracked_first": "94b695f7535464400f6c4bacf605234b5aac406eb2c7075fd15b11585a0478ce",
+      "softened_first": "6b04bc07d7af11a7807cc4ea4dca0316173b4be119c97aa3c494c9a4c37c5d5a"
+    },
+    "tracked": {
+      "landing_mean_1_20_100ms_ns": [
+        0.4752628021681875,
+        3.728533818405363,
+        10.235355600527958
+      ],
+      "landing_max_1_20_100ms_ns": [
+        2.4078639110406264,
+        6.971879828851127,
+        17.324160758101737
+      ],
+      "other_mean_1_20_100ms_ns": [
+        0.75813383389531,
+        13.783674448303215,
+        65.07848596920012
+      ],
+      "both_mean_1_20_100ms_ns": [
+        1.2333966360634976,
+        17.512208266708583,
+        75.3138415697281
+      ],
+      "peak_1_20ms_within_100ms_ns": [
+        2.605517061019393,
+        6.971879828851127
+      ],
+      "placement_error": {
+        "mean_absolute_m": 0.0003495252881733288,
+        "p95_absolute_m": 0.0008734851147643719,
+        "rms_m": 0.00046164583140610526,
+        "worst_absolute_m": 0.0009670892469835768
+      },
+      "transfer": {
+        "longest_unloaded_gap_ms": 172,
+        "max_reloads_one_placement": 3,
+        "max_resolved_sustained_start_offset_ms": 106,
+        "minimum_initial_contact_dwell_ms": 1,
+        "total_reloads": 12,
+        "unresolved_at_400ms": 3,
+        "worst_1ms_within_400ms_ns": 2.605517061019393,
+        "worst_20ms_within_400ms_ns": 6.971879828851127,
+        "worst_reload_1ms_ns": 0.5030445647037414,
+        "worst_reload_20ms_ns": 2.5906941850903626
+      },
+      "largest_absolute_100ms_vertical_momentum_residual_ns": 0.27015450001702845
+    },
+    "softened": {
+      "landing_mean_1_20_100ms_ns": [
+        0.25040944474233984,
+        1.7112527143645557,
+        6.639340547521422
+      ],
+      "landing_max_1_20_100ms_ns": [
+        1.0898543484267902,
+        3.571043570102424,
+        12.029294939874413
+      ],
+      "other_mean_1_20_100ms_ns": [
+        0.7356011553107931,
+        14.142728673448742,
+        67.85264866237634
+      ],
+      "both_mean_1_20_100ms_ns": [
+        0.9860106000531329,
+        15.853981387813299,
+        74.49198920989777
+      ],
+      "peak_1_20ms_within_100ms_ns": [
+        1.0898543484267902,
+        3.571043570102424
+      ],
+      "placement_error": {
+        "mean_absolute_m": 0.00032078270990133886,
+        "p95_absolute_m": 0.0005443620186355025,
+        "rms_m": 0.000337337653927597,
+        "worst_absolute_m": 0.0005617964925852814
+      },
+      "transfer": {
+        "longest_unloaded_gap_ms": 131,
+        "max_reloads_one_placement": 5,
+        "max_resolved_sustained_start_offset_ms": 205,
+        "minimum_initial_contact_dwell_ms": 1,
+        "total_reloads": 24,
+        "unresolved_at_400ms": 5,
+        "worst_1ms_within_400ms_ns": 1.0898543484267902,
+        "worst_20ms_within_400ms_ns": 3.571043570102424,
+        "worst_reload_1ms_ns": 0.5508078900183494,
+        "worst_reload_20ms_ns": 3.081381019299353
+      },
+      "largest_absolute_100ms_vertical_momentum_residual_ns": 0.5193526464249629
+    },
+    "courses": [
+      {
+        "seed": 907,
+        "pair_valid": true,
+        "both_gait_criteria_met_on_this_course": false,
+        "p95_cost_ns": {
+          "tracked_first": {
+            "tracked_p95_ns": 642851,
+            "softened_p95_ns": 3629165,
+            "change_ns": 2986314
+          },
+          "softened_first": {
+            "tracked_p95_ns": 665931,
+            "softened_p95_ns": 3230284,
+            "change_ns": 2564353
+          }
+        },
+        "shorter_initial_contact_dwell_steps": [
+          2,
+          3,
+          5
+        ],
+        "larger_landing_impulse_steps_1_20ms": [
+          [
+            1,
+            2,
+            3
+          ],
+          []
+        ],
+        "unresolved_transfer_steps_at_400ms": {
+          "tracked": [
+            2
+          ],
+          "softened": [
+            2
+          ]
+        },
+        "tracked": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7201185619708671,
+            "peak_overlap_m": 0.00047183328307283737,
+            "final_double_support_ms": 2913,
+            "refined_ticks": 488,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.2973872850482095,
+            3.8586732467307225,
+            10.918100299387143
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.7364149916784608,
+            6.971879828851127,
+            17.324160758101737
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7511729563047431,
+            13.738905692052517,
+            64.55536627752477
+          ],
+          "both_mean_1_20_100ms_ns": [
+            1.0485602413529524,
+            17.597578938783244,
+            75.47346657691193
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            2.605517061019393,
+            6.971879828851127
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.0002305172383504743,
+            "p95_absolute_m": 0.0005700322614348718,
+            "rms_m": 0.00033320658227876476,
+            "worst_absolute_m": 0.0005700322614348718
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 166,
+            "max_reloads_one_placement": 2,
+            "max_resolved_sustained_start_offset_ms": 87,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 3,
+            "unresolved_at_400ms": 1,
+            "worst_1ms_within_400ms_ns": 2.605517061019393,
+            "worst_20ms_within_400ms_ns": 6.971879828851127,
+            "worst_reload_1ms_ns": 0.20848385380802356,
+            "worst_reload_20ms_ns": 2.1462262173174778
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.20402288029330862
+        },
+        "softened": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.720340900004436,
+            "peak_overlap_m": 0.0004581472174575822,
+            "final_double_support_ms": 2965,
+            "refined_ticks": 2764,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.1388267541724703,
+            1.5961973568504237,
+            7.0901712978669496
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.3320130778461793,
+            2.570104654347236,
+            9.701522906484124
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7351099013819468,
+            14.130367590184823,
+            67.4145117147867
+          ],
+          "both_mean_1_20_100ms_ns": [
+            0.873936655554417,
+            15.72656494703525,
+            74.50468301265366
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            0.852385627203518,
+            2.570104654347236
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.00033565307746770065,
+            "p95_absolute_m": 0.0005617964925852814,
+            "rms_m": 0.000353672306281957,
+            "worst_absolute_m": 0.0005617964925852814
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 50,
+            "max_reloads_one_placement": 3,
+            "max_resolved_sustained_start_offset_ms": 205,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 9,
+            "unresolved_at_400ms": 1,
+            "worst_1ms_within_400ms_ns": 0.852385627203518,
+            "worst_20ms_within_400ms_ns": 2.570104654347236,
+            "worst_reload_1ms_ns": 0.5508078900183494,
+            "worst_reload_20ms_ns": 1.7134388682087869
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.47097689234108486
+        },
+        "recording_sha256_manifest": "181f2d4887a3b8a4e830ccf04107f8fe6f347cda0fb27f6ffbe185965ac409ef"
+      },
+      {
+        "seed": 2081,
+        "pair_valid": true,
+        "both_gait_criteria_met_on_this_course": false,
+        "p95_cost_ns": {
+          "tracked_first": {
+            "tracked_p95_ns": 2345503,
+            "softened_p95_ns": 2466943,
+            "change_ns": 121440
+          },
+          "softened_first": {
+            "tracked_p95_ns": 2271823,
+            "softened_p95_ns": 2292493,
+            "change_ns": 20670
+          }
+        },
+        "shorter_initial_contact_dwell_steps": [
+          2,
+          6
+        ],
+        "larger_landing_impulse_steps_1_20ms": [
+          [
+            2,
+            3,
+            4,
+            5,
+            8
+          ],
+          [
+            3
+          ]
+        ],
+        "unresolved_transfer_steps_at_400ms": {
+          "tracked": [
+            3
+          ],
+          "softened": [
+            3,
+            5
+          ]
+        },
+        "tracked": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7198918178569914,
+            "peak_overlap_m": 0.0004696154954529526,
+            "final_double_support_ms": 2914,
+            "refined_ticks": 3314,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.26727043522491634,
+            3.5548289769318617,
+            9.596971028589847
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.6855711629662388,
+            5.262182755061695,
+            16.88181672796383
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7269086222148913,
+            13.883951304606176,
+            65.66753813141825
+          ],
+          "both_mean_1_20_100ms_ns": [
+            0.9941790574398075,
+            17.43878028153804,
+            75.26450916000809
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            1.7670304180665466,
+            5.262182755061695
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.00047616352658346253,
+            "p95_absolute_m": 0.0009670892469835768,
+            "rms_m": 0.0005907895816520136,
+            "worst_absolute_m": 0.0009670892469835768
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 28,
+            "max_reloads_one_placement": 3,
+            "max_resolved_sustained_start_offset_ms": 106,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 5,
+            "unresolved_at_400ms": 1,
+            "worst_1ms_within_400ms_ns": 1.7670304180665466,
+            "worst_20ms_within_400ms_ns": 5.262182755061695,
+            "worst_reload_1ms_ns": 0.30415914694976,
+            "worst_reload_20ms_ns": 2.403171750179968
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.09759569739605922
+        },
+        "softened": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7200395799639144,
+            "peak_overlap_m": 0.0004650337801838482,
+            "final_double_support_ms": 2970,
+            "refined_ticks": 3275,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.38724408043594105,
+            1.8383070236192827,
+            6.3508859029784315
+          ],
+          "landing_max_1_20_100ms_ns": [
+            1.0898543484267902,
+            3.478994408190579,
+            12.029294939874413
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7342376994691368,
+            14.115121403700133,
+            68.28963830350814
+          ],
+          "both_mean_1_20_100ms_ns": [
+            1.121481779905078,
+            15.953428427319418,
+            74.64052420648657
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            1.0898543484267902,
+            3.478994408190579
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.00033740426110173,
+            "p95_absolute_m": 0.0005443620186355025,
+            "rms_m": 0.00035322624686541634,
+            "worst_absolute_m": 0.0005443620186355025
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 55,
+            "max_reloads_one_placement": 5,
+            "max_resolved_sustained_start_offset_ms": 148,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 8,
+            "unresolved_at_400ms": 2,
+            "worst_1ms_within_400ms_ns": 1.0898543484267902,
+            "worst_20ms_within_400ms_ns": 3.478994408190579,
+            "worst_reload_1ms_ns": 0.09949717781987055,
+            "worst_reload_20ms_ns": 2.1800475832313246
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.32443160107905555
+        },
+        "recording_sha256_manifest": "836e89639b56be753b653d48afec689fe76552f8203e937ff67989652b179547"
+      },
+      {
+        "seed": 5927,
+        "pair_valid": true,
+        "both_gait_criteria_met_on_this_course": true,
+        "p95_cost_ns": {
+          "tracked_first": {
+            "tracked_p95_ns": 2310893,
+            "softened_p95_ns": 2262333,
+            "change_ns": -48560
+          },
+          "softened_first": {
+            "tracked_p95_ns": 2224343,
+            "softened_p95_ns": 2248992,
+            "change_ns": 24649
+          }
+        },
+        "shorter_initial_contact_dwell_steps": [
+          5
+        ],
+        "larger_landing_impulse_steps_1_20ms": [
+          [
+            5
+          ],
+          [
+            3
+          ]
+        ],
+        "unresolved_transfer_steps_at_400ms": {
+          "tracked": [
+            3
+          ],
+          "softened": [
+            3,
+            5
+          ]
+        },
+        "tracked": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7200351156699045,
+            "peak_overlap_m": 0.0004710936311503565,
+            "final_double_support_ms": 2914,
+            "refined_ticks": 3309,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.8611306862314365,
+            3.7720992315535025,
+            10.190995473606884
+          ],
+          "landing_max_1_20_100ms_ns": [
+            2.4078639110406264,
+            6.210365397446428,
+            17.25123409494534
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7963199231662955,
+            13.728166348250952,
+            65.01255349865734
+          ],
+          "both_mean_1_20_100ms_ns": [
+            1.657450609397732,
+            17.500265579804452,
+            75.20354897226423
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            2.5074526348790376,
+            6.210365397446428
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.0003418950995860495,
+            "p95_absolute_m": 0.0007965279699979622,
+            "rms_m": 0.0004234284646802168,
+            "worst_absolute_m": 0.0007965279699979622
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 172,
+            "max_reloads_one_placement": 2,
+            "max_resolved_sustained_start_offset_ms": 103,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 4,
+            "unresolved_at_400ms": 1,
+            "worst_1ms_within_400ms_ns": 2.5074526348790376,
+            "worst_20ms_within_400ms_ns": 6.210365397446428,
+            "worst_reload_1ms_ns": 0.5030445647037414,
+            "worst_reload_20ms_ns": 2.5906941850903626
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.27015450001702845
+        },
+        "softened": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7202439878749961,
+            "peak_overlap_m": 0.00046419480067294225,
+            "final_double_support_ms": 2967,
+            "refined_ticks": 3565,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.22515749961860812,
+            1.6992537626239597,
+            6.476964441718885
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.9132100349147996,
+            3.571043570102424,
+            11.654475200131971
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7374558650812955,
+            14.182697026461268,
+            67.85379596883415
+          ],
+          "both_mean_1_20_100ms_ns": [
+            0.9626133646999037,
+            15.881950789085229,
+            74.33076041055304
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            0.9132100349147996,
+            3.571043570102424
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.000289290791134586,
+            "p95_absolute_m": 0.0004122995414771735,
+            "rms_m": 0.00030255114702591865,
+            "worst_absolute_m": 0.0004122995414771735
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 131,
+            "max_reloads_one_placement": 5,
+            "max_resolved_sustained_start_offset_ms": 193,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 7,
+            "unresolved_at_400ms": 2,
+            "worst_1ms_within_400ms_ns": 0.9132100349147996,
+            "worst_20ms_within_400ms_ns": 3.571043570102424,
+            "worst_reload_1ms_ns": 0.19508256109785752,
+            "worst_reload_20ms_ns": 3.081381019299353
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.5193526464249629
+        },
+        "recording_sha256_manifest": "8e663cd67f667d144cdacf5bf411c02771ce60a337e4dbaf7c23fd6c6b740d55"
+      }
+    ]
+  },
+  "previous": {
+    "qualified": true,
+    "verified_paired_placements": 24,
+    "smaller_landing_impulse_counts_1_20_100ms": [
+      18,
+      23,
+      23
+    ],
+    "shorter_initial_contact_dwell_count": 10,
+    "p95_cost_change_ns_mean_across_courses": {
+      "tracked_first": 1409511.3333333333
+    },
+    "full_report_sha256": {
+      "tracked_first": "b91324078a3de5edf955eeeb2c4132bea1aeb71ff7280b51e0369fb0905e49ca"
+    },
+    "tracked": {
+      "landing_mean_1_20_100ms_ns": [
+        0.34108709967384504,
+        4.22781243408228,
+        12.181657097692659
+      ],
+      "landing_max_1_20_100ms_ns": [
+        2.946250491743225,
+        10.379355240681406,
+        28.220593482760584
+      ],
+      "other_mean_1_20_100ms_ns": [
+        0.7621125745168967,
+        13.652852657745333,
+        63.14009844154344
+      ],
+      "both_mean_1_20_100ms_ns": [
+        1.1031996741907417,
+        17.880665091827613,
+        75.32175553923608
+      ],
+      "peak_1_20ms_within_100ms_ns": [
+        2.946250491743225,
+        10.379355240681406
+      ],
+      "placement_error": {
+        "mean_absolute_m": 0.0004521010478516601,
+        "p95_absolute_m": 0.0007784391927555534,
+        "rms_m": 0.0007208928368484091,
+        "worst_absolute_m": 0.002918484430861956
+      },
+      "transfer": {
+        "longest_unloaded_gap_ms": 164,
+        "max_reloads_one_placement": 2,
+        "max_resolved_sustained_start_offset_ms": 122,
+        "minimum_initial_contact_dwell_ms": 1,
+        "total_reloads": 8,
+        "unresolved_at_400ms": 5,
+        "worst_1ms_within_400ms_ns": 2.946250491743225,
+        "worst_20ms_within_400ms_ns": 10.379355240681406,
+        "worst_reload_1ms_ns": 0.6085521823804732,
+        "worst_reload_20ms_ns": 5.460758765364821
+      },
+      "largest_absolute_100ms_vertical_momentum_residual_ns": 0.9335516542468696
+    },
+    "softened": {
+      "landing_mean_1_20_100ms_ns": [
+        0.13803281124337477,
+        1.6728035286420637,
+        7.914761576258034
+      ],
+      "landing_max_1_20_100ms_ns": [
+        0.559108243557841,
+        4.434704139521391,
+        18.56715423178998
+      ],
+      "other_mean_1_20_100ms_ns": [
+        0.7220726302091829,
+        14.119461438537606,
+        66.59463570744451
+      ],
+      "both_mean_1_20_100ms_ns": [
+        0.8601054414525576,
+        15.792264967179676,
+        74.50939728370257
+      ],
+      "peak_1_20ms_within_100ms_ns": [
+        1.3628079019018302,
+        5.414545545746137
+      ],
+      "placement_error": {
+        "mean_absolute_m": 0.0004693760033403667,
+        "p95_absolute_m": 0.0008430894535312872,
+        "rms_m": 0.0005988611519014057,
+        "worst_absolute_m": 0.0020545908783098366
+      },
+      "transfer": {
+        "longest_unloaded_gap_ms": 354,
+        "max_reloads_one_placement": 4,
+        "max_resolved_sustained_start_offset_ms": 146,
+        "minimum_initial_contact_dwell_ms": 1,
+        "total_reloads": 21,
+        "unresolved_at_400ms": 3,
+        "worst_1ms_within_400ms_ns": 1.3628079019018302,
+        "worst_20ms_within_400ms_ns": 5.414545545746137,
+        "worst_reload_1ms_ns": 1.1295409227053992,
+        "worst_reload_20ms_ns": 2.8759578651358613
+      },
+      "largest_absolute_100ms_vertical_momentum_residual_ns": 0.4623385365829762
+    },
+    "courses": [
+      {
+        "seed": 529,
+        "pair_valid": true,
+        "both_gait_criteria_met_on_this_course": true,
+        "p95_cost_ns": {
+          "tracked_first": {
+            "tracked_p95_ns": 790281,
+            "softened_p95_ns": 1281241,
+            "change_ns": 490960
+          }
+        },
+        "shorter_initial_contact_dwell_steps": [
+          2,
+          3,
+          5
+        ],
+        "larger_landing_impulse_steps_1_20ms": [
+          [
+            5
+          ],
+          []
+        ],
+        "unresolved_transfer_steps_at_400ms": {
+          "tracked": [
+            1,
+            2
+          ],
+          "softened": []
+        },
+        "tracked": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7197499467795486,
+            "peak_overlap_m": 0.0004834267813222555,
+            "final_double_support_ms": 2911,
+            "refined_ticks": 647,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.1674421205913662,
+            4.1094080845364225,
+            11.153667944810925
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.5667333419979382,
+            5.905036776514871,
+            15.691083577527072
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7467679151941051,
+            13.692305866863661,
+            64.17979507600626
+          ],
+          "both_mean_1_20_100ms_ns": [
+            0.9142100357854714,
+            17.80171395140008,
+            75.33346302081718
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            2.6502459234575797,
+            5.922453331569631
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.0002704566566864054,
+            "p95_absolute_m": 0.0005801028351483106,
+            "rms_m": 0.00033017950794677015,
+            "worst_absolute_m": 0.0005801028351483106
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 156,
+            "max_reloads_one_placement": 1,
+            "max_resolved_sustained_start_offset_ms": 73,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 2,
+            "unresolved_at_400ms": 2,
+            "worst_1ms_within_400ms_ns": 2.6502459234575797,
+            "worst_20ms_within_400ms_ns": 5.922453331569631,
+            "worst_reload_1ms_ns": 0.5855741284115605,
+            "worst_reload_20ms_ns": 5.460758765364821
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.11237461097988444
+        },
+        "softened": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7181126209282556,
+            "peak_overlap_m": 0.00047161253176753945,
+            "final_double_support_ms": 2965,
+            "refined_ticks": 658,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.07497315411062369,
+            1.5542608604554609,
+            7.676342849297965
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.21625034068161475,
+            2.6622918518890133,
+            9.710801211190041
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7135431109507439,
+            14.136305890823168,
+            66.84310094543919
+          ],
+          "both_mean_1_20_100ms_ns": [
+            0.7885162650613674,
+            15.690566751278627,
+            74.51944379473716
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            0.7461712364812939,
+            2.718135723251754
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.0003688883812406167,
+            "p95_absolute_m": 0.000536372829126025,
+            "rms_m": 0.00039331464791282893,
+            "worst_absolute_m": 0.000536372829126025
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 20,
+            "max_reloads_one_placement": 2,
+            "max_resolved_sustained_start_offset_ms": 146,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 6,
+            "unresolved_at_400ms": 0,
+            "worst_1ms_within_400ms_ns": 0.7461712364812939,
+            "worst_20ms_within_400ms_ns": 2.718135723251754,
+            "worst_reload_1ms_ns": 0.15338091399273493,
+            "worst_reload_20ms_ns": 2.6515493084474815
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.3553671003674026
+        },
+        "recording_sha256_manifest": "8de9ee9d3d90525a484854e1b73fb9bc012ae3494656b4f697826918e2e4401e"
+      },
+      {
+        "seed": 1601,
+        "pair_valid": true,
+        "both_gait_criteria_met_on_this_course": true,
+        "p95_cost_ns": {
+          "tracked_first": {
+            "tracked_p95_ns": 652711,
+            "softened_p95_ns": 3626135,
+            "change_ns": 2973424
+          }
+        },
+        "shorter_initial_contact_dwell_steps": [
+          3,
+          6,
+          7
+        ],
+        "larger_landing_impulse_steps_1_20ms": [
+          [
+            7
+          ],
+          [
+            5
+          ]
+        ],
+        "unresolved_transfer_steps_at_400ms": {
+          "tracked": [
+            2
+          ],
+          "softened": [
+            2
+          ]
+        },
+        "tracked": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7197357723553498,
+            "peak_overlap_m": 0.0004964703016838261,
+            "final_double_support_ms": 2911,
+            "refined_ticks": 552,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.6319807774514534,
+            4.500763381795081,
+            13.257722351270504
+          ],
+          "landing_max_1_20_100ms_ns": [
+            2.946250491743225,
+            10.379355240681406,
+            28.220593482760584
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7832540427113945,
+            13.504261503644724,
+            62.321779442347996
+          ],
+          "both_mean_1_20_100ms_ns": [
+            1.4152348201628477,
+            18.005024885439806,
+            75.5795017936185
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            2.946250491743225,
+            10.379355240681406
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.0003961012587222444,
+            "p95_absolute_m": 0.0007784391927555534,
+            "rms_m": 0.00047627970906011246,
+            "worst_absolute_m": 0.0007784391927555534
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 164,
+            "max_reloads_one_placement": 2,
+            "max_resolved_sustained_start_offset_ms": 82,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 3,
+            "unresolved_at_400ms": 1,
+            "worst_1ms_within_400ms_ns": 2.946250491743225,
+            "worst_20ms_within_400ms_ns": 10.379355240681406,
+            "worst_reload_1ms_ns": 0.2655390550796696,
+            "worst_reload_20ms_ns": 5.141392212768252
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.17687523952905337
+        },
+        "softened": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7192854869346097,
+            "peak_overlap_m": 0.0004199559206344815,
+            "final_double_support_ms": 2970,
+            "refined_ticks": 2656,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.1523789946928978,
+            2.166752851188931,
+            10.177229749938995
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.559108243557841,
+            4.434704139521391,
+            18.56715423178998
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7013033216792433,
+            13.8636871981352,
+            64.42983106370244
+          ],
+          "both_mean_1_20_100ms_ns": [
+            0.8536823163721411,
+            16.03044004932413,
+            74.60706081364143
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            0.7596690780271425,
+            5.414545545746137
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.00038711263060259987,
+            "p95_absolute_m": 0.0008430894535312872,
+            "rms_m": 0.00044283974715088586,
+            "worst_absolute_m": 0.0008430894535312872
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 50,
+            "max_reloads_one_placement": 2,
+            "max_resolved_sustained_start_offset_ms": 120,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 5,
+            "unresolved_at_400ms": 1,
+            "worst_1ms_within_400ms_ns": 0.7596690780271425,
+            "worst_20ms_within_400ms_ns": 5.414545545746137,
+            "worst_reload_1ms_ns": 0.41893042832217847,
+            "worst_reload_20ms_ns": 2.8759578651358613
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.4623385365829762
+        },
+        "recording_sha256_manifest": "d74080234b080225aebddb6d2346d1660e53d7a10b2303fcb100c9585fc11755"
+      },
+      {
+        "seed": 4093,
+        "pair_valid": true,
+        "both_gait_criteria_met_on_this_course": true,
+        "p95_cost_ns": {
+          "tracked_first": {
+            "tracked_p95_ns": 2444423,
+            "softened_p95_ns": 3208573,
+            "change_ns": 764150
+          }
+        },
+        "shorter_initial_contact_dwell_steps": [
+          2,
+          3,
+          5,
+          7
+        ],
+        "larger_landing_impulse_steps_1_20ms": [
+          [
+            2,
+            3,
+            6,
+            7
+          ],
+          []
+        ],
+        "unresolved_transfer_steps_at_400ms": {
+          "tracked": [
+            1,
+            3
+          ],
+          "softened": [
+            1,
+            3
+          ]
+        },
+        "tracked": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7193355376010226,
+            "peak_overlap_m": 0.0005003312494600391,
+            "final_double_support_ms": 2913,
+            "refined_ticks": 2455,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.22383840097871532,
+            4.073265835915338,
+            12.133580996996544
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.5770032645779105,
+            8.275827560110399,
+            21.71523532236713
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7563157656451907,
+            13.761990602727614,
+            62.91872080627604
+          ],
+          "both_mean_1_20_100ms_ns": [
+            0.980154166623906,
+            17.835256438642954,
+            75.05230180327257
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            2.4377774875919553,
+            8.52170280125041
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.0006897452281463302,
+            "p95_absolute_m": 0.002918484430861956,
+            "rms_m": 0.0011059830821163969,
+            "worst_absolute_m": 0.002918484430861956
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 161,
+            "max_reloads_one_placement": 1,
+            "max_resolved_sustained_start_offset_ms": 122,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 3,
+            "unresolved_at_400ms": 2,
+            "worst_1ms_within_400ms_ns": 2.4377774875919553,
+            "worst_20ms_within_400ms_ns": 8.52170280125041,
+            "worst_reload_1ms_ns": 0.6085521823804732,
+            "worst_reload_20ms_ns": 4.388619620468821
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.9335516542468696
+        },
+        "softened": {
+          "physics": {
+            "placements": 8,
+            "advance_m": 0.7164403891242115,
+            "peak_overlap_m": 0.0004817412414031448,
+            "final_double_support_ms": 2960,
+            "refined_ticks": 2428,
+            "reset_verified": true
+          },
+          "landing_mean_1_20_100ms_ns": [
+            0.18674628492660283,
+            1.2973968742817998,
+            5.89071212953714
+          ],
+          "landing_max_1_20_100ms_ns": [
+            0.4807990822109831,
+            2.656489793904342,
+            9.966453274090698
+          ],
+          "other_mean_1_20_100ms_ns": [
+            0.7513714579975617,
+            14.358391226654462,
+            68.51097511319193
+          ],
+          "both_mean_1_20_100ms_ns": [
+            0.9381177429241644,
+            15.655788100936263,
+            74.40168724272907
+          ],
+          "peak_1_20ms_within_100ms_ns": [
+            1.3628079019018302,
+            3.1273824428141013
+          ],
+          "placement_error": {
+            "mean_absolute_m": 0.0006521269981778835,
+            "p95_absolute_m": 0.0020545908783098366,
+            "rms_m": 0.0008515283811186693,
+            "worst_absolute_m": 0.0020545908783098366
+          },
+          "transfer": {
+            "longest_unloaded_gap_ms": 354,
+            "max_reloads_one_placement": 4,
+            "max_resolved_sustained_start_offset_ms": 107,
+            "minimum_initial_contact_dwell_ms": 1,
+            "total_reloads": 10,
+            "unresolved_at_400ms": 2,
+            "worst_1ms_within_400ms_ns": 1.3628079019018302,
+            "worst_20ms_within_400ms_ns": 3.2738024099011116,
+            "worst_reload_1ms_ns": 1.1295409227053992,
+            "worst_reload_20ms_ns": 2.2971056305233377
+          },
+          "largest_absolute_100ms_vertical_momentum_residual_ns": 0.4334294089756412
+        },
+        "recording_sha256_manifest": "cf1443c31459107a457105f2c649cff75e8193edf7d8ac62d329316f4f8d34d5"
+      }
+    ]
+  },
+  "identical_recording_files_across_fresh_execution_orders": 48
+}

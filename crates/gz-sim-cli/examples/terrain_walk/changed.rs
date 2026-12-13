@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A supported tread changes height after planning, while the right foot is airborne.
 use super::*;
+use gz_sim_scene::joint_posture::footsteps::TouchdownSurface;
 use serde_json::json;
 
 pub(super) const EDIT_MS: usize = 1200;
@@ -24,6 +25,37 @@ pub(super) fn edit(sim: &mut Simulation, change: TreadChange) -> Result<()> {
     Ok(())
 }
 
+/// Verify that the edited tread was measured while the foot was still airborne.
+pub(super) fn first_reading(
+    trace: &[Frame],
+    change: TreadChange,
+) -> Result<(usize, TouchdownSurface)> {
+    let (t, reading) = trace
+        .iter()
+        .enumerate()
+        .find_map(|(tick, f)| f.surface.map(|reading| (tick, reading)))
+        .ok_or("missing live surface reading")?;
+    let apex = (3400 * CYCLE).div_ceil(7000);
+    if t != apex + 1 || reading.actuator_tick != apex as u64 {
+        return Err("unexpected actuator tick for the airborne terrain measurement".into());
+    }
+    let planned = trace[EDIT_MS].foothold.ok_or("missing original foothold")?;
+    let delta = reading.measured_z_m - reading.planned_z_m;
+    if planned.step_index != 0
+        || planned.swing_foot != 1
+        || reading.step_index != planned.step_index
+        || reading.queried_x_m != planned.chosen_x_m
+        || reading.planned_z_m != planned.support_z_m
+        || trace[EDIT_MS].robot.loaded[1]
+        || trace[apex].robot.loaded[1]
+        || !delta.is_finite()
+        || (delta - change.delta_m()).abs() > 1e-10
+    {
+        return Err("surface reading does not match the airborne tread change".into());
+    }
+    Ok((t, reading))
+}
+
 pub(super) fn compare(path: &Path, change: TreadChange, benchmark: bool) -> Result<()> {
     let (stored, a) = run(
         path,
@@ -41,19 +73,9 @@ pub(super) fn compare(path: &Path, change: TreadChange, benchmark: bool) -> Resu
         },
         benchmark,
     )?;
-    let (t, reading) = b
-        .iter()
-        .find_map(|f| f.surface.map(|reading| (f.robot.tick, reading)))
-        .ok_or("missing live surface reading")?;
-    if t != reading.actuator_tick as usize + 1
-        || EDIT_MS >= t
-        || reading.step_index != 0
-        || a[EDIT_MS].robot.loaded[1]
-        || b[t - 1].robot.loaded[1]
-        || (reading.measured_z_m - reading.planned_z_m - change.delta_m()).abs() > 1e-10
-        || a.iter().any(|f| f.surface.is_some())
-    {
-        return Err("surface reading does not match the airborne tread change".into());
+    let (t, reading) = first_reading(&b, change)?;
+    if a[EDIT_MS].robot.loaded[1] || a.iter().any(|f| f.surface.is_some()) {
+        return Err("held walk did not retain its airborne terrain plan".into());
     }
     for (a, b) in a.iter().zip(&b).take(if change == TreadChange::Steady {
         a.len()

@@ -23,6 +23,14 @@ pub enum Course {
         seed: u64,
     },
     #[value(skip)]
+    Softened {
+        seed: u64,
+    },
+    #[value(skip)]
+    ChangingSoft {
+        change: TreadChange,
+    },
+    #[value(skip)]
     Changing {
         change: TreadChange,
         refresh: bool,
@@ -117,7 +125,10 @@ impl Course {
     pub fn senses_terrain(self) -> Option<bool> {
         match self {
             Self::Unseen { sensed, .. } => Some(sensed),
-            Self::Tracked { .. } | Self::Changing { .. } => Some(true),
+            Self::Tracked { .. }
+            | Self::Softened { .. }
+            | Self::ChangingSoft { .. }
+            | Self::Changing { .. } => Some(true),
             _ => None,
         }
     }
@@ -137,6 +148,7 @@ impl Course {
     pub fn name(self) -> &'static str {
         match self {
             Self::Tracked { .. } => "tracked",
+            Self::ChangingSoft { .. } | Self::Softened { .. } => "softened",
             Self::Changing { refresh: true, .. } => "refreshed",
             Self::Changing { refresh: false, .. } => "held",
             Self::Level => "level",
@@ -168,7 +180,9 @@ impl Course {
             start_x = end_x;
         };
         match self {
-            Self::Changing { .. } => return Self::Tracked { seed: 73 }.decks(),
+            Self::Changing { .. } | Self::ChangingSoft { .. } => {
+                return Self::Tracked { seed: 73 }.decks();
+            }
             Self::Level | Self::Push | Self::Drop => add(1.5, 0., 0., GRIP),
             Self::Ridge => {
                 add(0.16, 0., 0., GRIP);
@@ -182,7 +196,7 @@ impl Course {
                 add(0.50, 0.002, 0.002, GRIP);
                 add(1.5, 0., 0., GRIP);
             }
-            Self::Unseen { seed, .. } | Self::Tracked { seed } => {
+            Self::Unseen { seed, .. } | Self::Tracked { seed } | Self::Softened { seed } => {
                 // Generate only the SDF. The gait is given neither the seed
                 // nor this deck list. Ranges are integer millimeters.
                 let mut state = seed;
@@ -239,6 +253,12 @@ impl Course {
             String::new()
         };
         let sensing = match self {
+            Self::Softened { .. } => {
+                r#" sense_terrain="true" track_touchdown="true" soft_touchdown="true""#
+            }
+            Self::ChangingSoft { .. } => {
+                r#" sense_terrain="true" track_touchdown="true" refresh_touchdown_height="true" soft_touchdown="true""#
+            }
             Self::Unseen { sensed: true, .. } => r#" sense_terrain="true""#,
             Self::Tracked { .. } | Self::Changing { refresh: false, .. } => {
                 r#" sense_terrain="true" track_touchdown="true""#

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Compare recorded touchdown positions against each walker's chosen targets.
+//! Compare measured touchdown positions and impulses on complete terrain cohorts.
 use clap::{Parser, ValueEnum};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -8,7 +8,9 @@ use std::{error::Error, path::PathBuf, process::ExitCode};
 
 #[path = "verify_footholds/observations.rs"]
 mod observations;
-use observations::{Run, STEPS};
+use observations::{Lane, Run, STEPS};
+#[path = "verify_footholds/soft.rs"]
+mod soft;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 #[derive(Clone, Copy, ValueEnum, Serialize)]
@@ -28,12 +30,15 @@ impl Cohort {
     }
 }
 #[derive(Parser)]
-#[command(about = "Compare paired sensed and touchdown-tracked walks on a complete terrain cohort")]
+#[command(about = "Compare paired terrain walks for touchdown tracking or soft landing")]
 struct Args {
-    /// Root written by terrain_walk --track-touchdown.
+    /// Output directory from terrain_walk --track-touchdown or --soft-touchdown.
     root: PathBuf,
     #[arg(long, value_enum, default_value = "holdout")]
     cohort: Cohort,
+    /// Compare touchdown-tracked and soft-touchdown walks using full-rate native loads.
+    #[arg(long)]
+    soft_touchdown: bool,
     /// Require measured step timings for every run.
     #[arg(long)]
     require_timing: bool,
@@ -72,6 +77,9 @@ fn accuracy(a: &[f64], b: &[f64]) -> Value {
     })
 }
 fn run(args: Args) -> (bool, Value) {
+    if args.soft_touchdown {
+        return soft::verify(args);
+    }
     let mut courses = Vec::new();
     let mut all_sensed = Vec::new();
     let mut all_tracked = Vec::new();
@@ -79,8 +87,8 @@ fn run(args: Args) -> (bool, Value) {
     let mut improved_courses = 0;
     for &seed in args.cohort.seeds() {
         let root = args.root.join(format!("seed-{seed}"));
-        let sensed = Run::read(&root.join("sensed"), seed, false);
-        let tracked = Run::read(&root.join("tracked"), seed, true);
+        let sensed = Run::read(&root.join("sensed"), seed, Lane::Sensed);
+        let tracked = Run::read(&root.join("tracked"), seed, Lane::Tracked);
         let mut course = json!({
             "seed":seed, "qualified":false, "expected_placements":STEPS,
             "sensed": Run::status(&sensed), "tracked": Run::status(&tracked)
