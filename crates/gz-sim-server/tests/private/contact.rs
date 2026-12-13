@@ -744,3 +744,6 @@ fn appended_contact_failure_slot_does_not_relabel_any_retained_family() {
     server.shutdown();
     peer.close().wait().unwrap();
 }
+
+#[path = "contact_compound.rs"]
+mod compound;

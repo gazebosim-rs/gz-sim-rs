@@ -3,6 +3,12 @@
 
 # Gazebo Rust
 
+R10 is the current development milestone: [bounded compound contact attribution](docs/R10_COMPOUND_CONTACTS.md)
+for Rapier f64. R2–R9 is accepted on Main `a2f7c607` under its explicit
+browser-proof exception; the broader 2.0 application milestone remains open.
+R10 requires its own complete review and qualification before acceptance.
+
+
 Gazebo Rust runs supported SDF worlds with Bevy ECS, f64 physics, built-in
 simulation systems and Gazebo protobuf messages over upstream Rust Zenoh.
 The 1.2 release packages the Linux x86-64 local CPU simulator, robot controls

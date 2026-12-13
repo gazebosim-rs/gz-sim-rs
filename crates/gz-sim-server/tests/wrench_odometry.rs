@@ -175,14 +175,29 @@ fn check_packets(packets: &BTreeMap<String, Vec<u8>>, expected: GroundTruthOdome
     assert_eq!(tf_pose.header.take(), odom.header);
     assert_eq!(Some(tf_pose), odom.pose);
 }
-fn drain(peer: &mut Peer, _server: &mut Server, expected: Option<GroundTruthOdometrySample>) {
+fn drain(
+    peer: &mut Peer,
+    server: &mut Server,
+    expected: Option<GroundTruthOdometrySample>,
+    deadline: Instant,
+) {
     let count = usize::from(expected.is_some());
     let mut packets = BTreeMap::new();
     for (slot, channel) in ["odometry", "covariance", "transform"]
         .into_iter()
         .enumerate()
     {
-        peer.drain(slot, count);
+        let c = server.counters();
+        let context = format!(
+            "m36 epoch={} sim_ns={} gt_queued={}/{}/{} gt_failures={}",
+            server.simulation().epoch(),
+            server.simulation().elapsed().as_nanos(),
+            c.ground_truth_odometry_queued,
+            c.ground_truth_odometry_covariance_queued,
+            c.ground_truth_odometry_tf_queued,
+            c.ground_truth_odometry_failures
+        );
+        peer.drain_until(slot, count, deadline, &context);
         if count != 0 {
             assert!(
                 packets
@@ -196,7 +211,44 @@ fn drain(peer: &mut Peer, _server: &mut Server, expected: Option<GroundTruthOdom
         check_packets(&packets, expected);
     }
 }
+fn assert_clock_boundary(peer: &Peer, queued: u64) {
+    assert_eq!(
+        peer.clock_revision(),
+        queued,
+        "every prior queued world Clock must already have an actual callback"
+    );
+}
+// This subscriber is installed before the server's first update. Each update
+// queues exactly one world Clock; counters remain cumulative across reset.
+// Fence every update, including paused equal stamps, so a prior queued callback
+// cannot be mistaken for the current frame. This paces the eight-slot owner queue,
+// not the delivery of GT data: all three exact callbacks are still mandatory.
+fn update_with_clock(server: &mut Server, peer: &Peer, deadline: Instant) {
+    assert!(
+        Instant::now() < deadline,
+        "m36 unchanged five-second phase deadline"
+    );
+    let before = peer.clock_revision();
+    assert_clock_boundary(peer, server.counters().clocks_queued);
+    server.update().unwrap();
+    let c = server.counters();
+    assert_eq!(c.clocks_queued, before.checked_add(1).unwrap());
+    assert_eq!(c.clock_failures, 0);
+    peer.wait_clock_after_until(server.simulation().elapsed(), before, deadline);
+    assert_clock_boundary(peer, c.clocks_queued);
+    assert_eq!(
+        c.ground_truth_odometry_failures,
+        0,
+        "m36 frame enqueue failure epoch={} sim_ns={} queued={}/{}/{}",
+        server.simulation().epoch(),
+        server.simulation().elapsed().as_nanos(),
+        c.ground_truth_odometry_queued,
+        c.ground_truth_odometry_covariance_queued,
+        c.ground_truth_odometry_tf_queued
+    );
+}
 fn advance(server: &mut Server, peer: &mut Peer, steps: u32, observing: bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
     for _ in 0..steps {
         let before_time = server.simulation().elapsed();
         let before = sample(server).map(|s| (s.epoch, s.revision));
@@ -205,7 +257,7 @@ fn advance(server: &mut Server, peer: &mut Peer, steps: u32, observing: bool) {
             multi_step: 1,
             ..Default::default()
         }));
-        server.update().unwrap();
+        update_with_clock(server, peer, deadline);
         assert_eq!(
             server.simulation().elapsed(),
             before_time + Duration::from_millis(1)
@@ -241,7 +293,7 @@ fn advance(server: &mut Server, peer: &mut Peer, steps: u32, observing: bool) {
             );
             assert_eq!(current.pose.rotation, actual.rotation);
             if observing {
-                drain(peer, server, Some(current));
+                drain(peer, server, Some(current), deadline);
             }
         }
     }
@@ -275,7 +327,7 @@ fn admission(server: &mut Server, peer: &mut Peer, command: WrenchInput, queued:
             Instant::now() < deadline,
             "actual semantic admission deadline: {command:?}"
         );
-        server.update().unwrap();
+        update_with_clock(server, peer, deadline);
         std::thread::yield_now();
     }
 }
@@ -290,9 +342,9 @@ fn watch_outputs(server: &mut Server, peer: &mut Peer, phase: &'static str) {
         peer.start_recording(slot);
     }
     peer.ready_in_phase(&server.zenoh_session(), phase);
-    drain(peer, server, None);
+    drain(peer, server, None, Instant::now() + Duration::from_secs(5));
 }
-fn reset_loaded(server: &mut Server) {
+fn reset_loaded(server: &mut Server, peer: &Peer) {
     let epoch = server.simulation().epoch();
     assert!(server.apply_local_control(WorldControl {
         pause: true,
@@ -302,7 +354,7 @@ fn reset_loaded(server: &mut Server) {
         }),
         ..Default::default()
     }));
-    server.update().unwrap();
+    update_with_clock(server, peer, Instant::now() + Duration::from_secs(5));
     assert_eq!(
         (server.simulation().epoch(), server.simulation().elapsed()),
         (epoch + 1, Duration::ZERO)
@@ -364,15 +416,21 @@ fn actual_wire_commands_drive_one_body_and_all_three_feedback_streams_through_li
     let mut server = network.server(sim, options.clone()).unwrap();
     assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
     let mut peer = start_peer(&network, &server, body);
-    drain(&mut peer, &mut server, None);
+    drain(
+        &mut peer,
+        &mut server,
+        None,
+        Instant::now() + Duration::from_secs(5),
+    );
     advance(&mut server, &mut peer, 20, true);
     let initial = sample(&server).unwrap();
     assert_eq!(motion(&server), ([0.0; 3], [0.0; 3]));
 
     admission(&mut server, &mut peer, WrenchInput::OnceForce, 1, 0);
     let paused_sample = sample(&server).unwrap();
+    let paused_deadline = Instant::now() + Duration::from_secs(5);
     for _ in 0..3 {
-        server.update().unwrap();
+        update_with_clock(&mut server, &peer, paused_deadline);
     }
     assert_eq!(
         (
@@ -390,7 +448,7 @@ fn actual_wire_commands_drive_one_body_and_all_three_feedback_streams_through_li
     close(motion(&server).0[0], 0.042);
     admission(&mut server, &mut peer, WrenchInput::OnceForce, 1, 0);
     admission(&mut server, &mut peer, WrenchInput::Clear, 0, 1);
-    server.update().unwrap();
+    update_with_clock(&mut server, &peer, Instant::now() + Duration::from_secs(5));
     advance(&mut server, &mut peer, 1, true);
     close(motion(&server).0[0], 0.044);
     advance(&mut server, &mut peer, 19, true);
@@ -421,7 +479,7 @@ fn actual_wire_commands_drive_one_body_and_all_three_feedback_streams_through_li
     admission(&mut server, &mut peer, WrenchInput::OnceForce, 1, 0);
     admission(&mut server, &mut peer, WrenchInput::PersistentForce, 2, 0);
     drop_outputs(&mut server, &mut peer);
-    reset_loaded(&mut server);
+    reset_loaded(&mut server, &peer);
     assert_eq!(
         (
             id(server.simulation(), "default::rig::body"),
@@ -462,7 +520,7 @@ fn actual_wire_commands_drive_one_body_and_all_three_feedback_streams_through_li
     advance(&mut server, &mut peer, 20, true);
     close(motion(&server).1[2], 0.122);
     admission(&mut server, &mut peer, WrenchInput::Clear, 0, 1);
-    server.update().unwrap();
+    update_with_clock(&mut server, &peer, Instant::now() + Duration::from_secs(5));
     advance(&mut server, &mut peer, 20, true);
     close(motion(&server).1[2], 0.122);
     assert_eq!(motion(&server).0, [0.0; 3]);
@@ -475,7 +533,7 @@ fn actual_wire_commands_drive_one_body_and_all_three_feedback_streams_through_li
     assert!(sample(&server).is_none());
     assert!(!gz_sim_scene::apply_link_wrench_active(server.simulation()));
     peer.assert_all_retired_in_phase("removal");
-    reset_loaded(&mut server);
+    reset_loaded(&mut server, &peer);
     assert_eq!(id(server.simulation(), "default::rig::body"), body);
     watch_outputs(&mut server, &mut peer, "removal-reset");
     advance(&mut server, &mut peer, 20, true);
@@ -527,6 +585,57 @@ fn invalid_clock_wire_receipt_stays_latched_across_fences_and_completion() {
         .wait()
         .unwrap();
     peer.wait_clock(Duration::from_millis(1));
+    let cursor = peer.clock_revision();
+    assert!(!peer.clock_observed_after(Duration::from_millis(1), cursor));
+    assert_clock_boundary(&peer, cursor);
+    assert!(
+        catch_unwind(AssertUnwindSafe(|| assert_clock_boundary(
+            &peer,
+            cursor + 1
+        )))
+        .is_err()
+    );
+    // Equal paused stamps require a genuinely later callback, not cached time.
+    publisher
+        .put(clock(0, 1_000_000).encode_to_vec())
+        .attachment("gz.msgs.Clock")
+        .wait()
+        .unwrap();
+    peer.wait_clock_after_until(
+        Duration::from_millis(1),
+        cursor,
+        Instant::now() + Duration::from_secs(5),
+    );
+    assert!(peer.clock_observed_after(Duration::from_millis(1), cursor));
+    assert_eq!(peer.clock_revision(), cursor + 1);
+    assert_clock_boundary(&peer, cursor + 1);
+    let expired = Instant::now()
+        .checked_sub(Duration::from_millis(1))
+        .unwrap();
+    // Even known fresh data cannot satisfy an already expired caller phase.
+    assert!(
+        catch_unwind(AssertUnwindSafe(|| peer.wait_clock_after_until(
+            Duration::from_millis(1),
+            cursor,
+            expired
+        )))
+        .is_err()
+    );
+    assert_eq!(peer.clock_revision(), cursor + 1);
+    peer.watch(0);
+    peer.start_recording(0);
+    assert!(
+        catch_unwind(AssertUnwindSafe(|| peer.drain_until(
+            0,
+            0,
+            expired,
+            "expired-empty-FIFO-control"
+        )))
+        .is_err()
+    );
+    // Deadline refusal leaves both mutexes usable and does not consume data.
+    peer.drain(0, 0);
+    peer.unwatch(0);
     // A real later callback exceeds the original signed-nanosecond bound.
     publisher
         .put(clock(i64::MAX, 0).encode_to_vec())
@@ -544,6 +653,21 @@ fn invalid_clock_wire_receipt_stays_latched_across_fences_and_completion() {
         catch_unwind(AssertUnwindSafe(
             || peer.wait_clock(Duration::from_millis(1))
         ))
+        .is_err()
+    );
+    assert!(catch_unwind(AssertUnwindSafe(|| peer.clock_revision())).is_err());
+    assert!(
+        catch_unwind(AssertUnwindSafe(
+            || peer.clock_observed_after(Duration::from_millis(1), cursor)
+        ))
+        .is_err()
+    );
+    assert!(
+        catch_unwind(AssertUnwindSafe(|| peer.wait_clock_after_until(
+            Duration::from_millis(1),
+            cursor,
+            Instant::now() + Duration::from_secs(5)
+        )))
         .is_err()
     );
     assert!(catch_unwind(AssertUnwindSafe(|| peer.finish())).is_err());

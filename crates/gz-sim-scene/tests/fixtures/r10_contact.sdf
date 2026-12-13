@@ -1,0 +1,20 @@
+<?xml version='1.0'?>
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<sdf version='1.12'><world name='default'>
+<gravity>0 0 0</gravity><physics name='step' type='ode'><max_step_size>0.001</max_step_size></physics>
+<model name='support'><static>true</static><link name='body'>
+<!-- Deliberately reverse the other body's child order. -->
+<collision name='right_floor'><pose>1 0 -0.95 0 0 0</pose><geometry><box><size>1 2 1</size></box></geometry></collision>
+<collision name='left_floor'><pose>-1 0 0.95 0 0 0</pose><geometry><box><size>1 2 1</size></box></geometry></collision>
+</link></model>
+<model name='rig'><link name='body'>
+<inertial><mass>1</mass><inertia><ixx>10</ixx><iyy>10</iyy><izz>10</izz></inertia></inertial>
+<collision name='left'><pose>-1 0 0 0 0 0</pose><geometry><sphere><radius>0.5</radius></sphere></geometry></collision>
+<collision name='right'><pose>1 0 0 0 0 0</pose><geometry><sphere><radius>0.5</radius></sphere></geometry></collision>
+<sensor name='touch_left' type='contact'><update_rate>100</update_rate>
+<contact><collision>left</collision><topic>/r10/left</topic></contact></sensor>
+<sensor name='touch_right' type='contact'><update_rate>50</update_rate>
+<contact><collision>right</collision><topic>/r10/right</topic></contact></sensor>
+</link></model>
+</world></sdf>

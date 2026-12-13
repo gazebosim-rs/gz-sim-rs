@@ -47,7 +47,13 @@ type Inspect = Arc<dyn Fn(&[u8]) -> Result<Identity, String> + Send + Sync>;
 #[derive(Default)]
 struct ClockObservation {
     stamp: Option<Duration>,
+    revision: u64,
     error: Option<String>,
+}
+impl ClockObservation {
+    fn reaches(&self, expected: Duration, after: Option<u64>) -> bool {
+        self.stamp == Some(expected) && after.is_none_or(|after| self.revision > after)
+    }
 }
 type ClockState = Arc<(Mutex<ClockObservation>, Condvar)>;
 type ClockWatch = (zenoh::pubsub::Subscriber<()>, ClockState, String);
@@ -56,6 +62,8 @@ type ClockWatch = (zenoh::pubsub::Subscriber<()>, ClockState, String);
 /// Process identity may be a UUID or an upstream Zenoh ID; node identity stays a UUID.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DiscoveryRecord {
+    key: String,
+    role: String,
     process: String,
     node: String,
     types: String,
@@ -112,6 +120,8 @@ pub fn discovery_records(
         assert_eq!(&fields[11..], &["%", "%"]);
         assert!(records.len() < 64, "bounded wire discovery records");
         records.push(DiscoveryRecord {
+            key: key.into(),
+            role: role.into(),
             process: fields[2].into(),
             node: fields[3].into(),
             types: fields[10].into(),
@@ -119,6 +129,46 @@ pub fn discovery_records(
     }
     records.sort();
     records
+}
+impl DiscoveryRecord {
+    /// Input declaration identity, not command receipt or semantic admission.
+    pub fn is_input_generation(&self, key: &str, types: &str, previous: Option<&Self>) -> bool {
+        self.key == key
+            && self.role == "MS"
+            && self.types == types
+            && previous.is_none_or(|old| {
+                old.key == key
+                    && old.role == "MS"
+                    && old.types == types
+                    && old.process == self.process
+                    && old.node != self.node
+            })
+    }
+}
+/// Observe exactly one current input declaration on this route. A replacement
+/// must retain the process/type while changing this route's actual node UUID.
+/// The old token must be absent from the complete snapshot. No put is sent.
+pub fn input_generation_until(
+    observer: &zenoh::Session,
+    key: &str,
+    types: &str,
+    previous: Option<&DiscoveryRecord>,
+    deadline: Instant,
+) -> DiscoveryRecord {
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(!left.is_zero(), "input generation deadline for {key}");
+        let mut records =
+            discovery_records(observer, key, "MS", left.min(Duration::from_millis(100)));
+        assert!(
+            Instant::now() < deadline,
+            "late input generation snapshot for {key}: {records:?}"
+        );
+        if records.len() == 1 && records[0].is_input_generation(key, types, previous) {
+            return records.remove(0);
+        }
+        std::thread::yield_now();
+    }
 }
 pub fn expect_discovery_until(
     observer: &zenoh::Session,
@@ -600,7 +650,13 @@ impl Peer {
                     Ok(sim)
                 })();
                 match result {
-                    Ok(stamp) => saved.stamp = Some(stamp),
+                    Ok(stamp) => match saved.revision.checked_add(1) {
+                        Some(revision) => {
+                            saved.stamp = Some(stamp);
+                            saved.revision = revision;
+                        }
+                        None => saved.error = Some("Clock callback revision exhausted".into()),
+                    },
                     Err(error) => saved.error = Some(error),
                 }
                 changed.notify_all();
@@ -615,23 +671,61 @@ impl Peer {
             assert!(error.is_none(), "retained wire Clock failure: {error:?}");
         }
     }
+    pub fn clock_revision(&self) -> u64 {
+        let (_, shared, _) = self.clock.as_ref().expect("same-session Clock subscriber");
+        let observed = shared.0.lock().unwrap();
+        let (revision, error) = (observed.revision, observed.error.clone());
+        drop(observed);
+        assert!(error.is_none(), "retained wire Clock failure: {error:?}");
+        revision
+    }
+    pub fn clock_observed_after(&self, expected: Duration, after: u64) -> bool {
+        let (_, shared, _) = self.clock.as_ref().expect("same-session Clock subscriber");
+        let observed = shared.0.lock().unwrap();
+        let (reached, error) = (
+            observed.reaches(expected, Some(after)),
+            observed.error.clone(),
+        );
+        drop(observed);
+        assert!(error.is_none(), "retained wire Clock failure: {error:?}");
+        reached
+    }
     pub fn wait_clock(&self, expected: Duration) {
+        self.wait_clock_until(expected, None, Instant::now() + Duration::from_secs(5));
+    }
+    /// Actual fresh Clock callback, sharing the caller's existing phase deadline.
+    /// This witnesses queue progress, not delivery of another publisher's data.
+    pub fn wait_clock_after_until(&self, expected: Duration, after: u64, deadline: Instant) {
+        self.wait_clock_until(expected, Some(after), deadline);
+    }
+    fn wait_clock_until(&self, expected: Duration, after: Option<u64>, deadline: Instant) {
+        self.check_clock();
+        assert!(
+            Instant::now() < deadline,
+            "actual same-session Clock phase deadline before wait"
+        );
         let (_, shared, _) = self.clock.as_ref().expect("same-session Clock subscriber");
         let observed = shared.0.lock().unwrap();
         let (observed, _) = shared
             .1
-            .wait_timeout_while(observed, Duration::from_secs(5), |value| {
-                value.error.is_none() && value.stamp != Some(expected)
-            })
+            .wait_timeout_while(
+                observed,
+                deadline.saturating_duration_since(Instant::now()),
+                |value| value.error.is_none() && !value.reaches(expected, after),
+            )
             .unwrap();
         let error = observed.error.clone();
-        let stamp = observed.stamp;
+        let (stamp, revision) = (observed.stamp, observed.revision);
+        let reached = observed.reaches(expected, after);
         drop(observed);
         assert!(error.is_none(), "retained wire Clock failure: {error:?}");
-        assert_eq!(
-            stamp,
-            Some(expected),
-            "actual same-session nondue Clock fence"
+        assert!(
+            Instant::now() < deadline,
+            "actual same-session Clock phase deadline after wait: expected={expected:?} after={after:?} observed={stamp:?} revision={revision}"
+        );
+        assert!(
+            reached,
+            "actual same-session Clock fence: expected={expected:?} after={after:?} observed={stamp:?} revision={revision}"
         );
     }
     pub fn prime(&mut self, slot: usize, target: Duration) {
@@ -697,21 +791,44 @@ impl Peer {
         state.mode = Mode::Record;
     }
     pub fn drain(&mut self, slot: usize, count: usize) {
+        self.drain_until(
+            slot,
+            count,
+            Instant::now() + Duration::from_secs(5),
+            "unspecified",
+        );
+    }
+    pub fn drain_until(&mut self, slot: usize, count: usize, deadline: Instant, context: &str) {
         self.check_clock();
+        assert!(context.len() <= 256);
+        assert!(
+            Instant::now() < deadline,
+            "actual wire FIFO phase deadline before wait: context={context}"
+        );
         assert!(count <= self.channels[slot].route.fifo_cap);
         let channel = &self.channels[slot];
         let (mutex, changed) = &*channel.state;
-        let deadline = Instant::now() + Duration::from_secs(5);
         let mut state = mutex.lock().unwrap();
         assert!(channel.subscriber.is_some() && state.mode == Mode::Record);
         while state.fifo.len() < count && state.error.is_none() {
             let left = deadline.saturating_duration_since(Instant::now());
-            assert!(
-                !left.is_zero(),
-                "actual wire FIFO deadline: {}",
+            if left.is_zero() {
+                let (received, error) = (state.fifo.len(), state.error.clone());
+                drop(state);
+                panic!(
+                    "actual wire FIFO deadline: {} context={context} expected={count} received={received} callback_error={error:?}",
+                    channel.route.key
+                );
+            }
+            state = changed.wait_timeout(state, left).unwrap().0;
+        }
+        if Instant::now() >= deadline {
+            let (received, error) = (state.fifo.len(), state.error.clone());
+            drop(state);
+            panic!(
+                "actual wire FIFO phase deadline after wait: {} context={context} expected={count} received={received} callback_error={error:?}",
                 channel.route.key
             );
-            state = changed.wait_timeout(state, left).unwrap().0;
         }
         assert!(state.error.is_none(), "wire callback: {:?}", state.error);
         assert_eq!(

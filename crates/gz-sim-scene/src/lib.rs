@@ -455,6 +455,7 @@ pub struct ImuPublication {
 struct SceneContext<'a> {
     gpu_tool_scene: bool,
     sole_observers: bool,
+    contact_compounds: bool,
     world: &'a str,
     engine: PhysicsEngine,
     spherical_coordinates: Option<sdformat::SphericalCoordinates>,
@@ -814,7 +815,7 @@ fn load_world_with_automatic_owner(
     let magnetic_consumer = magnetometer::preflight(&sdf, world, engine)?;
     let air_speed_consumer = air_speed::preflight(&sdf, world, engine)?;
     logical_camera::preflight(&sdf, world, engine)?;
-    contact_sensor::preflight(&sdf, world, engine)?;
+    let contact_compounds = contact_sensor::preflight(&sdf, world, engine)?;
     producer_guard::validate_for_engine(
         world,
         magnetic_consumer,
@@ -938,6 +939,7 @@ fn load_world_with_automatic_owner(
     let mut context = SceneContext {
         gpu_tool_scene,
         sole_observers: sole_plan.is_some(),
+        contact_compounds,
         world: world_name,
         engine,
         spherical_coordinates: world.spherical_coordinates.clone(),
@@ -1468,6 +1470,7 @@ fn build_model(
             observer
                 || (gpu_arm && link.collisions.is_empty())
                 || link.collisions.len() == 1
+                || (context.contact_compounds && (1..=2).contains(&link.collisions.len()))
                 || (context.engine == PhysicsEngine::MultiFidelity && !link.collisions.is_empty()),
             name,
             "collision count (expected one)",
@@ -1513,7 +1516,8 @@ fn build_model(
             require(
                 identity(local)
                     || (gpu_arm && matches!(collision.geometry, Geometry::Sphere { .. }))
-                    || (context.engine == PhysicsEngine::MultiFidelity
+                    || ((context.engine == PhysicsEngine::MultiFidelity
+                        || context.contact_compounds)
                         && matches!(
                             collision.geometry,
                             Geometry::Sphere { .. }
@@ -1721,7 +1725,19 @@ fn build_model(
                                 rotation: part.orientation,
                             })
                         });
-                    let id = if compound {
+                    let id = if compound && context.contact_compounds {
+                        backend
+                            .downcast_mut::<gz_physics_rapier::RapierBackend>()
+                            .expect("validated Rapier contact plan")
+                            .spawn_compound_link(
+                                &solids,
+                                spec,
+                                rotation,
+                                inertia,
+                                MaterialLinkMotion::Ordinary,
+                                None,
+                            )?
+                    } else if compound {
                         let native =
                             backend
                                 .downcast_mut::<MultiFidelityBackend>()
@@ -1846,16 +1862,18 @@ fn build_model(
             .expect("loader assigned the link identity")
             .get();
         context.links.insert(name.clone(), link_id);
-        for (child_name, child_pose, kind, visual, density) in link
+        for (child_name, child_pose, kind, visual, density, part) in link
             .collisions
             .iter()
-            .map(|child| {
+            .enumerate()
+            .map(|(part, child)| {
                 (
                     &child.name,
                     &child.pose,
                     EntityKind::Collision,
                     None,
                     child.density,
+                    Some(part as u32),
                 )
             })
             .chain(link.visuals.iter().map(|child| {
@@ -1864,6 +1882,7 @@ fn build_model(
                     &child.pose,
                     EntityKind::Visual,
                     Some(child),
+                    None,
                     None,
                 )
             }))
@@ -1879,6 +1898,17 @@ fn build_model(
                 world,
             )?;
             sim.world_mut().entity_mut(entity).insert(AttachedPose);
+            if context.contact_compounds
+                && let Some(part) = part
+            {
+                sim.world_mut()
+                    .entity_mut(entity)
+                    .insert(contact_sensor::CollisionBinding {
+                        link: link_id,
+                        body: id.expect("contact plan has native bodies"),
+                        part,
+                    });
+            }
             if let Some(density) = density {
                 sim.world_mut()
                     .entity_mut(entity)

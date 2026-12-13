@@ -3,6 +3,20 @@
 
 # Gazebo Rust 1.2 support
 
+## Current source development: R10
+
+The accepted R2–R9 source at Main `a2f7c607` adds bounded ContactSensor geometry,
+explicit URDF loading/trees, exact-step control, the independent Python wire
+client, scalar 320x240 cameras and a separate CPU/viewer installation profile.
+Its owner-waived browser/control/shutdown proof remains unverified. These source
+increments do not relabel the published 1.2 binary assets described below.
+
+[R10](R10_COMPOUND_CONTACTS.md) is in development: up to two primitive collisions
+per Rapier link and two contact sensors with truthful child geometry/identity.
+R10 is not yet qualified or accepted. Its own strict Source/review/runtime/wire
+and coverage/hosted/audit gates remain required; there is no force/torque claim.
+
+
 Version 1.2 adds [walking on finite supports](measurements/local-manipulation/terrain-walk.md) to [level walking and repeated foot impacts](measurements/local-manipulation/walking-robot.md). A supported configuration
 must satisfy its backend, feature, topology, geometry, rate and resource limits.
 Parsing an SDF element alone does not establish simulation or wire support.

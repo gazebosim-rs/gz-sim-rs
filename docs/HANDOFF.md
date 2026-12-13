@@ -1,6 +1,37 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
+# R10 handoff: bounded compound contact attribution
+
+R10 integrates on Main `9b0c0878b14b0c427efb580da921fc5935dd943d`, preserving
+its Touchdown, sensed-terrain and restored-sensor regressions, under the owner's
+2026-12-12 direction to run this milestone to completion. The unchanged R10
+production/regression implementation is complete. Checked commit `115f5558` and
+its normal/local DATA/exact hosted CI evidence remain frozen on base `574f78e2`;
+they do not qualify this combined Source. Whole independent review precedes one
+consolidated normal/strict, exact hosted CI and independent DATA cycle. Read [the contract](R10_COMPOUND_CONTACTS.md)
+and [delivery plan](DELIVERY_PLAN.md). Native geometry attribution, scene
+admission/sampling and server wire regressions are disjoint author tracks; Root
+integrates and owns shared documentation, review and serial final operations.
+
+Do not confuse body identity with collision child identity or use a clustered
+solver manifold to invent its child. Preserve bounded geometry, original
+primitive behavior, actual native child transforms and canonical wire metadata.
+Finish the code/regression/docs batch and independent Source review before tests
+or lint. Keep strict coverage, exact hosted CI and independent retained audits.
+Record actual results in retained evidence and the maintained public tracker.
+
+R2–R9 closeout is accepted with the explicit owner exception; browser proof stays
+waived/unverified and its four failures remain. No further closed-phase browser
+retry is selected. R10 changes no viewer/distribution and requires its own native
+and wire proof. Preserve Fuel, frozen/pending trees, compiler targets and the live
+demo; this work never authorizes ending/restarting that persistent session.
+
+## Historical source handoff before R10
+
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Next-major release handoff
 
 Gazebo Rust 1.0.0 is accepted and published from Main

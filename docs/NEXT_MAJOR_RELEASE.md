@@ -3,6 +3,28 @@
 
 # Next major release: practical robot applications
 
+## Current bounded increment: R10
+
+The R2–R9 wave is accepted on Main `a2f7c60732b9979513cd710400431530368bb91f`
+with all nonbrowser required gates passed and the owner's phase-specific
+browser/control/shutdown proof exception recorded as waived and unverified.
+The four failed/incomplete browser attempts remain evidence. This does not close
+the 2.0 application milestone or publish a new version/distribution.
+
+The owner directed [R10 compound contact attribution](R10_COMPOUND_CONTACTS.md)
+through completion: bounded Rapier f64 primitive child geometry and canonical
+Contacts, independent sensor demand and immutable collision identities. Native,
+scene and wire authors work in parallel; integrate and independently review the
+whole implementation/regression/docs batch before the final required checks.
+The current integration base is Main `9b0c0878b14b0c427efb580da921fc5935dd943d`, including
+its Touchdown changes. The complete R10 implementation must be reviewed and
+qualified on this combined Source. Checked commit `115f5558` on `574f78e2` retains
+its own normal/local DATA/exact hosted CI passes without qualification transfer.
+R10 remains unqualified until this combined Source's actual gates pass. Historical first/second
+wave selection and qualification requirements below describe their recorded
+Source; they do not reopen the accepted R2–R9 phase or extend its exception.
+
+
 Gazebo Rust 1.0.0 is accepted at `13d674dde599afb8f93580b9e2168053c55e05bb`.
 Its source, tag, assets and support boundary remain frozen. The next major release
 will connect admitted physics, robot models, perception and external control into

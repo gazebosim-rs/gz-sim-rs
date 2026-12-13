@@ -3,6 +3,15 @@
 
 # R2: bounded ContactSensor geometry publication
 
+## Later source checkpoint
+
+R2 was accepted within R2–R9 on Main `a2f7c607`, with the browser-based closeout
+exception explicitly waived and unverified. The original bounded contract below
+still describes the one-collision/one-sensor R2 slice. Current
+[R10 development](R10_COMPOUND_CONTACTS.md) extends child attribution separately;
+its code and new acceptance evidence do not inherit a passing result from R2.
+
+
 This candidate adds one loaded contact sensor to Rapier f64. It is implementation
 source awaiting independent review and consolidated qualification, not a passing
 release or a change to the frozen 1.0 distribution.

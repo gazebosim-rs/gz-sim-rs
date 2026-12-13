@@ -44,6 +44,18 @@ Updated with the owner's wire-only interoperability decision on 2026-12-05. `Con
 
 | D33 | Confirmed (2026-11-17 owner instruction) | Drop DART and MuJoCo entirely as product backends. Cancel PHY-03/PHY-04 and all remaining adapter implementation, parity, optimization and distribution work; remove their workspace crates, consumer dependencies/features and dedicated build/test/provisioning jobs. Keep Rapier f64 and TPE. Preserve historical results, pending worktrees, original fixtures and attribution; reference observations still required to test retained Rapier/system behavior are not product backends or new DART/MuJoCo development. Remaining-engine assertions, coverage thresholds, Source review and mandatory final checks stay intact. See BACKEND_RETIREMENT.md. |
 | D34 | Confirmed (2026-12-05 owner instruction) | Support interoperability at the wire protocol only. Cancel C++ client/API/ABI and native-client process compatibility obligations and retire their dedicated SDK, compiler, provisioning and qualification gates. Keep canonical protobuf schemas/golden payloads, existing supported topic/type/discovery/service/publication semantics and meaningful language-neutral wire controls using unmodified upstream Rust Zenoh. The owner-expanded boundary removes all owned C++ code and dedicated infrastructure, including unsupported entry-point tombstones; frozen source originals, captured goldens and actual failures remain evidence, not active build prerequisites or newly passing tests. Preserve independent Rust physics/rendering, Python, lifecycle and strict qualification requirements. See WIRE_INTEROPERABILITY.md. |
+| D35 | Confirmed (2026-12-12 owner instruction) | Close the integrated R2–R9 phase without browser shutdown proof. Its browser/application/control/shutdown qualification remains waived and unverified for that closeout only; preserve the four failed/incomplete attempts and claim no browser DATA pass. All other required gates and exact Main promotion passed. This does not complete the 2.0 application milestone, alter future phase gates or authorize stopping the persistent demo. |
+
+## Current bounded selection: R10 compound contact attribution
+
+The owner authorized R10 implementation through completion after accepted R2–R9
+on Main `a2f7c60732b9979513cd710400431530368bb91f`. Retain bounded Rapier f64
+geometry and canonical Contacts while identifying at most two primitive collision
+children per link and supporting at most two contact sensors. The
+[R10 contract](R10_COMPOUND_CONTACTS.md) specifies exact input, geometry, identity,
+demand/lifecycle and qualification bounds. New evidence must qualify this Source;
+D35 applies only to the closed R2–R9 phase. No new solver, transport or backend
+framework, force estimate or viewer/distribution profile is selected.
 
 ## Current interoperability boundary: D34
 
@@ -78,7 +90,7 @@ sensor implementation for later phases. The observed viewer currently needs a
 live scene/pose/control connection. No new transport framework or system plugin
 architecture is authorized. M1 acceptance must demonstrate the real browser.
 
-## Current bounded selection under D30–D34: 1.0
+## Historical bounded selection under D30–D34: 1.0
 
 The owner requested completion of the 1.0 release after accepted C++ retirement
 on Main `8d29774eeaa89d8f923e184de52f758cb78c06bd`. Release the existing

@@ -110,7 +110,7 @@ pub(super) type Prepared = BTreeMap<
         Arc<world_io::ContactOutput>,
     ),
 >;
-const MAX_CONTACTS: usize = 1;
+const MAX_CONTACTS: usize = 2;
 
 fn world_name(simulation: &Simulation) -> Result<&str, Error> {
     let mut owners = simulation
