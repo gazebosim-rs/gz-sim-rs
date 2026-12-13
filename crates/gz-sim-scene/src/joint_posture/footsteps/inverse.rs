@@ -133,6 +133,9 @@ impl SupportControl {
             feet: [foot("left")?, foot("right")?],
         })
     }
+    pub(super) fn foot_local_com(&self, side: usize) -> DVec3 {
+        self.links[self.feet[side]].local_com
+    }
     pub(super) fn foot_centers(&self, be: &PhysicsBackend) -> Result<[DVec2; 2], PhysicsError> {
         let point = |i: usize| {
             be.state(self.links[i].id)

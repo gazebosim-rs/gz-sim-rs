@@ -1,5 +1,17 @@
 # Local physics worklog
 
+## 2026-12-12 — Touchdown tracking on sensed steps
+
+Started from main `574f78e2`. [Run the ten local phases and inspect the walks](measurements/local-manipulation/touchdown-tracking.md).
+
+* Reproduced the three historical reversed landings with matched native states at liftoff. Separating height and horizontal position showed that the extra 52 ms airborne on course 127 step one let the foot travel back past its original touchdown. The final feedback reduced the three matched misses from 3.38, 15.32 and 7.91 mm to 0.65, 0.75 and 0.61 mm. [Matched swings](measurements/local-manipulation/landing-probe.md)
+* The Rust Bevy walking controller now feeds measured horizontal foot position and velocity back to the hip, knee and ankle motor references on descent. It respects early recovery, limits the correction to 50 mm and stops correcting a loaded foot. Original SDF walks retain their behavior.
+* Kept the control law fixed before evaluating seeds 529, 1601 and 4093. Across 24 reserved landings, mean absolute error fell from 6.653 to 0.452 mm, worst error from 12.148 to 2.918 mm. All six fresh walks crossed, supported both feet at the end and repeated after reset. On the three previously seen courses, mean error fell from 7.057 to 0.343 mm. The absolute mean horizontal approach speed fell while the first 20 ms carried more upward impulse. [Independent validation](measurements/local-manipulation/touchdown-validation.md)
+* A second optional terrain reading observes the chosen sole footprint at the swing apex. Raising the first tread 6 mm or lowering it 3 mm while the leg was airborne changed its same-swing approach. The paired stationary runs matched every public sample. The range calculation preserves motor commands exactly when the only difference is sub-picometre ray arithmetic on an unchanged plane.
+* The recorder retains every unloaded-to-loaded transition, the incoming native foot velocity, first interval and 20 ms impulses, reset and timing. A synchronized gz-web-rs replay retains native poses and overlays each target with its measured arrival. The independent checker reconstructs all landings, checks raw contact transitions and validates the held-out cohort separately from the diagnostic courses.
+* All 423 scene tests passed. Changed scene production covered 220/222 executable lines and 307/319 regions. Recorder and verifier code covered 876/882 lines and 1,513/1,570 regions. Twelve final course and changed-tread replays played and reset in gz-web-rs. A reversed-order run reproduced all 24 fresh placements byte for byte. [Timing and contact measurements](measurements/local-manipulation/tracked-footholds.json)
+* Next local physics work is reducing early landing load while keeping the gains in horizontal accuracy.
+
 ## 2026-12-12 — Sensed footholds on unseen steps
 
 [Run both gaits and inspect the measurements](measurements/local-manipulation/sensed-footholds.md).

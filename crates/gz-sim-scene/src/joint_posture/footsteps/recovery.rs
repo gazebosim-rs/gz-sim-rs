@@ -10,12 +10,12 @@ impl FootstepController {
         t: &mut Target,
         ctl: &PostureController,
         be: &PhysicsBackend,
-    ) -> Result<(), PhysicsError> {
+    ) -> Result<bool, PhysicsError> {
         let scheduled = (2700..6600).contains(&t.local_tick);
         let acquired =
             self.plan.support_relative && self.plan.motion == super::FootstepMotion::Step;
         if !scheduled && !(acquired && t.local_tick >= 4700) {
-            return Ok(());
+            return Ok(false);
         }
         let swing = t.swing_foot;
         let feet = self.support.foot_centers(be)?;
@@ -45,7 +45,7 @@ impl FootstepController {
             0.
         };
         if risk == 0. && missed == 0. {
-            return Ok(());
+            return Ok(false);
         }
         let loaded = foot_loaded(be, self.foot_ids[swing], self.floor)?;
         if risk > 0. {
@@ -54,14 +54,18 @@ impl FootstepController {
         if acquired && loaded {
             t.acquire_support(displacement, risk.max(missed));
         }
-        Ok(())
+        Ok(risk > 0. || acquired && loaded)
     }
 }
 fn smooth(fraction: f64) -> f64 {
     let x = fraction.clamp(0., 1.);
     x * x * (3. - 2. * x)
 }
-fn foot_loaded(be: &PhysicsBackend, foot: BodyId, _floor: BodyId) -> Result<bool, PhysicsError> {
+pub(super) fn foot_loaded(
+    be: &PhysicsBackend,
+    foot: BodyId,
+    _floor: BodyId,
+) -> Result<bool, PhysicsError> {
     if let Some(world) = be.downcast_ref::<gz_physics_multifidelity::MultiFidelityBackend>() {
         return world.has_upward_fixed_contact(foot, 1.);
     }

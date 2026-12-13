@@ -6,6 +6,9 @@ use glam::{DQuat, DVec2, DVec3};
 use gz_physics::{PhysicsBackend, PhysicsError};
 use gz_physics_multifidelity::MultiFidelityBackend;
 use serde::Serialize;
+mod refresh;
+use refresh::LandingFootprint;
+pub use refresh::TouchdownSurface;
 
 /// Measured heights and the resulting world-frame command, held throughout one placement.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -30,13 +33,61 @@ pub(in crate::joint_posture) struct SensedStep {
     pub(in crate::joint_posture) decision: FootholdDecision,
     pub(super) previous_offset: [f64; 2],
     pub(super) stance_z: f64,
+    pub(super) tracking: super::tracking::StepTracking,
     pub(super) previous_z: [f64; 2],
+    footprint: Option<LandingFootprint>,
+}
+
+impl SensedStep {
+    pub(super) fn command(&self) -> FootholdDecision {
+        self.command_with_refresh(1.)
+    }
+
+    pub(super) fn swing_command(&self, phase: f64) -> FootholdDecision {
+        let blend = if self.footprint.as_ref().is_some_and(|f| f.reading.is_some()) {
+            super::trajectory::ramp(phase, 3400, 4000)
+        } else {
+            0.
+        };
+        self.command_with_refresh(blend)
+    }
+
+    fn command_with_refresh(&self, blend: f64) -> FootholdDecision {
+        let mut command = self.decision;
+        let [horizontal, vertical] = self.tracking.components.unwrap_or([true, true]);
+        if !horizontal {
+            command.chosen_x_m = command.nominal_x_m;
+        }
+        if !vertical {
+            command.lift_height_m = SWING_CLEARANCE;
+            command.support_z_m = command.takeoff_z_m;
+            return command;
+        }
+        if let Some(reading) = self
+            .footprint
+            .as_ref()
+            .and_then(|footprint| footprint.reading)
+            // Rays start at a different height on the moving leg. Sub-picometre
+            // differences on an unchanged plane must leave the motor command exact.
+            .filter(|r| {
+                r.queried_x_m == command.chosen_x_m
+                    && (r.measured_z_m - r.planned_z_m).abs() > 1e-12
+            })
+        {
+            command.support_z_m += blend * (reading.measured_z_m - command.support_z_m);
+            command.lift_height_m = command
+                .lift_height_m
+                .max(SWING_CLEARANCE + command.support_z_m - command.takeoff_z_m);
+        }
+        command
+    }
 }
 
 const SWING_CLEARANCE: f64 = 0.052;
 type QueryResult<T> = Result<T, PhysicsError>;
 
 /// World-horizontal projection of a sole around its center.
+#[derive(Clone)]
 struct Sole {
     forward: DVec2,
     left: DVec2,
@@ -122,10 +173,11 @@ impl FootstepController {
         let mut previous_offset = [0.; 2];
         let mut previous_z = [0.; 2];
         if let Some(prior) = &ctl.foothold {
+            let command = prior.command();
             previous_z[swing] = prior.stance_z;
-            previous_z[1 - swing] = prior.decision.support_z_m;
+            previous_z[1 - swing] = command.support_z_m;
             previous_offset = prior.previous_offset;
-            previous_offset[1 - swing] = prior.decision.chosen_x_m - prior.decision.nominal_x_m;
+            previous_offset[1 - swing] = command.chosen_x_m - command.nominal_x_m;
         }
         let nominal = self.initial_feet[swing].x + f64::from(step + 1) * self.plan.length_m;
         // The trajectory commands a level sole. Retain measured yaw and use the
@@ -154,8 +206,14 @@ impl FootstepController {
         )?;
         ctl.foothold = Some(SensedStep {
             previous_z,
+            footprint: self.refresh_touchdown_height.then_some(LandingFootprint {
+                lane_y: self.initial_feet[swing].y + lane_offset,
+                sole: landing,
+                reading: None,
+            }),
             decision,
             previous_offset,
+            tracking: Default::default(),
             stance_z: heights[1 - swing].high,
         });
         Ok(())
@@ -259,8 +317,10 @@ mod tests {
     #[test]
     fn smooth_height_and_reach_are_continuous_on_alternating_steps() {
         let initial = SensedStep {
+            footprint: None,
             previous_z: [0.; 2],
             previous_offset: [0.; 2],
+            tracking: Default::default(),
             stance_z: 0.,
             decision: FootholdDecision {
                 step_index: 0,
@@ -274,8 +334,10 @@ mod tests {
             },
         };
         let next = SensedStep {
+            footprint: None,
             previous_z: [0., 0.006],
             previous_offset: [0., 0.024],
+            tracking: Default::default(),
             stance_z: 0.005,
             decision: FootholdDecision {
                 step_index: 1,
@@ -299,5 +361,44 @@ mod tests {
         let a = goal(1500, &initial);
         let flat = super::super::trajectory::walk(1500, 0.1, 0.095, 2, 3000);
         assert!(a.joint("right_knee_pitch").unwrap() > flat.joint("right_knee_pitch").unwrap());
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    #[test]
+    fn component_probes_replace_only_the_selected_part_of_a_sensed_placement() {
+        let decision = FootholdDecision {
+            step_index: 1,
+            swing_foot: 0,
+            nominal_x_m: 0.20,
+            chosen_x_m: 0.212,
+            support_z_m: 0.008,
+            takeoff_z_m: 0.003,
+            relief_m: 0.012,
+            lift_height_m: 0.064,
+        };
+        let mut step = SensedStep {
+            footprint: None,
+            previous_z: [0.003, 0.005],
+            previous_offset: [-0.012, 0.024],
+            stance_z: 0.005,
+            tracking: Default::default(),
+            decision,
+        };
+        for horizontal in [false, true] {
+            for vertical in [false, true] {
+                step.tracking.components = Some([horizontal, vertical]);
+                let cmd = step.command();
+                assert_eq!(cmd.chosen_x_m, if horizontal { 0.212 } else { 0.20 });
+                assert_eq!(cmd.lift_height_m, if vertical { 0.064 } else { 0.052 });
+                assert_eq!(cmd.support_z_m, if vertical { 0.008 } else { 0.003 });
+                assert_eq!(cmd.relief_m, 0.012);
+                assert_eq!(step.decision, decision);
+                assert_eq!(step.previous_offset, [-0.012, 0.024]);
+            }
+        }
     }
 }

@@ -18,6 +18,32 @@ pub enum Course {
         seed: u64,
         sensed: bool,
     },
+    #[value(skip)]
+    Tracked {
+        seed: u64,
+    },
+    #[value(skip)]
+    Changing {
+        change: TreadChange,
+        refresh: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Serialize, ValueEnum, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TreadChange {
+    Raise,
+    Lower,
+    Steady,
+}
+impl TreadChange {
+    pub fn delta_m(self) -> f64 {
+        match self {
+            Self::Raise => 0.006,
+            Self::Lower => -0.003,
+            Self::Steady => 0.,
+        }
+    }
 }
 
 pub const ALL: [Course; 6] = [
@@ -88,8 +114,16 @@ impl Deck {
 }
 
 impl Course {
+    pub fn senses_terrain(self) -> Option<bool> {
+        match self {
+            Self::Unseen { sensed, .. } => Some(sensed),
+            Self::Tracked { .. } | Self::Changing { .. } => Some(true),
+            _ => None,
+        }
+    }
+
     pub fn step_count(self) -> usize {
-        if matches!(self, Self::Unseen { .. }) {
+        if self.senses_terrain().is_some() {
             8
         } else {
             STEPS
@@ -102,6 +136,9 @@ impl Course {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Tracked { .. } => "tracked",
+            Self::Changing { refresh: true, .. } => "refreshed",
+            Self::Changing { refresh: false, .. } => "held",
             Self::Level => "level",
             Self::Ridge => "ridge",
             Self::Steps => "steps",
@@ -131,6 +168,7 @@ impl Course {
             start_x = end_x;
         };
         match self {
+            Self::Changing { .. } => return Self::Tracked { seed: 73 }.decks(),
             Self::Level | Self::Push | Self::Drop => add(1.5, 0., 0., GRIP),
             Self::Ridge => {
                 add(0.16, 0., 0., GRIP);
@@ -144,7 +182,7 @@ impl Course {
                 add(0.50, 0.002, 0.002, GRIP);
                 add(1.5, 0., 0., GRIP);
             }
-            Self::Unseen { seed, .. } => {
+            Self::Unseen { seed, .. } | Self::Tracked { seed } => {
                 // Generate only the SDF. The gait is given neither the seed
                 // nor this deck list. Ranges are integer millimeters.
                 let mut state = seed;
@@ -200,10 +238,15 @@ impl Course {
         } else {
             String::new()
         };
-        let sensing = if matches!(self, Self::Unseen { sensed: true, .. }) {
-            r#" sense_terrain="true""#
-        } else {
-            ""
+        let sensing = match self {
+            Self::Unseen { sensed: true, .. } => r#" sense_terrain="true""#,
+            Self::Tracked { .. } | Self::Changing { refresh: false, .. } => {
+                r#" sense_terrain="true" track_touchdown="true""#
+            }
+            Self::Changing { refresh: true, .. } => {
+                r#" sense_terrain="true" track_touchdown="true" refresh_touchdown_height="true""#
+            }
+            _ => "",
         };
         let count = self.step_count();
         let gait = format!(

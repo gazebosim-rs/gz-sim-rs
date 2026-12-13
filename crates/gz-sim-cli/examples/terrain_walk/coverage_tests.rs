@@ -1,0 +1,211 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use super::*;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    io::{BufRead, BufReader},
+};
+
+fn rows(path: PathBuf) -> impl Iterator<Item = Value> {
+    BufReader::new(File::open(path).unwrap())
+        .lines()
+        .map(|l| serde_json::from_str(&l.unwrap()).unwrap())
+}
+
+/// Match both lanes and each contact marker with the two original, measured replays.
+pub(super) fn verify_comparison_frames(root: &Path) -> Result<()> {
+    let mut comparison = rows(root.join("comparison-replay/frames.jsonl")).skip(1);
+    let modes = ["sensed", "tracked"];
+    let mut originals = modes.map(|m| rows(root.join(m).join("replay/frames.jsonl")).skip(1));
+    let mut samples = modes.map(|m| rows(root.join(m).join("trace.jsonl")));
+    let results = modes.map(|m| {
+        serde_json::from_reader::<_, Value>(File::open(root.join(m).join("result.json")).unwrap())
+            .unwrap()
+    });
+    let mut assigned = HashMap::new();
+    let mut names = HashMap::new();
+    for ordinal in 1..=521 {
+        let packet = comparison.next().unwrap();
+        assert_eq!(packet["ordinal"], ordinal);
+        let scene: Value = serde_json::from_str(packet["scene"].as_str().unwrap())?;
+        let visuals = scene["visuals"].as_array().unwrap();
+        let index: HashMap<_, _> = visuals
+            .iter()
+            .map(|v| (v["name"].as_str().unwrap(), v))
+            .collect();
+        assert_eq!(index.len(), visuals.len());
+        for v in visuals {
+            let id = v["id"].as_u64().unwrap();
+            let name = v["name"].as_str().unwrap();
+            assert_eq!(assigned.entry(id).or_insert_with(|| name.to_owned()), name);
+            assert_eq!(*names.entry(name.to_owned()).or_insert(id), id);
+        }
+        let mut count = 1; // 100 mm scale
+        for arm in 0..2 {
+            let lane = ["Original", "Tracked"][arm];
+            let dy = [0.35, -0.35][arm];
+            let src = originals[arm].next().unwrap();
+            let native: Value = serde_json::from_str(src["scene"].as_str().unwrap())?;
+            assert_eq!(
+                (&scene["seconds"], &scene["nanoseconds"]),
+                (&native["seconds"], &native["nanoseconds"])
+            );
+            for v in native["visuals"].as_array().unwrap() {
+                let name = v["name"].as_str().unwrap();
+                let (name, shift, color) = if let Some(part) =
+                    name.strip_prefix("default::humanoid::")
+                {
+                    let color = if part == "chest::shell" {
+                        [json!([0.89, 0.49, 0.18, 1.]), json!([0.10, 0.74, 0.76, 1.])][arm].clone()
+                    } else {
+                        v["color"].clone()
+                    };
+                    (format!("default::{lane} {part}::visual"), dy, color)
+                } else if arm == 0 {
+                    (format!("default::{name}::visual"), 0., v["color"].clone())
+                } else {
+                    continue;
+                };
+                let shown = index[name.as_str()];
+                let mut expected: [f64; 3] = serde_json::from_value(v["translation"].clone())?;
+                expected[1] += shift;
+                assert_eq!(shown["translation"], json!(expected));
+                assert_eq!(shown["rotation"], v["rotation"]);
+                assert_eq!(shown["shape"], v["shape"]);
+                assert_eq!(shown["color"], color);
+                count += 1;
+            }
+            let sample = samples[arm].next().unwrap();
+            if let Some(step) = sample["foothold"]["step_index"].as_u64() {
+                let target = &sample["foothold"]["chosen_x_m"];
+                let target_name = format!("default::{lane} step {} target::visual", step + 1);
+                let shown = index[target_name.as_str()];
+                assert_eq!(shown["translation"][0], *target);
+                assert_eq!(shown["color"], json!([1., 0.77, 0.04, 1.]));
+                let arrival = format!("default::{lane} step {} touchdown::visual", step + 1);
+                let landed = &results[arm]["steps"][step as usize];
+                let active = sample["tick"].as_u64() >= landed["first_impact_ms"].as_u64();
+                assert_eq!(index.contains_key(arrival.as_str()), active);
+                if active {
+                    assert_eq!(
+                        index[arrival.as_str()]["translation"][0],
+                        landed["landing"]["touchdown_x_m"]
+                    );
+                    assert_eq!(index[arrival.as_str()]["color"], json!([1., 1., 1., 1.]));
+                }
+                count += 1 + usize::from(active);
+            }
+        }
+        assert_eq!(count, visuals.len());
+    }
+    assert_eq!(comparison.next().unwrap()["frames"], 521);
+    Ok(())
+}
+#[test]
+fn a_paused_tread_edit_changes_only_the_selected_surface() -> Result<()> {
+    let mut sim = load(&Course::Level.world())?;
+    assert!(changed::edit(&mut sim, TreadChange::Raise).is_err());
+    changed::edit(&mut sim, TreadChange::Steady)?;
+    let c = Course::Changing {
+        change: TreadChange::Raise,
+        refresh: true,
+    };
+    let mut sim = load(&c.world())?;
+    let probe = |sim: &Simulation| -> Result<f64> {
+        Ok(sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .downcast_ref::<MultiFidelityBackend>()
+            .unwrap()
+            .terrain_height_at(0.25, 0., 1., 2.)?
+            .unwrap())
+    };
+    let before = probe(&sim)?;
+    changed::edit(&mut sim, TreadChange::Raise)?;
+    assert!((probe(&sim)? - before - TreadChange::Raise.delta_m()).abs() < 1e-12);
+    changed::edit(&mut sim, TreadChange::Lower)?;
+    assert!(
+        (probe(&sim)? - before - TreadChange::Raise.delta_m() - TreadChange::Lower.delta_m()).abs()
+            < 1e-12
+    );
+    Ok(())
+}
+
+/// Use an existing complete native walk to corrupt only the observation or export under test.
+pub(super) fn reject_inconsistent_recordings(report: &Report, trace: &[Frame]) -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let frame = soft_replay::Frame::default().finish(Duration::ZERO, 1);
+    let first = &trace[..1];
+    assert!(comparison_view::capture(report, first, &[]).is_err());
+    assert!(
+        comparison_view::capture(
+            report,
+            first,
+            &[(String::from("invalid JSON"), String::new())]
+        )
+        .is_err()
+    );
+    let mut later = first[0].clone();
+    later.robot.time_ns = 1_000_000;
+    let other = soft_replay::Frame::default().finish(Duration::from_millis(1), 1);
+    assert!(comparison_view::capture(report, first, std::slice::from_ref(&other)).is_err());
+    let views = comparison_view::capture(report, first, &[frame])?;
+    let later = comparison_view::capture(report, &[later], &[other])?;
+    let dst = tmp.path().join("unpaired");
+    assert!(comparison_view::write(&dst, &views, &[]).is_err());
+    assert!(comparison_view::write(&dst, &views, &later).is_err());
+    assert!(!dst.exists());
+    fs::write(&dst, "occupied")?;
+    assert!(comparison_view::write(&dst, &views, &views).is_err());
+    assert_eq!(fs::read_to_string(&dst)?, "occupied");
+    // Non-generated worlds have measured steps but no sensed target.
+    assert!(report.touchdown(0).is_none());
+    assert!(report.touchdown(usize::MAX).is_none());
+
+    let pair = trace
+        .windows(2)
+        .find(|w| (0..2).any(|i| !w[0].robot.loaded[i] && w[1].robot.loaded[i]))
+        .unwrap();
+    let mut bytes = vec![];
+    measure::write_touchdowns(&mut bytes, pair)?;
+    assert!(!bytes.is_empty());
+    for size in [0, bytes.len() - 1] {
+        let mut short = vec![0; size];
+        assert!(measure::write_touchdowns(&mut short[..], pair).is_err());
+    }
+    // A nontracking physical walk must reject plausible telemetry attached to
+    // one of its swinging feet even when its foot and target labels agree.
+    use gz_sim_scene::joint_posture::footsteps::{FootholdDecision, TouchdownTracking};
+    let mut bad = trace.to_vec();
+    let foot = 1;
+    let s = bad[1000..2000]
+        .iter_mut()
+        .find(|s| !s.robot.loaded[foot])
+        .unwrap();
+    s.foothold = Some(FootholdDecision {
+        step_index: 0,
+        swing_foot: foot,
+        nominal_x_m: 0.12,
+        chosen_x_m: 0.12,
+        takeoff_z_m: 0.,
+        support_z_m: 0.,
+        relief_m: 0.,
+        lift_height_m: 0.055,
+    });
+    s.tracking = Some(TouchdownTracking {
+        step_index: 0,
+        swing_foot: foot,
+        chosen_x_m: 0.12,
+        foot_x_m: s.robot.foot_centers_m[foot][0],
+        foot_velocity_x_m_s: 0.,
+        correction_m: 0.002,
+    });
+    assert!(
+        Report::measure(Course::Drop, &bad)
+            .unwrap_err()
+            .to_string()
+            .contains("unexpected touchdown feedback")
+    );
+    Ok(())
+}

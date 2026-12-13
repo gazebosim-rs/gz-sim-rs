@@ -13,6 +13,19 @@ pub struct Frame {
 impl Frame {
     pub fn add(&mut self, name: &str, p: DVec3, q: DQuat, shape: Value, color: [f64; 4]) {
         let id = 2 * self.visuals.len() as u64 + 2;
+        self.add_with_id(id, name, p, q, shape, color);
+    }
+
+    /// Append a model and its visual with stable IDs when a recording gains or loses markers.
+    pub fn add_with_id(
+        &mut self,
+        id: u64,
+        name: &str,
+        p: DVec3,
+        q: DQuat,
+        shape: Value,
+        color: [f64; 4],
+    ) {
         let name = format!("default::{name}");
         self.visuals.push(json!({"id":id+1,"name":format!("{name}::visual"),"translation":p.to_array(),"rotation":q.to_array(),"shape":shape,"color":color}));
         self.models.push(json!({"model_id":id,"name":name,"visual_ids":[id+1],"can_remove":false,"can_set_state":false}));

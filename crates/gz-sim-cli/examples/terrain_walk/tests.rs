@@ -26,6 +26,7 @@ fn delayed_recontact_replays_and_corrupt_measurements_fail_closed() -> Result<()
     let output = tempfile::tempdir()?;
     let course = Course::Drop;
     let (report, mut trace) = run(output.path(), course, true)?;
+    super::coverage_tests::reject_inconsistent_recordings(&report, &trace)?;
     assert!(report.reset_verified);
     assert!(Report::compare_landings(&report, &report).is_err());
     let data = serde_json::to_value(&report)?;
@@ -155,6 +156,9 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
             output: dir.path().to_owned(),
             course: None,
             unseen_seed: vec![],
+            tracked_first: false,
+            tread_change: None,
+            track_touchdown: false,
             benchmark: false
         })
         .is_err()
@@ -256,6 +260,9 @@ fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()>
             output: path.clone(),
             course: None,
             unseen_seed: vec![73, 73],
+            tracked_first: false,
+            tread_change: None,
+            track_touchdown: false,
             benchmark: false
         })
         .is_err()
@@ -383,7 +390,7 @@ fn moving_a_tread_while_paused_changes_the_next_sensed_placement() -> Result<()>
 fn incomplete_walks_retain_both_recordings_and_report_each_failure() -> Result<()> {
     let dir = tempfile::tempdir()?;
     // A strong lateral push takes the robot outside its valid walking envelope.
-    let err=compare_seeds(dir.path(),&[73],false,|course|{
+    let err=compare_seeds(dir.path(),&[73],false,false,false,|course|{
         let impulse=r#"<plugin filename="gz-sim-scheduled-link-force-system" name="gz::sim::systems::ScheduledLinkForce"><force link="default::humanoid::chest" begin_tick="10" end_tick="210" xyz="0 4000 0"/></plugin>"#;
         course.world().replace("</world>",&format!("{impulse}</world>"))
     }).unwrap_err();
@@ -398,7 +405,7 @@ fn incomplete_walks_retain_both_recordings_and_report_each_failure() -> Result<(
         assert!(!path.join("result.json").exists());
     }
     assert!(!dir.path().join("seed-73/comparison.json").exists());
-    assert!(compare_seeds(dir.path(), &[73], false, Course::world).is_err());
+    assert!(compare_seeds(dir.path(), &[73], false, false, false, Course::world).is_err());
     Ok(())
 }
 
@@ -428,5 +435,91 @@ fn a_missing_deck_and_an_incomplete_gait_are_distinguishable() -> Result<()> {
         serde_json::from_reader(File::open(folder.join("replay/manifest.json"))?)?;
     assert_eq!(manifest["frames"], 521);
     assert!(!folder.join("result.json").exists());
+    Ok(())
+}
+
+#[test]
+fn tracked_walks_share_the_sensed_world_and_require_generated_steps() -> Result<()> {
+    let seed = 73;
+    let tracked = Course::Tracked { seed };
+    let sensed = Course::Unseen { seed, sensed: true };
+    assert_eq!(
+        tracked.world().replace(r#" track_touchdown="true""#, ""),
+        sensed.world()
+    );
+    assert_eq!(tracked.ticks(), sensed.ticks());
+    assert_eq!(tracked.name(), "tracked");
+    assert!(Args::try_parse_from(["terrain_walk", "output", "--track-touchdown"]).is_err());
+    let args = Args::try_parse_from([
+        "terrain_walk",
+        "output",
+        "--track-touchdown",
+        "--unseen-seed",
+        "73",
+    ])?;
+    assert!(args.track_touchdown);
+    assert!(StepTiming::measure(vec![], tracked).is_none());
+    let costs = (1..=6001).rev().collect();
+    let timing = StepTiming::measure(costs, tracked).unwrap();
+    assert_eq!(timing.placement_ticks_ns, [6001, 3001, 1]);
+    assert_eq!(
+        (timing.p50_ns, timing.p95_ns, timing.p99_ns),
+        (3001, 5701, 5941)
+    );
+    assert_eq!(timing.total_ns, 6001 * 3001);
+    Ok(())
+}
+
+#[test]
+fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let out = dir.path().join("walks");
+    execute(Args {
+        output: out.clone(),
+        course: None,
+        unseen_seed: vec![73],
+        benchmark: true,
+        tread_change: None,
+        tracked_first: true,
+        track_touchdown: true,
+    })?;
+    let out = out.join("seed-73");
+    super::coverage_tests::verify_comparison_frames(&out)?;
+    let read =
+        |p: PathBuf| -> Result<serde_json::Value> { Ok(serde_json::from_reader(File::open(p)?)?) };
+    assert_eq!(
+        read(out.join("comparison-replay/manifest.json"))?["frames"],
+        521
+    );
+    for (mode, tracked) in [("sensed", false), ("tracked", true)] {
+        let path = out.join(mode);
+        let report = read(path.join("result.json"))?;
+        let timing = read(path.join("timing.json"))?;
+        assert_eq!(timing["ticks"], 26000);
+        assert_eq!(timing["placement_ticks_ns"].as_array().unwrap().len(), 8);
+        let steps = report["steps"].as_array().unwrap();
+        let events: Vec<serde_json::Value> = fs::read_to_string(path.join("touchdowns.jsonl"))?
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<std::result::Result<_, _>>()?;
+        for (i, step) in steps.iter().enumerate() {
+            assert_eq!(step["tracking_ticks"].as_u64().unwrap() > 0, tracked);
+            let event = events
+                .iter()
+                .find(|e| e["foot"] == 1 - i % 2 && e["touchdown_ms"] == step["first_impact_ms"])
+                .unwrap();
+            assert_eq!(event["touchdown_x_m"], step["landing"]["touchdown_x_m"]);
+            assert_eq!(event["unloaded_since_ms"], step["liftoff_ms"]);
+            assert_eq!(event["normal_impulse_ns"], step["impact_impulse_ns"]);
+            assert_eq!(
+                event["preceding_com_velocity_m_s"],
+                step["incoming_foot_com_velocity_m_s"]
+            );
+            assert!(
+                step["impulse_20ms_ns"].as_f64().unwrap()
+                    >= step["impact_impulse_ns"].as_f64().unwrap()
+            );
+        }
+    }
     Ok(())
 }

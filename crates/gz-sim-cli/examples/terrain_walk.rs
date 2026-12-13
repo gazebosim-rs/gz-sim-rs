@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Six dynamic steps over finite terrain with a deterministic restart.
+//! Walk finite terrain, compare sensed foot placements, and reproduce each native run after reset.
 use bevy_tasks::{ComputeTaskPool, TaskPoolBuilder};
 use clap::Parser;
 use glam::DVec3;
@@ -20,12 +20,18 @@ use std::{
     time::Duration,
 };
 
+#[path = "terrain_walk/changed.rs"]
+mod changed;
+#[path = "terrain_walk/comparison_view.rs"]
+mod comparison_view;
 #[path = "terrain_walk/course.rs"]
 mod course;
 #[path = "terrain_walk/measure.rs"]
 mod measure;
 #[path = "walking_robot/sensors.rs"]
 mod sensors;
+#[path = "soft_replay/mod.rs"]
+mod soft_replay;
 use course::*;
 use measure::{Frame, Report};
 use sensors::{Robot, Sample};
@@ -42,7 +48,7 @@ const LENGTH: f64 = 0.095;
 const LOADED_NS: f64 = 0.001;
 
 #[derive(Parser)]
-#[command(about = "Walk on six terrain courses, then verify each after reset")]
+#[command(about = "Walk terrain courses and verify robot motion and ground contact after reset")]
 struct Args {
     /// Fresh output directory with one recording per course.
     output: PathBuf,
@@ -52,53 +58,22 @@ struct Args {
     /// Generate an unseen step course for each seed and compare sensed and fixed gaits.
     #[arg(long, value_name = "U64", conflicts_with = "course")]
     unseen_seed: Vec<u64>,
+    /// Compare the original sensed walker with late-swing touchdown tracking.
+    #[arg(long, requires = "unseen_seed")]
+    track_touchdown: bool,
+    /// Run the tracked arm first for counterbalanced timing comparisons.
+    #[arg(long, requires = "track_touchdown")]
+    tracked_first: bool,
+    /// Recheck a landing patch after a 6 mm rise, 3 mm drop, or unchanged control.
+    #[arg(long, conflicts_with_all = ["unseen_seed","course"])]
+    tread_change: Option<TreadChange>,
     /// Print wall time per physics tick separately from the recordings.
     #[arg(long)]
     benchmark: bool,
 }
-fn load(xml: &str) -> Result<Simulation> {
-    Ok(load_world_with_sdf_step(
-        xml,
-        "terrain_walk.sdf",
-        "default",
-        &sdformat::NoResources,
-        PhysicsEngine::MultiFidelity,
-    )?)
-}
-
-fn bind(sim: &mut Simulation, course: Course) -> Result<(Robot, u64)> {
-    let world = sim.world_mut();
-    let mut query = world.query::<(&Name, &EntityId, Option<&BodyHandle>)>();
-    let mut named = |name: &str| {
-        query
-            .iter(world)
-            .find(|(n, _, _)| n.0 == name)
-            .ok_or_else(|| format!("missing {name}"))
-    };
-    let floor = named("default::floor")?.1.get();
-    let mut extra = Vec::new();
-    for i in 1..course.decks().len() {
-        extra.push(
-            named(&format!("default::tile{i}::ground"))?
-                .2
-                .ok_or("missing support")?
-                .id(),
-        );
-    }
-    let robot = Robot::bind_on(sim, &extra)?;
-    // The SDF reset restores the integration parameters captured at load.
-    // Install the experiment's solver settings at the start of each epoch.
-    {
-        let mut backend = sim.world_mut().resource_mut::<PhysicsBackend>();
-        let native = backend
-            .downcast_mut::<MultiFidelityBackend>()
-            .ok_or("missing local physics")?;
-        native.set_contact_linear_slop(0.0001)?;
-        native.set_static_contact_frequency_hz(240.)?;
-        native.refine_terrain_landings(&robot.feet, &robot.grounds, 4)?;
-    }
-    Ok((robot, floor))
-}
+#[path = "terrain_walk/physics.rs"]
+mod physics;
+use physics::{bind, load};
 
 fn walk(
     sim: &mut Simulation,
@@ -106,10 +81,15 @@ fn walk(
     ticks: usize,
     benchmark: bool,
     mut record: impl FnMut(&Simulation, Frame) -> Result<()>,
-) -> Result<()> {
+) -> Result<Option<StepTiming>> {
     let (robot, floor) = bind(sim, course)?;
     let mut costs = Vec::new();
     for tick in 0..=ticks {
+        if tick == changed::EDIT_MS + 1
+            && let Course::Changing { change, .. } = course
+        {
+            changed::edit(sim, change)?;
+        }
         if course == Course::Drop && tick == DROP_TICK + 1 {
             let mut state = gz_sim_scene::model_state(sim, floor)?;
             state.translation[2] -= DROP_M;
@@ -124,31 +104,41 @@ fn walk(
         }
         record(sim, Frame::observe(sim, &robot, tick)?)?;
     }
-    if !costs.is_empty() {
-        if matches!(course, Course::Unseen { .. }) {
-            // PreStep computes its placement on the first tick of each cycle.
-            let samples = costs
-                .iter()
-                .step_by(CYCLE)
-                .take(course.step_count())
-                .collect::<Vec<_>>();
-            eprintln!(
-                "{} first tick of each placement, ns {samples:?}",
-                course.name()
-            );
+    Ok(StepTiming::measure(costs, course))
+}
+
+#[derive(Debug, Serialize)]
+struct StepTiming {
+    ticks: usize,
+    p50_ns: u128,
+    p95_ns: u128,
+    p99_ns: u128,
+    total_ns: u128,
+    placement_ticks_ns: Vec<u128>,
+}
+
+impl StepTiming {
+    fn measure(mut costs: Vec<u128>, course: Course) -> Option<Self> {
+        let ticks = costs.len();
+        if ticks == 0 {
+            return None;
         }
+        let placement_ticks_ns = costs
+            .iter()
+            .step_by(CYCLE)
+            .take(course.step_count())
+            .copied()
+            .collect();
         costs.sort_unstable();
-        eprintln!(
-            "{} {} ticks, p50 {} ns, p95 {} ns, p99 {} ns, total {} ns",
-            course.name(),
+        Some(Self {
             ticks,
-            costs[(ticks - 1) / 2],
-            costs[(95 * ticks).div_ceil(100) - 1],
-            costs[(99 * ticks).div_ceil(100) - 1],
-            costs.iter().sum::<u128>()
-        );
+            p50_ns: costs[(ticks - 1) / 2],
+            p95_ns: costs[(95 * ticks).div_ceil(100) - 1],
+            p99_ns: costs[(99 * ticks).div_ceil(100) - 1],
+            total_ns: costs.iter().sum(),
+            placement_ticks_ns,
+        })
     }
-    Ok(())
 }
 
 fn run(output: &Path, course: Course, benchmark: bool) -> Result<(Report, Vec<Frame>)> {
@@ -161,10 +151,20 @@ fn simulate(
     benchmark: bool,
     xml: String,
 ) -> Result<(Report, Vec<Frame>)> {
+    simulate_capturing(output, course, benchmark, xml, |_, _, _| Ok(()))
+}
+
+fn simulate_capturing(
+    output: &Path,
+    course: Course,
+    benchmark: bool,
+    xml: String,
+    capture: impl FnOnce(&Report, &[Frame], &[(String, String)]) -> Result<()>,
+) -> Result<(Report, Vec<Frame>)> {
     let output = output.join(course.name());
     fs::create_dir(&output)?;
     // Leave the starting geometry available even if a generated walk fails.
-    if matches!(course, Course::Unseen { .. }) {
+    if course.senses_terrain().is_some() {
         fs::write(output.join("world.sdf"), &xml)?;
     }
     let sdf = sdformat::load_str(&xml, "terrain_walk.sdf", &sdformat::NoResources)?;
@@ -183,7 +183,11 @@ fn simulate(
         trace.push(s);
         Ok(())
     });
-    let measured = walked.and_then(|()| {
+    let measured = walked.and_then(|timing| {
+        if let Some(timing) = timing {
+            eprintln!("{} {timing:?}", course.name());
+            serde_json::to_writer_pretty(File::create(output.join("timing.json"))?, &timing)?;
+        }
         let mut report = Report::measure(course, &trace)?;
         reset_loaded_world(&mut sim, |_| ())?;
         walk(&mut sim, course, course.ticks(), false, |_, sample| {
@@ -195,13 +199,15 @@ fn simulate(
     let report = match measured {
         Ok(report) => report,
         Err(err) => {
-            if matches!(course, Course::Unseen { .. }) && !frames.is_empty() {
+            if course.senses_terrain().is_some() && !frames.is_empty() {
                 save_recording(&output, &trace, frames)?;
             }
             return Err(err);
         }
     };
+    let comparison = capture(&report, &trace, &frames);
     save(&output, &xml, &trace, frames, &report)?;
+    comparison?;
     Ok((report, trace))
 }
 
@@ -213,6 +219,10 @@ fn save(
     report: &Report,
 ) -> Result<()> {
     fs::write(output.join("world.sdf"), xml)?;
+    if report.is_generated() {
+        let file = BufWriter::new(File::create(output.join("touchdowns.jsonl"))?);
+        measure::write_touchdowns(file, trace)?;
+    }
     save_recording(output, trace, frames)?;
     serde_json::to_writer_pretty(File::create(output.join("result.json"))?, report)?;
     Ok(())
@@ -248,11 +258,16 @@ fn execute(args: Args) -> Result<()> {
         return Err("each unseen seed must be unique".into());
     }
     fs::create_dir(&args.output)?;
+    if let Some(change) = args.tread_change {
+        return changed::compare(&args.output, change, args.benchmark);
+    }
     if !args.unseen_seed.is_empty() {
         return compare_seeds(
             &args.output,
             &args.unseen_seed,
             args.benchmark,
+            args.track_touchdown,
+            args.tracked_first,
             Course::world,
         );
     }
@@ -267,6 +282,8 @@ fn compare_seeds(
     output: &Path,
     seeds: &[u64],
     benchmark: bool,
+    track_touchdown: bool,
+    tracked_first: bool,
     world: fn(Course) -> String,
 ) -> Result<()> {
     let mut failures = Vec::new();
@@ -274,9 +291,36 @@ fn compare_seeds(
         let path = output.join(format!("seed-{seed}"));
         fs::create_dir(&path)?;
         let mut pair = Vec::new();
-        for sensed in [false, true] {
-            let course = Course::Unseen { seed, sensed };
-            match simulate(&path, course, benchmark, world(course)) {
+        let sensed = Course::Unseen { seed, sensed: true };
+        let mut courses = if track_touchdown {
+            [sensed, Course::Tracked { seed }]
+        } else {
+            [
+                Course::Unseen {
+                    seed,
+                    sensed: false,
+                },
+                sensed,
+            ]
+        };
+        if tracked_first {
+            courses.reverse();
+        }
+        let mut lanes = Vec::new();
+        for course in courses {
+            let trial = simulate_capturing(
+                &path,
+                course,
+                benchmark,
+                world(course),
+                |report, trace, frames| {
+                    if track_touchdown {
+                        lanes.push(comparison_view::capture(report, trace, frames)?);
+                    }
+                    Ok(())
+                },
+            );
+            match trial {
                 Ok((report, trace)) => {
                     println!("{}", serde_json::to_string_pretty(&report)?);
                     pair.push((report, trace[0].clone()));
@@ -288,10 +332,18 @@ fn compare_seeds(
                 }
             }
         }
-        if let [(fixed, start_fixed), (sensed, start_sensed)] = pair.as_slice() {
-            start_fixed.verify_repeat(start_sensed)?;
-            let output = Report::compare_landings(fixed, sensed)?;
-            serde_json::to_writer_pretty(File::create(path.join("comparison.json"))?, &output)?;
+        if tracked_first {
+            lanes.reverse();
+            pair.reverse();
+        }
+        if let [(baseline, baseline_start), (candidate, candidate_start)] = pair.as_slice() {
+            baseline_start.verify_repeat(candidate_start)?;
+            if let [original, tracked] = lanes.as_slice() {
+                comparison_view::write(&path.join("comparison-replay"), original, tracked)?;
+            } else {
+                let output = Report::compare_landings(baseline, candidate)?;
+                serde_json::to_writer_pretty(File::create(path.join("comparison.json"))?, &output)?;
+            }
         }
     }
     if !failures.is_empty() {
@@ -303,3 +355,7 @@ fn compare_seeds(
 #[cfg(test)]
 #[path = "terrain_walk/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "terrain_walk/coverage_tests.rs"]
+mod coverage_tests;

@@ -1,0 +1,2039 @@
+{
+  "held_out": {
+    "accuracy": {
+      "lower_absolute_error_count": 23,
+      "mean_absolute_change_m": -0.006200461104520055,
+      "mean_absolute_improved": true,
+      "placements": 24,
+      "sensed": {
+        "mean_absolute_m": 0.006652562152371715,
+        "p95_absolute_m": 0.012046740208042972,
+        "rms_m": 0.007486229449277229,
+        "worst_absolute_m": 0.012147796053359361
+      },
+      "tracked": {
+        "mean_absolute_m": 0.0004521010478516601,
+        "p95_absolute_m": 0.0007784391927555534,
+        "rms_m": 0.0007208928368484091,
+        "worst_absolute_m": 0.002918484430861956
+      },
+      "worst_absolute_change_m": -0.009229311622497405
+    },
+    "cohort": "holdout",
+    "courses": [
+      {
+        "accuracy": {
+          "lower_absolute_error_count": 8,
+          "mean_absolute_change_m": -0.006630361795309431,
+          "mean_absolute_improved": true,
+          "placements": 8,
+          "sensed": {
+            "mean_absolute_m": 0.006900818451995836,
+            "p95_absolute_m": 0.011379834005748934,
+            "rms_m": 0.007543633361347346,
+            "worst_absolute_m": 0.011379834005748934
+          },
+          "tracked": {
+            "mean_absolute_m": 0.0002704566566864054,
+            "p95_absolute_m": 0.0005801028351483106,
+            "rms_m": 0.00033017950794677015,
+            "worst_absolute_m": 0.0005801028351483106
+          },
+          "worst_absolute_change_m": -0.010799731170600624
+        },
+        "expected_placements": 8,
+        "p95_tick_change_ns": 2530,
+        "placements": [
+          {
+            "foot": "right",
+            "sensed_error_m": -0.0035366733389967375,
+            "sensed_impact_impulse_ns": 0.12205650093455246,
+            "sensed_impact_ms": 2111,
+            "sensed_impulse_20ms_ns": 2.3538700774400336,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.3134809555432416,
+              0.09993857287576882,
+              -0.10949056674546752
+            ],
+            "sensed_liftoff_ms": 933,
+            "sensed_target_m": 0.144,
+            "sensed_touchdown_m": 0.14046332666100325,
+            "step": 1,
+            "tracked_error_m": -0.00047986790381601696,
+            "tracked_feedback_ticks": 458,
+            "tracked_impact_impulse_ns": 0.0879461837616594,
+            "tracked_impact_ms": 2088,
+            "tracked_impulse_20ms_ns": 1.2341383013765437,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03354106680470342,
+              0.09788829715296635,
+              -0.1525541470673903
+            ],
+            "tracked_liftoff_ms": 933,
+            "tracked_peak_correction_m": 0.039473574131426194,
+            "tracked_target_m": 0.144,
+            "tracked_touchdown_m": 0.14352013209618397
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": -0.0017742142130312555,
+            "sensed_impact_impulse_ns": 0.1730086674302873,
+            "sensed_impact_ms": 5083,
+            "sensed_impulse_20ms_ns": 3.7637855173948203,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.24731348184124022,
+              -0.015106194274190164,
+              -0.10831443185935642
+            ],
+            "sensed_liftoff_ms": 3911,
+            "sensed_target_m": 0.239,
+            "sensed_touchdown_m": 0.23722578578696873,
+            "step": 2,
+            "tracked_error_m": -0.0004215087638190784,
+            "tracked_feedback_ticks": 454,
+            "tracked_impact_impulse_ns": 0.2354847318231906,
+            "tracked_impact_ms": 5084,
+            "tracked_impulse_20ms_ns": 3.992777232260653,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.02165697839680159,
+              -0.028243076193472945,
+              -0.11116006458437339
+            ],
+            "tracked_liftoff_ms": 3901,
+            "tracked_peak_correction_m": 0.049943068438485255,
+            "tracked_target_m": 0.239,
+            "tracked_touchdown_m": 0.2385784912361809
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.005858539495884496,
+            "sensed_impact_impulse_ns": 0.11975551073539867,
+            "sensed_impact_ms": 8070,
+            "sensed_impulse_20ms_ns": 3.963864193388669,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2595548006579303,
+              0.0892647078278361,
+              -0.16247510028274598
+            ],
+            "sensed_liftoff_ms": 7007,
+            "sensed_target_m": 0.31000000000000005,
+            "sensed_touchdown_m": 0.31585853949588455,
+            "step": 3,
+            "tracked_error_m": -0.000180468458766736,
+            "tracked_feedback_ticks": 440,
+            "tracked_impact_impulse_ns": 0.10684836173439877,
+            "tracked_impact_ms": 8070,
+            "tracked_impulse_20ms_ns": 5.905036776514871,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03140472661296735,
+              0.10527626922305001,
+              -0.179942496772847
+            ],
+            "tracked_liftoff_ms": 6990,
+            "tracked_peak_correction_m": 0.04935730509304563,
+            "tracked_target_m": 0.31000000000000005,
+            "tracked_touchdown_m": 0.3098195315412333
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.009588561570366472,
+            "sensed_impact_impulse_ns": 0.19509390163398718,
+            "sensed_impact_ms": 11077,
+            "sensed_impulse_20ms_ns": 3.5463874967971365,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.23986652402381606,
+              -0.12538379574349587,
+              -0.15481859504340295
+            ],
+            "sensed_liftoff_ms": 9943,
+            "sensed_target_m": 0.381,
+            "sensed_touchdown_m": 0.3905885615703665,
+            "step": 4,
+            "tracked_error_m": -0.000044159299054602474,
+            "tracked_feedback_ticks": 449,
+            "tracked_impact_impulse_ns": 0.12555739763902618,
+            "tracked_impact_ms": 11079,
+            "tracked_impulse_20ms_ns": 5.055404611514024,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03328583678615461,
+              -0.14179282794637124,
+              -0.15792041171432838
+            ],
+            "tracked_liftoff_ms": 9945,
+            "tracked_peak_correction_m": 0.04946200113982064,
+            "tracked_target_m": 0.381,
+            "tracked_touchdown_m": 0.3809558407009454
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.006224493576845069,
+            "sensed_impact_impulse_ns": 0.15276409353460013,
+            "sensed_impact_ms": 14096,
+            "sensed_impulse_20ms_ns": 2.922470696420665,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2383809531230438,
+              0.0714199564503771,
+              -0.09946499567654594
+            ],
+            "sensed_liftoff_ms": 12902,
+            "sensed_target_m": 0.5,
+            "sensed_touchdown_m": 0.5062244935768451,
+            "step": 5,
+            "tracked_error_m": 0.00003969836833672691,
+            "tracked_feedback_ticks": 461,
+            "tracked_impact_impulse_ns": 0.03543069655294567,
+            "tracked_impact_ms": 14091,
+            "tracked_impulse_20ms_ns": 2.819626476351736,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.08213895752914116,
+              0.08595050941575752,
+              -0.22925305207099037
+            ],
+            "tracked_liftoff_ms": 12917,
+            "tracked_peak_correction_m": 0.049948245841898026,
+            "tracked_target_m": 0.5,
+            "tracked_touchdown_m": 0.5000396983683367
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.007152601300338124,
+            "sensed_impact_impulse_ns": 0.01772347009208561,
+            "sensed_impact_ms": 17083,
+            "sensed_impulse_20ms_ns": 3.0678223275429017,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2648539820465421,
+              -0.0780053333456991,
+              -0.13351752046535537
+            ],
+            "sensed_liftoff_ms": 15925,
+            "sensed_target_m": 0.5830000000000001,
+            "sensed_touchdown_m": 0.5901526013003382,
+            "step": 6,
+            "tracked_error_m": -0.00025525269033932485,
+            "tracked_feedback_ticks": 457,
+            "tracked_impact_impulse_ns": 0.05720156158995917,
+            "tracked_impact_ms": 17087,
+            "tracked_impulse_20ms_ns": 3.918280164739338,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.031810525620762774,
+              -0.10577310818694398,
+              -0.1343909411607826
+            ],
+            "tracked_liftoff_ms": 15917,
+            "tracked_peak_correction_m": 0.04993749207639492,
+            "tracked_target_m": 0.5830000000000001,
+            "tracked_touchdown_m": 0.5827447473096607
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.011379834005748934,
+            "sensed_impact_impulse_ns": 0.3063559753735876,
+            "sensed_impact_ms": 20083,
+            "sensed_impulse_20ms_ns": 5.4718477905211875,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.23407970480606935,
+              0.10114280581564733,
+              -0.1539975752696255
+            ],
+            "sensed_liftoff_ms": 18913,
+            "sensed_target_m": 0.6900000000000001,
+            "sensed_touchdown_m": 0.701379834005749,
+            "step": 7,
+            "tracked_error_m": 0.0005801028351483106,
+            "tracked_feedback_ticks": 444,
+            "tracked_impact_impulse_ns": 0.12433468963181173,
+            "tracked_impact_ms": 20074,
+            "tracked_impulse_20ms_ns": 5.426338514147052,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.017965622213649588,
+              0.10338082588922903,
+              -0.17452435380435571
+            ],
+            "tracked_liftoff_ms": 18907,
+            "tracked_peak_correction_m": 0.04994666404257835,
+            "tracked_target_m": 0.6900000000000001,
+            "tracked_touchdown_m": 0.6905801028351484
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.0096916301147556,
+            "sensed_impact_impulse_ns": 0.09850800810024457,
+            "sensed_impact_ms": 23082,
+            "sensed_impulse_20ms_ns": 3.087173191479944,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.25796280794742754,
+              -0.07478269745561929,
+              -0.14081049116243313
+            ],
+            "sensed_liftoff_ms": 21944,
+            "sensed_target_m": 0.785,
+            "sensed_touchdown_m": 0.7946916301147556,
+            "step": 8,
+            "tracked_error_m": -0.00016259493421044713,
+            "tracked_feedback_ticks": 460,
+            "tracked_impact_impulse_ns": 0.5667333419979382,
+            "tracked_impact_ms": 23090,
+            "tracked_impulse_20ms_ns": 4.523662599387164,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.032795149937980175,
+              -0.11294472535404305,
+              -0.1361132080376861
+            ],
+            "tracked_liftoff_ms": 21932,
+            "tracked_peak_correction_m": 0.04993950271500924,
+            "tracked_target_m": 0.785,
+            "tracked_touchdown_m": 0.7848374050657896
+          }
+        ],
+        "qualified": true,
+        "seed": 529,
+        "sensed": {
+          "advance_m": 0.7287819919776823,
+          "final_double_support_ms": 2919,
+          "final_lateral_m": 0.004171418311403728,
+          "final_speed_m_s": 0.00019547335794217396,
+          "peak_overlap_m": 0.0004904336677810754,
+          "peak_overlap_ms": 21981,
+          "peak_tilt_rad": 0.08100774693646037,
+          "placements": 8,
+          "refined_ticks": 634,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 578211,
+            "p95_ns": 605031,
+            "p99_ns": 2300673,
+            "placement_ticks_ns": [
+              1077962,
+              654251,
+              649811,
+              662011,
+              655931,
+              654011,
+              650481,
+              637771
+            ],
+            "ticks": 26000,
+            "total_ns": 16086107907
+          },
+          "valid": true
+        },
+        "tracked": {
+          "advance_m": 0.7197499467795486,
+          "final_double_support_ms": 2911,
+          "final_lateral_m": 0.0024981234954664384,
+          "final_speed_m_s": 0.0001157769123308325,
+          "peak_overlap_m": 0.0004834267813222555,
+          "peak_overlap_ms": 21976,
+          "peak_tilt_rad": 0.08275670614791968,
+          "placements": 8,
+          "refined_ticks": 647,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 576261,
+            "p95_ns": 607561,
+            "p99_ns": 2312964,
+            "placement_ticks_ns": [
+              1037502,
+              640461,
+              642001,
+              702352,
+              2375934,
+              667931,
+              661711,
+              647061
+            ],
+            "ticks": 26000,
+            "total_ns": 16149935553
+          },
+          "valid": true
+        }
+      },
+      {
+        "accuracy": {
+          "lower_absolute_error_count": 8,
+          "mean_absolute_change_m": -0.00719709473670415,
+          "mean_absolute_improved": true,
+          "placements": 8,
+          "sensed": {
+            "mean_absolute_m": 0.007593195995426395,
+            "p95_absolute_m": 0.012147796053359361,
+            "rms_m": 0.008180385088276816,
+            "worst_absolute_m": 0.012147796053359361
+          },
+          "tracked": {
+            "mean_absolute_m": 0.0003961012587222444,
+            "p95_absolute_m": 0.0007784391927555534,
+            "rms_m": 0.00047627970906011246,
+            "worst_absolute_m": 0.0007784391927555534
+          },
+          "worst_absolute_change_m": -0.011369356860603808
+        },
+        "expected_placements": 8,
+        "p95_tick_change_ns": -1667951,
+        "placements": [
+          {
+            "foot": "right",
+            "sensed_error_m": -0.0036202569349319536,
+            "sensed_impact_impulse_ns": 0.12372799959613508,
+            "sensed_impact_ms": 2110,
+            "sensed_impulse_20ms_ns": 2.528274659313807,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.3094638642486825,
+              0.10083423610908814,
+              -0.11062078017428677
+            ],
+            "sensed_liftoff_ms": 933,
+            "sensed_target_m": 0.144,
+            "sensed_touchdown_m": 0.14037974306506804,
+            "step": 1,
+            "tracked_error_m": -0.0005304178878106913,
+            "tracked_feedback_ticks": 458,
+            "tracked_impact_impulse_ns": 0.14144335890298448,
+            "tracked_impact_ms": 2088,
+            "tracked_impulse_20ms_ns": 1.4151894888899574,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.033981413311608435,
+              0.09865006765485353,
+              -0.15359021942015685
+            ],
+            "tracked_liftoff_ms": 933,
+            "tracked_peak_correction_m": 0.03947355549138025,
+            "tracked_target_m": 0.144,
+            "tracked_touchdown_m": 0.1434695821121893
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": -0.002291187530410771,
+            "sensed_impact_impulse_ns": 0.16003458670586426,
+            "sensed_impact_ms": 5083,
+            "sensed_impulse_20ms_ns": 3.425022897000932,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.24651235463089172,
+              -0.016045814597799316,
+              -0.107745322421806
+            ],
+            "sensed_liftoff_ms": 3889,
+            "sensed_target_m": 0.239,
+            "sensed_touchdown_m": 0.23670881246958922,
+            "step": 2,
+            "tracked_error_m": -0.0004944145471322825,
+            "tracked_feedback_ticks": 461,
+            "tracked_impact_impulse_ns": 0.15170416326045597,
+            "tracked_impact_ms": 5091,
+            "tracked_impulse_20ms_ns": 3.182818037280281,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.021407567912393004,
+              -0.005232147794339521,
+              -0.0886775634800919
+            ],
+            "tracked_liftoff_ms": 3886,
+            "tracked_peak_correction_m": 0.04994375720256514,
+            "tracked_target_m": 0.239,
+            "tracked_touchdown_m": 0.2385055854528677
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.007693786721357454,
+            "sensed_impact_impulse_ns": 0.05261893995001177,
+            "sensed_impact_ms": 8067,
+            "sensed_impulse_20ms_ns": 4.011261131057852,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2529235227131167,
+              0.0875621475487057,
+              -0.17549763917415537
+            ],
+            "sensed_liftoff_ms": 7017,
+            "sensed_target_m": 0.31000000000000005,
+            "sensed_touchdown_m": 0.3176937867213575,
+            "step": 3,
+            "tracked_error_m": -0.000005481108084071096,
+            "tracked_feedback_ticks": 438,
+            "tracked_impact_impulse_ns": 0.11095191373809504,
+            "tracked_impact_ms": 8068,
+            "tracked_impulse_20ms_ns": 6.064212003043201,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03133672610711319,
+              0.10502172894615197,
+              -0.18487986296252057
+            ],
+            "tracked_liftoff_ms": 7003,
+            "tracked_peak_correction_m": 0.049690287362244415,
+            "tracked_target_m": 0.31000000000000005,
+            "tracked_touchdown_m": 0.309994518891916
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.009724766478554636,
+            "sensed_impact_impulse_ns": 0.13069721987256316,
+            "sensed_impact_ms": 11076,
+            "sensed_impulse_20ms_ns": 3.551209057962588,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.23718635762410178,
+              -0.12309095068957843,
+              -0.1554216708937617
+            ],
+            "sensed_liftoff_ms": 9939,
+            "sensed_target_m": 0.381,
+            "sensed_touchdown_m": 0.39072476647855464,
+            "step": 4,
+            "tracked_error_m": -0.00004715632928931068,
+            "tracked_feedback_ticks": 449,
+            "tracked_impact_impulse_ns": 1.2192682138491935,
+            "tracked_impact_ms": 11079,
+            "tracked_impulse_20ms_ns": 5.071706329338123,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03317164689945202,
+              -0.14037907480328554,
+              -0.15705726317493848
+            ],
+            "tracked_liftoff_ms": 9942,
+            "tracked_peak_correction_m": 0.049461418779428744,
+            "tracked_target_m": 0.381,
+            "tracked_touchdown_m": 0.3809528436707107
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": -0.012147796053359361,
+            "sensed_impact_impulse_ns": 0.11671145966283905,
+            "sensed_impact_ms": 14151,
+            "sensed_impulse_20ms_ns": 0.8797412467580441,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.03366387525592528,
+              0.03836234084228214,
+              -0.0007914939070083243
+            ],
+            "sensed_liftoff_ms": 12904,
+            "sensed_target_m": 0.524,
+            "sensed_touchdown_m": 0.5118522039466407,
+            "step": 5,
+            "tracked_error_m": -0.0006864247850151273,
+            "tracked_feedback_ticks": 477,
+            "tracked_impact_impulse_ns": 0.20130090352167387,
+            "tracked_impact_ms": 14107,
+            "tracked_impulse_20ms_ns": 0.20130090352167387,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              0.019589294382698953,
+              0.10372524610184411,
+              -0.009122787033616108
+            ],
+            "tracked_liftoff_ms": 12914,
+            "tracked_peak_correction_m": 0.049992224930058754,
+            "tracked_target_m": 0.512,
+            "tracked_touchdown_m": 0.5113135752149849
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.007281005822685649,
+            "sensed_impact_impulse_ns": 0.01643514279497032,
+            "sensed_impact_ms": 17079,
+            "sensed_impulse_20ms_ns": 3.1136672103513083,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.25527220219743213,
+              -0.06650677822986685,
+              -0.1370856007149541
+            ],
+            "sensed_liftoff_ms": 15904,
+            "sensed_target_m": 0.5830000000000001,
+            "sensed_touchdown_m": 0.5902810058226857,
+            "step": 6,
+            "tracked_error_m": 0.0007784391927555534,
+            "tracked_feedback_ticks": 421,
+            "tracked_impact_impulse_ns": 2.946250491743225,
+            "tracked_impact_ms": 17051,
+            "tracked_impulse_20ms_ns": 10.379355240681406,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.023847645607093113,
+              -0.06004151922611798,
+              -0.21496302409411033
+            ],
+            "tracked_liftoff_ms": 15957,
+            "tracked_peak_correction_m": 0.04993866664072233,
+            "tracked_target_m": 0.5830000000000001,
+            "tracked_touchdown_m": 0.5837784391927556
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.009658384177258172,
+            "sensed_impact_impulse_ns": 0.10568469977065822,
+            "sensed_impact_ms": 20085,
+            "sensed_impulse_20ms_ns": 4.535354112610454,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.24986881651068027,
+              0.1113591270094859,
+              -0.1485117029615226
+            ],
+            "sensed_liftoff_ms": 18923,
+            "sensed_target_m": 0.6900000000000001,
+            "sensed_touchdown_m": 0.6996583841772582,
+            "step": 7,
+            "tracked_error_m": 0.0003948268922102649,
+            "tracked_feedback_ticks": 446,
+            "tracked_impact_impulse_ns": 0.17998345776882285,
+            "tracked_impact_ms": 20076,
+            "tracked_impulse_20ms_ns": 5.1786018641518075,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.028146701218805505,
+              0.10052751534190908,
+              -0.16311537355041378
+            ],
+            "tracked_liftoff_ms": 19001,
+            "tracked_peak_correction_m": 0.049951973038058414,
+            "tracked_target_m": 0.6900000000000001,
+            "tracked_touchdown_m": 0.6903948268922103
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.00832838424485316,
+            "sensed_impact_impulse_ns": 0.0967766395417567,
+            "sensed_impact_ms": 23085,
+            "sensed_impulse_20ms_ns": 3.0578618608349064,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.261120540006821,
+              -0.07718714086832226,
+              -0.13269324620451436
+            ],
+            "sensed_liftoff_ms": 21938,
+            "sensed_target_m": 0.785,
+            "sensed_touchdown_m": 0.7933283842448532,
+            "step": 8,
+            "tracked_error_m": -0.00023164932748065414,
+            "tracked_feedback_ticks": 460,
+            "tracked_impact_impulse_ns": 0.1049437168271763,
+            "tracked_impact_ms": 23090,
+            "tracked_impulse_20ms_ns": 4.512923187454198,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.033330655369817434,
+              -0.12249711079814558,
+              -0.13922356341528794
+            ],
+            "tracked_liftoff_ms": 21945,
+            "tracked_peak_correction_m": 0.0499373593426484,
+            "tracked_target_m": 0.785,
+            "tracked_touchdown_m": 0.7847683506725194
+          }
+        ],
+        "qualified": true,
+        "seed": 1601,
+        "sensed": {
+          "advance_m": 0.7270719163989834,
+          "final_double_support_ms": 2916,
+          "final_lateral_m": 0.0032276260987919585,
+          "final_speed_m_s": 0.00017647897614186348,
+          "peak_overlap_m": 0.00048379743635487346,
+          "peak_overlap_ms": 21977,
+          "peak_tilt_rad": 0.08743131470487181,
+          "placements": 8,
+          "refined_ticks": 3346,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 585861,
+            "p95_ns": 2306873,
+            "p99_ns": 2646695,
+            "placement_ticks_ns": [
+              1326922,
+              649761,
+              653582,
+              653491,
+              670531,
+              2384784,
+              659731,
+              973792
+            ],
+            "ticks": 26000,
+            "total_ns": 21319607913
+          },
+          "valid": true
+        },
+        "tracked": {
+          "advance_m": 0.7197357723553498,
+          "final_double_support_ms": 2911,
+          "final_lateral_m": 0.00021372448563992404,
+          "final_speed_m_s": 0.00009483469760013505,
+          "peak_overlap_m": 0.0004964703016838261,
+          "peak_overlap_ms": 16012,
+          "peak_tilt_rad": 0.0880957507712653,
+          "placements": 8,
+          "refined_ticks": 552,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 586981,
+            "p95_ns": 638922,
+            "p99_ns": 2311554,
+            "placement_ticks_ns": [
+              1421793,
+              660841,
+              660751,
+              671511,
+              670931,
+              688541,
+              659981,
+              665741
+            ],
+            "ticks": 26000,
+            "total_ns": 16303335246
+          },
+          "valid": true
+        }
+      },
+      {
+        "accuracy": {
+          "lower_absolute_error_count": 7,
+          "mean_absolute_change_m": -0.004773926781546582,
+          "mean_absolute_improved": true,
+          "placements": 8,
+          "sensed": {
+            "mean_absolute_m": 0.005463672009692912,
+            "p95_absolute_m": 0.012046740208042972,
+            "rms_m": 0.006656259431448152,
+            "worst_absolute_m": 0.012046740208042972
+          },
+          "tracked": {
+            "mean_absolute_m": 0.0006897452281463302,
+            "p95_absolute_m": 0.002918484430861956,
+            "rms_m": 0.0011059830821163969,
+            "worst_absolute_m": 0.002918484430861956
+          },
+          "worst_absolute_change_m": -0.009128255777181016
+        },
+        "expected_placements": 8,
+        "p95_tick_change_ns": -823581,
+        "placements": [
+          {
+            "foot": "right",
+            "sensed_error_m": -0.003393965850854941,
+            "sensed_impact_impulse_ns": 0.08018841851448921,
+            "sensed_impact_ms": 2107,
+            "sensed_impulse_20ms_ns": 2.0143465174569726,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.29298185299119917,
+              0.11592711562108193,
+              -0.11151008283786533
+            ],
+            "sensed_liftoff_ms": 933,
+            "sensed_target_m": 0.132,
+            "sensed_touchdown_m": 0.12860603414914507,
+            "step": 1,
+            "tracked_error_m": -0.0006168226715840552,
+            "tracked_feedback_ticks": 455,
+            "tracked_impact_impulse_ns": 0.1408730802610375,
+            "tracked_impact_ms": 2085,
+            "tracked_impulse_20ms_ns": 0.722638208218258,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03415108125993903,
+              0.10688008424510473,
+              -0.15730867738681534
+            ],
+            "tracked_liftoff_ms": 933,
+            "tracked_peak_correction_m": 0.035811535619044384,
+            "tracked_target_m": 0.132,
+            "tracked_touchdown_m": 0.13138317732841595
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": -0.0024440819349159926,
+            "sensed_impact_impulse_ns": 1.399930531874759,
+            "sensed_impact_ms": 5073,
+            "sensed_impulse_20ms_ns": 5.523737141990365,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.23197998789126872,
+              -0.04504151917984637,
+              -0.1423335589135553
+            ],
+            "sensed_liftoff_ms": 3898,
+            "sensed_target_m": 0.227,
+            "sensed_touchdown_m": 0.22455591806508401,
+            "step": 2,
+            "tracked_error_m": -0.0004311686406971993,
+            "tracked_feedback_ticks": 440,
+            "tracked_impact_impulse_ns": 0.364512373416526,
+            "tracked_impact_ms": 5070,
+            "tracked_impulse_20ms_ns": 5.560834945733494,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.020484624310130796,
+              -0.05338821454296167,
+              -0.15130993933906742
+            ],
+            "tracked_liftoff_ms": 3895,
+            "tracked_peak_correction_m": 0.049449669974204205,
+            "tracked_target_m": 0.227,
+            "tracked_touchdown_m": 0.2265688313593028
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.0011432515102493546,
+            "sensed_impact_impulse_ns": 0.08363396785640395,
+            "sensed_impact_ms": 8099,
+            "sensed_impulse_20ms_ns": 2.2556182901993513,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2568324591926459,
+              0.04093722047662811,
+              -0.08682897834114152
+            ],
+            "sensed_liftoff_ms": 7003,
+            "sensed_target_m": 0.32200000000000006,
+            "sensed_touchdown_m": 0.3231432515102494,
+            "step": 3,
+            "tracked_error_m": -0.00009964248857102787,
+            "tracked_feedback_ticks": 475,
+            "tracked_impact_impulse_ns": 0.4171433911113004,
+            "tracked_impact_ms": 8105,
+            "tracked_impulse_20ms_ns": 1.8460531041699444,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              0.10586522057677163,
+              0.04394034881665364,
+              0.2050122458435082
+            ],
+            "tracked_liftoff_ms": 6992,
+            "tracked_peak_correction_m": 0.04979568226476592,
+            "tracked_target_m": 0.32200000000000006,
+            "tracked_touchdown_m": 0.32190035751142904
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.012046740208042972,
+            "sensed_impact_impulse_ns": 0.1680015790566725,
+            "sensed_impact_ms": 11057,
+            "sensed_impulse_20ms_ns": 4.774852967458858,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.22652116679349193,
+              -0.11076328011395815,
+              -0.2028146149890741
+            ],
+            "sensed_liftoff_ms": 9957,
+            "sensed_target_m": 0.381,
+            "sensed_touchdown_m": 0.393046740208043,
+            "step": 4,
+            "tracked_error_m": 0.0004926128917336903,
+            "tracked_feedback_ticks": 429,
+            "tracked_impact_impulse_ns": 0.13891580574898954,
+            "tracked_impact_ms": 11059,
+            "tracked_impulse_20ms_ns": 7.035928175575773,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.030591446741023702,
+              -0.12170125972373494,
+              -0.20951061506324936
+            ],
+            "tracked_liftoff_ms": 9953,
+            "tracked_peak_correction_m": 0.049898088729904894,
+            "tracked_target_m": 0.381,
+            "tracked_touchdown_m": 0.3814926128917337
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.0070224856823668524,
+            "sensed_impact_impulse_ns": 1.6844142355779212,
+            "sensed_impact_ms": 14091,
+            "sensed_impulse_20ms_ns": 4.4263965713485165,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.31941462949453214,
+              0.1764463676273708,
+              -0.14678163415711307
+            ],
+            "sensed_liftoff_ms": 12920,
+            "sensed_target_m": 0.488,
+            "sensed_touchdown_m": 0.49502248568236684,
+            "step": 5,
+            "tracked_error_m": -0.000343730408621179,
+            "tracked_feedback_ticks": 461,
+            "tracked_impact_impulse_ns": 0.5770032645779105,
+            "tracked_impact_ms": 14091,
+            "tracked_impulse_20ms_ns": 2.8660047692799173,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.07826244148495991,
+              0.15609348033570916,
+              -0.26376425703420353
+            ],
+            "tracked_liftoff_ms": 12937,
+            "tracked_peak_correction_m": 0.049945150211136886,
+            "tracked_target_m": 0.488,
+            "tracked_touchdown_m": 0.4876562695913788
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": -0.0009643845842328691,
+            "sensed_impact_impulse_ns": 0.008435943675633275,
+            "sensed_impact_ms": 17104,
+            "sensed_impulse_20ms_ns": 0.021811594278584773,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.41998414869971507,
+              -0.046169975294474454,
+              -0.06993011191238258
+            ],
+            "sensed_liftoff_ms": 15913,
+            "sensed_target_m": 0.6190000000000001,
+            "sensed_touchdown_m": 0.6180356154157672,
+            "step": 6,
+            "tracked_error_m": -0.002918484430861956,
+            "tracked_feedback_ticks": 491,
+            "tracked_impact_impulse_ns": 0.017542172985414464,
+            "tracked_impact_ms": 17121,
+            "tracked_impulse_20ms_ns": 1.9565352804241938,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.04894057065511608,
+              -0.11086749402771381,
+              -0.015928903543952624
+            ],
+            "tracked_liftoff_ms": 15935,
+            "tracked_peak_correction_m": 0.04993261770764824,
+            "tracked_target_m": 0.6190000000000001,
+            "tracked_touchdown_m": 0.6160815155691381
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.007667212134762624,
+            "sensed_impact_impulse_ns": 0.1071809667316613,
+            "sensed_impact_ms": 20082,
+            "sensed_impulse_20ms_ns": 3.3752259874182706,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2729234047830966,
+              0.09663252727609525,
+              -0.14439711090787133
+            ],
+            "sensed_liftoff_ms": 18949,
+            "sensed_target_m": 0.6900000000000001,
+            "sensed_touchdown_m": 0.6976672121347627,
+            "step": 7,
+            "tracked_error_m": 0.00057373290867202,
+            "tracked_feedback_ticks": 431,
+            "tracked_impact_impulse_ns": 0.02513460377729019,
+            "tracked_impact_ms": 20061,
+            "tracked_impulse_20ms_ns": 8.275827560110399,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.025143383610123426,
+              0.08421681338838173,
+              -0.19014241809058816
+            ],
+            "tracked_liftoff_ms": 18963,
+            "tracked_peak_correction_m": 0.049937365007720926,
+            "tracked_target_m": 0.6900000000000001,
+            "tracked_touchdown_m": 0.6905737329086721
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.009027254172117694,
+            "sensed_impact_impulse_ns": 0.09510298087719182,
+            "sensed_impact_ms": 23085,
+            "sensed_impulse_20ms_ns": 2.9476071986242687,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2411429106435924,
+              -0.09052090414913569,
+              -0.132487486275105
+            ],
+            "sensed_liftoff_ms": 21916,
+            "sensed_target_m": 0.785,
+            "sensed_touchdown_m": 0.7940272541721177,
+            "step": 8,
+            "tracked_error_m": -0.00004176738442951411,
+            "tracked_feedback_ticks": 456,
+            "tracked_impact_impulse_ns": 0.10958251595125434,
+            "tracked_impact_ms": 23086,
+            "tracked_impulse_20ms_ns": 4.322304643810726,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03304847256028125,
+              -0.1194812928434351,
+              -0.14888916953674716
+            ],
+            "tracked_liftoff_ms": 21923,
+            "tracked_peak_correction_m": 0.04995034552861982,
+            "tracked_target_m": 0.785,
+            "tracked_touchdown_m": 0.7849582326155705
+          }
+        ],
+        "qualified": true,
+        "seed": 4093,
+        "sensed": {
+          "advance_m": 0.7263089448791958,
+          "final_double_support_ms": 2916,
+          "final_lateral_m": 0.0032869574587616425,
+          "final_speed_m_s": 0.00015961391619096624,
+          "peak_overlap_m": 0.0004937817721436984,
+          "peak_overlap_ms": 19012,
+          "peak_tilt_rad": 0.10711345722872553,
+          "placements": 8,
+          "refined_ticks": 3835,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 606381,
+            "p95_ns": 3116795,
+            "p99_ns": 3482956,
+            "placement_ticks_ns": [
+              1313452,
+              739021,
+              648191,
+              695011,
+              723911,
+              695402,
+              3524176,
+              1011432
+            ],
+            "ticks": 26000,
+            "total_ns": 24423857013
+          },
+          "valid": true
+        },
+        "tracked": {
+          "advance_m": 0.7193355376010226,
+          "final_double_support_ms": 2913,
+          "final_lateral_m": 0.0038780567316591703,
+          "final_speed_m_s": 0.00013152509994679694,
+          "peak_overlap_m": 0.0005003312494600391,
+          "peak_overlap_ms": 19017,
+          "peak_tilt_rad": 0.10730544474411288,
+          "placements": 8,
+          "refined_ticks": 2455,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 570991,
+            "p95_ns": 2293214,
+            "p99_ns": 2321593,
+            "placement_ticks_ns": [
+              1176692,
+              633411,
+              648260,
+              643891,
+              2378584,
+              660291,
+              647681,
+              630081
+            ],
+            "ticks": 26000,
+            "total_ns": 19038633834
+          },
+          "valid": true
+        }
+      }
+    ],
+    "expected_paired_placements": 24,
+    "improved_course_count": 3,
+    "mean_of_paired_p95_tick_changes_ns": -829667.3333333334,
+    "qualified": true,
+    "qualified_paired_placements": 24
+  },
+  "previous": {
+    "accuracy": {
+      "lower_absolute_error_count": 23,
+      "mean_absolute_change_m": -0.00671420192594053,
+      "mean_absolute_improved": true,
+      "placements": 24,
+      "sensed": {
+        "mean_absolute_m": 0.007057239651978195,
+        "p95_absolute_m": 0.015659895469995355,
+        "rms_m": 0.008968396447521834,
+        "worst_absolute_m": 0.01949944903228723
+      },
+      "tracked": {
+        "mean_absolute_m": 0.0003430377260376649,
+        "p95_absolute_m": 0.0007435525801877674,
+        "rms_m": 0.00043536762735728584,
+        "worst_absolute_m": 0.0009474479547184611
+      },
+      "worst_absolute_change_m": -0.01855200107756877
+    },
+    "cohort": "previous",
+    "courses": [
+      {
+        "accuracy": {
+          "lower_absolute_error_count": 8,
+          "mean_absolute_change_m": -0.005664516154356175,
+          "mean_absolute_improved": true,
+          "placements": 8,
+          "sensed": {
+            "mean_absolute_m": 0.0061443124611255395,
+            "p95_absolute_m": 0.015588726108138995,
+            "rms_m": 0.008361833280789325,
+            "worst_absolute_m": 0.015588726108138995
+          },
+          "tracked": {
+            "mean_absolute_m": 0.00047979630676936447,
+            "p95_absolute_m": 0.0007435525801877674,
+            "rms_m": 0.0005336482004802511,
+            "worst_absolute_m": 0.0007435525801877674
+          },
+          "worst_absolute_change_m": -0.014845173527951228
+        },
+        "expected_placements": 8,
+        "p95_tick_change_ns": 378610,
+        "placements": [
+          {
+            "foot": "right",
+            "sensed_error_m": -0.003381171333516453,
+            "sensed_impact_impulse_ns": 0.06881968352356611,
+            "sensed_impact_ms": 2106,
+            "sensed_impulse_20ms_ns": 1.9024460913347236,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2894660776393085,
+              0.11627561514772071,
+              -0.11276867426240854
+            ],
+            "sensed_liftoff_ms": 933,
+            "sensed_target_m": 0.132,
+            "sensed_touchdown_m": 0.12861882866648355,
+            "step": 1,
+            "tracked_error_m": -0.0006460839265075291,
+            "tracked_feedback_ticks": 455,
+            "tracked_impact_impulse_ns": 0.13468077637626097,
+            "tracked_impact_ms": 2085,
+            "tracked_impulse_20ms_ns": 0.7185729433110614,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03419056613510656,
+              0.10758500371529783,
+              -0.15779452536331467
+            ],
+            "tracked_liftoff_ms": 933,
+            "tracked_peak_correction_m": 0.035564661432474144,
+            "tracked_target_m": 0.132,
+            "tracked_touchdown_m": 0.13135391607349248
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": -0.0035526472170276935,
+            "sensed_impact_impulse_ns": 0.25082605187658263,
+            "sensed_impact_ms": 5071,
+            "sensed_impulse_20ms_ns": 5.3522156773917855,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.22623939923727787,
+              -0.03160348886847715,
+              -0.1390736106659715
+            ],
+            "sensed_liftoff_ms": 3899,
+            "sensed_target_m": 0.227,
+            "sensed_touchdown_m": 0.2234473527829723,
+            "step": 2,
+            "tracked_error_m": -0.0005737121223443331,
+            "tracked_feedback_ticks": 440,
+            "tracked_impact_impulse_ns": 0.531383094645207,
+            "tracked_impact_ms": 5070,
+            "tracked_impulse_20ms_ns": 5.043141182095126,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.019438909659580533,
+              -0.03617942474584127,
+              -0.14044390192981254
+            ],
+            "tracked_liftoff_ms": 3897,
+            "tracked_peak_correction_m": 0.048887691775975364,
+            "tracked_target_m": 0.227,
+            "tracked_touchdown_m": 0.22642628787765567
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.002988174106939079,
+            "sensed_impact_impulse_ns": 0.06060576328190222,
+            "sensed_impact_ms": 8123,
+            "sensed_impulse_20ms_ns": 2.5310773226019756,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2821374418695513,
+              0.07692516081967316,
+              -0.06351473442345364
+            ],
+            "sensed_liftoff_ms": 7009,
+            "sensed_target_m": 0.3340000000000001,
+            "sensed_touchdown_m": 0.33698817410693915,
+            "step": 3,
+            "tracked_error_m": 0.0001754048756431592,
+            "tracked_feedback_ticks": 477,
+            "tracked_impact_impulse_ns": 0.2713792256002212,
+            "tracked_impact_ms": 8107,
+            "tracked_impulse_20ms_ns": 0.2713792256002212,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.04884274681943509,
+              0.046680055862220585,
+              0.08998034095552317
+            ],
+            "tracked_liftoff_ms": 7001,
+            "tracked_peak_correction_m": 0.04994131105657442,
+            "tracked_target_m": 0.3340000000000001,
+            "tracked_touchdown_m": 0.33417540487564323
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.0006185925042603846,
+            "sensed_impact_impulse_ns": 0.3619095421671603,
+            "sensed_impact_ms": 11061,
+            "sensed_impulse_20ms_ns": 7.893709221810295,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.24519286651684186,
+              -0.12431171805434896,
+              -0.18370689128372972
+            ],
+            "sensed_liftoff_ms": 9972,
+            "sensed_target_m": 0.393,
+            "sensed_touchdown_m": 0.3936185925042604,
+            "step": 4,
+            "tracked_error_m": -0.0005008037720197756,
+            "tracked_feedback_ticks": 436,
+            "tracked_impact_impulse_ns": 2.6878029023386847,
+            "tracked_impact_ms": 11066,
+            "tracked_impulse_20ms_ns": 7.175666831651617,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.024234750838610222,
+              -0.1373323260440152,
+              -0.17639752953580728
+            ],
+            "tracked_liftoff_ms": 9891,
+            "tracked_peak_correction_m": 0.04995543320267418,
+            "tracked_target_m": 0.393,
+            "tracked_touchdown_m": 0.39249919622798024
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.0153247988611791,
+            "sensed_impact_impulse_ns": 1.4284885977497126,
+            "sensed_impact_ms": 14081,
+            "sensed_impulse_20ms_ns": 7.307010641629457,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.19606745460910396,
+              0.19184702383965743,
+              -0.2058125220796286
+            ],
+            "sensed_liftoff_ms": 12940,
+            "sensed_target_m": 0.488,
+            "sensed_touchdown_m": 0.5033247988611791,
+            "step": 5,
+            "tracked_error_m": 0.0006528564732639075,
+            "tracked_feedback_ticks": 446,
+            "tracked_impact_impulse_ns": 1.3361828360392844,
+            "tracked_impact_ms": 14076,
+            "tracked_impulse_20ms_ns": 6.679444923342105,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.0261421249404357,
+              0.18008975188433,
+              -0.20249448173405704
+            ],
+            "tracked_liftoff_ms": 12926,
+            "tracked_peak_correction_m": 0.04995394888472481,
+            "tracked_target_m": 0.488,
+            "tracked_touchdown_m": 0.4886528564732639
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": -0.0008095746096172807,
+            "sensed_impact_impulse_ns": 0.10155610481845814,
+            "sensed_impact_ms": 17083,
+            "sensed_impulse_20ms_ns": 3.3100851682519012,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.26855511786520647,
+              -0.06265882119407581,
+              -0.1255156838301551
+            ],
+            "sensed_liftoff_ms": 15871,
+            "sensed_target_m": 0.5830000000000001,
+            "sensed_touchdown_m": 0.5821904253903828,
+            "step": 6,
+            "tracked_error_m": -0.0007435525801877674,
+            "tracked_feedback_ticks": 461,
+            "tracked_impact_impulse_ns": 0.32917708515430444,
+            "tracked_impact_ms": 17091,
+            "tracked_impulse_20ms_ns": 4.792008379465499,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.031738031117427165,
+              -0.08229446861804698,
+              -0.12857035495530708
+            ],
+            "tracked_liftoff_ms": 15872,
+            "tracked_peak_correction_m": 0.0498447108740349,
+            "tracked_target_m": 0.5830000000000001,
+            "tracked_touchdown_m": 0.5822564474198123
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.015588726108138995,
+            "sensed_impact_impulse_ns": 0.10275676279338902,
+            "sensed_impact_ms": 20084,
+            "sensed_impulse_20ms_ns": 4.024145982626501,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.09854129358226707,
+              0.12008069133420046,
+              -0.16538204618534463
+            ],
+            "sensed_liftoff_ms": 18941,
+            "sensed_target_m": 0.6900000000000001,
+            "sensed_touchdown_m": 0.705588726108139,
+            "step": 7,
+            "tracked_error_m": 0.0005199353438063437,
+            "tracked_feedback_ticks": 441,
+            "tracked_impact_impulse_ns": 0.2120533141236032,
+            "tracked_impact_ms": 20071,
+            "tracked_impulse_20ms_ns": 5.885012686234192,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.045253399704105475,
+              0.11074223142526068,
+              -0.14730050357374364
+            ],
+            "tracked_liftoff_ms": 18937,
+            "tracked_peak_correction_m": 0.04994089024852308,
+            "tracked_target_m": 0.6900000000000001,
+            "tracked_touchdown_m": 0.6905199353438064
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.00689081494832533,
+            "sensed_impact_impulse_ns": 0.0990066467681135,
+            "sensed_impact_ms": 23083,
+            "sensed_impulse_20ms_ns": 3.0830674602592927,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.25956176605083503,
+              -0.07133670875407787,
+              -0.13380889041527033
+            ],
+            "sensed_liftoff_ms": 21913,
+            "sensed_target_m": 0.785,
+            "sensed_touchdown_m": 0.7918908149483254,
+            "step": 8,
+            "tracked_error_m": -0.000026021360382100234,
+            "tracked_feedback_ticks": 456,
+            "tracked_impact_impulse_ns": 0.1027049348916707,
+            "tracked_impact_ms": 23086,
+            "tracked_impulse_20ms_ns": 4.046876007275941,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03128210036759042,
+              -0.10480238900040666,
+              -0.14172140440439143
+            ],
+            "tracked_liftoff_ms": 21936,
+            "tracked_peak_correction_m": 0.04994152895400177,
+            "tracked_target_m": 0.785,
+            "tracked_touchdown_m": 0.7849739786396179
+          }
+        ],
+        "qualified": true,
+        "seed": 127,
+        "sensed": {
+          "advance_m": 0.7275928718291519,
+          "final_double_support_ms": 2918,
+          "final_lateral_m": 0.004080124628869754,
+          "final_speed_m_s": 0.0002228241440422439,
+          "peak_overlap_m": 0.0004778172460694515,
+          "peak_overlap_ms": 21962,
+          "peak_tilt_rad": 0.11848651701633883,
+          "placements": 8,
+          "refined_ticks": 637,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 580851,
+            "p95_ns": 3598016,
+            "p99_ns": 5306159,
+            "placement_ticks_ns": [
+              4122707,
+              653091,
+              651931,
+              661511,
+              3664006,
+              676941,
+              2353544,
+              633311
+            ],
+            "ticks": 26000,
+            "total_ns": 32363996712
+          },
+          "valid": true
+        },
+        "tracked": {
+          "advance_m": 0.7199527781688277,
+          "final_double_support_ms": 2915,
+          "final_lateral_m": 0.00385706694703339,
+          "final_speed_m_s": 0.0001476678092092583,
+          "peak_overlap_m": 0.00048398883021922093,
+          "peak_overlap_ms": 21977,
+          "peak_tilt_rad": 0.13161324391204726,
+          "placements": 8,
+          "refined_ticks": 662,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 833501,
+            "p95_ns": 3976626,
+            "p99_ns": 6037090,
+            "placement_ticks_ns": [
+              3016685,
+              3171695,
+              4148856,
+              1068092,
+              718021,
+              3872756,
+              710531,
+              726821
+            ],
+            "ticks": 26000,
+            "total_ns": 42193653170
+          },
+          "valid": true
+        }
+      },
+      {
+        "accuracy": {
+          "lower_absolute_error_count": 7,
+          "mean_absolute_change_m": -0.005942956064300077,
+          "mean_absolute_improved": true,
+          "placements": 8,
+          "sensed": {
+            "mean_absolute_m": 0.006322607927271545,
+            "p95_absolute_m": 0.015659895469995355,
+            "rms_m": 0.007871683849530318,
+            "worst_absolute_m": 0.015659895469995355
+          },
+          "tracked": {
+            "mean_absolute_m": 0.00037965186297146854,
+            "p95_absolute_m": 0.0009474479547184611,
+            "rms_m": 0.00047653768442412325,
+            "worst_absolute_m": 0.0009474479547184611
+          },
+          "worst_absolute_change_m": -0.014712447515276894
+        },
+        "expected_placements": 8,
+        "p95_tick_change_ns": -2624185,
+        "placements": [
+          {
+            "foot": "right",
+            "sensed_error_m": -0.002190262786364805,
+            "sensed_impact_impulse_ns": 0.06703433993155436,
+            "sensed_impact_ms": 2104,
+            "sensed_impulse_20ms_ns": 1.980915339946431,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2840424299129659,
+              0.12665073137466437,
+              -0.11232849162407016
+            ],
+            "sensed_liftoff_ms": 933,
+            "sensed_target_m": 0.12,
+            "sensed_touchdown_m": 0.11780973721363519,
+            "step": 1,
+            "tracked_error_m": -0.0005828619337824442,
+            "tracked_feedback_ticks": 453,
+            "tracked_impact_impulse_ns": 0.14007997243580828,
+            "tracked_impact_ms": 2083,
+            "tracked_impulse_20ms_ns": 0.8302234517266937,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03362377606887329,
+              0.11397917579256835,
+              -0.1573066486464186
+            ],
+            "tracked_liftoff_ms": 933,
+            "tracked_peak_correction_m": 0.03162869258845743,
+            "tracked_target_m": 0.12,
+            "tracked_touchdown_m": 0.11941713806621755
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.002213571781410517,
+            "sensed_impact_impulse_ns": 0.832183702554121,
+            "sensed_impact_ms": 5079,
+            "sensed_impulse_20ms_ns": 4.583179555372609,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.23206504338168393,
+              -0.03561998786587709,
+              -0.12708061029484136
+            ],
+            "sensed_liftoff_ms": 3942,
+            "sensed_target_m": 0.215,
+            "sensed_touchdown_m": 0.2172135717814105,
+            "step": 2,
+            "tracked_error_m": -0.0001250827625230988,
+            "tracked_feedback_ticks": 444,
+            "tracked_impact_impulse_ns": 0.2593542628830762,
+            "tracked_impact_ms": 5074,
+            "tracked_impulse_20ms_ns": 5.0887620694649796,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.023341547150429534,
+              -0.05155304376855363,
+              -0.14148108361291437
+            ],
+            "tracked_liftoff_ms": 3939,
+            "tracked_peak_correction_m": 0.04984715757804625,
+            "tracked_target_m": 0.215,
+            "tracked_touchdown_m": 0.2148749172374769
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.007914983037955736,
+            "sensed_impact_impulse_ns": 0.045879866972101446,
+            "sensed_impact_ms": 8171,
+            "sensed_impulse_20ms_ns": 2.007153899275998,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.1983330186452728,
+              0.10422268277871355,
+              -0.04284002826646073
+            ],
+            "sensed_liftoff_ms": 6995,
+            "sensed_target_m": 0.32200000000000006,
+            "sensed_touchdown_m": 0.3299149830379558,
+            "step": 3,
+            "tracked_error_m": 0.00023741468527427312,
+            "tracked_feedback_ticks": 500,
+            "tracked_impact_impulse_ns": 0.4814909880016312,
+            "tracked_impact_ms": 8130,
+            "tracked_impulse_20ms_ns": 1.2842268691351173,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              0.06591441382175071,
+              0.04567544360201658,
+              0.22464868658617934
+            ],
+            "tracked_liftoff_ms": 6984,
+            "tracked_peak_correction_m": 0.04989131845434239,
+            "tracked_target_m": 0.32200000000000006,
+            "tracked_touchdown_m": 0.32223741468527434
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.004914617595361215,
+            "sensed_impact_impulse_ns": 0.1687581286045906,
+            "sensed_impact_ms": 11069,
+            "sensed_impulse_20ms_ns": 7.080121582733519,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2509343451637125,
+              -0.17694370718084795,
+              -0.19882421779157822
+            ],
+            "sensed_liftoff_ms": 9901,
+            "sensed_target_m": 0.381,
+            "sensed_touchdown_m": 0.3859146175953612,
+            "step": 4,
+            "tracked_error_m": -0.00019657657728749944,
+            "tracked_feedback_ticks": 436,
+            "tracked_impact_impulse_ns": 0.38322278653922576,
+            "tracked_impact_ms": 11066,
+            "tracked_impulse_20ms_ns": 7.587793769651328,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.03169700870147244,
+              -0.12878421912542642,
+              -0.19934810412387094
+            ],
+            "tracked_liftoff_ms": 9916,
+            "tracked_peak_correction_m": 0.04925612836238388,
+            "tracked_target_m": 0.381,
+            "tracked_touchdown_m": 0.3808034234227125
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.00020561035505811676,
+            "sensed_impact_impulse_ns": 0.08245853830098795,
+            "sensed_impact_ms": 14108,
+            "sensed_impulse_20ms_ns": 2.6833247812875616,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.32614703732229217,
+              0.15627702490575168,
+              -0.09373685590453858
+            ],
+            "sensed_liftoff_ms": 12932,
+            "sensed_target_m": 0.476,
+            "sensed_touchdown_m": 0.4762056103550581,
+            "step": 5,
+            "tracked_error_m": -0.0005961234622851586,
+            "tracked_feedback_ticks": 461,
+            "tracked_impact_impulse_ns": 0.6116451127448732,
+            "tracked_impact_ms": 14091,
+            "tracked_impulse_20ms_ns": 4.174268495263893,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.032072481567002195,
+              0.12298039755336306,
+              -0.1314225069968232
+            ],
+            "tracked_liftoff_ms": 12946,
+            "tracked_peak_correction_m": 0.049025266914986175,
+            "tracked_target_m": 0.476,
+            "tracked_touchdown_m": 0.4754038765377148
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.009491385176637057,
+            "sensed_impact_impulse_ns": 0.08896552762658685,
+            "sensed_impact_ms": 17087,
+            "sensed_impulse_20ms_ns": 2.688907178404101,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.23773705480308874,
+              -0.06511790462124328,
+              -0.12499331511923022
+            ],
+            "sensed_liftoff_ms": 15921,
+            "sensed_target_m": 0.5710000000000001,
+            "sensed_touchdown_m": 0.5804913851766371,
+            "step": 6,
+            "tracked_error_m": -0.000015458002196266918,
+            "tracked_feedback_ticks": 456,
+            "tracked_impact_impulse_ns": 0.09807719632527079,
+            "tracked_impact_ms": 17086,
+            "tracked_impulse_20ms_ns": 4.114111872685093,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.030915988404716162,
+              -0.10597399128237807,
+              -0.13792525822714155
+            ],
+            "tracked_liftoff_ms": 15932,
+            "tracked_peak_correction_m": 0.049948108385732104,
+            "tracked_target_m": 0.5710000000000001,
+            "tracked_touchdown_m": 0.5709845419978038
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.015659895469995355,
+            "sensed_impact_impulse_ns": 0.06155717454544839,
+            "sensed_impact_ms": 20076,
+            "sensed_impulse_20ms_ns": 2.8215556394637815,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.3882794533128943,
+              0.12342084552570026,
+              -0.13579677930016193
+            ],
+            "sensed_liftoff_ms": 18876,
+            "sensed_target_m": 0.6900000000000001,
+            "sensed_touchdown_m": 0.7056598954699954,
+            "step": 7,
+            "tracked_error_m": 0.0009474479547184611,
+            "tracked_feedback_ticks": 430,
+            "tracked_impact_impulse_ns": 0.5342495752118201,
+            "tracked_impact_ms": 20060,
+            "tracked_impulse_20ms_ns": 2.9247626807893927,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.09945606208858251,
+              0.07961040207464004,
+              -0.3210408321775783
+            ],
+            "tracked_liftoff_ms": 18886,
+            "tracked_peak_correction_m": 0.04993764639387446,
+            "tracked_target_m": 0.6900000000000001,
+            "tracked_touchdown_m": 0.6909474479547185
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.00799053721538956,
+            "sensed_impact_impulse_ns": 0.10264230317538484,
+            "sensed_impact_ms": 23083,
+            "sensed_impulse_20ms_ns": 3.2178759969741058,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2657633485819379,
+              -0.0674319966519262,
+              -0.13981590256843934
+            ],
+            "sensed_liftoff_ms": 21910,
+            "sensed_target_m": 0.785,
+            "sensed_touchdown_m": 0.7929905372153896,
+            "step": 8,
+            "tracked_error_m": -0.00033624952570454614,
+            "tracked_feedback_ticks": 462,
+            "tracked_impact_impulse_ns": 0.10268355328083306,
+            "tracked_impact_ms": 23092,
+            "tracked_impulse_20ms_ns": 4.522102455997207,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.033892561151778716,
+              -0.11319314719390519,
+              -0.13738731563944542
+            ],
+            "tracked_liftoff_ms": 21906,
+            "tracked_peak_correction_m": 0.04993294390229865,
+            "tracked_target_m": 0.785,
+            "tracked_touchdown_m": 0.7846637504742955
+          }
+        ],
+        "qualified": true,
+        "seed": 701,
+        "sensed": {
+          "advance_m": 0.727010908578998,
+          "final_double_support_ms": 2918,
+          "final_lateral_m": 0.004646323349105455,
+          "final_speed_m_s": 0.00022592808677010005,
+          "peak_overlap_m": 0.00048290533822075224,
+          "peak_overlap_ms": 21979,
+          "peak_tilt_rad": 0.10531263783636825,
+          "placements": 8,
+          "refined_ticks": 908,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 582961,
+            "p95_ns": 3602316,
+            "p99_ns": 5354719,
+            "placement_ticks_ns": [
+              1077162,
+              3653956,
+              665531,
+              670351,
+              654411,
+              659401,
+              662162,
+              634891
+            ],
+            "ticks": 26000,
+            "total_ns": 33438778225
+          },
+          "valid": true
+        },
+        "tracked": {
+          "advance_m": 0.7187242148407571,
+          "final_double_support_ms": 2909,
+          "final_lateral_m": 0.0008626092727305714,
+          "final_speed_m_s": 0.00010724495388102284,
+          "peak_overlap_m": 0.00047312633143961266,
+          "peak_overlap_ms": 21978,
+          "peak_tilt_rad": 0.09338547486992343,
+          "placements": 8,
+          "refined_ticks": 815,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 586670,
+            "p95_ns": 978131,
+            "p99_ns": 2350643,
+            "placement_ticks_ns": [
+              1021792,
+              650401,
+              646231,
+              658171,
+              678321,
+              663651,
+              665941,
+              658101
+            ],
+            "ticks": 26000,
+            "total_ns": 18556258951
+          },
+          "valid": true
+        }
+      },
+      {
+        "accuracy": {
+          "lower_absolute_error_count": 8,
+          "mean_absolute_change_m": -0.00853513355916534,
+          "mean_absolute_improved": true,
+          "placements": 8,
+          "sensed": {
+            "mean_absolute_m": 0.008704798567537501,
+            "p95_absolute_m": 0.01949944903228723,
+            "rms_m": 0.010460054592452861,
+            "worst_absolute_m": 0.01949944903228723
+          },
+          "tracked": {
+            "mean_absolute_m": 0.00016966500837216174,
+            "p95_absolute_m": 0.0005828619337821944,
+            "rms_m": 0.00023825689140090297,
+            "worst_absolute_m": 0.0005828619337821944
+          },
+          "worst_absolute_change_m": -0.018916587098505036
+        },
+        "expected_placements": 8,
+        "p95_tick_change_ns": 381281,
+        "placements": [
+          {
+            "foot": "right",
+            "sensed_error_m": -0.0021933629197250087,
+            "sensed_impact_impulse_ns": 0.028679856825022738,
+            "sensed_impact_ms": 2104,
+            "sensed_impulse_20ms_ns": 1.8453507742257096,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.28405317837332034,
+              0.12664945239657163,
+              -0.11233043846815043
+            ],
+            "sensed_liftoff_ms": 933,
+            "sensed_target_m": 0.12,
+            "sensed_touchdown_m": 0.11780663708027499,
+            "step": 1,
+            "tracked_error_m": -0.0005828619337821944,
+            "tracked_feedback_ticks": 453,
+            "tracked_impact_impulse_ns": 0.14007997243591133,
+            "tracked_impact_ms": 2083,
+            "tracked_impulse_20ms_ns": 0.7967524956526322,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.033623776068877995,
+              0.11397917579256613,
+              -0.15730664864642188
+            ],
+            "tracked_liftoff_ms": 933,
+            "tracked_peak_correction_m": 0.031628692588460385,
+            "tracked_target_m": 0.12,
+            "tracked_touchdown_m": 0.1194171380662178
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.0023703764206793043,
+            "sensed_impact_impulse_ns": 2.716447410277688,
+            "sensed_impact_ms": 5079,
+            "sensed_impulse_20ms_ns": 4.73199709929634,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.23268383926846176,
+              -0.037368261175937244,
+              -0.12793095498055765
+            ],
+            "sensed_liftoff_ms": 3943,
+            "sensed_target_m": 0.215,
+            "sensed_touchdown_m": 0.2173703764206793,
+            "step": 2,
+            "tracked_error_m": -0.00010617492337638978,
+            "tracked_feedback_ticks": 444,
+            "tracked_impact_impulse_ns": 0.608570070963173,
+            "tracked_impact_ms": 5074,
+            "tracked_impulse_20ms_ns": 5.123883777933123,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.023463097358411972,
+              -0.052422802514183145,
+              -0.14200425322671217
+            ],
+            "tracked_liftoff_ms": 3939,
+            "tracked_peak_correction_m": 0.049847264633719024,
+            "tracked_target_m": 0.215,
+            "tracked_touchdown_m": 0.2148938250766236
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.01949944903228723,
+            "sensed_impact_impulse_ns": 0.03245948742579549,
+            "sensed_impact_ms": 8145,
+            "sensed_impulse_20ms_ns": 1.074578342786777,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.18318907007197305,
+              0.09320013408753602,
+              -0.03107713778036576
+            ],
+            "sensed_liftoff_ms": 6997,
+            "sensed_target_m": 0.31000000000000005,
+            "sensed_touchdown_m": 0.3294994490322873,
+            "step": 3,
+            "tracked_error_m": 0.00006689625304762137,
+            "tracked_feedback_ticks": 479,
+            "tracked_impact_impulse_ns": 0.09391860707231117,
+            "tracked_impact_ms": 8109,
+            "tracked_impulse_20ms_ns": 1.7734201233813869,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.02241544494748272,
+              0.013309926723502615,
+              -0.07496751971137358
+            ],
+            "tracked_liftoff_ms": 6984,
+            "tracked_peak_correction_m": 0.04992605519732368,
+            "tracked_target_m": 0.31000000000000005,
+            "tracked_touchdown_m": 0.3100668962530477
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.00418318807947865,
+            "sensed_impact_impulse_ns": 0.14039408179149807,
+            "sensed_impact_ms": 11065,
+            "sensed_impulse_20ms_ns": 4.371229932597877,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.25399915680373414,
+              -0.08591594874324915,
+              -0.17845596633415445
+            ],
+            "sensed_liftoff_ms": 9889,
+            "sensed_target_m": 0.405,
+            "sensed_touchdown_m": 0.4091831880794787,
+            "step": 4,
+            "tracked_error_m": 0.00004652630850698891,
+            "tracked_feedback_ticks": 438,
+            "tracked_impact_impulse_ns": 0.11872306601553749,
+            "tracked_impact_ms": 11068,
+            "tracked_impulse_20ms_ns": 6.273468110339854,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.029709598420112976,
+              -0.10466749059210213,
+              -0.19153276173504535
+            ],
+            "tracked_liftoff_ms": 9922,
+            "tracked_peak_correction_m": 0.049954315217576796,
+            "tracked_target_m": 0.405,
+            "tracked_touchdown_m": 0.405046526308507
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.006753786014428109,
+            "sensed_impact_impulse_ns": 0.09856847129441614,
+            "sensed_impact_ms": 14092,
+            "sensed_impulse_20ms_ns": 3.5300378102716405,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.293574939677459,
+              0.11980995237358505,
+              -0.1321813213656688
+            ],
+            "sensed_liftoff_ms": 12940,
+            "sensed_target_m": 0.5,
+            "sensed_touchdown_m": 0.5067537860144281,
+            "step": 5,
+            "tracked_error_m": -0.00004291323253707846,
+            "tracked_feedback_ticks": 453,
+            "tracked_impact_impulse_ns": 0.5412455708662076,
+            "tracked_impact_ms": 14083,
+            "tracked_impulse_20ms_ns": 4.909407024047215,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.029857773353538345,
+              0.11290518938379285,
+              -0.14867554776514733
+            ],
+            "tracked_liftoff_ms": 12928,
+            "tracked_peak_correction_m": 0.04994535879395299,
+            "tracked_target_m": 0.5,
+            "tracked_touchdown_m": 0.4999570867674629
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.00942845059521591,
+            "sensed_impact_impulse_ns": 0.06936649815632223,
+            "sensed_impact_ms": 17077,
+            "sensed_impulse_20ms_ns": 3.0967804837876205,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2367303871415821,
+              -0.08912122785776615,
+              -0.14279515427372438
+            ],
+            "sensed_liftoff_ms": 15929,
+            "sensed_target_m": 0.5710000000000001,
+            "sensed_touchdown_m": 0.580428450595216,
+            "step": 6,
+            "tracked_error_m": -0.00017982680301520393,
+            "tracked_feedback_ticks": 456,
+            "tracked_impact_impulse_ns": 0.7275974522781978,
+            "tracked_impact_ms": 17086,
+            "tracked_impulse_20ms_ns": 4.5074211580867445,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.033440777045695445,
+              -0.1365705483557496,
+              -0.13915926452565985
+            ],
+            "tracked_liftoff_ms": 15940,
+            "tracked_peak_correction_m": 0.04995239577472533,
+            "tracked_target_m": 0.5710000000000001,
+            "tracked_touchdown_m": 0.5708201731969849
+          },
+          {
+            "foot": "right",
+            "sensed_error_m": 0.015331528555284968,
+            "sensed_impact_impulse_ns": 0.049523881220690055,
+            "sensed_impact_ms": 20080,
+            "sensed_impulse_20ms_ns": 2.2183600974904163,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.22405005736171899,
+              0.10061182736889993,
+              -0.11963809357451181
+            ],
+            "sensed_liftoff_ms": 18908,
+            "sensed_target_m": 0.6900000000000001,
+            "sensed_touchdown_m": 0.705331528555285,
+            "step": 7,
+            "tracked_error_m": 0.00022588731043970967,
+            "tracked_feedback_ticks": 446,
+            "tracked_impact_impulse_ns": 0.161619454022063,
+            "tracked_impact_ms": 20076,
+            "tracked_impulse_20ms_ns": 1.036516243546185,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.06481431919469391,
+              0.08760454886718737,
+              -0.20435106684500787
+            ],
+            "tracked_liftoff_ms": 18920,
+            "tracked_peak_correction_m": 0.04994636917898854,
+            "tracked_target_m": 0.6900000000000001,
+            "tracked_touchdown_m": 0.6902258873104398
+          },
+          {
+            "foot": "left",
+            "sensed_error_m": 0.009878246923200829,
+            "sensed_impact_impulse_ns": 0.10062451811122056,
+            "sensed_impact_ms": 23081,
+            "sensed_impulse_20ms_ns": 3.1929409770024004,
+            "sensed_incoming_foot_com_velocity_m_s": [
+              -0.2622901450706666,
+              -0.06566950014952494,
+              -0.14375850522726694
+            ],
+            "sensed_liftoff_ms": 21943,
+            "sensed_target_m": 0.785,
+            "sensed_touchdown_m": 0.7948782469232009,
+            "step": 8,
+            "tracked_error_m": 0.00010623330227210737,
+            "tracked_feedback_ticks": 452,
+            "tracked_impact_impulse_ns": 0.10912056818981279,
+            "tracked_impact_ms": 23082,
+            "tracked_impulse_20ms_ns": 4.033255251945301,
+            "tracked_incoming_foot_com_velocity_m_s": [
+              -0.02876693401874692,
+              -0.08672174622035439,
+              -0.14743287625123971
+            ],
+            "tracked_liftoff_ms": 21934,
+            "tracked_peak_correction_m": 0.04993746574609206,
+            "tracked_target_m": 0.785,
+            "tracked_touchdown_m": 0.7851062333022721
+          }
+        ],
+        "qualified": true,
+        "seed": 2027,
+        "sensed": {
+          "advance_m": 0.7275174621722961,
+          "final_double_support_ms": 2920,
+          "final_lateral_m": 0.004981826625203881,
+          "final_speed_m_s": 0.00021016622385904772,
+          "peak_overlap_m": 0.0004758660841034136,
+          "peak_overlap_ms": 21978,
+          "peak_tilt_rad": 0.09598930652060438,
+          "placements": 8,
+          "refined_ticks": 829,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 581911,
+            "p95_ns": 3600346,
+            "p99_ns": 5327568,
+            "placement_ticks_ns": [
+              1029492,
+              648341,
+              652671,
+              5446279,
+              672791,
+              3661806,
+              658321,
+              636941
+            ],
+            "ticks": 26000,
+            "total_ns": 33061853925
+          },
+          "valid": true
+        },
+        "tracked": {
+          "advance_m": 0.7167597845767267,
+          "final_double_support_ms": 2919,
+          "final_lateral_m": 0.005825209195913528,
+          "final_speed_m_s": 0.00020230834434577512,
+          "peak_overlap_m": 0.0004734870049526961,
+          "peak_overlap_ms": 21972,
+          "peak_tilt_rad": 0.09763989639391345,
+          "placements": 8,
+          "refined_ticks": 686,
+          "reset_verified": true,
+          "timing": {
+            "p50_ns": 817721,
+            "p95_ns": 3981627,
+            "p99_ns": 5987950,
+            "placement_ticks_ns": [
+              4779398,
+              686021,
+              691781,
+              4020257,
+              718111,
+              681071,
+              784281,
+              789761
+            ],
+            "ticks": 26000,
+            "total_ns": 41915485894
+          },
+          "valid": true
+        }
+      }
+    ],
+    "expected_paired_placements": 24,
+    "improved_course_count": 3,
+    "mean_of_paired_p95_tick_changes_ns": -621431.3333333334,
+    "qualified": true,
+    "qualified_paired_placements": 24
+  },
+  "tracked_first_costs": [
+    {
+      "seed": 529,
+      "original_p95_ns": 967691,
+      "tracked_p95_ns": 987752
+    },
+    {
+      "seed": 1601,
+      "original_p95_ns": 2399124,
+      "tracked_p95_ns": 627291
+    },
+    {
+      "seed": 4093,
+      "original_p95_ns": 2250843,
+      "tracked_p95_ns": 2283594
+    }
+  ]
+}

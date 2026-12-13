@@ -1,0 +1,377 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use super::{Result, Value, json};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File},
+    io::{BufRead, BufReader},
+    path::Path,
+};
+
+#[path = "evidence.rs"]
+pub(super) mod evidence;
+use evidence::{Contacts, check_terrain};
+
+pub(super) const STEPS: usize = 8;
+const CYCLE: usize = 3000;
+const TICKS: usize = CYCLE * STEPS + 2000;
+const PERIOD: usize = 50;
+const FRAMES: usize = TICKS / PERIOD + 1;
+const TRACKING: &str = r#" track_touchdown="true""#;
+fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
+}
+#[derive(Deserialize)]
+pub(super) struct Report {
+    course: Value,
+    mass_kg: f64,
+    pub steps: Vec<Step>,
+    advance_m: f64,
+    final_speed_m_s: f64,
+    final_lateral_m: f64,
+    peak_tilt_rad: f64,
+    peak_penetration_m: f64,
+    peak_penetration_ms: usize,
+    final_double_support_ms: usize,
+    refined_ticks: usize,
+    reset_verified: bool,
+    supports: Vec<Support>,
+}
+#[derive(Deserialize)]
+struct Support {
+    vertical_normal_impulse_ns: f64,
+}
+#[derive(Deserialize)]
+pub(super) struct Step {
+    pub swing_foot: String,
+    pub liftoff_ms: usize,
+    pub first_impact_ms: usize,
+    clearance_m: f64,
+    advance_m: f64,
+    opposite_support_fraction: f64,
+    pub tracking_ticks: usize,
+    pub peak_tracking_correction_m: f64,
+    pub incoming_foot_com_velocity_m_s: [f64; 3],
+    pub impact_impulse_ns: f64,
+    pub impulse_20ms_ns: f64,
+    pub landing: Landing,
+}
+#[derive(Deserialize)]
+pub(super) struct Landing {
+    pub touchdown_x_m: f64,
+    pub decision: Decision,
+}
+#[derive(Deserialize, PartialEq)]
+pub(super) struct Decision {
+    step_index: usize,
+    swing_foot: usize,
+    nominal_x_m: f64,
+    pub chosen_x_m: f64,
+    lift_height_m: f64,
+}
+#[derive(Deserialize, Serialize)]
+pub(super) struct Timing {
+    ticks: usize,
+    p50_ns: u64,
+    pub p95_ns: u64,
+    p99_ns: u64,
+    total_ns: u64,
+    placement_ticks_ns: Vec<u64>,
+}
+#[derive(Deserialize)]
+struct Manifest {
+    complete: bool,
+    frames: usize,
+    version: usize,
+    stream_bytes: u64,
+    stream_sha256: [u8; 32],
+}
+#[derive(Deserialize)]
+struct Tracking {
+    step_index: usize,
+    swing_foot: usize,
+    chosen_x_m: f64,
+    correction_m: f64,
+}
+#[derive(Deserialize)]
+struct Sample {
+    tick: usize,
+    time_ns: u64,
+    com_m: [f64; 3],
+    velocity_m_s: [f64; 3],
+    tilt_rad: f64,
+    loaded: [bool; 2],
+    sole_clearance_m: [f64; 2],
+    foot_centers_m: [[f64; 3]; 2],
+    foothold: Option<Decision>,
+    tracking: Option<Tracking>,
+}
+pub(super) struct Run {
+    pub report: Report,
+    pub timing: Option<Timing>,
+    world: String,
+    start: Value,
+}
+impl Report {
+    fn validate(&self, seed: u64, tracked: bool) -> Result<()> {
+        let expected = if tracked {
+            json!({"tracked":{"seed":seed}})
+        } else {
+            json!({"unseen":{"seed":seed,"sensed":true}})
+        };
+        if expected != self.course {
+            return Err("incorrect recorded seed or gait".into());
+        }
+        if self.steps.len() != STEPS {
+            return Err(format!(
+                "recorded {} of {STEPS} expected placements",
+                self.steps.len()
+            )
+            .into());
+        }
+        for (i, s) in self.steps.iter().enumerate() {
+            let foot = 1 - i % 2;
+            let d = &s.landing.decision;
+            if s.swing_foot != ["left", "right"][foot]
+                || d.swing_foot != foot
+                || d.step_index != i
+                || s.liftoff_ms <= i * CYCLE
+                || s.first_impact_ms >= (i + 1) * CYCLE
+                || s.first_impact_ms.saturating_sub(s.liftoff_ms) < 400
+                || s.impact_impulse_ns <= 0.001
+                || s.impulse_20ms_ns < s.impact_impulse_ns
+                || tracked != (s.tracking_ticks > 0)
+                || s.tracking_ticks > s.first_impact_ms - s.liftoff_ms
+                || !(0.0..=0.05).contains(&s.peak_tracking_correction_m)
+                || tracked != (s.peak_tracking_correction_m > 0.)
+                || s.clearance_m < 0.015
+                || s.advance_m < 0.04
+                || !(0.9..=1.).contains(&s.opposite_support_fraction)
+                || d.lift_height_m <= 0.
+                || !(s.landing.touchdown_x_m - d.chosen_x_m).is_finite()
+            {
+                return Err(format!("invalid placement {}", i + 1).into());
+            }
+        }
+        if !self.reset_verified
+            || (self.mass_kg - 75.).abs() > 1e-8
+            || self.advance_m < 0.4
+            || self.final_lateral_m.abs() > 0.05
+            || !(0.0..=0.05).contains(&self.final_speed_m_s)
+            || !(0.0..0.001).contains(&self.peak_penetration_m)
+            || self.peak_penetration_ms > TICKS
+            || !(1000..=TICKS + 1).contains(&self.final_double_support_ms)
+            || self.refined_ticks == 0
+            || self.refined_ticks > TICKS
+            || self.supports.len() != 4
+            || self
+                .supports
+                .iter()
+                .any(|s| s.vertical_normal_impulse_ns < 1.)
+        {
+            return Err("failed traversal, overlap, support, or reset qualification".into());
+        }
+        Ok(())
+    }
+    fn check_trace(&self, path: &Path, contacts: &Contacts, tracked: bool) -> Result<Value> {
+        let mut observed_feedback = [0usize; STEPS];
+        let mut initial = None;
+        let mut start_x = 0.;
+        let mut count = 0;
+        for line in BufReader::new(File::open(path)?).lines() {
+            let line = line?;
+            let f: Sample = serde_json::from_str(&line)?;
+            if count >= FRAMES || f.tick != count * PERIOD || f.time_ns != f.tick as u64 * 1_000_000
+            {
+                return Err(format!("invalid trace clock at sample {count}").into());
+            }
+            if f.tick == 0 {
+                start_x = f.com_m[0];
+                initial = Some(serde_json::from_str(&line)?);
+            }
+            if contacts.loaded(f.tick) != f.loaded
+                || f.sole_clearance_m
+                    .iter()
+                    .any(|z| -z > self.peak_penetration_m + 1e-12)
+                || f.tilt_rad > self.peak_tilt_rad + 1e-12
+                || (f.tick >= TICKS + 1 - self.final_double_support_ms && f.loaded != [true, true])
+            {
+                return Err(format!("trace contradicts peak or support at {}", f.tick).into());
+            }
+            if let Some(t) = f.tracking {
+                let s = self
+                    .steps
+                    .get(t.step_index)
+                    .ok_or("invalid tracked step index")?;
+                let d = &s.landing.decision;
+                // Feedback is computed before advancing from tick-1 to tick.
+                if !tracked
+                    || t.swing_foot != d.swing_foot
+                    || t.chosen_x_m != d.chosen_x_m
+                    || f.foothold.as_ref() != Some(d)
+                    || f.tick == 0
+                    || t.correction_m.abs() > 0.05
+                {
+                    return Err(format!("invalid feedback at {}", f.tick).into());
+                }
+                // Only the interior is comparable at both the public contact
+                // interval and the controller's preceding native sample.
+                if f.tick > s.liftoff_ms && f.tick < s.first_impact_ms {
+                    if t.correction_m.abs() > s.peak_tracking_correction_m {
+                        return Err("sampled feedback exceeds recorded peak".into());
+                    }
+                    observed_feedback[t.step_index] += usize::from(t.correction_m != 0.);
+                }
+            }
+            if let Some(s) = self.steps.get(f.tick / CYCLE)
+                && (s.liftoff_ms..=s.first_impact_ms).contains(&f.tick)
+            {
+                let d = &s.landing.decision;
+                if f.foothold.as_ref() != Some(d)
+                    || f.loaded[d.swing_foot] != (f.tick == s.first_impact_ms)
+                    || (f.tick == s.first_impact_ms
+                        && (f.foot_centers_m[d.swing_foot][0] - s.landing.touchdown_x_m).abs()
+                            > 1e-12)
+                {
+                    return Err(format!("trace contradicts swing at {}", f.tick).into());
+                }
+            }
+            if f.tick == TICKS
+                && ((f.com_m[0] - start_x - self.advance_m).abs() > 1e-12
+                    || (f.com_m[1] - self.final_lateral_m).abs() > 1e-12
+                    || (f.velocity_m_s[0]
+                        .hypot(f.velocity_m_s[1])
+                        .hypot(f.velocity_m_s[2])
+                        - self.final_speed_m_s)
+                        .abs()
+                        > 1e-12)
+            {
+                return Err("terminal pose or velocity disagrees with trace".into());
+            }
+            count += 1;
+        }
+        if count != FRAMES {
+            return Err(format!("expected {FRAMES} trace samples, found {count}").into());
+        }
+        if observed_feedback
+            .iter()
+            .zip(&self.steps)
+            .any(|(&n, s)| tracked != (n > 0) || n > s.tracking_ticks)
+        {
+            return Err("recording lacks measured feedback for one or more swings".into());
+        }
+        Ok(initial.expect("the trace has all frames"))
+    }
+}
+impl Run {
+    pub fn read(dir: &Path, seed: u64, tracked: bool) -> Result<Self> {
+        let failure = dir.join("failure.txt");
+        if failure.try_exists()? {
+            return Err(format!("recorder failed: {}", fs::read_to_string(failure)?.trim()).into());
+        }
+        let report: Report = read(&dir.join("result.json"))?;
+        report.validate(seed, tracked)?;
+        let contacts = Contacts::read(&dir.join("touchdowns.jsonl"), &report.steps)?;
+        let start = report.check_trace(&dir.join("trace.jsonl"), &contacts, tracked)?;
+        let world = fs::read_to_string(dir.join("world.sdf"))?;
+        check_terrain(&world, seed)?;
+        let replay = dir.join("replay");
+        let manifest: Manifest = read(&replay.join("manifest.json"))?;
+        let mut stream = File::open(replay.join("frames.jsonl"))?;
+        let mut hash = Sha256::new();
+        let bytes = std::io::copy(&mut stream, &mut hash)?;
+        if manifest.version != 1
+            || !manifest.complete
+            || manifest.frames != FRAMES
+            || bytes == 0
+            || manifest.stream_bytes != bytes
+            || manifest.stream_sha256 != <[u8; 32]>::from(hash.finalize())
+        {
+            return Err("incomplete or corrupt native replay".into());
+        }
+        let path = dir.join("timing.json");
+        let timing = if path.try_exists()? {
+            let t: Timing = read(&path)?;
+            // Nearest-rank quantiles imply a lower bound on the sum even
+            // when all unreported tick times are zero.
+            let r50 = TICKS.div_ceil(2);
+            let r95 = (95 * TICKS).div_ceil(100);
+            let r99 = (99 * TICKS).div_ceil(100);
+            let bound = (r95 - r50) as u128 * u128::from(t.p50_ns)
+                + (r99 - r95) as u128 * u128::from(t.p95_ns)
+                + (TICKS + 1 - r99) as u128 * u128::from(t.p99_ns);
+            if t.ticks != TICKS
+                || u128::from(t.total_ns) < bound
+                || t.placement_ticks_ns
+                    .iter()
+                    .map(|&v| u128::from(v))
+                    .sum::<u128>()
+                    > u128::from(t.total_ns)
+                || t.p50_ns == 0
+                || t.p50_ns > t.p95_ns
+                || t.p95_ns > t.p99_ns
+                || t.p99_ns > t.total_ns
+                || t.placement_ticks_ns.len() != STEPS
+                || t.placement_ticks_ns
+                    .iter()
+                    .any(|&n| n == 0 || n > t.total_ns)
+            {
+                return Err("invalid benchmark evidence".into());
+            }
+            Some(t)
+        } else {
+            None
+        };
+        Ok(Self {
+            report,
+            timing,
+            world,
+            start,
+        })
+    }
+    pub fn pair(&self, other: &Self, require_timing: bool) -> Result<()> {
+        if self.world.contains(TRACKING)
+            || other.world.matches(TRACKING).count() != 1
+            || !other
+                .world
+                .contains(r#"<footsteps motion="walk" sense_terrain="true" track_touchdown="true""#)
+            || other.world.replacen(TRACKING, "", 1) != self.world
+            || self.start != other.start
+            || self
+                .report
+                .steps
+                .iter()
+                .zip(&other.report.steps)
+                .any(|(x, y)| x.landing.decision.nominal_x_m != y.landing.decision.nominal_x_m)
+        {
+            return Err("initial states, terrain, or gait configuration do not match".into());
+        }
+        if self.timing.is_some() != other.timing.is_some()
+            || (require_timing && self.timing.is_none())
+        {
+            return Err("paired benchmark evidence missing".into());
+        }
+        Ok(())
+    }
+    pub fn tracking_errors(&self) -> Vec<f64> {
+        self.report
+            .steps
+            .iter()
+            .map(|s| s.landing.touchdown_x_m - s.landing.decision.chosen_x_m)
+            .collect()
+    }
+    pub fn status(run: &Result<Self>) -> Value {
+        match run {
+            Ok(r) => json!({
+                "valid": true, "placements":r.report.steps.len(), "advance_m":r.report.advance_m,
+                "peak_overlap_m":r.report.peak_penetration_m,"peak_overlap_ms":r.report.peak_penetration_ms,
+                "peak_tilt_rad":r.report.peak_tilt_rad, "final_double_support_ms":r.report.final_double_support_ms,
+                "final_speed_m_s":r.report.final_speed_m_s, "final_lateral_m":r.report.final_lateral_m,
+                "refined_ticks":r.report.refined_ticks, "reset_verified":r.report.reset_verified,
+                "timing":r.timing
+            }),
+            Err(e) => json!({"valid":false, "failure":e.to_string()}),
+        }
+    }
+}

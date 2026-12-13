@@ -1023,3 +1023,113 @@ fn sensed_footprints_hold_until_the_next_swing_and_clear_on_reset() -> Result<()
     assert!(matches!(load(&single), Err(LoadError::JointPosture { .. })));
     Ok(())
 }
+
+#[test]
+fn touchdown_feedback_uses_committed_state_on_each_swing_and_resets() -> Result<()> {
+    use gz_physics_multifidelity::{ArticulationTier, MultiFidelityBackend};
+    use gz_sim_scene::{BodyHandle, set_model_fidelity};
+    let xml = deck_walk().replace(
+        r#"count="1""#,
+        r#"count="2" sense_terrain="true" track_touchdown="true""#,
+    );
+    for invalid in [
+        xml.replace(r#"sense_terrain="true""#, ""),
+        xml.replace(r#"track_touchdown="true""#, r#"track_touchdown="yes""#),
+    ] {
+        assert!(matches!(
+            load(&invalid),
+            Err(LoadError::JointPosture { .. })
+        ));
+    }
+
+    let mut sim = load(&xml)?;
+    let model = public_id(&sim, "default::humanoid");
+    let feet = ["left", "right"].map(|side| {
+        let id = public_id(&sim, &format!("default::humanoid::{side}_foot"));
+        sim.world()
+            .get::<BodyHandle>(entity_by_id(sim.world(), id).unwrap())
+            .unwrap()
+            .id()
+    });
+    let telemetry = |sim: &Simulation| {
+        sim.world()
+            .resource::<JointPostures>()
+            .get(model)
+            .unwrap()
+            .touchdown_tracking()
+            .copied()
+    };
+    assert!(
+        sim.world_mut()
+            .resource_mut::<JointPostures>()
+            .get_mut(model)
+            .unwrap()
+            .set_foothold_probe_components(0, false, false)
+            .is_err()
+    );
+    let mut first = Vec::new();
+    for epoch in 0..2 {
+        set_model_fidelity(&mut sim, model, ArticulationTier::Dynamic)?;
+        {
+            let mut be = sim.world_mut().resource_mut::<PhysicsBackend>();
+            let native = be.downcast_mut::<MultiFidelityBackend>().unwrap();
+            native.use_stiff_static_contacts();
+            native.set_contact_linear_slop(0.0001)?;
+        }
+        sim.set_paused(true);
+        let mut history = Vec::new();
+        for (step, swing) in [(0u16, 1usize), (1, 0)] {
+            let clock = sim.elapsed().as_millis() as u64;
+            sim.step_exact(u64::from(step) * 3000 + 1690 - clock)?;
+            let committed = sim
+                .world()
+                .resource::<PhysicsBackend>()
+                .state(feet[swing])
+                .unwrap();
+            sim.step_exact(1)?;
+            let t = telemetry(&sim).ok_or("descending foot has no correction")?;
+            assert_eq!((t.step_index, t.swing_foot), (step, swing));
+            assert_eq!(t.foot_x_m, committed.position[0]);
+            assert!(t.correction_m.abs() > 0.00001 && t.correction_m.abs() <= 0.05);
+            sim.tick()?;
+            assert_eq!(telemetry(&sim), Some(t));
+            let mut postures = sim.world_mut().resource_mut::<JointPostures>();
+            let ctl = postures.get_mut(model).unwrap();
+            assert!(
+                ctl.set_touchdown_tracking_for_step(step + 1, false)
+                    .is_err()
+            );
+            let seen = *ctl.foothold_decision().unwrap();
+            ctl.set_foothold_probe_components(step, false, false)?;
+            ctl.set_touchdown_tracking_for_step(step, false)?;
+            assert_eq!(ctl.foothold_decision(), Some(&seen));
+            sim.step_exact(1)?;
+            assert!(telemetry(&sim).is_none());
+            let mut postures = sim.world_mut().resource_mut::<JointPostures>();
+            let ctl = postures.get_mut(model).unwrap();
+            ctl.set_foothold_probe_components(step, true, true)?;
+            ctl.set_touchdown_tracking_for_step(step, true)?;
+            sim.step_exact(1)?;
+            history.push(telemetry(&sim).ok_or("feedback did not resume")?);
+            sim.step_exact(600)?;
+            assert!(telemetry(&sim).is_none());
+        }
+        sim.step_exact(6010 - sim.elapsed().as_millis() as u64)?;
+        assert!(
+            sim.world_mut()
+                .resource_mut::<JointPostures>()
+                .get_mut(model)
+                .unwrap()
+                .set_touchdown_tracking_for_step(1, true)
+                .is_err()
+        );
+        if epoch == 0 {
+            first = history;
+        } else {
+            assert_eq!(first, history);
+        }
+        reset_loaded_world(&mut sim, |_| ())?;
+        assert!(telemetry(&sim).is_none());
+    }
+    Ok(())
+}

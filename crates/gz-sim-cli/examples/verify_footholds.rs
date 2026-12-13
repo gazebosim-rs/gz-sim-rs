@@ -1,0 +1,154 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Compare recorded touchdown positions against each walker's chosen targets.
+use clap::{Parser, ValueEnum};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::{error::Error, path::PathBuf, process::ExitCode};
+
+#[path = "verify_footholds/observations.rs"]
+mod observations;
+use observations::{Run, STEPS};
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+#[derive(Clone, Copy, ValueEnum, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Cohort {
+    Holdout,
+    Previous,
+    Development,
+}
+impl Cohort {
+    fn seeds(self) -> &'static [u64] {
+        match self {
+            Self::Holdout => &[529, 1601, 4093],
+            Self::Previous => &[127, 701, 2027],
+            Self::Development => &[73],
+        }
+    }
+}
+#[derive(Parser)]
+#[command(about = "Compare paired sensed and touchdown-tracked walks on a complete terrain cohort")]
+struct Args {
+    /// Root written by terrain_walk --track-touchdown.
+    root: PathBuf,
+    #[arg(long, value_enum, default_value = "holdout")]
+    cohort: Cohort,
+    /// Require measured step timings for every run.
+    #[arg(long)]
+    require_timing: bool,
+}
+
+#[derive(Serialize)]
+struct ErrorStats {
+    mean_absolute_m: f64,
+    rms_m: f64,
+    p95_absolute_m: f64,
+    worst_absolute_m: f64,
+}
+fn errors(values: &[f64]) -> ErrorStats {
+    let mut absolute: Vec<_> = values.iter().map(|x| x.abs()).collect();
+    absolute.sort_by(f64::total_cmp);
+    let n = values.len();
+    ErrorStats {
+        mean_absolute_m: absolute.iter().map(|x| x / n as f64).sum(),
+        rms_m: absolute
+            .iter()
+            .fold(0.0_f64, |acc, x| acc.hypot(x / (n as f64).sqrt())),
+        p95_absolute_m: absolute[(95 * n).div_ceil(100) - 1],
+        worst_absolute_m: absolute[n - 1],
+    }
+}
+fn accuracy(a: &[f64], b: &[f64]) -> Value {
+    let sensed = errors(a);
+    let tracked = errors(b);
+    json!({
+        "placements": a.len(),
+        "lower_absolute_error_count": a.iter().zip(b).filter(|(x,y)| y.abs() < x.abs()).count(),
+        "mean_absolute_change_m": tracked.mean_absolute_m - sensed.mean_absolute_m,
+        "worst_absolute_change_m": tracked.worst_absolute_m - sensed.worst_absolute_m,
+        "mean_absolute_improved": tracked.mean_absolute_m < sensed.mean_absolute_m,
+        "sensed": sensed, "tracked": tracked
+    })
+}
+fn run(args: Args) -> (bool, Value) {
+    let mut courses = Vec::new();
+    let mut all_sensed = Vec::new();
+    let mut all_tracked = Vec::new();
+    let mut cost_changes = Vec::new();
+    let mut improved_courses = 0;
+    for &seed in args.cohort.seeds() {
+        let root = args.root.join(format!("seed-{seed}"));
+        let sensed = Run::read(&root.join("sensed"), seed, false);
+        let tracked = Run::read(&root.join("tracked"), seed, true);
+        let mut course = json!({
+            "seed":seed, "qualified":false, "expected_placements":STEPS,
+            "sensed": Run::status(&sensed), "tracked": Run::status(&tracked)
+        });
+        if let (Ok(a), Ok(b)) = (sensed, tracked) {
+            match a.pair(&b, args.require_timing) {
+                Err(err) => course["failure"] = json!(err.to_string()),
+                Ok(()) => {
+                    let a_errors = a.tracking_errors();
+                    let b_errors = b.tracking_errors();
+                    let rows: Vec<_> = a.report.steps.iter().zip(&b.report.steps).enumerate().map(|(i,(x,y))| {
+                        json!({
+                            "step":i+1, "foot":x.swing_foot,
+                            "sensed_target_m":x.landing.decision.chosen_x_m,
+                            "tracked_target_m":y.landing.decision.chosen_x_m,
+                            "tracked_feedback_ticks":y.tracking_ticks, "tracked_peak_correction_m":y.peak_tracking_correction_m,
+                            "sensed_incoming_foot_com_velocity_m_s":x.incoming_foot_com_velocity_m_s,
+                            "tracked_incoming_foot_com_velocity_m_s":y.incoming_foot_com_velocity_m_s,
+                            "sensed_impact_impulse_ns":x.impact_impulse_ns, "tracked_impact_impulse_ns":y.impact_impulse_ns,
+                            "sensed_impulse_20ms_ns":x.impulse_20ms_ns, "tracked_impulse_20ms_ns":y.impulse_20ms_ns,
+                            "sensed_touchdown_m":x.landing.touchdown_x_m,
+                            "tracked_touchdown_m":y.landing.touchdown_x_m,
+                            "sensed_error_m":a_errors[i], "tracked_error_m":b_errors[i],
+                            "sensed_liftoff_ms":x.liftoff_ms, "tracked_liftoff_ms":y.liftoff_ms,
+                            "sensed_impact_ms":x.first_impact_ms, "tracked_impact_ms":y.first_impact_ms
+                        })
+                    }).collect();
+                    let delta = a
+                        .timing
+                        .as_ref()
+                        .zip(b.timing.as_ref())
+                        .map(|(x, y)| i128::from(y.p95_ns) - i128::from(x.p95_ns));
+                    cost_changes.extend(delta);
+                    course["p95_tick_change_ns"] = json!(delta);
+                    let comparison = accuracy(&a_errors, &b_errors);
+                    improved_courses += usize::from(comparison["mean_absolute_improved"] == true);
+                    course["accuracy"] = comparison;
+                    course["placements"] = json!(rows);
+                    course["qualified"] = json!(true);
+                    all_sensed.extend(a_errors);
+                    all_tracked.extend(b_errors);
+                }
+            }
+        }
+        courses.push(course);
+    }
+    let expected = args.cohort.seeds().len() * STEPS;
+    let qualified = all_sensed.len() == expected;
+    let report = json!({
+        "cohort":args.cohort, "qualified":qualified,
+        "expected_paired_placements":expected, "qualified_paired_placements":all_sensed.len(),
+        "courses":courses, "improved_course_count":qualified.then_some(improved_courses),
+        "accuracy":qualified.then(|| accuracy(&all_sensed, &all_tracked)),
+        "mean_of_paired_p95_tick_changes_ns":(qualified && cost_changes.len()==courses.len())
+            .then(|| cost_changes.iter().map(|&ns| ns as f64).sum::<f64>() / courses.len() as f64)
+    });
+    (qualified, report)
+}
+fn main() -> Result<ExitCode> {
+    let (qualified, report) = run(Args::parse());
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(if qualified {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+#[cfg(test)]
+#[path = "verify_footholds/tests.rs"]
+mod tests;

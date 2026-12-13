@@ -18,8 +18,10 @@ mod heading;
 mod inverse;
 mod recovery;
 mod terrain;
-pub use terrain::FootholdDecision;
+mod tracking;
 pub(super) use terrain::SensedStep;
+pub use terrain::{FootholdDecision, TouchdownSurface};
+pub use tracking::TouchdownTracking;
 pub mod trajectory;
 use inverse::SupportControl;
 pub(super) const DEFAULT_STEP_MS: u64 = 7000;
@@ -85,6 +87,8 @@ pub struct FootstepController {
     foot_ids: [BodyId; 2],
     floor: BodyId,
     sole_half_width: [f64; 2],
+    track_touchdown: bool,
+    refresh_touchdown_height: bool,
     sensed_soles: Option<[DVec3; 2]>,
     level_sole_roll_limits: [[f64; 2]; 2],
     heading: Option<heading::HeadingControl>,
@@ -107,6 +111,8 @@ impl FootstepController {
                 plan,
                 step_ms: DEFAULT_STEP_MS,
                 sense_terrain: false,
+                track_touchdown: false,
+                refresh_touchdown_height: false,
                 support_link: None,
             },
         )
@@ -123,6 +129,8 @@ impl FootstepController {
             step_ms,
             support_link,
             sense_terrain,
+            track_touchdown,
+            refresh_touchdown_height,
         } = config;
         let invalid = |cause: &str| LoadError::JointPosture {
             entity: model.scoped_name.clone(),
@@ -359,6 +367,8 @@ impl FootstepController {
             foot_ids,
             heading,
             floor: body(floor_name.ok_or_else(|| invalid("missing physical ground"))?)?,
+            track_touchdown,
+            refresh_touchdown_height,
             sensed_soles: sense_terrain.then_some(half_sizes),
             sole_half_width: half_sizes.map(|size| size.y),
             level_sole_roll_limits,
@@ -395,7 +405,10 @@ impl FootstepController {
         };
         if let Some(soles) = self.sensed_soles {
             self.sense_foothold(ctl, be, tick, soles)?;
-            if let Some(step) = &ctl.foothold {
+            if let Some(step) = &mut ctl.foothold {
+                if self.refresh_touchdown_height {
+                    self.refresh_surface(step, be, tick)?;
+                }
                 target.adapt_to_terrain(step);
             }
         }
@@ -414,8 +427,11 @@ impl FootstepController {
                 target.track_feet(feet, self.initial_feet);
             }
         }
-        if self.plan.recovery_landing && self.plan.motion != FootstepMotion::WeightShift {
-            self.recover(&mut target, ctl, be)?;
+        let recovering = self.plan.recovery_landing
+            && self.plan.motion != FootstepMotion::WeightShift
+            && self.recover(&mut target, ctl, be)?;
+        if let Some(step) = &mut ctl.foothold {
+            self.track_landing(&mut target, step, be, recovering)?;
         }
         target.limit_level_sole_roll(self.level_sole_roll_limits);
         if let Some(heading) = &self.heading {

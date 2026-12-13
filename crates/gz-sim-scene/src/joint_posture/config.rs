@@ -17,6 +17,8 @@ pub(super) struct WalkConfig {
     pub plan: footsteps::FootstepPlan,
     pub step_ms: u64,
     pub sense_terrain: bool,
+    pub track_touchdown: bool,
+    pub refresh_touchdown_height: bool,
     pub support_link: Option<String>,
 }
 pub(crate) struct Plan {
@@ -179,6 +181,8 @@ pub(crate) fn parse(
                                 "step_ms",
                                 "support_link",
                                 "sense_terrain",
+                                "track_touchdown",
+                                "refresh_touchdown_height",
                                 "lateral_m",
                                 "length_m",
                                 "count",
@@ -259,7 +263,27 @@ pub(crate) fn parse(
                     if sense_terrain && motion != FootstepMotion::Walk {
                         return Err(fault("terrain sensing requires walking"));
                     }
+                    let track_touchdown = n
+                        .attribute("track_touchdown")
+                        .map(str::parse::<bool>)
+                        .transpose()
+                        .map_err(|_| fault("invalid touchdown tracking switch"))?
+                        .unwrap_or(false);
+                    if track_touchdown && !sense_terrain {
+                        return Err(fault("touchdown tracking requires terrain sensing"));
+                    }
+                    let refresh_touchdown_height = n
+                        .attribute("refresh_touchdown_height")
+                        .map(str::parse::<bool>)
+                        .transpose()
+                        .map_err(|_| fault("invalid touchdown height refresh switch"))?
+                        .unwrap_or(false);
+                    if refresh_touchdown_height && !sense_terrain {
+                        return Err(fault("touchdown height refresh requires terrain sensing"));
+                    }
                     footsteps = Some(WalkConfig {
+                        refresh_touchdown_height,
+                        track_touchdown,
                         sense_terrain,
                         plan,
                         step_ms: period,

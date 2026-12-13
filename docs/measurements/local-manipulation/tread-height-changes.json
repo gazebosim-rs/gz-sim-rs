@@ -1,0 +1,107 @@
+{
+  "raised": {
+    "change": "raise",
+    "delta_m": 0.006,
+    "edited_after_ms": 1200,
+    "first_surface_measurement": {
+      "actuator_tick": 1458,
+      "measured_z_m": 0.010000000000000009,
+      "planned_z_m": 0.0040000000000000036,
+      "queried_x_m": 0.144,
+      "step_index": 0
+    },
+    "held_first_touchdown": {
+      "incoming_foot_com_velocity_m_s": [
+        -0.025155232212259414,
+        0.04552738051702971,
+        -0.1867075113005028
+      ],
+      "target_error_m": 0.00047970266556959795,
+      "tick_ms": 2058,
+      "upward_impulse_ns": 0.5331930636858087,
+      "x_m": 0.1444797026655696
+    },
+    "matched_through_ms": 1458,
+    "refreshed_first_touchdown": {
+      "incoming_foot_com_velocity_m_s": [
+        -0.034500451928761444,
+        0.09881978179961269,
+        -0.15477022068425433
+      ],
+      "target_error_m": -0.0006627980625786289,
+      "tick_ms": 2088,
+      "upward_impulse_ns": 0.13797400905001325,
+      "x_m": 0.14333720193742136
+    }
+  },
+  "lowered": {
+    "change": "lower",
+    "delta_m": -0.003,
+    "edited_after_ms": 1200,
+    "first_surface_measurement": {
+      "actuator_tick": 1458,
+      "measured_z_m": 0.0010000000000000009,
+      "planned_z_m": 0.0040000000000000036,
+      "queried_x_m": 0.144,
+      "step_index": 0
+    },
+    "held_first_touchdown": {
+      "incoming_foot_com_velocity_m_s": [
+        -0.03490378704380805,
+        0.11597509173659233,
+        -0.12978583682207379
+      ],
+      "target_error_m": -0.0009510462591895974,
+      "tick_ms": 2104,
+      "upward_impulse_ns": 0.06487400932295785,
+      "x_m": 0.1430489537408104
+    },
+    "matched_through_ms": 1458,
+    "refreshed_first_touchdown": {
+      "incoming_foot_com_velocity_m_s": [
+        -0.10016010746986805,
+        0.09925234449202748,
+        -0.24676730499042543
+      ],
+      "target_error_m": -0.00007290176439736507,
+      "tick_ms": 2092,
+      "upward_impulse_ns": 0.5220219310523756,
+      "x_m": 0.14392709823560262
+    }
+  },
+  "stationary": {
+    "change": "steady",
+    "delta_m": 0.0,
+    "edited_after_ms": 1200,
+    "first_surface_measurement": {
+      "actuator_tick": 1458,
+      "measured_z_m": 0.0040000000000000036,
+      "planned_z_m": 0.0040000000000000036,
+      "queried_x_m": 0.144,
+      "step_index": 0
+    },
+    "held_first_touchdown": {
+      "incoming_foot_com_velocity_m_s": [
+        -0.03313732037262289,
+        0.09852172837628015,
+        -0.14995570436887193
+      ],
+      "target_error_m": -0.00041968359919367093,
+      "tick_ms": 2089,
+      "upward_impulse_ns": 0.13622577423009455,
+      "x_m": 0.14358031640080632
+    },
+    "matched_through_ms": 26000,
+    "refreshed_first_touchdown": {
+      "incoming_foot_com_velocity_m_s": [
+        -0.03313732037262289,
+        0.09852172837628015,
+        -0.14995570436887193
+      ],
+      "target_error_m": -0.00041968359919367093,
+      "tick_ms": 2089,
+      "upward_impulse_ns": 0.13622577423009455,
+      "x_m": 0.14358031640080632
+    }
+  }
+}

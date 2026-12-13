@@ -15,7 +15,7 @@ pub const AXES: &[(&str, f64)] = &[
     ("right_ankle_pitch", 0.),
     ("spine_roll", 0.),
 ];
-fn ramp(t: f64, start: u64, end: u64) -> f64 {
+pub(super) fn ramp(t: f64, start: u64, end: u64) -> f64 {
     let progress = ((t - start as f64).max(0.) / (end - start) as f64).min(1.);
     0.5 * (1. - (std::f64::consts::PI * progress).cos())
 }
@@ -23,7 +23,7 @@ pub struct Target {
     pub balance: [f64; 2],
     pub swing_foot: usize,
     pub local_tick: u64,
-    phase: f64,
+    pub(super) phase: f64,
     pub lifted: bool,
     hip_roll: [f64; 2],
     footprints: [f64; 2],
@@ -33,7 +33,7 @@ pub struct Target {
 }
 impl Target {
     pub(super) fn adapt_to_terrain(&mut self, step: &super::SensedStep) {
-        let d = &step.decision;
+        let d = step.swing_command(self.phase);
         let swing = self.swing_foot;
         let stance = 1 - swing;
         let dx = d.chosen_x_m - d.nominal_x_m;
@@ -64,6 +64,14 @@ impl Target {
         self.crouch += planted_z - pelvis_z;
         self.sagittal[stance] = leg(self.footprints[stance] - self.balance[0], self.crouch);
         self.sagittal[swing] = leg(self.footprints[swing] - self.balance[0], self.swing_shorten);
+    }
+
+    /// Modify horizontal reach without changing the existing vertical reference.
+    pub(super) fn correct_swing_reach(&mut self, dx: f64) {
+        let [hip, knee, _] = self.sagittal[self.swing_foot];
+        let x = -0.377 * hip.sin() - 0.371 * (hip + knee).sin();
+        let z = 0.377 * hip.cos() + 0.371 * (hip + knee).cos();
+        self.sagittal[self.swing_foot] = leg(x + dx, 0.748 - z);
     }
 
     /// Use the measured supporting foothold for the balance reference. The airborne leg

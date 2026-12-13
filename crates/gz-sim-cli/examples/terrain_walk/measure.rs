@@ -10,6 +10,11 @@ pub(super) struct Frame {
     pub robot: Sample,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) foothold: Option<FootholdDecision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) tracking: Option<gz_sim_scene::joint_posture::footsteps::TouchdownTracking>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) surface: Option<gz_sim_scene::joint_posture::footsteps::TouchdownSurface>,
+    pub(super) foot_com_velocity_m_s: [[f64; 3]; 2],
     pub(super) deck_impulse_ns: Vec<[f64; 2]>,
     pub(super) witness_slip_m_s: Vec<[f64; 2]>,
     pub(super) friction: Vec<[f64; 2]>,
@@ -31,11 +36,26 @@ impl Frame {
                 .get(robot.id)
                 .and_then(|posture| posture.foothold_decision())
                 .cloned(),
+            tracking: sim
+                .world()
+                .resource::<JointPostures>()
+                .get(robot.id)
+                .and_then(|posture| posture.touchdown_tracking())
+                .copied(),
+            surface: sim
+                .world()
+                .resource::<JointPostures>()
+                .get(robot.id)
+                .and_then(|ctl| ctl.touchdown_surface())
+                .copied(),
+            foot_com_velocity_m_s: [[0.; 3]; 2],
             deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
             witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
             friction: vec![[0.; 2]; robot.grounds.len()],
         };
         for (i, &foot) in robot.feet.iter().enumerate() {
+            frame.foot_com_velocity_m_s[i] =
+                backend.state(foot).ok_or("missing foot state")?.velocity;
             let mut gap = f64::INFINITY;
             for (j, &deck) in robot.grounds.iter().enumerate() {
                 let reaction = native
@@ -58,12 +78,22 @@ impl Frame {
 
     fn validate(&self, tick: usize, decks: &[Deck]) -> Result<()> {
         let s = &self.robot;
+        let tracking_ok = self.tracking.is_none_or(|t| {
+            self.foothold.is_some_and(|decision| {
+                t.step_index == decision.step_index
+                    && t.swing_foot == decision.swing_foot
+                    && t.chosen_x_m == decision.chosen_x_m
+            }) && [t.foot_x_m, t.foot_velocity_x_m_s, t.correction_m]
+                .into_iter()
+                .all(f64::is_finite)
+        });
         let finite = s
             .com_m
             .into_iter()
             .chain(s.velocity_m_s)
             .chain(s.pelvis_m)
             .chain(s.foot_centers_m.into_iter().flatten())
+            .chain(self.foot_com_velocity_m_s.into_iter().flatten())
             .chain(s.foot_roll_rate_rad_s)
             .chain(s.toe_clearance_m)
             .chain(s.heel_clearance_m)
@@ -73,6 +103,7 @@ impl Frame {
             .all(f64::is_finite);
         if s.tick != tick
             || s.time_ns != tick as u64 * 1_000_000
+            || !tracking_ok
             || !finite
             || (s.mass_kg - 75.).abs() > 1e-9
             || !(0.0..=0.65).contains(&s.tilt_rad)
@@ -126,6 +157,15 @@ struct Step {
     clearance_m: f64,
     advance_m: f64,
     opposite_support_fraction: f64,
+    /// Actuator samples with touchdown feedback during the measured unloaded interval.
+    tracking_ticks: usize,
+    peak_tracking_correction_m: f64,
+    /// Swing-foot velocity on the last unloaded public tick, in world axes.
+    incoming_foot_com_velocity_m_s: [f64; 3],
+    /// Upward normal impulse delivered to this foot in the first loaded millisecond.
+    impact_impulse_ns: f64,
+    /// Sum over the first twenty milliseconds including the first loaded interval.
+    impulse_20ms_ns: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     landing: Option<MeasuredLanding>,
 }
@@ -146,7 +186,7 @@ impl MeasuredLanding {
         flight: &[Frame],
         impact: &Frame,
     ) -> Result<Option<Self>> {
-        let Course::Unseen { sensed, .. } = course else {
+        let Some(sensed) = course.senses_terrain() else {
             return Ok(None);
         };
         let decision = &impact.foothold;
@@ -218,6 +258,16 @@ pub(super) struct LandingDifference {
     extra_sole_rise_m: f64,
 }
 impl Report {
+    pub(super) fn is_generated(&self) -> bool {
+        self.course.senses_terrain().is_some()
+    }
+
+    /// First load-bearing foot center after the selected unloaded interval.
+    pub(super) fn touchdown(&self, step: usize) -> Option<(usize, f64)> {
+        let step = self.steps.get(step)?;
+        Some((step.first_impact_ms, step.landing.as_ref()?.touchdown_x_m))
+    }
+
     /// Compare physical foot positions from the two native runs of one course.
     pub fn compare_landings(fixed: &Self, sensed: &Self) -> Result<Vec<LandingDifference>> {
         match (fixed.course, sensed.course) {
@@ -289,6 +339,18 @@ impl Report {
             {
                 return Err(format!("invalid step {k} at {}..{end}, clearance {clearance}, opposite {opposite}, advance {advance}",start.tick).into());
             }
+            let mut tracking_ticks = 0;
+            let mut peak_tracking_correction_m = 0.0_f64;
+            for feedback in flight.iter().filter_map(|frame| frame.tracking) {
+                tracking_ticks += 1;
+                peak_tracking_correction_m =
+                    peak_tracking_correction_m.max(feedback.correction_m.abs());
+            }
+            if matches!(course, Course::Tracked { .. } | Course::Changing { .. })
+                != (tracking_ticks > 0)
+            {
+                return Err(format!("unexpected touchdown feedback on step {k}").into());
+            }
             steps.push(Step {
                 landing: MeasuredLanding::observe(course, k, foot, flight, &trace[end])?,
                 swing_foot: ["left", "right"][foot],
@@ -297,6 +359,14 @@ impl Report {
                 clearance_m: clearance,
                 advance_m: advance,
                 opposite_support_fraction: opposite,
+                tracking_ticks,
+                peak_tracking_correction_m,
+                incoming_foot_com_velocity_m_s: trace[end - 1].foot_com_velocity_m_s[foot],
+                impact_impulse_ns: trace[end].robot.floor_impulse_ns[foot],
+                impulse_20ms_ns: trace[end..end + 20]
+                    .iter()
+                    .map(|frame| frame.robot.floor_impulse_ns[foot])
+                    .sum(),
             });
         }
         let mut supports = vec![];
@@ -384,4 +454,32 @@ impl Report {
         }
         Ok(report)
     }
+}
+
+/// Keep every first public interval above 1 N after an unloaded interval.
+/// These events preserve exact touchdown measurements between the 50 ms viewer frames.
+pub(super) fn write_touchdowns(mut out: impl Write, trace: &[Frame]) -> Result<()> {
+    let mut unloaded_since = [None; 2];
+    for (index, frame) in trace.iter().enumerate() {
+        for (foot, since) in unloaded_since.iter_mut().enumerate() {
+            let impulse = frame.robot.floor_impulse_ns[foot];
+            if impulse <= LOADED_NS {
+                since.get_or_insert(frame.robot.tick);
+            } else if let Some(start) = since.take() {
+                let event = serde_json::json!({
+                    "foot": foot,
+                    "unloaded_since_ms": start,
+                    "touchdown_ms": frame.robot.tick,
+                    "touchdown_x_m": frame.robot.foot_centers_m[foot][0],
+                    "preceding_com_velocity_m_s": trace[index-1].foot_com_velocity_m_s[foot],
+                    "normal_impulse_ns": impulse,
+                    "chosen_x_m": frame.foothold.filter(|d| d.swing_foot == foot).map(|d| d.chosen_x_m),
+                });
+                serde_json::to_writer(&mut out, &event)?;
+                out.write_all(b"\n")?;
+            }
+        }
+    }
+    out.flush()?;
+    Ok(())
 }
