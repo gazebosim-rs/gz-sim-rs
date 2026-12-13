@@ -45,6 +45,9 @@ use std::{
 #[path = "depth.rs"]
 mod depth;
 pub use depth::DepthFrame;
+#[path = "rgbd.rs"]
+mod rgbd;
+pub use rgbd::RgbdFrame;
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 64;
@@ -231,6 +234,8 @@ pub enum RenderError {
     DepthNearClip,
     #[error("no calibrated metric-depth snapshot is installed")]
     NoDepthSnapshot,
+    #[error("no synchronized 64 by 64 RGBD snapshot is installed")]
+    NoRgbdSnapshot,
 }
 
 #[derive(Debug, Clone)]
@@ -326,6 +331,8 @@ pub struct Renderer {
     stamp: Option<(u64, Duration)>,
     pending: Option<Pending>,
     depth_pending: Option<depth::DepthPending>,
+    rgbd_pending: Option<rgbd::RgbdPending>,
+    rgbd_snapshot: bool,
     depth_calibration: Option<Calibration>,
     ready_last_update: bool,
     ready: bool,
@@ -430,6 +437,8 @@ impl Renderer {
             stamp: None,
             pending: None,
             depth_pending: None,
+            rgbd_pending: None,
+            rgbd_snapshot: false,
             depth_calibration: None,
             ready_last_update: false,
             ready: false,
@@ -646,6 +655,7 @@ impl Renderer {
                     .add(Sphere::new(0.5).mesh().uv(32, 18)),
             );
         }
+        self.rgbd_snapshot = false;
         if self.depth_calibration.take().is_some() {
             self.app
                 .world_mut()
@@ -961,6 +971,125 @@ impl Renderer {
         Ok(())
     }
 
+    /// Install the existing primitive depth domain as one coincident RGBD cut.
+    /// Invalid paired metadata is refused before the accepted scene is changed.
+    pub fn set_calibrated_rgbd_primitive_snapshot(
+        &mut self,
+        snapshot: &PrimitiveSnapshot,
+        calibration: Calibration,
+        pose: WorldPose,
+    ) -> Result<(), RenderError> {
+        let config = calibration.config();
+        if (config.width, config.height) != (64, 64) {
+            return Err(RenderError::InvalidCameraDimensions);
+        }
+        if config.skew != 0.0 || config.tx != 0.0 || config.ty != 0.0 {
+            return Err(RenderError::NoRgbdSnapshot);
+        }
+        self.set_calibrated_primitive_depth_snapshot(snapshot, calibration, pose)?;
+        self.app
+            .world_mut()
+            .resource_mut::<Assets<Image>>()
+            .get_mut(&self.target)
+            .expect("renderer owns its target")
+            .texture_descriptor
+            .usage |= wgpu::TextureUsages::COPY_SRC;
+        self.rgbd_snapshot = true;
+        Ok(())
+    }
+
+    /// Queue both texture copies after the same RenderApp submission. No next-
+    /// update Screenshot is used. Both maps occupy the existing one readback slot.
+    pub fn request_rgbd_readback(&mut self) -> Result<(), RenderError> {
+        self.check_device()?;
+        if self.readback_in_flight() {
+            return Err(RenderError::Busy);
+        }
+        if !self.rgbd_snapshot {
+            return Err(RenderError::NoRgbdSnapshot);
+        }
+        let stamp = self.stamp.ok_or(RenderError::NoSnapshot)?;
+        let calibration = self.depth_calibration.ok_or(RenderError::NoDepthSnapshot)?;
+        if !self.ready || self.snapshot_dirty {
+            return Err(RenderError::NotReady);
+        }
+        let entity = self
+            .app
+            .world()
+            .get::<bevy::render::sync_world::RenderEntity>(self.camera)
+            .ok_or(RenderError::NotReady)?
+            .id();
+        let render = self
+            .app
+            .get_sub_app(RenderApp)
+            .ok_or(RenderError::NotReady)?;
+        let color = render
+            .world()
+            .get_resource::<RenderAssets<GpuImage>>()
+            .and_then(|images| images.get(self.target.id()))
+            .ok_or(RenderError::NotReady)?
+            .texture
+            .clone();
+        let depth = render
+            .world()
+            .get::<bevy::render::view::ViewDepthStencilTexture>(entity)
+            .ok_or(RenderError::NotReady)?
+            .texture()
+            .clone();
+        let world = self.app.world();
+        self.rgbd_pending = Some(rgbd::request(
+            world.resource::<RenderDevice>(),
+            world.resource::<RenderQueue>(),
+            &color,
+            &depth,
+            stamp,
+            calibration,
+        )?);
+        let done = Arc::new(AtomicBool::new(false));
+        let callback = done.clone();
+        world
+            .resource::<RenderQueue>()
+            .on_submitted_work_done(move || {
+                callback.store(true, Ordering::Release);
+            });
+        self.in_flight = Some(done);
+        Ok(())
+    }
+
+    /// No plane is returned until both callbacks retire, even after map failure
+    /// or cancellation. Device failure remains terminal as on the scalar paths.
+    pub fn take_rgbd_frame(&mut self) -> Result<Option<RgbdFrame>, RenderError> {
+        self.check_device()?;
+        if self.rgbd_pending.is_none() {
+            return Ok(None);
+        }
+        if let Err(error) = self
+            .app
+            .world()
+            .resource::<RenderDevice>()
+            .poll(wgpu::PollType::Poll)
+        {
+            let error = error.to_string();
+            self.app.world_mut().resource_mut::<DeviceFailure>().0 =
+                Some(StoppedReason::Device(error.clone()));
+            self.cancel_readback();
+            self.ready = false;
+            return Err(RenderError::RenderStopped(error));
+        }
+        if !self
+            .rgbd_pending
+            .as_mut()
+            .expect("pending was checked")
+            .collect()
+        {
+            return Ok(None);
+        }
+        self.rgbd_pending
+            .take()
+            .expect("both maps retired")
+            .finish()
+    }
+
     /// Copy the actual stored Bevy depth attachment. Shares the single bounded
     /// readback slot with RGB; it does not run a render or block for the device.
     pub fn request_depth_readback(&mut self) -> Result<(), RenderError> {
@@ -1190,11 +1319,14 @@ impl Renderer {
 
     /// Whether a readback still occupies the bounded slot, including after cancellation.
     pub fn readback_in_flight(&self) -> bool {
-        self.pending.is_some() || self.depth_pending.is_some()
+        self.pending.is_some() || self.depth_pending.is_some() || self.rgbd_pending.is_some()
     }
 
     /// Suppresses delivery of an in-flight frame. The GPU operation may still complete.
     pub fn cancel_readback(&mut self) {
+        if let Some(rgbd) = &mut self.rgbd_pending {
+            rgbd.cancel();
+        }
         if let Some(depth) = &mut self.depth_pending {
             depth.pending.valid = false;
         }

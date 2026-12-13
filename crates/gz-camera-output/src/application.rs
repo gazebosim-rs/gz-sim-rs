@@ -18,6 +18,9 @@ use std::{
 };
 use zenoh::{Session, Wait};
 
+mod synchronized_rgbd;
+use synchronized_rgbd::RgbdRuntime;
+
 /// Caller-owned operator settings, borrowed only for initial/reset preparation.
 /// No settings, Session or writer scope is retained for an absent camera family.
 pub struct CameraServerOptions {
@@ -155,6 +158,8 @@ impl Drop for CameraPair {
 /// Raw Server access retains its explicit headless/critical-step contracts.
 /// Dynamic sensor registration and camera set_rate are absent.
 pub struct CameraServer {
+    rgbd: Option<RgbdRuntime>,
+    rgbd_ids: Option<[u64; 2]>,
     // Drop camera IO before the world Server even on constructor/error unwind.
     runtime: Option<CameraRuntime>,
     pair: Option<CameraPair>,
@@ -249,6 +254,8 @@ impl CameraServer {
                 pair: Some(pair),
                 pair_ids: Some(ids),
                 pair_sensor_kinds: Some(kinds),
+                rgbd: None,
+                rgbd_ids: None,
                 pair_kind: kind,
                 server,
                 prepared_epoch: epoch,
@@ -284,6 +291,8 @@ impl CameraServer {
             pair: None,
             pair_ids: None,
             pair_sensor_kinds: None,
+            rgbd: None,
+            rgbd_ids: None,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -323,6 +332,8 @@ impl CameraServer {
             pair: None,
             pair_ids: None,
             pair_sensor_kinds: None,
+            rgbd: None,
+            rgbd_ids: None,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -357,6 +368,8 @@ impl CameraServer {
             pair: Some(pair),
             pair_ids: Some(ids),
             pair_sensor_kinds: Some([CameraKind::Rgb; 2]),
+            rgbd: None,
+            rgbd_ids: None,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -392,6 +405,8 @@ impl CameraServer {
             pair: Some(pair),
             pair_ids: Some(ids),
             pair_sensor_kinds: Some([CameraKind::Depth; 2]),
+            rgbd: None,
+            rgbd_ids: None,
             pair_kind: PairKind::Depth,
             server,
             prepared_epoch: epoch,
@@ -428,6 +443,8 @@ impl CameraServer {
             pair: Some(pair),
             pair_ids: Some(ids),
             pair_sensor_kinds: Some(kinds),
+            rgbd: None,
+            rgbd_ids: None,
             pair_kind: PairKind::Mixed,
             server,
             prepared_epoch: epoch,
@@ -469,6 +486,8 @@ impl CameraServer {
             pair: Some(pair),
             pair_ids: Some(ids),
             pair_sensor_kinds: Some(kinds),
+            rgbd: None,
+            rgbd_ids: None,
             pair_kind: PairKind::Mixed,
             server,
             prepared_epoch: epoch,
@@ -477,6 +496,7 @@ impl CameraServer {
     }
 
     fn require_scalar(&self) -> Result<(), CameraServerError> {
+        self.require_not_rgbd()?;
         if self.pair_ids.is_some() {
             return Err(CameraOutputError::PairMode.into());
         }
@@ -486,6 +506,7 @@ impl CameraServer {
     /// Visit each owner once after whole-set validation, even if its peer is Busy.
     /// Output errors never imply that an already committed tick may be repeated.
     pub fn capture_all(&mut self) -> Result<Vec<CameraCapture>, CameraServerError> {
+        self.require_not_rgbd()?;
         self.require_running()?;
         self.require_prepared()?;
         if self.pair_ids.is_none() {
@@ -554,6 +575,7 @@ impl CameraServer {
     }
 
     pub fn pump_camera(&mut self, id: u64) -> Result<Option<Progress>, CameraServerError> {
+        self.require_not_rgbd()?;
         self.require_running()?;
         self.require_prepared()?;
         if let Some(ids) = self.pair_ids {
@@ -589,6 +611,7 @@ impl CameraServer {
         &mut self,
         id: u64,
     ) -> Result<Option<(bool, bool)>, CameraServerError> {
+        self.require_not_rgbd()?;
         self.require_running()?;
         self.require_prepared()?;
         if let Some(ids) = self.pair_ids {
@@ -692,7 +715,7 @@ impl CameraServer {
     /// Whether this application currently owns configured camera IO, not whether
     /// an image subscriber or rendering worker exists.
     pub fn has_camera_output(&self) -> bool {
-        self.runtime.is_some() || self.pair.is_some()
+        self.runtime.is_some() || self.pair.is_some() || self.rgbd.is_some()
     }
 
     /// Commit reset preparation and rebuild only at its actual epoch boundary.
@@ -705,12 +728,39 @@ impl CameraServer {
             if epoch != self.prepared_epoch || matches!(error, gz_sim_server::Error::WorldClosed) {
                 self.runtime = None;
                 self.pair = None;
+                self.rgbd = None;
             }
             return Err(error.into());
         }
         if epoch != self.prepared_epoch {
             self.runtime = None;
             self.pair = None;
+            self.rgbd = None;
+            if let Some(ids) = self.rgbd_ids {
+                let prepared = synchronized_rgbd::prepare(
+                    self.server.simulation(),
+                    self.server.options(),
+                    options,
+                )?;
+                if [prepared[0].binding.id, prepared[1].binding.id] != ids {
+                    return Err(CameraOutputError::OwnerInvalid.into());
+                }
+                let session = if self.shared_server_session {
+                    self.server.zenoh_session()
+                } else {
+                    zenoh::open(options.zenoh.clone())
+                        .wait()
+                        .map_err(CameraOutputError::Zenoh)?
+                };
+                self.rgbd = Some(RgbdRuntime::install(
+                    self.server.simulation(),
+                    prepared,
+                    session,
+                    !self.shared_server_session,
+                )?);
+                self.prepared_epoch = epoch;
+                return Ok(());
+            }
             // Do not advance the epoch cache until preparation really succeeds.
             // The returned error is never converted into a repeated update here.
             if self.pair_ids.is_some() {
@@ -777,6 +827,7 @@ impl CameraServer {
             Err(error) => {
                 self.runtime = None;
                 self.pair = None;
+                self.rgbd = None;
                 Err(error.into())
             }
         }
@@ -878,6 +929,7 @@ impl CameraServer {
             .is_none_or(|entity| !sim.world().entity(entity).contains::<CameraSensor>());
         self.runtime = None;
         self.pair = None;
+        self.rgbd = None;
         if removed {
             Ok(false)
         } else {
@@ -889,6 +941,7 @@ impl CameraServer {
         if self.server.io_preparation_required() {
             self.runtime = None;
             self.pair = None;
+            self.rgbd = None;
             return Err(gz_sim_server::Error::IoPreparationRequired.into());
         }
         Ok(())
@@ -898,6 +951,7 @@ impl CameraServer {
         if self.server.is_shutdown() {
             self.runtime = None;
             self.pair = None;
+            self.rgbd = None;
             return Err(gz_sim_server::Error::WorldClosed.into());
         }
         Ok(())
@@ -906,6 +960,7 @@ impl CameraServer {
     pub fn shutdown(&mut self) {
         self.runtime = None;
         self.pair = None;
+        self.rgbd = None;
         self.server.shutdown();
     }
 
@@ -914,11 +969,13 @@ impl CameraServer {
         let Self {
             runtime,
             pair,
+            rgbd,
             server,
             ..
         } = self;
         drop(runtime);
         drop(pair);
+        drop(rgbd);
         server
     }
 
@@ -927,11 +984,13 @@ impl CameraServer {
         let Self {
             runtime,
             pair,
+            rgbd,
             server,
             ..
         } = self;
         drop(runtime);
         drop(pair);
+        drop(rgbd);
         server.into_simulation()
     }
 }

@@ -559,8 +559,8 @@ fn reject_depth_reply(reply: &Reply) {
 
 #[test]
 fn calibrated_depth_snapshot_preserves_all_wire_fields_and_version_three() {
-    // Historical test ID is retained; the version-eight handshake keeps this payload unchanged.
-    assert_eq!(PROTOCOL_VERSION, 8);
+    // Historical test ID is retained; the version-nine handshake keeps this payload unchanged.
+    assert_eq!(PROTOCOL_VERSION, 9);
     let request = depth_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -806,7 +806,7 @@ fn shape_snapshot() -> Request {
 }
 #[test]
 fn version_four_shapes_preserve_explicit_geometry_and_all_f64_fields() {
-    assert_eq!(PROTOCOL_VERSION, 8);
+    assert_eq!(PROTOCOL_VERSION, 9);
     let request = shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -973,7 +973,7 @@ fn sphere_shape_snapshot() -> Request {
 
 #[test]
 fn version_five_sphere_wire_preserves_mixed_shapes_and_exact_old_payloads() {
-    assert_eq!(PROTOCOL_VERSION, 8);
+    assert_eq!(PROTOCOL_VERSION, 9);
     let request = sphere_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1114,7 +1114,7 @@ fn ellipsoid_shape_snapshot() -> Request {
 
 #[test]
 fn version_six_ellipsoid_wire_preserves_semiaxes_and_every_old_shape_payload() {
-    assert_eq!(PROTOCOL_VERSION, 8);
+    assert_eq!(PROTOCOL_VERSION, 9);
     let request = ellipsoid_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1240,7 +1240,7 @@ fn depth_shape_snapshot() -> Request {
 
 #[test]
 fn version_seven_depth_shapes_preserve_all_geometries_and_legacy_depth_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 8);
+    assert_eq!(PROTOCOL_VERSION, 9);
     let request = depth_shape_snapshot();
     let mut wire = Vec::new();
     write_request(&mut wire, &request).unwrap();
@@ -1632,4 +1632,143 @@ fn image_reply_dimensions_survive_the_wire_without_leaking_into_acknowledgments(
         assert_eq!(decoded.dimensions(), None, "{decoded:?}");
         assert_eq!(decoded, reply);
     }
+}
+
+fn rgbd_snapshot() -> Request {
+    let Request::CalibratedShapeSnapshot {
+        request_id,
+        stamp,
+        origin,
+        visuals,
+        camera,
+    } = shape_snapshot()
+    else {
+        unreachable!()
+    };
+    Request::CalibratedRgbdShapeSnapshot {
+        request_id,
+        stamp,
+        origin,
+        visuals,
+        camera,
+    }
+}
+
+#[test]
+fn rgbd_v9_preserves_one_cut_and_both_complete_planes_within_existing_caps() {
+    assert_eq!(PROTOCOL_VERSION, 9);
+    let mut request = rgbd_snapshot();
+    if let Request::CalibratedRgbdShapeSnapshot { visuals, .. } = &mut request {
+        let original = visuals.clone();
+        *visuals = (1..=128)
+            .map(|id| ShapeVisual {
+                id,
+                ..original[(id as usize - 1) % original.len()].clone()
+            })
+            .collect();
+    }
+    assert_eq!(request.dimensions(), Some([64, 64]));
+    let mut wire = Vec::new();
+    write_request(&mut wire, &request).unwrap();
+    assert!(wire.len() <= MAX_MESSAGE + 4);
+    assert_eq!(read_request(&mut wire.as_slice()).unwrap(), Some(request));
+    let reply = Reply::RgbdFrame {
+        request_id: u64::MAX,
+        stamp: Stamp {
+            epoch: u64::MAX,
+            seconds: u64::MAX,
+            nanoseconds: 999_999_999,
+        },
+        rgba: vec![255; PIXELS],
+        metres_le: f32::INFINITY.to_le_bytes().repeat(64 * 64),
+    };
+    wire.clear();
+    write_reply(&mut wire, &reply).unwrap();
+    assert!(wire.len() <= MAX_REPLY + 4);
+    assert_eq!(reply.dimensions(), Some([64, 64]));
+    assert_eq!(read_reply(&mut wire.as_slice()).unwrap(), Some(reply));
+}
+
+#[test]
+fn rgbd_wire_rejects_larger_skewed_offset_nonfinite_or_overfull_snapshots() {
+    for case in 0..10 {
+        let mut request = rgbd_snapshot();
+        if let Request::CalibratedRgbdShapeSnapshot {
+            request_id,
+            stamp,
+            origin,
+            visuals,
+            camera,
+        } = &mut request
+        {
+            match case {
+                0 => *request_id = 0,
+                1 => stamp.nanoseconds = 1_000_000_000,
+                2 => origin[0] = f64::NAN,
+                3 => camera.width = 320,
+                4 => camera.height = 240,
+                5 => camera.skew = 0.5,
+                6 => camera.tx = 0.25,
+                7 => camera.ty = -0.25,
+                8 => camera.fx = f64::INFINITY,
+                9 => *visuals = vec![visuals[0].clone(); 129],
+                _ => unreachable!(),
+            }
+        }
+        let mut wire = Vec::new();
+        assert!(write_request(&mut wire, &request).is_err(), "case {case}");
+        assert!(wire.is_empty());
+    }
+}
+
+#[test]
+fn rgbd_reply_rejects_every_partial_plane_invalid_depth_and_duplicate_field() {
+    for case in 0..10 {
+        let mut reply = Reply::RgbdFrame {
+            request_id: 7,
+            stamp: Stamp {
+                epoch: 3,
+                seconds: 2,
+                nanoseconds: 1,
+            },
+            rgba: vec![255; PIXELS],
+            metres_le: 1.25f32.to_le_bytes().repeat(64 * 64),
+        };
+        if let Reply::RgbdFrame {
+            request_id,
+            stamp,
+            rgba,
+            metres_le,
+        } = &mut reply
+        {
+            match case {
+                0 => *request_id = 0,
+                1 => stamp.nanoseconds = 1_000_000_000,
+                2 => {
+                    rgba.pop();
+                }
+                3 => rgba.push(0),
+                4 => {
+                    metres_le.pop();
+                }
+                5 => metres_le.push(0),
+                6..=9 => metres_le[..4].copy_from_slice(
+                    &[0.0f32, -1.0, f32::NAN, f32::NEG_INFINITY][case - 6].to_le_bytes(),
+                ),
+                _ => unreachable!(),
+            }
+        }
+        let mut wire = Vec::new();
+        assert!(write_reply(&mut wire, &reply).is_err(), "case {case}");
+        assert!(wire.is_empty());
+        // The decoder must enforce the same bound on an untrusted producer.
+        let raw = serde_json::to_vec(&reply).unwrap();
+        let mut raw_wire = (raw.len() as u32).to_le_bytes().to_vec();
+        raw_wire.extend(raw);
+        assert!(read_reply(&mut raw_wire.as_slice()).is_err());
+    }
+    let raw = br#"{"RgbdFrame":{"request_id":7,"stamp":{"epoch":0,"seconds":0,"nanoseconds":0},"rgba":[],"rgba":[],"metres_le":[]}}"#;
+    let mut wire = (raw.len() as u32).to_le_bytes().to_vec();
+    wire.extend(raw);
+    assert!(read_reply(&mut wire.as_slice()).is_err());
 }

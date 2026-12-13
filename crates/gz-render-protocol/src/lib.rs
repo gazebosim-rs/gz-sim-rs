@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u16 = 8;
+pub const PROTOCOL_VERSION: u16 = 9;
 const MAX_MESSAGE: usize = 131_072;
 const MAX_REPLY: usize = 2 * 1024 * 1024;
 const MAX_VISUALS: usize = 128;
@@ -100,6 +100,14 @@ pub enum Request {
         visuals: Vec<ShapeVisual>,
         camera: Box<Camera>,
     },
+    /// One coincident 64×64 color/depth cut; scalar and independent modes are unchanged.
+    CalibratedRgbdShapeSnapshot {
+        request_id: u64,
+        stamp: Stamp,
+        origin: [f64; 3],
+        visuals: Vec<ShapeVisual>,
+        camera: Box<Camera>,
+    },
     Capture {
         request_id: u64,
     },
@@ -149,6 +157,13 @@ pub enum Reply {
     DepthFrame {
         request_id: u64,
         stamp: Stamp,
+        metres_le: Vec<u8>,
+    },
+    /// Both planes from one completed 64×64 render, never independent exposures.
+    RgbdFrame {
+        request_id: u64,
+        stamp: Stamp,
+        rgba: Vec<u8>,
         metres_le: Vec<u8>,
     },
     /// Explicit calibrated scalar target; legacy frames remain exactly 64 by 64.
@@ -250,7 +265,8 @@ impl Request {
             Self::CalibratedSnapshot { camera, .. }
             | Self::CalibratedDepthSnapshot { camera, .. }
             | Self::CalibratedShapeSnapshot { camera, .. }
-            | Self::CalibratedDepthShapeSnapshot { camera, .. } => {
+            | Self::CalibratedDepthShapeSnapshot { camera, .. }
+            | Self::CalibratedRgbdShapeSnapshot { camera, .. } => {
                 Some([camera.width, camera.height])
             }
             _ => None,
@@ -294,6 +310,20 @@ impl Request {
                 visuals,
                 camera,
             } => valid_shape_snapshot(*request_id, stamp, origin, visuals) && valid_camera(camera),
+            Self::CalibratedRgbdShapeSnapshot {
+                request_id,
+                stamp,
+                origin,
+                visuals,
+                camera,
+            } => {
+                valid_shape_snapshot(*request_id, stamp, origin, visuals)
+                    && valid_camera(camera)
+                    && (camera.width, camera.height) == (64, 64)
+                    && camera.skew == 0.0
+                    && camera.tx == 0.0
+                    && camera.ty == 0.0
+            }
             Self::Capture { request_id } | Self::Cancel { request_id } => *request_id != 0,
             Self::Shutdown => true,
         }
@@ -302,7 +332,7 @@ impl Request {
 impl Reply {
     pub fn dimensions(&self) -> Option<[u32; 2]> {
         match self {
-            Self::Frame { .. } | Self::DepthFrame { .. } => Some([64, 64]),
+            Self::Frame { .. } | Self::DepthFrame { .. } | Self::RgbdFrame { .. } => Some([64, 64]),
             Self::SizedFrame { width, height, .. }
             | Self::SizedDepthFrame { width, height, .. } => Some([*width, *height]),
             _ => None,
@@ -322,6 +352,20 @@ impl Reply {
             } => {
                 *request_id != 0
                     && valid_stamp(stamp)
+                    && metres_le.len() == PIXELS
+                    && metres_le
+                        .chunks_exact(4)
+                        .all(|word| f32::from_le_bytes([word[0], word[1], word[2], word[3]]) > 0.0)
+            }
+            Self::RgbdFrame {
+                request_id,
+                stamp,
+                rgba,
+                metres_le,
+            } => {
+                *request_id != 0
+                    && valid_stamp(stamp)
+                    && rgba.len() == PIXELS
                     && metres_le.len() == PIXELS
                     && metres_le
                         .chunks_exact(4)

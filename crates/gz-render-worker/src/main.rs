@@ -14,7 +14,7 @@ use gz_render_protocol::{
 };
 use gz_renderer::{
     BoxVisual, CylinderVisual, DepthFrame, EllipsoidVisual, Frame, PrimitiveSnapshot,
-    PrimitiveVisual, RenderError, Renderer, Snapshot, SphereVisual, UpdateStatus,
+    PrimitiveVisual, RenderError, Renderer, RgbdFrame, Snapshot, SphereVisual, UpdateStatus,
 };
 use rustix::process::{Signal, getpid, getppid, set_parent_process_death_signal};
 use std::{
@@ -36,7 +36,7 @@ enum WorkerRequest {
         origin: [f64; 3],
         visuals: WorkerVisuals,
         camera: Option<Box<Camera>>,
-        depth: bool,
+        kind: CaptureKind,
     },
     Capture {
         request_id: u64,
@@ -60,7 +60,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: None,
-                depth: false,
+                kind: CaptureKind::Rgba,
             },
             Request::CalibratedSnapshot {
                 request_id,
@@ -74,7 +74,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: Some(camera),
-                depth: false,
+                kind: CaptureKind::Rgba,
             },
             Request::CalibratedDepthSnapshot {
                 request_id,
@@ -88,7 +88,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Boxes(visuals),
                 camera: Some(camera),
-                depth: true,
+                kind: CaptureKind::Depth,
             },
             Request::CalibratedShapeSnapshot {
                 request_id,
@@ -102,7 +102,7 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Shapes(visuals),
                 camera: Some(camera),
-                depth: false,
+                kind: CaptureKind::Rgba,
             },
             Request::CalibratedDepthShapeSnapshot {
                 request_id,
@@ -116,7 +116,21 @@ impl From<Request> for WorkerRequest {
                 origin,
                 visuals: WorkerVisuals::Shapes(visuals),
                 camera: Some(camera),
-                depth: true,
+                kind: CaptureKind::Depth,
+            },
+            Request::CalibratedRgbdShapeSnapshot {
+                request_id,
+                stamp,
+                origin,
+                visuals,
+                camera,
+            } => Self::Snapshot {
+                request_id,
+                stamp,
+                origin,
+                visuals: WorkerVisuals::Shapes(visuals),
+                camera: Some(camera),
+                kind: CaptureKind::Rgbd,
             },
             Request::Capture { request_id } => Self::Capture { request_id },
             Request::Cancel { request_id } => Self::Cancel { request_id },
@@ -142,6 +156,7 @@ enum CaptureKind {
     #[default]
     Rgba,
     Depth,
+    Rgbd,
 }
 
 #[derive(Default)]
@@ -257,6 +272,38 @@ impl CaptureSlot {
                         },
                         width: self.2[0],
                         height: self.2[1],
+                        metres_le: frame
+                            .metres
+                            .into_iter()
+                            .flat_map(f32::to_le_bytes)
+                            .collect(),
+                    }
+                }
+            })
+        });
+        self.finish_readback(reply, in_flight)
+    }
+    fn readback_rgbd(
+        &mut self,
+        result: Result<Option<RgbdFrame>, RenderError>,
+        in_flight: bool,
+    ) -> ReadbackOutcome {
+        let capture = self.0.expect("readback requires an active capture");
+        let reply = result.map(|frame| {
+            frame.map(|frame| {
+                if capture.cancelled {
+                    Reply::Cancelled {
+                        request_id: capture.request_id,
+                    }
+                } else {
+                    Reply::RgbdFrame {
+                        request_id: capture.request_id,
+                        stamp: Stamp {
+                            epoch: frame.epoch,
+                            seconds: frame.time.as_secs(),
+                            nanoseconds: frame.time.subsec_nanos(),
+                        },
+                        rgba: frame.rgba,
                         metres_le: frame
                             .metres
                             .into_iter()
@@ -474,7 +521,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         origin,
                         visuals,
                         camera,
-                        depth,
+                        kind,
                     } => {
                         if request_id <= last_snapshot_id {
                             break 'dispatch (
@@ -591,33 +638,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         translation: DVec3::from_array(camera.translation),
                                         rotation: DQuat::from_array(camera.rotation),
                                     };
-                                    match (&primitive_snapshot, depth) {
-                                        (Some(snapshot), true) => renderer
+                                    match (&primitive_snapshot, kind) {
+                                        (Some(snapshot), CaptureKind::Rgbd) => renderer
+                                            .set_calibrated_rgbd_primitive_snapshot(
+                                                snapshot,
+                                                calibration,
+                                                pose,
+                                            ),
+                                        (None, CaptureKind::Rgbd) => {
+                                            Err(RenderError::NoRgbdSnapshot)
+                                        }
+                                        (Some(snapshot), CaptureKind::Depth) => renderer
                                             .set_calibrated_primitive_depth_snapshot(
                                                 snapshot,
                                                 calibration,
                                                 pose,
                                             ),
-                                        (Some(snapshot), false) => renderer
+                                        (Some(snapshot), CaptureKind::Rgba) => renderer
                                             .set_calibrated_primitive_snapshot(
                                                 snapshot,
                                                 calibration,
                                                 pose,
                                             ),
-                                        (None, true) => renderer.set_calibrated_depth_snapshot(
-                                            snapshot
-                                                .as_ref()
-                                                .expect("legacy depth wire variants contain boxes"),
-                                            calibration,
-                                            pose,
-                                        ),
-                                        (None, false) => renderer.set_calibrated_snapshot(
-                                            snapshot
-                                                .as_ref()
-                                                .expect("legacy RGB wire variants contain boxes"),
-                                            calibration,
-                                            pose,
-                                        ),
+                                        (None, CaptureKind::Depth) => renderer
+                                            .set_calibrated_depth_snapshot(
+                                                snapshot.as_ref().expect(
+                                                    "legacy depth wire variants contain boxes",
+                                                ),
+                                                calibration,
+                                                pose,
+                                            ),
+                                        (None, CaptureKind::Rgba) => renderer
+                                            .set_calibrated_snapshot(
+                                                snapshot.as_ref().expect(
+                                                    "legacy RGB wire variants contain boxes",
+                                                ),
+                                                calibration,
+                                                pose,
+                                            ),
                                     }
                                     .map_err(SnapshotFailure::from)
                                 }
@@ -633,11 +691,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .map_err(SnapshotFailure::from)
                         };
                         if result.is_ok() {
-                            snapshot_kind = if depth {
-                                CaptureKind::Depth
-                            } else {
-                                CaptureKind::Rgba
-                            };
+                            snapshot_kind = kind;
                         }
                         let reply = snapshot_reply(
                             request_id,
@@ -710,6 +764,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let requested = match capture.kind() {
                     CaptureKind::Rgba => renderer.request_readback(),
                     CaptureKind::Depth => renderer.request_depth_readback(),
+                    CaptureKind::Rgbd => renderer.request_rgbd_readback(),
                 };
                 match requested {
                     Ok(()) | Err(RenderError::NotReady) => {}
@@ -733,6 +788,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     CaptureKind::Depth => {
                         let result = renderer.take_depth_frame();
                         capture.readback_depth(result, renderer.readback_in_flight())
+                    }
+                    CaptureKind::Rgbd => {
+                        let result = renderer.take_rgbd_frame();
+                        capture.readback_rgbd(result, renderer.readback_in_flight())
                     }
                 };
                 match outcome {

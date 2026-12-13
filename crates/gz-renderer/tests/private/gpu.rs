@@ -2620,3 +2620,234 @@ fn primitive_depth_selected_meshes_and_rgb_transitions_keep_three_asset_ownershi
         initial_meshes + 2
     );
 }
+
+#[test]
+fn rgbd_admission_is_effect_free_and_the_real_dual_copy_retains_one_shared_slot() {
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.take_rgbd_frame().unwrap().is_none());
+    assert!(matches!(
+        renderer.request_rgbd_readback(),
+        Err(RenderError::NoRgbdSnapshot)
+    ));
+    let snapshot = PrimitiveSnapshot {
+        epoch: 4,
+        time: Duration::from_millis(17),
+        origin: DVec3::ZERO,
+        visuals: vec![],
+    };
+    let pose = WorldPose {
+        translation: DVec3::ZERO,
+        rotation: glam::DQuat::IDENTITY,
+    };
+    let config = depth_calibration().config();
+    // Translation is refused by the public Calibration constructor itself;
+    // no safe Calibration with either nonzero offset can reach the renderer.
+    for (tx, ty) in [(0.25, 0.0), (0.0, -0.25)] {
+        let bad = gz_render_frame::camera::CameraConfig { tx, ty, ..config };
+        assert!(matches!(
+            Calibration::new(bad),
+            Err(gz_render_frame::camera::CameraError::UnsupportedProjection)
+        ));
+        assert!(renderer.stamp.is_none());
+        assert!(!renderer.rgbd_snapshot);
+        assert_eq!(renderer.dimensions(), [64, 64]);
+    }
+    // These scalar calibrations are valid; R11's narrower paired mode must
+    // refuse them without changing the accepted renderer state.
+    for case in 0..2 {
+        let mut bad = config;
+        match case {
+            0 => {
+                bad.width = 320;
+                bad.height = 240;
+            }
+            1 => bad.skew = 0.25,
+            _ => unreachable!(),
+        }
+        let result = renderer.set_calibrated_rgbd_primitive_snapshot(
+            &snapshot,
+            Calibration::new(bad).unwrap(),
+            pose,
+        );
+        if case == 0 {
+            assert!(matches!(result, Err(RenderError::InvalidCameraDimensions)));
+        } else {
+            assert!(matches!(result, Err(RenderError::NoRgbdSnapshot)));
+        }
+        assert!(renderer.stamp.is_none());
+        assert!(!renderer.rgbd_snapshot);
+        assert_eq!(renderer.dimensions(), [64, 64]);
+    }
+    renderer
+        .set_calibrated_rgbd_primitive_snapshot(&snapshot, depth_calibration(), pose)
+        .unwrap();
+    assert!(matches!(
+        renderer.request_rgbd_readback(),
+        Err(RenderError::NotReady)
+    ));
+    assert!(
+        renderer
+            .app
+            .world()
+            .get::<Msaa>(renderer.camera)
+            .is_some_and(|v| *v == Msaa::Off)
+    );
+    assert!(
+        renderer
+            .app
+            .world()
+            .resource::<Assets<Image>>()
+            .get(&renderer.target)
+            .unwrap()
+            .texture_descriptor
+            .usage
+            .contains(wgpu::TextureUsages::COPY_SRC)
+    );
+    for _ in 0..200 {
+        renderer.update().unwrap();
+        if renderer.ready {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(renderer.ready);
+    renderer.request_rgbd_readback().unwrap();
+    assert!(renderer.readback_in_flight());
+    assert!(matches!(
+        renderer.request_readback(),
+        Err(RenderError::Busy)
+    ));
+    assert!(matches!(
+        renderer.request_depth_readback(),
+        Err(RenderError::Busy)
+    ));
+    assert!(matches!(
+        renderer.request_rgbd_readback(),
+        Err(RenderError::Busy)
+    ));
+    renderer.cancel_readback();
+    assert!(renderer.readback_in_flight());
+    for _ in 0..200 {
+        assert!(renderer.take_rgbd_frame().unwrap().is_none());
+        if !renderer.readback_in_flight() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!renderer.readback_in_flight());
+    renderer.request_rgbd_readback().unwrap();
+    let mut frame = None;
+    // No renderer update is needed for either plane: both copies already refer
+    // to the same completed render, unlike the legacy Screenshot path.
+    for _ in 0..200 {
+        frame = renderer.take_rgbd_frame().unwrap();
+        if frame.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let frame = frame.expect("real paired background copy did not complete");
+    assert_eq!((frame.epoch, frame.time), (snapshot.epoch, snapshot.time));
+    assert!(frame.rgba.chunks_exact(4).all(|p| p == [43, 44, 47, 255]));
+    assert_eq!(frame.rgba.len(), 64 * 64 * 4);
+    assert_eq!(frame.metres, vec![f32::INFINITY; 64 * 64]);
+    assert!(!renderer.readback_in_flight());
+    renderer
+        .set_calibrated_primitive_snapshot(&snapshot, depth_calibration(), pose)
+        .unwrap();
+    assert!(!renderer.rgbd_snapshot);
+    assert!(matches!(
+        renderer.request_rgbd_readback(),
+        Err(RenderError::NoRgbdSnapshot)
+    ));
+}
+
+#[test]
+fn rgbd_texture_admission_rejects_wrong_native_format_extent_and_copy_usage_before_mapping() {
+    let renderer = Renderer::new().unwrap();
+    let world = renderer.app.world();
+    let device = world.resource::<RenderDevice>();
+    let queue = world.resource::<RenderQueue>();
+    let texture = |format, width, height, samples, usage| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("test_owned_rgbd_attachment"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: samples,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage,
+            view_formats: &[],
+        })
+    };
+    let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+    let color = texture(TextureFormat::Rgba8UnormSrgb, 64, 64, 1, usage);
+    let depth = texture(TextureFormat::Depth32Float, 64, 64, 1, usage);
+    let config = depth_calibration().config();
+    let calibration = Calibration::new(gz_render_frame::camera::CameraConfig {
+        width: 320,
+        height: 240,
+        ..config
+    })
+    .unwrap();
+    assert!(matches!(
+        rgbd::request(
+            device,
+            queue,
+            &color,
+            &depth,
+            (0, Duration::ZERO),
+            calibration
+        ),
+        Err(RenderError::InvalidCameraDimensions)
+    ));
+    for (format, width, height, samples, usage) in [
+        (TextureFormat::Rgba8Unorm, 64, 64, 1, usage),
+        (TextureFormat::Rgba8UnormSrgb, 32, 64, 1, usage),
+        (TextureFormat::Rgba8UnormSrgb, 64, 32, 1, usage),
+        (
+            TextureFormat::Rgba8UnormSrgb,
+            64,
+            64,
+            4,
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+        ),
+        (
+            TextureFormat::Rgba8UnormSrgb,
+            64,
+            64,
+            1,
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+        ),
+    ] {
+        let invalid = texture(format, width, height, samples, usage);
+        assert!(matches!(
+            rgbd::request(
+                device,
+                queue,
+                &invalid,
+                &depth,
+                (0, Duration::ZERO),
+                depth_calibration()
+            ),
+            Err(RenderError::NotReady)
+        ));
+    }
+    let invalid_depth = texture(TextureFormat::Rgba8UnormSrgb, 64, 64, 1, usage);
+    assert!(matches!(
+        rgbd::request(
+            device,
+            queue,
+            &color,
+            &invalid_depth,
+            (0, Duration::ZERO),
+            depth_calibration()
+        ),
+        Err(RenderError::NotReady)
+    ));
+    assert!(!renderer.readback_in_flight());
+}

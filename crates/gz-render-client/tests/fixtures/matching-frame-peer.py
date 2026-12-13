@@ -15,7 +15,7 @@ def send(value):
     sys.stdout.buffer.flush()
 
 
-send({"Ready": {"version": 8}})
+send({"Ready": {"version": 9}})
 accepted = None
 while True:
     header = sys.stdin.buffer.read(4)

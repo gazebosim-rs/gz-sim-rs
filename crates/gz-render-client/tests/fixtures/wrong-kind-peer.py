@@ -13,7 +13,7 @@ def send(value):
     sys.stdout.buffer.write(struct.pack("<I", len(raw)) + raw)
     sys.stdout.buffer.flush()
 
-send({"Ready": {"version": 8}})
+send({"Ready": {"version": 9}})
 stamp = None
 depth = False
 width = height = 64

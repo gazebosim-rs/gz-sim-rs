@@ -571,7 +571,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
             origin: got_origin,
             visuals: WorkerVisuals::Shapes(got),
             camera: Some(got_camera),
-            depth: got_depth,
+            kind: got_kind,
         } = wire.into()
         else {
             panic!("primitive payload lost its shape or calibration kind")
@@ -581,7 +581,14 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
         assert_eq!(got_origin, origin);
         assert_eq!(got, visuals);
         assert_eq!(got_camera, camera);
-        assert_eq!(got_depth, depth);
+        assert_eq!(
+            got_kind,
+            if depth {
+                CaptureKind::Depth
+            } else {
+                CaptureKind::Rgba
+            }
+        );
     }
     let wire = Request::CalibratedDepthSnapshot {
         request_id: 43,
@@ -596,7 +603,7 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
         origin: got_origin,
         visuals: WorkerVisuals::Boxes(got),
         camera: Some(got_camera),
-        depth: true,
+        kind: CaptureKind::Depth,
     } = wire.into()
     else {
         panic!("legacy box depth kind changed")
@@ -605,4 +612,199 @@ fn primitive_depth_wire_conversion_retains_all_shapes_calibration_stamp_and_mode
     assert_eq!(got_origin, origin);
     assert!(got.is_empty());
     assert_eq!(got_camera, camera);
+}
+
+#[test]
+fn paired_wire_snapshot_selects_an_explicit_kind_and_keeps_complete_shape_camera_cut() {
+    let camera = Box::new(Camera {
+        width: 64,
+        height: 64,
+        fx: 32.,
+        fy: 33.,
+        cx: 31.,
+        cy: 30.,
+        skew: 0.,
+        tx: 0.,
+        ty: 0.,
+        near: 0.1,
+        far: 10.,
+        translation: [4., 3., 2.],
+        rotation: [0., 0., 0., 1.],
+    });
+    let stamp = Stamp {
+        epoch: 2,
+        seconds: 3,
+        nanoseconds: 4,
+    };
+    let visuals = vec![ShapeVisual {
+        id: 8,
+        translation: [7., 3., 2.],
+        rotation: [0., 0., 0., 1.],
+        color: [1., 0., 0.],
+        geometry: Geometry::Box { size: [1., 2., 3.] },
+    }];
+    let request = Request::CalibratedRgbdShapeSnapshot {
+        request_id: 9,
+        stamp,
+        origin: [4., 3., 2.],
+        visuals: visuals.clone(),
+        camera: camera.clone(),
+    };
+    let WorkerRequest::Snapshot {
+        request_id,
+        stamp: actual_stamp,
+        origin,
+        visuals: WorkerVisuals::Shapes(actual),
+        camera: Some(actual_camera),
+        kind,
+    } = request.into()
+    else {
+        panic!("paired snapshot lost its bounded shape representation")
+    };
+    assert_eq!(request_id, 9);
+    assert_eq!(actual_stamp, stamp);
+    assert_eq!(origin, [4., 3., 2.]);
+    assert_eq!(actual, visuals);
+    assert_eq!(actual_camera, camera);
+    assert_eq!(kind, CaptureKind::Rgbd);
+}
+
+#[test]
+fn paired_capture_holds_one_slot_through_pending_cancel_and_error_without_lone_frames() {
+    let mut slot = CaptureSlot::default();
+    assert!(slot.begin_with_kind(71, CaptureKind::Rgbd));
+    assert!(!slot.begin_with_kind(72, CaptureKind::Depth));
+    assert!(matches!(
+        slot.readback_rgbd(Ok(None), true),
+        ReadbackOutcome::Pending
+    ));
+    assert_eq!(slot.kind(), CaptureKind::Rgbd);
+    assert!(slot.cancel(71));
+    assert!(matches!(
+        slot.readback_rgbd(Ok(None), true),
+        ReadbackOutcome::Pending
+    ));
+    assert!(!slot.begin(72));
+    assert!(matches!(
+        slot.readback_rgbd(Ok(None), false),
+        ReadbackOutcome::Complete(Reply::Cancelled { request_id: 71 })
+    ));
+    assert!(slot.begin_with_kind(72, CaptureKind::Rgbd));
+    let frame = RgbdFrame {
+        epoch: 3,
+        time: Duration::new(2, 1),
+        rgba: vec![255; 64 * 64 * 4],
+        metres: vec![1.25; 64 * 64],
+    };
+    let ReadbackOutcome::Complete(reply) = slot.readback_rgbd(Ok(Some(frame)), false) else {
+        panic!("both planes must complete in one reply")
+    };
+    let Reply::RgbdFrame {
+        request_id,
+        stamp,
+        rgba,
+        metres_le,
+    } = &reply
+    else {
+        panic!("paired capture returned a scalar frame")
+    };
+    assert_eq!(*request_id, 72);
+    assert_eq!(
+        *stamp,
+        Stamp {
+            epoch: 3,
+            seconds: 2,
+            nanoseconds: 1
+        }
+    );
+    assert_eq!(rgba, &vec![255; 64 * 64 * 4]);
+    assert_eq!(metres_le, &1.25f32.to_le_bytes().repeat(64 * 64));
+    let mut writer = ReplyWriter::default();
+    send(&mut writer, reply).unwrap();
+    assert!(slot.begin_with_kind(73, CaptureKind::Rgbd));
+    assert!(matches!(
+        slot.readback_rgbd(Err(RenderError::ReadbackFailed), false),
+        ReadbackOutcome::Failed(Reply::Error {
+            kind: FailureKind::Readback,
+            request_id: Some(73),
+            ..
+        })
+    ));
+    assert!(slot.active().is_none());
+    assert!(slot.begin_with_kind(74, CaptureKind::Rgbd));
+    slot.snapshot_replaced();
+    assert!(matches!(
+        slot.readback_rgbd(Ok(None), false),
+        ReadbackOutcome::Complete(Reply::Cancelled { request_id: 74 })
+    ));
+}
+
+#[test]
+fn cancelled_or_replaced_cohort_suppresses_a_completed_pair_then_accepts_a_fresh_capture() {
+    for replacement in [false, true] {
+        let mut slot = CaptureSlot::default();
+        assert!(slot.begin_with_kind(81, CaptureKind::Rgbd));
+        assert!(
+            !slot.cancel(82),
+            "a foreign cancellation cannot alter the owned capture"
+        );
+        assert_eq!(slot.active().unwrap().request_id, 81);
+        assert!(!slot.active().unwrap().cancelled);
+        if replacement {
+            slot.snapshot_replaced();
+        } else {
+            assert!(slot.cancel(81));
+        }
+        assert!(!slot.begin_with_kind(82, CaptureKind::Depth));
+        assert_eq!(slot.kind(), CaptureKind::Rgbd);
+        // Completion may already be buffered at this ownership boundary. A
+        // complete pair still cannot escape a received cancellation/replacement.
+        let frame = RgbdFrame {
+            epoch: 7,
+            time: Duration::from_millis(19),
+            rgba: vec![255; 64 * 64 * 4],
+            metres: vec![1.25; 64 * 64],
+        };
+        let ReadbackOutcome::Complete(reply) = slot.readback_rgbd(Ok(Some(frame)), false) else {
+            panic!("retired paired completion did not produce cancellation")
+        };
+        assert_eq!(reply, Reply::Cancelled { request_id: 81 });
+        let mut writer = ReplyWriter::default();
+        send(&mut writer, reply).unwrap();
+        assert_eq!(
+            gz_render_protocol::read_reply(&mut writer.bytes.as_slice()).unwrap(),
+            Some(Reply::Cancelled { request_id: 81 })
+        );
+        assert!(slot.active().is_none());
+        assert_eq!(slot.kind(), CaptureKind::Rgba);
+        assert!(!slot.cancel(81));
+        assert!(slot.begin_with_kind(82, CaptureKind::Rgbd));
+        let fresh = RgbdFrame {
+            epoch: 8,
+            time: Duration::from_millis(1),
+            rgba: vec![127; 64 * 64 * 4],
+            metres: vec![2.5; 64 * 64],
+        };
+        let ReadbackOutcome::Complete(Reply::RgbdFrame {
+            request_id,
+            stamp,
+            rgba,
+            metres_le,
+        }) = slot.readback_rgbd(Ok(Some(fresh)), false)
+        else {
+            panic!("fresh generation did not return both owned planes")
+        };
+        assert_eq!(request_id, 82);
+        assert_eq!(
+            stamp,
+            Stamp {
+                epoch: 8,
+                seconds: 0,
+                nanoseconds: 1_000_000
+            }
+        );
+        assert_eq!(rgba, vec![127; 64 * 64 * 4]);
+        assert_eq!(metres_le, 2.5f32.to_le_bytes().repeat(64 * 64));
+        assert!(slot.active().is_none());
+    }
 }

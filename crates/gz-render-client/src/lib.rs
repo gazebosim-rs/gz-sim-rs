@@ -65,19 +65,27 @@ impl ClientLifetime {
 
 static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum CaptureKind {
+    #[default]
+    Rgb,
+    Depth,
+    Rgbd,
+}
+
 #[derive(Default)]
 struct SnapshotCorrelation {
     last_id: u64,
     pending_id: Option<u64>,
     pending_stamp: Option<Stamp>,
-    pending_depth: Option<bool>,
+    pending_kind: Option<CaptureKind>,
     pending_dimensions: Option<[u32; 2]>,
     committed_stamp: Option<Stamp>,
-    committed_depth: bool,
+    committed_kind: CaptureKind,
     committed_dimensions: [u32; 2],
     last_capture_id: u64,
     pending_capture: Option<(u64, Stamp, bool)>,
-    pending_capture_depth: bool,
+    pending_capture_kind: CaptureKind,
     pending_capture_dimensions: [u32; 2],
     pending_cancel: Option<(u64, bool)>,
 }
@@ -273,6 +281,7 @@ impl Client {
                                             | Reply::SizedFrame { .. }
                                             | Reply::DepthFrame { .. }
                                             | Reply::SizedDepthFrame { .. }
+                                            | Reply::RgbdFrame { .. }
                                             | Reply::Cancelled { .. }
                                             | Reply::CancelAccepted { .. }
                                             | Reply::Busy { .. }
@@ -300,7 +309,7 @@ impl Client {
                                         let valid = match &reply {
                                             Reply::SnapshotAccepted { request_id }
                                                 if state.pending_id == Some(*request_id)
-                                                    && state.pending_depth.is_some()
+                                                    && state.pending_kind.is_some()
                                                     && state.pending_dimensions.is_some() =>
                                             {
                                                 state.pending_id = None;
@@ -309,8 +318,8 @@ impl Client {
                                                     .pending_dimensions
                                                     .take()
                                                     .expect("guarded target dimensions");
-                                                state.committed_depth = state
-                                                    .pending_depth
+                                                state.committed_kind = state
+                                                    .pending_kind
                                                     .take()
                                                     .expect("guarded pending frame kind");
                                                 if let Some((_, _, invalidated)) =
@@ -330,7 +339,7 @@ impl Client {
                                             } if state.pending_id == Some(*request_id) => {
                                                 state.pending_id = None;
                                                 state.pending_stamp = None;
-                                                state.pending_depth = None;
+                                                state.pending_kind = None;
                                                 state.pending_dimensions = None;
                                                 true
                                             }
@@ -345,12 +354,19 @@ impl Client {
                                             }
                                             | Reply::SizedDepthFrame {
                                                 request_id, stamp, ..
+                                            }
+                                            | Reply::RgbdFrame {
+                                                request_id, stamp, ..
                                             } => {
-                                                let valid = matches!(
-                                                    &reply,
+                                                let kind = match &reply {
                                                     Reply::DepthFrame { .. }
-                                                        | Reply::SizedDepthFrame { .. }
-                                                ) == state.pending_capture_depth
+                                                    | Reply::SizedDepthFrame { .. } => {
+                                                        CaptureKind::Depth
+                                                    }
+                                                    Reply::RgbdFrame { .. } => CaptureKind::Rgbd,
+                                                    _ => CaptureKind::Rgb,
+                                                };
+                                                let valid = kind == state.pending_capture_kind
                                                     && reply.dimensions()
                                                         == Some(state.pending_capture_dimensions)
                                                     && state.pending_capture
@@ -359,7 +375,7 @@ impl Client {
                                                         != Some((*request_id, true));
                                                 if valid {
                                                     state.pending_capture = None;
-                                                    state.pending_capture_depth = false;
+                                                    state.pending_capture_kind = CaptureKind::Rgb;
                                                 }
                                                 valid
                                             }
@@ -395,7 +411,7 @@ impl Client {
                                                 .is_some_and(|(id, _, _)| id == *request_id) =>
                                             {
                                                 state.pending_capture = None;
-                                                state.pending_capture_depth = false;
+                                                state.pending_capture_kind = CaptureKind::Rgb;
                                                 if state.pending_cancel == Some((*request_id, true))
                                                 {
                                                     state.pending_cancel = None;
@@ -535,10 +551,12 @@ impl Client {
             return Err(SubmitError::NotReady(request));
         }
         let dimensions = request.dimensions();
-        let depth_snapshot = matches!(
-            &request,
-            Request::CalibratedDepthSnapshot { .. } | Request::CalibratedDepthShapeSnapshot { .. }
-        );
+        let snapshot_kind = match &request {
+            Request::CalibratedDepthSnapshot { .. }
+            | Request::CalibratedDepthShapeSnapshot { .. } => CaptureKind::Depth,
+            Request::CalibratedRgbdShapeSnapshot { .. } => CaptureKind::Rgbd,
+            _ => CaptureKind::Rgb,
+        };
         if let Request::Snapshot {
             request_id, stamp, ..
         }
@@ -552,6 +570,9 @@ impl Client {
             request_id, stamp, ..
         }
         | Request::CalibratedDepthShapeSnapshot {
+            request_id, stamp, ..
+        }
+        | Request::CalibratedRgbdShapeSnapshot {
             request_id, stamp, ..
         } = &request
         {
@@ -577,7 +598,7 @@ impl Client {
                     state.last_id = id;
                     state.pending_id = Some(id);
                     state.pending_stamp = Some(stamp);
-                    state.pending_depth = Some(depth_snapshot);
+                    state.pending_kind = Some(snapshot_kind);
                     state.pending_dimensions = dimensions;
                     Ok(())
                 }
@@ -608,7 +629,7 @@ impl Client {
                 Ok(()) => {
                     state.last_capture_id = id;
                     state.pending_capture = Some((id, stamp, false));
-                    state.pending_capture_depth = state.committed_depth;
+                    state.pending_capture_kind = state.committed_kind;
                     state.pending_capture_dimensions = state.committed_dimensions;
                     Ok(())
                 }

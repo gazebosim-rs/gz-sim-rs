@@ -1,3 +1,33 @@
+# Current selected delivery: R11 synchronized RGBD
+
+R11 now integrates on Main `4f9ecae4bb6eb5f1cf939ffaacb75055cb251eea`,
+including its unchanged soft-touchdown work. R10 remains accepted at
+`c5ad39b34bf2dc64acf945a114071724c361f53f`; that was R11's original selection base.
+Root adopted the independently Source-cleared contract and released implementation.
+The third normal retired failed at strict coverage, with no failed test rows
+in the twelve retained runtime channels. Its 32 controls and actual GPU/wire
+oracles passed only as components; the full normal did not pass. Meaningful
+camera and worker boundary regression Source is complete and independently
+reviewed: 36 declarations retain all original assertions and strict gates, with
+R11 production unchanged. Final documentation review precedes Root's next
+consolidated required cycle. All three failed roots remain frozen; no successor result or
+qualification is claimed. R11 remains unaccepted. Follow the docs/R11_SYNCHRONIZED_RGBD.md for
+implementation. It selects programmatic-only co-located 64 by 64 RGB + metric
+depth from one completed GPU render, one worker/schedule/capture cohort, strict
+both-image demand and truthful zero-skew, coincident K/P/frame calibration.
+Preserve M71 independent pairs, scalar 320 by 240 and all one-slot/lifecycle guards.
+Dependencies are accepted R7 and R10/current Main. No CLI, distribution, browser,
+point-cloud, stereo, ROS 2 or larger-pair expansion. Existing exact-source gates
+and applicable real software-Vulkan camera proofs remain mandatory; no inherited
+browser waiver or passing result. Root owns integration and operations.
+The contract-adoption prerequisite is fulfilled. Finish the correction's whole
+Source/documentation review before Root formats, freezes and binds the successor
+for one consolidated required cycle. Do not run per-edit tests/lint/builds or
+infer a passing result from Source review. Preserve the failed original tree and
+evidence, Fuel, targets, pending trees and the persistent manual demo.
+
+## Historical source checkpoint before R11 selection
+
 # Current delivery: R10 bounded compound contact attribution
 
 The owner directed R10 implementation through completion on 2026-12-12.

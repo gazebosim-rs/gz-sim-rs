@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<sdf version="1.12"><world name="default">
+  <gravity>0 0 0</gravity><physics name="step" type="tpe"><max_step_size>0.001</max_step_size></physics>
+  <plugin name="gz::sim::systems::Sensors" filename="gz-sim-sensors-system"/>
+  <model name="rig"><static>true</static><link name="body">
+    <collision name="shape"><geometry><sphere><radius>0.5</radius></sphere></geometry></collision>
+    <sensor name="rgb" type="camera"><update_rate>100</update_rate><frame_id>rgbd_optical</frame_id>
+      <topic>/r11/rgb/image</topic><camera><camera_info_topic>/r11/rgb/info</camera_info_topic>
+        <horizontal_fov>1.5707963267948966</horizontal_fov>
+        <image><width>64</width><height>64</height><format>R8G8B8</format><anti_aliasing>4</anti_aliasing></image>
+        <clip><near>0.1</near><far>10</far></clip>
+      </camera></sensor>
+    <sensor name="depth" type="depth_camera"><update_rate>100</update_rate><frame_id>rgbd_optical</frame_id>
+      <topic>/r11/depth/image</topic><camera><camera_info_topic>/r11/depth/info</camera_info_topic>
+        <horizontal_fov>1.5707963267948966</horizontal_fov>
+        <image><width>64</width><height>64</height><format>R8G8B8</format><anti_aliasing>4</anti_aliasing></image>
+        <clip><near>0.1</near><far>10</far></clip>
+      </camera></sensor>
+  </link></model>
+</world></sdf>

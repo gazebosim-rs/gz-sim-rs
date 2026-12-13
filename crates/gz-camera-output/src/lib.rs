@@ -16,6 +16,11 @@ pub use application::{
 pub mod camera_messages;
 mod scheduled;
 pub use scheduled::ScheduledCameraOutput;
+mod synchronized;
+
+#[cfg(test)]
+#[path = "../tests/support/isolated_camera.rs"]
+mod test_isolation;
 
 use crate::camera_messages::{
     CameraMessageError, IntrinsicValues, camera_info_packet_at_size, depth_image_packet_at_size,
@@ -48,6 +53,8 @@ pub enum CameraOutputError {
     MixedCameraKinds,
     #[error("pair output requires a per-camera API")]
     PairMode,
+    #[error("this operation requires the synchronized RGBD cohort API")]
+    SynchronizedMode,
     #[error("camera cadence: {0}")]
     Schedule(#[from] gz_sim_scene::SensorScheduleError),
     #[error("camera snapshot: {0}")]
@@ -100,6 +107,8 @@ pub enum Progress {
     CaptureSubmitted,
     FrameReady,
     ImagePublished,
+    /// Both validated RGBD images were submitted locally; network delivery is not atomic.
+    RgbdImagesPublished,
     RetireRequired,
 }
 

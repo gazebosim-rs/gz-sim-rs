@@ -601,8 +601,8 @@ fn depth_submission_retains_mode_and_same_snapshot_backpressure() {
     ));
     {
         let state = client.snapshots.lock().unwrap();
-        assert_eq!(state.pending_depth, Some(true));
-        assert!(!state.committed_depth);
+        assert_eq!(state.pending_kind, Some(CaptureKind::Depth));
+        assert_eq!(state.committed_kind, CaptureKind::Rgb);
         assert!(state.committed_stamp.is_none());
     }
     assert!(matches!(
@@ -676,7 +676,14 @@ fn live_peer_cannot_reply_with_the_other_capture_kind() {
             assert_eq!(state.pending_id, None);
             assert_eq!(state.pending_dimensions, None);
             assert_eq!(state.committed_dimensions, dimensions);
-            assert_eq!(state.committed_depth, depth);
+            assert_eq!(
+                state.committed_kind,
+                if depth {
+                    CaptureKind::Depth
+                } else {
+                    CaptureKind::Rgb
+                }
+            );
             state.committed_stamp.expect("accepted snapshot stamp")
         };
         client.try_send(Request::Capture { request_id: 2 }).unwrap();
@@ -686,7 +693,14 @@ fn live_peer_cannot_reply_with_the_other_capture_kind() {
         {
             let state = client.snapshots.lock().unwrap();
             assert_eq!(state.committed_dimensions, dimensions);
-            assert_eq!(state.committed_depth, depth);
+            assert_eq!(
+                state.committed_kind,
+                if depth {
+                    CaptureKind::Depth
+                } else {
+                    CaptureKind::Rgb
+                }
+            );
             assert_eq!(state.pending_capture, Some((2, stamp, false)));
         }
         client.shutdown(Duration::from_secs(5)).unwrap();
@@ -762,10 +776,17 @@ fn live_matching_frames_release_the_capture_slot_without_losing_snapshot_identit
             assert_eq!(state.pending_id, None);
             assert_eq!(state.pending_stamp, None);
             assert_eq!(state.pending_dimensions, None);
-            assert_eq!(state.pending_depth, None);
+            assert_eq!(state.pending_kind, None);
             assert_eq!(state.committed_stamp, Some(stamp));
             assert_eq!(state.committed_dimensions, dimensions);
-            assert_eq!(state.committed_depth, depth);
+            assert_eq!(
+                state.committed_kind,
+                if depth {
+                    CaptureKind::Depth
+                } else {
+                    CaptureKind::Rgb
+                }
+            );
         }
         // The second capture uses the same accepted snapshot and a new request ID.
         // A matching frame must release its slot without clearing the snapshot.
@@ -805,11 +826,18 @@ fn live_matching_frames_release_the_capture_slot_without_losing_snapshot_identit
             {
                 let state = client.snapshots.lock().unwrap();
                 assert_eq!(state.pending_capture, None);
-                assert!(!state.pending_capture_depth);
+                assert_eq!(state.pending_capture_kind, CaptureKind::Rgb);
                 assert_eq!(state.pending_cancel, None);
                 assert_eq!(state.committed_stamp, Some(stamp));
                 assert_eq!(state.committed_dimensions, dimensions);
-                assert_eq!(state.committed_depth, depth);
+                assert_eq!(
+                    state.committed_kind,
+                    if depth {
+                        CaptureKind::Depth
+                    } else {
+                        CaptureKind::Rgb
+                    }
+                );
                 assert_eq!(state.last_capture_id, id);
             }
             assert!(matches!(
@@ -880,7 +908,7 @@ fn calibrated_shapes_use_existing_rgb_snapshot_and_capture_correlation() {
         let state = client.snapshots.lock().unwrap();
         assert_eq!(state.pending_id, Some(1));
         assert_eq!(state.pending_stamp, Some(expected));
-        assert_eq!(state.pending_depth, Some(false));
+        assert_eq!(state.pending_kind, Some(CaptureKind::Rgb));
         assert!(state.committed_stamp.is_none());
     }
     assert!(matches!(
@@ -895,9 +923,9 @@ fn calibrated_shapes_use_existing_rgb_snapshot_and_capture_correlation() {
         let mut state = client.snapshots.lock().unwrap();
         state.pending_id = None;
         state.pending_stamp = None;
-        state.pending_depth = None;
+        state.pending_kind = None;
         state.committed_stamp = Some(expected);
-        state.committed_depth = false;
+        state.committed_kind = CaptureKind::Rgb;
     }
     client.try_send(capture()).unwrap();
     assert!(matches!(
@@ -906,7 +934,7 @@ fn calibrated_shapes_use_existing_rgb_snapshot_and_capture_correlation() {
     ));
     let state = client.snapshots.lock().unwrap();
     assert_eq!(state.pending_capture, Some((1, expected, false)));
-    assert!(!state.pending_capture_depth);
+    assert_eq!(state.pending_capture_kind, CaptureKind::Rgb);
 }
 #[cfg(unix)]
 #[test]
@@ -970,20 +998,20 @@ fn sphere_snapshot_retains_rgb_correlation_and_atomic_invalid_submission() {
     ));
     {
         let mut state = client.snapshots.lock().unwrap();
-        assert_eq!(state.pending_depth, Some(false));
+        assert_eq!(state.pending_kind, Some(CaptureKind::Rgb));
         assert_eq!(state.pending_stamp, Some(stamp));
         state.pending_id = None;
         state.pending_stamp = None;
-        state.pending_depth = None;
+        state.pending_kind = None;
         state.committed_stamp = Some(stamp);
-        state.committed_depth = false;
+        state.committed_kind = CaptureKind::Rgb;
     }
     client.try_send(capture()).unwrap();
     assert_eq!(rx.recv().unwrap(), capture());
     {
         let state = client.snapshots.lock().unwrap();
         assert_eq!(state.pending_capture, Some((1, stamp, false)));
-        assert!(!state.pending_capture_depth);
+        assert_eq!(state.pending_capture_kind, CaptureKind::Rgb);
     }
     client.try_send(cancel()).unwrap();
     assert_eq!(rx.recv().unwrap(), cancel());
@@ -1048,20 +1076,20 @@ fn ellipsoid_snapshot_retains_rgb_correlation_and_atomic_invalid_submission() {
     ));
     {
         let mut state = client.snapshots.lock().unwrap();
-        assert_eq!(state.pending_depth, Some(false));
+        assert_eq!(state.pending_kind, Some(CaptureKind::Rgb));
         assert_eq!(state.pending_stamp, Some(stamp));
         state.pending_id = None;
         state.pending_stamp = None;
-        state.pending_depth = None;
+        state.pending_kind = None;
         state.committed_stamp = Some(stamp);
-        state.committed_depth = false;
+        state.committed_kind = CaptureKind::Rgb;
     }
     client.try_send(capture()).unwrap();
     assert_eq!(rx.recv().unwrap(), capture());
     {
         let state = client.snapshots.lock().unwrap();
         assert_eq!(state.pending_capture, Some((1, stamp, false)));
-        assert!(!state.pending_capture_depth);
+        assert_eq!(state.pending_capture_kind, CaptureKind::Rgb);
     }
     client.try_send(cancel()).unwrap();
     assert_eq!(rx.recv().unwrap(), cancel());
@@ -1123,8 +1151,8 @@ fn depth_shape_submission_preserves_atomic_depth_correlation_and_slot_ownership(
     ));
     let stamp = {
         let state = client.snapshots.lock().unwrap();
-        assert_eq!(state.pending_depth, Some(true));
-        assert!(!state.committed_depth);
+        assert_eq!(state.pending_kind, Some(CaptureKind::Depth));
+        assert_eq!(state.committed_kind, CaptureKind::Rgb);
         assert!(state.committed_stamp.is_none());
         state.pending_stamp.unwrap()
     };
@@ -1136,13 +1164,16 @@ fn depth_shape_submission_preserves_atomic_depth_correlation_and_slot_ownership(
         let mut state = client.snapshots.lock().unwrap();
         state.pending_id = None;
         state.pending_stamp = None;
-        state.pending_depth = None;
+        state.pending_kind = None;
         state.committed_stamp = Some(stamp);
-        state.committed_depth = true;
+        state.committed_kind = CaptureKind::Depth;
     }
     client.try_send(capture()).unwrap();
     assert_eq!(rx.recv().unwrap(), capture());
-    assert!(client.snapshots.lock().unwrap().pending_capture_depth);
+    assert_eq!(
+        client.snapshots.lock().unwrap().pending_capture_kind,
+        CaptureKind::Depth
+    );
     assert_eq!(
         client.snapshots.lock().unwrap().pending_capture,
         Some((1, stamp, false))
@@ -1232,4 +1263,220 @@ fn former_version_seven_worker_and_wrong_sized_capture_are_refused() {
         matches!(error, ClientError::ProtocolCorrelation)
     });
     client.shutdown(Duration::from_secs(5)).unwrap();
+}
+
+fn rgbd_snapshot(fault: u8) -> Request {
+    let Request::CalibratedShapeSnapshot {
+        request_id,
+        stamp,
+        mut origin,
+        visuals,
+        camera,
+    } = shape_snapshot()
+    else {
+        unreachable!()
+    };
+    origin[0] = f64::from(fault);
+    Request::CalibratedRgbdShapeSnapshot {
+        request_id,
+        stamp,
+        origin,
+        visuals,
+        camera,
+    }
+}
+
+#[cfg(unix)]
+fn rgbd_next(client: &Client) -> Reply {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match client.try_reply() {
+            Ok(Some(reply)) => return reply,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(2)),
+            other => panic!("RGBD correlation fixture reply: {other:?}"),
+        }
+    }
+}
+
+#[cfg(unix)]
+fn rgbd_peer(request: Request) -> (Client, Stamp) {
+    let stamp = match &request {
+        Request::CalibratedRgbdShapeSnapshot { stamp, .. }
+        | Request::CalibratedShapeSnapshot { stamp, .. }
+        | Request::CalibratedDepthShapeSnapshot { stamp, .. } => *stamp,
+        _ => unreachable!(),
+    };
+    let client = Client::start(
+        TrustedWorker::from_operator_config(fixture_peer("rgbd-correlation-peer.py")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        rgbd_next(&client),
+        Reply::Ready {
+            version: PROTOCOL_VERSION
+        }
+    );
+    client.try_send(request).unwrap();
+    assert_eq!(
+        rgbd_next(&client),
+        Reply::SnapshotAccepted { request_id: 1 }
+    );
+    (client, stamp)
+}
+
+#[test]
+fn paired_submission_owns_a_distinct_mode_and_refuses_invalid_size_before_enqueue() {
+    let (client, rx) = client();
+    let mut invalid = rgbd_snapshot(0);
+    if let Request::CalibratedRgbdShapeSnapshot { camera, .. } = &mut invalid {
+        camera.width = 320;
+        camera.height = 240;
+    }
+    assert!(matches!(
+        client.try_send(invalid),
+        Err(SubmitError::Invalid(_))
+    ));
+    assert!(rx.try_recv().is_err());
+    assert_eq!(client.snapshots.lock().unwrap().last_id, 0);
+    client.try_send(rgbd_snapshot(0)).unwrap();
+    assert!(matches!(
+        rx.recv().unwrap(),
+        Request::CalibratedRgbdShapeSnapshot { request_id: 1, .. }
+    ));
+    let state = client.snapshots.lock().unwrap();
+    assert_eq!(state.pending_kind, Some(CaptureKind::Rgbd));
+    assert_eq!(state.pending_dimensions, Some([64, 64]));
+    assert!(state.committed_stamp.is_none());
+    drop(state);
+    assert!(matches!(
+        client.try_send(capture()),
+        Err(SubmitError::Busy(_))
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn former_version_eight_worker_is_refused_without_rgbd_fallback() {
+    let mut client = Client::start(
+        TrustedWorker::from_operator_config(fixture_peer("version-eight-peer.sh")).unwrap(),
+    )
+    .unwrap();
+    wait_error(&client, |error| {
+        matches!(error, ClientError::ProtocolVersion)
+    });
+    assert!(!client.ready.load(Ordering::Acquire));
+    client.shutdown(Duration::from_secs(5)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn live_pair_reply_preserves_both_planes_and_releases_only_the_capture_slot() {
+    let (mut client, stamp) = rgbd_peer(rgbd_snapshot(0));
+    for id in [2, 3] {
+        assert_eq!(
+            client.snapshots.lock().unwrap().committed_kind,
+            CaptureKind::Rgbd
+        );
+        client
+            .try_send(Request::Capture { request_id: id })
+            .unwrap();
+        assert_eq!(
+            rgbd_next(&client),
+            Reply::RgbdFrame {
+                request_id: id,
+                stamp,
+                rgba: [17, 34, 51, 255].repeat(4096),
+                metres_le: 1.25_f32.to_le_bytes().repeat(4096),
+            }
+        );
+        let state = client.snapshots.lock().unwrap();
+        assert_eq!(state.pending_capture, None);
+        assert_eq!(state.pending_cancel, None);
+        assert_eq!(state.committed_kind, CaptureKind::Rgbd);
+        assert_eq!(state.committed_stamp, Some(stamp));
+        assert_eq!(state.committed_dimensions, [64, 64]);
+        assert_eq!(state.last_capture_id, id);
+    }
+    client.shutdown(Duration::from_secs(5)).unwrap();
+    assert_eq!(client.worker_pid(), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn paired_capture_rejects_scalar_substitution_and_valid_but_wrong_identity_or_stamp() {
+    for fault in [1, 2, 3, 4] {
+        let (mut client, stamp) = rgbd_peer(rgbd_snapshot(fault));
+        client.try_send(Request::Capture { request_id: 2 }).unwrap();
+        wait_error(&client, |error| {
+            matches!(error, ClientError::ProtocolCorrelation)
+        });
+        let state = client.snapshots.lock().unwrap();
+        assert_eq!(state.pending_capture, Some((2, stamp, false)));
+        assert_eq!(state.pending_capture_kind, CaptureKind::Rgbd);
+        drop(state);
+        client.shutdown(Duration::from_secs(5)).unwrap();
+    }
+    for request in [shape_snapshot(), depth_shape_snapshot()] {
+        let (mut client, _) = rgbd_peer(request);
+        client.try_send(Request::Capture { request_id: 2 }).unwrap();
+        wait_error(&client, |error| {
+            matches!(error, ClientError::ProtocolCorrelation)
+        });
+        client.shutdown(Duration::from_secs(5)).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn paired_capture_rejects_either_corrupt_plane_without_exposing_the_other() {
+    for fault in [5, 6, 7, 8, 9] {
+        let (mut client, stamp) = rgbd_peer(rgbd_snapshot(fault));
+        client.try_send(Request::Capture { request_id: 2 }).unwrap();
+        wait_error(&client, |error| matches!(error, ClientError::Io(_)));
+        let state = client.snapshots.lock().unwrap();
+        assert_eq!(state.pending_capture, Some((2, stamp, false)));
+        assert_eq!(state.pending_capture_kind, CaptureKind::Rgbd);
+        drop(state);
+        client.shutdown(Duration::from_secs(5)).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn paired_cancel_keeps_the_slot_through_ack_and_refuses_a_late_completed_pair() {
+    for fault in [11, 12] {
+        let (mut client, _) = rgbd_peer(rgbd_snapshot(fault));
+        client.try_send(Request::Capture { request_id: 2 }).unwrap();
+        assert!(matches!(
+            client.try_send(Request::Capture { request_id: 3 }),
+            Err(SubmitError::Busy(_))
+        ));
+        let mut request = Request::Cancel { request_id: 2 };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match client.try_send(request) {
+                Ok(()) => break,
+                Err(SubmitError::Busy(returned)) if Instant::now() < deadline => {
+                    request = returned;
+                    thread::sleep(Duration::from_millis(2));
+                }
+                other => panic!("cancel admission: {other:?}"),
+            }
+        }
+        assert_eq!(rgbd_next(&client), Reply::CancelAccepted { request_id: 2 });
+        assert_eq!(rgbd_next(&client), Reply::Cancelled { request_id: 2 });
+        assert_eq!(client.snapshots.lock().unwrap().pending_capture, None);
+        if fault == 12 {
+            wait_error(&client, |error| {
+                matches!(error, ClientError::ProtocolCorrelation)
+            });
+        } else {
+            assert_eq!(client.snapshots.lock().unwrap().pending_cancel, None);
+            assert_eq!(
+                client.snapshots.lock().unwrap().committed_kind,
+                CaptureKind::Rgbd
+            );
+        }
+        client.shutdown(Duration::from_secs(5)).unwrap();
+    }
 }
