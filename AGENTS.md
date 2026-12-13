@@ -1,3 +1,30 @@
+# Current delivery: R10 bounded compound contact attribution
+
+The owner directed R10 implementation through completion on 2026-12-12.
+Read docs/R10_COMPOUND_CONTACTS.md, docs/DELIVERY_PLAN.md and docs/HANDOFF.md.
+Integration base: Main 574f78e2c50acf74fd1d20de774fb63a52383eff.
+Preserve its sensed-terrain and restored-sensor regressions alongside R10.
+Accepted R2–R9 remains at a2f7c607; earlier R10 runs on that base do not qualify
+this combined candidate. Finish independent Source review before final checks.
+
+Scope is Rapier f64 geometry attribution for one or two finite primitive collision
+shapes per link, at most two contact sensors and 128 total collision identities.
+Preserve the 64-point bound, canonical Contacts, independent demand/schedules,
+immutable collision identity, reset/removal and effect-free unsupported rejection.
+Use existing native compound construction and upstream Zenoh; add no solver,
+transport, plugin or packaging framework. Do not expand meshes, joints, materials,
+TPE or force/torque scope. Contact-free admission and legacy primitive behavior
+remain intact. Complete implementation, regression source, docs and independent
+review before one consolidated normal/strict/hosted/local/official check cycle.
+Root alone releases and watches jobs. Do not run per-edit tests, lint or builds.
+
+R2–R9 was accepted under the explicit owner browser-proof exception; that closed
+phase remains waived/unverified, with all four failed attempts preserved. It does
+not waive R10's gates. Preserve frozen trees, targets, Fuel and the persistent
+manual demo. Current parent AGENTS.md owner guidance remains applicable.
+
+## Historical source guidance for the accepted R2–R9 wave
+
 # Current delivery: next-major release, R2–R9
 
 Gazebo Rust 1.0.0 is accepted and published at commit

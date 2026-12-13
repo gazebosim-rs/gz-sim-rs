@@ -1,3 +1,24 @@
+## Active bounded task: R10 compound contact attribution
+
+Owner: Root integrator. Integration base: Main `574f78e2`. Budget: five working days
+including review and mandatory qualification. Contract: [R10](R10_COMPOUND_CONTACTS.md).
+
+- Native owner: `crates/gz-physics-rapier` contact geometry and direct regressions;
+  preserve primitive semantics and return truthful bounded child identity/geometry.
+- Scene owner: `crates/gz-sim-scene` loader, contact identity/sampling and lifecycle
+  regressions; enforce two children/two sensors/128 identities/64 points.
+- Wire owner: `crates/gz-sim-server` contact stream bound and real Zenoh regressions;
+  preserve canonical schemas, immutable metadata and resource retirement.
+- Root: integrate, document, obtain independent Source review, run one consolidated
+  normal/strict/hosted/local/official cycle and publish only qualified work.
+
+Tests are authored with the implementation, not executed per edit. Actual test IDs
+and outcomes belong in the completed Source batch and retained final gate records.
+R10 is not implemented or accepted merely by this task selection. Keep the earlier
+closed R2–R9 exception and evidence separate; preserve the persistent manual demo.
+
+## Historical implementation task selections
+
 ## Gazebo Rust 1.2.0 — robust locomotion and terrain contact
 
 The local physics iteration starts from 1.1.0 at `57e9bc15`. It covers Rapier

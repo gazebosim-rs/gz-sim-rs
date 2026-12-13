@@ -73,8 +73,21 @@ fn wrench(id: u64, force: f64, torque: f64) -> EntityWrench {
         ..Default::default()
     }
 }
-fn wait(server: &mut Server, phase: &'static str, mut ready: impl FnMut(&Server) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+fn wait(server: &mut Server, phase: &'static str, ready: impl FnMut(&Server) -> bool) {
+    wait_until(
+        server,
+        phase,
+        Instant::now() + Duration::from_secs(5),
+        ready,
+    );
+}
+fn wait_until(
+    server: &mut Server,
+    phase: &'static str,
+    deadline: Instant,
+    mut ready: impl FnMut(&Server) -> bool,
+) {
+    assert!(Instant::now() < deadline, "{phase}: expired wrench phase");
     while !ready(server) {
         assert!(
             Instant::now() < deadline,
@@ -100,6 +113,7 @@ fn wait(server: &mut Server, phase: &'static str, mut ready: impl FnMut(&Server)
             );
         }
     }
+    assert!(Instant::now() < deadline, "{phase}: late wrench phase");
 }
 fn step(server: &mut Server, n: u32) {
     assert!(server.apply_local_control(WorldControl {
@@ -204,11 +218,58 @@ fn real_canonical_inputs_preserve_pause_add_clear_validation_reset_and_shutdown(
         .unwrap();
     let mut server = network.server(sim, options).unwrap();
     assert!(server.prepare_run(Duration::from_secs(5)).unwrap());
-    wait(&mut server, "rust initial all-three input matching", |_| {
-        once.matching_status().wait().unwrap().matching()
-            && persistent.matching_status().wait().unwrap().matching()
-            && clear.matching_status().wait().unwrap().matching()
+    let input_types = [
+        EntityWrench::full_name(),
+        EntityWrench::full_name(),
+        Entity::full_name(),
+    ];
+    let setup_deadline = Instant::now() + Duration::from_secs(5);
+    wait_until(
+        &mut server,
+        "rust initial all-three input matching",
+        setup_deadline,
+        |_| {
+            once.matching_status().wait().unwrap().matching()
+                && persistent.matching_status().wait().unwrap().matching()
+                && clear.matching_status().wait().unwrap().matching()
+        },
+    );
+    let original_generations: [_; 3] = std::array::from_fn(|slot| {
+        wire_peer::input_generation_until(
+            &network.observer,
+            &keys[slot],
+            &input_types[slot],
+            None,
+            setup_deadline,
+        )
     });
+    for slot in 0..3 {
+        let original = &original_generations[slot];
+        assert!(original.is_input_generation(&keys[slot], &input_types[slot], None));
+        assert!(!original.is_input_generation(&keys[slot], &input_types[slot], Some(original)));
+        assert!(!original.is_input_generation(&keys[(slot + 1) % 3], &input_types[slot], None));
+        assert!(!original.is_input_generation(&keys[slot], "gz.msgs.Double", None));
+    }
+    // A cached real record cannot bypass the shared phase deadline.
+    let expired = Instant::now();
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            wire_peer::input_generation_until(
+                &network.observer,
+                &keys[0],
+                &input_types[0],
+                None,
+                expired,
+            )
+        }))
+        .is_err()
+    );
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            wait_until(&mut server, "expired matching control", expired, |_| true);
+        }))
+        .is_err()
+    );
     once.put(wrench(body, 4.0, 2.0).encode_to_vec())
         .attachment(EntityWrench::full_name())
         .wait()
@@ -309,14 +370,41 @@ fn real_canonical_inputs_preserve_pause_add_clear_validation_reset_and_shutdown(
     assert_eq!(server.simulation().epoch(), 1);
     step(&mut server, 1);
     assert_eq!(motion(server.simulation()), ([0.0; 3], [0.0; 3]));
-    // Reset replaces all three callback generations. Require matching for
-    // each publisher before sending into the fresh owners. This strengthens
-    // readiness coverage; it does not identify the earlier failed wait's cause.
-    wait(&mut server, "rust reset all-three input matching", |_| {
-        once.matching_status().wait().unwrap().matching()
-            && persistent.matching_status().wait().unwrap().matching()
-            && clear.matching_status().wait().unwrap().matching()
+    // Matching alone can still describe a retired declaration. Require each
+    // route's old MS node to be replaced, under the original five-second budget.
+    // Discovery is a readiness precondition, not a callback or command receipt.
+    let reset_deadline = Instant::now() + Duration::from_secs(5);
+    let reset_generations: [_; 3] = std::array::from_fn(|slot| {
+        wire_peer::input_generation_until(
+            &network.observer,
+            &keys[slot],
+            &input_types[slot],
+            Some(&original_generations[slot]),
+            reset_deadline,
+        )
     });
+    for slot in 0..3 {
+        assert!(reset_generations[slot].is_input_generation(
+            &keys[slot],
+            &input_types[slot],
+            Some(&original_generations[slot]),
+        ));
+        assert!(!reset_generations[slot].is_input_generation(
+            &keys[slot],
+            &input_types[slot],
+            Some(&original_generations[(slot + 1) % 3]),
+        ));
+    }
+    wait_until(
+        &mut server,
+        "rust reset all-three input matching",
+        reset_deadline,
+        |_| {
+            once.matching_status().wait().unwrap().matching()
+                && persistent.matching_status().wait().unwrap().matching()
+                && clear.matching_status().wait().unwrap().matching()
+        },
+    );
     once.put(
         EntityWrench {
             entity: Some(target(body)),

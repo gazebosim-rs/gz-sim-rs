@@ -76,6 +76,7 @@ struct Node {
     air_speed_publication: Option<AirSpeedPublication>,
     contact_sensor: Option<crate::contact_sensor::ContactSensor>,
     contact_publication: Option<ContactPublication>,
+    contact_collision: Option<crate::contact_sensor::CollisionBinding>,
     logical_camera: Option<crate::logical_camera::LogicalCamera>,
     logical_camera_publication: Option<LogicalCameraPublication>,
     pose_publisher: Option<crate::pose_publisher::Publisher>,
@@ -217,6 +218,72 @@ pub(super) fn loaded_body(world: &World, link_id: u64) -> Option<BodyId> {
     nodes[index].body
 }
 
+// Compare live attribution against the immutable loaded blueprint before native IO.
+pub(super) fn owns_contact_collision(
+    world: &World,
+    entity: Entity,
+    binding: crate::contact_sensor::CollisionBinding,
+) -> bool {
+    let Some(id) = world.get::<EntityId>(entity).map(EntityId::get) else {
+        return false;
+    };
+    let Some(scene) = world.get_resource::<InitialScene>() else {
+        return false;
+    };
+    let Ok(index) = scene
+        .0
+        .nodes
+        .binary_search_by_key(&id, |node| node.id.get())
+    else {
+        return false;
+    };
+    let node = &scene.0.nodes[index];
+    node.kind == EntityKind::Collision
+        && node.contact_collision == Some(binding)
+        && world.get::<EntityKind>(entity) == Some(&EntityKind::Collision)
+        && world
+            .get::<Name>(entity)
+            .is_some_and(|name| name.0 == node.name)
+        && world
+            .get::<LocalName>(entity)
+            .is_some_and(|name| name.0 == node.local_name)
+        && world.get::<LocalPose>(entity).is_some_and(|pose| {
+            pose.0.translation == node.local.0.translation
+                && pose.0.rotation == node.local.0.rotation
+        })
+        && world
+            .get::<ChildOf>(entity)
+            .and_then(|p| world.get::<EntityId>(p.parent()))
+            .map(EntityId::get)
+            == node.parent
+}
+
+pub(super) fn contact_collisions_intact(world: &World) -> bool {
+    let Some(scene) = world.get_resource::<InitialScene>() else {
+        return false;
+    };
+    if !matches_physics_owner(world) {
+        return false;
+    }
+    let Some(backend) = world.get_resource::<PhysicsBackend>() else {
+        return false;
+    };
+    scene.0.nodes.iter().all(|node| {
+        let Some(binding) = node.contact_collision else {
+            return true;
+        };
+        // Removing an owned model retires its links and native bodies together.
+        // A retained link must still own every authored collision identity.
+        match gz_sim_core::entity_by_id(world, binding.link) {
+            None => backend.state(binding.body).is_none(),
+            Some(_) => gz_sim_core::entity_by_id(world, node.id.get()).is_some_and(|entity| {
+                world.get::<crate::contact_sensor::CollisionBinding>(entity) == Some(&binding)
+                    && owns_contact_collision(world, entity, binding)
+            }),
+        }
+    })
+}
+
 pub(super) fn capture(sim: &mut Simulation) {
     let world = sim.world();
     let mut nodes = Vec::new();
@@ -310,6 +377,9 @@ pub(super) fn capture(sim: &mut Simulation) {
             material: entity.get::<VisualMaterial>().cloned(),
             visual_geometry: entity.get::<VisualGeometry>().cloned(),
             link_properties: entity.get::<LinkProperties>().copied(),
+            contact_collision: entity
+                .get::<crate::contact_sensor::CollisionBinding>()
+                .copied(),
             collision_density: entity.get::<CollisionDensity>().copied(),
             rendering_sensors: entity.contains::<RenderingSensorsConfiguration>(),
             world_light: entity.get::<WorldLight>().cloned(),
@@ -989,6 +1059,9 @@ pub fn reset_loaded_world<R>(
         }
         if let Some(publication) = &node.contact_publication {
             entity.insert(publication.clone());
+        }
+        if let Some(binding) = node.contact_collision {
+            entity.insert(binding);
         }
         if let Some(sensor) = &node.logical_camera {
             entity.insert(sensor.clone());

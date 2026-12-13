@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! One selected finite collision, sampled from Rapier without solver ownership.
+//! Selected primitive parts, sampled from Rapier without force or solver ownership.
 use super::*;
 
 pub const MAX_CONTACT_POINTS: usize = 64;
@@ -36,7 +36,16 @@ pub(super) struct ContactSensor {
     schedule: SampleSchedule,
     owner: u64,
     link: u64,
+    part: u32,
     publication: ContactPublication,
+}
+// Authored ordinal is the native compound child index, never an ECS traversal index.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(immutable)]
+pub(super) struct CollisionBinding {
+    pub link: u64,
+    pub body: BodyId,
+    pub part: u32,
 }
 #[derive(Resource)]
 pub(super) struct Installed;
@@ -106,7 +115,7 @@ pub(super) fn preflight(
     sdf: &Sdf,
     world: &sdformat::World,
     engine: PhysicsEngine,
-) -> Result<(), LoadError> {
+) -> Result<bool, LoadError> {
     let sensors: Vec<_> = world
         .models
         .iter()
@@ -116,7 +125,7 @@ pub(super) fn preflight(
         .collect();
     let nested = world.models.iter().any(|m| nested_contact(&m.models));
     if sensors.is_empty() && !nested {
-        return Ok(());
+        return Ok(false);
     }
     require(
         !nested,
@@ -124,9 +133,14 @@ pub(super) fn preflight(
         "contact sensor top-level direct-link sensor",
     )?;
     require(
-        engine == PhysicsEngine::Rapier && sensors.len() == 1,
+        engine == PhysicsEngine::Rapier,
         &world.name,
         "one Rapier contact sensor",
+    )?;
+    require(
+        (1..=2).contains(&sensors.len()),
+        &world.name,
+        "one or two Rapier contact sensors",
     )?;
     let mut count = 0;
     for model in &world.models {
@@ -137,11 +151,19 @@ pub(super) fn preflight(
         )?;
         for link in &model.links {
             require(
-                link.collisions.len() == 1 && finite(&link.collisions[0].geometry),
+                (1..=2).contains(&link.collisions.len())
+                    && link.collisions.iter().all(|c| finite(&c.geometry))
+                    && link
+                        .collisions
+                        .iter()
+                        .map(|c| &c.name)
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                        == link.collisions.len(),
                 &link.scoped_name,
-                "contact sensor one finite primitive collision per link",
+                "contact sensor one or two finite primitive collisions per link",
             )?;
-            count += 1;
+            count += link.collisions.len();
             for sensor in &link.sensors {
                 if let Some(config) = sensor.contact() {
                     let name = format!("{}::{}", link.scoped_name, sensor.name);
@@ -153,7 +175,10 @@ pub(super) fn preflight(
                     )?;
                     require(
                         config.collisions.len() == 1
-                            && config.collisions[0] == link.collisions[0].name
+                            && link
+                                .collisions
+                                .iter()
+                                .any(|c| c.name == config.collisions[0])
                             && config.collisions[0] != "__default__",
                         &name,
                         "one explicit local contact collision",
@@ -185,7 +210,8 @@ pub(super) fn preflight(
         count <= MAX_COLLISIONS,
         &world.name,
         "bounded contact collision identities",
-    )
+    )?;
+    Ok(true)
 }
 fn topic(sensor: &sdformat::Sensor, world: &str, model: &str, link: &str) -> String {
     let config = sensor.contact().expect("selected contact config");
@@ -213,7 +239,13 @@ pub(super) fn spawn(
         .expect("loaded contact parent identity")
         .get();
     let name = format!("{}::{}", link.scoped_name, sensor.name);
-    let collision_name = format!("{}::{}", link.scoped_name, link.collisions[0].name);
+    let selected = &sensor.contact().expect("preflight contact").collisions[0];
+    let part = link
+        .collisions
+        .iter()
+        .position(|c| &c.name == selected)
+        .expect("preflight selector") as u32;
+    let collision_name = format!("{}::{}", link.scoped_name, selected);
     let collision = sim
         .world()
         .iter_entities()
@@ -273,6 +305,7 @@ pub(super) fn spawn(
             schedule: SampleSchedule::new(sensor.update_rate).expect("preflight rate"),
             owner,
             link: link_id,
+            part,
             publication,
         },
     ));
@@ -344,16 +377,29 @@ fn read_contacts(
         return Err(bad);
     }
     let body = world.get::<BodyHandle>(parent).ok_or(bad.clone())?.id();
+    if !initial::contact_collisions_intact(world) {
+        return Err(bad);
+    }
     let mut collisions = BTreeMap::new();
-    for collision in world
-        .iter_entities()
-        .filter(|e| e.get::<EntityKind>() == Some(&EntityKind::Collision))
-    {
+    for collision in world.iter_entities().filter(|e| {
+        e.get::<EntityKind>() == Some(&EntityKind::Collision) || e.contains::<CollisionBinding>()
+    }) {
         if collisions.len() == MAX_COLLISIONS {
             return Err(bad);
         }
         let link = collision.get::<ChildOf>().ok_or(bad.clone())?.parent();
         let id = world.get::<BodyHandle>(link).ok_or(bad.clone())?.id();
+        let binding = collision.get::<CollisionBinding>().ok_or(bad.clone())?;
+        let link_id = world.get::<EntityId>(link).ok_or(bad.clone())?.get();
+        if world.get::<EntityKind>(link) != Some(&EntityKind::Link)
+            || gz_sim_core::entity_by_id(world, link_id) != Some(link)
+            || binding.link != link_id
+            || binding.body != id
+            || !initial::owns_loaded_body(world, link_id, id)
+            || !initial::owns_contact_collision(world, collision.id(), *binding)
+        {
+            return Err(bad);
+        }
         let public = collision.get::<EntityId>().ok_or(bad.clone())?.get();
         if gz_sim_core::entity_by_id(world, public) != Some(collision.id()) {
             return Err(bad);
@@ -366,13 +412,13 @@ fn read_contacts(
             .ok_or(bad.clone())?
             .to_owned();
         if collisions
-            .insert(id, ContactIdentity { id: public, name })
+            .insert((id, binding.part), ContactIdentity { id: public, name })
             .is_some()
         {
             return Err(bad);
         }
     }
-    if collisions.get(&body) != Some(&sensor.publication.collision) {
+    if collisions.get(&(body, sensor.part)) != Some(&sensor.publication.collision) {
         return Err(bad);
     }
     let backend = world
@@ -381,11 +427,19 @@ fn read_contacts(
         .downcast_ref::<gz_physics_rapier::RapierBackend>()
         .ok_or(bad.clone())?;
     backend
-        .contact_geometry(body, MAX_CONTACT_POINTS)?
+        .contact_geometry_for_part(body, sensor.part, MAX_CONTACT_POINTS)?
         .into_iter()
         .map(|point| {
             Ok(ContactReading {
-                other: collisions.get(&point.bodies[1]).ok_or(bad.clone())?.clone(),
+                other: {
+                    if point.bodies[0] != body || point.parts[0] != sensor.part {
+                        return Err(bad.clone());
+                    }
+                    collisions
+                        .get(&(point.bodies[1], point.parts[1]))
+                        .ok_or(bad.clone())?
+                        .clone()
+                },
                 position: point.position,
                 normal: point.normal,
                 depth: point.depth,

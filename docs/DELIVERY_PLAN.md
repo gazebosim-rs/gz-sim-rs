@@ -1,6 +1,37 @@
 <!-- Copyright (C) 2026 Open Source Robotics Foundation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
+## Current delivery: R10 bounded compound contact attribution
+
+The owner authorized implementation through completion on 2026-12-12 from accepted
+Main `a2f7c60732b9979513cd710400431530368bb91f`. The final integration base is
+Main `574f78e2c50acf74fd1d20de774fb63a52383eff`; preserve its sensed-terrain
+and restored-sensor controls. Earlier R10 runs on a2f7c607 do not qualify this
+combined candidate. R10 depends on accepted R2 and has
+at most five working days including independent review and mandatory checks.
+[The R10 contract](R10_COMPOUND_CONTACTS.md) defines the finite two-collision,
+two-sensor, 128-identity, 64-point geometry/wire scope and required regressions.
+
+Native witness attribution, scene admission/identity/sampling and server wire
+regressions may proceed in parallel in isolated worktrees. Integrate their complete
+Source before one independent whole-batch review and consolidated qualification.
+Keep normal hooks, strict coverage, exact hosted CI and independent local/official
+audits. This phase changes no binary distribution or browser interface; real
+native geometry and canonical Zenoh behavior are required application evidence.
+No inherited passing result, per-edit checks or weakened fault/resource guard.
+
+R2–R9 is accepted on Main `a2f7c607` under the owner's phase-specific browser-proof
+exception. The incomplete browser/control/shutdown sequence remains explicitly
+waived and unverified, with all four failures preserved. This is not completion
+of the 2.0 application milestone. The exception does not extend to R10.
+Preserve the persistent demo, Fuel, compiler targets, frozen/pending trees and
+original evidence. Only Root releases operations and publishes qualified work.
+
+## Historical source plan for R2–R9 and earlier deliveries
+
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 ## Current delivery: next-major release, R2–R9
 
 The owner authorized parallel implementation after accepted Gazebo Rust 1.0 on
