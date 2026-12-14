@@ -102,6 +102,44 @@ pub fn xyz_cloud_packet(
     })
 }
 
+/// Add actual same-cut RGB octets to the unchanged R12 XYZ projection.
+/// Six explicit fields use an unpadded 15-byte stride; alpha is ignored,
+/// including at no-hit pixels. No cast requires native float alignment.
+pub fn xyz_rgb_cloud_packet(
+    rgba: &[u8],
+    metres_le: &[u8],
+    acquisition: Duration,
+    frame_id: &str,
+    sequence: u64,
+    intrinsics: IntrinsicValues,
+) -> Result<PointCloudPacked, CameraMessageError> {
+    if rgba.len() != DEPTH_BYTES {
+        return Err(CameraMessageError::InvalidFrame);
+    }
+    let mut packet = xyz_cloud_packet(metres_le, acquisition, frame_id, sequence, intrinsics)?;
+    let mut data = Vec::with_capacity(64 * 64 * 15);
+    for (point, color) in packet.data.chunks_exact(12).zip(rgba.chunks_exact(4)) {
+        data.extend_from_slice(point);
+        data.extend_from_slice(&color[..3]);
+    }
+    for (index, name) in ["r", "g", "b"].into_iter().enumerate() {
+        packet.field.push(Field {
+            name: name.into(),
+            offset: 12 + index as u32,
+            datatype: DataType::Uint8 as i32,
+            count: 1,
+        });
+    }
+    packet.data = data;
+    packet.point_step = 15;
+    packet.row_step = 960;
+    Ok(packet)
+}
+
 #[cfg(test)]
 #[path = "../tests/private/xyz_cloud_messages.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/private/xyz_rgb_cloud_messages.rs"]
+mod rgb_tests;

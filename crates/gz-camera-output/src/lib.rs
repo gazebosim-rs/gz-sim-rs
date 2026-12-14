@@ -10,7 +10,7 @@
 mod application;
 pub use application::{
     CameraCapture, CameraFrameProgress, CameraServer, CameraServerError, CameraServerOptions,
-    CameraStep, XyzCloudOptions,
+    CameraStep, XyzCloudOptions, XyzRgbCloudOptions,
 };
 
 pub mod camera_messages;
@@ -118,6 +118,10 @@ pub enum Progress {
     XyzCloudPublished,
     /// All selected images and cloud were submitted locally; delivery is not atomic.
     RgbdImagesAndXyzCloudPublished,
+    /// The validated six-field XYZ+RGB cloud was submitted locally.
+    XyzRgbCloudPublished,
+    /// Selected images and XYZ+RGB cloud were submitted locally; delivery is not atomic.
+    RgbdImagesAndXyzRgbCloudPublished,
     RetireRequired,
 }
 

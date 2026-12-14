@@ -19,7 +19,8 @@ use std::{
 use zenoh::{Session, Wait};
 
 mod synchronized_rgbd;
-use synchronized_rgbd::RgbdRuntime;
+use crate::synchronized::CloudFormat;
+use synchronized_rgbd::{CloudSettingsRef, RgbdRuntime};
 
 /// Caller-owned operator settings, borrowed only for initial/reset preparation.
 /// No settings, Session or writer scope is retained for an absent camera family.
@@ -34,6 +35,14 @@ pub struct CameraServerOptions {
 /// An absent family retains only its fixed mode and original sensor IDs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XyzCloudOptions {
+    pub topic: String,
+    pub max_message_bytes: NonZeroUsize,
+}
+
+/// Explicit six-field XYZ+RGB settings, borrowed only for initial/reset preparation.
+/// Existing XYZ-only options and their serialized layout remain unchanged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XyzRgbCloudOptions {
     pub topic: String,
     pub max_message_bytes: NonZeroUsize,
 }
@@ -171,6 +180,7 @@ pub struct CameraServer {
     rgbd: Option<RgbdRuntime>,
     rgbd_ids: Option<[u64; 2]>,
     xyz_cloud_mode: bool,
+    xyz_cloud_format: CloudFormat,
     // Drop camera IO before the world Server even on constructor/error unwind.
     runtime: Option<CameraRuntime>,
     pair: Option<CameraPair>,
@@ -268,6 +278,7 @@ impl CameraServer {
                 rgbd: None,
                 rgbd_ids: None,
                 xyz_cloud_mode: false,
+                xyz_cloud_format: CloudFormat::Xyz,
                 pair_kind: kind,
                 server,
                 prepared_epoch: epoch,
@@ -306,6 +317,7 @@ impl CameraServer {
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
+            xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -348,6 +360,7 @@ impl CameraServer {
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
+            xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -385,6 +398,7 @@ impl CameraServer {
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
+            xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -423,6 +437,7 @@ impl CameraServer {
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
+            xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Depth,
             server,
             prepared_epoch: epoch,
@@ -462,6 +477,7 @@ impl CameraServer {
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
+            xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Mixed,
             server,
             prepared_epoch: epoch,
@@ -506,6 +522,7 @@ impl CameraServer {
             rgbd: None,
             rgbd_ids: None,
             xyz_cloud_mode: false,
+            xyz_cloud_format: CloudFormat::Xyz,
             pair_kind: PairKind::Mixed,
             server,
             prepared_epoch: epoch,
@@ -748,16 +765,18 @@ impl CameraServer {
     fn prepare_io_inner(
         &mut self,
         options: &CameraServerOptions,
-        cloud_options: Option<&XyzCloudOptions>,
+        cloud_options: Option<CloudSettingsRef<'_>>,
     ) -> Result<(), CameraServerError> {
-        if self.xyz_cloud_mode != cloud_options.is_some() {
+        if self.xyz_cloud_mode != cloud_options.is_some()
+            || cloud_options.is_some_and(|settings| settings.format != self.xyz_cloud_format)
+        {
             return Err(CameraOutputError::XyzCloudMode.into());
         }
         self.require_running()?;
         // Raw topic/known lower budget checks precede a possibly committed reset.
         // Full five-key/envelope admission uses the actually restored scene below.
         let cloud = cloud_options
-            .map(|settings| synchronized_rgbd::resolve_xyz_cloud(self.server.options(), settings))
+            .map(|settings| synchronized_rgbd::resolve_cloud(self.server.options(), settings))
             .transpose()?;
         let cloud_peer = if self.xyz_cloud_mode && !self.shared_server_session {
             Some(synchronized_rgbd::xyz_cloud_peer_config(&options.zenoh)?)
@@ -767,10 +786,11 @@ impl CameraServer {
         if self.xyz_cloud_mode
             && !self.server.io_preparation_required()
             && self.server.simulation().epoch() == self.prepared_epoch
-            && self
-                .rgbd
-                .as_ref()
-                .is_some_and(|runtime| runtime.output.xyz_cloud_config() != cloud.as_ref())
+            && self.rgbd.as_ref().is_some_and(|runtime| {
+                runtime.output.xyz_cloud_config() != cloud.as_ref()
+                    || runtime.output.xyz_cloud_format()
+                        != cloud_options.map(|settings| settings.format)
+            })
         {
             return Err(CameraOutputError::CloudSettingsMismatch.into());
         }
@@ -794,6 +814,7 @@ impl CameraServer {
                     self.server.options(),
                     options,
                     cloud.as_ref(),
+                    self.xyz_cloud_format,
                 )?;
                 if [prepared[0].binding.id, prepared[1].binding.id] != ids {
                     return Err(CameraOutputError::OwnerInvalid.into());
@@ -811,6 +832,7 @@ impl CameraServer {
                     session,
                     !self.shared_server_session,
                     cloud,
+                    self.xyz_cloud_format,
                 )?);
                 self.prepared_epoch = epoch;
                 return Ok(());

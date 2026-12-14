@@ -6,6 +6,12 @@ use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use gz_sim_core::UpdateInfo;
 use gz_sim_scene::{LocalPose, SensorSchedule};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CloudFormat {
+    Xyz,
+    XyzRgb,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct XyzCloudConfig {
     pub key: String,
@@ -181,6 +187,25 @@ pub(crate) fn preflight_with_xyz_cloud(
     configs: [&CameraOutputConfig; 2],
     cloud: Option<&XyzCloudConfig>,
 ) -> Result<(), CameraOutputError> {
+    preflight_cloud(sim, ids, configs, cloud, CloudFormat::Xyz)
+}
+
+pub(crate) fn preflight_with_xyz_rgb_cloud(
+    sim: &Simulation,
+    ids: [u64; 2],
+    configs: [&CameraOutputConfig; 2],
+    cloud: Option<&XyzCloudConfig>,
+) -> Result<(), CameraOutputError> {
+    preflight_cloud(sim, ids, configs, cloud, CloudFormat::XyzRgb)
+}
+
+fn preflight_cloud(
+    sim: &Simulation,
+    ids: [u64; 2],
+    configs: [&CameraOutputConfig; 2],
+    cloud: Option<&XyzCloudConfig>,
+    format: CloudFormat,
+) -> Result<(), CameraOutputError> {
     extract_synchronized_rgbd(sim, ids, 1, configs[0].origin)?;
     if configs[0].origin != configs[1].origin
         || configs[0].worker_path != configs[1].worker_path
@@ -265,7 +290,9 @@ pub(crate) fn preflight_with_xyz_cloud(
             )
             .ok_or(CameraOutputError::OwnerInvalid)?;
         let c = camera_calibrations(&sensor.0, ids[1])?.intrinsics.config();
-        let mut packet = crate::xyz_cloud_messages::xyz_cloud_packet(
+        let mut packet = cloud_packet(
+            format,
+            &rgba,
             &depth,
             time,
             &configs[1].frame_id,
@@ -297,6 +324,34 @@ struct Bound {
     parent: Entity,
     local: gz_sim_scene::WorldPose,
 }
+fn cloud_packet(
+    format: CloudFormat,
+    rgba: &[u8],
+    metres_le: &[u8],
+    acquisition: Duration,
+    frame_id: &str,
+    sequence: u64,
+    intrinsics: IntrinsicValues,
+) -> Result<gz_sim_proto::msgs::PointCloudPacked, CameraMessageError> {
+    match format {
+        CloudFormat::Xyz => crate::xyz_cloud_messages::xyz_cloud_packet(
+            metres_le,
+            acquisition,
+            frame_id,
+            sequence,
+            intrinsics,
+        ),
+        CloudFormat::XyzRgb => crate::xyz_cloud_messages::xyz_rgb_cloud_packet(
+            rgba,
+            metres_le,
+            acquisition,
+            frame_id,
+            sequence,
+            intrinsics,
+        ),
+    }
+}
+
 struct Endpoint {
     image: Publisher<'static>,
     info: Publisher<'static>,
@@ -307,6 +362,7 @@ struct Endpoint {
 }
 struct CloudEndpoint {
     config: XyzCloudConfig,
+    format: CloudFormat,
     publisher: Publisher<'static>,
     _token: LivelinessToken,
 }
@@ -372,9 +428,40 @@ impl SynchronizedRgbdOutput {
         scope: &CameraWriterScope,
         ids: [u64; 2],
         configs: [CameraOutputConfig; 2],
-        mut cloud: Option<XyzCloudConfig>,
+        cloud: Option<XyzCloudConfig>,
     ) -> Result<Self, CameraOutputError> {
-        preflight_with_xyz_cloud(sim, ids, [&configs[0], &configs[1]], cloud.as_ref())?;
+        Self::new_cloud(sim, session, scope, ids, configs, cloud, CloudFormat::Xyz)
+    }
+
+    pub(crate) fn new_with_xyz_rgb_cloud(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        ids: [u64; 2],
+        configs: [CameraOutputConfig; 2],
+        cloud: Option<XyzCloudConfig>,
+    ) -> Result<Self, CameraOutputError> {
+        Self::new_cloud(
+            sim,
+            session,
+            scope,
+            ids,
+            configs,
+            cloud,
+            CloudFormat::XyzRgb,
+        )
+    }
+
+    fn new_cloud(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        ids: [u64; 2],
+        configs: [CameraOutputConfig; 2],
+        mut cloud: Option<XyzCloudConfig>,
+        format: CloudFormat,
+    ) -> Result<Self, CameraOutputError> {
+        preflight_cloud(sim, ids, [&configs[0], &configs[1]], cloud.as_ref(), format)?;
         let worker = TrustedWorker::from_operator_config(configs[0].worker_path.clone())
             .map_err(CameraOutputError::Client)?;
         let bound: Vec<_> = ids
@@ -463,6 +550,7 @@ impl SynchronizedRgbdOutput {
                         .wait()?,
                     _token: session.liveliness().declare_token(token).wait()?,
                     config,
+                    format,
                 });
             }
             endpoints.push(Endpoint {
@@ -498,6 +586,10 @@ impl SynchronizedRgbdOutput {
             retiring: false,
             invalidated: false,
         })
+    }
+
+    pub(crate) fn xyz_cloud_format(&self) -> Option<CloudFormat> {
+        self.cloud.as_ref().map(|endpoint| endpoint.format)
     }
 
     pub(crate) fn binding_valid(&self, sim: &Simulation) -> bool {
@@ -859,7 +951,9 @@ impl SynchronizedRgbdOutput {
             let c = camera_calibrations(&self.bound[1].sensor.0, self.ids[1])?
                 .intrinsics
                 .config();
-            let packet = crate::xyz_cloud_messages::xyz_cloud_packet(
+            let packet = cloud_packet(
+                e.format,
+                rgba,
                 metres_le,
                 time,
                 &self.endpoints[1].frame,
@@ -896,8 +990,14 @@ impl SynchronizedRgbdOutput {
             publish(&e.publisher, packet, e.config.max_message_bytes)?;
         }
         Ok(match (selected.images, selected.cloud) {
-            (true, true) => Progress::RgbdImagesAndXyzCloudPublished,
-            (false, true) => Progress::XyzCloudPublished,
+            (true, true) => match self.xyz_cloud_format() {
+                Some(CloudFormat::XyzRgb) => Progress::RgbdImagesAndXyzRgbCloudPublished,
+                _ => Progress::RgbdImagesAndXyzCloudPublished,
+            },
+            (false, true) => match self.xyz_cloud_format() {
+                Some(CloudFormat::XyzRgb) => Progress::XyzRgbCloudPublished,
+                _ => Progress::XyzCloudPublished,
+            },
             _ => Progress::RgbdImagesPublished,
         })
     }
@@ -920,3 +1020,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/private/synchronized_xyz_cloud.rs"]
 mod xyz_cloud_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/synchronized_xyz_rgb_cloud.rs"]
+mod xyz_rgb_cloud_tests;

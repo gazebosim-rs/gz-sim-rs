@@ -1,3 +1,83 @@
+## Current selected increment: R13 XYZ+RGB observed fixture failures; isolated Source corrections
+
+R12 organized 64 by 64 XYZ-only cloud is accepted on Main
+`114d4e1603e7dfe4d49600be4089c5f43246ee36` at
+`2026-12-14T17:18:04.292967Z`. Its complete normal/strict gates, exact hosted
+CI49288025424, independent local/official DATA and actual nonforced Main promotion
+with exact readbacks passed. The independently reviewed Root-adopted acceptance
+record is `596be8415dfe2dbc48d73aaff24ed1321ecce1bf6d567811dff67f875599714a`
+(32,007 bytes). All three failed normals, failed diagnostic/setup/admission
+history and unknown/unwaived warnings remain preserved. This adds no new 2.0
+release, tag/assets, package/browser proof or inherited browser waiver.
+
+Root adopted the independently reviewed R13 contract and released SOURCE
+IMPLEMENTATION AND REGRESSIONS in
+`/home/nkoenig/work/gazebo/rust/gz-sim-r13-regression-fixtures-20261214`,
+based on accepted Main `114d4e1603e7dfe4d49600be4089c5f43246ee36`.
+Dependencies are accepted R11/R12; budget at most five working days including
+review and all mandatory gates. Read [the R13 candidate](R13_ORGANIZED_XYZRGB_CLOUD.md) before implementation.
+Root adopted exact contract SHA
+`670a48db47c8bc47d69736a63eb0109843adcb8ab01de21eebf868255553fead`
+(15,236 bytes), retained as `contract-source/adopted-contract.md`. The whole
+implementation/regression Source and documentation batch precedes required checks:
+
+- One explicit programmatic organized64x64 XYZ+RGB canonical PointCloudPacked
+  from the SAME existing paired capture. Preserve old RGBD/XYZ-only APIs,
+  option struct literals/defaults and all 26 R12 controls. One format per family;
+  no simultaneous cloud formats, extra GPU/readback/protocol/dependency.
+- New XyzRgbCloudOptions and explicit separate/shared constructors, borrowed
+  prepare/tick and advisory demand. Wrong mode or live format substitution must
+  refuse before effects, including identical key/budget with the wrong format.
+- Selected schema-valid fields x/y/z FLOAT32=6 at0/4/8 and r/g/b UINT8=1 at12/13/14,
+  count1, unpadded stride15, row960, data61440. Decode arbitrary byte offsets,
+  including the second point and row boundary; no ROS/PCL/native packing claim.
+  Preserve exact R12 XYZ bits and actual same-cut RGB, including no-hit pixels;
+  alpha is ignored, with no invented color or color-space conversion.
+- Complete both16384-byte planes and maximum six-field encoded envelope must
+  validate before selected puts. Keep demand freezing/withdrawal/late join,
+  Info-only no-GPU cadence, one slot/cancel/Busy, committed reset/original IDs,
+  absence without settings heap and shared peer ownership. Cloud Block100000us
+  queue policy/default admission remains; it is not end-to-end delivery proof.
+
+Implementation and meaningful regression Source are complete: 21 new authored
+`#[test]` declarations comprise 6 CPU, 7 owner, 6 application and 2 real-worker
+cases. All 26 R12 controls and older tests/fixtures/oracles remain retained.
+Source counts are not executed passes or a coverage prediction.
+
+The first R13 normal's ambiguous empty-remainder compile failure remains
+frozen; its explicit `is_empty()` correction is retained. The second normal was
+retired INTERRUPTED after three known renderer-primary fixture failures. Actual
+Git exit is unknown; the normal records CommandInterrupted(signal15), and the
+parent records controller1/reaped with invocation_returned=false and signal15.
+No complete stage, full RAW set, profile counts or whole-case inventory is claimed.
+The two real cases observed blue at20ms/seq0 point1891 where the authored slab
+oracle expected background. Exact cause remains unproven; source-only geometry
+finds this pixel only0.000299 pixel from the old blue silhouette.
+
+This new isolated candidate changes TEST FIXTURES ONLY. Root's app fixture now
+explicitly unpauses before valid ticks and expects Some(NoDemand) without
+consuming a period/repeating a step; its negative before-effect checks remain.
+The real fixture keeps two oblique boxes/colors but selects authored geometry
+with more than a quarter-pixel clearance from BOTH sides of every projected
+silhouette at BOTH4m/6m cuts, and enforces that clearance independently. All4,096
+strict geometry/color/INF/stride checks,1e-4 bounds, lifecycle/deadlines and all21
+R13/26originalR12 declarations remain. No pixels are skipped or tolerances relaxed;
+no production or normative contract change or proven original-cause claim is made.
+Both fixture corrections are independently Source CLEAR. A reviewed one-shot
+exact-supervisor retirement preserved all existing exports/RAW/targets in place;
+its tool0 is not a normal pass. Root's post-retirement closure observed no target/old-prefix users, races or
+heavy jobs under the four retained observation limits, and both Cargo locks were
+released; all 14 baseline listeners remained. Final Source/tree-pin review and
+fresh launch admission still precede qualification.
+This candidate remains unchecked,
+without a future tree, normal/parent result, commit or acceptance.
+
+ Root owns operations/publication. Preserve incoming physics work and all
+accepted history, Fuel, targets, originals, frozen/pending trees and the persistent
+manual demo. No cleanup or demo stop/restart.
+
+## Historical source checkpoint before R13 contract preparation
+
 ## Current selected increment: R12 organized XYZ cloud cloud backpressure policy; combined Main Source review
 
 R11 is complete and accepted on Main
