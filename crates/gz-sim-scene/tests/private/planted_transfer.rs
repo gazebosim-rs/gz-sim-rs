@@ -191,3 +191,146 @@ fn both_legs_accept_weight_only_after_touchdown_and_reproduce_after_reset() -> R
     }
     Ok(())
 }
+
+#[test]
+fn return_cushion_requires_active_weight_acceptance_and_resets() -> Result<()> {
+    let xml = world().replace(
+        "planted_transfer=\"true\"",
+        "planted_transfer=\"true\" cushion_recontact=\"true\"",
+    );
+    for bad in [
+        xml.replace("cushion_recontact=\"true\"", "cushion_recontact=\"yes\""),
+        xml.replace("planted_transfer=\"true\"", ""),
+    ] {
+        assert!(matches!(load(&bad), Err(LoadError::JointPosture { .. })));
+    }
+    let mut sim = load(&xml)?;
+    let id = public_id(&sim, "default::humanoid");
+    set_model_fidelity(&mut sim, id, ArticulationTier::Dynamic)?;
+    sim.set_paused(true);
+    sim.step_exact(1700)?;
+    {
+        let mut states = sim.world_mut().resource_mut::<JointPostures>();
+        let walk = states.get_mut(id).unwrap();
+        assert!(walk.set_recontact_cushion_for_step(1, true).is_err());
+        assert!(walk.set_recontact_cushion_for_step(0, true).is_err());
+        assert!(walk.recontact_cushion().is_none());
+    }
+    while controller(&sim, id).planted_transfer().is_none() {
+        assert!(sim.elapsed().as_millis() < 2400);
+        sim.step_exact(1)?;
+    }
+    let first = *controller(&sim, id).planted_transfer().unwrap();
+    assert!(controller(&sim, id).recontact_cushion().is_none());
+    {
+        let mut states = sim.world_mut().resource_mut::<JointPostures>();
+        let walk = states.get_mut(id).unwrap();
+        walk.set_recontact_cushion_for_step(0, false)?;
+        walk.set_planted_transfer_for_step(0, false)?;
+        assert!(walk.set_recontact_cushion_for_step(0, true).is_err());
+        walk.set_planted_transfer_for_step(0, true)?;
+        walk.set_recontact_cushion_for_step(0, true)?;
+    }
+    sim.tick()?;
+    assert_eq!(controller(&sim, id).planted_transfer(), Some(&first));
+    assert!(controller(&sim, id).recontact_cushion().is_none());
+    sim.step_exact(750)?;
+    assert!(controller(&sim, id).recontact_cushion().is_none());
+    assert!(
+        sim.world_mut()
+            .resource_mut::<JointPostures>()
+            .get_mut(id)
+            .unwrap()
+            .set_recontact_cushion_for_step(0, true)
+            .is_err()
+    );
+    reset_loaded_world(&mut sim, |_| ())?;
+    assert!(controller(&sim, id).planted_transfer().is_none());
+    assert!(controller(&sim, id).recontact_cushion().is_none());
+    Ok(())
+}
+
+#[test]
+fn lowering_the_support_triggers_a_causal_motor_command_on_a_descending_foot() -> Result<()> {
+    let xml = world().replace(r#"recovery_landing="true""#, r#"recovery_landing="false""#);
+    let mut sim = load(&xml)?;
+    let id = public_id(&sim, "default::humanoid");
+    let mut first = None;
+    for _ in 0..2 {
+        let floor = public_id(&sim, "default::floor");
+        let link = public_id(&sim, "default::humanoid::right_foot");
+        let foot = body(&sim, "default::humanoid::right_foot");
+        set_model_fidelity(&mut sim, id, ArticulationTier::Dynamic)?;
+        sim.set_paused(true);
+        sim.step_exact(1700)?;
+        while controller(&sim, id).planted_transfer().is_none() {
+            assert!(sim.elapsed().as_millis() < 2400);
+            sim.step_exact(1)?;
+        }
+        // Drop the supporting surface and apply one downward force pulse to
+        // make a reproducible closing velocity while the sole is in free space.
+        let mut terrain = gz_sim_scene::model_state(&sim, floor)?;
+        terrain.translation[2] -= 0.06;
+        gz_sim_scene::set_model_state(&mut sim, floor, terrain)?;
+        queue_link_world_wrench(&mut sim, link, [0., 0., -3500.], [0.; 3])?;
+        sim.step_exact(1)?;
+        let tick = sim.elapsed().as_millis() as u64;
+        let native = sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .downcast_ref::<MultiFidelityBackend>()
+            .unwrap();
+        let impulse = native.upward_fixed_impulse(foot)?;
+        let vz = sim
+            .world()
+            .resource::<PhysicsBackend>()
+            .state(foot)
+            .unwrap()
+            .velocity[2];
+        assert!(
+            impulse <= 0.001 && vz < -0.115,
+            "gap {impulse} Ns at {vz} m/s"
+        );
+        assert!(controller(&sim, id).recontact_cushion().is_none());
+        sim.world_mut()
+            .resource_mut::<JointPostures>()
+            .get_mut(id)
+            .unwrap()
+            .set_recontact_cushion_for_step(0, true)?;
+        sim.tick()?;
+        assert!(controller(&sim, id).recontact_cushion().is_none());
+        sim.step_exact(1)?;
+        let command = *controller(&sim, id)
+            .recontact_cushion()
+            .ok_or("missing return command")?;
+        assert_eq!(
+            (
+                command.step_index,
+                command.swing_foot,
+                command.unloaded_tick
+            ),
+            (0, 1, tick)
+        );
+        assert_eq!(command.previous_impulse_ns, impulse);
+        assert!(command.height_adjustment_m < 0.);
+        if let Some(previous) = first {
+            assert_eq!(command, previous);
+        }
+        if first.is_some() {
+            // The swing leg is still present; if its partner disappears the
+            // return controller cannot estimate the total supporting impulse.
+            let opposite = body(&sim, "default::humanoid::left_foot");
+            assert!(
+                sim.world_mut()
+                    .resource_mut::<PhysicsBackend>()
+                    .remove(opposite)
+            );
+            assert!(sim.step_exact(1).is_err());
+            break;
+        }
+        first = Some(command);
+        reset_loaded_world(&mut sim, |_| ())?;
+        assert!(controller(&sim, id).recontact_cushion().is_none());
+    }
+    Ok(())
+}

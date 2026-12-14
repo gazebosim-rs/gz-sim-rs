@@ -45,3 +45,23 @@ pub(super) fn bind(sim: &mut Simulation, course: Course) -> Result<(Robot, u64)>
     }
     Ok((robot, floor))
 }
+
+pub(crate) const EDIT_MS: usize = 1200;
+
+pub(crate) fn edit(sim: &mut Simulation, change: TreadChange) -> Result<()> {
+    if change == TreadChange::Steady {
+        return Ok(());
+    }
+    let world = sim.world_mut();
+    let id = world
+        .query::<(&Name, &EntityId)>()
+        .iter(world)
+        .find(|(n, _)| n.0 == "default::tile1")
+        .ok_or("missing movable tread")?
+        .1
+        .get();
+    let mut state = gz_sim_scene::model_state(sim, id)?;
+    state.translation[2] += change.delta_m();
+    gz_sim_scene::set_model_state(sim, id, state)?;
+    Ok(())
+}

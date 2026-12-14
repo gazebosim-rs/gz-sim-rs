@@ -31,6 +31,14 @@ pub enum Course {
         seed: u64,
     },
     #[value(skip)]
+    Cushioned {
+        seed: u64,
+    },
+    #[value(skip)]
+    ChangingCushioned {
+        change: TreadChange,
+    },
+    #[value(skip)]
     ChangingPlanted {
         change: TreadChange,
     },
@@ -136,6 +144,8 @@ impl Course {
             Self::Tracked { .. }
             | Self::Softened { .. }
             | Self::ChangingSoft { .. }
+            | Self::Cushioned { .. }
+            | Self::ChangingCushioned { .. }
             | Self::Planted { .. }
             | Self::ChangingPlanted { .. }
             | Self::Changing { .. } => Some(true),
@@ -147,13 +157,21 @@ impl Course {
         match self {
             Self::Changing { change, .. }
             | Self::ChangingSoft { change }
-            | Self::ChangingPlanted { change } => Some(change),
+            | Self::ChangingPlanted { change }
+            | Self::ChangingCushioned { change } => Some(change),
             _ => None,
         }
     }
 
     pub fn planted(self) -> bool {
-        matches!(self, Self::Planted { .. } | Self::ChangingPlanted { .. })
+        self.cushioned() || matches!(self, Self::Planted { .. } | Self::ChangingPlanted { .. })
+    }
+
+    pub fn cushioned(self) -> bool {
+        matches!(
+            self,
+            Self::Cushioned { .. } | Self::ChangingCushioned { .. }
+        )
     }
 
     pub fn softened(self) -> bool {
@@ -175,6 +193,7 @@ impl Course {
     pub fn name(self) -> &'static str {
         match self {
             Self::Tracked { .. } => "tracked",
+            Self::Cushioned { .. } | Self::ChangingCushioned { .. } => "cushioned",
             Self::Planted { .. } | Self::ChangingPlanted { .. } => "planted",
             Self::ChangingSoft { .. } | Self::Softened { .. } => "softened",
             Self::Changing { refresh: true, .. } => "refreshed",
@@ -208,7 +227,10 @@ impl Course {
             start_x = end_x;
         };
         match self {
-            Self::Changing { .. } | Self::ChangingSoft { .. } | Self::ChangingPlanted { .. } => {
+            Self::Changing { .. }
+            | Self::ChangingSoft { .. }
+            | Self::ChangingPlanted { .. }
+            | Self::ChangingCushioned { .. } => {
                 return Self::Tracked { seed: 73 }.decks();
             }
             Self::Level | Self::Push | Self::Drop => add(1.5, 0., 0., GRIP),
@@ -227,7 +249,8 @@ impl Course {
             Self::Unseen { seed, .. }
             | Self::Tracked { seed }
             | Self::Softened { seed }
-            | Self::Planted { seed } => {
+            | Self::Planted { seed }
+            | Self::Cushioned { seed } => {
                 // Generate only the SDF. The gait is given neither the seed
                 // nor this deck list. Ranges are integer millimeters.
                 let mut state = seed;
@@ -284,10 +307,12 @@ impl Course {
             String::new()
         };
         let sensing = match self {
-            Self::Softened { .. } | Self::Planted { .. } => {
+            Self::Softened { .. } | Self::Planted { .. } | Self::Cushioned { .. } => {
                 r#" sense_terrain="true" track_touchdown="true" soft_touchdown="true""#
             }
-            Self::ChangingSoft { .. } | Self::ChangingPlanted { .. } => {
+            Self::ChangingSoft { .. }
+            | Self::ChangingPlanted { .. }
+            | Self::ChangingCushioned { .. } => {
                 r#" sense_terrain="true" track_touchdown="true" refresh_touchdown_height="true" soft_touchdown="true""#
             }
             Self::Unseen { sensed: true, .. } => r#" sense_terrain="true""#,
@@ -299,7 +324,9 @@ impl Course {
             }
             _ => "",
         };
-        let transfer = if self.planted() {
+        let transfer = if self.cushioned() {
+            r#" planted_transfer="true" cushion_recontact="true""#
+        } else if self.planted() {
             r#" planted_transfer="true""#
         } else {
             ""

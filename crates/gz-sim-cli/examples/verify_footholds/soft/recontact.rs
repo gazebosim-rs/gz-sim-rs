@@ -1,0 +1,391 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+//! Measure both feet over one second, including every return after a loss of load.
+use super::planted::Response;
+use super::{
+    Result, Value, json,
+    loads::{Landing, Load},
+    summarize,
+};
+use serde::{Deserialize, Serialize};
+
+const TICKS: usize = 1000;
+const DT: f64 = 0.001;
+const MASS: f64 = 75.;
+const GRAVITY: f64 = 9.81;
+
+pub(super) fn check_slip(row: &Load, loaded: [bool; 2]) -> Result<()> {
+    let speeds = row.loaded_slip_m_s.ok_or("missing loaded contact speeds")?;
+    if speeds
+        .into_iter()
+        .zip(loaded)
+        .any(|(v, on)| !v.is_finite() || v < 0. || (!on && v != 0.))
+    {
+        return Err("invalid loaded contact speed".into());
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+pub(super) struct Cushion {
+    step_index: usize,
+    swing_foot: usize,
+    touchdown_tick: usize,
+    unloaded_tick: usize,
+    previous_impulse_ns: f64,
+    horizontal_adjustment_m: f64,
+    height_adjustment_m: f64,
+    minimum_share_adjustment: f64,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct CushionCommands {
+    gap: Option<(usize, f64)>,
+    pub ticks: usize,
+    peak_up_m: f64,
+    peak_down_m: f64,
+    filtered_excess_ns: f64,
+}
+impl CushionCommands {
+    pub(super) fn observe(
+        &mut self,
+        tick: usize,
+        plant: &Response,
+        recorded: &Option<Cushion>,
+        previous: &Load,
+    ) -> Result<()> {
+        let foot = 1 - plant.step_index % 2;
+        let previous_ns = previous.upward_impulse_ns[foot];
+        if previous_ns <= 0.001 && self.gap.is_none() {
+            let closing_m_s = -previous.foot_vz_m_s[foot];
+            self.gap = Some((tick - 1, ((closing_m_s - 0.100) / 0.015).clamp(0., 1.)));
+        }
+        // Reconstruct the motor height with squared half-sines from the measured
+        // speed on the first unloaded tick and the immediately preceding reaction.
+        let expected = self.gap.and_then(|(gap, scale)| {
+            let age = (tick - gap) as f64;
+            if scale <= 0. || age >= 150. {
+                return None;
+            }
+            let ramp = |phase: f64| {
+                (phase.clamp(0., 1.) * std::f64::consts::FRAC_PI_2)
+                    .sin()
+                    .powi(2)
+            };
+            let plant_age = (tick - plant.touchdown_tick) as f64;
+            let release = ramp((750. - plant_age) / 250.);
+            let excess = previous.upward_impulse_ns.iter().sum::<f64>() - MASS * GRAVITY * DT;
+            let filtered = (self.filtered_excess_ns + 0.12 * (excess - self.filtered_excess_ns))
+                .clamp(-0.5, 1.);
+            let height = 0.001
+                * (-8. + 10. * filtered + 6. * previous_ns.min(1.))
+                * scale
+                * ramp(age / 22.)
+                * ramp((150. - age) / 75.)
+                * release;
+            Some((gap, height, filtered))
+        });
+        match (recorded, expected) {
+            (None, None) => {}
+            (Some(command), Some((gap, height, filtered)))
+                if command.unloaded_tick == gap
+                    && command.step_index == plant.step_index
+                    && command.swing_foot == foot
+                    && command.touchdown_tick == plant.touchdown_tick
+                    && (command.previous_impulse_ns - previous_ns).abs()
+                        <= 1e-12 * (1. + previous_ns)
+                    && (command.height_adjustment_m - height).abs() <= 1e-14
+                    && command.horizontal_adjustment_m == 0.
+                    && command.minimum_share_adjustment == 0. =>
+            {
+                self.ticks += 1;
+                self.peak_up_m = self.peak_up_m.max(command.height_adjustment_m);
+                self.peak_down_m = self.peak_down_m.max(-command.height_adjustment_m);
+                self.filtered_excess_ns = filtered;
+            }
+            _ => {
+                return Err(format!(
+                    "recontact command contradicts preceding observations at {tick} ms"
+                )
+                .into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(Default))]
+struct Pulse {
+    start_offset_ms: usize,
+    left_right_ns: [f64; 2],
+    both_ns: f64,
+    com_delta_vz_m_s: f64,
+    com_inferred_vertical_support_ns: f64,
+    vertical_momentum_residual_ns: f64,
+}
+
+fn pulse(rows: &[Load], start: usize, offset: usize, width: usize) -> Pulse {
+    let i = start + offset;
+    let w = &rows[i..i + width];
+    let left_right_ns = [0, 1].map(|side| w.iter().map(|r| r.upward_impulse_ns[side]).sum::<f64>());
+    let both_ns = left_right_ns.iter().sum::<f64>();
+    let com_delta_vz_m_s = rows[i + width - 1].com_vz_m_s - rows[i - 1].com_vz_m_s;
+    let com_inferred_vertical_support_ns = MASS * (com_delta_vz_m_s + GRAVITY * DT * width as f64);
+    Pulse {
+        com_inferred_vertical_support_ns,
+        start_offset_ms: offset,
+        left_right_ns,
+        both_ns,
+        com_delta_vz_m_s,
+        vertical_momentum_residual_ns: both_ns - com_inferred_vertical_support_ns,
+    }
+}
+
+/// Windows must lie entirely in the first second. Keep the earliest tied maximum.
+struct Peaks {
+    normal: Pulse,
+    inferred: Pulse,
+    disagreement: Pulse,
+    left_right_ns: [f64; 2],
+}
+
+fn peaks(rows: &[Load], start: usize, width: usize) -> Peaks {
+    let mut normal = pulse(rows, start, 0, width);
+    let mut left_right_ns = normal.left_right_ns;
+    let mut inferred = normal.clone();
+    let mut disagreement = normal.clone();
+    for offset in 1..=TICKS - width {
+        let next = pulse(rows, start, offset, width);
+        for (max, value) in left_right_ns.iter_mut().zip(next.left_right_ns) {
+            *max = max.max(value);
+        }
+        if next.com_inferred_vertical_support_ns > inferred.com_inferred_vertical_support_ns {
+            inferred = next.clone();
+        }
+        if next.vertical_momentum_residual_ns.abs()
+            > disagreement.vertical_momentum_residual_ns.abs()
+        {
+            disagreement = next.clone();
+        }
+        if next.both_ns > normal.both_ns {
+            normal = next;
+        }
+    }
+    Peaks {
+        normal,
+        inferred,
+        disagreement,
+        left_right_ns,
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct Reload {
+    unloaded_offset_ms: usize,
+    reload_offset_ms: usize,
+    first_1ms: Pulse,
+    first_20ms: Pulse,
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(Default))]
+pub(super) struct FirstSecond {
+    qualifying_gap_offset_ms: Option<usize>,
+    cushion_ticks: usize,
+    peak_cushion_up_m: f64,
+    peak_cushion_down_m: f64,
+    peak_1ms: Pulse,
+    peak_20ms: Pulse,
+    peak_com_inferred_20ms: Pulse,
+    largest_20ms_disagreement: Pulse,
+    full_second: Pulse,
+    left_right_independent_peak_1ms_ns: [f64; 2],
+    left_right_independent_peak_20ms_ns: [f64; 2],
+    reloads: Vec<Reload>,
+    opposite_reloads: usize,
+    open_gap_start_offset_ms: Option<usize>,
+    opposite_open_gap_start_offset_ms: Option<usize>,
+    landing_unloaded_ms: usize,
+    opposite_unloaded_ms: usize,
+    both_unloaded_ms: usize,
+    left_right_loaded_slip_m: [f64; 2],
+    left_right_loaded_slip_first_400ms_m: [f64; 2],
+    left_right_max_forward_displacement_m: [f64; 2],
+}
+
+impl FirstSecond {
+    pub(super) fn set_commands(&mut self, commands: &CushionCommands, touchdown_ms: usize) {
+        self.qualifying_gap_offset_ms = commands
+            .gap
+            .filter(|(_, scale)| *scale > 0.)
+            .map(|(gap, _)| gap - touchdown_ms);
+        self.cushion_ticks = commands.ticks;
+        self.peak_cushion_up_m = commands.peak_up_m;
+        self.peak_cushion_down_m = commands.peak_down_m;
+    }
+
+    pub(super) fn measure(rows: &[Load], start: usize, foot: usize) -> Self {
+        let mut open_gap = None;
+        let mut opposite_open_gap = None;
+        let mut opposite_reloads = 0;
+        let mut reloads = Vec::new();
+        let mut unloaded = [0; 2];
+        let mut both_unloaded_ms = 0;
+        let mut slip = [0.; 2];
+        let mut first_400 = [0.; 2];
+        let mut displacement = [0.0_f64; 2];
+        for (i, row) in rows[start..start + TICKS].iter().enumerate() {
+            let loaded = row.upward_impulse_ns.map(|x| x > 0.001);
+            let speeds = row
+                .loaded_slip_m_s
+                .expect("full-rate loaded slip was validated");
+            for side in [0, 1] {
+                unloaded[side] += usize::from(!loaded[side]);
+                slip[side] += speeds[side] * DT;
+                if i < 400 {
+                    first_400[side] = slip[side];
+                }
+                displacement[side] =
+                    displacement[side].max((row.foot_x_m[side] - rows[start].foot_x_m[side]).abs());
+            }
+            both_unloaded_ms += usize::from(loaded == [false; 2]);
+            if !loaded[1 - foot] {
+                opposite_open_gap.get_or_insert(i);
+            } else if opposite_open_gap.take().is_some() {
+                opposite_reloads += 1;
+            }
+            if !loaded[foot] {
+                open_gap.get_or_insert(i);
+            } else if let Some(gap) = open_gap.take() {
+                // For a return in the last 19 ticks we still retain its full pulse.
+                reloads.push(Reload {
+                    unloaded_offset_ms: gap,
+                    reload_offset_ms: i,
+                    first_1ms: pulse(rows, start, i, 1),
+                    first_20ms: pulse(rows, start, i, 20),
+                });
+            }
+        }
+        let tick = peaks(rows, start, 1);
+        let window = peaks(rows, start, 20);
+        Self {
+            qualifying_gap_offset_ms: None,
+            cushion_ticks: 0,
+            peak_cushion_up_m: 0.,
+            peak_cushion_down_m: 0.,
+            peak_1ms: tick.normal,
+            peak_20ms: window.normal,
+            peak_com_inferred_20ms: window.inferred,
+            largest_20ms_disagreement: window.disagreement,
+            left_right_independent_peak_1ms_ns: tick.left_right_ns,
+            left_right_independent_peak_20ms_ns: window.left_right_ns,
+            opposite_reloads,
+            opposite_open_gap_start_offset_ms: opposite_open_gap,
+            full_second: pulse(rows, start, 0, TICKS),
+            reloads,
+            open_gap_start_offset_ms: open_gap,
+            landing_unloaded_ms: unloaded[foot],
+            opposite_unloaded_ms: unloaded[1 - foot],
+            both_unloaded_ms,
+            left_right_loaded_slip_m: slip,
+            left_right_loaded_slip_first_400ms_m: first_400,
+            left_right_max_forward_displacement_m: displacement,
+        }
+    }
+}
+fn measured(l: &Landing) -> &FirstSecond {
+    l.first_second
+        .as_ref()
+        .expect("both recontact lanes have full histories")
+}
+
+fn score(landings: &[Landing]) -> Value {
+    let mut report = summarize(landings);
+    let measurements: Vec<_> = landings.iter().map(measured).collect();
+    let max = |f: fn(&FirstSecond) -> f64| measurements.iter().map(|w| f(w)).fold(0., f64::max);
+    let mean = |f: fn(&FirstSecond) -> f64| {
+        measurements.iter().map(|w| f(w)).sum::<f64>() / measurements.len() as f64
+    };
+    let total = |f: fn(&FirstSecond) -> usize| measurements.iter().map(|w| f(w)).sum::<usize>();
+    let reload = |get: fn(&Reload) -> f64| {
+        measurements
+            .iter()
+            .flat_map(|m| &m.reloads)
+            .map(get)
+            .max_by(f64::total_cmp)
+    };
+    report["first_second"] = json!({
+        "worst_combined_1ms_ns":max(|w|w.peak_1ms.both_ns),
+        "worst_com_inferred_20ms_ns":max(|w|w.peak_com_inferred_20ms.com_inferred_vertical_support_ns),
+        "largest_20ms_disagreement_ns":max(|w|w.largest_20ms_disagreement.vertical_momentum_residual_ns.abs()),
+        "worst_combined_20ms_ns":max(|w|w.peak_20ms.both_ns),
+        "mean_peak_combined_1ms_ns":mean(|w|w.peak_1ms.both_ns),
+        "mean_peak_combined_20ms_ns":mean(|w|w.peak_20ms.both_ns),
+        "worst_combined_1ms_from_reload_ns":reload(|r|r.first_1ms.both_ns),
+        "worst_combined_20ms_from_reload_ns":reload(|r|r.first_20ms.both_ns),
+        "total_reloads":total(|w|w.reloads.len()),
+        "opposite_reloads":total(|w|w.opposite_reloads),
+        "placements_with_cushion_commands":total(|w|usize::from(w.cushion_ticks>0)),
+        "cushion_command_ticks":total(|w|w.cushion_ticks),
+        "peak_cushion_up_m":max(|w|w.peak_cushion_up_m),
+        "peak_cushion_down_m":max(|w|w.peak_cushion_down_m),
+        "worst_individual_foot_1ms_ns":max(|w|w.left_right_independent_peak_1ms_ns[0].max(w.left_right_independent_peak_1ms_ns[1])),
+        "worst_individual_foot_20ms_ns":max(|w|w.left_right_independent_peak_20ms_ns[0].max(w.left_right_independent_peak_20ms_ns[1])),
+        "unclosed_gaps":total(|w|usize::from(w.open_gap_start_offset_ms.is_some())),
+        "landing_unloaded_ms":total(|w|w.landing_unloaded_ms),
+        "opposite_unloaded_ms":total(|w|w.opposite_unloaded_ms),
+        "both_unloaded_ms":total(|w|w.both_unloaded_ms),
+        "mean_both_feet_loaded_slip_m":mean(|w|w.left_right_loaded_slip_m.iter().sum()),
+        "max_single_foot_loaded_slip_m":max(|w|w.left_right_loaded_slip_m[0].max(w.left_right_loaded_slip_m[1])),
+        "max_magnitude_peak_20ms_delta_vz_m_s":max(|w|w.peak_20ms.com_delta_vz_m_s.abs()),
+        "max_absolute_momentum_residual_ns":max(|w|w.full_second.vertical_momentum_residual_ns.abs()),
+    });
+    report
+}
+
+pub(super) fn compare(base: &[Landing], candidate: &[Landing]) -> (bool, Value) {
+    let a = score(base);
+    let b = score(candidate);
+    let worst = |l: &[Landing]| {
+        l.iter()
+            .map(|v| measured(v).peak_20ms.both_ns)
+            .fold(0., f64::max)
+    };
+    let lower = worst(candidate) < worst(base);
+    let support = candidate
+        .iter()
+        .all(|l| l.transfer.sustained_start_offset_ms.is_some());
+    let accuracy = candidate
+        .iter()
+        .map(|l| l.signed_error_m.abs())
+        .sum::<f64>()
+        / (candidate.len() as f64)
+        < 0.001;
+    let higher = |metric: fn(&FirstSecond) -> f64| {
+        base.iter()
+            .zip(candidate)
+            .filter(|(a, b)| metric(measured(b)) > metric(measured(a)))
+            .count()
+    };
+    let changes: Vec<_> = base
+        .iter()
+        .zip(candidate)
+        .map(|(a, b)| measured(b).peak_20ms.both_ns - measured(a).peak_20ms.both_ns)
+        .collect();
+    (
+        lower && support && accuracy,
+        json!({
+            "planted":a,"cushioned":b, "criteria":{"lower_worst_combined_20ms":lower,"all_sustained_by_400ms":support,"sub_millimetre_mean_placement_error":accuracy},
+            "higher_peak_20ms_steps":higher(|x|x.peak_20ms.both_ns),"higher_peak_1ms_steps":higher(|x|x.peak_1ms.both_ns),
+            "more_loaded_slip_steps":higher(|x|x.left_right_loaded_slip_m.iter().sum()),
+            "larger_placement_error_steps":base.iter().zip(candidate).filter(|(x,y)|y.signed_error_m.abs()>x.signed_error_m.abs()).count(),
+            "largest_step_increase_in_peak_20ms_ns":changes.into_iter().fold(0., f64::max),
+            "worst_combined_20ms_change_fraction":(worst(base)>0.).then(||(worst(candidate)-worst(base))/worst(base))
+        }),
+    )
+}
+
+#[cfg(test)]
+#[path = "recontact_tests.rs"]
+mod tests;

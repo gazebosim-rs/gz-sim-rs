@@ -30,6 +30,8 @@ mod course;
 mod physics;
 #[path = "soft_touchdown_probe/planted.rs"]
 mod planted;
+#[path = "soft_touchdown_probe/recontact.rs"]
+mod recontact;
 #[path = "terrain_landing_probe/recording.rs"]
 mod recording;
 #[path = "walking_robot/sensors.rs"]
@@ -55,12 +57,16 @@ struct Args {
     /// Keep the softer approach and enable planted transfer after the first ground load.
     #[arg(long)]
     planted_transfer: bool,
+    /// Keep planted transfer through first loss of load, then change this step only.
+    #[arg(long, conflicts_with = "planted_transfer")]
+    return_impact: bool,
 }
 
 #[derive(Clone, Copy)]
 enum Change {
     Approach,
     Transfer,
+    Return,
 }
 
 struct Trial {
@@ -99,21 +105,29 @@ fn simulate(
     let sdf = sdformat::load_str(&xml, "soft_touchdown_probe.sdf", &sdformat::NoResources)?;
     let mut sim = physics::load(&xml)?;
     let (robot, _) = physics::bind(&mut sim, course)?;
-    let split = reference.map(|(change, trial)| {
-        let tick = match change {
-            Change::Approach => trial.liftoff,
-            Change::Transfer => trial.landing,
-        };
-        (tick, change, trial)
-    });
-    let start = (step - 1) * CYCLE;
     let side = 1 - (step - 1) % 2;
+    let split = reference
+        .map(|(change, trial)| -> Result<_> {
+            let tick = match change {
+                Change::Approach => trial.liftoff,
+                Change::Transfer => trial.landing,
+                Change::Return => recontact::first_unload(trial, side)?,
+            };
+            Ok((tick, change, trial))
+        })
+        .transpose()?;
+    let start = (step - 1) * CYCLE;
     fs::create_dir(path)?;
     fs::write(path.join("world.sdf"), xml)?;
     let mut rows = Vec::with_capacity(CYCLE);
     let mut native = Vec::with_capacity(CYCLE);
     let mut frames = Vec::new();
     for tick in 0..start + CYCLE {
+        if tick == physics::EDIT_MS + 1
+            && let Some(change) = course.tread_change()
+        {
+            physics::edit(&mut sim, change)?;
+        }
         if tick > 0 {
             sim.step_exact(1)?;
         }
@@ -130,7 +144,11 @@ fn simulate(
             continue;
         }
         let sample = robot.sample(&sim, tick)?;
-        rows.push(Observation::read(&sim, &robot, &sample)?);
+        let mut row = Observation::read(&sim, &robot, &sample)?;
+        if course.planted() {
+            row.support_points = Some(recontact::support_points(&sim, &robot)?);
+        }
+        rows.push(row);
         if let Some((split_tick, change, reference)) = split
             && tick <= split_tick
         {
@@ -154,6 +172,7 @@ fn simulate(
                         }
                         gait.set_planted_transfer_for_step(index, true)?;
                     }
+                    Change::Return => gait.set_recontact_cushion_for_step(index, true)?,
                 }
             }
         }
@@ -172,7 +191,7 @@ fn simulate(
 // Tracked references from the terrain-walking experiment. On the development
 // course step four had the largest 20 ms reaction; 1601/6 was a prior hard landing.
 struct Case {
-    seed: u64,
+    course: Course,
     step: usize,
     first_load_ms: usize,
     impulse_1ms_ns: f64,
@@ -180,14 +199,14 @@ struct Case {
 }
 const CASES: [Case; 2] = [
     Case {
-        seed: 73,
+        course: Course::Tracked { seed: 73 },
         step: 4,
         first_load_ms: 11081,
         impulse_1ms_ns: 1.534492533514195,
         impulse_20ms_ns: 5.043125000241745,
     },
     Case {
-        seed: 1601,
+        course: Course::Tracked { seed: 1601 },
         step: 6,
         first_load_ms: 17051,
         impulse_1ms_ns: 2.946250491743225,
@@ -246,14 +265,22 @@ fn compare_approaches(tracked: &Trial, soft: &Trial) -> Result<(usize, usize)> {
     Ok((first_change, first_soft))
 }
 
-fn probe(output: &Path, case: &Case, change: Change) -> Result<serde_json::Value> {
-    let (seed, step) = (case.seed, case.step);
-    let dir = output.join(format!("seed-{seed}-step-{step}"));
-    fs::create_dir(&dir)?;
-    let (course, baseline, candidate) = match change {
-        Change::Approach => (Course::Tracked { seed }, "tracked", "softened"),
-        Change::Transfer => (Course::Softened { seed }, "softened", "planted"),
+fn probe(output: &Path, case: &Case) -> Result<serde_json::Value> {
+    let step = case.step;
+    let course = case.course;
+    let (seed, change, candidate) = match course {
+        Course::Tracked { seed } => (Some(seed), Change::Approach, "softened"),
+        Course::Softened { seed } => (Some(seed), Change::Transfer, "planted"),
+        Course::Planted { seed } => (Some(seed), Change::Return, "cushioned"),
+        Course::ChangingPlanted {
+            change: TreadChange::Lower,
+        } => (None, Change::Return, "cushioned"),
+        _ => return Err("unsupported probe course".into()),
     };
+    let label = seed.map_or_else(|| "lower".to_owned(), |s| format!("seed-{s}"));
+    let dir = output.join(format!("{label}-step-{step}"));
+    fs::create_dir(&dir)?;
+    let baseline = course.name();
     let original = simulate(&dir.join(baseline), course, step, None)?;
     let i = original.landing - original.first();
     let side = 1 - (step - 1) % 2;
@@ -269,8 +296,11 @@ fn probe(output: &Path, case: &Case, change: Change) -> Result<serde_json::Value
         Some((change, &original)),
     )?;
     let report = match change {
-        Change::Approach => comparison(seed, step, side, &original, &altered),
+        Change::Approach => {
+            comparison(seed.expect("tracked seed"), step, side, &original, &altered)
+        }
         Change::Transfer => planted::comparison(case, side, &original, &altered),
+        Change::Return => recontact::comparison(&label, step, side, &original, &altered),
     }?;
     fs::write(dir.join("comparison.json"), format!("{report:#}"))?;
     Ok(report)
@@ -297,17 +327,20 @@ fn main() -> Result<()> {
     let Args {
         output,
         planted_transfer,
+        return_impact,
     } = Args::parse();
-    let (selection, change) = if planted_transfer {
-        (&planted::CASES, Change::Transfer)
+    let selection = if return_impact {
+        &recontact::CASES
+    } else if planted_transfer {
+        &planted::CASES
     } else {
-        (&CASES, Change::Approach)
+        &CASES
     };
     ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
     fs::create_dir(&output)?;
     let mut cases = Vec::new();
     for case in selection {
-        cases.push(probe(&output, case, change)?);
+        cases.push(probe(&output, case)?);
     }
     fs::write(
         output.join("results.json"),

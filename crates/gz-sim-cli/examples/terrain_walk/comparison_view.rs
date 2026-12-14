@@ -28,6 +28,7 @@ pub(super) struct View {
     arrival: Option<f64>,
     landed_load: Option<(f64, f64)>,
     landing_share: f64,
+    impact: Option<Impact>,
     surface_z: Option<f64>,
 }
 
@@ -72,6 +73,7 @@ pub(super) fn capture(
                 scene,
                 target,
                 arrival,
+                impact: None,
                 landed_load: decision
                     .and_then(|d| report.landed_load(usize::from(d.step_index), sample.robot.tick)),
                 landing_share: decision.map_or(0., |d| {
@@ -81,6 +83,114 @@ pub(super) fn capture(
             })
         })
         .collect()
+}
+
+#[derive(Clone, Copy)]
+struct Impact {
+    step: usize,
+    position: [f64; 2],
+    live: f64,
+    peak: f64,
+}
+
+fn combined_force_windows(trace: &[Frame], mass_kg: f64) -> impl Iterator<Item = (f64, f64)> {
+    let standing = mass_kg * 9.81 * 0.020;
+    let mut peak = 0.0_f64;
+    trace.windows(20).map(move |window| {
+        let live = window
+            .iter()
+            .map(|f| f.robot.floor_impulse_ns.iter().sum::<f64>())
+            .sum::<f64>()
+            / standing;
+        peak = peak.max(live);
+        (live, peak)
+    })
+}
+
+/// Each completed 20 ms window contributes to the peak, including those
+/// between 50 ms replay frames. Impulses are normalized by standing weight.
+pub(super) fn add_impact_history(
+    views: &mut [View],
+    report: &Report,
+    trace: &[Frame],
+    steps: usize,
+) {
+    for step in 0..steps {
+        if let Some((touchdown, x)) = report.touchdown(step) {
+            let first = &trace[touchdown];
+            let z = first.robot.foot_centers_m[1 - step % 2][2];
+            let end = (touchdown + 1000).min(trace.len());
+            let mut last = None;
+            for (offset, (live, peak)) in
+                combined_force_windows(&trace[touchdown..end], first.robot.mass_kg).enumerate()
+            {
+                let tick = touchdown + offset + 19;
+                let impact = Impact {
+                    step,
+                    position: [x, z],
+                    live,
+                    peak,
+                };
+                if tick.is_multiple_of(FRAME_PERIOD) {
+                    views[tick / FRAME_PERIOD].impact = Some(impact);
+                }
+                last = Some(impact);
+            }
+            // Hold the completed measurement for one display frame so a
+            // peak in the final fraction of the second is also visible.
+            if let Some(view) = views.get_mut(end.div_ceil(FRAME_PERIOD)) {
+                view.impact = last;
+            }
+        }
+    }
+}
+
+impl Impact {
+    fn draw(self, frame: &mut soft_replay::Frame, secondary: bool, lane: &str) {
+        let y = if secondary { -0.71 } else { 0.71 };
+        let [x, z] = self.position;
+        let origin = DVec3::new(x, y, z);
+        let id = (1 << 21) + 8 * (2 * self.step as u64 + u64::from(secondary));
+        let name = format!("{lane} step {}", self.step + 1);
+        let unit = 0.16;
+        let tint = if secondary {
+            [0.10, 0.90, 0.84, 1.]
+        } else {
+            [1., 0.49, 0.10, 1.]
+        };
+        for (offset, label, height, shape, color) in [
+            (
+                0,
+                "standing weight",
+                1.,
+                json!({"kind":"box","size":[0.095,0.014,0.006]}),
+                [1.; 4],
+            ),
+            (
+                2,
+                "current combined force",
+                self.live,
+                json!({"kind":"sphere","radius":0.021}),
+                tint,
+            ),
+            (
+                4,
+                "peak combined force",
+                self.peak,
+                json!({"kind":"box","size":[0.072,0.014,0.009]}),
+                tint,
+            ),
+        ] {
+            frame.add_with_id(
+                id + offset,
+                &format!("{name} {label}"),
+                origin + DVec3::Z * (unit * height),
+                DQuat::IDENTITY,
+                shape,
+                color,
+            );
+        }
+    }
 }
 
 impl View {
@@ -217,6 +327,7 @@ pub(super) fn write(
     comparison: Pair,
 ) -> Result<()> {
     let names = match comparison {
+        Pair::Cushioned => ["Planted", "Cushioned"],
         Pair::Planted => ["Softened", "Planted"],
         Pair::Soft => ["Tracked", "Softened"],
         _ => ["Original", "Tracked"],
@@ -246,6 +357,12 @@ pub(super) fn write(
         if comparison == Pair::Soft {
             a.load_gauge(&mut frame, false, names[0]);
             b.load_gauge(&mut frame, true, names[1]);
+        } else if comparison == Pair::Cushioned {
+            for (view, secondary, name) in [(a, false, names[0]), (b, true, names[1])] {
+                if let Some(impact) = view.impact {
+                    impact.draw(&mut frame, secondary, name);
+                }
+            }
         } else if comparison == Pair::Planted {
             a.transfer_gauge(&mut frame, false, names[0]);
             b.transfer_gauge(&mut frame, true, names[1]);
@@ -262,6 +379,29 @@ pub(super) fn write(
 #[cfg(test)]
 mod gauge_tests {
     use super::*;
+
+    #[test]
+    fn return_impact_display_retains_a_peak_between_visible_frames() -> Result<()> {
+        let course = Course::Cushioned { seed: 73 };
+        let mut sim = load(&course.world())?;
+        let (robot, _) = bind(&mut sim, course)?;
+        let mut trace = vec![Frame::observe(&sim, &robot, 0)?; 120];
+        for f in &mut trace {
+            f.robot.floor_impulse_ns = [0.2, 0.4];
+        }
+        trace[61].robot.floor_impulse_ns = [0.6, 1.8];
+        let mass = trace[0].robot.mass_kg;
+        let force: Vec<_> = combined_force_windows(&trace, mass).collect();
+        assert_eq!(force.len(), 101);
+        let standing = mass * 9.81 * 0.020;
+        for tick in [50, 100] {
+            let (current, peak) = force[tick - 19];
+            assert!((current * standing - 12.).abs() < 1e-12);
+            let expected = if tick == 50 { 12. } else { 13.8 };
+            assert!((peak * standing - expected).abs() < 1e-12);
+        }
+        Ok(())
+    }
 
     #[test]
     fn the_bead_uses_a_trailing_window_and_rises_with_the_landing_load() -> Result<()> {
@@ -282,6 +422,7 @@ mod gauge_tests {
             target: Some((0, 0.144, 0.004)),
             arrival: None,
             landed_load: None,
+            impact: None,
             landing_share: landing_share(&trace, 20, 1),
             surface_z: Some(0.010),
         };
@@ -313,6 +454,7 @@ mod gauge_tests {
             target: Some((0, 0.14, 0.004)),
             arrival: Some(0.141),
             landed_load: None,
+            impact: None,
             landing_share: 0.25,
             surface_z: Some(0.010),
         };

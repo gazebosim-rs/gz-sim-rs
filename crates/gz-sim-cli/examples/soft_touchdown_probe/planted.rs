@@ -9,14 +9,14 @@ use transfer::{HORIZON, Transfer};
 // The largest fresh-course reload and the longest repeat-course gap, respectively.
 pub(super) const CASES: [Case; 2] = [
     Case {
-        seed: 5927,
+        course: Course::Softened { seed: 5927 },
         step: 5,
         first_load_ms: 14048,
         impulse_1ms_ns: 0.9132100349147996,
         impulse_20ms_ns: 3.571043570102424,
     },
     Case {
-        seed: 4093,
+        course: Course::Softened { seed: 4093 },
         step: 3,
         first_load_ms: 8027,
         impulse_1ms_ns: 0.4807990822109831,
@@ -117,7 +117,7 @@ pub(super) fn comparison(
         next_tick += 1;
     }
     Ok(json!({
-        "seed": case.seed,
+        "seed": match case.course {Course::Softened {seed} => seed, _ => return Err("expected softened baseline".into())},
         "step": case.step,
         "swing_foot": side,
         "liftoff_ms": baseline.liftoff,

@@ -19,6 +19,10 @@ pub(super) struct Observation {
     pub soft_height_adjustment_m: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planted_transfer: Option<gz_sim_scene::joint_posture::footsteps::PlantedTransfer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recontact_cushion: Option<gz_sim_scene::joint_posture::footsteps::RecontactCushion>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub support_points: Option<Vec<recontact::Witness>>,
 }
 impl Observation {
     pub fn read(sim: &Simulation, robot: &Robot, s: &Sample) -> Result<Self> {
@@ -49,6 +53,8 @@ impl Observation {
             horizontal_correction_m: ctl.touchdown_tracking().map(|d| d.correction_m),
             soft_height_adjustment_m: ctl.soft_touchdown().map(|d| d.height_adjustment_m),
             planted_transfer: ctl.planted_transfer().copied(),
+            recontact_cushion: ctl.recontact_cushion().copied(),
+            support_points: None,
         })
     }
 }

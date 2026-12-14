@@ -156,3 +156,6 @@ fn paired_planting_reconciles_commands_substeps_and_late_loads() {
     save(&report, &v);
     reject("missing planted response");
 }
+
+#[path = "recontact_recording_tests.rs"]
+mod recontact;
