@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-13T12:12:59.267222Z",
+  "as_of": "2026-12-14T03:23:42.729469Z",
   "execution_state": "active",
-  "current_phase": "R11",
+  "current_phase": "R12",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -21947,16 +21947,88 @@
       "implementation_started": true,
       "implementation_complete": true,
       "checks_run": true,
-      "accepted": false,
+      "accepted": true,
       "contract_adoption_pending": false,
       "contract_source_review": "CLEAR",
       "code_source_review": "CLEAR",
-      "documentation_source_review": "PENDING",
-      "independent_source_review_complete": false,
-      "normal_passed": false,
-      "successor_normal_result": null,
+      "documentation_source_review": "CLEAR",
+      "independent_source_review_complete": true,
+      "normal_passed": true,
+      "successor_normal_result": {
+        "sha256": "c2e01100a9929153b1da1b10a88e67bdaff2eeafdcd2bf31ce8ca04f26d5a429",
+        "bytes": 5940,
+        "mode": 436,
+        "actual_exit_code": 0,
+        "passed": true,
+        "commit": "1ddf459e10453b081086a8c6e3225aa4fae8641b"
+      },
       "original_selection_basis_commit": "c5ad39b34bf2dc64acf945a114071724c361f53f",
-      "regression_declarations": 36
+      "regression_declarations": 36,
+      "accepted_at": "2026-12-14T03:09:32.020117+00:00",
+      "accepted_commits": {
+        "gz-sim-rs": "1ddf459e10453b081086a8c6e3225aa4fae8641b"
+      },
+      "qualification": "Accepted on exact Main 1ddf459e after normal/strict, exact hosted CI, independent local/official DATA and normal nonforced promotion/readbacks.",
+      "normal_state": "passed",
+      "evidence": "https://github.com/gazebosim-rs/gz-sim-rs/commit/1ddf459e10453b081086a8c6e3225aa4fae8641b"
+    },
+    {
+      "id": "R12",
+      "title": "Bounded organized 64 by 64 XYZ depth point cloud",
+      "max_working_days": 5,
+      "depends_on": [
+        "R11",
+        "R7"
+      ],
+      "basis_commit": "55a092b71a3018dfd1d2feb5492259a8c8e743a6",
+      "scope": "One explicit programmatic opt-in producing an organized 64x64 XYZ-only canonical PointCloudPacked from accepted R11 metric-depth/calibration at the same acquisition cut.",
+      "acceptance": "Independent all 4,096 point geometry/ray oracle, exact canonical wire layout/stamp/frame, finite/no-hit and invalid input controls, demand/cadence/Busy/cancel/reset/removal/shared-session lifecycle, unchanged R11/M71/scalar behavior; whole Source review then mandatory normal/strict, exact hosted and local/official DATA and compatible Main promotion.",
+      "excluded": "RGB color packing, larger resolutions, multiple clouds, stereo, ROS 2, CLI/distribution/browser expansion, new render pass, dependencies or capture/transport framework.",
+      "contract_preparation": "Root adopted the independently reviewed contract and released implementation; finish the whole code/regression/docs Source batch and independent review before one consolidated required verification cycle.",
+      "selection_only": false,
+      "contract_adoption_pending": false,
+      "contract_source_review": "CLEAR",
+      "implementation_started": true,
+      "implementation_complete": true,
+      "checks_run": true,
+      "accepted": false,
+      "normal_passed": false,
+      "qualified": false,
+      "contract_document": "docs/R12_ORGANIZED_XYZ_CLOUD.md",
+      "contract_document_state": "ADOPTED_CLOUD_BACKPRESSURE_POLICY_IMPLEMENTATION_COMPLETE_REVIEW_PENDING",
+      "contract_preparation_started": true,
+      "contract_adoption_original_sha256": "8a8e65b0625fe9def8a88e18f30847ff59627c6040a9cfda036933d638d22a88",
+      "code_source_review": "PENDING",
+      "independent_source_review_complete": false,
+      "contract_interfaces": {
+        "options": "XyzCloudOptions { topic: String, max_message_bytes: NonZeroUsize }",
+        "constructors": [
+          "new_synchronized_rgbd_pair_with_xyz_cloud",
+          "new_synchronized_rgbd_pair_with_xyz_cloud_and_server_session"
+        ],
+        "borrowed_settings_methods": [
+          "prepare_io_with_xyz_cloud",
+          "tick_with_xyz_cloud"
+        ],
+        "reused_methods": [
+          "capture_synchronized_rgbd",
+          "pump_synchronized_rgbd"
+        ],
+        "advisory_demand": "synchronized_xyz_cloud_demand",
+        "legacy_options_unchanged": true,
+        "advisory_demand_None": "outside cloud mode or without prepared live cloud runtime after removal",
+        "advisory_demand_guards": "existing shutdown/unprepared/invalid-binding errors before query; no IO"
+      },
+      "implementation_state": "IMPLEMENTATION_COMPLETE_CLOUD_BACKPRESSURE_SOURCE_REVIEW_PENDING",
+      "documentation_source_review": "PENDING",
+      "regression_declarations": 26,
+      "regression_Source_map": {
+        "CPU_messages": 7,
+        "synchronized_owner": 8,
+        "public_application_reset": 9,
+        "real_worker_canonical_wire": 2
+      },
+      "original_selection_basis_commit": "1ddf459e10453b081086a8c6e3225aa4fae8641b"
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -22093,11 +22165,14 @@
     "R8": "complete",
     "R9": "complete",
     "R10": "complete",
-    "R11": "in_progress"
+    "R11": "complete",
+    "R12": "not_started"
   },
   "resumed_at": "2026-11-02T22:33:50.311634Z",
   "phase_started_at": "2026-11-24T13:57:14.048804+00:00",
-  "active_phases": [],
+  "active_phases": [
+    "R12"
+  ],
   "execution_policy": "D30–D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
     {
@@ -23637,36 +23712,34 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R11: implementation complete; final documentation review before verification",
-  "current_development_phase": "R11",
+  "current_delivery_group": "R12 cloud-only Block policy adopted and integrated on current Main; implementation and regressions await whole Source review and one required verification cycle.",
+  "current_development_phase": "R12",
   "board": {
-    "updated_at": "2026-12-13T12:12:59.267222Z",
+    "updated_at": "2026-12-14T03:23:42.729469Z",
     "current": {
-      "title": "R11 boundary regression Source complete; final docs review pending",
+      "title": "R12 cloud backpressure policy; combined Main Source review",
       "items": [
-        "The third normal failed four strict coverage gates despite component runtime passes. All three failed roots and unresolved warnings remain preserved.",
-        "The new Main integration has 36 regression declarations, including four new semantic-boundary controls. Code is independently Source CLEAR; the new controls are unexecuted."
+        "Root adopted cloud-only Zenoh Block with a selected 100 ms queue wait. Images, Info and default R11 retain Drop; local puts do not guarantee receipt.",
+        "The candidate integrates current Main and preserves all three failed normals and diagnostic failures. Source has 26 declarations; no new normal or acceptance is claimed."
       ]
     },
     "done": [
       "Gazebo Rust 1.0 remains accepted with six verified release assets.",
       "The bounded URDF-tree producer passed its exact gates and audits and was published to Main.",
-      "Current nonbrowser qualification, clean installation component, installed controls and independent evidence audits passed.",
-      "R2–R9 accepted on Main a2f7c607 under the owner exception; browser/control/shutdown remain waived and unverified. No 2.0 release."
+      "R2–R9 and R10 remain accepted; the recorded R2–R9 browser exception remains waived and unverified.",
+      "R11 synchronized 64x64 RGBD passed all required gates and audits and was promoted to exact Main 1ddf459e; no 2.0 release or package/browser expansion."
     ],
     "next": [
-      "Finish final documentation Source review, then Root formatter/freeze and bindings.",
-      "Run one consolidated required normal/strict, exact hosted and retained DATA cycle before acceptance."
+      "Complete whole implementation, regression and policy documentation Source review and batch genuine findings.",
+      "Run one consolidated required normal/strict cycle, exact hosted CI and local/official DATA on the integrated candidate before compatible Main promotion and acceptance."
     ],
     "blocker": {
-      "text": "Four prior strict coverage gates failed. The complete reviewed boundary regression Source awaits final docs review and required verification; R11 remains unaccepted.",
-      "url": "https://github.com/gazebosim-rs/gz-sim-rs/commit/c5ad39b34bf2dc64acf945a114071724c361f53f"
+      "text": "Whole Source review and the consolidated required normal/strict, hosted and DATA gates remain. Original transport cause is unknown; the policy is not a proven cure.",
+      "url": "https://github.com/gazebosim-rs/gz-sim-rs/commit/1ddf459e10453b081086a8c6e3225aa4fae8641b"
     },
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
-  "parallel_source_phases": [
-    "R9"
-  ],
+  "parallel_source_phases": [],
   "camera_integration": {
     "scope": "Atomic M61–M64 qualification on accepted M60; no new phase",
     "basis_accepted_commit": "a1a01192661281fc4691fe5c048a65e1986aefa4",
@@ -23814,7 +23887,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Complete final R11 boundary documentation Source review, then Root formatter/freeze and one consolidated required verification cycle on current Main.",
+  "current_development_task": "Review bounded cloud Block/100000us queue policy, config admission and 26 regression declarations on combined Main, then complete the required consolidated cycle.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -57669,7 +57742,7 @@
     "current_run_auxiliary6_reached": false,
     "current_run_default_graph_reached": false
   },
-  "updated_at": "2026-12-13T12:12:59.267222Z",
+  "updated_at": "2026-12-14T03:23:42.729469Z",
   "historical_coordinate_format_reported_test_failures": {
     "as_of": "2026-11-30T16:40:02.167158Z",
     "state": "CLOSED_AVAILABLE_HARNESS_FAILURES_NINE_UNIQUE_CASES_NORMAL_FAILED",
@@ -65803,17 +65876,17 @@
   "current_R1_acceptance_sha256": "8cd33afce8eb66f5450fe9ec7bc058a4543ee89440291e2af4db7b2591287b33",
   "quality_checkpoint_scope": "The complete quality object preserves earlier historical measurements and their original checkpoint prose. Current R1 acceptance is recorded separately without relabeling those metrics or previous CI results.",
   "next_major_verification": {
-    "state": "R11_BOUNDARY_REGRESSION_SOURCE_COMPLETE_DOCUMENTATION_REVIEW_PENDING",
+    "state": "R11_ACCEPTED_ON_EXACT_MAIN",
     "phase": "R11",
     "basis_commit": "4f9ecae4bb6eb5f1cf939ffaacb75055cb251eea",
     "implementation_started": true,
     "implementation_complete": true,
     "checks_run": true,
-    "accepted": false,
+    "accepted": true,
     "heavy_job_active": false,
     "contract_adoption_pending": false,
-    "current_outcome": "The third normal failed four strict coverage gates without failed runtime case rows. The combined Main candidate now has 36 regression declarations: all prior 32 plus three meaningful camera and one worker boundary controls, independently Source CLEAR and unexecuted. Production and strict thresholds remain unchanged.",
-    "remaining": "Finish whole documentation Source review, then Root formatter/freeze/bindings and one consolidated required normal/strict, exact hosted and local/official DATA cycle before acceptance.",
+    "current_outcome": "R11 synchronized co-located 64x64 RGBD is accepted on exact Main 1ddf459e after normal/strict, exact hosted, independent local/official DATA, collection and nonforced promotion/readbacks. The maintained acceptance record is independently Source CLEAR. R12 organized XYZ point cloud is selected for contract preparation only; no new implementation or checks.",
+    "remaining": "R11 is complete. Prepare and independently review the bounded R12 contract before any implementation; retain all prior accepted history and failed courses.",
     "prior_accepted_R10_verification": {
       "state": "R10_ACCEPTED_ON_EXACT_MAIN_ALL_REQUIRED_GATES_PASSED",
       "phase": "R10",
@@ -69868,12 +69941,55 @@
       }
     },
     "contract_source_review": "CLEAR",
-    "independent_source_review_complete": false,
+    "independent_source_review_complete": true,
+    "tree": "4d9be2e6c12e770025d704b627592062dcec08b7",
+    "commit": "1ddf459e10453b081086a8c6e3225aa4fae8641b",
+    "actual_exit_code": 0,
+    "passed": true,
+    "qualified": true,
+    "contract_adopted": true,
+    "selected_contract": {
+      "sha256": "884832e4788b3d2dcd251f9c95c8ee61fb4382b043601e01802afeb8e06aba1d",
+      "bytes": 11889,
+      "independent_review": "CLEAR",
+      "Root_adopted": true,
+      "scope": "Selected contract only; no production or runtime qualification."
+    },
+    "Source_tracks": [
+      "Protocol v9, same-completed-render GPU planes and one-slot worker/regressions",
+      "Dedicated application cohort, admission, demand/cadence/lifecycle and regressions",
+      "Client correlation and real-worker/canonical-wire integration regressions",
+      "Current documentation/planning and independent whole Source review"
+    ],
+    "selected_scope": "Programmatic synchronized co-located 64x64 RGB and metric depth from one completed GPU render, with one worker/schedule/cohort, truthful zero-skew coincident K/P/frame, strict both-image demand and bounded lifetime.",
+    "excluded_scope": "CLI, package/distribution/browser expansion, large pairs, clouds, stereo, ROS 2, dependencies or transport framework.",
+    "applicable_verification": "Maintained full headless and real software-Vulkan renderer profiles, strict coverage, exact hosted CI and independent local/official DATA remain mandatory. No successor pass or qualification is claimed.",
     "code_source_review": "CLEAR",
-    "documentation_source_review": "PENDING",
+    "documentation_source_review": "CLEAR",
     "current_source_root": "gz-sim-r11-boundary-regressions-20261213",
-    "successor_normal_result": null,
-    "successor_commit": null,
+    "normal_result": {
+      "sha256": "c2e01100a9929153b1da1b10a88e67bdaff2eeafdcd2bf31ce8ca04f26d5a429",
+      "bytes": 5940,
+      "mode": 436,
+      "actual_exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 9686.215215431992,
+      "faults": []
+    },
+    "parent_result": {
+      "sha256": "514d164563c1c86314f9d5c9684b768e1d9ecb3846d36d84ed397dc42032a108",
+      "bytes": 4687,
+      "mode": 436,
+      "controller_actual_exit": 0,
+      "returned": true,
+      "reaped": true,
+      "errors": [],
+      "signal": null,
+      "faults": [],
+      "marker_errors": [],
+      "supervisor_actual_exit": null,
+      "elapsed_seconds": 9686.322754326044
+    },
     "first_failed_normal": {
       "source_root": "gz-sim-r11-synchronized-rgbd-20261213",
       "tree": "6cce07b046cc403629f581d2e52ae6101804b6cd",
@@ -69881,7 +69997,7 @@
         "sha256": "dbd57a7bb94fa32b608ff6a1e81a552e998d1a6daee1858491385a3b096390fe",
         "bytes": 4258,
         "actual_exit_code": 1,
-        "elapsed_seconds": 72.472428,
+        "elapsed_seconds": 72.472427941,
         "faults": []
       },
       "parent": {
@@ -69907,10 +70023,9 @@
       "coverage_reached": false,
       "success_readers_run": false
     },
-    "tree": null,
-    "commit": null,
-    "actual_exit_code": null,
-    "passed": null,
+    "regression_declarations": 36,
+    "active_jobs": 0,
+    "success_readers_run_on_current_course": true,
     "second_failed_normal": {
       "source_root": "gz-sim-r11-shared-test-helper-20261213",
       "tree": "227b8699f950f2f8ae7a2df8864c08717f6f238b",
@@ -69954,10 +70069,140 @@
       },
       "renderer_coverage_reached": false,
       "renderer_pressure_reached": false,
-      "success_readers_run": false
+      "success_readers_run": false,
+      "earlier_normal_launch": {
+        "actual_exit_code": 0,
+        "launch_only": true,
+        "qualification_pass_claimed": false,
+        "admitted_at": "2026-12-13T13:44:37.182369Z",
+        "locator": "artifacts/r11-synchronized-rgbd/prepared/host-supervisor",
+        "launch_receipt": {
+          "sha256": "a7542ebe878e0d66d7d4c9ce0fd086466e4ceeed23c2fe259fdef9039d4b1b6e",
+          "bytes": 1294,
+          "mode": 436
+        },
+        "controller_started_receipt": {
+          "sha256": "75fd045daeb004143701b1efc058a9e31c27432a9ad47ff58c50fab1ab262e56",
+          "bytes": 765,
+          "mode": 436
+        }
+      },
+      "earlier_supervisor": {
+        "pid": 3144866,
+        "start_ticks": 155473321,
+        "ppid": 3144861,
+        "pgid": 3144866,
+        "sid": 3144866
+      },
+      "earlier_controller": {
+        "pid": 3144869,
+        "start_ticks": 155473325,
+        "ppid": 3144866,
+        "pgid": 3144869,
+        "sid": 3144869
+      },
+      "earlier_controller_source": {
+        "sha256": "791be8aabab97bc53a746c47b629b8078bfc275312c7126a34ab4d6275c396f6",
+        "bytes": 9172,
+        "mode": 436
+      },
+      "earlier_supervisor_source": {
+        "sha256": "8deed8959ef0fd35579e2947166a274d6400f5b0e76e58e10664e8f12869394f",
+        "bytes": 15614,
+        "mode": 436
+      },
+      "earlier_admission": {
+        "Main_exact_basis": true,
+        "own_UID_processes": 128,
+        "FD_links": 2810,
+        "target_users": 0,
+        "races": 0,
+        "zombies": 0,
+        "known_nondumpable_limitations": 3,
+        "both_Cargo_locks_available_then_released": true,
+        "initial_resources_bytes": {
+          "SSD": 235258855424,
+          "SHM": 20690755584,
+          "runtime": 6731235328,
+          "MemAvailable": 48143421440
+        }
+      },
+      "earlier_source_census": {
+        "ordinary_files": 4457,
+        "bytes": 177218740,
+        "changed_paths": 34,
+        "basis_commit": "c5ad39b34bf2dc64acf945a114071724c361f53f",
+        "independent_source_index_binding_review": "CLEAR",
+        "qualification": false
+      },
+      "earlier_renderer_failure_observation": {
+        "test": "gpu::tests::rgbd_admission_is_effect_free_and_the_real_dual_copy_retains_one_shared_slot",
+        "source": "crates/gz-renderer/tests/private/gpu.rs",
+        "line": 2659,
+        "observed_failure": "Calibration::new(bad).unwrap() returned UnsupportedProjection.",
+        "observed_harness_passed": 29,
+        "observed_harness_failed": 1,
+        "complete_failure_batch": false,
+        "Source_context": "Public Calibration::new rejects any nonzero tx/ty before the renderer; the test incorrectly unwrapped those invalid configurations. A test-only correction is independently Source CLEAR but not applied. The complete normal failure batch remains pending.",
+        "fix_released": false,
+        "production_defect_established": false,
+        "held_oracle_correction": {
+          "sha256": "3e7d9635c6d9db0fd931f032afc1c40020ec358d86909ee1edf30cfba95b55dd",
+          "bytes": 94998,
+          "diff_sha256": "b52e57553ff7d093082f892ec9853af757e3cee73bb380107e64ddc14de44bf3",
+          "diff_bytes": 2061,
+          "independent_source_review": "CLEAR",
+          "applied": false,
+          "executed": false,
+          "production_changed": false,
+          "declared_cases_unchanged": 32
+        }
+      },
+      "earlier_coverage_warning_observation": {
+        "mismatched_functions": 4848,
+        "cause": "UNKNOWN",
+        "affected_identities": "UNKNOWN",
+        "waived": false
+      }
     },
+    "formatted_Source_index_binding_review": "CLEAR",
+    "formatting": {
+      "actual_exit_code": 0,
+      "runs": 1
+    },
+    "changed_paths": 34,
     "original_selection_basis_commit": "c5ad39b34bf2dc64acf945a114071724c361f53f",
-    "production_implementation_complete": true,
+    "normal_launch": {
+      "actual_exit_code": 0,
+      "launch_only": true,
+      "qualification_pass_claimed": false,
+      "admitted_at": "2026-12-13T19:45:54.839964Z",
+      "locator": "artifacts/r11-synchronized-rgbd/prepared/host-supervisor",
+      "launch_receipt": {
+        "sha256": "e37bf462aeb31bcea5b0db5ddbd27d97ebb3aabf13d6ba399c91d05af9727ff1",
+        "bytes": 1298,
+        "mode": 436
+      },
+      "controller_started_receipt": {
+        "sha256": "d46b5a428c5d02460167c68fa0445b299211733acdac56180bfadca01ca46ee4",
+        "bytes": 771,
+        "mode": 436
+      }
+    },
+    "supervisor": {
+      "pid": 3636503,
+      "start_ticks": 157641086,
+      "ppid": 3636502,
+      "pgid": 3636503,
+      "sid": 3636503
+    },
+    "controller": {
+      "pid": 3636505,
+      "start_ticks": 157641090,
+      "ppid": 3636503,
+      "pgid": 3636505,
+      "sid": 3636505
+    },
     "third_failed_normal": {
       "source_root": "gz-sim-r11-calibration-oracle-20261213",
       "basis_commit": "c5ad39b34bf2dc64acf945a114071724c361f53f",
@@ -70026,7 +70271,90 @@
       },
       "success_summary_run": false,
       "audits_run": false,
-      "hosted_collector_run": false
+      "hosted_collector_run": false,
+      "earlier_normal_launch": {
+        "actual_exit_code": 0,
+        "launch_only": true,
+        "qualification_pass_claimed": false,
+        "admitted_at": "2026-12-13T16:30:22.415594Z",
+        "locator": "artifacts/r11-synchronized-rgbd/prepared/host-supervisor",
+        "launch_receipt": {
+          "sha256": "4d769cd0a2486c4a0547274c360c624f8bd1c3f96a47dba6c3667e533df35794",
+          "bytes": 1294,
+          "mode": 436
+        },
+        "controller_started_receipt": {
+          "sha256": "746885a3acbe2055ee07408591a4271f2751a211b4af765f7c9a611e3aeb4083",
+          "bytes": 765,
+          "mode": 436
+        }
+      },
+      "earlier_supervisor": {
+        "pid": 3380137,
+        "start_ticks": 156467844,
+        "ppid": 3380135,
+        "pgid": 3380137,
+        "sid": 3380137
+      },
+      "earlier_controller": {
+        "pid": 3380140,
+        "start_ticks": 156467848,
+        "ppid": 3380137,
+        "pgid": 3380140,
+        "sid": 3380140
+      },
+      "earlier_controller_source": {
+        "sha256": "3fc5d6e606215cc4bcf5425e344b4fdfc4fbb478c98a61465362737a759f210f",
+        "bytes": 9172,
+        "mode": 436
+      },
+      "earlier_supervisor_source": {
+        "sha256": "998ce3af085059c1cf13d3a0be79f5513836c82bdd873ea5c9d0e9cabc907035",
+        "bytes": 15614,
+        "mode": 436
+      },
+      "earlier_admission": {
+        "Main_exact_basis": true,
+        "own_UID_processes": 128,
+        "FD_links": 2807,
+        "target_users": 0,
+        "races": 0,
+        "zombies": 0,
+        "known_nondumpable_limitations": 3,
+        "both_Cargo_locks_available_then_released": true,
+        "initial_resources_bytes": {
+          "SSD": 231949238272,
+          "SHM": 20690755584,
+          "runtime": 6731235328,
+          "MemAvailable": 48061014016
+        }
+      },
+      "earlier_source_census": {
+        "ordinary_files": 4457,
+        "bytes": 177224398,
+        "changed_paths": 34,
+        "independent_Source_index_binding_review": "CLEAR",
+        "qualification": false
+      },
+      "earlier_calibration_oracle_correction": {
+        "proposed_sha256": "3e7d9635c6d9db0fd931f032afc1c40020ec358d86909ee1edf30cfba95b55dd",
+        "independent_Source_review": "CLEAR",
+        "applied_in_current_successor": true,
+        "executed": false,
+        "production_changed": false,
+        "declared_cases": 32,
+        "original_negative_cases": 4
+      }
+    },
+    "controller_source": {
+      "sha256": "b4fe4dd06335bd50745573e7a2eca602e58d45ab711722e10c5983b713ca63ee",
+      "bytes": 9174,
+      "mode": 436
+    },
+    "supervisor_source": {
+      "sha256": "9085b204ec3b767586096c898019e3001aaaca721d4bef5d909fe0f4b363ad28",
+      "bytes": 15616,
+      "mode": 436
     },
     "boundary_regression_Source": {
       "state": "COMPLETE_INDEPENDENT_SOURCE_CLEAR",
@@ -70039,24 +70367,330 @@
       "worker_new_declarations": 1,
       "camera_independent_review": "CLEAR",
       "worker_independent_review": "CLEAR",
-      "new_controls_executed": false,
+      "new_controls_executed": true,
       "future_coverage_prediction": false
     },
-    "regression_declarations": 36,
-    "prior_second_normal_mismatched_data_warning": {
-      "mismatched_functions": 4848,
+    "source_census": {
+      "ordinary_files": 4473,
+      "bytes": 177836727,
+      "changed_paths": 34,
+      "incoming_Main_paths_preserved": 37,
+      "independent_Source_index_binding_review": "CLEAR",
+      "qualification": false
+    },
+    "admission": {
+      "Main_exact_basis": true,
+      "own_UID_processes": 128,
+      "FD_links": 2814,
+      "target_users": 0,
+      "races": 0,
+      "zombies": 0,
+      "known_nondumpable_limitations": 3,
+      "both_Cargo_locks_available_then_released": true,
+      "initial_resources_bytes": {
+        "SSD": 228040708096,
+        "SHM": 20690755584,
+        "runtime": 6731235328,
+        "MemAvailable": 48024682496
+      }
+    },
+    "current_normal_case_outcomes": {
+      "R11_declared_case_rows_passed": 36,
+      "failed": 0,
+      "scope": "current normal only"
+    },
+    "local_heavy_jobs": 0,
+    "normal_state": "RETIRED_PASSED",
+    "normal_binding_summary": {
+      "sha256": "2c136f9c20c3968774f39c32b42972d8db60997f269b45e325ec57f7740dba05",
+      "bytes": 17573,
+      "mode": 436,
+      "state": "SUCCESSFUL_NORMAL_BINDING_SUMMARY_NOT_AUDIT",
+      "discovery_only_not_audit": true,
+      "headless": {
+        "passed": 4330,
+        "failed": 0,
+        "ignored": 44,
+        "summary_rows": 689
+      },
+      "renderer": {
+        "passed": 3648,
+        "failed": 0,
+        "ignored": 135,
+        "summary_rows": 671
+      },
+      "Python_unittests": 415,
+      "R9_stage_actual_exits": {
+        "prepare": 0,
+        "unit": 0,
+        "course": 0,
+        "live": 0,
+        "reader": 0
+      },
+      "R9_unit_cases": 23,
+      "R9_live_cases": 5,
+      "R9_server_actual_exit": 0,
+      "R9_server_reaped": true,
+      "R9_server_pid_absent": true
+    },
+    "stage": {
+      "sha256": "cba38c69190a95e6ce65165d95d252c2f868070d80c1e7fef2809802c94a62ea",
+      "bytes": 594152,
+      "mode": 436
+    },
+    "strict_coverage": {
+      "all_required_gates_passed": true,
+      "workspace_changed_lines": [
+        1162,
+        1196
+      ],
+      "camera_output_regions": [
+        3591,
+        3769
+      ],
+      "camera_output_changed_lines": [
+        814,
+        839
+      ],
+      "worker_changed_lines": [
+        75,
+        76
+      ],
+      "threshold": ">95% unchanged"
+    },
+    "current_mismatched_function_warnings": {
+      "headless": 4870,
+      "renderer": 7128,
       "cause": "UNKNOWN",
       "affected_identities": "UNKNOWN",
       "waived": false
     },
-    "prior_calibration_oracle_correction_Source_checkpoint": {
-      "proposed_sha256": "3e7d9635c6d9db0fd931f032afc1c40020ec358d86909ee1edf30cfba95b55dd",
-      "independent_Source_review": "CLEAR",
-      "applied_in_current_successor": true,
-      "executed": false,
-      "production_changed": false,
-      "declared_cases": 32,
-      "original_negative_cases": 4
+    "local_DATA": {
+      "state": "NEXT_MAJOR_INTEGRATED_PRODUCTION_RETAINED_AUDIT_CLEAR",
+      "actual_Root_exit_code": 0,
+      "report": {
+        "sha256": "7de67bbde24862c641fe04b875cbc91fa2a26ff8d613ee38f28791d9a3527b8c",
+        "bytes": 861531,
+        "mode": 436
+      },
+      "errors": [],
+      "signal": null,
+      "elapsed_seconds": 34.32006689696573,
+      "read_bytes": 13800628690,
+      "commands": 30,
+      "all_commands_actual_zero_returned_reaped": true,
+      "RAW_comparisons": [
+        {
+          "group": "headless",
+          "raw_count": 1459,
+          "raw_bytes": 936941264,
+          "byte_exact": true
+        },
+        {
+          "group": "renderer",
+          "raw_count": 1897,
+          "raw_bytes": 1401206376,
+          "byte_exact": true
+        },
+        {
+          "group": "rapier-runtime",
+          "raw_count": 57,
+          "raw_bytes": 46348904,
+          "byte_exact": true
+        },
+        {
+          "group": "rgb-camera",
+          "raw_count": 169,
+          "raw_bytes": 127671888,
+          "byte_exact": true
+        }
+      ],
+      "all_non_RAW_checks_preceded_merge1": true,
+      "post_RAW_Source_index_evidence_target_resource_closure": true,
+      "workloads_or_builds_replayed": false,
+      "host_queries_replayed": false,
+      "independent_retained_consistency": "CLEAR",
+      "auditor_source": {
+        "sha256": "f2c689a1207e377b8ffb47736f9575df710c1acf1eae2feddc020a5eec13abcd",
+        "bytes": 74090,
+        "mode": 436
+      }
+    },
+    "hosted": {
+      "id": 49172894434,
+      "attempt": 1,
+      "event": "push",
+      "head_sha": "1ddf459e10453b081086a8c6e3225aa4fae8641b",
+      "branch": "review/r11-synchronized-rgbd-main4f9-20261213",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49172894434",
+      "observed_at": "2026-12-14T02:56:37Z",
+      "required_jobs": [
+        {
+          "id": 151267587883,
+          "name": "verify-core",
+          "status": "completed",
+          "conclusion": "success",
+          "completed_at": "2026-12-14T02:54:44Z"
+        },
+        {
+          "id": 151267588311,
+          "name": "verify-renderer",
+          "status": "completed",
+          "conclusion": "success",
+          "completed_at": "2026-12-14T00:30:30Z"
+        }
+      ],
+      "Root_observation": "d01fec / observation20261214T025637",
+      "run_observation": {
+        "sha256": "5eebea557e1f2fb70e8bf698610e7f2265d6b2b9ce8ae651b99caa5ee445736d",
+        "bytes": 12507,
+        "mode": 436
+      },
+      "jobs_observation": {
+        "sha256": "190744148c943844b3b6a0158d37ae4312ef54bd58b45970a6ab872f822440dd",
+        "bytes": 6012,
+        "mode": 436
+      }
+    },
+    "success_reader_scope": "Successful normal binding summary, independent local DATA, exact hosted original collection and independent official DATA completed; no failed course was success-read.",
+    "successor_normal_result": {
+      "sha256": "c2e01100a9929153b1da1b10a88e67bdaff2eeafdcd2bf31ce8ca04f26d5a429",
+      "bytes": 5940,
+      "mode": 436,
+      "actual_exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 9686.215215431992,
+      "faults": []
+    },
+    "successor_commit": "1ddf459e10453b081086a8c6e3225aa4fae8641b",
+    "collection": {
+      "state": "NEXT_MAJOR_INTEGRATED_HOSTED_ORIGINALS_COLLECTED",
+      "Root_invocation": "b7909d/session24533",
+      "collector_Source_prefix": "458d6e18",
+      "completed_at": "2026-12-14T03:02:15.814109Z",
+      "result": {
+        "sha256": "96dc844da7b244e753e32f0b2ce95a1a93c44d9a210d19b30cb28e1c320d90b6",
+        "bytes": 39166,
+        "mode": 436
+      },
+      "original_ZIPs_retained_RAM_and_SSD": true,
+      "extracted": false,
+      "recompressed": false,
+      "auto_cleanup": false,
+      "stopped_marker": false,
+      "actual_exit_code": 0
+    },
+    "official_DATA": {
+      "state": "INDEPENDENT_EXACT_REVIEW_HEAD_OFFICIAL_DATA_CLEAR",
+      "Root_invocation": "3e32ca/session3750",
+      "actual_exit_code": 0,
+      "completed_at": "2026-12-14T03:05:04.541225Z",
+      "report": {
+        "sha256": "a92832723eaecdd50c8841478d56590046328f659cddeb305ab5b66bc4fc2f8a",
+        "bytes": 4463263,
+        "mode": 436
+      },
+      "errors": [],
+      "signal": null,
+      "commands": 34,
+      "all_commands_actual_zero_returned_reaped": true,
+      "all_non_RAW_checks_preceded_merge1": true,
+      "post_RAW_full_custody": true,
+      "elapsed_seconds": 128.7096064798534,
+      "read_bytes": 44966552652,
+      "core_RAW_counts": {
+        "headless": 1459,
+        "renderer": 1898,
+        "rapier-runtime": 57,
+        "rgb-camera": 169
+      },
+      "companion_renderer_RAW_count": 1899,
+      "all_original_RAW_comparisons_byte_exact": true,
+      "Source_count": 4473,
+      "Source_bytes": 177836727,
+      "Root_reported_index_prefix": "5f673273",
+      "Root_reported_Source_catalog_prefix": "897c3bc1",
+      "independent_retained_consistency": "CLEAR",
+      "Source_state": {
+        "tree": "4d9be2e6c12e770025d704b627592062dcec08b7",
+        "index_sha256": "5f673273e122d7abd93e6ceef57746416cbac77878415f991540a36240f7d7ea",
+        "source_sha256": "897c3bc1b7fa9569427538991b568fed6cb881e55c6a002de86169c08339fb36",
+        "files": 4473,
+        "bytes": 177836727
+      }
+    },
+    "accepted_at": "2026-12-14T03:09:32.020117+00:00",
+    "acceptance_record": {
+      "sha256": "991c063d323e0ce70de68b297c833838a0b8160a7dbe59b2ddaab91053bc2a30",
+      "bytes": 18742,
+      "mode": 436
+    },
+    "acceptance_record_independent_review": "CLEAR",
+    "Source_state": {
+      "tree": "4d9be2e6c12e770025d704b627592062dcec08b7",
+      "index_sha256": "5f673273e122d7abd93e6ceef57746416cbac77878415f991540a36240f7d7ea",
+      "source_sha256": "897c3bc1b7fa9569427538991b568fed6cb881e55c6a002de86169c08339fb36",
+      "files": 4473,
+      "bytes": 177836727
+    },
+    "accepted_scope": {
+      "phase": "R11",
+      "title": "Synchronized co-located 64 by 64 RGBD",
+      "programmatic_only": true,
+      "width": 64,
+      "height": 64,
+      "shared_completed_GPU_render": true,
+      "one_worker_schedule_capture_cohort": true,
+      "same_stamp_sequence_truthful_coincident_calibration_frame": true,
+      "strict_both_image_demand": true,
+      "separate_Zenoh_puts_are_not_atomic_delivery": true,
+      "regression_declarations": 36,
+      "distribution_or_viewer_interface_changed": false
+    },
+    "main_promotion": {
+      "receipt": {
+        "sha256": "7cddcfb9bade55ebb80f9f01689f521bfe458d148be8c6f71d1ed1a5b3013da8",
+        "bytes": 584513,
+        "mode": 436
+      },
+      "actual_exit_code": 0,
+      "invocation_returned": true,
+      "reaped": true,
+      "nonforced": true,
+      "normal_hooks_preserved": true,
+      "immediate_before_Main": "4f9ecae4bb6eb5f1cf939ffaacb75055cb251eea",
+      "git_ls_remote": "1ddf459e10453b081086a8c6e3225aa4fae8641b",
+      "official_GitHub_Main_ref": "1ddf459e10453b081086a8c6e3225aa4fae8641b",
+      "all_eight_commands_actual_zero_returned_reaped": true,
+      "readback_cards": {
+        "immediate-before.stdout": {
+          "sha256": "ca37e6e8af8bb4e1b7c21eb32634454a990cbdc71d94e4e9c676b706fa6b4804",
+          "bytes": 57,
+          "mode": 436
+        },
+        "after-git.stdout": {
+          "sha256": "7f3de4025bf2041fd6efb68c247b6abe943a1cd3057a851a81990655cdcf8a75",
+          "bytes": 57,
+          "mode": 436
+        },
+        "after-api.stdout": {
+          "sha256": "4b5b9707e19f7eafbb1d1e3dd38d01a73cd1544f07911f80f50eec6937fc8157",
+          "bytes": 342,
+          "mode": 436
+        }
+      }
+    },
+    "whole_2_0_closed": false,
+    "new_release_tag_or_assets": false,
+    "next_selected_phase": "R12",
+    "prior_review_publication_checkpoint": {
+      "ordinary_nonforced_push_actual_exit_code": 0,
+      "readback_exact": true,
+      "branch": "review/r11-synchronized-rgbd-main4f9-20261213",
+      "head_sha": "1ddf459e10453b081086a8c6e3225aa4fae8641b",
+      "Main_promoted": false
     }
   },
   "current_R2_R9_closeout": {
@@ -70100,7 +70734,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R11 implementation/regression Source complete and code reviews CLEAR; final documentation review and required checks remain. No R11 acceptance; earlier accepted history stays frozen.",
+  "active_phases_scope": "R12 cloud backpressure policy Source review on Main55a; three failed normals and separate diagnostics retained, exact transport cause unknown, no current qualification or acceptance.",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -70142,15 +70776,391 @@
     "implementation_started": true,
     "implementation_complete": true,
     "checks_run": true,
-    "accepted": false,
+    "accepted": true,
     "contract_adoption_pending": false,
     "contract_source_review": "CLEAR",
     "code_source_review": "CLEAR",
-    "documentation_source_review": "PENDING",
-    "independent_source_review_complete": false,
-    "normal_passed": false,
-    "successor_normal_result": null,
+    "documentation_source_review": "CLEAR",
+    "independent_source_review_complete": true,
+    "normal_passed": true,
+    "successor_normal_result": {
+      "sha256": "c2e01100a9929153b1da1b10a88e67bdaff2eeafdcd2bf31ce8ca04f26d5a429",
+      "bytes": 5940,
+      "mode": 436,
+      "actual_exit_code": 0,
+      "passed": true,
+      "commit": "1ddf459e10453b081086a8c6e3225aa4fae8641b"
+    },
     "original_selection_basis_commit": "c5ad39b34bf2dc64acf945a114071724c361f53f",
-    "regression_declarations": 36
+    "regression_declarations": 36,
+    "accepted_at": "2026-12-14T03:09:32.020117+00:00",
+    "accepted_commits": {
+      "gz-sim-rs": "1ddf459e10453b081086a8c6e3225aa4fae8641b"
+    },
+    "qualification": "Accepted on exact Main 1ddf459e after normal/strict, exact hosted CI, independent local/official DATA and normal nonforced promotion/readbacks.",
+    "normal_state": "passed",
+    "evidence": "https://github.com/gazebosim-rs/gz-sim-rs/commit/1ddf459e10453b081086a8c6e3225aa4fae8641b"
+  },
+  "next_R12_selection": {
+    "id": "R12",
+    "title": "Bounded organized 64 by 64 XYZ depth point cloud",
+    "max_working_days": 5,
+    "depends_on": [
+      "R11",
+      "R7"
+    ],
+    "basis_commit": "55a092b71a3018dfd1d2feb5492259a8c8e743a6",
+    "scope": "One explicit programmatic opt-in producing an organized 64x64 XYZ-only canonical PointCloudPacked from accepted R11 metric-depth/calibration at the same acquisition cut.",
+    "acceptance": "Independent all 4,096 point geometry/ray oracle, exact canonical wire layout/stamp/frame, finite/no-hit and invalid input controls, demand/cadence/Busy/cancel/reset/removal/shared-session lifecycle, unchanged R11/M71/scalar behavior; whole Source review then mandatory normal/strict, exact hosted and local/official DATA and compatible Main promotion.",
+    "excluded": "RGB color packing, larger resolutions, multiple clouds, stereo, ROS 2, CLI/distribution/browser expansion, new render pass, dependencies or capture/transport framework.",
+    "contract_preparation": "Root adopted the independently reviewed contract and released implementation; finish the whole code/regression/docs Source batch and independent review before one consolidated required verification cycle.",
+    "selection_only": false,
+    "contract_adoption_pending": false,
+    "contract_source_review": "CLEAR",
+    "implementation_started": true,
+    "implementation_complete": true,
+    "checks_run": true,
+    "accepted": false,
+    "normal_passed": false,
+    "qualified": false,
+    "contract_document": "docs/R12_ORGANIZED_XYZ_CLOUD.md",
+    "contract_document_state": "ADOPTED_CLOUD_BACKPRESSURE_POLICY_IMPLEMENTATION_COMPLETE_REVIEW_PENDING",
+    "contract_preparation_started": true,
+    "contract_adoption_original_sha256": "8a8e65b0625fe9def8a88e18f30847ff59627c6040a9cfda036933d638d22a88",
+    "code_source_review": "PENDING",
+    "independent_source_review_complete": false,
+    "contract_interfaces": {
+      "options": "XyzCloudOptions { topic: String, max_message_bytes: NonZeroUsize }",
+      "constructors": [
+        "new_synchronized_rgbd_pair_with_xyz_cloud",
+        "new_synchronized_rgbd_pair_with_xyz_cloud_and_server_session"
+      ],
+      "borrowed_settings_methods": [
+        "prepare_io_with_xyz_cloud",
+        "tick_with_xyz_cloud"
+      ],
+      "reused_methods": [
+        "capture_synchronized_rgbd",
+        "pump_synchronized_rgbd"
+      ],
+      "advisory_demand": "synchronized_xyz_cloud_demand",
+      "legacy_options_unchanged": true,
+      "advisory_demand_None": "outside cloud mode or without prepared live cloud runtime after removal",
+      "advisory_demand_guards": "existing shutdown/unprepared/invalid-binding errors before query; no IO"
+    },
+    "implementation_state": "IMPLEMENTATION_COMPLETE_CLOUD_BACKPRESSURE_SOURCE_REVIEW_PENDING",
+    "documentation_source_review": "PENDING",
+    "regression_declarations": 26,
+    "regression_Source_map": {
+      "CPU_messages": 7,
+      "synchronized_owner": 8,
+      "public_application_reset": 9,
+      "real_worker_canonical_wire": 2
+    },
+    "original_selection_basis_commit": "1ddf459e10453b081086a8c6e3225aa4fae8641b"
+  },
+  "current_R12_contract_preparation": {
+    "basis_commit": "55a092b71a3018dfd1d2feb5492259a8c8e743a6",
+    "source_root": "gz-sim-r12-organized-xyz-cloud-20261214",
+    "contract_document": "docs/R12_ORGANIZED_XYZ_CLOUD.md",
+    "contract_state": "ADOPTED_SOURCE_CLEAR",
+    "precise_interfaces_and_semantics": "ADOPTED",
+    "implementation_started": true,
+    "checks_run": true,
+    "accepted": false,
+    "contract_adoption_original_sha256": "8a8e65b0625fe9def8a88e18f30847ff59627c6040a9cfda036933d638d22a88",
+    "interfaces": {
+      "options": "XyzCloudOptions { topic: String, max_message_bytes: NonZeroUsize }",
+      "constructors": [
+        "new_synchronized_rgbd_pair_with_xyz_cloud",
+        "new_synchronized_rgbd_pair_with_xyz_cloud_and_server_session"
+      ],
+      "borrowed_settings_methods": [
+        "prepare_io_with_xyz_cloud",
+        "tick_with_xyz_cloud"
+      ],
+      "reused_methods": [
+        "capture_synchronized_rgbd",
+        "pump_synchronized_rgbd"
+      ],
+      "advisory_demand": "synchronized_xyz_cloud_demand",
+      "legacy_options_unchanged": true,
+      "advisory_demand_None": "outside cloud mode or without prepared live cloud runtime after removal",
+      "advisory_demand_guards": "existing shutdown/unprepared/invalid-binding errors before query; no IO"
+    },
+    "adopted_semantics": {
+      "protocol_version": 9,
+      "worker_GPU_production_changes": false,
+      "capture_trigger": "both image demands OR cloud demand in explicit cloud mode; default R11 unchanged",
+      "selected_outputs_frozen_at_admission": true,
+      "selected_demand_loss": "cancel and retire pending cohort; no late join",
+      "Info_only": "common cadence without GPU",
+      "axes": "Gazebo sensor-local forward/left/up; [d,-(c+.5-cx)d/fx,-(r+.5-cy)d/fy]",
+      "layout": "64x64 XYZ FLOAT32=6; offsets 0/4/8, count 1, LE, point_step 12, row_step 768, data 49152",
+      "no_hit": "positive-infinity triplets, nondense; finite overflow refused",
+      "admission": "all five keys/full budgets before initial IO; reset preserves committed Server reset/error without rollback and validates restored keys/envelopes before new camera IO or following tick",
+      "pre_put": "both planes and all selected packets validated before first image/cloud put",
+      "Zenoh_puts_atomic": false,
+      "cloud_publication_policy": "Cloud-only upstream Block with selected100000us queue wait; image/info/defaultR11Drop unchanged; no delivery guarantee"
+    },
+    "application_API_reset_Source": "INDEPENDENT_SOURCE_CLEAR",
+    "implementation_complete": true,
+    "implementation_state": "IMPLEMENTATION_COMPLETE_CLOUD_BACKPRESSURE_SOURCE_REVIEW_PENDING",
+    "whole_combined_Source_review": "CLOUD_BACKPRESSURE_IMPLEMENTATION_AND_DOCUMENTATION_PENDING",
+    "regression_declarations": 26,
+    "regression_Source_map": {
+      "CPU_messages": 7,
+      "synchronized_owner": 8,
+      "public_application_reset": 9,
+      "real_worker_canonical_wire": 2
+    },
+    "implementation_batches_independently_reviewed": "CLEAR",
+    "current_source_root": "gz-sim-r12-cloud-backpressure-main-20261214",
+    "future_tree": null,
+    "future_commit": null,
+    "future_normal_result": null,
+    "first_failed_normal": {
+      "source_root": "gz-sim-r12-organized-xyz-cloud-20261214",
+      "tree": "265faed8d8541dc6ecfb519d5ee43986ec78a8e6",
+      "normal": {
+        "sha256": "46d947b6a5ef69dafdbc174e4da9d92ccc03d61393a58c31f9f3a61a6a69d3a0",
+        "bytes": 4254,
+        "actual_exit_code": 1,
+        "passed": false,
+        "elapsed_seconds": 70.71792163001373,
+        "faults": []
+      },
+      "parent": {
+        "sha256": "2c52e09ea37900a12babdfaa3805c40aa52d57753e43660d165681ed1f87d8a5",
+        "bytes": 4451,
+        "controller_actual_exit": 1,
+        "invocation_returned": true,
+        "reaped": true,
+        "errors": [
+          "RuntimeError('controller returned nonzero')"
+        ],
+        "faults": [],
+        "signal": null,
+        "marker_errors": [],
+        "supervisor_actual_OS_exit": null,
+        "elapsed_seconds": 70.82372290710919
+      },
+      "failure": "E0616: application.rs:766 accesses child-private RgbdRuntime.output; same available lib/lib-test diagnostic.",
+      "runtime_tests_reached": false,
+      "coverage_reached": false,
+      "success_readers_run": false
+    },
+    "visibility_correction": {
+      "scope": "Child field output becomes pub(super), permitting its owning parent application reset check only.",
+      "applied_by": "Root",
+      "independent_Source_review": "CLEAR",
+      "assertions_or_contract_changed": false,
+      "regression_declarations_preserved": 22
+    },
+    "second_failed_normal": {
+      "source_root": "gz-sim-r12-runtime-visibility-20261214",
+      "tree": "cdea807fab5049678aa43d7292b493cafacbcd27",
+      "packet": "cdea807fab5049678aa43d7292b493cafacbcd27-x6m869d_",
+      "normal": {
+        "sha256": "2d8d4975f2dcbddfae5c6b12ca177630856594a79c2187c4ca856096c3cb4b86",
+        "bytes": 4254,
+        "actual_exit_code": 1,
+        "passed": false,
+        "elapsed_seconds": 70.33646299596876,
+        "faults": []
+      },
+      "parent": {
+        "sha256": "52ed9130148630a506be84d0aca1d975cf009dee7617879c926010b1fff5e08a",
+        "bytes": 4439,
+        "controller_actual_exit": 1,
+        "invocation_returned": true,
+        "reaped": true,
+        "errors": [
+          "RuntimeError('controller returned nonzero')"
+        ],
+        "faults": [],
+        "signal": null,
+        "marker_errors": [],
+        "supervisor_actual_OS_exit": null,
+        "elapsed_seconds": 70.44801646610722
+      },
+      "failure": "Clippy collapsible_if at synchronized.rs:450, index-one branch nesting if let; same sole available lib/lib-test diagnostic.",
+      "runtime_tests_reached": false,
+      "coverage_reached": false,
+      "success_readers_run": false
+    },
+    "admission_correction": {
+      "scope": "Collapse nested index-one and if-let guards into a short-circuiting let-chain; no admission behavior change.",
+      "applied_by": "Root",
+      "independent_Source_review": "CLEAR",
+      "assertions_or_contract_changed": false,
+      "regression_declarations_preserved": 22
+    },
+    "third_failed_normal": {
+      "source_root": "gz-sim-r12-cloud-admission-20261214",
+      "tree": "2fe5e6771029d7dc0381a5f77f73eb3b592e644c",
+      "packet": "2fe5e6771029d7dc0381a5f77f73eb3b592e644c-907vae7h",
+      "stage_status": "checks_failed",
+      "evidence_partial": true,
+      "missing_artifacts": 73,
+      "normal": {
+        "sha256": "9399c852e7b6ce3dc19a023eb729ae373eed4b5502fbe5e359ebe4e5f33ce61a",
+        "bytes": 4254,
+        "actual_exit_code": 1,
+        "passed": false,
+        "elapsed_seconds": 8449.341986111831,
+        "faults": []
+      },
+      "parent": {
+        "sha256": "b2508566aeb518c77440bd81eda118ec55b0d8cf4311cb03302c3e1d748bbf56",
+        "bytes": 4403,
+        "controller_actual_exit": 1,
+        "invocation_returned": true,
+        "reaped": true,
+        "errors": [
+          "RuntimeError('controller returned nonzero')"
+        ],
+        "faults": [],
+        "signal": null,
+        "marker_errors": [],
+        "supervisor_actual_OS_exit": null,
+        "elapsed_seconds": 8449.455811678898
+      },
+      "failure": "Renderer shared-peer XYZ test line 317 receipt timeout None; exact topic/phase/cause UNKNOWN.",
+      "available_failure_inventory_complete": true,
+      "failed_cases": 1,
+      "runtime_components": {
+        "headless": {
+          "passed": 4330,
+          "failed": 0,
+          "ignored": 44,
+          "summaries": 689
+        },
+        "renderer": {
+          "passed": 3669,
+          "failed": 1,
+          "ignored": 135,
+          "summaries": 672
+        }
+      },
+      "renderer_strict_reached": false,
+      "warning": {
+        "mismatched_functions": 4941,
+        "cause": "UNKNOWN",
+        "affected_identities": "UNKNOWN",
+        "waived": false
+      },
+      "LLVM_error_counts": {
+        "headless": 114,
+        "renderer": 166
+      },
+      "success_readers_run": false,
+      "exact_failed_binary_and_worker_disposable_index": "GONE; no substitute or replay"
+    },
+    "receipt_diagnostics": {
+      "state": "RETIRED_FAILED_DIAGNOSTIC_NOT_QUALIFICATION",
+      "result": {
+        "sha256": "f7e1d4cf32f291fe55142564a319a2efa2dd6a14ac455f5818038dd7962aedc5",
+        "bytes": 19059
+      },
+      "build_actual_exit": 0,
+      "shared_case_actual_exit": 101,
+      "elapsed_seconds": 341.4577512210235,
+      "errors": [],
+      "faults": [],
+      "stderr": {
+        "sha256": "b13ad715046a7562330486cf47109d42c3176a8f8048e9ffd31155a09c9e819d",
+        "bytes": 1630
+      },
+      "observed_missing": "Cloud stamp30ms sequence1;20ms sequence0 all4096-point checks passed in this diagnostic only",
+      "exact_original_phase_and_transport_cause": "UNKNOWN",
+      "first_setup_failure": {
+        "result": {
+          "sha256": "9748c7174d30239d2ab5c5af31776bf0c60de2878373dad61ade529e57f7bcda",
+          "bytes": 14281
+        },
+        "build_actual_exit": 101,
+        "shared_case_actual_exit": null,
+        "errors": [
+          "AssertionError(('build failed', 101, []))"
+        ],
+        "elapsed_seconds": 1.3831852090079337
+      },
+      "listener_closures": {
+        "diagnostic_before": {
+          "sha256": "ad56b678d1bc9f944eb52366fc4e605cd6ad5134d058a6aa0c7ef76ae6d31e05",
+          "bytes": 1743
+        },
+        "diagnostic_after": {
+          "sha256": "b3a423b157ca2e4bbd3200149ec383e2965e6c09f624d530b20b78580a82f278",
+          "bytes": 1848
+        },
+        "setup_before": {
+          "sha256": "763f171c23eda0bbdb838b436e87d77870335db0faa09f2ace391622c31ac802",
+          "bytes": 1767
+        },
+        "setup_after": {
+          "sha256": "5078ccaadc01e764a9dd4b926a2b5173f451c58ddf1992226480588caff59805",
+          "bytes": 1868
+        },
+        "baseline_listeners": 14
+      },
+      "admission_refusal": {
+        "actual_exit": 1,
+        "elapsed_seconds": 0.52233,
+        "before_output_build_test_dispatch": true,
+        "result_file_created": false,
+        "reviewed_limit": "uid1000 systemd2332/start674/ppid1 exact public identity",
+        "provider_preparation_error_is_runtime_evidence": false
+      },
+      "additional_diagnostic_replay_selected": false,
+      "qualification": false
+    },
+    "Main_integration_requirement": {
+      "selected_Main": "55a092b71a3018dfd1d2feb5492259a8c8e743a6",
+      "parent": "1ddf459e10453b081086a8c6e3225aa4fae8641b",
+      "incoming_paths": 42,
+      "R12_paths": 19,
+      "overlap": false,
+      "incoming_paths_preserved": true,
+      "integrated_by": "Root",
+      "future_integrated_tree": null,
+      "fresh_qualification_required": true
+    },
+    "original_selection_basis_commit": "1ddf459e10453b081086a8c6e3225aa4fae8641b",
+    "current_policy_checks_run": false,
+    "earlier_receipt_diagnostic_preparation": {
+      "scope": "Receipt key/type/stamp/sequence/caller diagnostics only; no established causal production fix.",
+      "state": "SOURCE_PREPARATION_REVIEW_PENDING",
+      "oracles_or_deadlines_changed": false,
+      "regression_declarations_preserved": 22
+    },
+    "earlier_Main_integration_requirement": {
+      "observed_Main": "55a092b71a3018dfd1d2feb5492259a8c8e743a6",
+      "incoming_paths": 42,
+      "R12_paths": 19,
+      "overlap": false,
+      "current_basis_diagnostic_only": true,
+      "final_qualification_requires_integration_after_isolation": true,
+      "future_integrated_tree": null
+    },
+    "cloud_publication_policy": {
+      "state": "ADOPTED_BY_ROOT_SOURCE_ADJUDICATION",
+      "original_contract_sha256": "8a8e65b0625fe9def8a88e18f30847ff59627c6040a9cfda036933d638d22a88",
+      "normative_policy_intentionally_revised": true,
+      "publisher": "XYZ cloud only: standard upstream CongestionControl::Block",
+      "other_publishers": "All four Info/image and default R11 publishers retain Drop",
+      "dedicated_camera_config": "Clone only selected block.wait_before_close from upstream default5000000 to100000us or retain exact100000; reject every other constructed value before initial IO/reset commit; defensive null-readback branch, explicitnull rejected by upstream typed Config",
+      "shared_session": "Use existing WorldIo100000us; ignore unused camera config",
+      "queue_wait_microseconds": 100000,
+      "end_to_end_put_deadline": false,
+      "acknowledgement_or_delivery_guarantee": false,
+      "shared_link_async_close_possible": true,
+      "unchanged": "Drop wait/TCP lease/fragmentation/batch/queue capacities; test bounds5/20/180s; unmodified upstream Zenoh",
+      "cloud_heap_retained_after_family_absent": false,
+      "original_transport_cause": "UNKNOWN",
+      "implementation_Source_review": "PENDING",
+      "checks_run_on_new_policy": false
+    }
   }
 }

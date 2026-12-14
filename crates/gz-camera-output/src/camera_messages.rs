@@ -33,6 +33,8 @@ pub enum CameraMessageError {
         "expected one admitted little-endian f32 depth target with positive metres or positive infinity"
     )]
     InvalidDepthFrame,
+    #[error("finite depth must produce finite f32 XYZ coordinates")]
+    InvalidXyzPoint,
     #[error("camera intrinsics must be finite with positive focal lengths")]
     InvalidIntrinsics,
     #[error("camera projection must be finite with positive focal lengths")]

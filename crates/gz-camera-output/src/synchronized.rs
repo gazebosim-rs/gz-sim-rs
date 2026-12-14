@@ -6,6 +6,12 @@ use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use gz_sim_core::UpdateInfo;
 use gz_sim_scene::{LocalPose, SensorSchedule};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct XyzCloudConfig {
+    pub key: String,
+    pub max_message_bytes: NonZeroUsize,
+}
+
 /// Return the complete pair in RGB, depth order, without IO or scene mutation.
 pub(crate) fn synchronized_rgbd_ids(sim: &Simulation) -> Result<[u64; 2], SnapshotError> {
     if sim.is_faulted() {
@@ -166,6 +172,15 @@ pub(crate) fn preflight(
     ids: [u64; 2],
     configs: [&CameraOutputConfig; 2],
 ) -> Result<(), CameraOutputError> {
+    preflight_with_xyz_cloud(sim, ids, configs, None)
+}
+
+pub(crate) fn preflight_with_xyz_cloud(
+    sim: &Simulation,
+    ids: [u64; 2],
+    configs: [&CameraOutputConfig; 2],
+    cloud: Option<&XyzCloudConfig>,
+) -> Result<(), CameraOutputError> {
     extract_synchronized_rgbd(sim, ids, 1, configs[0].origin)?;
     if configs[0].origin != configs[1].origin
         || configs[0].worker_path != configs[1].worker_path
@@ -233,6 +248,46 @@ pub(crate) fn preflight(
             }
         }
     }
+    if let Some(cloud) = cloud {
+        if !keys.insert(&cloud.key) {
+            return Err(CameraOutputError::DuplicateTopics);
+        }
+        publication_token(
+            &cloud.key,
+            "00000000000000000000000000000001",
+            "preflight",
+            &gz_sim_proto::msgs::PointCloudPacked::full_name(),
+        )?;
+        let sensor = sim
+            .world()
+            .get::<CameraSensor>(
+                entity_by_id(sim.world(), ids[1]).ok_or(CameraOutputError::OwnerInvalid)?,
+            )
+            .ok_or(CameraOutputError::OwnerInvalid)?;
+        let c = camera_calibrations(&sensor.0, ids[1])?.intrinsics.config();
+        let mut packet = crate::xyz_cloud_messages::xyz_cloud_packet(
+            &depth,
+            time,
+            &configs[1].frame_id,
+            u64::MAX,
+            IntrinsicValues {
+                fx: c.fx,
+                fy: c.fy,
+                cx: c.cx,
+                cy: c.cy,
+            },
+        )?;
+        // Size the maximum envelope, never publish it. Proto3 omits false,
+        // whereas an all-finite cloud encodes the true density flag as two bytes.
+        // Keeping sentinel coordinates here adds no synthetic hit/calibration limit.
+        packet.is_dense = true;
+        if packet.encoded_len() > cloud.max_message_bytes.get() {
+            return Err(CameraOutputError::PublicationTooLarge {
+                size: packet.encoded_len(),
+                limit: cloud.max_message_bytes.get(),
+            });
+        }
+    }
     Ok(())
 }
 
@@ -250,6 +305,23 @@ struct Endpoint {
     frame: String,
     limit: NonZeroUsize,
 }
+struct CloudEndpoint {
+    config: XyzCloudConfig,
+    publisher: Publisher<'static>,
+    _token: LivelinessToken,
+}
+
+#[derive(Clone, Copy)]
+struct SelectedOutputs {
+    images: bool,
+    cloud: bool,
+}
+impl SelectedOutputs {
+    const IMAGES: Self = Self {
+        images: true,
+        cloud: false,
+    };
+}
 enum PairPhase {
     Submit(Request),
     SnapshotReply,
@@ -265,7 +337,10 @@ struct PairAcquisition {
 pub(crate) struct SynchronizedRgbdOutput {
     ids: [u64; 2],
     bound: [Bound; 2],
+    // Drop the cloud publisher/token before releasing its depth owner's keys.
+    cloud: Option<CloudEndpoint>,
     endpoints: [Endpoint; 2],
+    selected: SelectedOutputs,
     session: Session,
     worker: TrustedWorker,
     origin: [f64; 3],
@@ -288,7 +363,18 @@ impl SynchronizedRgbdOutput {
         ids: [u64; 2],
         configs: [CameraOutputConfig; 2],
     ) -> Result<Self, CameraOutputError> {
-        preflight(sim, ids, [&configs[0], &configs[1]])?;
+        Self::new_with_xyz_cloud(sim, session, scope, ids, configs, None)
+    }
+
+    pub(crate) fn new_with_xyz_cloud(
+        sim: &Simulation,
+        session: &Session,
+        scope: &CameraWriterScope,
+        ids: [u64; 2],
+        configs: [CameraOutputConfig; 2],
+        mut cloud: Option<XyzCloudConfig>,
+    ) -> Result<Self, CameraOutputError> {
+        preflight_with_xyz_cloud(sim, ids, [&configs[0], &configs[1]], cloud.as_ref())?;
         let worker = TrustedWorker::from_operator_config(configs[0].worker_path.clone())
             .map_err(CameraOutputError::Client)?;
         let bound: Vec<_> = ids
@@ -320,18 +406,26 @@ impl SynchronizedRgbdOutput {
             .try_into()
             .map_err(|_| CameraOutputError::OwnerInvalid)?;
         let schedule = SensorSchedule::new(bound[0].sensor.0.update_rate)?;
-        // Both reservations are acquired before declaring any publisher. Failure
-        // of the second unwinds the first; the complete four-key set was checked.
+        // Two logical owners reserve the complete four- or five-key family.
+        // All reservations precede declarations and unwind together on failure.
         let reservations = [
             scope.reserve(session, [&configs[0].image_key, &configs[0].info_key])?,
-            scope.reserve(session, [&configs[1].image_key, &configs[1].info_key])?,
+            if let Some(cloud) = &cloud {
+                scope.reserve_keys(
+                    session,
+                    &[&configs[1].image_key, &configs[1].info_key, &cloud.key],
+                )?
+            } else {
+                scope.reserve(session, [&configs[1].image_key, &configs[1].info_key])?
+            },
         ];
         if session.is_closed() {
             return Err(CameraOutputError::SessionClosed);
         }
         let origin = configs[0].origin;
         let mut endpoints = Vec::with_capacity(2);
-        for (config, reservation) in configs.into_iter().zip(reservations) {
+        let mut cloud_endpoint = None;
+        for (index, (config, reservation)) in configs.into_iter().zip(reservations).enumerate() {
             let node = uuid::Uuid::new_v4().to_string();
             let image_token = publisher_token(
                 &config.image_key,
@@ -353,6 +447,24 @@ impl SynchronizedRgbdOutput {
                 .declare_publisher(config.info_key)
                 .congestion_control(zenoh::qos::CongestionControl::Drop)
                 .wait()?;
+            if index == 1
+                && let Some(config) = cloud.take()
+            {
+                let token = publisher_token(
+                    &config.key,
+                    session,
+                    &node,
+                    &gz_sim_proto::msgs::PointCloudPacked::full_name(),
+                )?;
+                cloud_endpoint = Some(CloudEndpoint {
+                    publisher: session
+                        .declare_publisher(config.key.clone())
+                        .congestion_control(zenoh::qos::CongestionControl::Block)
+                        .wait()?,
+                    _token: session.liveliness().declare_token(token).wait()?,
+                    config,
+                });
+            }
             endpoints.push(Endpoint {
                 image,
                 info,
@@ -371,6 +483,8 @@ impl SynchronizedRgbdOutput {
             endpoints: endpoints
                 .try_into()
                 .map_err(|_| CameraOutputError::OwnerInvalid)?,
+            cloud: cloud_endpoint,
+            selected: SelectedOutputs::IMAGES,
             session: session.clone(),
             worker,
             origin,
@@ -435,6 +549,35 @@ impl SynchronizedRgbdOutput {
         }
         Ok(result)
     }
+    pub(crate) fn xyz_cloud_config(&self) -> Option<&XyzCloudConfig> {
+        self.cloud.as_ref().map(|e| &e.config)
+    }
+    pub(crate) fn cloud_demand(&self, sim: &Simulation) -> Result<Option<bool>, CameraOutputError> {
+        if !self.binding_valid(sim) {
+            return Err(CameraOutputError::OwnerInvalid);
+        }
+        if self.session.is_closed() {
+            return Err(CameraOutputError::SessionClosed);
+        }
+        self.cloud
+            .as_ref()
+            .map(|e| {
+                e.publisher
+                    .matching_status()
+                    .wait()
+                    .map(|s| s.matching())
+                    .map_err(CameraOutputError::from)
+            })
+            .transpose()
+    }
+    fn demand_requires_retirement(&self, images: bool, cloud: bool) -> bool {
+        self.client.is_some()
+            && if self.acquisition.is_some() {
+                (self.selected.images && !images) || (self.selected.cloud && !cloud)
+            } else {
+                !images && !cloud
+            }
+    }
     pub(crate) fn diagnostics(&self) -> Option<(Option<u32>, gz_render_client::ClientLifetime)> {
         self.client
             .as_ref()
@@ -451,7 +594,8 @@ impl SynchronizedRgbdOutput {
         // Demand-loss retirement precedes pause/cadence, even after a completed pair.
         let demand = self.demand(sim)?;
         let images = demand.iter().all(|d| d.0);
-        if !images && self.client.is_some() {
+        let cloud = self.cloud_demand(sim)?.unwrap_or(false);
+        if self.demand_requires_retirement(images, cloud) {
             self.acquisition = None;
             self.retiring = true;
             return Ok(Some(Progress::RetireRequired));
@@ -467,12 +611,12 @@ impl SynchronizedRgbdOutput {
         if self.acquisition.is_some() {
             return Err(CameraOutputError::Busy);
         }
-        if !images && !demand.iter().any(|d| d.1) {
+        if !images && !cloud && !demand.iter().any(|d| d.1) {
             return Ok(Some(Progress::NoDemand));
         }
         self.schedule.take_sample(sim.elapsed(), false)?;
         self.last_attempt = Some(sim.elapsed());
-        let result = self.request_observed(sim, demand);
+        let result = self.request_observed(sim, demand, cloud);
         if result.is_err() {
             self.acquisition = None;
             self.retiring |= self.client.is_some();
@@ -483,6 +627,7 @@ impl SynchronizedRgbdOutput {
         &mut self,
         sim: &Simulation,
         demand: [(bool, bool); 2],
+        cloud: bool,
     ) -> Result<Progress, CameraOutputError> {
         let request = extract_synchronized_rgbd(sim, self.ids, self.next_id, self.origin)?;
         let Request::CalibratedRgbdShapeSnapshot { stamp, .. } = &request else {
@@ -522,7 +667,7 @@ impl SynchronizedRgbdOutput {
             })
             .collect::<Result<_, CameraOutputError>>()?;
         let images = demand.iter().all(|d| d.0);
-        let capture_ids = if images {
+        let capture_ids = if images || cloud {
             let capture_id = self
                 .next_id
                 .checked_add(1)
@@ -549,6 +694,7 @@ impl SynchronizedRgbdOutput {
                 Some(Client::start(self.worker.clone()).map_err(CameraOutputError::Client)?);
         }
         self.next_id = next;
+        self.selected = SelectedOutputs { images, cloud };
         self.acquisition = Some(PairAcquisition {
             stamp,
             capture_id,
@@ -561,7 +707,9 @@ impl SynchronizedRgbdOutput {
         if self.retiring {
             return Ok(Progress::RetireRequired);
         }
-        if self.client.is_some() && !self.demand(sim)?.iter().all(|d| d.0) {
+        let images = self.demand(sim)?.iter().all(|d| d.0);
+        let cloud = self.cloud_demand(sim)?.unwrap_or(false);
+        if self.demand_requires_retirement(images, cloud) {
             self.acquisition = None;
             self.retiring = true;
             return Ok(Progress::RetireRequired);
@@ -645,8 +793,12 @@ impl SynchronizedRgbdOutput {
                     }
                 }
                 PairPhase::Publish { rgba, metres_le } => {
-                    self.publish_planes(a.stamp, &rgba, &metres_le)?;
-                    return Ok(Progress::RgbdImagesPublished);
+                    return if self.selected.images && !self.selected.cloud {
+                        self.publish_planes(a.stamp, &rgba, &metres_le)?;
+                        Ok(Progress::RgbdImagesPublished)
+                    } else {
+                        self.publish_selected(a.stamp, &rgba, &metres_le, self.selected)
+                    };
                 }
             }
             self.acquisition = Some(a);
@@ -664,6 +816,19 @@ impl SynchronizedRgbdOutput {
         rgba: &[u8],
         metres_le: &[u8],
     ) -> Result<(), CameraOutputError> {
+        self.publish_selected(stamp, rgba, metres_le, SelectedOutputs::IMAGES)?;
+        Ok(())
+    }
+    fn publish_selected(
+        &mut self,
+        stamp: Stamp,
+        rgba: &[u8],
+        metres_le: &[u8],
+        selected: SelectedOutputs,
+    ) -> Result<Progress, CameraOutputError> {
+        if !selected.images && !selected.cloud {
+            return Err(CameraOutputError::Protocol);
+        }
         let time = Duration::new(stamp.seconds, stamp.nanoseconds);
         let rgb = image_packet_at_size(
             rgba,
@@ -679,22 +844,62 @@ impl SynchronizedRgbdOutput {
             self.sequence,
             [64, 64],
         )?;
-        for (packet, e) in [&rgb, &depth].into_iter().zip(&self.endpoints) {
-            if packet.encoded_len() > e.limit.get() {
-                return Err(CameraOutputError::PublicationTooLarge {
-                    size: packet.encoded_len(),
-                    limit: e.limit.get(),
-                });
+        if selected.images {
+            for (packet, e) in [&rgb, &depth].into_iter().zip(&self.endpoints) {
+                if packet.encoded_len() > e.limit.get() {
+                    return Err(CameraOutputError::PublicationTooLarge {
+                        size: packet.encoded_len(),
+                        limit: e.limit.get(),
+                    });
+                }
             }
         }
+        let cloud = if selected.cloud {
+            let e = self.cloud.as_ref().ok_or(CameraOutputError::Protocol)?;
+            let c = camera_calibrations(&self.bound[1].sensor.0, self.ids[1])?
+                .intrinsics
+                .config();
+            let packet = crate::xyz_cloud_messages::xyz_cloud_packet(
+                metres_le,
+                time,
+                &self.endpoints[1].frame,
+                self.sequence,
+                IntrinsicValues {
+                    fx: c.fx,
+                    fy: c.fy,
+                    cx: c.cx,
+                    cy: c.cy,
+                },
+            )?;
+            if packet.encoded_len() > e.config.max_message_bytes.get() {
+                return Err(CameraOutputError::PublicationTooLarge {
+                    size: packet.encoded_len(),
+                    limit: e.config.max_message_bytes.get(),
+                });
+            }
+            Some(packet)
+        } else {
+            None
+        };
         self.sequence = self
             .sequence
             .checked_add(1)
             .ok_or(CameraOutputError::IdExhausted)?;
-        // Two local puts cannot promise atomic multi-topic network delivery.
-        publish(&self.endpoints[0].image, rgb, self.endpoints[0].limit)?;
-        publish(&self.endpoints[1].image, depth, self.endpoints[1].limit)?;
-        Ok(())
+        // Every selected packet validates before any put. A failed later put
+        // spends this sequence; a locally visible earlier packet is not retried.
+        if selected.images {
+            publish(&self.endpoints[0].image, rgb, self.endpoints[0].limit)?;
+            publish(&self.endpoints[1].image, depth, self.endpoints[1].limit)?;
+        }
+        if let Some(packet) = cloud {
+            let e = self.cloud.as_ref().ok_or(CameraOutputError::Protocol)?;
+            publish(&e.publisher, packet, e.config.max_message_bytes)?;
+        }
+        Ok(match (selected.images, selected.cloud) {
+            (true, true) => Progress::RgbdImagesAndXyzCloudPublished,
+            (false, true) => Progress::XyzCloudPublished,
+            _ => Progress::RgbdImagesPublished,
+        })
     }
     pub(crate) fn retire(&mut self) {
         self.acquisition = None;
@@ -711,3 +916,7 @@ impl Drop for SynchronizedRgbdOutput {
 #[cfg(test)]
 #[path = "../tests/private/synchronized.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/private/synchronized_xyz_cloud.rs"]
+mod xyz_cloud_tests;

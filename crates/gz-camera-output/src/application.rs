@@ -30,6 +30,14 @@ pub struct CameraServerOptions {
     pub zenoh: zenoh::Config,
 }
 
+/// Caller-owned opt-in settings, borrowed at initial and reset preparation.
+/// An absent family retains only its fixed mode and original sensor IDs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XyzCloudOptions {
+    pub topic: String,
+    pub max_message_bytes: NonZeroUsize,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CameraServerError {
     #[error(transparent)]
@@ -38,6 +46,8 @@ pub enum CameraServerError {
     Camera(#[from] CameraOutputError),
     #[error(transparent)]
     Topic(#[from] SetupError),
+    #[error("dedicated XYZ cloud peer requires a 100000 microsecond Block queue wait")]
+    XyzCloudPeerConfiguration,
 }
 
 /// Both observations come from the existing bounded output state machine.
@@ -160,6 +170,7 @@ impl Drop for CameraPair {
 pub struct CameraServer {
     rgbd: Option<RgbdRuntime>,
     rgbd_ids: Option<[u64; 2]>,
+    xyz_cloud_mode: bool,
     // Drop camera IO before the world Server even on constructor/error unwind.
     runtime: Option<CameraRuntime>,
     pair: Option<CameraPair>,
@@ -256,6 +267,7 @@ impl CameraServer {
                 pair_sensor_kinds: Some(kinds),
                 rgbd: None,
                 rgbd_ids: None,
+                xyz_cloud_mode: false,
                 pair_kind: kind,
                 server,
                 prepared_epoch: epoch,
@@ -293,6 +305,7 @@ impl CameraServer {
             pair_sensor_kinds: None,
             rgbd: None,
             rgbd_ids: None,
+            xyz_cloud_mode: false,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -334,6 +347,7 @@ impl CameraServer {
             pair_sensor_kinds: None,
             rgbd: None,
             rgbd_ids: None,
+            xyz_cloud_mode: false,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -370,6 +384,7 @@ impl CameraServer {
             pair_sensor_kinds: Some([CameraKind::Rgb; 2]),
             rgbd: None,
             rgbd_ids: None,
+            xyz_cloud_mode: false,
             pair_kind: PairKind::Rgb,
             server,
             prepared_epoch: epoch,
@@ -407,6 +422,7 @@ impl CameraServer {
             pair_sensor_kinds: Some([CameraKind::Depth; 2]),
             rgbd: None,
             rgbd_ids: None,
+            xyz_cloud_mode: false,
             pair_kind: PairKind::Depth,
             server,
             prepared_epoch: epoch,
@@ -445,6 +461,7 @@ impl CameraServer {
             pair_sensor_kinds: Some(kinds),
             rgbd: None,
             rgbd_ids: None,
+            xyz_cloud_mode: false,
             pair_kind: PairKind::Mixed,
             server,
             prepared_epoch: epoch,
@@ -488,6 +505,7 @@ impl CameraServer {
             pair_sensor_kinds: Some(kinds),
             rgbd: None,
             rgbd_ids: None,
+            xyz_cloud_mode: false,
             pair_kind: PairKind::Mixed,
             server,
             prepared_epoch: epoch,
@@ -721,7 +739,41 @@ impl CameraServer {
     /// Commit reset preparation and rebuild only at its actual epoch boundary.
     /// A committed preparation error retires old output before returning it.
     pub fn prepare_io(&mut self, options: &CameraServerOptions) -> Result<(), CameraServerError> {
+        if self.xyz_cloud_mode {
+            return Err(CameraOutputError::XyzCloudMode.into());
+        }
+        self.prepare_io_inner(options, None)
+    }
+
+    fn prepare_io_inner(
+        &mut self,
+        options: &CameraServerOptions,
+        cloud_options: Option<&XyzCloudOptions>,
+    ) -> Result<(), CameraServerError> {
+        if self.xyz_cloud_mode != cloud_options.is_some() {
+            return Err(CameraOutputError::XyzCloudMode.into());
+        }
         self.require_running()?;
+        // Raw topic/known lower budget checks precede a possibly committed reset.
+        // Full five-key/envelope admission uses the actually restored scene below.
+        let cloud = cloud_options
+            .map(|settings| synchronized_rgbd::resolve_xyz_cloud(self.server.options(), settings))
+            .transpose()?;
+        let cloud_peer = if self.xyz_cloud_mode && !self.shared_server_session {
+            Some(synchronized_rgbd::xyz_cloud_peer_config(&options.zenoh)?)
+        } else {
+            None
+        };
+        if self.xyz_cloud_mode
+            && !self.server.io_preparation_required()
+            && self.server.simulation().epoch() == self.prepared_epoch
+            && self
+                .rgbd
+                .as_ref()
+                .is_some_and(|runtime| runtime.output.xyz_cloud_config() != cloud.as_ref())
+        {
+            return Err(CameraOutputError::CloudSettingsMismatch.into());
+        }
         let result = self.server.prepare_io();
         let epoch = self.server.simulation().epoch();
         if let Err(error) = result {
@@ -741,6 +793,7 @@ impl CameraServer {
                     self.server.simulation(),
                     self.server.options(),
                     options,
+                    cloud.as_ref(),
                 )?;
                 if [prepared[0].binding.id, prepared[1].binding.id] != ids {
                     return Err(CameraOutputError::OwnerInvalid.into());
@@ -748,7 +801,7 @@ impl CameraServer {
                 let session = if self.shared_server_session {
                     self.server.zenoh_session()
                 } else {
-                    zenoh::open(options.zenoh.clone())
+                    zenoh::open(cloud_peer.unwrap_or_else(|| options.zenoh.clone()))
                         .wait()
                         .map_err(CameraOutputError::Zenoh)?
                 };
@@ -757,6 +810,7 @@ impl CameraServer {
                     prepared,
                     session,
                     !self.shared_server_session,
+                    cloud,
                 )?);
                 self.prepared_epoch = epoch;
                 return Ok(());
@@ -822,6 +876,10 @@ impl CameraServer {
     /// lets a caller report output backpressure without repeating committed physics.
     pub fn tick(&mut self, options: &CameraServerOptions) -> Result<UpdateInfo, CameraServerError> {
         self.prepare_io(options)?;
+        self.tick_prepared()
+    }
+
+    fn tick_prepared(&mut self) -> Result<UpdateInfo, CameraServerError> {
         match self.server.tick() {
             Ok(info) => Ok(info),
             Err(error) => {

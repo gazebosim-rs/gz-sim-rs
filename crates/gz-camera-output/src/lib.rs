@@ -10,11 +10,12 @@
 mod application;
 pub use application::{
     CameraCapture, CameraFrameProgress, CameraServer, CameraServerError, CameraServerOptions,
-    CameraStep,
+    CameraStep, XyzCloudOptions,
 };
 
 pub mod camera_messages;
 mod scheduled;
+pub mod xyz_cloud_messages;
 pub use scheduled::ScheduledCameraOutput;
 mod synchronized;
 
@@ -55,6 +56,10 @@ pub enum CameraOutputError {
     PairMode,
     #[error("this operation requires the synchronized RGBD cohort API")]
     SynchronizedMode,
+    #[error("this operation requires explicit XYZ cloud settings")]
+    XyzCloudMode,
+    #[error("live XYZ cloud settings cannot change before reset preparation")]
+    CloudSettingsMismatch,
     #[error("camera cadence: {0}")]
     Schedule(#[from] gz_sim_scene::SensorScheduleError),
     #[error("camera snapshot: {0}")]
@@ -109,6 +114,10 @@ pub enum Progress {
     ImagePublished,
     /// Both validated RGBD images were submitted locally; network delivery is not atomic.
     RgbdImagesPublished,
+    /// The validated XYZ cloud was submitted locally.
+    XyzCloudPublished,
+    /// All selected images and cloud were submitted locally; delivery is not atomic.
+    RgbdImagesAndXyzCloudPublished,
     RetireRequired,
 }
 
@@ -132,14 +141,30 @@ enum Phase {
 /// release its allocation; this manual API alone does not install ECS demand.
 #[derive(Clone)]
 pub struct CameraWriterScope {
-    entries: Arc<Mutex<BTreeSet<(String, String)>>>,
+    entries: Arc<Mutex<WriterEntries>>,
     max_live_cameras: NonZeroUsize,
+}
+
+#[derive(Clone, Default)]
+struct WriterEntries {
+    keys: BTreeSet<(String, String)>,
+    owners: usize,
+}
+
+#[cfg(test)]
+impl WriterEntries {
+    fn len(&self) -> usize {
+        self.keys.len()
+    }
+    fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
 }
 
 impl CameraWriterScope {
     pub fn new(max_live_cameras: NonZeroUsize) -> Self {
         Self {
-            entries: Arc::new(Mutex::new(BTreeSet::new())),
+            entries: Arc::new(Mutex::new(WriterEntries::default())),
             max_live_cameras,
         }
     }
@@ -149,22 +174,38 @@ impl CameraWriterScope {
         session: &Session,
         keys: [&str; 2],
     ) -> Result<WriterReservation, CameraOutputError> {
-        if keys[0] == keys[1] {
+        self.reserve_keys(session, &keys)
+    }
+
+    // The optional cloud is a third key on the depth owner, not another camera.
+    fn reserve_keys(
+        &self,
+        session: &Session,
+        keys: &[&str],
+    ) -> Result<WriterReservation, CameraOutputError> {
+        if !(2..=3).contains(&keys.len()) {
+            return Err(CameraOutputError::WriterLimit);
+        }
+        if keys.iter().copied().collect::<BTreeSet<_>>().len() != keys.len() {
             return Err(CameraOutputError::DuplicateTopics);
         }
         let zid = session.zid().to_string();
-        let entries = [(zid.clone(), keys[0].to_owned()), (zid, keys[1].to_owned())];
+        let entries: Vec<_> = keys
+            .iter()
+            .map(|key| (zid.clone(), (*key).to_owned()))
+            .collect();
         let mut held = self
             .entries
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        if entries.iter().any(|entry| held.contains(entry)) {
+        if entries.iter().any(|entry| held.keys.contains(entry)) {
             return Err(CameraOutputError::AlreadyPublishing);
         }
-        if held.len() / 2 >= self.max_live_cameras.get() {
+        if held.owners >= self.max_live_cameras.get() {
             return Err(CameraOutputError::WriterLimit);
         }
-        held.extend(entries.iter().cloned());
+        held.keys.extend(entries.iter().cloned());
+        held.owners += 1;
         Ok(WriterReservation {
             scope: self.clone(),
             entries,
@@ -174,7 +215,7 @@ impl CameraWriterScope {
 
 struct WriterReservation {
     scope: CameraWriterScope,
-    entries: [(String, String); 2],
+    entries: Vec<(String, String)>,
 }
 
 impl Drop for WriterReservation {
@@ -185,8 +226,9 @@ impl Drop for WriterReservation {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         for entry in &self.entries {
-            held.remove(entry);
+            held.keys.remove(entry);
         }
+        held.owners -= 1;
     }
 }
 

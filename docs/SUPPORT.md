@@ -1,3 +1,103 @@
+## Current source boundary: accepted R11; R12 cloud backpressure policy pending verification
+
+R11 is complete and accepted on Main
+`1ddf459e10453b081086a8c6e3225aa4fae8641b` at
+`2026-12-14T03:09:32.020117Z`. Its normal/strict coverage, all 36 controls,
+exact hosted CI, independent local/official DATA and normal nonforced promotion
+with exact readbacks passed. The accepted scope is programmatic co-located
+64 by 64 RGB plus metric depth from one completed software-Vulkan render, with
+retained calibration, demand and lifecycle guards. The three failed courses and
+unknown/unwaived warnings remain preserved. This does not publish a new version,
+package or browser capability or close the broader next-major roadmap.
+
+R12 implementation and meaningful regression Source are complete in the isolated tree
+`/home/nkoenig/work/gazebo/rust/gz-sim-r12-cloud-backpressure-main-20261214`,
+integrated on selected Main `55a092b71a3018dfd1d2feb5492259a8c8e743a6`.
+Selected scope: one explicit programmatic opt-in producing one organized
+64 by 64 XYZ-only canonical `PointCloudPacked` from accepted R11 metric depth
+and calibration at the same acquisition cut. Dependencies are accepted R11 and
+R7. Budget: at most five working days including independent Source review,
+meaningful regressions and all mandatory gates.
+
+Root adopted the original independently Source-cleared contract and this bounded
+cloud publication-policy revision in the [R12 normative contract](R12_ORGANIZED_XYZ_CLOUD.md) and released implementation. Its adopted interface and scope include:
+
+- Export `XyzCloudOptions { topic: String, max_message_bytes: NonZeroUsize }`;
+  explicit `new_synchronized_rgbd_pair_with_xyz_cloud` and
+  `new_synchronized_rgbd_pair_with_xyz_cloud_and_server_session` constructors;
+  borrowed `prepare_io_with_xyz_cloud`/`tick_with_xyz_cloud`, existing synchronized
+  capture/pump and advisory cloud demand. Advisory demand returns None outside
+  cloud mode or without a prepared live cloud runtime, preserving existing
+  shutdown/unprepared/invalid-binding errors before query and performing no IO.
+  Legacy options stay unchanged; absent families retain no cloud settings
+  allocation or live resources.
+- CPU-derived XYZ uses the same validated R11 paired reply. Protocol v9 and
+  worker/GPU production stay unchanged. Default R11 still needs both images;
+  cloud mode captures for both images OR cloud demand. Freeze selected outputs
+  at admission; withdrawal of selected demand cancels/retires the whole pending
+  cohort. Late joins cannot reuse its old cut. Info-only cadence has no GPU.
+- Preserve the loaded Gazebo sensor-local frame: +X forward, +Y left, +Z up.
+  Use `[d, -(c+.5-cx)*d/fx, -(r+.5-cy)*d/fy]`, not an implicit ROS optical transform.
+  XYZ uses canonical `FLOAT32=6`, offsets 0/4/8, count 1, little-endian,
+  point/row steps 12/768 and exactly 49,152 data bytes for all 4,096 slots.
+  No-hit depth gives three positive infinities and nondense output; finite
+  arithmetic/narrowing overflow is refused, never relabeled as no-hit.
+- Initial admission preflights all five family keys and full encoded budgets
+  before initial world/camera IO. Reset preserves the existing Server's committed
+  reset/error behavior without rollback, then validates restored five-key/envelope
+  admission before new camera IO or a following tick. Both received planes and
+  every selected packet validate
+  before the first image/cloud put. Keep sequence/cadence/fault/lifecycle bounds;
+  separate Zenoh puts are not atomic, and no global transport registry is added.
+
+All three failed normal courses remain frozen. The first two failed the private
+field and nested-if compile/lint boundaries; the third failed one renderer
+shared-peer XYZ receipt assertion. One separately retained diagnostic build
+succeeded, but its shared case exited 101: cloud stamp 30 ms/sequence 1 was missing,
+while the 20 ms/sequence 0 cloud's all-point checks passed. This narrows that
+DIAGNOSTIC observation only; the original timeout's phase and exact transport
+cause remain unknown. The earlier build-setup failure, admission refusal,
+listener-closure evidence and unknown/unwaived LLVM warnings remain preserved.
+
+Root adopted a bounded publication-policy revision: ONLY the opt-in XYZ cloud
+publisher uses unmodified upstream Zenoh `CongestionControl::Block`; all four
+image/info publishers and default R11 retain `Drop`. A dedicated cloud camera
+peer clones the caller config and selects a 100,000-microsecond block queue wait,
+accepting the upstream default 5,000,000 or exact 100,000 inputs. A defensive
+null-readback branch remains, but upstream typed Config rejects explicit null; no
+successfully constructed null config is claimed. Other values, including
+negative/zero/custom waits, are refused before initial IO
+and before a reset can commit. Shared mode uses existing WorldIo's 100,000 value
+and ignores the unused camera config. Caller config, Drop wait, TCP lease,
+fragmentation, batching and queue capacities remain unchanged. No cloud settings
+heap survives an absent family. The 100 ms value bounds an upstream QUEUE wait,
+not end-to-end put latency or delivery; a congested shared link may close
+asynchronously. Local put success is not an acknowledgement or receipt guarantee.
+
+The policy revision is adopted, with implementation/regression Source complete
+and whole independent review pending. The original 22 declarations remain and
+four configuration controls bring the Source map to 26 (7 CPU, 8 owner, 9 app,
+2 real-worker). This is not an executed count or coverage prediction. The real
+course forces upstream unicast QoS off (one pipeline), retains batch 65,535 and
+data queue size 2, and asserts actual combined encoded packets exceed one batch;
+all 4,096-point oracles and original 5/20/180-second bounds remain.
+Final verification must use this integrated Main candidate after whole-batch
+review. No new normal result, commit, strict/hosted/DATA pass or acceptance exists.
+
+Preserve R11/M71/scalar defaults and all original numerical, deadline, resource,
+fault and custody guards. No RGB packing, larger cloud, stereo, ROS 2, new render
+pass, CLI/distribution/browser expansion, dependency or transport/capture
+framework is selected. The contract is adopted; complete the whole implementation/regression/docs Source batch
+and independent review before one consolidated normal/strict, exact hosted and
+local/official DATA cycle. Root owns operations and publication. Preserve all
+208 accepted records, the incoming physics work, Fuel, targets, originals,
+frozen/pending trees and the persistent demo; no cleanup or demo stop/restart.
+
+The retained versioned release matrix below is historical; this current source
+checkpoint does not add an XYZ cloud or renderer worker to any binary package.
+
+## Historical source checkpoint before R12 contract preparation
+
 ## Current selected source work: R11 synchronized RGBD
 
 R11 now integrates on Main `4f9ecae4bb6eb5f1cf939ffaacb75055cb251eea`,

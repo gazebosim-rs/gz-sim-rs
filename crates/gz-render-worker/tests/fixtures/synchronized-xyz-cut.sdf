@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Transformed camera and oblique authored box for independent organized XYZ rays. -->
+<sdf version="1.12">
+  <world name="default">
+    <gravity>0 0 0</gravity>
+    <physics name="rgbd_step" type="ode"><max_step_size>0.001</max_step_size></physics>
+    <plugin name="gz::sim::systems::Sensors" filename="gz-sim-sensors-system"/>
+    <model name="rig">
+      <static>true</static><pose>1 2 3 0 0 1.5707963267948966</pose>
+      <link name="body">
+        <collision name="rig_shape"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>
+        <sensor name="rgb" type="camera">
+          <always_on>true</always_on><update_rate>100</update_rate>
+          <topic>/r12/rgb/image</topic><frame_id>r12_sensor_frame</frame_id>
+          <camera>
+            <camera_info_topic>/r12/rgb/camera_info</camera_info_topic>
+            <horizontal_fov>1.5707963267948966</horizontal_fov>
+            <image><width>64</width><height>64</height><format>R8G8B8</format><anti_aliasing>4</anti_aliasing></image>
+            <clip><near>0.1</near><far>10</far></clip>
+            <lens><intrinsics><fx>40</fx><fy>36</fy><cx>29</cx><cy>35</cy><s>0</s></intrinsics></lens>
+          </camera>
+        </sensor>
+        <sensor name="depth" type="depth_camera">
+          <always_on>true</always_on><update_rate>100</update_rate>
+          <topic>/r12/depth/image</topic><frame_id>r12_sensor_frame</frame_id>
+          <camera>
+            <camera_info_topic>/r12/depth/camera_info</camera_info_topic>
+            <horizontal_fov>1.5707963267948966</horizontal_fov>
+            <image><width>64</width><height>64</height><format>R8G8B8</format><anti_aliasing>4</anti_aliasing></image>
+            <clip><near>0.1</near><far>10</far></clip>
+            <lens><intrinsics><fx>40</fx><fy>36</fy><cx>29</cx><cy>35</cy><s>0</s></intrinsics></lens>
+          </camera>
+        </sensor>
+      </link>
+    </model>
+    <model name="measured_box">
+      <static>true</static><pose>1 6 3 0 0 1.8325957145940461</pose>
+      <link name="body">
+        <collision name="shape"><geometry><box><size>1 1.06 0.94</size></box></geometry></collision>
+        <visual name="surface">
+          <geometry><box><size>1 1.06 0.94</size></box></geometry>
+          <material><diffuse>1 0 0 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>
