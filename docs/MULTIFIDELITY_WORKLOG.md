@@ -1,5 +1,40 @@
 # Local physics worklog
 
+## 2026-12-13 — Stable local humanoid weight transfer
+
+Start from main `4f9ecae4`. Keep the soft approach and use the measured
+reaction on the landing foot to guide the motors as the foot accepts weight.
+The previous courses (907, 2081, 5927) are available for development. Reserve
+1373, 3259 and 8087 until the control law is fixed. Compare matched first
+contacts, complete walks and terrain that rises, falls or stays in place.
+
+Each three-course cohort must complete and reset, reduce recontacts before
+sustained support and reduce either the number or duration of interruptions
+over the full 400 ms. Require no increase in unresolved transfers at 400 ms,
+mean forward miss below 1 mm and mean first 20 ms landing impulse within
+10% of the softer gait or lower. Measure both feet, delayed strikes, motion
+after first contact, refinement and p95 step cost in both execution orders.
+
+We rejected a 600 ms handoff before running any reserved walks. When the
+first tread rose, the second foot slid backward by more than 30 mm after
+the 400 ms check. At 8.960 s the robot fell off the course. We added a
+three-step native regression and measured both drift and further loss of
+contact through one second. A 75 ms rise, a hold through 500 ms and a
+gradual release through 750 ms survived all ten development conditions.
+The preceding tick's upward reaction starts the transfer. Forward reach
+then follows measured position while the support share follows the clock.
+The test for a 2 kg sole spanning two decks checks the summed impulses
+against the change in momentum plus gravity. A separate refined rebound
+test detects load even when the foot has left the floor by the end of the tick.
+
+* [The paired walks and load gauges](measurements/local-manipulation/planted-transfer.md) show sustained support on all 24 fresh steps. Reloads before sustained support fell from 24 to 18. Unloaded time fell from 480 to 266 ms in the first 400 ms and from 919 to 223 ms in the next 600 ms. Mean forward miss was 0.419 mm versus 0.409 mm. Mean impulse over the first 20 ms was 1.473 versus 1.449 N·s. These are pooled results. Some individual steps had longer interruptions or a harder landing.
+* [Matched states through first impact](measurements/local-manipulation/planted-transfer-probe.md) isolate two right-foot landings. On course 4093 step 3, maximum foot displacement in 400 ms fell from 37.60 to 4.80 mm. The foot stayed loaded through the end of the step. On course 5927 step 5, the contact interruption fell from seven ticks to one.
+* [Independent checks](measurements/local-manipulation/planted-transfer-validation.md) passed on the previous cohort too. Early reloads fell from 24 to 16, unresolved landings from five to zero and mean first 20 ms impulse from 1.711 to 1.609 N·s. Mean forward miss rose from 0.321 to 0.439 mm. Both execution orders reproduced all 96 non-timing files across the six courses. Verification also reproduced the 48 original tracked and soft comparison files on the three previous courses.
+* On course 907, the new walk needed 755 refined ticks, down from 2,764. Its p95 step cost fell from 2.21 to 0.58 ms in both orders, close to the tracked gait before softer touchdown was added. Mean paired p95 fell by 1.01 and 1.09 ms on the previous courses and 0.54 and 0.46 ms on the new courses. The lowered-tread trial and two individual new courses show that the speed benefit varies.
+* The largest combined 20 ms impulse on the unfamiliar courses rose from 17.54 to 20.38 N·s. The largest on the moving-tread trials rose from 17.86 to 21.31 N·s. Both were later strikes after a brief interruption. The next local task is to soften these impacts while retaining the new support.
+* Ten gz-web-rs recordings played and reset. Checks covered 6,246 frames, 334,526 visual poses and shapes, and 2,411 load gauge samples. All 432 scene tests, 20 terrain recorder tests, 11 matched probe tests, 16 verifier tests, ten terrain-contact tests and the refined rebound test passed. Focused executable line and region coverage was 108/108 and 159/164 in the controller, 162/162 and 265/268 in the recorder and support sensor, 405/410 and 736/759 across the matched probe source, and 328/328 and 675/675 in the verifier changes.
+* A second build over the synchronized RGBD integration at `1ddf459e` produced the identical terrain recorder executable. The two matched trials, course 1373 and the raised tread reproduced all 51 files excluding timing. The two changes touch disjoint files.
+
 ## 2026-12-13 — Softer local humanoid landings
 
 The starting point is main `c5ad39b3`, including bounded compound contact attribution.

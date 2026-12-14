@@ -1,0 +1,966 @@
+{
+  "units": {
+    "distance": "m",
+    "impulse": "N s",
+    "public_tick": "1 ms",
+    "timing": "ns"
+  },
+  "development_seed": 73,
+  "fresh": {
+    "qualified": true,
+    "verified_paired_placements": 24,
+    "report_sha256": {
+      "soft-first": "d5a9f1643201859b51e13e1b5c09c2ed4794c8853f94400f016c922c7de1f58e",
+      "planted-first": "218f98d6e13d0eddf30c9a23acdc6e04f000a32153e4f2a4b7fbd710ad76bf36"
+    },
+    "mean_paired_p95_change_ns": {
+      "soft-first": -543867.6666666666,
+      "planted-first": -462157.3333333333
+    },
+    "higher_p95_courses": {
+      "soft-first": 0,
+      "planted-first": 2
+    },
+    "criteria": {
+      "fewer_gaps_or_less_time_unloaded_over_400ms": true,
+      "fewer_reloads_before_sustained_load": true,
+      "no_more_unresolved_transfers": true,
+      "sub_millimetre_mean_placement_error": true,
+      "within_first_20ms_impulse_limit": true
+    },
+    "individual_regressions": {
+      "both_unloaded_ms_400ms": 0,
+      "cycle_refined_ticks": 13,
+      "drift": 4,
+      "gaps_400ms": 5,
+      "initial_impulse_1_20_100ms": [
+        10,
+        13,
+        24
+      ],
+      "late_drift": 10,
+      "late_peak_20ms": 16,
+      "late_unloaded_ms": 3,
+      "later_sustained_load": 3,
+      "longest_gap_ms": 6,
+      "newly_unresolved": 0,
+      "placement": 12,
+      "refined_ticks_400ms": 11,
+      "reloads_400ms": 3,
+      "reloads_before_sustained_load": 3,
+      "rolling_impulse_1_20_100ms": [
+        19,
+        24,
+        24
+      ],
+      "unloaded_ms_400ms": 8,
+      "worst_reload_20ms": 14
+    },
+    "planted": {
+      "both_unloaded_ms_within_100ms": 0,
+      "full_400ms": {
+        "counts": {
+          "both_unloaded_ms": 0,
+          "cycle_refined_ticks": 2348,
+          "gaps": 21,
+          "other_unloaded_ms": 0,
+          "refined_ticks": 353,
+          "reloads": 18,
+          "unloaded_ms": 266
+        },
+        "longest_gap_ms": 30,
+        "max_absolute_drift_m": 0.008133008929428004,
+        "max_absolute_loaded_drift_m": 0.008133008929428004,
+        "max_absolute_vertical_momentum_residual_ns": 1.5347732740939364,
+        "mean_both_impulse_ns": 296.5941534430703,
+        "mean_landing_impulse_ns": 63.15306178362362,
+        "mean_max_absolute_drift_m": 0.0020076235697734507,
+        "mean_other_impulse_ns": 233.4410916594467,
+        "worst_100ms_ns": 33.69067635258567,
+        "worst_reload_1ms_ns": 1.4127275677835727,
+        "worst_reload_20ms_ns": 6.235093854134033
+      },
+      "largest_absolute_100ms_vertical_momentum_residual_ns": 0.17156984889253124,
+      "late_400_to_999ms": {
+        "max_absolute_drift_m": 0.021410577674889048,
+        "mean_final_share": 0.8755362137162752,
+        "mean_max_absolute_drift_m": 0.004691242464171865,
+        "unloaded_ms": 223,
+        "worst_20ms_ns": 15.264092374507422
+      },
+      "mean_both_feet_1_20_100ms_ns": [
+        0.8077874049898367,
+        15.769687695514662,
+        75.02420632058273
+      ],
+      "mean_landing_1_20_100ms_ns": [
+        0.0813712241454658,
+        1.4733184499848686,
+        15.529753457743011
+      ],
+      "mean_other_foot_1_20_100ms_ns": [
+        0.7264161808443709,
+        14.296369245529794,
+        59.49445286283973
+      ],
+      "mean_peak_1ms_within_100ms_ns": 0.8064266499040526,
+      "mean_peak_20ms_within_100ms_ns": 4.964788449621221,
+      "placement_error": {
+        "mean_absolute_m": 0.0004192559227770541,
+        "p95_absolute_m": 0.001053040951249945,
+        "rms_m": 0.00047968099571578236,
+        "worst_absolute_m": 0.001101490865265814
+      },
+      "placements": 24,
+      "transfer": {
+        "longest_unloaded_gap_ms": 30,
+        "max_reloads_one_placement": 3,
+        "max_resolved_sustained_start_offset_ms": 59,
+        "minimum_initial_contact_dwell_ms": 1,
+        "total_reloads": 18,
+        "unresolved_at_400ms": 0,
+        "worst_1ms_within_400ms_ns": 2.232608173849421,
+        "worst_20ms_within_400ms_ns": 11.16400130068499,
+        "worst_reload_1ms_ns": 1.4127275677835727,
+        "worst_reload_20ms_ns": 6.235093854134033
+      },
+      "worst_landing_1_20_100ms_ns": [
+        0.17047490071649854,
+        3.1824210807186106,
+        22.67657270431024
+      ],
+      "worst_peak_1ms_within_100ms_ns": 2.232608173849421,
+      "worst_peak_20ms_within_100ms_ns": 11.16400130068499
+    },
+    "softened": {
+      "both_unloaded_ms_within_100ms": 0,
+      "full_400ms": {
+        "counts": {
+          "both_unloaded_ms": 0,
+          "cycle_refined_ticks": 4647,
+          "gaps": 27,
+          "other_unloaded_ms": 0,
+          "refined_ticks": 536,
+          "reloads": 24,
+          "unloaded_ms": 480
+        },
+        "longest_gap_ms": 138,
+        "max_absolute_drift_m": 0.01111090730887343,
+        "max_absolute_loaded_drift_m": 0.01111090730887343,
+        "max_absolute_vertical_momentum_residual_ns": 1.5220573742901138,
+        "mean_both_impulse_ns": 296.5229669228046,
+        "mean_landing_impulse_ns": 29.748655953146667,
+        "mean_max_absolute_drift_m": 0.003104977144422255,
+        "mean_other_impulse_ns": 266.77431096965796,
+        "worst_100ms_ns": 20.273074777844002,
+        "worst_reload_1ms_ns": 0.8137796830266597,
+        "worst_reload_20ms_ns": 3.790129658085556
+      },
+      "largest_absolute_100ms_vertical_momentum_residual_ns": 0.5602961718387292,
+      "late_400_to_999ms": {
+        "max_absolute_drift_m": 0.019597172379320932,
+        "mean_final_share": 0.8648349298487384,
+        "mean_max_absolute_drift_m": 0.005961257372803733,
+        "unloaded_ms": 919,
+        "worst_20ms_ns": 15.108185984048829
+      },
+      "mean_both_feet_1_20_100ms_ns": [
+        0.8105307500733908,
+        15.657993117166576,
+        74.48291048461266
+      ],
+      "mean_landing_1_20_100ms_ns": [
+        0.08195545266245756,
+        1.4490908706214694,
+        7.516204015805116
+      ],
+      "mean_other_foot_1_20_100ms_ns": [
+        0.7285752974109333,
+        14.208902246545106,
+        66.96670646880754
+      ],
+      "mean_peak_1ms_within_100ms_ns": 0.4446993131343717,
+      "mean_peak_20ms_within_100ms_ns": 2.2911474831651297,
+      "placement_error": {
+        "mean_absolute_m": 0.0004089025177540136,
+        "p95_absolute_m": 0.0005679752763182166,
+        "rms_m": 0.0005104095591268987,
+        "worst_absolute_m": 0.001753571740986004
+      },
+      "placements": 24,
+      "transfer": {
+        "longest_unloaded_gap_ms": 138,
+        "max_reloads_one_placement": 6,
+        "max_resolved_sustained_start_offset_ms": 243,
+        "minimum_initial_contact_dwell_ms": 1,
+        "total_reloads": 24,
+        "unresolved_at_400ms": 2,
+        "worst_1ms_within_400ms_ns": 1.191068248953924,
+        "worst_20ms_within_400ms_ns": 4.764855784718331,
+        "worst_reload_1ms_ns": 0.8137796830266597,
+        "worst_reload_20ms_ns": 3.790129658085556
+      },
+      "worst_landing_1_20_100ms_ns": [
+        0.21943970660691087,
+        3.057501960555302,
+        14.222612490410569
+      ],
+      "worst_peak_1ms_within_100ms_ns": 1.191068248953924,
+      "worst_peak_20ms_within_100ms_ns": 3.8474146628850443
+    },
+    "courses": [
+      {
+        "seed": 1373,
+        "meets_all_criteria_on_this_course": false,
+        "criteria": {
+          "fewer_gaps_or_less_time_unloaded_over_400ms": true,
+          "fewer_reloads_before_sustained_load": true,
+          "no_more_unresolved_transfers": true,
+          "sub_millimetre_mean_placement_error": true,
+          "within_first_20ms_impulse_limit": false
+        },
+        "same_contacts_through_first_impact_ms": 2059,
+        "recording_manifest_sha256": "982e3bd3b16077eee20a084d373d14dad9852d46b04ec2dae853c1c6ca89c589",
+        "softened": {
+          "physics": {
+            "advance_m": 0.7186754334220956,
+            "peak_overlap_m": 0.000625429364475863,
+            "final_double_support_ms": 2966,
+            "refined_ticks": 3322,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.0005278376959916044,
+          "mean_landing_1_20_100ms_ns": [
+            0.07419317047997984,
+            1.0312964142567607,
+            7.5788032677197466
+          ],
+          "reloads_before_sustained": 8,
+          "unresolved_steps": [
+            2
+          ],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 3322,
+            "gaps": 9,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 396,
+            "reloads": 8,
+            "unloaded_ms": 245
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.017197733004226,
+            "mean_final_share": 0.8770856532857936,
+            "mean_max_absolute_drift_m": 0.006931756177278939,
+            "unloaded_ms": 343,
+            "worst_20ms_ns": 14.82450295833818
+          }
+        },
+        "planted": {
+          "physics": {
+            "advance_m": 0.7172949455013294,
+            "peak_overlap_m": 0.0005091741422550526,
+            "final_double_support_ms": 2939,
+            "refined_ticks": 907,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.00046227882349183375,
+          "mean_landing_1_20_100ms_ns": [
+            0.07615620864710208,
+            1.3709258930371298,
+            16.224144942931233
+          ],
+          "reloads_before_sustained": 7,
+          "unresolved_steps": [],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 907,
+            "gaps": 8,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 149,
+            "reloads": 7,
+            "unloaded_ms": 111
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.021410577674889048,
+            "mean_final_share": 0.8389484808389688,
+            "mean_max_absolute_drift_m": 0.00560880623133472,
+            "unloaded_ms": 113,
+            "worst_20ms_ns": 14.934623160415285
+          }
+        },
+        "p95_ns": {
+          "soft-first": {
+            "softened": 2312465,
+            "planted": 820832
+          },
+          "planted-first": {
+            "softened": 2357194,
+            "planted": 890772
+          }
+        }
+      },
+      {
+        "seed": 3259,
+        "meets_all_criteria_on_this_course": true,
+        "criteria": {
+          "fewer_gaps_or_less_time_unloaded_over_400ms": true,
+          "fewer_reloads_before_sustained_load": true,
+          "no_more_unresolved_transfers": true,
+          "sub_millimetre_mean_placement_error": true,
+          "within_first_20ms_impulse_limit": true
+        },
+        "same_contacts_through_first_impact_ms": 2057,
+        "recording_manifest_sha256": "15a317e752928a633d7c2907188f7ccbf9d12c6a8a6c1809224f85817cecfbd9",
+        "softened": {
+          "physics": {
+            "advance_m": 0.7183770137583033,
+            "peak_overlap_m": 0.00047763263541559034,
+            "final_double_support_ms": 2968,
+            "refined_ticks": 665,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.00035750300092813117,
+          "mean_landing_1_20_100ms_ns": [
+            0.060959236641836285,
+            1.6442124503677182,
+            7.93803809123783
+          ],
+          "reloads_before_sustained": 10,
+          "unresolved_steps": [],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 665,
+            "gaps": 11,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 68,
+            "reloads": 10,
+            "unloaded_ms": 105
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.01674963021698292,
+            "mean_final_share": 0.8622399999380319,
+            "mean_max_absolute_drift_m": 0.00485264522925161,
+            "unloaded_ms": 281,
+            "worst_20ms_ns": 15.108185984048829
+          }
+        },
+        "planted": {
+          "physics": {
+            "advance_m": 0.7190269830418509,
+            "peak_overlap_m": 0.0004945874079143285,
+            "final_double_support_ms": 2991,
+            "refined_ticks": 619,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.0003650793656527901,
+          "mean_landing_1_20_100ms_ns": [
+            0.06936501858129596,
+            1.6082199134236277,
+            16.22395073362441
+          ],
+          "reloads_before_sustained": 4,
+          "unresolved_steps": [],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 619,
+            "gaps": 5,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 59,
+            "reloads": 4,
+            "unloaded_ms": 52
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.010253010351393171,
+            "mean_final_share": 0.9088848469822374,
+            "mean_max_absolute_drift_m": 0.003233289310070199,
+            "unloaded_ms": 31,
+            "worst_20ms_ns": 15.264092374507422
+          }
+        },
+        "p95_ns": {
+          "soft-first": {
+            "softened": 819132,
+            "planted": 788382
+          },
+          "planted-first": {
+            "softened": 585971,
+            "planted": 588831
+          }
+        }
+      },
+      {
+        "seed": 8087,
+        "meets_all_criteria_on_this_course": false,
+        "criteria": {
+          "fewer_gaps_or_less_time_unloaded_over_400ms": true,
+          "fewer_reloads_before_sustained_load": false,
+          "no_more_unresolved_transfers": true,
+          "sub_millimetre_mean_placement_error": true,
+          "within_first_20ms_impulse_limit": true
+        },
+        "same_contacts_through_first_impact_ms": 2058,
+        "recording_manifest_sha256": "a772589e5be2ac608cff61472fb9d7c50d8cc126e9d6863c34d2f187d257d4dc",
+        "softened": {
+          "physics": {
+            "advance_m": 0.7148421878641099,
+            "peak_overlap_m": 0.0004712644705029169,
+            "final_double_support_ms": 2965,
+            "refined_ticks": 660,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.0003413668563423053,
+          "mean_landing_1_20_100ms_ns": [
+            0.11071395086555656,
+            1.6717637472399298,
+            7.0317706884577715
+          ],
+          "reloads_before_sustained": 6,
+          "unresolved_steps": [
+            2
+          ],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 660,
+            "gaps": 7,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 72,
+            "reloads": 6,
+            "unloaded_ms": 130
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.019597172379320932,
+            "mean_final_share": 0.8551791363223901,
+            "mean_max_absolute_drift_m": 0.0060993707118806514,
+            "unloaded_ms": 295,
+            "worst_20ms_ns": 14.995174987649976
+          }
+        },
+        "planted": {
+          "physics": {
+            "advance_m": 0.7184389455496905,
+            "peak_overlap_m": 0.00047911934751745586,
+            "final_double_support_ms": 2968,
+            "refined_ticks": 822,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.00043040957918653866,
+          "mean_landing_1_20_100ms_ns": [
+            0.0985924452079994,
+            1.4408095434938475,
+            14.141164696673387
+          ],
+          "reloads_before_sustained": 7,
+          "unresolved_steps": [],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 822,
+            "gaps": 8,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 145,
+            "reloads": 7,
+            "unloaded_ms": 103
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.021267593555433922,
+            "mean_final_share": 0.8787753133276195,
+            "mean_max_absolute_drift_m": 0.0052316318511106755,
+            "unloaded_ms": 79,
+            "worst_20ms_ns": 15.234377329813926
+          }
+        },
+        "p95_ns": {
+          "soft-first": {
+            "softened": 689941,
+            "planted": 580721
+          },
+          "planted-first": {
+            "softened": 590772,
+            "planted": 667862
+          }
+        }
+      }
+    ]
+  },
+  "previous": {
+    "qualified": true,
+    "verified_paired_placements": 24,
+    "report_sha256": {
+      "soft-first": "18cf31251db8ca66c4217bd7ebff3cd0c5fead89f273e8d108727dc6022913ba",
+      "planted-first": "957f14943902a4e1b945e94a4d0344a0079204ef315bb0ffdafa61e66a6590b6"
+    },
+    "mean_paired_p95_change_ns": {
+      "soft-first": -1007678.6666666666,
+      "planted-first": -1089829.3333333333
+    },
+    "higher_p95_courses": {
+      "soft-first": 0,
+      "planted-first": 0
+    },
+    "criteria": {
+      "fewer_gaps_or_less_time_unloaded_over_400ms": true,
+      "fewer_reloads_before_sustained_load": true,
+      "no_more_unresolved_transfers": true,
+      "sub_millimetre_mean_placement_error": true,
+      "within_first_20ms_impulse_limit": true
+    },
+    "individual_regressions": {
+      "both_unloaded_ms_400ms": 0,
+      "cycle_refined_ticks": 11,
+      "drift": 6,
+      "gaps_400ms": 2,
+      "initial_impulse_1_20_100ms": [
+        7,
+        13,
+        24
+      ],
+      "late_drift": 5,
+      "late_peak_20ms": 17,
+      "late_unloaded_ms": 5,
+      "later_sustained_load": 4,
+      "longest_gap_ms": 2,
+      "newly_unresolved": 0,
+      "placement": 19,
+      "refined_ticks_400ms": 2,
+      "reloads_400ms": 3,
+      "reloads_before_sustained_load": 3,
+      "rolling_impulse_1_20_100ms": [
+        20,
+        24,
+        24
+      ],
+      "unloaded_ms_400ms": 2,
+      "worst_reload_20ms": 11
+    },
+    "planted": {
+      "both_unloaded_ms_within_100ms": 0,
+      "full_400ms": {
+        "counts": {
+          "both_unloaded_ms": 0,
+          "cycle_refined_ticks": 4455,
+          "gaps": 18,
+          "other_unloaded_ms": 0,
+          "refined_ticks": 664,
+          "reloads": 16,
+          "unloaded_ms": 229
+        },
+        "longest_gap_ms": 33,
+        "max_absolute_drift_m": 0.0076192480156567766,
+        "max_absolute_loaded_drift_m": 0.0076192480156567766,
+        "max_absolute_vertical_momentum_residual_ns": 3.207604928349781,
+        "mean_both_impulse_ns": 296.3589450663408,
+        "mean_landing_impulse_ns": 59.973885190161894,
+        "mean_max_absolute_drift_m": 0.0023991926525931905,
+        "mean_other_impulse_ns": 236.38505987617893,
+        "worst_100ms_ns": 37.76837870450673,
+        "worst_reload_1ms_ns": 1.1729454076080004,
+        "worst_reload_20ms_ns": 9.56434025867962
+      },
+      "largest_absolute_100ms_vertical_momentum_residual_ns": 2.3039116133039244,
+      "late_400_to_999ms": {
+        "max_absolute_drift_m": 0.019172045147162364,
+        "mean_final_share": 0.8626005448333034,
+        "mean_max_absolute_drift_m": 0.004585368503112024,
+        "unloaded_ms": 324,
+        "worst_20ms_ns": 15.04522374922126
+      },
+      "mean_both_feet_1_20_100ms_ns": [
+        0.8698711484662992,
+        15.856929588469834,
+        74.78199003941006
+      ],
+      "mean_landing_1_20_100ms_ns": [
+        0.13699564593089952,
+        1.6088263028930465,
+        15.259279318554837
+      ],
+      "mean_other_foot_1_20_100ms_ns": [
+        0.7328755025353998,
+        14.248103285576791,
+        59.52271072085522
+      ],
+      "mean_peak_1ms_within_100ms_ns": 0.8240595774088483,
+      "mean_peak_20ms_within_100ms_ns": 5.052492160929117,
+      "placement_error": {
+        "mean_absolute_m": 0.00043931123244725254,
+        "p95_absolute_m": 0.0006066584326087088,
+        "rms_m": 0.00047255491801890637,
+        "worst_absolute_m": 0.0010744592495796623
+      },
+      "placements": 24,
+      "transfer": {
+        "longest_unloaded_gap_ms": 33,
+        "max_reloads_one_placement": 4,
+        "max_resolved_sustained_start_offset_ms": 65,
+        "minimum_initial_contact_dwell_ms": 1,
+        "total_reloads": 16,
+        "unresolved_at_400ms": 0,
+        "worst_1ms_within_400ms_ns": 2.478888506549918,
+        "worst_20ms_within_400ms_ns": 10.815546087462808,
+        "worst_reload_1ms_ns": 1.1729454076080004,
+        "worst_reload_20ms_ns": 9.56434025867962
+      },
+      "worst_landing_1_20_100ms_ns": [
+        0.5428606950262114,
+        3.838520521068291,
+        26.285508668541674
+      ],
+      "worst_peak_1ms_within_100ms_ns": 2.478888506549918,
+      "worst_peak_20ms_within_100ms_ns": 10.815546087462808
+    },
+    "softened": {
+      "both_unloaded_ms_within_100ms": 0,
+      "full_400ms": {
+        "counts": {
+          "both_unloaded_ms": 0,
+          "cycle_refined_ticks": 9604,
+          "gaps": 29,
+          "other_unloaded_ms": 0,
+          "refined_ticks": 1718,
+          "reloads": 26,
+          "unloaded_ms": 603
+        },
+        "longest_gap_ms": 131,
+        "max_absolute_drift_m": 0.029491900167361806,
+        "max_absolute_loaded_drift_m": 0.029491900167361806,
+        "max_absolute_vertical_momentum_residual_ns": 5.731760998546633,
+        "mean_both_impulse_ns": 296.6263442450085,
+        "mean_landing_impulse_ns": 26.07787922422628,
+        "mean_max_absolute_drift_m": 0.0043630975937594746,
+        "mean_other_impulse_ns": 270.54846502078226,
+        "worst_100ms_ns": 15.42020276020148,
+        "worst_reload_1ms_ns": 0.5508078900183494,
+        "worst_reload_20ms_ns": 3.081381019299353
+      },
+      "largest_absolute_100ms_vertical_momentum_residual_ns": 0.5193526464249629,
+      "late_400_to_999ms": {
+        "max_absolute_drift_m": 0.03197735294015913,
+        "mean_final_share": 0.8387330410511858,
+        "mean_max_absolute_drift_m": 0.007049601880589776,
+        "unloaded_ms": 515,
+        "worst_20ms_ns": 15.195814055354933
+      },
+      "mean_both_feet_1_20_100ms_ns": [
+        0.9860106000531329,
+        15.853981387813299,
+        74.49198920989777
+      ],
+      "mean_landing_1_20_100ms_ns": [
+        0.25040944474233984,
+        1.7112527143645557,
+        6.639340547521422
+      ],
+      "mean_other_foot_1_20_100ms_ns": [
+        0.7356011553107931,
+        14.142728673448742,
+        67.85264866237634
+      ],
+      "mean_peak_1ms_within_100ms_ns": 0.43129549966471786,
+      "mean_peak_20ms_within_100ms_ns": 2.0208318665610396,
+      "placement_error": {
+        "mean_absolute_m": 0.00032078270990133886,
+        "p95_absolute_m": 0.0005443620186355025,
+        "rms_m": 0.000337337653927597,
+        "worst_absolute_m": 0.0005617964925852814
+      },
+      "placements": 24,
+      "transfer": {
+        "longest_unloaded_gap_ms": 131,
+        "max_reloads_one_placement": 5,
+        "max_resolved_sustained_start_offset_ms": 205,
+        "minimum_initial_contact_dwell_ms": 1,
+        "total_reloads": 24,
+        "unresolved_at_400ms": 5,
+        "worst_1ms_within_400ms_ns": 1.0898543484267902,
+        "worst_20ms_within_400ms_ns": 3.571043570102424,
+        "worst_reload_1ms_ns": 0.5508078900183494,
+        "worst_reload_20ms_ns": 3.081381019299353
+      },
+      "worst_landing_1_20_100ms_ns": [
+        1.0898543484267902,
+        3.571043570102424,
+        12.029294939874413
+      ],
+      "worst_peak_1ms_within_100ms_ns": 1.0898543484267902,
+      "worst_peak_20ms_within_100ms_ns": 3.571043570102424
+    },
+    "courses": [
+      {
+        "seed": 907,
+        "meets_all_criteria_on_this_course": false,
+        "criteria": {
+          "fewer_gaps_or_less_time_unloaded_over_400ms": true,
+          "fewer_reloads_before_sustained_load": true,
+          "no_more_unresolved_transfers": true,
+          "sub_millimetre_mean_placement_error": true,
+          "within_first_20ms_impulse_limit": false
+        },
+        "same_contacts_through_first_impact_ms": 2059,
+        "recording_manifest_sha256": "cb6dff03e25ee9c3deb78863b800b6792e5dd4ab7a4b12bab68cc0202d480f53",
+        "softened": {
+          "physics": {
+            "advance_m": 0.720340900004436,
+            "peak_overlap_m": 0.0004581472174575822,
+            "final_double_support_ms": 2965,
+            "refined_ticks": 2764,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.00033565307746770065,
+          "mean_landing_1_20_100ms_ns": [
+            0.1388267541724703,
+            1.5961973568504237,
+            7.0901712978669496
+          ],
+          "reloads_before_sustained": 9,
+          "unresolved_steps": [
+            2
+          ],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 2764,
+            "gaps": 10,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 354,
+            "reloads": 9,
+            "unloaded_ms": 144
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.017562222218308193,
+            "mean_final_share": 0.8590512239595062,
+            "mean_max_absolute_drift_m": 0.00548782282841297,
+            "unloaded_ms": 310,
+            "worst_20ms_ns": 15.195814055354933
+          }
+        },
+        "planted": {
+          "physics": {
+            "advance_m": 0.7206264438472771,
+            "peak_overlap_m": 0.00047726124650693605,
+            "final_double_support_ms": 2976,
+            "refined_ticks": 755,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.00048153945645889457,
+          "mean_landing_1_20_100ms_ns": [
+            0.15122645137709848,
+            2.0372624616496444,
+            15.154889877299695
+          ],
+          "reloads_before_sustained": 5,
+          "unresolved_steps": [],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 755,
+            "gaps": 6,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 58,
+            "reloads": 5,
+            "unloaded_ms": 71
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.019172045147162364,
+            "mean_final_share": 0.8628035694276696,
+            "mean_max_absolute_drift_m": 0.005209813908123813,
+            "unloaded_ms": 66,
+            "worst_20ms_ns": 15.04522374922126
+          }
+        },
+        "p95_ns": {
+          "soft-first": {
+            "softened": 2207144,
+            "planted": 582281
+          },
+          "planted-first": {
+            "softened": 2209734,
+            "planted": 581931
+          }
+        }
+      },
+      {
+        "seed": 2081,
+        "meets_all_criteria_on_this_course": true,
+        "criteria": {
+          "fewer_gaps_or_less_time_unloaded_over_400ms": true,
+          "fewer_reloads_before_sustained_load": true,
+          "no_more_unresolved_transfers": true,
+          "sub_millimetre_mean_placement_error": true,
+          "within_first_20ms_impulse_limit": true
+        },
+        "same_contacts_through_first_impact_ms": 2054,
+        "recording_manifest_sha256": "f76114eb76d55c786384d424f8b2f5255124c79dcc693b45894bf4121a9b258b",
+        "softened": {
+          "physics": {
+            "advance_m": 0.7200395799639144,
+            "peak_overlap_m": 0.0004650337801838482,
+            "final_double_support_ms": 2970,
+            "refined_ticks": 3275,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.00033740426110173,
+          "mean_landing_1_20_100ms_ns": [
+            0.38724408043594105,
+            1.8383070236192827,
+            6.3508859029784315
+          ],
+          "reloads_before_sustained": 8,
+          "unresolved_steps": [
+            3,
+            5
+          ],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 3275,
+            "gaps": 8,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 580,
+            "reloads": 8,
+            "unloaded_ms": 134
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.03197735294015913,
+            "mean_final_share": 0.8093224661914182,
+            "mean_max_absolute_drift_m": 0.007589947921056779,
+            "unloaded_ms": 0,
+            "worst_20ms_ns": 14.766908162202451
+          }
+        },
+        "planted": {
+          "physics": {
+            "advance_m": 0.7204532899128788,
+            "peak_overlap_m": 0.00047446886253731465,
+            "final_double_support_ms": 2972,
+            "refined_ticks": 788,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.0003956669018155175,
+          "mean_landing_1_20_100ms_ns": [
+            0.11978830744012468,
+            1.5374388061652524,
+            14.24835854102987
+          ],
+          "reloads_before_sustained": 6,
+          "unresolved_steps": [],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 788,
+            "gaps": 6,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 153,
+            "reloads": 6,
+            "unloaded_ms": 54
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.01190433594981738,
+            "mean_final_share": 0.864284242976913,
+            "mean_max_absolute_drift_m": 0.004001960723574165,
+            "unloaded_ms": 78,
+            "worst_20ms_ns": 14.731804089067658
+          }
+        },
+        "p95_ns": {
+          "soft-first": {
+            "softened": 2228994,
+            "planted": 833062
+          },
+          "planted-first": {
+            "softened": 2223265,
+            "planted": 588001
+          }
+        }
+      },
+      {
+        "seed": 5927,
+        "meets_all_criteria_on_this_course": true,
+        "criteria": {
+          "fewer_gaps_or_less_time_unloaded_over_400ms": true,
+          "fewer_reloads_before_sustained_load": true,
+          "no_more_unresolved_transfers": true,
+          "sub_millimetre_mean_placement_error": true,
+          "within_first_20ms_impulse_limit": true
+        },
+        "same_contacts_through_first_impact_ms": 2056,
+        "recording_manifest_sha256": "3fb113e50f14c70baa5fd25fdf6c982d3a6fac66d4b7450df47af0af7c68940b",
+        "softened": {
+          "physics": {
+            "advance_m": 0.7202439878749961,
+            "peak_overlap_m": 0.00046419480067294225,
+            "final_double_support_ms": 2967,
+            "refined_ticks": 3565,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.000289290791134586,
+          "mean_landing_1_20_100ms_ns": [
+            0.22515749961860812,
+            1.6992537626239597,
+            6.476964441718885
+          ],
+          "reloads_before_sustained": 7,
+          "unresolved_steps": [
+            3,
+            5
+          ],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 3565,
+            "gaps": 11,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 784,
+            "reloads": 9,
+            "unloaded_ms": 325
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.021153561985660096,
+            "mean_final_share": 0.8478254330026335,
+            "mean_max_absolute_drift_m": 0.00807103489229958,
+            "unloaded_ms": 205,
+            "worst_20ms_ns": 14.857835729195822
+          }
+        },
+        "planted": {
+          "physics": {
+            "advance_m": 0.7211838123311083,
+            "peak_overlap_m": 0.00047148088979355116,
+            "final_double_support_ms": 2984,
+            "refined_ticks": 2912,
+            "reset_verified": true
+          },
+          "mean_absolute_error_m": 0.0004407273390673455,
+          "mean_landing_1_20_100ms_ns": [
+            0.13997217897547537,
+            1.2517776408642445,
+            16.37458953733495
+          ],
+          "reloads_before_sustained": 5,
+          "unresolved_steps": [],
+          "full_400ms": {
+            "both_unloaded_ms": 0,
+            "cycle_refined_ticks": 2912,
+            "gaps": 6,
+            "other_unloaded_ms": 0,
+            "refined_ticks": 453,
+            "reloads": 5,
+            "unloaded_ms": 104
+          },
+          "late_400_to_999ms": {
+            "max_absolute_drift_m": 0.012484383434524793,
+            "mean_final_share": 0.8607138220953279,
+            "mean_max_absolute_drift_m": 0.004544330877638093,
+            "unloaded_ms": 180,
+            "worst_20ms_ns": 14.827893129578145
+          }
+        },
+        "p95_ns": {
+          "soft-first": {
+            "softened": 2210565,
+            "planted": 2208324
+          },
+          "planted-first": {
+            "softened": 2211115,
+            "planted": 2204694
+          }
+        }
+      }
+    ]
+  },
+  "byte_identical_files_across_orders": 96
+}

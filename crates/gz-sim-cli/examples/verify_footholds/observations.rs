@@ -23,8 +23,10 @@ pub(super) enum Lane {
     Sensed,
     Tracked,
     Softened,
+    Planted,
 }
 
+const PLANTED: &str = r#" planted_transfer="true""#;
 const SOFT: &str = r#" soft_touchdown="true""#;
 const TRACKING: &str = r#" track_touchdown="true""#;
 fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
@@ -42,7 +44,7 @@ pub(super) struct Report {
     peak_penetration_m: f64,
     peak_penetration_ms: usize,
     pub final_double_support_ms: usize,
-    refined_ticks: usize,
+    pub refined_ticks: usize,
     reset_verified: bool,
     pub supports: Vec<Support>,
 }
@@ -60,6 +62,7 @@ pub(super) struct Step {
     pub opposite_support_fraction: f64,
     pub tracking_ticks: usize,
     pub soft_approach_ticks: Option<usize>,
+    pub planted_transfer_ticks: Option<usize>,
     pub peak_tracking_correction_m: f64,
     pub incoming_foot_com_velocity_m_s: [f64; 3],
     pub impact_impulse_ns: f64,
@@ -118,7 +121,7 @@ struct Sample {
     tracking: Option<Tracking>,
 }
 pub(super) struct Run {
-    lane: Lane,
+    pub lane: Lane,
     contacts: Contacts,
     pub report: Report,
     pub timing: Option<Timing>,
@@ -131,6 +134,7 @@ impl Report {
         let expected = match lane {
             Lane::Sensed => json!({"unseen":{"seed":seed,"sensed":true}}),
             Lane::Tracked => json!({"tracked":{"seed":seed}}),
+            Lane::Planted => json!({"planted":{"seed":seed}}),
             Lane::Softened => json!({"softened":{"seed":seed}}),
         };
         if expected != self.course {
@@ -350,6 +354,7 @@ impl Run {
         let attribute = match (self.lane, other.lane) {
             (Lane::Sensed, Lane::Tracked) => TRACKING,
             (Lane::Tracked, Lane::Softened) => SOFT,
+            (Lane::Softened, Lane::Planted) => PLANTED,
             _ => return Err("unexpected lane pairing".into()),
         };
         let parsed = roxmltree::Document::parse(&other.world)?;
@@ -360,7 +365,8 @@ impl Run {
                 n.attribute("motion") == Some("walk")
                     && n.attribute("sense_terrain") == Some("true")
                     && n.attribute("track_touchdown") == Some("true")
-                    && (attribute != SOFT || n.attribute("soft_touchdown") == Some("true"))
+                    && (attribute == TRACKING || n.attribute("soft_touchdown") == Some("true"))
+                    && (attribute != PLANTED || n.attribute("planted_transfer") == Some("true"))
             })
             || other.world.replacen(attribute, "", 1) != self.world
             || self.start != other.start

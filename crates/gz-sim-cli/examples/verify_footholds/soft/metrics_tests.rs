@@ -62,3 +62,68 @@ fn late_reloads_keep_their_whole_impulse_and_unresolved_transfers_stay_explicit(
     assert_eq!(t.initial_contact_dwell_ms, 400);
     assert_eq!(t.worst_reload_1ms_ns, None);
 }
+
+#[test]
+fn late_bounce_and_unclosed_gaps_are_visible_after_sustained_support() {
+    use super::{
+        continuity::Continuity,
+        transfer::{HORIZON, Transfer},
+    };
+    let mut loads = [0.2; HORIZON + 19];
+    loads[320..350].fill(0.001);
+    loads[350..370].fill(0.5);
+    loads[398..].fill(0.);
+    let mut x = [0.; HORIZON];
+    x[340] = 0.003;
+    x[350..].fill(-0.002);
+    let initial = Transfer::measure(&loads);
+    assert_eq!(initial.sustained_start_offset_ms, Some(0));
+    assert_eq!(initial.reload_count, 0);
+    let whole = Continuity::measure(&loads, &x);
+    assert_eq!(whole.unloaded_ms, 32);
+    assert_eq!(whole.longest_gap_ms, 30);
+    assert_eq!((whole.gaps, whole.reloads), (2, 1));
+    assert_eq!(whole.worst_reload_20ms_ns, Some(10.));
+    assert_eq!(whole.last_minus_first_x_m, -0.002);
+    assert_eq!(whole.max_absolute_drift_m, 0.003);
+    assert_eq!(whole.max_absolute_loaded_drift_m, 0.002);
+    loads[399..].fill(1.);
+    let whole = Continuity::measure(&loads, &x);
+    assert_eq!((whole.gaps, whole.reloads), (2, 2));
+    assert_eq!(whole.worst_reload_20ms_ns, Some(20.));
+    assert!(whole.peak_100ms_within_400ms_ns < 21.);
+}
+
+#[test]
+fn planted_transfer_criteria_require_both_early_and_full_window_improvement() {
+    use super::planted::{self, FootPlant};
+    let mut a = measured(0.1, 2., 0.0008);
+    a.transfer.sustained_start_offset_ms = Some(45);
+    a.transfer.reload_count = 1;
+    let mut p = FootPlant::default();
+    p.continuity.gaps = 1;
+    p.continuity.unloaded_ms = 4;
+    a.full_400ms = Some(p);
+    let mut b = a.clone();
+    let check = |x: &Landing| planted::compare(std::slice::from_ref(&a), std::slice::from_ref(x));
+    assert!(!check(&b).0);
+    b.transfer.reload_count = 0;
+    assert!(!check(&b).0);
+    b.full_400ms.as_mut().unwrap().continuity.unloaded_ms = 3;
+    assert!(check(&b).0);
+    b.landing_1_20_100ms_ns[1] = 2.2;
+    let (ok, s) = check(&b);
+    assert!(ok);
+    assert_eq!(
+        s["individual_regressions"]["initial_impulse_1_20_100ms"],
+        json!([0, 1, 0])
+    );
+    b.landing_1_20_100ms_ns[1] = 2.21;
+    assert!(!check(&b).0);
+    b.landing_1_20_100ms_ns[1] = 1.9;
+    b.signed_error_m = 0.001;
+    assert!(!check(&b).0);
+    b.signed_error_m = 0.0006;
+    b.transfer.sustained_start_offset_ms = None;
+    assert!(!check(&b).0);
+}

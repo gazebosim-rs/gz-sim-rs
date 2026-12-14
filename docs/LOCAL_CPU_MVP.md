@@ -208,6 +208,9 @@ target/release/examples/serial_switch_soak soak.json --threads 1
 
 The source example can also track the chosen foothold through touchdown and remeasure terrain that moves while a foot is airborne. [Run touchdown tracking](measurements/local-manipulation/touchdown-tracking.md). An optional softer descent reduces the first impact on the landing foot. [Compare the landing forces in gz-web-rs](measurements/local-manipulation/soft-touchdown.md).
 
+After touchdown the humanoid can use the measured load to shift weight onto
+the new foot. [Run the weight transfer and watch the load on each landing](measurements/local-manipulation/planted-transfer.md).
+
 Version 1.2.0 adds [six walking courses with measured contacts](measurements/local-manipulation/terrain-walk.md).
 Run `./bin/terrain_walk courses --benchmark` in the installation directory.
 Select one case with `--course ridge` or use a fresh output directory to repeat the suite.

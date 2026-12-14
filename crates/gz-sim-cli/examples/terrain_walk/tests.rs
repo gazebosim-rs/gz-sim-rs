@@ -159,6 +159,8 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
             tracked_first: false,
             tread_change: None,
             soft_touchdown: false,
+            planted_transfer: false,
+            baseline_first: false,
             track_touchdown: false,
             benchmark: false
         })
@@ -264,6 +266,8 @@ fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()>
             tracked_first: false,
             tread_change: None,
             soft_touchdown: false,
+            planted_transfer: false,
+            baseline_first: false,
             track_touchdown: false,
             benchmark: false
         })
@@ -484,6 +488,8 @@ fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() ->
         tread_change: None,
         tracked_first: true,
         soft_touchdown: false,
+        planted_transfer: false,
+        baseline_first: false,
         track_touchdown: true,
     })?;
     let out = out.join("seed-73");
@@ -578,7 +584,7 @@ fn native_contact_history_retains_both_feet_and_every_deck_even_below_threshold(
         Ok(())
     })?;
     let mut bytes = Vec::new();
-    measure::write_loads(&mut bytes, &frames)?;
+    measure::write_loads(&mut bytes, &frames, Pair::Soft)?;
     let lines = std::str::from_utf8(&bytes)?
         .lines()
         .map(serde_json::from_str)
@@ -603,7 +609,97 @@ fn native_contact_history_retains_both_feet_and_every_deck_even_below_threshold(
     let first_len = std::str::from_utf8(&bytes)?.lines().next().unwrap().len();
     for capacity in [0, first_len] {
         let mut out = vec![0; capacity];
-        assert!(measure::write_loads(&mut out[..], &frames).is_err());
+        assert!(measure::write_loads(&mut out[..], &frames, Pair::Soft).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn transfer_comparisons_require_identical_soft_walks_up_to_landing() -> Result<()> {
+    let enabled = r#" planted_transfer="true""#;
+    let old = Course::Softened { seed: 73 };
+    let new = Course::Planted { seed: 73 };
+    assert_eq!(new.world().replace(enabled, ""), old.world());
+    for change in [TreadChange::Steady, TreadChange::Lower, TreadChange::Raise] {
+        assert_eq!(
+            Course::ChangingPlanted { change }
+                .world()
+                .replace(enabled, ""),
+            Course::ChangingSoft { change }.world()
+        );
+    }
+    let args = [
+        "terrain_walk",
+        "walk",
+        "--planted-transfer",
+        "--unseen-seed",
+        "73",
+    ];
+    assert!(Args::try_parse_from(&args[..3]).is_err());
+    assert!(Args::try_parse_from(args.into_iter().chain(["--soft-touchdown"])).is_err());
+    assert!(Args::try_parse_from(args.into_iter().chain(["--baseline-first"]))?.baseline_first);
+    Ok(())
+}
+
+#[test]
+fn transfer_uses_the_previous_ticks_measured_impulse() -> Result<()> {
+    let course = Course::Planted { seed: 73 };
+    let mut sim = load(&course.world())?;
+    let mut cycle = Vec::new();
+    walk(&mut sim, course, 2300, false, |_, frame| {
+        cycle.push(frame);
+        Ok(())
+    })?;
+    let touchdown = (1500..2300).find(|&i| cycle[i].robot.loaded[1]).unwrap();
+    assert!(measure::transfer_ticks(course, &cycle, 0, touchdown)?.unwrap() > 0);
+    assert!(measure::transfer_ticks(course, &cycle[..=touchdown], 0, touchdown).is_err());
+    let i = cycle
+        .iter()
+        .position(|s| s.planted_transfer.is_some())
+        .unwrap();
+    let original = cycle[i].planted_transfer.unwrap();
+    let mut invalid = original;
+    invalid.previous_impulse_ns += 0.01;
+    cycle[i].planted_transfer = Some(invalid);
+    assert!(measure::transfer_ticks(course, &cycle, 0, touchdown).is_err());
+    invalid = original;
+    invalid.minimum_share = f64::NAN;
+    cycle[i].planted_transfer = Some(invalid);
+    assert!(measure::transfer_ticks(course, &cycle, 0, touchdown).is_err());
+    cycle[i].planted_transfer = None;
+    assert!(measure::transfer_ticks(course, &cycle, 0, touchdown).is_err());
+    cycle[i].planted_transfer = Some(original);
+    cycle[touchdown].planted_transfer = Some(original);
+    assert!(measure::transfer_ticks(course, &cycle, 0, touchdown).is_err());
+    Ok(())
+}
+
+#[test]
+fn raised_tread_keeps_the_second_foothold_through_the_third_landing() -> Result<()> {
+    let course = Course::ChangingPlanted {
+        change: TreadChange::Raise,
+    };
+    let mut sim = load(&course.world())?;
+    let mut second = None;
+    let mut third = false;
+    walk(&mut sim, course, 3 * CYCLE, false, |_, f| {
+        let s = &f.robot;
+        if let Some(command) = f.planted_transfer {
+            if command.step_index == 1 {
+                second.get_or_insert((s.tick, s.foot_centers_m[0][0]));
+            }
+            third |= command.step_index == 2;
+        }
+        // An early handoff let the left foot retreat by more than 30 mm
+        // after the first 400 ms. The robot then fell during the next step.
+        if let Some((start, x)) = second
+            && s.tick - start < 1000
+        {
+            assert!(x - s.foot_centers_m[0][0] < 0.025);
+        }
+        assert!(s.tilt_rad < 0.30 && s.com_m[2] > 0.80);
+        Ok(())
+    })?;
+    assert!(second.is_some() && third);
     Ok(())
 }

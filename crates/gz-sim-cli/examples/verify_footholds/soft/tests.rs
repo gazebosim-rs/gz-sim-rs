@@ -49,6 +49,7 @@ fn data(dir: &Path, softened: bool) {
                 1000..2000 => 0.,
                 2000 => impact,
                 2080..2100 => 3.,
+                2390..2410 => 0.75,
                 _ => 0.25,
             };
             if phase == 2000 {
@@ -226,3 +227,6 @@ fn a_corrupt_millisecond_or_relabelled_command_invalidates_the_complete_pair() {
     save(&f, &v);
     reject("missing soft approach tick count");
 }
+
+#[path = "plant_tests.rs"]
+mod plant;

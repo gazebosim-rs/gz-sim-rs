@@ -27,6 +27,14 @@ pub enum Course {
         seed: u64,
     },
     #[value(skip)]
+    Planted {
+        seed: u64,
+    },
+    #[value(skip)]
+    ChangingPlanted {
+        change: TreadChange,
+    },
+    #[value(skip)]
     ChangingSoft {
         change: TreadChange,
     },
@@ -128,9 +136,28 @@ impl Course {
             Self::Tracked { .. }
             | Self::Softened { .. }
             | Self::ChangingSoft { .. }
+            | Self::Planted { .. }
+            | Self::ChangingPlanted { .. }
             | Self::Changing { .. } => Some(true),
             _ => None,
         }
+    }
+
+    pub fn tread_change(self) -> Option<TreadChange> {
+        match self {
+            Self::Changing { change, .. }
+            | Self::ChangingSoft { change }
+            | Self::ChangingPlanted { change } => Some(change),
+            _ => None,
+        }
+    }
+
+    pub fn planted(self) -> bool {
+        matches!(self, Self::Planted { .. } | Self::ChangingPlanted { .. })
+    }
+
+    pub fn softened(self) -> bool {
+        self.planted() || matches!(self, Self::Softened { .. } | Self::ChangingSoft { .. })
     }
 
     pub fn step_count(self) -> usize {
@@ -148,6 +175,7 @@ impl Course {
     pub fn name(self) -> &'static str {
         match self {
             Self::Tracked { .. } => "tracked",
+            Self::Planted { .. } | Self::ChangingPlanted { .. } => "planted",
             Self::ChangingSoft { .. } | Self::Softened { .. } => "softened",
             Self::Changing { refresh: true, .. } => "refreshed",
             Self::Changing { refresh: false, .. } => "held",
@@ -180,7 +208,7 @@ impl Course {
             start_x = end_x;
         };
         match self {
-            Self::Changing { .. } | Self::ChangingSoft { .. } => {
+            Self::Changing { .. } | Self::ChangingSoft { .. } | Self::ChangingPlanted { .. } => {
                 return Self::Tracked { seed: 73 }.decks();
             }
             Self::Level | Self::Push | Self::Drop => add(1.5, 0., 0., GRIP),
@@ -196,7 +224,10 @@ impl Course {
                 add(0.50, 0.002, 0.002, GRIP);
                 add(1.5, 0., 0., GRIP);
             }
-            Self::Unseen { seed, .. } | Self::Tracked { seed } | Self::Softened { seed } => {
+            Self::Unseen { seed, .. }
+            | Self::Tracked { seed }
+            | Self::Softened { seed }
+            | Self::Planted { seed } => {
                 // Generate only the SDF. The gait is given neither the seed
                 // nor this deck list. Ranges are integer millimeters.
                 let mut state = seed;
@@ -253,10 +284,10 @@ impl Course {
             String::new()
         };
         let sensing = match self {
-            Self::Softened { .. } => {
+            Self::Softened { .. } | Self::Planted { .. } => {
                 r#" sense_terrain="true" track_touchdown="true" soft_touchdown="true""#
             }
-            Self::ChangingSoft { .. } => {
+            Self::ChangingSoft { .. } | Self::ChangingPlanted { .. } => {
                 r#" sense_terrain="true" track_touchdown="true" refresh_touchdown_height="true" soft_touchdown="true""#
             }
             Self::Unseen { sensed: true, .. } => r#" sense_terrain="true""#,
@@ -268,9 +299,14 @@ impl Course {
             }
             _ => "",
         };
+        let transfer = if self.planted() {
+            r#" planted_transfer="true""#
+        } else {
+            ""
+        };
         let count = self.step_count();
         let gait = format!(
-            r#"<footsteps motion="walk"{sensing} step_ms="{CYCLE}" support_link="default::floor::ground"
+            r#"<footsteps motion="walk"{sensing}{transfer} step_ms="{CYCLE}" support_link="default::floor::ground"
             lateral_m="0.100" length_m="{LENGTH}" count="{count}" placement_feedback="true"
             support_relative="true" recovery_landing="true" heading_gain="0.15" lateral_correction_limit_m="0.014"/>
       <balance "#

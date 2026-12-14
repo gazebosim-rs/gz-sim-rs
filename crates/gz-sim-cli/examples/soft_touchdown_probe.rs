@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Measure how changing a single airborne step redistributes native ground impulses.
+//! Measure how changing one swing or weight transfer redistributes native ground impulses.
 use bevy_tasks::{ComputeTaskPool, TaskPoolBuilder};
 use clap::Parser;
 use glam::DVec3;
@@ -21,15 +21,21 @@ use std::{
 
 #[path = "soft_touchdown_probe/contact.rs"]
 mod contact;
+#[path = "verify_footholds/soft/continuity.rs"]
+mod continuity;
 #[allow(dead_code)]
 #[path = "terrain_walk/course.rs"]
 mod course;
 #[path = "terrain_walk/physics.rs"]
 mod physics;
+#[path = "soft_touchdown_probe/planted.rs"]
+mod planted;
 #[path = "terrain_landing_probe/recording.rs"]
 mod recording;
 #[path = "walking_robot/sensors.rs"]
 mod sensors;
+#[path = "verify_footholds/soft/transfer.rs"]
+mod transfer;
 use contact::{Observation, Window};
 use course::*;
 use sensors::{Robot, Sample};
@@ -42,10 +48,19 @@ const LENGTH: f64 = 0.095;
 const LOADED_NS: f64 = 0.001;
 
 #[derive(Parser)]
-#[command(about = "Compare normal and softer landings from identical airborne states")]
+#[command(about = "Compare two gait policies from identical native robot states")]
 struct Args {
     /// Fresh directory for two paired native recordings and their 1 ms ground reactions.
     output: PathBuf,
+    /// Keep the softer approach and enable planted transfer after the first ground load.
+    #[arg(long)]
+    planted_transfer: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Change {
+    Approach,
+    Transfer,
 }
 
 struct Trial {
@@ -74,11 +89,23 @@ impl Trial {
     }
 }
 
-fn simulate(path: &Path, course: Course, step: usize, reference: Option<&Trial>) -> Result<Trial> {
+fn simulate(
+    path: &Path,
+    course: Course,
+    step: usize,
+    reference: Option<(Change, &Trial)>,
+) -> Result<Trial> {
     let xml = course.world();
     let sdf = sdformat::load_str(&xml, "soft_touchdown_probe.sdf", &sdformat::NoResources)?;
     let mut sim = physics::load(&xml)?;
     let (robot, _) = physics::bind(&mut sim, course)?;
+    let split = reference.map(|(change, trial)| {
+        let tick = match change {
+            Change::Approach => trial.liftoff,
+            Change::Transfer => trial.landing,
+        };
+        (tick, change, trial)
+    });
     let start = (step - 1) * CYCLE;
     let side = 1 - (step - 1) % 2;
     fs::create_dir(path)?;
@@ -104,21 +131,30 @@ fn simulate(path: &Path, course: Course, step: usize, reference: Option<&Trial>)
         }
         let sample = robot.sample(&sim, tick)?;
         rows.push(Observation::read(&sim, &robot, &sample)?);
-        if let Some(reference) = reference
-            && tick <= reference.liftoff
+        if let Some((split_tick, change, reference)) = split
+            && tick <= split_tick
         {
             // The native digest covers all 31 link poses and twists, all 30 joint
             // states and commands. Also match measured reactions and both feet.
             reference.state(tick).verify_repeat(&sample)?;
-            if tick == reference.liftoff {
-                if sample.loaded[side] || !sample.loaded[1 - side] {
-                    return Err("invalid airborne intervention".into());
+            if tick == split_tick {
+                let index = u16::try_from(step - 1)?;
+                let mut postures = sim.world_mut().resource_mut::<JointPostures>();
+                let gait = postures.get_mut(robot.id).ok_or("missing dynamic gait")?;
+                match change {
+                    Change::Approach => {
+                        if sample.loaded[side] || !sample.loaded[1 - side] {
+                            return Err("invalid airborne intervention".into());
+                        }
+                        gait.set_soft_touchdown_for_step(index, true)?;
+                    }
+                    Change::Transfer => {
+                        if !sample.loaded[side] || !sample.loaded[1 - side] {
+                            return Err("missing double support at touchdown".into());
+                        }
+                        gait.set_planted_transfer_for_step(index, true)?;
+                    }
                 }
-                sim.world_mut()
-                    .resource_mut::<JointPostures>()
-                    .get_mut(robot.id)
-                    .ok_or("missing dynamic gait")?
-                    .set_soft_touchdown_for_step(u16::try_from(step - 1)?, true)?;
             }
         }
         native.push(sample);
@@ -159,34 +195,39 @@ const CASES: [Case; 2] = [
     },
 ];
 impl Case {
-    fn verify_tracked(&self, landing: usize, first: f64, twenty: f64) -> Result<()> {
+    fn verify_baseline(&self, landing: usize, first: f64, twenty: f64) -> Result<()> {
         let matches_expected = |x: f64, expected: f64| (x - expected).abs() <= 1e-11;
         if landing != self.first_load_ms
             || !matches_expected(first, self.impulse_1ms_ns)
             || !matches_expected(twenty, self.impulse_20ms_ns)
         {
             return Err(
-                "tracked run did not reproduce the historical landing clock and impulses".into(),
+                "baseline did not reproduce the historical landing clock and impulses".into(),
             );
         }
         Ok(())
     }
 }
 
-fn compare_approaches(tracked: &Trial, soft: &Trial) -> Result<(usize, usize)> {
-    if tracked.liftoff != soft.liftoff {
+fn first_change(baseline: &Trial, changed: &Trial, split: usize) -> Result<usize> {
+    if baseline.liftoff != changed.liftoff {
         return Err("matched liftoff not reproduced".into());
     }
-    let first_change = tracked
+    let tick = baseline
         .native
         .iter()
-        .zip(&soft.native)
+        .zip(&changed.native)
         .position(|(a, b)| a != b)
-        .ok_or("softened command had no native effect")?
-        + tracked.first();
-    if first_change <= tracked.liftoff {
+        .ok_or("command had no native effect")?
+        + baseline.first();
+    if tick <= split {
         return Err("native trajectory changed before intervention".into());
     }
+    Ok(tick)
+}
+
+fn compare_approaches(tracked: &Trial, soft: &Trial) -> Result<(usize, usize)> {
+    let first_change = first_change(tracked, soft, tracked.liftoff)?;
     let first_soft = soft
         .rows
         .iter()
@@ -205,23 +246,32 @@ fn compare_approaches(tracked: &Trial, soft: &Trial) -> Result<(usize, usize)> {
     Ok((first_change, first_soft))
 }
 
-fn probe(output: &Path, case: &Case) -> Result<serde_json::Value> {
+fn probe(output: &Path, case: &Case, change: Change) -> Result<serde_json::Value> {
     let (seed, step) = (case.seed, case.step);
     let dir = output.join(format!("seed-{seed}-step-{step}"));
     fs::create_dir(&dir)?;
-    let course = Course::Tracked { seed };
-    let tracked = simulate(&dir.join("tracked"), course, step, None)?;
-    let i = tracked.landing - tracked.first();
+    let (course, baseline, candidate) = match change {
+        Change::Approach => (Course::Tracked { seed }, "tracked", "softened"),
+        Change::Transfer => (Course::Softened { seed }, "softened", "planted"),
+    };
+    let original = simulate(&dir.join(baseline), course, step, None)?;
+    let i = original.landing - original.first();
     let side = 1 - (step - 1) % 2;
-    let observed = &tracked.rows[i];
-    let historical_window = Window::measure(&tracked.rows, i, 20, side)?;
-    case.verify_tracked(
-        tracked.landing,
-        observed.vertical_ground_impulses_ns[side],
-        historical_window.impulses_ns[side],
+    case.verify_baseline(
+        original.landing,
+        original.rows[i].vertical_ground_impulses_ns[side],
+        Window::measure(&original.rows, i, 20, side)?.impulses_ns[side],
     )?;
-    let soft = simulate(&dir.join("softened"), course, step, Some(&tracked))?;
-    let report = comparison(seed, step, side, &tracked, &soft)?;
+    let altered = simulate(
+        &dir.join(candidate),
+        course,
+        step,
+        Some((change, &original)),
+    )?;
+    let report = match change {
+        Change::Approach => comparison(seed, step, side, &original, &altered),
+        Change::Transfer => planted::comparison(case, side, &original, &altered),
+    }?;
     fs::write(dir.join("comparison.json"), format!("{report:#}"))?;
     Ok(report)
 }
@@ -244,12 +294,20 @@ fn comparison(
     )
 }
 fn main() -> Result<()> {
-    let output = Args::parse().output;
+    let Args {
+        output,
+        planted_transfer,
+    } = Args::parse();
+    let (selection, change) = if planted_transfer {
+        (&planted::CASES, Change::Transfer)
+    } else {
+        (&CASES, Change::Approach)
+    };
     ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
     fs::create_dir(&output)?;
     let mut cases = Vec::new();
-    for case in &CASES {
-        cases.push(probe(&output, case)?);
+    for case in selection {
+        cases.push(probe(&output, case, change)?);
     }
     fs::write(
         output.join("results.json"),

@@ -12,6 +12,9 @@ use gz_sim_scene::{
     load_world_with_sdf_step, queue_link_world_wrench, reset_loaded_world,
 };
 
+#[path = "private/planted_transfer.rs"]
+mod planted_transfer;
+
 const ROBOT: &str = include_str!("../../../examples/humanoid_stand.sdf");
 const WALK: &str = r#"<footsteps motion="walk" lateral_m="0.08" length_m="0.10" count="2" placement_feedback="true" support_relative="true" heading_gain="0.6"/>"#;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

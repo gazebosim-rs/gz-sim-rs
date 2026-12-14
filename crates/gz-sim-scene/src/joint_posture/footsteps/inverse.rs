@@ -174,6 +174,14 @@ impl SupportControl {
         } else {
             ((projected - f[1]).dot(across) / across.length_squared().max(1e-8)).clamp(0., 1.)
         };
+        // Reserve part of the gravitational wrench for the new support before
+        // the projected COM moves over it. Only motor feed-forward uses this
+        // split. The contact solver decides the actual force on either sole.
+        let weight = match ctl.planted_transfer() {
+            Some(p) if p.swing_foot == 0 => weight.max(p.minimum_share),
+            Some(p) => weight.min(1. - p.minimum_share),
+            None => weight,
+        };
         let shares = [weight, 1. - weight];
         let center = f[0] * weight + f[1] * (1. - weight);
         let shift =

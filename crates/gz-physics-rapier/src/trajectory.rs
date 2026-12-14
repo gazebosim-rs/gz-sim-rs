@@ -278,6 +278,30 @@ impl RapierBackend {
         }
         Ok(Some(r))
     }
+    /// Upward normal impulse from fixed supports over the latest public interval, in N·s.
+    /// Sum in body ID order. A restored interval without signed reactions supplies
+    /// no load until a fresh solve. Downward reactions and tangential friction
+    /// cannot support the link.
+    pub fn upward_fixed_impulse(&self, link: BodyId) -> Result<f64, PhysicsError> {
+        if !self.bodies.contains_key(&link) {
+            return Err(PhysicsError::MissingBody);
+        }
+        let mut impulse = 0.;
+        for (&support, entry) in &self.bodies {
+            if support != link
+                && self.world.bodies[entry.0].is_fixed()
+                && let Some(reaction) = self.normal_reaction_on(link, support)?
+            {
+                let up = reaction.impulse[2];
+                impulse += up.max(0.);
+                if !up.is_finite() || !impulse.is_finite() {
+                    return Err(PhysicsError::InvalidValue);
+                }
+            }
+        }
+        Ok(impulse)
+    }
+
     pub(super) fn advance_curve_world(&mut self, deadlines: &[Duration]) {
         let iterations = self.world.integration_parameters.num_solver_iterations;
         let original = self.world.integration_parameters.dt;

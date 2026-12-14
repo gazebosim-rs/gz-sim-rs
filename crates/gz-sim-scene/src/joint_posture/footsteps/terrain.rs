@@ -213,7 +213,7 @@ impl FootstepController {
             }),
             decision,
             previous_offset,
-            tracking: super::tracking::StepTracking::configured(self.track_touchdown),
+            tracking: super::tracking::StepTracking::configured(self),
             stance_z: heights[1 - swing].high,
         });
         Ok(())

@@ -55,6 +55,27 @@ fn scene(
     (world, foot, floor)
 }
 
+#[test]
+fn the_fixed_support_reading_retains_a_strike_that_rebounded_inside_one_tick() {
+    let (mut world, foot, plane) = scene(Rotation::IDENTITY, 0.03, -1., Vector::ZERO, 1., 0.);
+    world.step_landing_interval(DT, 4).unwrap();
+    let strike = world.normal_reaction_on(foot, plane).unwrap().unwrap();
+    assert!(!strike.loaded_at_end);
+    assert!(strike.impulse[2] > 0.);
+    assert_eq!(world.upward_fixed_impulse(foot).unwrap(), strike.impulse[2]);
+    let (_, reaction) = world
+        .exchange_reactions
+        .as_mut()
+        .unwrap()
+        .get_mut(&(plane.min(foot), plane.max(foot)))
+        .unwrap();
+    reaction.impulse[2] = f64::NAN;
+    assert!(matches!(
+        world.upward_fixed_impulse(foot),
+        Err(PhysicsError::InvalidValue)
+    ));
+}
+
 fn near(a: f64, b: f64) {
     assert!((a - b).abs() < 1e-11, "{a} vs {b}");
 }

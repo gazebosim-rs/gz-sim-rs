@@ -1573,6 +1573,11 @@ impl MultiFidelityBackend {
             .map_err(engine_error)
     }
 
+    /// Upward normal impulse from fixed supports across the last public interval (N·s).
+    pub fn upward_fixed_impulse(&self, link: BodyId) -> Result<f64, PhysicsError> {
+        self.solver.upward_fixed_impulse(link).map_err(engine_error)
+    }
+
     /// All native narrow-phase pairs, including speculative contact caches.
     pub fn rigid_contact_observations(&self) -> Vec<RigidContactObservation> {
         self.solver.rigid_contact_observations()

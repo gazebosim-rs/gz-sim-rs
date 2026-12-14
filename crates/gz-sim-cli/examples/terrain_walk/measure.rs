@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Measurements use every public tick. Replay decimation happens afterwards.
 use super::*;
-use gz_sim_scene::joint_posture::footsteps::FootholdDecision;
+use gz_sim_scene::joint_posture::footsteps::{FootholdDecision, PlantedTransfer};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(super) struct Frame {
@@ -16,6 +16,8 @@ pub(super) struct Frame {
     pub(super) surface: Option<gz_sim_scene::joint_posture::footsteps::TouchdownSurface>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) soft_touchdown: Option<gz_sim_scene::joint_posture::footsteps::SoftTouchdown>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) planted_transfer: Option<PlantedTransfer>,
     pub(super) foot_com_velocity_m_s: [[f64; 3]; 2],
     pub(super) deck_impulse_ns: Vec<[f64; 2]>,
     pub(super) witness_slip_m_s: Vec<[f64; 2]>,
@@ -37,6 +39,7 @@ impl Frame {
             tracking: posture.and_then(|p| p.touchdown_tracking()).copied(),
             surface: posture.and_then(|p| p.touchdown_surface()).copied(),
             soft_touchdown: posture.and_then(|p| p.soft_touchdown()).copied(),
+            planted_transfer: posture.and_then(|p| p.planted_transfer()).copied(),
             foot_com_velocity_m_s: [[0.; 3]; 2],
             deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
             witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
@@ -156,6 +159,8 @@ struct Step {
     tracking_ticks: usize,
     peak_tracking_correction_m: f64,
     soft_approach_ticks: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    planted_transfer_ticks: Option<usize>,
     /// Swing-foot velocity on the last unloaded public tick, in world axes.
     incoming_foot_com_velocity_m_s: [f64; 3],
     /// Upward normal impulse delivered to this foot in the first loaded millisecond.
@@ -255,6 +260,41 @@ pub(super) struct LandingDifference {
     fixed_tracking_error_m: f64,
     extra_sole_rise_m: f64,
 }
+/// A command at t can consume only the impulse measured through t - 1.
+pub(super) fn transfer_ticks(
+    course: Course,
+    cycle: &[Frame],
+    step: usize,
+    touchdown: usize,
+) -> Result<Option<usize>> {
+    let foot = 1 - step % 2;
+    let mut count = 0;
+    for (i, sample) in cycle.iter().enumerate() {
+        let Some(command) = sample.planted_transfer else {
+            continue;
+        };
+        if sample.robot.tick != touchdown + count + 1
+            || i == 0
+            || command.touchdown_tick != touchdown as u64
+            || usize::from(command.step_index) != step
+            || command.swing_foot != foot
+            || !command.extension_m.is_finite()
+            || !command.horizontal_adjustment_m.is_finite()
+            || !(0.0..=1.0).contains(&command.minimum_share)
+            || command.previous_impulse_ns != cycle[i - 1].robot.floor_impulse_ns[foot]
+        {
+            return Err(
+                format!("inconsistent weight transfer at tick {}", sample.robot.tick).into(),
+            );
+        }
+        count += 1;
+    }
+    if course.planted() != (count > 0) {
+        return Err(format!("unexpected weight transfer on step {step}").into());
+    }
+    Ok(course.planted().then_some(count))
+}
+
 impl Report {
     pub(super) fn is_generated(&self) -> bool {
         self.course.senses_terrain().is_some()
@@ -350,25 +390,17 @@ impl Report {
                 peak_tracking_correction_m =
                     peak_tracking_correction_m.max(feedback.correction_m.abs());
             }
-            if matches!(
-                course,
-                Course::Tracked { .. }
-                    | Course::Changing { .. }
-                    | Course::Softened { .. }
-                    | Course::ChangingSoft { .. }
-            ) != (tracking_ticks > 0)
-            {
+            let tracked = course.softened()
+                || matches!(course, Course::Tracked { .. } | Course::Changing { .. });
+            if tracked != (tracking_ticks > 0) {
                 return Err(format!("unexpected touchdown feedback on step {k}").into());
             }
             let soft_approach_ticks = flight.iter().filter(|f| f.soft_touchdown.is_some()).count();
-            if matches!(
-                course,
-                Course::Softened { .. } | Course::ChangingSoft { .. }
-            ) != (soft_approach_ticks > 0)
-            {
+            if course.softened() != (soft_approach_ticks > 0) {
                 return Err(format!("unexpected soft approach on step {k}").into());
             }
             steps.push(Step {
+                planted_transfer_ticks: transfer_ticks(course, cycle, k, end)?,
                 soft_approach_ticks,
                 landing: MeasuredLanding::observe(course, k, foot, flight, &trace[end])?,
                 swing_foot: ["left", "right"][foot],
@@ -507,10 +539,14 @@ pub(super) fn write_touchdowns(mut out: impl Write, trace: &[Frame]) -> Result<(
 }
 
 /// Retain each per-deck reaction before any contact threshold or display decimation.
-pub(super) fn write_loads(mut out: impl Write, trace: &[Frame]) -> Result<()> {
+pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> Result<()> {
     #[derive(Serialize)]
     struct Row<'a> {
         tick_ms: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        landing_substeps: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        planted_transfer: Option<PlantedTransfer>,
         com_z_m: f64,
         com_vz_m_s: f64,
         upward_impulse_ns: [f64; 2],
@@ -521,6 +557,8 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame]) -> Result<()> {
     for f in trace {
         let row = Row {
             tick_ms: f.robot.tick,
+            landing_substeps: (pair == Pair::Planted).then_some(f.robot.landing_substeps),
+            planted_transfer: f.planted_transfer,
             com_z_m: f.robot.com_m[2],
             com_vz_m_s: f.robot.velocity_m_s[2],
             upward_impulse_ns: f.robot.floor_impulse_ns,

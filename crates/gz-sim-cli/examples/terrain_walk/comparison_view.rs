@@ -27,7 +27,21 @@ pub(super) struct View {
     target: Option<(u16, f64, f64)>,
     arrival: Option<f64>,
     landed_load: Option<(f64, f64)>,
+    landing_share: f64,
     surface_z: Option<f64>,
+}
+
+/// Fraction of both feet's upward reaction carried by the newly landed foot.
+/// Use only samples already observed at this replay clock.
+fn landing_share(trace: &[Frame], tick: usize, foot: usize) -> f64 {
+    let mut loads = [0.; 2];
+    for sample in &trace[tick.saturating_sub(19)..=tick] {
+        for (load, impulse) in loads.iter_mut().zip(sample.robot.floor_impulse_ns) {
+            *load += impulse.max(0.);
+        }
+    }
+    let total = loads[0] + loads[1];
+    if total > 0. { loads[foot] / total } else { 0. }
 }
 
 pub(super) fn capture(
@@ -60,6 +74,9 @@ pub(super) fn capture(
                 arrival,
                 landed_load: decision
                     .and_then(|d| report.landed_load(usize::from(d.step_index), sample.robot.tick)),
+                landing_share: decision.map_or(0., |d| {
+                    landing_share(trace, sample.robot.tick, d.swing_foot)
+                }),
                 surface_z: sample.surface.map(|reading| reading.measured_z_m),
             })
         })
@@ -95,6 +112,46 @@ impl View {
                 color,
             );
         }
+    }
+
+    fn transfer_gauge(&self, frame: &mut soft_replay::Frame, secondary: bool, lane: &str) {
+        let (Some((step, _, terrain_z)), Some(x)) = (self.target, self.arrival) else {
+            return;
+        };
+        let y = if secondary { -0.71 } else { 0.71 };
+        let base = DVec3::new(x, y, self.surface_z.unwrap_or(terrain_z) + 0.025);
+        let midpoint = base + 0.15 * DVec3::Z;
+        let id = (1 << 20) + 12 * u64::from(step) + 6 * u64::from(secondary);
+        let name = format!("{lane} step {}", step + 1);
+        frame.add_with_id(
+            id,
+            &format!("{name} load scale"),
+            midpoint,
+            DQuat::IDENTITY,
+            json!({"kind":"box","size":[0.012,0.012,0.3]}),
+            [0.56, 0.59, 0.64, 1.],
+        );
+        frame.add_with_id(
+            id + 2,
+            &format!("{name} equal loads"),
+            midpoint,
+            DQuat::IDENTITY,
+            json!({"kind":"box","size":[0.080,0.015,0.006]}),
+            [1.; 4],
+        );
+        let color = if secondary {
+            [0.10, 0.90, 0.84, 1.]
+        } else {
+            [1., 0.49, 0.10, 1.]
+        };
+        frame.add_with_id(
+            id + 4,
+            &format!("{name} landing foot load share"),
+            base + 0.3 * self.landing_share * DVec3::Z,
+            DQuat::IDENTITY,
+            json!({"kind":"sphere","radius":0.023}),
+            color,
+        );
     }
 
     fn load_gauge(&self, frame: &mut soft_replay::Frame, secondary: bool, name: &str) {
@@ -159,10 +216,10 @@ pub(super) fn write(
     tracked: &[View],
     comparison: Pair,
 ) -> Result<()> {
-    let names = if comparison == Pair::Soft {
-        ["Tracked", "Softened"]
-    } else {
-        ["Original", "Tracked"]
+    let names = match comparison {
+        Pair::Planted => ["Softened", "Planted"],
+        Pair::Soft => ["Tracked", "Softened"],
+        _ => ["Original", "Tracked"],
     };
     if original.len() != tracked.len() {
         return Err("comparison recordings have different lengths".into());
@@ -189,6 +246,9 @@ pub(super) fn write(
         if comparison == Pair::Soft {
             a.load_gauge(&mut frame, false, names[0]);
             b.load_gauge(&mut frame, true, names[1]);
+        } else if comparison == Pair::Planted {
+            a.transfer_gauge(&mut frame, false, names[0]);
+            b.transfer_gauge(&mut frame, true, names[1]);
         }
         frames.push(frame.finish(
             Duration::new(a.scene.seconds, a.scene.nanoseconds),
@@ -202,6 +262,46 @@ pub(super) fn write(
 #[cfg(test)]
 mod gauge_tests {
     use super::*;
+
+    #[test]
+    fn the_bead_uses_a_trailing_window_and_rises_with_the_landing_load() -> Result<()> {
+        let course = Course::Planted { seed: 73 };
+        let mut sim = load(&course.world())?;
+        let (robot, _) = bind(&mut sim, course)?;
+        let mut trace = vec![Frame::observe(&sim, &robot, 0)?; 22];
+        assert_eq!(landing_share(&trace, 0, 1), 0.);
+        trace[0].robot.floor_impulse_ns = [10., 0.];
+        trace[20].robot.floor_impulse_ns = [0.3, 0.1];
+        trace[21].robot.floor_impulse_ns = [0., 10.];
+        let mut view = View {
+            scene: NativeScene {
+                seconds: 2,
+                nanoseconds: 0,
+                visuals: vec![],
+            },
+            target: Some((0, 0.144, 0.004)),
+            arrival: None,
+            landed_load: None,
+            landing_share: landing_share(&trace, 20, 1),
+            surface_z: Some(0.010),
+        };
+        let mut frame = soft_replay::Frame::default();
+        view.transfer_gauge(&mut frame, true, "Planted");
+        assert!(frame.visuals.is_empty());
+        view.arrival = Some(0.143);
+        view.transfer_gauge(&mut frame, true, "Planted");
+        let bead = &frame.visuals[2];
+        assert_eq!(view.landing_share, 0.25);
+        assert_eq!(bead["translation"][0], 0.143);
+        assert!((bead["translation"][2].as_f64().unwrap() - 0.110).abs() < 1e-14);
+        view.landing_share = landing_share(&trace, 21, 1);
+        let mut later = soft_replay::Frame::default();
+        view.transfer_gauge(&mut later, true, "Planted");
+        assert_eq!(bead["id"], later.visuals[2]["id"]);
+        assert!(later.visuals[2]["translation"][2].as_f64().unwrap() > 0.30);
+        Ok(())
+    }
+
     #[test]
     fn gauge_displays_signed_impulse_and_uses_the_current_surface() {
         let mut view = View {
@@ -213,6 +313,7 @@ mod gauge_tests {
             target: Some((0, 0.14, 0.004)),
             arrival: Some(0.141),
             landed_load: None,
+            landing_share: 0.25,
             surface_z: Some(0.010),
         };
         let mut f = soft_replay::Frame::default();

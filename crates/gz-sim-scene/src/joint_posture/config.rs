@@ -19,6 +19,7 @@ pub(super) struct WalkConfig {
     pub sense_terrain: bool,
     pub track_touchdown: bool,
     pub soft_touchdown: bool,
+    pub planted_transfer: bool,
     pub refresh_touchdown_height: bool,
     pub support_link: Option<String>,
 }
@@ -184,6 +185,7 @@ pub(crate) fn parse(
                                 "sense_terrain",
                                 "track_touchdown",
                                 "soft_touchdown",
+                                "planted_transfer",
                                 "refresh_touchdown_height",
                                 "lateral_m",
                                 "length_m",
@@ -283,6 +285,15 @@ pub(crate) fn parse(
                     if soft_touchdown && !track_touchdown {
                         return Err(fault("soft touchdown requires touchdown tracking"));
                     }
+                    let planted_transfer = n
+                        .attribute("planted_transfer")
+                        .map(str::parse::<bool>)
+                        .transpose()
+                        .map_err(|_| fault("invalid planted transfer switch"))?
+                        .unwrap_or(false);
+                    if planted_transfer && !soft_touchdown {
+                        return Err(fault("planted transfer requires soft touchdown"));
+                    }
                     let refresh_touchdown_height = n
                         .attribute("refresh_touchdown_height")
                         .map(str::parse::<bool>)
@@ -296,6 +307,7 @@ pub(crate) fn parse(
                         refresh_touchdown_height,
                         track_touchdown,
                         soft_touchdown,
+                        planted_transfer,
                         sense_terrain,
                         plan,
                         step_ms: period,

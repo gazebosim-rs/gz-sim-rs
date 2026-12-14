@@ -6,14 +6,14 @@ use super::*;
 fn historical_reference_requires_the_original_clock_and_both_impulses() {
     let c = &CASES[0];
     let (t, j, w) = (c.first_load_ms, c.impulse_1ms_ns, c.impulse_20ms_ns);
-    assert!(c.verify_tracked(t, j, w).is_ok());
+    assert!(c.verify_baseline(t, j, w).is_ok());
     for (tick, first, sum) in [
         (t + 1, j, w),
         (t, j + 0.1, w),
         (t, j, w - 0.1),
         (t, f64::NAN, w),
     ] {
-        assert!(c.verify_tracked(tick, first, sum).is_err());
+        assert!(c.verify_baseline(tick, first, sum).is_err());
     }
 }
 
@@ -70,7 +70,7 @@ fn outgoing_branch_refuses_an_unmatched_or_loaded_intervention_state() -> Result
     let output = tempfile::tempdir()?;
     // At clock zero no supporting contact has been solved yet.
     let invalid = output.path().join("unloaded");
-    let refusal = simulate(&invalid, course, 1, Some(&reference))
+    let refusal = simulate(&invalid, course, 1, Some((Change::Approach, &reference)))
         .err()
         .unwrap();
     assert!(
@@ -79,9 +79,16 @@ fn outgoing_branch_refuses_an_unmatched_or_loaded_intervention_state() -> Result
             .contains("invalid airborne intervention")
     );
     assert!(!invalid.join("replay/manifest.json").exists());
+    reference.landing = 0;
+    let invalid = output.path().join("plant-before-contact");
+    let refusal = simulate(&invalid, course, 1, Some((Change::Transfer, &reference)))
+        .err()
+        .unwrap();
+    assert!(refusal.to_string().contains("missing double support"));
+    assert!(!invalid.join("replay/manifest.json").exists());
     reference.native[0].com_m[0] += 0.01;
     let invalid = output.path().join("mismatch");
-    let refusal = simulate(&invalid, course, 1, Some(&reference))
+    let refusal = simulate(&invalid, course, 1, Some((Change::Approach, &reference)))
         .err()
         .unwrap();
     assert!(

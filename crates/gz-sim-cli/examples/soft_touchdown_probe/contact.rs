@@ -17,6 +17,8 @@ pub(super) struct Observation {
     pub target_x_m: Option<f64>,
     pub horizontal_correction_m: Option<f64>,
     pub soft_height_adjustment_m: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planted_transfer: Option<gz_sim_scene::joint_posture::footsteps::PlantedTransfer>,
 }
 impl Observation {
     pub fn read(sim: &Simulation, robot: &Robot, s: &Sample) -> Result<Self> {
@@ -46,6 +48,7 @@ impl Observation {
             target_x_m: ctl.foothold_decision().map(|d| d.chosen_x_m),
             horizontal_correction_m: ctl.touchdown_tracking().map(|d| d.correction_m),
             soft_height_adjustment_m: ctl.soft_touchdown().map(|d| d.height_adjustment_m),
+            planted_transfer: ctl.planted_transfer().copied(),
         })
     }
 }

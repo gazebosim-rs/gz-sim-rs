@@ -15,6 +15,7 @@ fn sample(tick_ms: usize, load: [f64; 2]) -> Observation {
         target_x_m: None,
         horizontal_correction_m: None,
         soft_height_adjustment_m: None,
+        planted_transfer: None,
     }
 }
 #[test]

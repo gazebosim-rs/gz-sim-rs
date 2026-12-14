@@ -79,6 +79,7 @@ fn coulomb_slide_and_static_grip_match_force_balance_on_a_slope() -> Result {
         for _ in 0..200 {
             w.step(DT)?;
             let r = w.normal_reaction_on(f, g)?.unwrap();
+            assert_eq!(w.upward_fixed_impulse(f)?, r.impulse[2]);
             normal += s * r.impulse[0] + c * r.impulse[2];
         }
         let b = w.state(f).unwrap();
@@ -97,6 +98,52 @@ fn coulomb_slide_and_static_grip_match_force_balance_on_a_slope() -> Result {
         assert!(errors[2].abs() < 5e-5);
         assert!(w.terrain_contact(f, g, 0.01)?.unwrap().gap_m.abs() < 0.0002);
     }
+    Ok(())
+}
+
+#[test]
+fn a_foot_spanning_two_decks_reads_the_integrated_public_reaction() -> Result {
+    let mut w = World::new([0., 0., -G])?;
+    let mut foot = block([0., 0., 0.02], Some(2.));
+    foot.velocity[2] = -0.1;
+    let a = add(
+        &mut w,
+        block([-1., 0., -0.02], None),
+        Default::default(),
+        0.,
+    )?;
+    let f = add(&mut w, foot, Default::default(), 0.)?;
+    let b = add(&mut w, block([1., 0., -0.02], None), Default::default(), 0.)?;
+    w.refine_terrain_landings(&[f], &[b, a], 4)?;
+    w.step(DT)?;
+    assert_eq!(w.last_landing_substeps(), 4);
+    let left = w.normal_reaction_on(f, a)?.unwrap().impulse[2];
+    let right = w.normal_reaction_on(f, b)?.unwrap().impulse[2];
+    assert!(left > 0. && right > 0.);
+    let measured = w.upward_fixed_impulse(f)?;
+    assert_eq!(measured, left + right);
+    let predicted = 2. * (w.state(f).unwrap().velocity[2] + 0.1 + G * DT.as_secs_f64());
+    assert!((measured - predicted).abs() < 1e-9);
+    assert_eq!(w.upward_fixed_impulse(a)?, 0.);
+    w.reset()?;
+    assert_eq!(w.upward_fixed_impulse(f)?, 0.);
+    assert!(w.remove(f));
+    assert!(w.upward_fixed_impulse(f).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_ceiling_strike_and_a_dynamic_support_are_excluded_from_fixed_ground_load() -> Result {
+    let mut w = World::new([0.; 3])?;
+    let ceiling = add(&mut w, block([0., 0., 0.04], None), Default::default(), 0.)?;
+    let foot = add(&mut w, block([0.; 3], Some(2.)), Default::default(), 0.)?;
+    let mut moving = block([0., 0., -0.04], Some(3.));
+    moving.velocity[2] = 0.5;
+    let lift = add(&mut w, moving, Default::default(), 0.)?;
+    w.step(DT)?;
+    assert!(w.normal_reaction_on(foot, lift)?.unwrap().impulse[2] > 0.);
+    assert!(w.normal_reaction_on(foot, ceiling)?.unwrap().impulse[2] < 0.);
+    assert_eq!(w.upward_fixed_impulse(foot)?, 0.);
     Ok(())
 }
 

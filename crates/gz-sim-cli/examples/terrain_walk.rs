@@ -74,9 +74,15 @@ struct Args {
         requires = "landing_course"
     )]
     soft_touchdown: bool,
-    /// Run the tracked arm first for counterbalanced timing comparisons.
+    /// Compare the softer gait with a load-guided transfer onto the landing foot.
+    #[arg(long, group = "landing_pair", requires = "landing_course")]
+    planted_transfer: bool,
+    /// Run the tracked walker first, or the softened walker for planted-transfer trials.
     #[arg(long, requires = "landing_pair")]
     tracked_first: bool,
+    /// Run the softened baseline first in a planted-transfer comparison.
+    #[arg(long, requires = "planted_transfer", conflicts_with = "tracked_first")]
+    baseline_first: bool,
     /// Recheck a landing patch after a 6 mm rise, 3 mm drop, or unchanged control.
     #[arg(long, conflicts_with_all = ["unseen_seed","course"],group="landing_course")]
     tread_change: Option<TreadChange>,
@@ -99,7 +105,7 @@ fn walk(
     let mut costs = Vec::new();
     for tick in 0..=ticks {
         if tick == changed::EDIT_MS + 1
-            && let Course::Changing { change, .. } | Course::ChangingSoft { change } = course
+            && let Some(change) = course.tread_change()
         {
             changed::edit(sim, change)?;
         }
@@ -164,7 +170,14 @@ fn simulate(
     benchmark: bool,
     xml: String,
 ) -> Result<(Report, Vec<Frame>)> {
-    simulate_capturing(output, course, benchmark, xml, false, |_, _, _| Ok(()))
+    simulate_capturing(
+        output,
+        course,
+        benchmark,
+        xml,
+        Pair::Fixed,
+        |_, _, _| Ok(()),
+    )
 }
 
 fn simulate_capturing(
@@ -172,7 +185,7 @@ fn simulate_capturing(
     course: Course,
     benchmark: bool,
     xml: String,
-    record_loads: bool,
+    comparison: Pair,
     capture: impl FnOnce(&Report, &[Frame], &[(String, String)]) -> Result<()>,
 ) -> Result<(Report, Vec<Frame>)> {
     let output = output.join(course.name());
@@ -197,9 +210,9 @@ fn simulate_capturing(
         trace.push(s);
         Ok(())
     });
-    if record_loads {
+    if matches!(comparison, Pair::Soft | Pair::Planted) {
         let out = BufWriter::new(File::create(output.join("contact-loads.jsonl"))?);
-        measure::write_loads(out, &trace)?;
+        measure::write_loads(out, &trace, comparison)?;
     }
     let measured = walked.and_then(|timing| {
         if let Some(timing) = timing {
@@ -275,7 +288,9 @@ fn execute(args: Args) -> Result<()> {
     {
         return Err("each unseen seed must be unique".into());
     }
-    let comparison = if args.soft_touchdown {
+    let comparison = if args.planted_transfer {
+        Pair::Planted
+    } else if args.soft_touchdown {
         Pair::Soft
     } else if args.track_touchdown {
         Pair::Tracking
@@ -284,24 +299,26 @@ fn execute(args: Args) -> Result<()> {
     };
     fs::create_dir(&args.output)?;
     if let Some(change) = args.tread_change {
-        if comparison == Pair::Soft {
-            let courses = [
+        let soft = Course::ChangingSoft { change };
+        let courses = match comparison {
+            Pair::Planted => [soft, Course::ChangingPlanted { change }],
+            Pair::Soft => [
                 Course::Changing {
                     change,
                     refresh: true,
                 },
-                Course::ChangingSoft { change },
-            ];
-            return compare_pair(
-                &args.output,
-                courses,
-                comparison,
-                args.tracked_first,
-                args.benchmark,
-                Course::world,
-            );
-        }
-        return changed::compare(&args.output, change, args.benchmark);
+                soft,
+            ],
+            _ => return changed::compare(&args.output, change, args.benchmark),
+        };
+        return compare_pair(
+            &args.output,
+            courses,
+            comparison,
+            args.tracked_first || args.baseline_first,
+            args.benchmark,
+            Course::world,
+        );
     }
     if !args.unseen_seed.is_empty() {
         return compare_seeds(
@@ -309,7 +326,7 @@ fn execute(args: Args) -> Result<()> {
             &args.unseen_seed,
             args.benchmark,
             comparison,
-            args.tracked_first,
+            args.tracked_first || args.baseline_first,
             Course::world,
         );
     }
@@ -325,6 +342,7 @@ enum Pair {
     Fixed,
     Tracking,
     Soft,
+    Planted,
 }
 
 fn compare_seeds(
@@ -350,6 +368,7 @@ fn compare_seeds(
             ],
             Pair::Tracking => [sensed, Course::Tracked { seed }],
             Pair::Soft => [Course::Tracked { seed }, Course::Softened { seed }],
+            Pair::Planted => [Course::Softened { seed }, Course::Planted { seed }],
         };
         if let Err(e) = compare_pair(&path, courses, pair, tracked_first, benchmark, world) {
             failures.extend(
@@ -379,7 +398,7 @@ fn compare_pair(
     let mut lanes = Vec::new();
     // Tracked is the candidate in the old comparison and the baseline in the soft comparison.
     let reverse = match pair {
-        Pair::Soft => !tracked_first,
+        Pair::Soft | Pair::Planted => !tracked_first,
         _ => tracked_first,
     };
     if reverse {
@@ -391,14 +410,9 @@ fn compare_pair(
             course,
             benchmark,
             world(course),
-            pair == Pair::Soft,
+            pair,
             |report, trace, frames| {
-                if let Course::Changing {
-                    change,
-                    refresh: true,
-                }
-                | Course::ChangingSoft { change } = course
-                {
+                if let Some(change) = course.tread_change() {
                     changed::first_reading(trace, change)?;
                 }
                 if pair != Pair::Fixed {

@@ -65,8 +65,7 @@ impl Contacts {
         })
     }
 }
-// Millimetre edge positions and top heights, determined from the pre-existing
-// SplitMix64 course definition before evaluating the tracked gait.
+// Millimetre edge positions and top heights for the reserved SplitMix64 courses.
 pub(crate) fn terrain(seed: u64) -> Result<([i32; 3], [i32; 2])> {
     let dimensions = match seed {
         73 => ([170, 389, 576], [4, 5]),
@@ -79,6 +78,9 @@ pub(crate) fn terrain(seed: u64) -> Result<([i32; 3], [i32; 2])> {
         2081 => ([178, 322, 462], [3, 7]),
         5927 => ([160, 321, 475], [4, 6]),
         4093 => ([189, 356, 489], [7, 4]),
+        1373 => ([169, 372, 516], [7, 2]),
+        3259 => ([164, 352, 508], [5, 4]),
+        8087 => ([172, 346, 513], [6, 5]),
         _ => return Err("unexpected terrain seed".into()),
     };
     Ok(dimensions)

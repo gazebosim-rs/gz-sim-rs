@@ -3,8 +3,12 @@
 //! Qualify complete paired cohorts independently of the terrain recorder.
 use super::{Args, Cohort, Lane, Result, Run, STEPS, Value, errors, json};
 use std::path::Path;
+#[path = "soft/continuity.rs"]
+mod continuity;
 #[path = "soft/loads.rs"]
 mod loads;
+#[path = "soft/planted.rs"]
+mod planted;
 #[path = "soft/transfer.rs"]
 mod transfer;
 use loads::Landing;
@@ -14,9 +18,9 @@ struct Trial {
     landings: Vec<Landing>,
 }
 impl Trial {
-    fn read(dir: &Path, seed: u64, lane: Lane) -> Result<Self> {
+    fn read(dir: &Path, seed: u64, lane: Lane, full_window: bool) -> Result<Self> {
         let run = Run::read(dir, seed, lane)?;
-        let landings = loads::read(dir, &run, lane == Lane::Softened)?;
+        let landings = loads::read(dir, &run, full_window)?;
         Ok(Self { run, landings })
     }
     fn status(result: &Result<Self>) -> Value {
@@ -93,20 +97,28 @@ fn compare(base: &[Landing], soft: &[Landing]) -> (bool, Value) {
 }
 
 pub(super) fn verify(args: Args) -> (bool, Value) {
-    let seeds: &[u64] = match args.cohort {
-        Cohort::Holdout => &[907, 2081, 5927],
-        Cohort::Previous => &[529, 1601, 4093],
-        Cohort::Development => &[73],
+    let planting = args.planted_transfer;
+    let seeds: &[u64] = match (planting, args.cohort) {
+        (true, Cohort::Holdout) => &[1373, 3259, 8087],
+        (true, Cohort::Previous) | (false, Cohort::Holdout) => &[907, 2081, 5927],
+        (false, Cohort::Previous) => &[529, 1601, 4093],
+        (_, Cohort::Development) => &[73],
     };
+    let ((baseline, base_lane), (candidate, new_lane)) = if planting {
+        (("softened", Lane::Softened), ("planted", Lane::Planted))
+    } else {
+        (("tracked", Lane::Tracked), ("softened", Lane::Softened))
+    };
+    let compare = if planting { planted::compare } else { compare };
     let mut courses = Vec::new();
-    let mut tracked = Vec::new();
-    let mut softened = Vec::new();
+    let mut before = Vec::new();
+    let mut after = Vec::new();
     let mut cost = Vec::new();
     for &seed in seeds {
         let dir = args.root.join(format!("seed-{seed}"));
-        let a = Trial::read(&dir.join("tracked"), seed, Lane::Tracked);
-        let b = Trial::read(&dir.join("softened"), seed, Lane::Softened);
-        let mut course = json!({"seed":seed,"pair_valid":false,"tracked":Trial::status(&a),"softened":Trial::status(&b)});
+        let a = Trial::read(&dir.join(baseline), seed, base_lane, planting);
+        let b = Trial::read(&dir.join(candidate), seed, new_lane, planting);
+        let mut course = json!({"seed":seed,"pair_valid":false,(baseline):Trial::status(&a),(candidate):Trial::status(&b)});
         if let (Ok(a), Ok(b)) = (a, b) {
             match a.run.pair(&b.run, args.require_timing) {
                 Ok(()) => {
@@ -115,7 +127,7 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                     course["meets_cohort_criteria_on_this_course"] = json!(meets);
                     course["pair_valid"] = json!(true);
                     course["placements"] = json!(a.landings.iter().zip(&b.landings).enumerate().map(|(i,(x,y))|
-                        json!({"step":i+1,"swing_foot":a.run.report.steps[i].swing_foot,"tracked":x,"softened":y,
+                        json!({"step":i+1,"swing_foot":a.run.report.steps[i].swing_foot,(baseline):x,(candidate):y,
                                  "first_1ms_impulse_increased":y.landing_1_20_100ms_ns[0]>x.landing_1_20_100ms_ns[0],
                                  "first_20ms_impulse_increased":y.landing_1_20_100ms_ns[1]>x.landing_1_20_100ms_ns[1],
                                  "initial_contact_dwell_shortened":y.transfer.initial_contact_dwell_ms<x.transfer.initial_contact_dwell_ms
@@ -126,19 +138,19 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                         course["p95_tick_change_ns"] = json!(change);
                         cost.push(change);
                     }
-                    tracked.extend(a.landings);
-                    softened.extend(b.landings);
+                    before.extend(a.landings);
+                    after.extend(b.landings);
                 }
                 Err(e) => course["failure"] = json!(e.to_string()),
             }
         }
         courses.push(course);
     }
-    let complete = tracked.len() == seeds.len() * STEPS;
-    let comparison = complete.then(|| compare(&tracked, &softened));
+    let complete = before.len() == seeds.len() * STEPS;
+    let comparison = complete.then(|| compare(&before, &after));
     let qualified = comparison.as_ref().is_some_and(|(p, _)| *p);
     let report = json!({"cohort":args.cohort,"evidence_complete":complete,"qualified":qualified,
-        "expected_paired_placements":seeds.len()*STEPS,"verified_paired_placements":tracked.len(),
+        "expected_paired_placements":seeds.len()*STEPS,"verified_paired_placements":before.len(),
         "comparison":comparison.map(|(_,s)|s),"courses":courses,
         "mean_of_paired_p95_tick_changes_ns":(cost.len()==seeds.len()).then(|| cost.iter().sum::<i128>() as f64 / cost.len() as f64)});
     (qualified, report)
