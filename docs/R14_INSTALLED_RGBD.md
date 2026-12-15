@@ -6,24 +6,22 @@
 The owner authorized implementation through completion on 2026-12-15. This is
 one bounded increment toward the existing 2.0 robot-application milestone, with
 at most five working days including independent review and required verification.
-Implementation and regression Source are complete, but eleven consolidated
-attempts remain failed or incomplete. The latest local native profiles completed
-with faster compilation and all four pressure cases passing. The normal hook and
-hosted ordinary job failed two incomplete test fixtures; hosted coverage still
-exhausted its budgets. The browser displayed world/control acknowledgements and
-the owned launcher exited0, but the interrupted outer caller leaves application
-qualification incomplete. The next correction completes those fixtures and limits
-compiler-only CI cache archives to the guardian-bound compatible namespace. Other namespaces
-remain on disk. The mixed optimization policy and every gate are preserved.
-Whole-window effectiveness remains UNPROVEN.
-See DELIVERY_PLAN.md for exact measurements and retained failures.
+Runtime implementation is complete. Twelve consolidated attempts remain failed
+or incomplete. The latest local builds took6m28s/6m46s; both historical pressure
+cases passed, while both half-ms cases were interrupted. Root recorded SIGTERM
+with no resource faults; sender and normal exit remain UNKNOWN. Hosted ordinary
+passed, all three coverage jobs exhausted their budgets, and aggregation failed.
+The separate package/application component passed, including installed wire and
+actual browser controls/owned shutdown, in6m10s. This does not accept R14.
 
-Current integration: Main advanced to `eb756a08e759ea049397f28b0507f05151903734`
-with the qualified humanoid return-impact change. A conflict-free unqualified
-merge parent `6fb2456d12833405a99d1db0255c77032b030d00` includes both exact Main and the
-prior R14 draft. The reviewed cache/fixture correction is adopted unchanged.
-Integration Source review is clear; final verification remains pending. This record
-does not upgrade the eleven prior failed attempts.
+The current Source correction bounds compiler-cache footprint and adds an
+authenticated standard manual trigger on the existing review branch. It preserves
+all libraries, source bytes, meaningful tests and strict gates. Whole-window
+throughput remains UNPROVEN until the complete corrected cycle finishes.
+Main basis is `eb756a08e759ea049397f28b0507f05151903734`, integrated by ancestor
+`6fb2456d12833405a99d1db0255c77032b030d00`. This correction's immediate parent is
+unqualified `311a5071527496b583fa1cc2c08b8a4f6415edd0`. See DELIVERY_PLAN.md for
+original results and all preserved failures.
 
 ## Basis and explicit activation
 
@@ -33,7 +31,7 @@ unverified for R13 only; original failures remain failures. The separately
 Source-reviewed verification snapshot
 `2d208c6c67946064a73ec968d1bf5fa37038eea6` is an unverified ancestor contained
 in this R14 candidate, not its immediate parent. The current candidate is based
-on unqualified `ac7e8caf30d1a7a602c8a939294d67cb52689eed`. R14 includes the
+on unqualified `311a5071527496b583fa1cc2c08b8a4f6415edd0`. R14 includes the
 verification changes in its final measurement;
 no previous passing result transfers to the combined candidate.
 

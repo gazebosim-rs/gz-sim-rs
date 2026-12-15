@@ -1,5 +1,44 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The twelfth cycle is FAILED at exact311a5071527496b583fa1cc2c08b8a4f6415edd0.
+Hosted49664849050/1 was fully terminal23:04:19Z: ordinary passed; three coverage
+jobs exhausted their budgets and aggregation failed. All three compiler-only
+saves completed in45–82s, but later cache inventory retained only two renderer
+archives of6,778,841,535 and6,778,879,333 bytes; the saved headless cache was absent.
+A new sibling branch cannot restore those caches. Local Root returned1 after
+953.740s after actualSIGTERM, senderUNKNOWN and no resource faults. Its normal
+result is missing/UNKNOWN; partial stage has3,302members/520missing. Successful
+normal readers and local/official DATA were not run. Historical pressure cases
+passed287.04/288.49s; bothhalf-ms cases were interrupted. Builds6m28/6m46.
+
+The installed package and application component passed separately: all five
+release ELFs, assembly/extraction/relocation,41examples, installed wire5.49s,
+browserworld/Resume/Pause/Reset acknowledgements and ownedlauncher/container
+shutdown. Finitecaller returned0/reaped in370.293s without faults. ExactPNG and
+completed build provenance remain in the main-integration candidate. The owner
+demo remains running; temporarytab32 closed. These facts do not accept R14.
+
+Current correction bounds compiler-only cache footprint, preserves libraries,
+metadata/proc macros/build scripts/dependency sources, and omits final executable
+ELFs from future archives without deleting local products. The companion reuses
+the existing Core-renderer fallback instead of saving another duplicate archive.
+A standard authenticated workflow_dispatch trigger on the existing review branch
+runs all five fresh gates with a new API-created workflow deadline; it does not
+renew a failed run or reuse status/evidence. Source, regression code and whole
+independent review precede one consolidated cycle. Mandatory hooks, strict
+coverage, actual package/application proof and all guards remain required.
+The runtime Rust/Zenoh/schema/RGBD scope is unchanged. No new version is selected.
+
+The candidate is based on unqualified311a5071, which already includes current
+Main eb756a08e759ea049397f28b0507f05151903734. Previous candidates, all twelve
+failed/incomplete windows, Fuel and all original evidence remain preserved.
+A prepared continuation never forked: group-writable generated procedure code
+was correctly refused, then permissions corrected; no new test job started.
+Its reviewed native-session launcher and bounded executable-preservation steps
+will be rebound to this complete correction. Their effectiveness remains unproven.
+
+## Previous checkpoints
+
 The eleventh consolidated window failed. At reviewed tree62366a0de69d4d2b1664a2651c144c789e282df4
 and draftac7e8caf30d1a7a602c8a939294d67cb52689eed, the normal hook returned and
 reaped1 in1,399.207 seconds (23m19s), without guard faults. Its539 Python tests

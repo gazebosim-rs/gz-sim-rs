@@ -558,8 +558,9 @@ class CiOrdinaryGuardian(unittest.TestCase):
             ("--ci-renderer-core", "verify-core-renderer"),
             ("--renderer-companion", "verify-renderer"),
         ]
-        for mode, role in roles:
-            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory:
+        for mode, role, event in ((mode, role, event) for mode, role in roles
+                                  for event in ('push', 'workflow_dispatch')):
+            with self.subTest(role=role, event=event), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory).resolve()
                 script = root / "scripts/verify.py"
                 script.parent.mkdir()
@@ -571,7 +572,7 @@ class CiOrdinaryGuardian(unittest.TestCase):
                 selected.mkdir(parents=True, mode=0o700); base.chmod(0o700)
                 (base / ".lock").write_bytes(b""); (base / ".lock").chmod(0o600)
                 environment = dict(GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS="1740",
-                    GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY="owner/repo", GITHUB_REF="refs/heads/review/test",
+                    GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY="owner/repo", GITHUB_REF="refs/heads/review/test",
                     GITHUB_RUN_ID="20", GITHUB_RUN_ATTEMPT="2", GZ_CI_RUN_NAME="profiles-ci-20-2",
                     CHECK_NAME=role, GITHUB_OUTPUT=str(root / "cache-output"),
                     GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS="")
@@ -613,8 +614,15 @@ class CiOrdinaryGuardian(unittest.TestCase):
                     now[0] += 6
                     self.assertEqual(deadline - now[0], 149)
                     reuse.build_cache_admission(environment, root)
-                    self.assertEqual((root / "cache-output").read_text(), "safe=true\ntar_options=\n")
+                    admitted = dict(line.split("=", 1) for line in (root / "cache-output").read_text().splitlines())
+                    self.assertEqual(admitted["safe"], "true")
+                    self.assertTrue(admitted["tar_options"].startswith("--exclude-from="))
+                    exclusion = Path(admitted["tar_options"].removeprefix("--exclude-from="))
+                    self.assertEqual(exclusion.parent, selected)
+                    self.assertEqual(exclusion.stat().st_mode & 0o777, 0o600)
+                    self.assertIn(str(exclusion), exclusion.read_text().splitlines())
                     self.assertFalse(json.loads(report_path.read_text())["passed"])
+                    exclusion.unlink()  # Retire only this fixture's optional-save control file.
                     (root / "cache-output").unlink()
                     report_path.chmod(0o660)
                     reuse.build_cache_admission(environment, root)

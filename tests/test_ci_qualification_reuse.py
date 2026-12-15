@@ -93,7 +93,8 @@ class ExactReviewQualification(unittest.TestCase):
             with self.subTest(mutation=mutation): self.assertFalse(self.valid(artifacts=artifacts))
 
     def test_non_main_push_and_every_pull_request_never_query_or_reuse(self):
-        for event, ref in [('push', 'refs/heads/review/bounded'), ('pull_request', 'refs/pull/1/merge')]:
+        for event, ref in [('push', 'refs/heads/review/bounded'), ('pull_request', 'refs/pull/1/merge'),
+                           ('workflow_dispatch', 'refs/heads/main')]:
             with patch.dict(self.environment, GITHUB_EVENT_NAME=event, GITHUB_REF=ref), \
                     patch.object(reuse, 'review_run') as validation:
                 result = reuse.lookup(self.environment, lambda _: self.fail('unexpected API'), self.now)
@@ -114,6 +115,32 @@ class ExactReviewQualification(unittest.TestCase):
         self.assertEqual(len(paths), 4)
         self.assertIn('head_sha=' + self.sha, paths[1])
         self.assertIn('/runs/10/attempts/2/jobs?', paths[2])
+
+    def test_main_push_can_reuse_prior_dispatch_only_with_complete_original_proof(self):
+        dispatched = dict(self.run, event='workflow_dispatch')
+        calls = []
+        def fetch(path):
+            calls.append(path)
+            if path.endswith('/runs/20'): return self.current
+            if '/workflows/ci.yml/runs?' in path: return {'workflow_runs': [dispatched]}
+            if '/attempts/2/jobs?' in path: return self.jobs
+            if '/runs/10/artifacts?' in path: return self.artifacts
+            self.fail(path)
+        self.assertEqual(reuse.lookup(self.environment, fetch, self.now), dispatched)
+        self.assertNotIn('event=', calls[1])
+        for field, value in [('head_sha', 'b' * 40), ('conclusion', 'failure'),
+                             ('head_branch', 'main'), ('head_repository', {'full_name': 'fork/repo'}),
+                             ('updated_at', self.current['created_at'])]:
+            with self.subTest(field=field):
+                self.assertFalse(self.valid(run=dict(dispatched, **{field: value})))
+        failed = deepcopy(self.jobs); failed['jobs'][0]['conclusion'] = 'failure'
+        self.assertFalse(self.valid(run=dispatched, jobs=failed))
+        missing = deepcopy(self.artifacts); missing['artifacts'].pop(); missing['total_count'] -= 1
+        self.assertFalse(self.valid(run=dispatched, artifacts=missing))
+        with patch.object(reuse, 'review_run') as review:
+            self.assertIsNone(reuse.lookup(dict(self.environment, GITHUB_EVENT_NAME='workflow_dispatch'),
+                                          lambda _: self.fail('dispatch must run fresh gates'), self.now))
+            review.assert_not_called()
 
     def test_unknown_api_falls_back_to_full_gate_without_a_passing_claim(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -190,7 +217,14 @@ class ExactReviewQualification(unittest.TestCase):
                        GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='1440', CHECK_NAME='verify-core-inputs',
                        GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS='')
             reuse.build_cache_admission(env, root)
-            self.assertEqual(output.read_text(), 'safe=true\ntar_options=\n')
+            self.assertTrue(output.read_text().startswith('safe=true\ntar_options=--exclude-from='))
+            exclusion_file = Path(output.read_text().split('--exclude-from=', 1)[1].strip())
+            self.assertEqual(exclusion_file.stat().st_mode & 0o777, 0o600)
+            exclusion_file.unlink()
+            output.unlink()
+            reuse.build_cache_admission(dict(env, GITHUB_EVENT_NAME='workflow_dispatch'), root)
+            self.assertTrue(output.read_text().startswith('safe=true\ntar_options=--exclude-from='))
+            Path(output.read_text().split('--exclude-from=', 1)[1].strip()).unlink()
             output.unlink()
             reuse.build_cache_admission(dict(env, GITHUB_EVENT_NAME='pull_request'), root)
             self.assertEqual(output.read_text(), 'safe=false\n')
@@ -201,7 +235,10 @@ class ExactReviewQualification(unittest.TestCase):
                                    '--ci-run-name', 'profiles-ci-20-2']
             report.write_text(json.dumps(ordinary))
             reuse.build_cache_admission(dict(env, CHECK_NAME='verify-ordinary'), root)
-            self.assertEqual(output.read_text(), 'safe=true\ntar_options=\n')
+            self.assertTrue(output.read_text().startswith('safe=true\ntar_options=--exclude-from='))
+            exclusion_file = Path(output.read_text().split('--exclude-from=', 1)[1].strip())
+            self.assertEqual(exclusion_file.stat().st_mode & 0o777, 0o600)
+            exclusion_file.unlink()
             output.unlink()
             reuse.build_cache_admission(env, root)
             self.assertEqual(output.read_text(), 'safe=false\n')
@@ -226,24 +263,59 @@ class ExactReviewQualification(unittest.TestCase):
             base = root / 'compiler-cache'
             base.mkdir(mode=0o700)
             (base / '.lock').write_bytes(b'original lock metadata')
-            (base / '.lock').chmod(0o600)
             current = base / ('a' * 64)
             old = [base / (letter * 64) for letter in ('b', 'c')]
+            omitted = []
+            kept = []
             for namespace in [current, *old]:
                 namespace.mkdir(mode=0o700)
                 for lane in ('ordinary', 'coverage-headless', 'coverage-renderer'):
-                    target = namespace / lane / 'debug/deps'
-                    target.mkdir(parents=True)
-                    (target / 'compiler.rlib').write_bytes((namespace.name + lane).encode())
+                    debug = namespace / lane / 'debug'
+                    for relative in ('deps/compiler.rlib', 'deps/compiler.rmeta',
+                                     'deps/proc_macro.so', 'deps/reusable.o',
+                                     'build/fixture/build-script-build', '.fingerprint/fixture/metadata'):
+                        path = debug / relative
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(b'\x7fELF' + relative.encode())
+                        kept.append(path)
+                    for relative in ('deps/simulation-test', 'examples/example-test', 'gz-preview'):
+                        path = debug / relative
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(b'\x7fELF' + relative.encode())
+                        omitted.append(path)
+            alias = current / 'ordinary/debug/hardlinked-test'
+            os.link(current / 'ordinary/debug/deps/simulation-test', alias)
+            omitted.append(alias)
             downloads = root / 'cargo-downloads'
             downloads.mkdir()
             (downloads / 'source.crate').write_bytes(b'original registry source')
+            # Establish the real owned/non-writable admission precondition,
+            # independent of the caller's umask. The proc macro, reusable object
+            # and build script stay cached even with their executable bits set.
+            for tree in (base, downloads):
+                for path in [tree, *tree.rglob('*')]:
+                    path.chmod(0o700 if path.is_dir() else 0o600)
+            for path in omitted + [p for p in kept if p.suffix in ('.so', '.o') or p.name == 'build-script-build']:
+                path.chmod(0o700)
             inputs = [path for tree in (base, downloads) for path in tree.rglob('*') if path.is_file()]
-            original = {path: path.read_bytes() for path in inputs}
+            original = {path: (path.read_bytes(), path.stat().st_mode) for path in inputs}
             options = reuse.build_cache_tar_options(
                 dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS=''),
                 dict(build_cache_namespace=str(current)))
-            self.assertEqual(options.split(), ['--exclude=' + str(path) for path in old])
+            exclusion_file = Path(options.removeprefix('--exclude-from='))
+            self.assertLess(len(options), 1024)
+            self.assertEqual(exclusion_file.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(set(exclusion_file.read_text().splitlines()),
+                             {str(p) for p in old + [p for p in omitted if p.is_relative_to(current)] + [exclusion_file]})
+            first_control = exclusion_file
+            first_control_bytes = first_control.read_bytes()
+            options = reuse.build_cache_tar_options(
+                dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS=''),
+                dict(build_cache_namespace=str(current)))
+            exclusion_file = Path(options.removeprefix('--exclude-from='))
+            self.assertNotEqual(first_control, exclusion_file)
+            self.assertIn(str(first_control), exclusion_file.read_text().splitlines())
+            self.assertEqual(first_control.read_bytes(), first_control_bytes)
             manifest = root / 'manifest.txt'
             manifest.write_text(str(base) + '\n' + str(downloads) + '\n')
             archive = root / 'cache.tzst'
@@ -254,7 +326,7 @@ class ExactReviewQualification(unittest.TestCase):
                 '--use-compress-program', 'zstdmt'], env=environment,
                 capture_output=True, text=True, timeout=15)
             self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
-            # Never let exclusions hide an incorrectly retained member on readback.
+            # Disable exclusions during readback so a bad saved member is visible.
             listed = subprocess.run(['/usr/bin/tar', '-tf', str(archive), '-P',
                 '--use-compress-program', 'unzstd'], env=dict(environment, TAR_OPTIONS=''),
                 capture_output=True, text=True, timeout=15)
@@ -262,11 +334,13 @@ class ExactReviewQualification(unittest.TestCase):
             members = {line.rstrip('/') for line in listed.stdout.splitlines()}
             self.assertIn(str(base / '.lock'), members)
             self.assertIn(str(downloads / 'source.crate'), members)
-            for lane in ('ordinary', 'coverage-headless', 'coverage-renderer'):
-                self.assertIn(str(current / lane / 'debug/deps/compiler.rlib'), members)
+            for path in kept:
+                if path.is_relative_to(current): self.assertIn(str(path), members)
+            for path in omitted + [first_control, exclusion_file]: self.assertNotIn(str(path), members)
+            self.assertEqual(first_control.read_bytes(), first_control_bytes)
             for path in old:
                 self.assertFalse(any(name == str(path) or name.startswith(str(path) + '/') for name in members))
-            self.assertEqual(original, {path: path.read_bytes() for path in inputs})
+            self.assertEqual(original, {path: (path.read_bytes(), path.stat().st_mode) for path in inputs})
             self.assertTrue(all(path.is_dir() for path in [current, *old]))
 
     def test_cache_filter_refuses_foreign_options_wrong_namespace_and_unsafe_entries(self):
@@ -279,7 +353,14 @@ class ExactReviewQualification(unittest.TestCase):
             lock = base / '.lock'; lock.write_bytes(b''); lock.chmod(0o600)
             environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS='')
             report = dict(build_cache_namespace=str(selected))
-            self.assertEqual(reuse.build_cache_tar_options(environment, report), '')
+            options = reuse.build_cache_tar_options(environment, report)
+            exclusion_file = Path(options.removeprefix('--exclude-from='))
+            self.assertEqual(exclusion_file.read_text(), str(exclusion_file) + '\n')
+            exclusion_file.unlink()
+            with patch.object(reuse.time, 'monotonic', side_effect=[0, 0, 21]):
+                with self.assertRaisesRegex(ValueError, 'after control write'):
+                    reuse.build_cache_tar_options(environment, report)
+            self.assertFalse(list(selected.glob('.cache-save-excludes-*')))
             for altered in (dict(environment, TAR_OPTIONS='--exclude=/anything'),
                             dict(environment, GZ_VERIFY_BUILD_CACHE=str(base / '..'))):
                 with self.subTest(environment=altered), self.assertRaises(ValueError):
@@ -304,6 +385,45 @@ class ExactReviewQualification(unittest.TestCase):
             with self.assertRaises(ValueError):
                 reuse.build_cache_tar_options(dict(environment, GZ_VERIFY_BUILD_CACHE=str(unsafe)),
                                               dict(build_cache_namespace=str(unsafe / ('a' * 64))))
+
+    def test_cache_filter_refuses_unsafe_elf_paths_and_bounds_without_changing_originals(self):
+        with tempfile.TemporaryDirectory(prefix='gz-cache-elf-guard-') as directory:
+            base = Path(directory).resolve() / 'cache'
+            selected = base / ('a' * 64)
+            deps = selected / 'ordinary/debug/deps'
+            deps.mkdir(parents=True, mode=0o700)
+            for path in (base, selected, selected / 'ordinary', deps.parent): path.chmod(0o700)
+            lock = base / '.lock'; lock.write_bytes(b''); lock.chmod(0o600)
+            environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS='')
+            report = dict(build_cache_namespace=str(selected))
+            original = deps / 'test'; original.write_bytes(b'\x7fELForiginal'); original.chmod(0o700)
+            for name in ('unsafe name', 'unsafe[glob]'):
+                bad = deps / name; bad.write_bytes(b'\x7fELFbad'); bad.chmod(0o700)
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    reuse.build_cache_tar_options(environment, report)
+                bad.unlink()
+            control = selected / '.cache-save-excludes-abcdefgh.txt'
+            control.write_bytes(b'--exclude=/anything\n'); control.chmod(0o600)
+            with self.assertRaisesRegex(ValueError, 'invalid prior'):
+                reuse.build_cache_tar_options(environment, report)
+            control.unlink()
+            unknown = selected / '.cache-save-excludes-not-a-control.txt'
+            unknown.write_text(str(selected) + '\n'); unknown.chmod(0o600)
+            with self.assertRaisesRegex(ValueError, 'unknown'):
+                reuse.build_cache_tar_options(environment, report)
+            unknown.unlink()
+            bad = deps / 'linked'; bad.symlink_to(original)
+            with self.assertRaises(ValueError): reuse.build_cache_tar_options(environment, report)
+            bad.unlink()
+            original.chmod(0o720)
+            with self.assertRaises(ValueError): reuse.build_cache_tar_options(environment, report)
+            original.chmod(0o700)
+            for number in range(1500):
+                path = deps / ('test-' + str(number)); path.write_bytes(b'\x7fELFextra'); path.chmod(0o700)
+            with self.assertRaisesRegex(ValueError, 'executable inventory'):
+                reuse.build_cache_tar_options(environment, report)
+            self.assertEqual(original.read_bytes(), b'\x7fELForiginal')
+            self.assertFalse(list(selected.glob('.cache-save-excludes-*')))
 
     def test_prior_completion_must_be_strictly_before_main_including_equal_second_refusal(self):
         # API timestamps do not establish ordering within an equal second.
@@ -364,8 +484,10 @@ class ExactReviewQualification(unittest.TestCase):
         return environment, run, jobs, artifacts, now, fetch
 
     def test_current_input_auth_binds_three_actual_jobs_attempt_artifacts_and_trusted_index_hashes(self):
-        for fork in (False, True):
+        for event in ('push', 'pull_request', 'workflow_dispatch'):
+            fork = event == 'pull_request'
             environment, run, jobs, artifacts, now, fetch = self.current_input_fixture(fork)
+            environment['GITHUB_EVENT_NAME'] = run['event'] = event
             result = reuse.authenticate_current_inputs(environment, fetch, now)
             self.assertEqual((result['run_id'], result['attempt']), (20, 2))
             self.assertEqual(result['index_sha256'], {'headless': '1' * 64, 'renderer': '2' * 64})
@@ -388,6 +510,19 @@ class ExactReviewQualification(unittest.TestCase):
             elif mutation == 'pre-run-artifact': artifacts['artifacts'][0]['created_at'] = '2026-12-14T23:00:00Z'
             elif mutation == 'wrong-current-attempt': run['run_attempt'] = 1
             elif mutation == 'wrong-current-source': run['head_sha'] = 'c' * 40
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                reuse.authenticate_current_inputs(environment, fetch, now)
+
+    def test_dispatch_auth_refuses_other_ref_fork_merge_source_and_failed_current_jobs(self):
+        for mutation in ('ref', 'branch', 'fork', 'source', 'attempt', 'failed-job'):
+            environment, run, jobs, artifacts, now, fetch = self.current_input_fixture()
+            environment['GITHUB_EVENT_NAME'] = run['event'] = 'workflow_dispatch'
+            if mutation == 'ref': environment['GITHUB_REF'] = 'refs/tags/main'
+            elif mutation == 'branch': run['head_branch'] = 'other'
+            elif mutation == 'fork': environment['GZ_CI_HEAD_REPOSITORY'] = 'fork/repo'
+            elif mutation == 'source': environment['GITHUB_SHA'] = 'b' * 40
+            elif mutation == 'attempt': run['run_attempt'] = 1
+            elif mutation == 'failed-job': jobs['jobs'][0]['conclusion'] = 'failure'
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 reuse.authenticate_current_inputs(environment, fetch, now)
 

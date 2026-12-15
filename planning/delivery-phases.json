@@ -23958,7 +23958,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Complete the two retention fixtures and compatible-namespace compiler-cache archive correction, independently review Source, then one consolidated required R14 verification within the original shared budget. Preserve all eleven failed windows.",
+  "current_development_task": "Complete bounded compiler-cache footprint and authenticated fresh workflow_dispatch qualification; batch Source/regressions/docs and independent review before final required checks. Preserve all12 failed windows and every original.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71812,12 +71812,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "current_main_integrated_source_clear",
+    "state": "cache_capacity_and_fresh_trigger_source_implementation",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-main-integration-20261215",
-    "parent_commit": "6fb2456d12833405a99d1db0255c77032b030d00",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-capacity-20261215",
+    "parent_commit": "311a5071527496b583fa1cc2c08b8a4f6415edd0",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "13-path correction and current Main integration Source CLEAR; no tests run; final verification pending",
+    "verification_snapshot_status": "Runtime R14 implemented; cache capacity/trigger correction under Source implementation; no new checks run",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71854,7 +71854,7 @@
     }
   },
   "current_R14_verification": {
-    "state": "current_main_integrated_source_clear",
+    "state": "cache_capacity_and_fresh_trigger_source_implementation",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71872,7 +71872,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-main-integration-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-capacity-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71924,7 +71924,7 @@
       "protected": "Fuel78 ancestry records, live demo, all containers/images, Source/pending/frozen trees and ELF/RAW/archive verification evidence"
     },
     "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-fixture-isolation-20261215",
-    "current_parent": "6fb2456d12833405a99d1db0255c77032b030d00",
+    "current_parent": "311a5071527496b583fa1cc2c08b8a4f6415edd0",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -72493,6 +72493,55 @@
       "merge_conflicts": false,
       "accepted": false,
       "Source_review": "CLEAR_interaction_boundary_no_overlap"
+    },
+    "twelfth_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-main-integration-20261215",
+      "tree": "fff81d7370a31bee659bda0ea3e1f73480a020de",
+      "unqualified_commit": "311a5071527496b583fa1cc2c08b8a4f6415edd0",
+      "root_exit": 1,
+      "root_seconds": 953.7404955278616,
+      "root_faults": [],
+      "actual_signal": 15,
+      "sender": "UNKNOWN",
+      "signal_receipt_time": "UNKNOWN_completion_follows_retirement",
+      "normal_exit": null,
+      "normal_result_missing": true,
+      "stage": {
+        "checks_state": "checks_failed",
+        "evidence_state": "partial",
+        "members": 3302,
+        "missing": 520
+      },
+      "build_seconds": {
+        "headless": 388,
+        "renderer": 406
+      },
+      "historical_pressure_seconds": [
+        287.04,
+        288.49
+      ],
+      "half_ms_completed": false,
+      "hosted": {
+        "run": 49664849050,
+        "attempt": 1,
+        "state": "FAILED",
+        "all5_terminal": "2026-12-15T23:04:19Z",
+        "ordinary": "SUCCESS",
+        "coverage": "all3FAILED_budget",
+        "aggregate": "FAILED"
+      },
+      "package_components_passed": true,
+      "app_caller_exit": 0,
+      "app_caller_reaped": true,
+      "app_caller_seconds": 370.293083749013,
+      "app_faults": [],
+      "installed_wire_seconds": 5.49,
+      "browser_world_controls_verified": true,
+      "owned_shutdown_verified": true,
+      "owner_demo_running": true,
+      "temporary_tab_closed": true,
+      "accepted": false,
+      "qualified": false
     }
   }
 }

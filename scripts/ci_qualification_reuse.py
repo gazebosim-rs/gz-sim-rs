@@ -11,6 +11,7 @@ import re
 import stat
 import sys
 import time
+import tempfile
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -37,7 +38,7 @@ def timestamp(value):
 
 
 def review_run(run, current, repository, sha):
-    """Only a real prior review PUSH can supply proof; Main cannot recurse."""
+    """Only a completed prior review push/dispatch supplies proof; Main cannot recurse."""
     return (type(run.get('id')) is int and run['id'] != current['id']
             and type(run.get('run_attempt')) is int and run['run_attempt'] > 0
             and type(run.get('run_number')) is int
@@ -45,7 +46,7 @@ def review_run(run, current, repository, sha):
             and run.get('repository', {}).get('full_name') == repository
             and run.get('head_repository', {}).get('full_name') == repository
             and run.get('head_sha') == sha and run.get('path') == WORKFLOW
-            and run.get('event') == 'push' and run.get('status') == 'completed'
+            and run.get('event') in ('push', 'workflow_dispatch') and run.get('status') == 'completed'
             and run.get('conclusion') == 'success'
             and isinstance(run.get('head_branch'), str)
             and run['head_branch'].startswith('review/')
@@ -114,7 +115,7 @@ def lookup(environment, fetch, now):
             or current.get('event') != 'push' or current.get('head_branch') != 'main'
             or current.get('path') != WORKFLOW or type(current.get('run_number')) is not int):
         return None
-    query = urlencode(dict(event='push', status='completed', head_sha=sha, per_page=20))
+    query = urlencode(dict(status='completed', head_sha=sha, per_page=20))
     candidates = fetch(f'{base}/workflows/ci.yml/runs?{query}').get('workflow_runs', [])
     for run in candidates[:3]:
         if not review_run(run, current, repository, sha):
@@ -183,20 +184,128 @@ def build_cache_tar_options(environment, report):
         if entry == selected:
             selected_seen = True
         else:
-            excluded.append('--exclude=' + str(entry))
+            excluded.append(str(entry))
     if not selected_seen or not lock_seen:
         raise ValueError('admitted compiler namespace or base lock is absent')
-    options = ' '.join(sorted(excluded))
-    if len(options.encode()) > 32768:
-        raise ValueError('compiler-cache exclusions exceed bound')
-    return options
+
+    # Final test/application ELFs need not travel in the compiler-library cache.
+    # Keep compiler libraries, proc macros and build-script products in place.
+    # Only the three Cargo output directories below are inspected; debug/build
+    # is deliberately retained, including its executable build scripts.
+    scan_started = time.monotonic()
+    scan_deadline = min(scan_started + 20,
+                        float(environment.get('GZ_VERIFY_DEADLINE', scan_started + 141)) - 120)
+    entries = executable_count = 0
+    def inventory(directory):
+        nonlocal entries
+        if directory.resolve() != directory or not owned(directory.lstat(), True):
+            raise ValueError('unsafe compiler-cache output directory')
+        with os.scandir(directory) as scan:
+            for count, item in enumerate(scan, 1):
+                entries += 1
+                if time.monotonic() >= scan_deadline:
+                    raise ValueError('compiler-cache scan exhausted save headroom')
+                if count > 50000 or entries > 200000:
+                    raise ValueError('compiler-cache output inventory exceeds bound')
+                path = Path(item.path)
+                info = path.lstat()
+                if (not re.fullmatch(r'/[A-Za-z0-9_./-]+', str(path))
+                        or path.resolve() != path
+                        or not (owned(info, True)
+                                or (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                                    and not info.st_mode & 0o022 and info.st_nlink >= 1))):
+                    raise ValueError('unknown or unsafe compiler-cache output entry')
+                yield path, info
+
+    for lane, lane_info in inventory(selected):
+        if re.fullmatch(r'\.cache-save-excludes-[a-z0-9_]{8}\.txt', lane.name):
+            if (not owned(lane_info, False) or stat.S_IMODE(lane_info.st_mode) != 0o600
+                    or not 0 < lane_info.st_size <= 512 * 1024):
+                raise ValueError('unsafe prior compiler-cache exclusion control')
+            identity = lambda value: (value.st_dev, value.st_ino, value.st_uid,
+                                      value.st_mode, value.st_nlink, value.st_size,
+                                      value.st_mtime_ns, value.st_ctime_ns)
+            with os.fdopen(os.open(lane, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+                if identity(os.fstat(stream.fileno())) != identity(lane_info):
+                    raise ValueError('compiler-cache control descriptor changed')
+                body = stream.read(512 * 1024 + 1)
+                if (identity(os.fstat(stream.fileno())) != identity(lane_info)
+                        or identity(lane.lstat()) != identity(lane_info)):
+                    raise ValueError('compiler-cache control changed')
+            lines = body.decode('ascii').splitlines()
+            if (len(body) != lane_info.st_size or not body.endswith(b'\n') or not lines
+                    or str(lane) not in lines
+                    or any(not re.fullmatch(r'/[A-Za-z0-9_./-]+', line)
+                           or str(Path(line)) != line or os.path.normpath(line) != line
+                           or not Path(line).is_relative_to(base) for line in lines)):
+                raise ValueError('invalid prior compiler-cache exclusion control')
+            # Never apply its contents: recompute current exclusions and omit
+            # only the authenticated old control itself, without deleting it.
+            excluded.append(str(lane))
+            continue
+        if not re.fullmatch(r'[a-z][a-z0-9-]*', lane.name) or not stat.S_ISDIR(lane_info.st_mode):
+            raise ValueError('unknown compiler-cache lane')
+        debug = lane / 'debug'
+        if not debug.exists() and not debug.is_symlink():
+            continue
+        directories = [debug]
+        for name in ('deps', 'examples'):
+            child = debug / name
+            if child.exists() or child.is_symlink():
+                directories.append(child)
+        for directory in directories:
+            for path, info in inventory(directory):
+                if (stat.S_ISDIR(info.st_mode) or path.suffix in ('.so', '.o', '.rlib', '.rmeta')
+                        or not info.st_mode & 0o111):
+                    continue
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+                identity = lambda value: (value.st_dev, value.st_ino, value.st_uid,
+                                          value.st_mode, value.st_nlink, value.st_size,
+                                          value.st_mtime_ns, value.st_ctime_ns)
+                with os.fdopen(fd, 'rb') as stream:
+                    if identity(os.fstat(stream.fileno())) != identity(info):
+                        raise ValueError('compiler-cache executable descriptor changed')
+                    magic = stream.read(4)
+                    if (identity(os.fstat(stream.fileno())) != identity(info)
+                            or identity(path.lstat()) != identity(info)):
+                        raise ValueError('compiler-cache executable changed')
+                if magic == b'\x7fELF':
+                    executable_count += 1
+                    if executable_count > 1500:
+                        raise ValueError('compiler-cache executable inventory exceeds bound')
+                    excluded.append(str(path))
+
+    # Keep TAR_OPTIONS short even for 1500 long absolute executable names.
+    # Exclusive0600 creation refuses pre-existing content; the list excludes
+    # itself so it cannot accumulate or alter the v1 archive path contract.
+    descriptor, filename = tempfile.mkstemp(prefix='.cache-save-excludes-', suffix='.txt', dir=selected)
+    exclusion_file = Path(filename)
+    try:
+        options = '--exclude-from=' + str(exclusion_file)
+        if len(options.encode()) > 32768 or time.monotonic() >= scan_deadline:
+            raise ValueError('compiler-cache exclusion option or scan exceeds bound')
+        lines = sorted([*excluded, str(exclusion_file)])
+        body = ('\n'.join(lines) + '\n').encode('ascii')
+        if len(body) > 512 * 1024:
+            raise ValueError('compiler-cache exclusions exceed bound')
+        with os.fdopen(descriptor, 'wb') as stream:
+            descriptor = None
+            stream.write(body)
+        if time.monotonic() >= scan_deadline:
+            raise ValueError('compiler-cache scan exhausted save headroom after control write')
+        return options
+    except BaseException:
+        if descriptor is not None:
+            os.close(descriptor)
+        exclusion_file.unlink()
+        raise
 
 
 def build_cache_admission(environment, root=Path('.')):
     safe = False
     tar_options = ''
     try:
-        if (environment.get('GITHUB_EVENT_NAME') == 'push'
+        if (environment.get('GITHUB_EVENT_NAME') in ('push', 'workflow_dispatch')
                 and environment.get('GITHUB_REPOSITORY')
                 and environment.get('GITHUB_REF', '').startswith('refs/heads/')
                 and float(environment['GZ_VERIFY_DEADLINE']) - time.monotonic() > 120):
@@ -271,9 +380,11 @@ def authenticate_current_inputs(environment, fetch, now):
             or not re.fullmatch(r'[0-9a-f]{40}', api_sha)
             or run_id <= 0 or attempt <= 0
             or environment['GZ_CI_RUN_NAME'] != f'profiles-ci-{run_id}-{attempt}'
-            or environment['GITHUB_EVENT_NAME'] not in ('push', 'pull_request')
-            or (environment['GITHUB_EVENT_NAME'] == 'push'
-                and (source_sha != api_sha or head_repository != repository))):
+            or environment['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+            or (environment['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch')
+                and (source_sha != api_sha or head_repository != repository))
+            or (environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+                and not environment.get('GITHUB_REF', '').startswith('refs/heads/'))):
         raise ValueError('current CI Source/run identity differs')
     indexes = {role: environment[key] for role, key in (
         ('headless', 'GZ_CI_HEADLESS_INDEX_SHA'), ('renderer', 'GZ_CI_RENDERER_INDEX_SHA'))}
@@ -288,7 +399,9 @@ def authenticate_current_inputs(environment, fetch, now):
             or run.get('repository', {}).get('full_name') != repository
             or run.get('head_repository', {}).get('full_name') != head_repository
             or run.get('event') != environment['GITHUB_EVENT_NAME']
-            or run.get('status') != 'in_progress'):
+            or run.get('status') != 'in_progress'
+            or (environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+                and run.get('head_branch') != environment['GITHUB_REF'].removeprefix('refs/heads/'))):
         raise ValueError('authenticated current workflow identity differs')
     jobs = fetch(f'{base}/attempts/{attempt}/jobs?per_page=100')
     artifacts = fetch(f'{base}/artifacts?per_page=100')

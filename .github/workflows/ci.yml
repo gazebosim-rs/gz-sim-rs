@@ -1,5 +1,5 @@
 name: simulator
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
   actions: read
@@ -17,6 +17,7 @@ jobs:
     name: verify-ordinary
     if: >-
       github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)
@@ -60,7 +61,13 @@ jobs:
                   or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
                   or run.get('event') != os.environ['GITHUB_EVENT_NAME']
                   or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
-                  or (os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_SHA'] != run.get('head_sha'))
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
                   or run.get('path') != '.github/workflows/ci.yml'):
               raise ValueError('deadline API identity differs')
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
@@ -291,13 +298,13 @@ jobs:
           if-no-files-found: error
       - name: Admit optional build-only cache
         id: cache_admission
-        if: always() && !cancelled() && github.event_name == 'push' && steps.qualification.outputs.reused != 'true'
+        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
         continue-on-error: true
         timeout-minutes: 1
         run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Save completed build-only cache
         # A failed check stays failed; only a returned/reaped child admits products.
-        if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
@@ -314,6 +321,7 @@ jobs:
     name: verify-core-inputs
     if: >-
       github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)
@@ -357,7 +365,13 @@ jobs:
                   or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
                   or run.get('event') != os.environ['GITHUB_EVENT_NAME']
                   or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
-                  or (os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_SHA'] != run.get('head_sha'))
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
                   or run.get('path') != '.github/workflows/ci.yml'):
               raise ValueError('deadline API identity differs')
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
@@ -585,13 +599,13 @@ jobs:
           if-no-files-found: error
       - name: Admit optional build-only cache
         id: cache_admission
-        if: always() && !cancelled() && github.event_name == 'push' && steps.qualification.outputs.reused != 'true'
+        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
         continue-on-error: true
         timeout-minutes: 1
         run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Save completed build-only cache
         # A failed check stays failed; only a returned/reaped child admits products.
-        if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
@@ -608,6 +622,7 @@ jobs:
     name: verify-core-renderer
     if: >-
       github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)
@@ -651,7 +666,13 @@ jobs:
                   or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
                   or run.get('event') != os.environ['GITHUB_EVENT_NAME']
                   or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
-                  or (os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_SHA'] != run.get('head_sha'))
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
                   or run.get('path') != '.github/workflows/ci.yml'):
               raise ValueError('deadline API identity differs')
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
@@ -879,13 +900,13 @@ jobs:
           if-no-files-found: error
       - name: Admit optional build-only cache
         id: cache_admission
-        if: always() && !cancelled() && github.event_name == 'push' && steps.qualification.outputs.reused != 'true'
+        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
         continue-on-error: true
         timeout-minutes: 1
         run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Save completed build-only cache
         # A failed check stays failed; only a returned/reaped child admits products.
-        if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
@@ -902,6 +923,7 @@ jobs:
     name: verify-renderer
     if: >-
       github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)
@@ -943,7 +965,13 @@ jobs:
                   or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
                   or run.get('event') != os.environ['GITHUB_EVENT_NAME']
                   or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
-                  or (os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_SHA'] != run.get('head_sha'))
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
                   or run.get('path') != '.github/workflows/ci.yml'):
               raise ValueError('deadline API identity differs')
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
@@ -1155,32 +1183,12 @@ jobs:
           compression-level: 1
           include-hidden-files: true
           if-no-files-found: error
-      - name: Admit optional build-only cache
-        id: cache_admission
-        if: always() && !cancelled() && github.event_name == 'push' && steps.qualification.outputs.reused != 'true'
-        continue-on-error: true
-        timeout-minutes: 1
-        run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
-      - name: Save completed build-only cache
-        # A failed check stays failed; only a returned/reaped child admits products.
-        if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
-          ZSTD_CLEVEL: '1'
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ${{ env.GZ_VERIFY_BUILD_CACHE }}
-          key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-core:
     name: verify-core
     needs: [verify-ordinary, verify-core-inputs, verify-core-renderer, verify-renderer]
     if: >-
       always() && (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository))
@@ -1225,7 +1233,13 @@ jobs:
                   or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
                   or run.get('event') != os.environ['GITHUB_EVENT_NAME']
                   or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
-                  or (os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_SHA'] != run.get('head_sha'))
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
                   or run.get('path') != '.github/workflows/ci.yml'):
               raise ValueError('deadline API identity differs')
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))

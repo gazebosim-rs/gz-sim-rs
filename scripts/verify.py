@@ -1570,8 +1570,10 @@ def finalize_ci_artifact_index(run_name):
 
 
 def ci_current_inputs_proof(environment):
-    # This maintained helper authenticates the actual current upstream jobs and
-    # immutable needs-output index digests; no local JSON is an authority.
+    # This maintained helper authenticates the exact push, fork PR or manual
+    # run and its actual upstream jobs/immutable needs-output index digests.
+    # A manual event is a fresh API-created run, never a renewed retry clock;
+    # no local JSON or prior failed qualification is an authority.
     import ci_qualification_reuse
     return ci_qualification_reuse.current_inputs_proof(environment)
 

@@ -20,6 +20,7 @@ CACHE_PIN = '0057852bfaa89a56745cba8c7296529d2fc39830'
 DOWNLOAD_PIN = 'd3f86a106a0bac45b974a628896c90dbdf5c8093'
 INPUTS = ('verify-ordinary', 'verify-core-inputs', 'verify-core-renderer', 'verify-renderer')
 PROFILE_INPUTS = ('verify-core-inputs', 'verify-core-renderer')
+CACHE_SAVERS = INPUTS[:3]
 ROLES = (*INPUTS, 'verify-core')
 
 
@@ -50,15 +51,17 @@ def inline_python(step):
     return body[:-len('\nPYTHON')]
 
 
-def trigger_allowed(source, event, head_repository, repository='owner/simulator'):
+def trigger_allowed(source, event, head_repository, repository='owner/simulator', event_repository=None):
     guard = re.search(r'^    if: >-\n((?:      .*\n)+)', source, re.MULTILINE).group(1)
     expression = ' '.join(guard.split())
     for variable, value in [('github.event.pull_request.head.repo.full_name', head_repository),
+                            ('github.event.repository.full_name', repository if event_repository is None else event_repository),
                             ('github.event_name', event), ('github.repository', repository)]:
         expression = expression.replace(variable, repr(value))
     tree = ast.parse(expression.replace('||', ' or ').replace('&&', ' and '), mode='eval')
     def evaluate(node):
         if isinstance(node, ast.Constant) and isinstance(node.value, str): return node.value
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'always' and not node.args and not node.keywords: return True
         if isinstance(node, ast.BoolOp):
             values = [bool(evaluate(child)) for child in node.values]
             if isinstance(node.op, ast.Or): return any(values)
@@ -111,13 +114,14 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertEqual(set(self.jobs), heavy | {'verify-ordinary', 'verify-core'})
 
     def test_pushes_and_fork_prs_keep_all_inputs_without_duplicate_same_repo_pr(self):
-        self.assertRegex(self.source, r'^name: simulator\non: \[push, pull_request\]')
-        for role in INPUTS:
+        self.assertRegex(self.source, r'^name: simulator\non: \[push, pull_request, workflow_dispatch\]')
+        for role in ROLES:
             for event, head, expected in [('push', '', True), ('push', 'owner/simulator', True),
                     ('pull_request', 'owner/simulator', False), ('pull_request', 'fork/repo', True),
-                    ('pull_request', '', False), ('workflow_dispatch', 'fork/repo', False)]:
+                    ('pull_request', '', False), ('workflow_dispatch', '', True), ('repository_dispatch', '', False)]:
                 with self.subTest(role=role, event=event, head=head):
                     self.assertEqual(trigger_allowed(self.jobs[role], event, head), expected)
+            self.assertFalse(trigger_allowed(self.jobs[role], 'workflow_dispatch', '', event_repository='fork/repo'))
         self.assertIn('always() && (github.event_name', self.jobs['verify-core'])
         self.assertIn('github.event.pull_request.head.sha || github.sha', self.source)
         for job in self.jobs.values():
@@ -145,17 +149,18 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         epoch = datetime.fromisoformat(created.replace('Z', '+00:00')).timestamp()
         payload = dict(id=20, run_attempt=2, repository={'full_name': 'owner/simulator'},
                        head_repository={'full_name': 'owner/simulator'}, event='push',
-                       head_sha='a' * 40, path='.github/workflows/ci.yml', created_at=created)
+                       head_sha='a' * 40, head_branch='review/current', path='.github/workflows/ci.yml', created_at=created)
         class Response:
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def read(self, _): return json.dumps(payload).encode()
-        for queued in (0, 600, 1500, 1800):
-            with self.subTest(queued=queued), tempfile.TemporaryDirectory() as directory:
+        for event, queued in ((event, queued) for event in ('push', 'workflow_dispatch') for queued in (0, 600, 1500, 1800)):
+            payload['event'] = event
+            with self.subTest(event=event, queued=queued), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'env'
                 environment = dict(GITHUB_REPOSITORY='owner/simulator', GITHUB_RUN_ID='20',
                     GITHUB_RUN_ATTEMPT='2', GZ_CI_RUN_HEAD_SHA='a' * 40, GH_TOKEN='fixture-only',
-                    GITHUB_EVENT_NAME='push', GITHUB_SHA='a' * 40, GZ_CI_HEAD_REPOSITORY='owner/simulator',
+                    GITHUB_EVENT_NAME=event, GITHUB_SHA='a' * 40, GITHUB_REF='refs/heads/review/current', GZ_CI_HEAD_REPOSITORY='owner/simulator',
                     GITHUB_ENV=str(output), RUNNER_TEMP=directory)
                 with patch.dict(os.environ, environment, clear=True), \
                         patch.object(urllib.request, 'build_opener') as opener, \
@@ -173,12 +178,50 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                         self.assertEqual(values['GZ_CI_DEADLINE_UTC'], '2026-12-15T00:29:00+00:00')
                         self.assertEqual(values['GZ_VERIFY_BUILD_CACHE'], directory + '/gz-sim-verification-build')
 
+    def test_manual_run_authentication_rejects_forged_identity_and_expired_attempt(self):
+        snippet = inline_python(named_step(self.jobs['verify-core'], 'Start shared verification deadline'))
+        created = '2026-12-15T00:00:00Z'
+        epoch = datetime.fromisoformat(created.replace('Z', '+00:00')).timestamp()
+        base = dict(id=20, run_attempt=2, repository={'full_name': 'owner/simulator'},
+                    head_repository={'full_name': 'owner/simulator'}, event='workflow_dispatch',
+                    head_sha='a' * 40, head_branch='review/current',
+                    path='.github/workflows/ci.yml', created_at=created)
+        mutations = [dict(head_repository={'full_name': 'fork/repo'}),
+                     dict(repository={'full_name': 'fork/repo'}), dict(head_branch='review/other'),
+                     dict(head_sha='b' * 40), dict(run_attempt=3), dict(event='push'),
+                     dict(path='.github/workflows/unrelated.yml')]
+        # A later attempt of an old run retains created_at, so it remains expired.
+        mutations.append(dict(run_attempt=3, expired=True))
+        for mutation in mutations:
+            payload = dict(base, **{key: value for key, value in mutation.items() if key != 'expired'})
+            class Response:
+                def __enter__(self): return self
+                def __exit__(self, *_): return False
+                def read(self, _): return json.dumps(payload).encode()
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / 'env'
+                environment = dict(GITHUB_REPOSITORY='owner/simulator', GITHUB_RUN_ID='20',
+                    GITHUB_RUN_ATTEMPT='3' if mutation.get('expired') else '2',
+                    GZ_CI_RUN_HEAD_SHA='a' * 40, GH_TOKEN='fixture-only',
+                    GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_SHA='a' * 40,
+                    GITHUB_REF='refs/heads/review/current', GZ_CI_HEAD_REPOSITORY='owner/simulator',
+                    GITHUB_ENV=str(output), RUNNER_TEMP=directory)
+                with patch.dict(os.environ, environment, clear=True), \
+                        patch.object(urllib.request, 'build_opener') as opener, \
+                        patch.object(time, 'time', return_value=epoch + (1800 if mutation.get('expired') else 60)), \
+                        patch.object(time, 'monotonic', return_value=100):
+                    opener.return_value.open.return_value = Response()
+                    with self.assertRaisesRegex(ValueError, 'identity differs|already exhausted'):
+                        exec(compile(snippet, '<owned manual deadline>', 'exec'), {})
+                    self.assertFalse(output.exists())
+
     def test_cache_is_pinned_build_only_role_partitioned_and_optional_only_after_admission(self):
         for role in INPUTS:
             job = self.jobs[role]
             restore = named_step(job, 'Restore build-only cache')
-            save = named_step(job, 'Save completed build-only cache')
-            for block, action in [(restore, 'restore'), (save, 'save')]:
+            save = named_step(job, 'Save completed build-only cache') if role in CACHE_SAVERS else None
+            selected = [(restore, 'restore')] + ([(save, 'save')] if save is not None else [])
+            for block, action in selected:
                 self.assertIn('actions/cache/' + action + '@' + CACHE_PIN, block)
                 paths = block.split('          path: |\n', 1)[1].split('          key:', 1)[0]
                 self.assertEqual({line.strip() for line in paths.splitlines()},
@@ -195,8 +238,14 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             self.assertIn('        timeout-minutes: 5\n', restore)
             self.assertIn("SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'", restore)
             self.assertNotIn('continue-on-error', restore)
+            self.assertNotIn('TAR_OPTIONS', restore)
+            self.assertNotIn('ZSTD_CLEVEL', restore)
+            if save is None:
+                self.assertNotIn('name: Save completed build-only cache', job)
+                self.assertNotIn('name: Admit optional build-only cache', job)
+                continue
             self.assertIn('continue-on-error: true', save)
-            self.assertIn("!cancelled() && github.event_name == 'push'", save)
+            self.assertIn("!cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", save)
             self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
             self.assertIn('cache-primary-key', save)
             self.assertIn('TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}', save)
@@ -210,7 +259,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                   '-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-')
         for role in INPUTS:
             restore = named_step(self.jobs[role], 'Restore build-only cache')
-            save = named_step(self.jobs[role], 'Save completed build-only cache')
+            save = named_step(self.jobs[role], 'Save completed build-only cache') if role in CACHE_SAVERS else None
             key = restore.split('          key: ', 1)[1].splitlines()[0]
             fallback = [line.strip() for line in restore.split('          restore-keys: |\n', 1)[1].splitlines()]
             self.assertTrue(key.startswith(prefix))
@@ -220,6 +269,10 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                 self.assertEqual(fallback[2:], [prefix.replace('${{ env.CHECK_NAME }}', 'verify-core-renderer')])
             else:
                 self.assertEqual(fallback[2:], [])
+            if save is None:
+                self.assertIn('--renderer-companion', named_step(self.jobs[role], 'Run python3 scripts/verify.py'))
+                self.assertIn('name: Retain separate coverage profiles', self.jobs[role])
+                continue
             self.assertIn('        timeout-minutes: 2\n', save)
             self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
             # Upload original verification data before trying any optional save.

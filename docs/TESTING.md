@@ -150,18 +150,46 @@ coverage evidence, passing status, Python environments or qualification results.
 Optional saves retain the existing v1 path lists, keys and cache version. The
 trusted completed guardian records its selected compiler namespace; admission
 binds that canonical owned direct child to the job's cache base. Save-only GNU
-`TAR_OPTIONS` exclude exactly the other 64-hex namespace directories, leaving
-all current lanes, base lock metadata and Cargo downloads in the archive. No
-source bytes or old targets are moved or deleted. Foreign tar options, unknown
-base entries, symlinks, unsafe ownership/modes and ambiguous paths are refused.
-The bounded filter accepts only safe absolute ASCII paths without whitespace,
-quotes, backslashes or glob metacharacters; unsupported paths refuse optional
-saving. Save-only `ZSTD_CLEVEL=1` reduces the default compression level while
-keeping ordinary zstd archives. The two-minute save cap, strict >120-second
-admission and shared deadline remain unchanged. Existing full-base v1 archives
-remain restorable; future filtered saves stop accumulating old policy namespaces.
-Compression/upload and whole verification improvements remain unproven until
-measured; a failed check remains failed even when compiler products are saved.
+`TAR_OPTIONS` names one fresh owned 0600 exclusion list under that namespace.
+The bounded list excludes other 64-hex namespaces and final ELF executables in
+current lanes' `debug/deps`, `debug/examples` and direct `debug` outputs. Compiler
+`.rlib`/`.rmeta`/`.o` (including executable-mode objects), proc-macro `.so`,
+`debug/build` scripts,
+Cargo downloads and other current compiler metadata remain cached. The list
+excludes itself and any strictly validated older owned 0600 control lists; repeated
+admission preserves those originals and never applies their contents. All
+original files remain in place with unchanged bytes/modes.
+Native compressed GNU-tar controls verify both omitted executables and retained
+compiler products, registry sources and original bytes.
+
+Admission refuses foreign tar options, unknown base entries, symlinks, unsafe
+ownership/modes and ambiguous paths. Scans are capped at 200,000 entries overall,
+50,000 per directory, 1,500 final executables and 20 seconds while retaining strictly
+more than 120 seconds for saving. Exclusion content is at most 512 KiB; the single
+`--exclude-from` option is at most 32 KiB, avoiding a large process environment.
+Only safe absolute ASCII paths without whitespace, quotes, backslashes or glob
+metacharacters are accepted. Save-only `ZSTD_CLEVEL=1`, the two-minute save cap,
+v1 path lists/keys/cache version, five-minute restore cap and original shared
+deadline remain unchanged. The companion restores compatible renderer products
+but does not upload a duplicate compiler cache. Existing full-base v1 archives
+remain restorable. Final executables must be freshly linked for verification;
+all tests, RAW and qualification evidence remain fresh. Cache size, relink cost
+and whole-window improvements remain unproven until measured. The observed
+pair of 6.78 GB renderer archives exceeded the default 10 GB repository cache
+capacity and displaced headless products; the source exclusion addresses that
+concrete footprint without deleting local compiler products or evicting caches.
+
+A same-repository review ref may start a fresh `workflow_dispatch` qualification.
+Its authenticated API `created_at` anchors the same 29-minute original deadline;
+ref, head SHA, repository, attempt and all five fresh gates remain required.
+Manual dispatch does not reuse a prior success or renew an expired rerun clock.
+Changed-line coverage uses the committed parent (`HEAD^`) when available; a
+missing comparison base checks all Sources. It does not depend on a mutable
+Main branch.
+A later Main push may reuse a fully successful prior review push or dispatch only
+through the existing exact-SHA, five-role, original artifact, expiry and
+completion-before-Main checks. The dispatch itself always runs fresh gates.
+A failed check remains failed even when compiler products can be saved.
 
 The restore action has a five-minute maximum within the shared 29-minute
 workflow window, including download and unpacking. The 2026-12-15 R14 attempt's
