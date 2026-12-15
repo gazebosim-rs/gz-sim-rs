@@ -4,15 +4,19 @@
 """Verify the current tree or an isolated copy of the Git index."""
 
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 # Keep the source-bound proto proof independent of renderer test support.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,7 +54,78 @@ def python_wire_inputs(root):
 
 
 def run(command, **kwargs):
-    return subprocess.run(command, cwd=ROOT, check=True, **kwargs)
+    return profile_process.call(command, cwd=ROOT, check=True, **kwargs)
+
+
+def build_target(lane):
+    if not re.fullmatch(r"[a-z][a-z0-9-]*", lane):
+        raise ValueError("invalid verification build lane")
+    cache = os.environ.get("GZ_VERIFY_BUILD_CACHE")
+    target = Path(cache) / lane if cache else ROOT / "target" / lane
+    if not target.is_absolute() or target.resolve() != target:
+        raise ValueError("verification build lane is not canonical")
+    if cache:
+        for path in (Path(cache), target):
+            if path.exists():
+                info = path.lstat()
+                if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                        or info.st_mode & 0o022):
+                    raise ValueError("unsafe verification build lane")
+    return target
+
+
+@contextmanager
+def build_cache():
+    """Cache compiler products only; every invocation still runs fresh checks."""
+    selected = Path(os.environ.get("GZ_VERIFY_BUILD_CACHE",
+                                   str(Path.home() / ".cache/gz-sim-verification")))
+    if not selected.is_absolute() or selected.resolve() != selected:
+        raise ValueError("verification build cache must be an absolute canonical directory")
+    selected.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = selected.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise ValueError("verification build cache must be owned and not writable by others")
+    descriptor = os.open(selected / ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        lock = os.fstat(descriptor)
+        if (not stat.S_ISREG(lock.st_mode) or lock.st_uid != os.getuid()
+                or lock.st_nlink != 1 or lock.st_mode & 0o022):
+            raise ValueError("unsafe verification build cache lock")
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError("verification build cache is busy; refusing an unbounded queue") from error
+        inputs = [ROOT / name for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
+                                          ".cargo/config.toml", "scripts/rustc-coverage.py",
+                                          "planning/coverage-profiles.json")]
+        inputs += sorted((ROOT / "crates").glob("*/Cargo.toml"))
+        compiler = run(["rustc", "-vV"], capture_output=True, text=True).stdout
+        identity = {"compiler": compiler, "platform": sys.platform,
+                    "inputs": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+                               for p in inputs},
+                    "flags": {k: v for k, v in os.environ.items()
+                              if k.startswith(("CARGO_PROFILE_", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"))
+                              or k in ("CARGO_INCREMENTAL", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN")}}
+        key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        cache = selected / key
+        cache.mkdir(mode=0o700, exist_ok=True)
+        info = cache.lstat()
+        if (cache.resolve() != cache or not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != os.getuid() or info.st_mode & 0o022):
+            raise ValueError("unsafe verification cache lane")
+        previous = {k: os.environ.get(k) for k in ("GZ_VERIFY_BUILD_CACHE", "CARGO_TARGET_DIR")}
+        try:
+            os.environ["GZ_VERIFY_BUILD_CACHE"] = str(cache)
+            os.environ["CARGO_TARGET_DIR"] = str(build_target("ordinary"))
+            yield cache
+        finally:
+            for name, value in previous.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+    finally:
+        os.close(descriptor)
 
 
 def owned_coverage(report, lcov, crates):
@@ -225,7 +300,7 @@ def source_line_numbers(path):
 def changed_sources(sources, index=False):
     files = {str(path.relative_to(ROOT)): path for paths in sources.values() for path in paths}
     base = os.environ.get("GZ_COVERAGE_BASE") if not index else None
-    head = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    head = profile_process.call(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT, capture_output=True, text=True)
     command = ["git", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-renames", "--unified=0"]
     if index:
         command += ["--cached", *(["HEAD"] if head.returncode == 0 else [])]
@@ -248,7 +323,7 @@ def changed_sources(sources, index=False):
             changed[name] = source_line_numbers(files[name])
         if not changed:
             # A clean checkout validates its latest commit; CI supplies the full push/PR base.
-            parent = subprocess.run(["git", "rev-parse", "--verify", "HEAD^"], cwd=ROOT, capture_output=True, text=True)
+            parent = profile_process.call(["git", "rev-parse", "--verify", "HEAD^"], cwd=ROOT, capture_output=True, text=True)
             if parent.returncode == 0:
                 changed = changed_lines(run([*command[:-1], "HEAD^", "HEAD", "--", "*.rs"], capture_output=True).stdout.decode("utf-8"))
             else:
@@ -609,10 +684,10 @@ def headless_test_execution(command, prepared_output, directory, env, *, profile
         args = [arg for arg in cargo_args if arg != "--all-targets"] + selectors + test_args
         plan.append({"name": group, "command": args, "test_executables": roots})
     (directory / f"{profile}-test-groups.json").write_text(json.dumps(plan, indent=2) + "\n")
-    for item in plan:
-        result = profile_process.run(item["command"], cwd=ROOT, env=env, directory=directory,
-                                     label="tests-" + item["name"])
-        results.append(result)
+    results = profile_process.run_many([
+        dict(command=item["command"], cwd=ROOT, env=env, directory=directory,
+             label="tests-" + item["name"]) for item in plan], workers=3)
+    for item, result in zip(plan, results):
         if result.returncode:
             # --no-fail-fast applies across these Cargo commands as well.
             continue
@@ -639,6 +714,49 @@ def headless_test_execution(command, prepared_output, directory, env, *, profile
     return result
 
 
+def qualify_profile_workloads(name, crates, command, directory, env, artifacts, library_builds):
+    def courses():
+        if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
+            return local_scene_courses.qualify(ROOT, directory, env, command, artifacts, name)
+        return []
+
+    def qualifications():
+        raw_dir = directory / "raw"
+        module_proof = check_gpu_module_dependencies(name, library_builds, Path(env["CARGO_TARGET_DIR"]))
+        if module_proof:
+            (directory / "gpu-module-ownership.json").write_text(json.dumps(module_proof, indent=2) + "\n")
+        if name == "renderer" and "gz-physics-gpu" in crates:
+            source = ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs"
+            harnesses = {Path(a["executable"]) for a in artifacts
+                         if a["profile"]["test"] and Path(a["target"]["src_path"]) == source}
+            target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
+            if len(harnesses) != 1:
+                raise ValueError("missing or ambiguous renderer hardware qualification harness")
+            harness = harnesses.pop()
+            if harness.is_symlink() or not harness.is_file() or not harness.resolve().is_relative_to(target_root):
+                raise ValueError("renderer hardware qualification harness is outside the owned target")
+            profiles = ["software", "hardware"] if env.get("GZ_GPU_ADAPTER") else ["software"]
+            for profile in profiles:
+                label = f"gpu-{profile}"
+                (directory / f"{label}-artifacts.json").write_text(json.dumps(artifacts))
+                raw_pattern = Path(env["LLVM_PROFILE_FILE"])
+                selected = dict(env, GZ_GPU_PROFILE_EVIDENCE=str(directory),
+                                LLVM_PROFILE_FILE=str(raw_pattern.with_name(label + "-" + raw_pattern.name)))
+                result = profile_process.run([str(harness), "--ignored", "--exact", f"selected_{profile}_physics"],
+                                             cwd=ROOT, env=selected, directory=directory, label=label + "-qualification")
+                if (result.returncode or not (directory / f"{label}.json").is_file()
+                        or not any(path.stat().st_size for path in raw_dir.glob(label + "-*.profraw"))):
+                    raise ValueError(f"{label} qualification failed: {result.stdout}{result.stderr}")
+                local_release_scope.check_gpu_roster(ROOT, json.loads((directory / f"{label}.json").read_text()))
+        if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
+            local_release_scope.pressure_cases(ROOT, directory, env, artifacts)
+            local_release_scope.registered_cases(ROOT, directory, env, artifacts, name)
+        return module_proof
+
+    proof, examples = profile_process.run_many([qualifications, courses], workers=2)
+    return examples, proof
+
+
 def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None):
     directory.mkdir(parents=True)
     raw_dir = directory / "raw"
@@ -651,7 +769,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     proto_auditor_hash = (hashlib.sha256((ROOT / proto_inputs.AUDITOR).read_bytes()).hexdigest()
                           if proto_inputs.PACKAGE in crates else None)
     env = os.environ.copy()
-    env["CARGO_TARGET_DIR"] = str(target or ROOT / "target/coverage")
+    env["CARGO_TARGET_DIR"] = str(target or build_target("coverage-" + name))
     # Keep full numerical workloads inside the bounded coverage command.
     env["CARGO_PROFILE_TEST_OPT_LEVEL"] = "1"
     env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"] = "true"
@@ -659,6 +777,9 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     env["RUSTFLAGS"] = ""
     env.pop("CARGO_ENCODED_RUSTFLAGS", None)
     env["RUSTC_WORKSPACE_WRAPPER"] = str(wrapper)
+    processors = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    env.setdefault("RUST_TEST_THREADS", str(max(1, min(4, processors))))
+    env.setdefault("LP_NUM_THREADS", str(max(1, min(4, processors // 2))))
     # An individual mapping per PID keeps counters from workers killed during
     # recovery. The paired relocation flag lives in rustc-coverage.py.
     profile_name = "%p-%m%c.profraw" if sys.platform == "linux" else "%p-%m.profraw"
@@ -697,17 +818,22 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         # Preserve adapter identity in evidence, including for successful tests.
         test_command += ["--", "--nocapture"]
     grouped = name in ("headless", "renderer") and {"gz-sim-cli", "gz-sim-scene"} <= crates.keys()
-    if grouped:
-        result = headless_test_execution(test_command, preparation.stdout, directory, env, profile=name)
-    else:
-        result = profile_process.run(test_command, cwd=ROOT, env=env, directory=directory, label="tests")
-    (directory / "test-output.log").write_text(result.stdout + result.stderr)
-    if result.returncode:
-        raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
-    if prepared_executables is not None:
-        same_renderer_executables(prepared_executables,
-                                  renderer_executables(result.cargo_stdout if grouped else result.stdout,
-                                                       env["CARGO_TARGET_DIR"]))
+    def execute_tests():
+        if grouped:
+            result = headless_test_execution(test_command, preparation.stdout, directory, env, profile=name)
+        else:
+            result = profile_process.run(test_command, cwd=ROOT, env=env, directory=directory, label="tests")
+        (directory / "test-output.log").write_text(result.stdout + result.stderr)
+        if result.returncode:
+            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+        if prepared_executables is not None:
+            same_renderer_executables(prepared_executables,
+                                      renderer_executables(result.cargo_stdout if grouped else result.stdout,
+                                                           env["CARGO_TARGET_DIR"]))
+        return result
+
+    if not grouped:
+        result = execute_tests()
     contract_path = ROOT / "planning/coverage-profiles.json"
     objects = []
     artifacts = []
@@ -749,41 +875,18 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     and source == (ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs").resolve()
                     and not item.get("profile", {}).get("test", False)):
                 audit_objects.append(item["executable"])
-    if "gz-sim-cli" in crates and "gz-sim-scene" in crates:
-        courses = local_scene_courses.qualify(ROOT, directory, env, command, artifacts, name)
-        artifacts.extend(courses)
-        objects.extend(item["executable"] for item in courses)
-    module_proof = check_gpu_module_dependencies(name, library_builds, Path(env["CARGO_TARGET_DIR"]))
-    if module_proof:
-        (directory / "gpu-module-ownership.json").write_text(json.dumps(module_proof, indent=2) + "\n")
     if not objects:
         raise ValueError(f"{name}: no instrumented test binaries")
-    if name == "renderer" and "gz-physics-gpu" in crates:
-        source = ROOT / "crates/gz-physics-gpu/tests/hardware_qualification.rs"
-        harnesses = {Path(a["executable"]) for a in artifacts
-                     if a["profile"]["test"] and Path(a["target"]["src_path"]) == source}
-        target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
-        if len(harnesses) != 1:
-            raise ValueError("missing or ambiguous renderer hardware qualification harness")
-        harness = harnesses.pop()
-        if harness.is_symlink() or not harness.is_file() or not harness.resolve().is_relative_to(target_root):
-            raise ValueError("renderer hardware qualification harness is outside the owned target")
-        profiles = ["software", "hardware"] if env.get("GZ_GPU_ADAPTER") else ["software"]
-        for profile in profiles:
-            label = f"gpu-{profile}"
-            (directory / f"{label}-artifacts.json").write_text(json.dumps(artifacts))
-            raw_pattern = Path(env["LLVM_PROFILE_FILE"])
-            selected = dict(env, GZ_GPU_PROFILE_EVIDENCE=str(directory),
-                            LLVM_PROFILE_FILE=str(raw_pattern.with_name(label + "-" + raw_pattern.name)))
-            result = profile_process.run([str(harness), "--ignored", "--exact", f"selected_{profile}_physics"],
-                                         cwd=ROOT, env=selected, directory=directory, label=label + "-qualification")
-            if (result.returncode or not (directory / f"{label}.json").is_file()
-                    or not any(path.stat().st_size for path in raw_dir.glob(label + "-*.profraw"))):
-                raise ValueError(f"{label} qualification failed: {result.stdout}{result.stderr}")
-            local_release_scope.check_gpu_roster(ROOT, json.loads((directory / f"{label}.json").read_text()))
-    if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
-        local_release_scope.pressure_cases(ROOT, directory, env, artifacts)
-        local_release_scope.registered_cases(ROOT, directory, env, artifacts, name)
+    work = lambda: qualify_profile_workloads(name, crates, command, directory, env,
+                                             artifacts, library_builds)
+    if grouped:
+        # Start the long pressure/replay course while the independent ordinary
+        # test groups run, rather than appending it to their critical path.
+        (courses, module_proof), result = profile_process.run_many([work, execute_tests], workers=2)
+    else:
+        courses, module_proof = work()
+    artifacts.extend(courses)
+    objects.extend(item["executable"] for item in courses)
     if name == "renderer":
         target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
         if (len(worker_objects) != 1 or not Path(worker_objects[0]).is_file()
@@ -802,7 +905,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     if name == "renderer" and len(audit_objects) == 1:
         auditor = Path(audit_objects[0])
         if auditor.is_file() and auditor.resolve().is_relative_to(Path(env["CARGO_TARGET_DIR"]).resolve()):
-            audit = subprocess.run([str(auditor), str(facade)], cwd=ROOT, env=env,
+            audit = profile_process.call([str(auditor), str(facade)], cwd=ROOT, env=env,
                                    capture_output=True, text=True)
             if audit.returncode == 0 and audit.stdout == "renderer-facade-v1\n":
                 facade_audit = auditor
@@ -825,7 +928,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         proof_path = directory / "proto-facade-audit.json"
         audit_env = dict(env, GZ_PROTO_FACADE=str((ROOT / proto_inputs.FACADE).resolve()),
                          GZ_PROTO_FACADE_PROOF=str(proof_path))
-        audit = subprocess.run([str(proto_audit), "--exact", "source_audit_child", "--ignored", "--nocapture"],
+        audit = profile_process.call([str(proto_audit), "--exact", "source_audit_child", "--ignored", "--nocapture"],
                                cwd=ROOT, env=audit_env, capture_output=True, text=True)
         (directory / "proto-facade-audit-output.log").write_text(audit.stdout + audit.stderr)
         if audit.returncode or not proof_path.is_file() or proof_path.is_symlink():
@@ -898,7 +1001,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         selection_file = directory / "production-selection.json"
         selection_file.write_text(json.dumps(selection) + "\n")
         with (directory / "production-coverage.json").open("w") as output, (directory / "production-check.log").open("w") as errors:
-            production_check = subprocess.run([
+            production_check = profile_process.call([
                 str(production_auditor), "--check", "--current", str(ROOT), name,
                 str(directory / "proto-coverage.json"), str(directory / "coverage.json"),
                 str(directory / "coverage.lcov"), str(selection_file),
@@ -954,9 +1057,17 @@ def coverage(changed_file=None, *, renderer_companion=False):
     changed = json.loads(Path(changed_file).read_text()) if changed_file else changed_sources(sources)
     wrapper = ROOT / "scripts/rustc-coverage.py"
     digest = hashlib.sha256(wrapper.read_bytes()).hexdigest()
-    executable = out / f"rustc-coverage-{digest}"
-    executable.write_bytes(wrapper.read_bytes())
-    executable.chmod(0o755)
+    wrapper_cache = build_target("wrappers")
+    wrapper_cache.mkdir(parents=True, exist_ok=True)
+    executable = wrapper_cache / f"rustc-coverage-{digest}"
+    if not executable.exists():
+        with executable.open("xb") as stream:
+            stream.write(wrapper.read_bytes())
+        executable.chmod(0o755)
+    if (executable.is_symlink() or executable.resolve() != executable
+            or executable.read_bytes() != wrapper.read_bytes()
+            or not executable.stat().st_mode & 0o111):
+        raise ValueError("cached compiler wrapper differs from current Source")
     sysroot = Path(run(["rustc", "--print", "sysroot"], capture_output=True, text=True).stdout.strip())
     version = run(["rustc", "-vV"], capture_output=True, text=True).stdout
     require_toolchain(version, os.environ)
@@ -1008,15 +1119,21 @@ def coverage(changed_file=None, *, renderer_companion=False):
         if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
             index[f"{name}_test_groups"] = list(HEADLESS_TEST_GROUPS)
     (out / "profile-index.json").write_text(json.dumps(index, indent=2) + "\n")
-    audit_target = ROOT / "target/production-coverage-audit"
+    audit_target = build_target("production-coverage-audit")
     audit_args = ["--locked", "--release", "--manifest-path", str(audit_root / "Cargo.toml"), "--target-dir", str(audit_target)]
     run(["cargo", "test", *audit_args])
     run(["cargo", "build", *audit_args])
     auditor = audit_target / "release/gz-production-coverage-audit"
     reports, zero_sources = {}, {}
-    for name, (crates, command) in selected.items():
-        reports[name], proof = profile_coverage(name, crates, command, run_dir / name,
-                                                changed, executable, llvm, version, production_auditor=auditor)
+    jobs = [lambda name=name, crates=crates, command=command: profile_coverage(
+                name, crates, command, run_dir / name, changed, executable, llvm, version,
+                production_auditor=auditor)
+            for name, (crates, command) in selected.items()]
+    # Profiles have separate Cargo targets, fresh RAW directories and evidence.
+    # Their feature graphs never compete for the same Cargo build lock.
+    results = profile_process.run_many(jobs, workers=2)
+    for name, (report, proof) in zip(selected, results):
+        reports[name] = report
         if proof:
             zero_sources[name] = proof
     if renderer_companion:
@@ -1364,7 +1481,13 @@ def staged(wire_inputs=None):
             command = [sys.executable, str(candidate / "scripts/verify.py"), "--changed-lines", str(manifest)]
             if wire_inputs is not None:
                 command += ["--python-wire-inputs", str(wire_inputs)]
-            subprocess.run(command, cwd=candidate, env=env, check=True)
+            deadline = env.get(profile_process.DEADLINE_ENV)
+            if deadline is not None:
+                deadline = float(deadline)
+                env[profile_process.DEADLINE_ENV] = str(deadline - 90)
+            env["GZ_VERIFY_BUDGET_CHILD"] = str(os.getpid())
+            profile_process.call(command, cwd=candidate, env=env, check=True,
+                                 termination_grace=60, supervisor_deadline=deadline)
             state = "index_changed"
             if run(["git", "write-tree"], capture_output=True, text=True).stdout.strip() != tree:
                 raise ValueError("index changed during verification")
@@ -1404,36 +1527,120 @@ def main():
     if args.staged:
         staged(args.python_wire_inputs)
         return
-    if not args.coverage_only:
-        run(["cargo", "fmt", "--all", "--", "--check"])
-        run(["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--keep-going", "--", "-D", "warnings"])
-        render_packages = sorted(RENDER_PACKAGES | RENDER_SHARED_PACKAGES)
-        selected = sum((["--package", name] for name in [*render_packages, TEST_SUPPORT_PACKAGE]), [])
-        run(["cargo", "clippy", "--locked", "--all-targets", "--keep-going", *selected,
-             "--features", ",".join(RENDER_FEATURES), "--", "-D", "warnings"])
-        doc_packages = sorted((RENDER_PACKAGES - {"gz-render-worker"}) | {"gz-sim-core", "gz-sim-scene"})
-        doc_selected = sum((["--package", name] for name in doc_packages), [])
-        run(["cargo", "test", "--locked", "--doc", *doc_selected, "--features", "gz-renderer/gpu"])
-        run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"])
-        run(["cargo", "test", "--locked", "--workspace", "--doc"])
-        # Check the independent ordinary Cargo library, with the same explicit
-        # test selector that will subsequently work only in the coverage graph.
-        run(["cargo", "test", "--locked", "-p", "gz-physics-gpu", "--test", "hardware_qualification",
-             "--", "--ignored", "--exact", "ordinary_build_rejects_the_software_qualification_selector"],
-            env=dict(os.environ, GZ_GPU_TEST_SOFTWARE="llvmpipe", RUSTC_WORKSPACE_WRAPPER=""))
-    run([sys.executable, "scripts/qualify-rapier-runtime.py"])
-    client_command = [sys.executable, "scripts/qualify-python-wire-client.py"]
-    if args.python_wire_inputs is not None:
-        client_command += ["--offline-inputs", str(args.python_wire_inputs)]
-    run(client_command)
-    coverage(args.changed_lines)
+    def ordinary_checks():
+        if not args.coverage_only:
+            run(["cargo", "fmt", "--all", "--", "--check"])
+            run(["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--keep-going", "--", "-D", "warnings"])
+            render_packages = sorted(RENDER_PACKAGES | RENDER_SHARED_PACKAGES)
+            selected = sum((["--package", name] for name in [*render_packages, TEST_SUPPORT_PACKAGE]), [])
+            run(["cargo", "clippy", "--locked", "--all-targets", "--keep-going", *selected,
+                 "--features", ",".join(RENDER_FEATURES), "--", "-D", "warnings"])
+            doc_packages = sorted((RENDER_PACKAGES - {"gz-render-worker"}) | {"gz-sim-core", "gz-sim-scene"})
+            doc_selected = sum((["--package", name] for name in doc_packages), [])
+            run(["cargo", "test", "--locked", "--doc", *doc_selected, "--features", "gz-renderer/gpu"])
+            run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"])
+            run(["cargo", "test", "--locked", "--workspace", "--doc"])
+            # Check the independent ordinary Cargo library, with the same explicit
+            # test selector that will subsequently work only in the coverage graph.
+            run(["cargo", "test", "--locked", "-p", "gz-physics-gpu", "--test", "hardware_qualification",
+                 "--", "--ignored", "--exact", "ordinary_build_rejects_the_software_qualification_selector"],
+                env=dict(os.environ, GZ_GPU_TEST_SOFTWARE="llvmpipe", RUSTC_WORKSPACE_WRAPPER=""))
+        run([sys.executable, "scripts/qualify-rapier-runtime.py"])
+        client_command = [sys.executable, "scripts/qualify-python-wire-client.py"]
+        if args.python_wire_inputs is not None:
+            client_command += ["--offline-inputs", str(args.python_wire_inputs)]
+        # The qualifier owns a separate-session server and its pidfd; let its
+        # existing finite cleanup finish before the outer group is retired.
+        run(client_command, termination_grace=40)
+    # Independent lint/docs/wire/runtime checks overlap coverage preparation.
+    # Their output namespaces and Cargo build lanes stay separate.
+    profile_process.run_many([ordinary_checks, lambda: coverage(args.changed_lines)], workers=2)
+
+
+def budgeted_main():
+    """Bound the complete invocation, including export, cleanup and retention."""
+    started = time.monotonic()
+    os.environ["RUSTUP_TOOLCHAIN"] = "1.97.1"
+    environment = os.environ.copy()
+    child_marker = environment.get("GZ_VERIFY_BUDGET_CHILD")
+    if child_marker is not None:
+        # This is an inherited relationship, not a user-facing skip switch.
+        parent = Path("/proc") / str(os.getppid())
+        argv = (parent / "cmdline").read_bytes().rstrip(b"\0").split(b"\0")
+        candidates = []
+        for value in argv:
+            path = Path(os.fsdecode(value))
+            if path.parts[-2:] == ("scripts", "verify.py"):
+                candidates.append(path if path.is_absolute() else Path(os.readlink(parent / "cwd")) / path)
+        if (child_marker != str(os.getppid()) or profile_process.DEADLINE_ENV not in environment
+                or os.readlink(parent / "exe") != os.readlink("/proc/self/exe")
+                or len(candidates) != 1 or candidates[0].is_symlink()
+                or candidates[0].read_bytes() != Path(__file__).read_bytes()):
+            raise ValueError("unowned verification child context")
+    deadline = profile_process.start_budget(environment)
+    os.environ[profile_process.DEADLINE_ENV] = str(deadline)
+    if child_marker is not None:
+        os.environ[profile_process.DEADLINE_ENV] = str(deadline)
+        main()
+        return
+    # Match the already-qualified CI debug-info settings; do not spend the
+    # delivery budget producing large unused DWARF files in disposable exports.
+    os.environ.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
+    os.environ.setdefault("CARGO_PROFILE_TEST_DEBUG", "0")
+    os.environ.setdefault("CARGO_INCREMENTAL", "0")
+    processors = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    os.environ.setdefault("CARGO_BUILD_JOBS", str(max(1, min(4, processors // 2))))
+    with build_cache():
+        supervise_budget(os.environ.copy(), deadline, started=started)
+
+
+def supervise_budget(environment, deadline, *, started=None):
+    output = ROOT / "artifacts/verification"
+    output.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix="run-", dir=output))
+    # Nested command owners stop before this supervisor. In particular, the
+    # wire-client qualifier needs time to reap its separately owned server.
+    child = dict(environment, GZ_VERIFY_BUDGET_CHILD=str(os.getpid()),
+                 GZ_VERIFY_DEADLINE=str(deadline - 120))
+    command = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]]
+    if started is None:
+        started = time.monotonic()
+    state = {"state": "failed", "passed": False, "deadline": deadline,
+             "budget_seconds": profile_process.VERIFICATION_SECONDS,
+             "command": command,
+             "verifier_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+             "actual_exit_code": None, "invocation_returned": False,
+             "child_reaped": None, "error": None}
+    try:
+        result = profile_process.run(command, cwd=ROOT, env=child, directory=directory,
+                                     label="verification", timeout=profile_process.VERIFICATION_SECONDS,
+                                     output_limit=128 * 1024**2, termination_grace=90,
+                                     supervisor_deadline=deadline)
+        sys.stdout.write(result.stdout)
+        sys.stderr.write(result.stderr)
+        state["actual_exit_code"] = result.returncode
+        state.update(invocation_returned=True, child_reaped=True)
+        result.check_returncode()
+        profile_process.remaining_budget(environment)
+        state.update(state="passed", passed=True)
+    except BaseException as error:
+        state["error"] = repr(error)
+        state["notes"] = list(getattr(error, "__notes__", []))
+        print(f"Verification failed within the shared budget; partial output: {directory}", file=sys.stderr)
+        raise
+    finally:
+        state["elapsed_seconds"] = time.monotonic() - started
+        (directory / "result.json").write_text(json.dumps(state, indent=2) + "\n")
 
 
 if __name__ == "__main__":
     try:
-        main()
-    except (ValueError, subprocess.CalledProcessError) as error:
+        budgeted_main()
+    except (ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired,
+            profile_process.CommandInterrupted) as error:
         print(error, file=sys.stderr)
+        for note in getattr(error, "__notes__", []):
+            print(note, file=sys.stderr)
         if isinstance(error, subprocess.CalledProcessError):
             print(error.stdout or "", file=sys.stderr)
             print(error.stderr or "", file=sys.stderr)

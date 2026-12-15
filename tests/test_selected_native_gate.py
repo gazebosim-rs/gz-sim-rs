@@ -116,7 +116,8 @@ class SelectedNativeGate(unittest.TestCase):
         fixture = self.renderer_group_fixture()
         root, output, target, prepared, _, roots, command, _ = fixture
         result, calls = self.renderer_group_run(fixture)
-        self.assertEqual(calls, ['primary', 'cli', 'scene'])
+        self.assertCountEqual(calls, ['primary', 'cli', 'scene'])
+        calls = ['primary', 'cli', 'scene']
         self.assertEqual(result.returncode, 0)
         plan = json.loads((output / 'renderer-test-groups.json').read_text())
         self.assertEqual([item['name'] for item in plan], calls)
@@ -173,7 +174,8 @@ class SelectedNativeGate(unittest.TestCase):
         fixture = self.renderer_group_fixture()
         result, calls = self.renderer_group_run(fixture, failed_group='primary')
         self.assertEqual(result.returncode, 7)
-        self.assertEqual(calls, ['primary', 'cli', 'scene'])
+        self.assertCountEqual(calls, ['primary', 'cli', 'scene'])
+        calls = ['primary', 'cli', 'scene']
         for group in calls:
             self.assertIn(f'{group}: actual libtest output', result.stdout)
             self.assertIn(f'{group}: original stderr', result.stderr)
@@ -201,10 +203,11 @@ class SelectedNativeGate(unittest.TestCase):
         base = command[:command.index('--message-format=json')]
         with patch.object(verify, 'ROOT', root), patch.object(verify, 'run') as compile_runner, patch.object(
                 verify.profile_process, 'run', return_value=build) as owner, patch.object(
-                verify, 'headless_test_execution', return_value=failure) as grouped:
+                verify, 'headless_test_execution', return_value=failure) as grouped, patch.object(
+                verify, 'qualify_profile_workloads', return_value=([], None)):
             with self.assertRaises(subprocess.CalledProcessError) as error:
                 verify.profile_coverage('renderer', crates, base, output, {}, root / 'wrapper', root,
-                                        'rustc\nhost: x86_64-unknown-linux-gnu\n')
+                                        'rustc\nhost: x86_64-unknown-linux-gnu\n', target=root / 'target/coverage')
         self.assertEqual(error.exception.returncode, 3)
         self.assertEqual(owner.call_count, 1)
         self.assertEqual(owner.call_args.kwargs['label'], 'renderer-build')
@@ -280,7 +283,7 @@ class SelectedNativeGate(unittest.TestCase):
             directory.mkdir(parents=True)
             for filename in ['test-output.log', 'evidence.json', 'summary.json']:
                 (directory / filename).write_text('mocked instrumentation; no coverage result\n')
-            if mutate and len(profiles) == 1:
+            if mutate and name == 'headless':
                 fixture = root / mutate
                 fixture.write_bytes(fixture.read_bytes() + b'\n// copied input changed\n')
             return {}, frozenset()
@@ -296,7 +299,7 @@ class SelectedNativeGate(unittest.TestCase):
                 stack.enter_context(patch.object(verify, 'changed_sources', return_value={}))
                 stack.enter_context(patch.object(verify, 'profile_coverage', side_effect=instrumentation))
                 stack.enter_context(patch.object(verify, 'check_profile_reports', return_value={'scope': 'mocked instrumentation'}))
-                stack.enter_context(patch.dict(verify.os.environ, {'RUSTC': '', 'CARGO_BUILD_RUSTC': '', 'RUSTC_WRAPPER': ''}))
+                stack.enter_context(patch.dict(verify.os.environ, {'RUSTC': '', 'CARGO_BUILD_RUSTC': '', 'RUSTC_WRAPPER': '', 'GZ_VERIFY_BUILD_CACHE': str(root / 'target')}))
                 stack.enter_context(redirect_stdout(io.StringIO()))
                 verify.coverage()
         return root, profiles, execute
@@ -306,7 +309,7 @@ class SelectedNativeGate(unittest.TestCase):
         # client/SDK assertions are cancelled, not transferred to Rust wire proof.
         root, profiles, execute = self.coverage_fixture()
         execute()
-        self.assertEqual(profiles, ['headless', 'renderer'])
+        self.assertCountEqual(profiles, ['headless', 'renderer'])
         index = json.loads((root / 'artifacts/coverage/profile-index.json').read_text())
         for name in ('gpu_commanded_tool_world.sdf', 'worlds/local_robot_serial_transfer.sdf',
                      'distributed_stack.sdf'):
@@ -324,27 +327,27 @@ class SelectedNativeGate(unittest.TestCase):
         _, profiles, execute = self.coverage_fixture(mutate='scripts/profile_process.py')
         with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
             execute()
-        self.assertEqual(profiles, ['headless', 'renderer'])
+        self.assertCountEqual(profiles, ['headless', 'renderer'])
 
     def test_runner_source_drift_fails_integrated_coverage(self):
         _, profiles, execute = self.coverage_fixture(mutate='scripts/coverage-test-runner.rs')
         with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
             execute()
-        self.assertEqual(profiles, ['headless', 'renderer'])
+        self.assertCountEqual(profiles, ['headless', 'renderer'])
 
     def test_wire_peer_source_drift_fails_integrated_coverage(self):
         for source in verify.WIRE_HELPER_INPUTS:
             _, profiles, execute = self.coverage_fixture(mutate=source)
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
                 execute()
-            self.assertEqual(profiles, ['headless', 'renderer'])
+            self.assertCountEqual(profiles, ['headless', 'renderer'])
 
     def test_python_wire_client_source_drift_fails_integrated_coverage(self):
         _, profiles, execute = self.coverage_fixture(
             mutate='examples/python-wire-client/client.py')
         with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
             execute()
-        self.assertEqual(profiles, ['headless', 'renderer'])
+        self.assertCountEqual(profiles, ['headless', 'renderer'])
 
     def staged_fixture(self):
         temporary = tempfile.TemporaryDirectory()
