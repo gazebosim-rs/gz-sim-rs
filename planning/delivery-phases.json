@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Fifth attempt failed native-free RGB roster validation and enclosing budget; actual28RGB cases passed, local strict summaries exceeded95%, but hosted coverage failed. Reviewed included-helper roster correction adopted; all complete-tree gates pending, no acceptance/Main promotion."
+      "verification_status": "Seventh normal and affected installed application components passed; all three hosted coverage producers failed the shared budget, and no local/official DATA or Main promotion occurred. Reviewed opt2 test profile retains debug assertions, overflow checks and every workload/gate; effectiveness is unproven and all new complete-tree gates remain pending. No phase acceptance."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23958,7 +23958,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Qualify the independently reviewed official signed Ubuntu mirror correction after the sixth failed R14 attempt; preserve all failed originals and incomplete browser proof, and report actual end-to-end timings and bottlenecks.",
+  "current_development_task": "Qualify the independently reviewed opt2 instrumented test profile with debug assertions and overflow checks retained after seventh hosted budget failures; report cold rebuild, storage and end-to-end timing without transferring old-profile proof.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71812,10 +71812,10 @@
     }
   },
   "current_R14_selection": {
-    "state": "official_ubuntu_mirror_correction_adopted_verification_pending",
+    "state": "opt2_safety_profile_adopted_verification_pending",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-ubuntu-mirror-20261215",
-    "parent_commit": "39b25cb776cb3efa0c85d6f177810d03b428f8c4",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-opt2-20261215",
+    "parent_commit": "369ba8502219fc21422a6034b8d1a8e63777af1d",
     "main_basis": "c999f33216051101fd2351418010115cecae60ad",
     "verification_snapshot_status": "Source-reviewed unverified work-branch snapshot; timing effectiveness unproven",
     "contract": "docs/R14_INSTALLED_RGBD.md",
@@ -71825,10 +71825,16 @@
     "normal_result": null,
     "hosted_result": null,
     "timing_seconds": null,
-    "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results."
+    "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results.",
+    "test_profile": {
+      "opt_level": 2,
+      "debug_assertions": true,
+      "overflow_checks": true
+    },
+    "performance_effectiveness": "UNPROVEN"
   },
   "current_R14_verification": {
-    "state": "reviewed_official_ubuntu_mirror_correction_unverified",
+    "state": "reviewed_opt2_safety_profile_correction_unverified",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71846,7 +71852,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-ubuntu-mirror-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-opt2-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71898,8 +71904,8 @@
       "test_executables_and_evidence_preserved": true,
       "blocker_resolved": true
     },
-    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-rgb-roster-20261215",
-    "current_parent": "39b25cb776cb3efa0c85d6f177810d03b428f8c4",
+    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-ubuntu-mirror-20261215",
+    "current_parent": "369ba8502219fc21422a6034b8d1a8e63777af1d",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71931,7 +71937,7 @@
       "free_after_bytes": 69033406464,
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
-    "current_corrections": "Copy native signed Ubuntu source into private owned0600 file; replace only known main/security mirror URI fields with official HTTPS endpoints; preserve all other fields/signing, package upgrades, strict update, repository isolation, four-minute setup cap and shared deadline. Unknown URI fields fail closed. Existing actual-shell/native-APT regressions updated and independent Source review complete; no new checks during correction.",
+    "current_corrections": "Instrumented Cargo test opt2 with debug assertions and integer overflow checks enabled; strict hashed contract, producer evidence, aggregate and independent auditor bindings agree. Existing regressions reject old/unsafe profiles and exercise actual optimized Rust debug/overflow plus fresh success/failure/RAW controls. All workloads, numeric oracles, coverage thresholds, toolchain and deadlines retained. Cold namespace/rebuild/disk costs included; performance unproven. No checks during correction.",
     "fourth_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
       "tree": "f8bb8216385494e9c6b2ea66331752ea81d99bbc",
@@ -72065,6 +72071,43 @@
       "elapsed_seconds": 4.687,
       "free_after_bytes": 70554062848,
       "original_evidence_and_retained_work_preserved": true
+    },
+    "seventh_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-ubuntu-mirror-20261215",
+      "tree": "16dadebd37c8362b6c1afd0b18bd0545c6a3d7c2",
+      "unqualified_commit": "369ba8502219fc21422a6034b8d1a8e63777af1d",
+      "normal_actual_exit": 0,
+      "normal_seconds": 1444.3867636017967,
+      "normal_passed": true,
+      "normal_profile_opt_level": 1,
+      "package_build_assembly_extraction_manifest_components_actual_exit": 0,
+      "affected_clean_wrapper_actual_exit": 0,
+      "affected_clean_wrapper_returned_reaped": true,
+      "affected_clean_wrapper_seconds": 332.8746042898856,
+      "affected_clean_wrapper_faults": [],
+      "installed_wire_case_passed": true,
+      "installed_wire_test_seconds": 3.65,
+      "browser_world_rendered": true,
+      "browser_play_pause_reset_server_ack_observed": true,
+      "owned_launcher_exit_zero_marker": true,
+      "owned_shutdown_actual_exit": 0,
+      "hosted_run": 49603814848,
+      "hosted_conclusion": "FAILURE",
+      "all_three_hosted_coverage_producers_shared_budget_failed": true,
+      "all_hosted_jobs_terminal": true,
+      "hosted_last_completed_at": "2026-12-15T18:01:21Z",
+      "local_DATA_executed": false,
+      "local_audit_late_launch_refused_before_child_dispatch": true,
+      "hosted_success_collector_executed": false,
+      "official_DATA_executed": false,
+      "main_publication": false,
+      "main_remains": "c999f33216051101fd2351418010115cecae60ad",
+      "original_failed_clean_SIGTERM_cause": "UNKNOWN",
+      "original_queue_overflow_observations_preserved": true,
+      "historical_coverage_warnings_preserved_unwaived": true,
+      "old_profile_evidence_does_not_qualify_opt2": true,
+      "accepted": false,
+      "qualified": false
     }
   }
 }

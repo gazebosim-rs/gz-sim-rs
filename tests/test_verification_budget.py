@@ -202,6 +202,10 @@ class VerificationCacheTests(unittest.TestCase):
         source.write_text(r"""use std::io::Write;
 #[test]
 fn every_invocation_runs() {
+    assert!(cfg!(debug_assertions), "test optimization must retain debug assertions");
+    let maximum = std::hint::black_box(u8::MAX);
+    assert!(std::panic::catch_unwind(|| maximum + 1).is_err(),
+        "test optimization must retain integer overflow checks");
     let mut witness = std::fs::OpenOptions::new().create(true).append(true)
         .open(std::env::var("GZ_CACHE_NATIVE_WITNESS").unwrap()).unwrap();
     writeln!(witness, "actual native invocation").unwrap();
@@ -216,7 +220,9 @@ fn every_invocation_runs() {
         with verify.build_cache() as admitted:
             binary = verify.build_target("coverage-renderer") / "native-cache-control"
             owner.call(["rustc", "--edition=2024", "--test", str(source),
-                        "-C", "instrument-coverage", "-o", str(binary)], cwd=self.root,
+                        "-C", "opt-level=2", "-C", "debug-assertions=yes",
+                        "-C", "overflow-checks=yes", "-C", "instrument-coverage",
+                        "-o", str(binary)], cwd=self.root,
                        env=dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1"),
                        capture_output=True, check=True, timeout=30, termination_grace=1)
             identity = binary.stat()

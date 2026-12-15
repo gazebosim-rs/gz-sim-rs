@@ -33,6 +33,20 @@ fails on any test failure; coverage, assertions, thresholds and required jobs st
 unchanged. Inspect all available failures and batch their corrections before the
 next required pass.
 
+Both instrumented Cargo test profiles use optimization level2 with debug
+assertions and integer overflow checks explicitly enabled. The checked-in coverage
+profile contract, producer evidence, aggregate admission and independent auditors
+bind these exact settings, including the actual Cargo test-artifact profile.
+Every retained workload, numeric oracle and strict coverage threshold is unchanged.
+This targets the observed15–16minute pressure-course bottleneck in the retained
+local coverage run;
+its runtime benefit and compile cost are unmeasured until the next bounded run.
+Changing the hashed profile contract deliberately selects a new compiler-cache
+namespace. The first rebuild, additional storage and all setup/cleanup consume the
+same deadline; a cold-build timeout remains failure, not a warm-up pass. Existing
+opt1 evidence and compiler products do not qualify opt2, and no warming or retry is
+excluded from reported timings.
+
 ## Hosted verification budget and build cache
 
 The simulator workflow uses five standard jobs. `verify-ordinary` runs the full

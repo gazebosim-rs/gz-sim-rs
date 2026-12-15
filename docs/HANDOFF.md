@@ -1,5 +1,32 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The seventh consolidated window remains failed and unaccepted despite its first
+successful full normal hook: exit0 in1,444.387seconds (24m04s). Package components
+also returned0. The affected clean application correction returned/reaped0 in
+332.875seconds; installed RGBD/XYZRGB acquisition/pause/reset/worker retirement
+passed in3.65seconds, and the rendered viewer produced explicit server Play,
+Pause and Reset acknowledgments before owned launcher shutdown returned0.
+
+Exact hosted CI49603814848 failed all three coverage producers at their shared
+budget; all jobs were terminal by18:01:21Z. Local DATA did not execute: its late
+launch was refused before child dispatch by the original deadline guard. No
+hosted success collector or official DATA ran, and Main remainsc999f332. The
+normal and application components do not complete the phase or transfer proof
+to changed Source. Original failures, the first clean SIGTERM with unknown cause,
+queue-overflow observations and unknown/unwaived coverage warnings stay preserved.
+
+The independently reviewed next candidate selects instrumented test optimization
+level2 with debug assertions and overflow checks explicitly enabled. Its strict
+profile contract, evidence admission and auditor bindings agree; every workload,
+numeric oracle, roster and coverage threshold remains required. Effectiveness
+is UNPROVEN. The changed hashed contract deliberately selects a cold compiler
+namespace; rebuild time and additional disk use remain inside the same deadline
+and resource guards. No warming or retry is hidden outside reported durations.
+This candidate is based on unqualified369ba8502219fc21422a6034b8d1a8e63777af1d;
+new normal/hosted/audit gates remain pending. No checks ran during correction.
+
+## Earlier qualification checkpoints
+
 The sixth consolidated attempt failed before hosted companion tests: exact
 CI49599207841 companion152737516256 exceeded its4minute dependency setup cap
 while fetching28.2MB through the Azure Ubuntu mirror at about50KB/s. Root retired

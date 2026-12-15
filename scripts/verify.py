@@ -454,6 +454,7 @@ def load_profile_contract():
     contract = json.loads(path.read_text())
     expected = {
         "version": 2,
+        "test_profile": {"opt_level": 2, "debug_assertions": True, "overflow_checks": True},
         "source_distribution": "local-physics",
         "interoperability": "wire-protocol",
         "profiles": {
@@ -1099,7 +1100,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     env = os.environ.copy()
     env["CARGO_TARGET_DIR"] = str(target or build_target("coverage-" + name))
     # Keep full numerical workloads inside the bounded coverage command.
-    env["CARGO_PROFILE_TEST_OPT_LEVEL"] = "1"
+    env["CARGO_PROFILE_TEST_OPT_LEVEL"] = "2"
     env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"] = "true"
     env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"] = "true"
     env["RUSTFLAGS"] = ""
@@ -1358,7 +1359,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     "auditor": str(proto_audit if path == (ROOT / proto_inputs.FACADE).resolve() else facade_audit)} for path in zero_executable},
                 "objects": object_evidence}
     evidence["gpu_module_ownership"] = module_proof
-    evidence["test_profile"] = {"opt_level": 1, "debug_assertions": True, "overflow_checks": True}
+    evidence["test_profile"] = {"opt_level": 2, "debug_assertions": True, "overflow_checks": True}
     if grouped:
         evidence[f"{name}_test_groups_sha256"] = hashlib.sha256(
             (directory / f"{name}-test-groups.json").read_bytes()).hexdigest()
@@ -1511,7 +1512,7 @@ def ci_check_profile(name, directory, index, plan, changed):
                         for paths in crates.values() for p in paths}
     if (evidence.get("profile") != name or evidence.get("rustc") != index["rustc"]
             or evidence.get("sources") != expected_sources
-            or evidence.get("test_profile") != dict(opt_level=1, debug_assertions=True, overflow_checks=True)):
+            or evidence.get("test_profile") != dict(opt_level=2, debug_assertions=True, overflow_checks=True)):
         raise ValueError("CI profile Source/compiler/test graph differs")
     lcov = (directory / "coverage.lcov").read_text()
     zero = frozenset()

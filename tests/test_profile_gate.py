@@ -120,6 +120,20 @@ class FeatureProfiles(unittest.TestCase):
                     path.write_text(json.dumps(retired))
                     with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid coverage"):
                         verify.load_profile_contract()
+                self.assertEqual(contract["test_profile"], dict(
+                    opt_level=2, debug_assertions=True, overflow_checks=True))
+                for field, value in (("opt_level", 1), ("opt_level", 3),
+                                     ("debug_assertions", False), ("overflow_checks", False)):
+                    weakened = json.loads(json.dumps(contract))
+                    weakened["test_profile"][field] = value
+                    path.write_text(json.dumps(weakened))
+                    with self.subTest(test_profile=field, value=value), self.assertRaisesRegex(ValueError, "invalid coverage"):
+                        verify.load_profile_contract()
+                weakened = json.loads(json.dumps(contract))
+                del weakened["test_profile"]
+                path.write_text(json.dumps(weakened))
+                with self.assertRaisesRegex(ValueError, "invalid coverage"):
+                    verify.load_profile_contract()
                 weakened = json.loads(json.dumps(contract))
                 weakened["excluded_sources"] = ["crates/gz-renderer/src/gpu.rs"]
                 path.write_text(json.dumps(weakened))
@@ -360,7 +374,7 @@ class FeatureProfiles(unittest.TestCase):
             env = run.call_args_list[1].kwargs["env"]
             self.assertEqual(env["GZ_RENDER_CLI_PATH"], artifacts[0]["executable"])
             self.assertEqual(env["GZ_RENDER_WORKER_PATH"], artifacts[1]["executable"])
-            self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "1")
+            self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "2")
             self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
             self.assertEqual(env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
             self.assertEqual(json.loads(env["GZ_RENDER_EXECUTABLES_JSON"])["gz-sim-rs"]["cargo_artifact"], artifacts[0])

@@ -230,7 +230,7 @@ class SelectedNativeGate(unittest.TestCase):
         self.assertIn('target.x86_64-unknown-linux-gnu.runner=' + json.dumps([runner]), args[0])
         self.assertEqual(compile_runner.call_args.args[0][-2:], ['-o', runner])
         environment = args[3]
-        self.assertEqual(environment['CARGO_PROFILE_TEST_OPT_LEVEL'], '1')
+        self.assertEqual(environment['CARGO_PROFILE_TEST_OPT_LEVEL'], '2')
         self.assertEqual(environment['CARGO_PROFILE_TEST_DEBUG_ASSERTIONS'], 'true')
         self.assertEqual(environment['CARGO_PROFILE_TEST_OVERFLOW_CHECKS'], 'true')
         self.assertEqual(environment['RUSTC_WORKSPACE_WRAPPER'], str(root / 'wrapper'))
