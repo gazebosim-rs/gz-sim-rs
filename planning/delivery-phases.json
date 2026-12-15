@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Two failed consolidated attempts preserved; reviewed final corrections. Owner-authorized obsolete dependency-cache cleanup restored65.41GiB free, final corrected qualification pending. No acceptance/Main publication."
+      "verification_status": "Third normal/hosted attempt failed; genuine installed application components passed. Reviewed APT fixture and bounded compiler-cache corrections complete; final exact-Source gates pending, no acceptance/Main promotion."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -71828,7 +71828,7 @@
     "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results."
   },
   "current_R14_verification": {
-    "state": "final_source_complete_capacity_restored_verification_pending",
+    "state": "apt_fixture_and_cache_throughput_source_complete_unverified",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71846,7 +71846,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71897,6 +71897,40 @@
       "current_R14_cache_preserved": true,
       "test_executables_and_evidence_preserved": true,
       "blocker_resolved": true
-    }
+    },
+    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
+    "current_parent": "b8f2e74603b01c0f8039f067ca91a30646f9e73f",
+    "third_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
+      "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
+      "unqualified_commit": "b8f2e74603b01c0f8039f067ca91a30646f9e73f",
+      "normal_actual_exit": 1,
+      "normal_seconds": 1408.772983779898,
+      "normal_returned_reaped": true,
+      "normal_faults": [],
+      "python_count": 533,
+      "python_failures": 1,
+      "python_seconds": 134.03,
+      "hosted_python_seconds": 46.909,
+      "hosted_run": 49578008765,
+      "hosted_conclusion": "FAILURE",
+      "all_jobs_terminal": true,
+      "hosted_last_completed_at": "2026-12-15T16:03:51Z",
+      "hosted_wall_seconds": 1676.415476,
+      "headless_and_core_renderer_compiler_cache_saved": true,
+      "companion_cache_save_timed_out_after_seconds": 60,
+      "clean_install_wrapper_actual_exit": 0,
+      "clean_install_wrapper_seconds": 369.59813052392565,
+      "installed_wire_test_seconds": 5.64,
+      "accepted": false
+    },
+    "additional_cleanup": {
+      "deleted_rebuildable_files": 20240,
+      "freed_allocated_bytes": 5900275712,
+      "seconds": 11.722690908005461,
+      "free_after_bytes": 69033406464,
+      "current_cache_test_ELFs_and_evidence_preserved": true
+    },
+    "current_corrections": "Private native apt-cache policy fixture; ABI/platform/compiler/native-image-scoped compiler-product restore fallback with unchanged inner namespace and fresh checks/RAW; companion may reuse identical core-renderer compiler products; bounded two-minute optional cache saves. Independently Source reviewed; new complete-tree verification pending."
   }
 }

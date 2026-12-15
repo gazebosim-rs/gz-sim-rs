@@ -200,6 +200,28 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             self.assertIn('cache-primary-key', save)
             self.assertIn('--build-cache-admission', named_step(job, 'Admit optional build-only cache'))
 
+    def test_compiler_cache_fallback_keeps_abi_boundaries_and_only_shares_renderer_products(self):
+        prefix = ('gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}'
+                  '-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-')
+        for role in INPUTS:
+            restore = named_step(self.jobs[role], 'Restore build-only cache')
+            save = named_step(self.jobs[role], 'Save completed build-only cache')
+            key = restore.split('          key: ', 1)[1].splitlines()[0]
+            fallback = [line.strip() for line in restore.split('          restore-keys: |\n', 1)[1].splitlines()]
+            self.assertTrue(key.startswith(prefix))
+            self.assertEqual(fallback[0], key.removesuffix('${{ github.sha }}'))
+            self.assertEqual(fallback[1], prefix)
+            if role == 'verify-renderer':
+                self.assertEqual(fallback[2:], [prefix.replace('${{ env.CHECK_NAME }}', 'verify-core-renderer')])
+            else:
+                self.assertEqual(fallback[2:], [])
+            self.assertIn('        timeout-minutes: 2\n', save)
+            self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
+            # Upload original verification data before trying any optional save.
+            self.assertLess(self.jobs[role].index('name: Retain separate coverage profiles'),
+                            self.jobs[role].index('name: Admit optional build-only cache'))
+        self.assertNotIn('name: Restore build-only cache', self.jobs['verify-core'])
+
     def test_index_outputs_and_exact_named_downloads_bind_both_original_component_bytes(self):
         for role in PROFILE_INPUTS:
             job = self.jobs[role]

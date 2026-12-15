@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise bootstrap shell argv and private APT selection without host actions.
 
-Shell tests substitute command recorders for sudo/APT. The real resolver uses
-only synthetic cached indexes with --simulate --no-download; none of these
-controls establishes signatures, package installation or hosted qualification.
+Shell tests substitute command recorders for sudo/APT. The real apt-cache query uses
+only synthetic cached indexes; none of these controls establishes signatures,
+package installation or hosted qualification.
 """
 import json
 import os
@@ -101,8 +101,9 @@ class UbuntuBootstrapSources(unittest.TestCase):
                 self.assertEqual(apt_arguments(records[0])[1], ['--error-on=any', 'update'])
 
     def test_actual_private_apt_resolver_ignores_cached_unselected_repository(self):
-        # Real solver with private status/index/cache only. No network or package
-        # action occurs, and no signature success follows from this simulation.
+        # Query actual APT candidate selection with private status/index/cache
+        # only. No install, download or simulation archive is needed. This does
+        # not establish signature or package-installation success.
         for name in ('sources', 'config.d', 'preferences.d', 'lists/partial', 'archives/partial'):
             (self.directory / name).mkdir(parents=True)
         main = self.directory / 'selected.sources'
@@ -140,13 +141,17 @@ class UbuntuBootstrapSources(unittest.TestCase):
         environment = dict(os.environ, LC_ALL='C')
         environment.pop('APT_CONFIG', None)
         for sourceparts, expected in ((str(extra.parent), '99'), (production['Dir::Etc::sourceparts'], '1')):
-            command = ['/usr/bin/apt-get', '--simulate', '--no-download']
+            command = ['/usr/bin/apt-cache']
             for key, value in {**options, 'Dir::Etc::sourceparts': sourceparts}.items():
                 command.extend(['-o', key + '=' + value])
-            command.extend(['install', '-y', 'review-ubuntu-selection'])
+            command.extend(['policy', 'review-ubuntu-selection'])
             result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertRegex(result.stdout, r'Inst review-ubuntu-selection \(' + expected + r' ')
+            candidates = [line.partition(':')[2].strip() for line in result.stdout.splitlines()
+                          if line.startswith('  Candidate: ')]
+            self.assertEqual(candidates, [expected], result.stdout)
+            if expected == '1':
+                self.assertNotIn('packages.microsoft.com', result.stdout)
             self.assertEqual(original, {p: p.read_bytes() for p in original})
             self.assertEqual(list((self.directory / 'archives/partial').iterdir()), [])
 

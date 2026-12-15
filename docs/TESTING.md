@@ -114,6 +114,14 @@ OS/architecture, pinned compiler and actual native/image fingerprint, manifests,
 locks, configuration, instrumentation wrapper and profile contract. Cargo still
 checks its fingerprints; all tests, graphs and RAW are fresh. Never cache RAW,
 coverage evidence, passing status, Python environments or qualification results.
+The exact role/recipe/commit cache key remains primary. A same-role fallback
+may restore older recipe hashes only within the identical platform, pinned
+compiler and native/image fingerprint. The independent renderer may additionally
+restore core-renderer compiler products: both select the identical renderer
+build namespace, instrumentation and flags, then execute their full tests and
+write separate fresh RAW and evidence. The inner build-cache namespace still
+binds manifests, locks, Cargo configuration, instrumentation wrapper, profile
+contract, compiler and flags; incompatible inputs select another target.
 Trusted pushes may optionally save compiler products after a fresh guardian
 records its owned child returned/reaped with typed exit 0 or 1 and exact current
 Source/command/deadline binding. Orderly inner budget failures remain failed but
@@ -121,6 +129,8 @@ can retain compiler products. Outer timeout, signal, unknown completion, forks,
 external cancellation and reused qualification cannot admit saves. Optional
 cache admission requires more than 120 seconds remaining; cache-save failure is
 nonfatal only to that compiler-cache step and cannot change failed gate status.
+The optional cache-save action has a two-minute maximum inside the same common
+clock; a save timeout never changes an unsuccessful qualification into a pass.
 The four cache-producing CI roles with an explicit `--ci-run-name` give their
 child a cutoff 150 seconds before the unchanged outer deadline. The extra 30
 seconds allows original evidence upload before optional cache admission. Local

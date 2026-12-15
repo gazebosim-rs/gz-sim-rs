@@ -196,6 +196,93 @@ class VerificationCacheTests(unittest.TestCase):
         self.assertFalse(list(self.cache.rglob("result.json")))
         self.assertEqual(os.environ["GZ_VERIFY_BUILD_CACHE"], str(self.cache))
 
+    def test_restored_compiler_binary_still_runs_fresh_native_checks_and_isolates_incompatible_inputs(self):
+        import hashlib
+        source = self.root / "native_cache_control.rs"
+        source.write_text(r"""use std::io::Write;
+#[test]
+fn every_invocation_runs() {
+    let mut witness = std::fs::OpenOptions::new().create(true).append(true)
+        .open(std::env::var("GZ_CACHE_NATIVE_WITNESS").unwrap()).unwrap();
+    writeln!(witness, "actual native invocation").unwrap();
+    assert_ne!(std::env::var("GZ_CACHE_NATIVE_FAIL").as_deref(), Ok("1"),
+        "fresh native failure must remain failed despite a restored compiler binary");
+}
+""")
+        manifest = self.root / "crates/fixture/Cargo.toml"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text("fixture manifest input")
+        witness = self.root / "native-invocations"
+        with verify.build_cache() as admitted:
+            binary = verify.build_target("coverage-renderer") / "native-cache-control"
+            owner.call(["rustc", "--edition=2024", "--test", str(source),
+                        "-C", "instrument-coverage", "-o", str(binary)], cwd=self.root,
+                       env=dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1"),
+                       capture_output=True, check=True, timeout=30, termination_grace=1)
+            identity = binary.stat()
+            digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+            first = self.root / "native-first"
+            first.mkdir()
+            environment = dict(os.environ, GZ_CACHE_NATIVE_WITNESS=str(witness),
+                GZ_CACHE_NATIVE_FAIL="0", LLVM_PROFILE_FILE=str(first / "native-%p.profraw"))
+            result = owner.run([str(binary), "--exact", "every_invocation_runs", "--nocapture"],
+                cwd=self.root, env=environment, directory=first, label="test", timeout=15,
+                output_limit=1024**2)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("test result: ok. 1 passed; 0 failed;", result.stdout)
+            self.assertTrue(any(path.stat().st_size for path in first.glob("*.profraw")))
+        # Outer workflow recipe changes may restore compiler products, but
+        # never qualification status. Inner ABI inputs remain unchanged here.
+        workflow = self.root / ".github/workflows/ci.yml"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("changed workflow-only recipe")
+        with verify.build_cache() as restored:
+            self.assertEqual(restored, admitted)
+            same_binary = verify.build_target("coverage-renderer") / binary.name
+            self.assertEqual(same_binary.stat().st_ino, identity.st_ino)
+            self.assertEqual(hashlib.sha256(same_binary.read_bytes()).hexdigest(), digest)
+            second = self.root / "native-second"
+            second.mkdir()
+            environment = dict(os.environ, GZ_CACHE_NATIVE_WITNESS=str(witness),
+                GZ_CACHE_NATIVE_FAIL="1", LLVM_PROFILE_FILE=str(second / "native-%p.profraw"))
+            result = owner.run([str(same_binary), "--exact", "every_invocation_runs", "--nocapture"],
+                cwd=self.root, env=environment, directory=second, label="test", timeout=15,
+                output_limit=1024**2)
+            self.assertEqual(result.returncode, 101)
+            self.assertIn("test result: FAILED. 0 passed; 1 failed;", result.stdout)
+            self.assertTrue(any(path.stat().st_size for path in second.glob("*.profraw")))
+        self.assertEqual(witness.read_text().splitlines(), ["actual native invocation"] * 2)
+        self.assertFalse(list(self.cache.rglob("*.profraw")))
+        self.assertFalse(list(self.cache.rglob("result.json")))
+        for name in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml",
+                     "scripts/rustc-coverage.py", "planning/coverage-profiles.json",
+                     "crates/fixture/Cargo.toml"):
+            path = self.root / name
+            original = path.read_bytes()
+            try:
+                path.write_bytes(original + b" incompatible namespace input")
+                with verify.build_cache() as different:
+                    self.assertNotEqual(different, admitted, name)
+                    self.assertFalse((verify.build_target("coverage-renderer") / binary.name).exists())
+            finally:
+                path.write_bytes(original)
+        for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_TEST_OPT_LEVEL",
+                     "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN"):
+            with self.subTest(flag=name), patch.dict(os.environ, {name: "incompatible-fixture-value"}):
+                with verify.build_cache() as different:
+                    self.assertNotEqual(different, admitted)
+                    self.assertFalse((verify.build_target("coverage-renderer") / binary.name).exists())
+        with patch.object(verify, "run", return_value=subprocess.CompletedProcess([], 0, "different rustc ABI")):
+            with verify.build_cache() as different:
+                self.assertNotEqual(different, admitted)
+                self.assertFalse((verify.build_target("coverage-renderer") / binary.name).exists())
+        with patch.object(verify.sys, "platform", "different-platform"):
+            with verify.build_cache() as different:
+                self.assertNotEqual(different, admitted)
+                self.assertFalse((verify.build_target("coverage-renderer") / binary.name).exists())
+        self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(), digest)
+        self.assertEqual(binary.stat().st_ino, identity.st_ino)
+
     def test_writable_digest_and_build_lanes_or_nondirectories_are_refused(self):
         with verify.build_cache() as cache:
             first = cache

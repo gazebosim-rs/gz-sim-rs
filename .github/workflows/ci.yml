@@ -154,6 +154,7 @@ jobs:
           key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
           restore-keys: |
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
       - name: Enable isolated process-limit controls on the hosted runner
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -278,7 +279,7 @@ jobs:
         if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         with:
           path: |
             ~/.cargo/registry
@@ -426,6 +427,7 @@ jobs:
           key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
           restore-keys: |
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
       - name: Enable isolated process-limit controls on the hosted runner
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -547,7 +549,7 @@ jobs:
         if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         with:
           path: |
             ~/.cargo/registry
@@ -695,6 +697,7 @@ jobs:
           key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
           restore-keys: |
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
       - name: Enable isolated process-limit controls on the hosted runner
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -816,7 +819,7 @@ jobs:
         if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         with:
           path: |
             ~/.cargo/registry
@@ -962,6 +965,8 @@ jobs:
           key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
           restore-keys: |
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-verify-core-renderer-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
       - name: Enable isolated process-limit controls on the hosted runner
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -1068,7 +1073,7 @@ jobs:
         if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         with:
           path: |
             ~/.cargo/registry

@@ -1,5 +1,34 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The third consolidated attempt remains failed: normal hook1,408.773seconds
+(23m29s), exact hosted CI49578008765 failed27m56s. Both local coverage profiles
+completed above95% line/region thresholds; the533-case Python batch failed only
+the new APT simulation fixture (134.030s locally,46.909s hosted). The corrected
+fixture uses native apt-cache policy to observe candidate selection without a
+package archive. No failing result is relabeled passing.
+
+The source-bound installed package passed assembly, safe extraction and inventory
+verification. Genuine clean Ubuntu checks passed41finite examples, the R14 finite
+scene, and actual RGBD/XYZRGB acquisition/pause/reset/worker retirement in5.64s.
+The real viewer rendered the world and acknowledged Play, Pause and Reset tozero;
+owned launcher shutdown returned0. Clean wrapper369.598s, returned/reaped, no guard
+faults. Initial browser snapshot/screenshot timeouts and queue-full warning remain
+recorded alongside the later successful controls; no warning waiver is invented.
+
+Hosted coverage exhausted cold-build budgets. Headless and core-renderer compiler
+products were saved; companion cache saving itself exceeded its1minute limit.
+The bounded cache-throughput correction has passed independent source review. All actual
+checks and fresh RAW remain required. Superseded compiler-only cleanup reclaimed
+another5,900,275,712bytes in11.723s; current cache, test/program executables, Source,
+Fuel, live demo, pending worktrees and verification evidence are preserved.
+
+The isolated correction candidate is based on the unqualified third draft
+b8f2e74603b01c0f8039f067ca91a30646f9e73f, itself over2d208c6/Mainc999.
+Its new complete-tree normal/hosted/audit/package/application gates are pending.
+R14 is not accepted or published on Main.
+
+## Earlier qualification checkpoints
+
 The owner authorized obsolete build-artifact cleanup on2026-12-15. Root removed
 4,551 unused dependency archives/compiler metadata files from an older cache lane,
 freeing6,951,899,136bytes in8.904seconds. Free space rose to65.41GiB, above the
