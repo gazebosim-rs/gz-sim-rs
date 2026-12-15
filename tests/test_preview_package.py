@@ -1340,6 +1340,129 @@ class M70PreviewPackage(unittest.TestCase):
         self.assertIn('raw package IDs and the complete notice graph', capabilities)
         self.assertIn('no new depth browser panel', preview)
 
+class R14PreviewPackage(unittest.TestCase):
+    """Execute the maintained assembler against source/role-bound synthetic inputs."""
+    binary_record = PreviewPackage.binary_record
+    refuse = PreviewPackage.refuse
+    refresh_m70_transcripts = M70PreviewPackage.refresh_m70_transcripts
+    metadata_record = M70PreviewPackage.metadata_record
+    write_metadata = M70PreviewPackage.write_metadata
+
+    def setUp(self):
+        M70PreviewPackage.setUp(self)
+        self.spec['guide_generation'] = 'R14'
+        for kind in ('INSTALL', 'CAPABILITIES', 'PREVIEW'):
+            name = 'R14_' + kind + '.md'
+            shutil.copyfile(ROOT / 'docs' / name, self.source / 'docs' / name)
+        for name in package.R14_CAMERA_EXAMPLES:
+            shutil.copyfile(ROOT / 'examples' / name, self.source / 'examples' / name)
+        control = self.directory / 'gz-sim-control'
+        control.write_bytes(self.binaries['gz-sim-rs'].read_bytes() + b'control fixture')
+        control.chmod(0o755)
+        self.binaries['gz-sim-control'] = control
+        self.role_events['control'] = copy.deepcopy(self.role_events['simulator'])
+        event = self.role_events['control']
+        event['executable'] = str(control)
+        event['features'] = []
+        source = self.source / package.R14_ROLE_SOURCES['control'][1]
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text('source-bound control target')
+        event['target'] = {'name': 'gz-sim-control', 'kind': ['bin'],
+                           'crate_types': ['bin'], 'src_path': str(source)}
+        self.refresh_r14_transcripts()
+
+    def refresh_r14_transcripts(self):
+        for role, event in self.role_events.items():
+            path = self.directory / (role + '-cargo.jsonl')
+            path.write_text(''.join(json.dumps(row) + '\n' for row in
+                [event, {'reason': 'build-finished', 'success': True}]))
+            original = self.binaries[package.R14_BINARY_ROLES[role]['target']]
+            self.spec[role] = {'path': str(original), 'sha256': sha(original),
+                'cargo_messages': str(path), 'cargo_messages_sha256': sha(path)}
+
+    def test_r14_relocated_package_has_exact_five_roles_scene_and_guides(self):
+        archive = self.directory / 'r14.tar.gz'
+        manifest = package.assemble(self.spec, self.output, archive)
+        moved = self.directory / 'relocated r14 installation'
+        self.output.rename(moved)
+        self.assertEqual(runtime.verify_prefix(moved), manifest)
+        self.assertEqual(manifest['profile'], package.R14_PROFILE)
+        self.assertEqual(manifest['binary_roles'], package.R14_BINARY_ROLES)
+        self.assertEqual(manifest['binary_roles'], runtime.R14_BINARY_ROLES)
+        self.assertEqual(manifest['profile'], runtime.R14_PROFILE)
+        self.assertEqual({n for n in manifest['files'] if n.startswith('bin/')},
+            {'bin/gz-preview', *(r['path'] for r in package.R14_BINARY_ROLES.values())})
+        selected = package.NOISY_EXAMPLES + package.M65_FLEET_EXAMPLES + package.M70_CAMERA_EXAMPLES + package.R14_CAMERA_EXAMPLES
+        self.assertEqual({n for n in manifest['files'] if n.startswith('share/examples/') and n.endswith('.sdf')},
+                         {'share/examples/' + n for n in selected})
+        with tarfile.open(archive) as packed:
+            for name in ('bin/gz-sim-control', 'share/examples/r14_rgbd.sdf', 'INSTALL.md', 'CAPABILITIES.md', 'PREVIEW.md'):
+                self.assertEqual(packed.extractfile(self.output.name + '/' + name).read(), (moved / name).read_bytes())
+        for kind in ('INSTALL', 'CAPABILITIES', 'PREVIEW'):
+            self.assertEqual((moved / (kind + '.md')).read_bytes(),
+                             (self.source / 'docs' / ('R14_' + kind + '.md')).read_bytes())
+
+    def test_r14_control_missing_wrong_features_source_or_unsuccessful_build_refuses(self):
+        original = copy.deepcopy(self.role_events['control'])
+        for field, value in (('features', ['rgb-camera']), ('profile', {'test': True, 'opt_level': '3'}),
+                             ('target', {**original['target'], 'src_path': str(self.source / 'unrelated.rs')})):
+            with self.subTest(field=field):
+                self.role_events['control'] = {**original, field: value}
+                self.refresh_r14_transcripts()
+                self.refuse('role|target')
+        self.role_events['control'] = original
+        self.refresh_r14_transcripts()
+        record = self.spec['control']
+        path = Path(record['cargo_messages'])
+        path.write_text(json.dumps(original) + '\n' + json.dumps({'reason': 'build-finished', 'success': False}) + '\n')
+        record['cargo_messages_sha256'] = sha(path)
+        self.refuse('terminal successful')
+        self.spec.pop('control')
+        self.refuse('five release artifact roles')
+
+    def test_r14_scene_and_guides_are_required_ordinary_bounded_source_inputs(self):
+        for relative in ('examples/r14_rgbd.sdf', 'docs/R14_INSTALL.md',
+                         'docs/R14_CAPABILITIES.md', 'docs/R14_PREVIEW.md'):
+            source = self.source / relative
+            original = source.read_bytes()
+            for fault in ('missing', 'linked', 'oversized'):
+                with self.subTest(relative=relative, fault=fault):
+                    source.unlink()
+                    outside = self.directory / 'outside-r14-source'
+                    if fault == 'linked':
+                        outside.write_bytes(original)
+                        source.symlink_to(outside)
+                    elif fault == 'oversized':
+                        source.write_bytes(b'x' * (package.MAX_EXAMPLE + 1))
+                    try:
+                        self.refuse('regular|bound')
+                    finally:
+                        source.unlink(missing_ok=True)
+                        source.write_bytes(original)
+                        outside.unlink(missing_ok=True)
+
+    def test_r14_manifest_cannot_omit_control_or_scene_or_substitute_legacy_profile(self):
+        manifest = package.assemble(self.spec, self.output)
+        for fault in ('missing-role', 'wrong-features', 'legacy-profile', 'missing-scene', 'extra-bin'):
+            changed = copy.deepcopy(manifest)
+            with self.subTest(fault=fault):
+                if fault == 'missing-role':
+                    del changed['binary_roles']['control']
+                elif fault == 'wrong-features':
+                    changed['binary_roles']['control']['features'] = ['rgb-camera']
+                elif fault == 'legacy-profile':
+                    changed['profile'] = package.M70_PROFILE
+                elif fault == 'missing-scene':
+                    del changed['files']['share/examples/r14_rgbd.sdf']
+                else:
+                    changed['files']['bin/unlisted-helper'] = changed['files']['bin/gz-sim-control']
+                (self.output / 'manifest.json').write_text(json.dumps(changed))
+                with self.assertRaises(ValueError):
+                    runtime.verify_prefix(self.output)
+        (self.output / 'manifest.json').write_text(json.dumps(manifest))
+        self.assertEqual(runtime.verify_prefix(self.output), manifest)
+
+
 class CpuViewerPackage(unittest.TestCase):
     """Synthetic closed-role/Source admission; no actual binary/browser pass."""
     binary_record = PreviewPackage.binary_record

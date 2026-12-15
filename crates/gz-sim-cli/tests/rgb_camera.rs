@@ -1888,3 +1888,106 @@ fn projection_offsets_keep_workers_lazy_and_refuse_nonfinite_selected_offsets() 
         }
     }
 }
+
+#[cfg(feature = "rgb-camera")]
+#[test]
+fn synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_before_io() {
+    if isolation::child(
+        "synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_before_io",
+        80,
+    ) {
+        return;
+    }
+    let source = include_str!("../../gz-camera-output/tests/fixtures/synchronized-rgbd.sdf");
+    let directory = tempfile::tempdir().unwrap();
+    let worker = directory.path().join("absent-r14-worker");
+    let base = [
+        "--server",
+        "--run",
+        "--iterations",
+        "3",
+        "--camera-rgbd-pair",
+    ];
+    for cloud in [None, Some("/r14/points")] {
+        let mut args = base.to_vec();
+        if let Some(topic) = cloud {
+            args.extend(["--camera-xyzrgb-topic", topic]);
+        }
+        let result = command(source, Some(&worker), &args);
+        assert!(result.status.success(), "{result:?}");
+        assert_eq!(
+            result.stdout,
+            b"simulation_ns=3000000 iterations=3\ndefault::rig::body 0 0 0\n"
+        );
+        assert!(result.stderr.is_empty(), "{result:?}");
+        assert!(!worker.exists(), "no image/cloud demand starts no worker");
+    }
+    let args = [
+        "--server",
+        "--run",
+        "--iterations",
+        "3",
+        "--camera-rgbd-pair",
+        "--camera-xyzrgb-topic",
+        "/r14/points",
+    ];
+    // Co-location, calibration, rate, dimensions and enabled world intent all
+    // belong to the existing synchronized admission before any world IO.
+    let shifted = source.replacen(
+        "<sensor name=\"depth\" type=\"depth_camera\">",
+        "<sensor name=\"depth\" type=\"depth_camera\"><pose>0 0.1 0 0 0 0</pose>",
+        1,
+    );
+    let rate = source.replacen(
+        "<update_rate>100</update_rate>",
+        "<update_rate>50</update_rate>",
+        1,
+    );
+    let calibration = source.replacen(
+        "<horizontal_fov>1.5707963267948966</horizontal_fov>",
+        "<horizontal_fov>1.2</horizontal_fov>",
+        1,
+    );
+    let dimensions = source.replace(
+        "<width>64</width><height>64</height>",
+        "<width>320</width><height>240</height>",
+    );
+    let no_intent = source.replace(SENSORS, "");
+    for bad in [
+        &shifted,
+        &rate,
+        &calibration,
+        &dimensions,
+        &no_intent,
+        EMPTY,
+    ] {
+        assert_ne!(bad, source);
+        let result = command(bad, Some(&worker), &args);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(result.stdout.is_empty(), "{result:?}");
+        assert!(!worker.exists());
+    }
+    for topic in [
+        "relative/cloud",
+        "/r14/*",
+        "/r11/rgb/image",
+        "/r11/depth/info",
+    ] {
+        let result = command(
+            source,
+            Some(&worker),
+            &[
+                "--server",
+                "--run",
+                "--iterations",
+                "3",
+                "--camera-rgbd-pair",
+                "--camera-xyzrgb-topic",
+                topic,
+            ],
+        );
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(result.stdout.is_empty(), "{result:?}");
+        assert!(!worker.exists());
+    }
+}

@@ -1223,6 +1223,91 @@ class InstalledPreview(unittest.TestCase):
 
 
 
+class R14InstalledPreview(unittest.TestCase):
+    setUp = InstalledPreview.setUp
+    save_manifest = InstalledPreview.save_manifest
+    install_guides = InstalledPreview.install_guides
+    install_m70_camera_fixture = InstalledPreview.install_m70_camera_fixture
+    save_m70_camera_manifest = InstalledPreview.save_m70_camera_manifest
+
+    def install_r14(self):
+        self.install_m70_camera_fixture()
+        for name, content, mode in (('bin/gz-sim-control', b'packaged control', 0o755),
+                ('share/examples/r14_rgbd.sdf', b'packaged RGBD scene', 0o644)):
+            path = self.prefix / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            path.chmod(mode)
+            self.files[name] = {'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest(), 'mode': mode}
+        self.camera_manifest.update(guide_generation='R14', profile=preview.R14_PROFILE,
+                                    binary_roles=preview.R14_BINARY_ROLES)
+        self.save_m70_camera_manifest()
+
+    @isolated_camera_environment
+    def test_rgbd_options_require_r14_and_refuse_conflicts_or_invalid_topics_before_dispatch(self):
+        for generation in ('legacy', 'M70', 'R14'):
+            if generation == 'M70':
+                self.install_m70_camera_fixture()
+            elif generation == 'R14':
+                self.install_r14()
+            for argv in (['run', '--xyzrgb-topic', '/r14/points'],
+                         ['run', '--rgbd-output', '--lifecycle'],
+                         ['run', '--rgbd-output', '--camera-output'],
+                         *[['run', '--rgbd-output', '--xyzrgb-topic', value]
+                           for value in ('', 'points', '/', '/a//b', '/a/*', '/a/#', '/a b', '/a/../b')]):
+                with self.subTest(generation=generation, argv=argv), patch.object(preview, 'serve') as serve:
+                    self.assertEqual(preview.main(argv, self.prefix), 1)
+                    serve.assert_not_called()
+            with patch.object(preview, 'serve', return_value=0) as serve:
+                result = preview.main(['run', '--rgbd-output', '--xyzrgb-topic', '/r14/points'], self.prefix)
+                self.assertEqual(result, 0 if generation == 'R14' else 1)
+                if generation == 'R14':
+                    self.assertEqual(serve.call_args.kwargs, {'rgbd_output': True, 'xyzrgb_topic': '/r14/points'})
+                else:
+                    serve.assert_not_called()
+
+    @isolated_camera_environment
+    def test_rgbd_launcher_spawns_fixed_worker_and_same_cut_flags_then_reaps(self):
+        self.install_r14()
+        bounded = {'GZ_PARTITION': 'r14', 'VK_ICD_FILENAMES': '/system/icd.json'}
+        for topic in (None, '/r14/points'):
+            child = Mock(pid=98765, returncode=0)
+            child.poll.return_value = 0
+            with self.subTest(topic=topic), patch.object(preview, 'camera_environment', return_value=bounded), \
+                    patch.object(preview, 'check_port'), \
+                    patch.object(preview.http.server, 'ThreadingHTTPServer') as http, \
+                    patch.object(preview.threading, 'Thread'), \
+                    patch.object(preview.subprocess, 'Popen', return_value=child) as spawn, \
+                    patch.object(preview, 'stop_child') as stop:
+                self.assertEqual(preview.serve(self.prefix, 8082, 9014, 'r14',
+                    rgbd_output=True, xyzrgb_topic=topic), 0)
+                command = [str(self.prefix / 'bin/gz-sim-rs'), str(self.prefix / 'share/examples/r14_rgbd.sdf'),
+                           '--server', '--web-viewer', '9014', '--camera-worker',
+                           str(self.prefix / 'bin/gz-render-worker'), '--camera-rgbd-pair']
+                if topic is not None:
+                    command.extend(['--camera-xyzrgb-topic', topic])
+                self.assertEqual(spawn.call_args.args[0], command)
+                self.assertEqual(spawn.call_args.kwargs['env'], bounded)
+                self.assertTrue(spawn.call_args.kwargs['start_new_session'])
+                stop.assert_called_once_with(child)
+                http.return_value.server_close.assert_called_once()
+
+    @isolated_camera_environment
+    def test_direct_rgbd_serve_refuses_wrong_generation_and_bad_topics_before_runtime_or_spawn(self):
+        self.install_m70_camera_fixture()
+        cases = ({'rgbd_output': True}, {'xyzrgb_topic': '/r14/points'},
+                 {'rgbd_output': True, 'xyzrgb_topic': '/a/*'},
+                 {'rgbd_output': True, 'camera_output': True},
+                 {'rgbd_output': True, 'lifecycle': True})
+        for options in cases:
+            with self.subTest(options=options), patch.object(preview.tempfile, 'mkdtemp') as runtime, \
+                    patch.object(preview, '_serve') as serve:
+                with self.assertRaises(ValueError):
+                    preview.serve(self.prefix, 8082, 9014, 'r14', **options)
+                runtime.assert_not_called()
+                serve.assert_not_called()
+
+
 class CpuInstalledPreview(unittest.TestCase):
     """Synthetic installed profile/owned config; actual browser proof is separate."""
     def setUp(self):

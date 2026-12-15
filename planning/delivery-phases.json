@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-14T03:23:42.729469Z",
+  "as_of": "2026-12-15",
   "execution_state": "active",
-  "current_phase": "R13",
+  "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22059,22 +22059,40 @@
       "contract_adoption_pending": false,
       "implementation_started": true,
       "implementation_complete": true,
-      "checks_run": false,
-      "normal_passed": null,
-      "accepted": false,
+      "checks_run": true,
+      "normal_passed": true,
+      "accepted": true,
       "qualified": false,
       "contract_adoption_sha256": "670a48db47c8bc47d69736a63eb0109843adcb8ab01de21eebf868255553fead",
-      "contract_document_state": "ADOPTED_SOURCE_CLEAR_CORRECTIONS_COMPLETE_FINAL_ADMISSION_PENDING",
+      "contract_document_state": "HISTORICAL_ADOPTED_CONTRACT_R13_CLOSED",
       "code_source_review": "CLEAR",
-      "independent_source_review_complete": false,
-      "implementation_state": "IMPLEMENTATION_COMPLETE_SOURCE_CLEAR_FRESH_ADMISSION_AND_FINAL_REVIEW_HELD",
+      "independent_source_review_complete": true,
+      "implementation_state": "SHIPPED_MAIN_OWNER_EXCEPTION_INCOMPLETE_HOSTED_OFFICIAL_GATES",
       "regression_declarations": 21,
       "regression_Source_map": {
         "CPU_messages": 6,
         "synchronized_owner": 7,
         "public_application": 6,
         "real_worker_canonical_wire": 2
-      }
+      },
+      "status": "complete_owner_exception",
+      "accepted_commit": "c999f33216051101fd2351418010115cecae60ad",
+      "acceptance_exception": "Owner explicitly closed R13 without complete tests. Remaining hosted core/whole-run and official DATA gates waived and UNVERIFIED for R13 only; original failures/interrupted evidence remain unchanged."
+    },
+    {
+      "id": "R14",
+      "title": "Installed synchronized RGBD and colored point-cloud workflow",
+      "max_working_days": 5,
+      "depends_on": [
+        "R11",
+        "R12",
+        "R13"
+      ],
+      "scope": "Explicit64x64 synchronized RGBD CLI and optional XYZ+RGB topic; maintained source-bound camera-enabled installed server/worker/control profile and repeatable reference scene.",
+      "acceptance": "Whole implementation/regression/documentation Source review followed by consolidated normal hook, strict coverage, exact hosted CI, independent local/official audits, package clean-install and external acquisition/pause/reset/shutdown proof under one end-to-end deadline below30minutes. Actual timings and bottlenecks reported; timeout/incomplete work fails.",
+      "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
+      "status": "in_progress",
+      "guide": "docs/R14_INSTALLED_RGBD.md"
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -22213,12 +22231,13 @@
     "R10": "complete",
     "R11": "complete",
     "R12": "complete",
-    "R13": "in_progress"
+    "R13": "complete_owner_exception",
+    "R14": "in_progress"
   },
   "resumed_at": "2026-11-02T22:33:50.311634Z",
-  "phase_started_at": "2026-11-24T13:57:14.048804+00:00",
+  "phase_started_at": "2026-12-15",
   "active_phases": [
-    "R13"
+    "R14"
   ],
   "execution_policy": "D30–D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -23759,8 +23778,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R13 predecessor retired interrupted after three known fixture failures; test-only corrections Source clear, new qualification held for fresh global admission/final review.",
-  "current_development_phase": "R13",
+  "current_delivery_group": "R14 installed RGBD and colored point clouds; implementation in progress, unverified.",
+  "current_development_phase": "R14",
   "board": {
     "updated_at": "2026-12-14T17:24:31.911052Z",
     "current": {
@@ -23786,7 +23805,11 @@
     },
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
-  "parallel_source_phases": [],
+  "parallel_source_phases": [
+    "R14 CLI/runtime",
+    "R14 package/runtime",
+    "R14 documentation and independent Source review"
+  ],
   "camera_integration": {
     "scope": "Atomic M61–M64 qualification on accepted M60; no new phase",
     "basis_accepted_commit": "a1a01192661281fc4691fe5c048a65e1986aefa4",
@@ -23934,7 +23957,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Review final Source/tree pins and refresh launch process/listener/lock/resource admission before the next full required R13 normal cycle.",
+  "current_development_task": "Qualify the independently reviewed R14 correction batch after first failed normal; preserve original failures and report measured end-to-end timings.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -70781,7 +70804,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R12 accepted. R13 predecessor retired interrupted with unknown Git exit/partial artifacts; test-only corrections Source clear and successor unchecked/unaccepted, held for admission.",
+  "active_phases_scope": "R14 implementation explicitly authorized; older current/next-major verification records are historical unless joined by current_R14_selection.",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -71735,6 +71758,103 @@
         "tolerances_changed": false
       },
       "new_qualification_held_until_fresh_global_admission_and_final_Source_tree_pins": true
+    }
+  },
+  "historical_current_fields_before_R14_selection": {
+    "as_of": "2026-12-14T03:23:42.729469Z",
+    "current_phase": "R13",
+    "current_development_phase": "R13",
+    "current_development_task": "Review final Source/tree pins and refresh launch process/listener/lock/resource admission before the next full required R13 normal cycle.",
+    "current_delivery_group": "R13 predecessor retired interrupted after three known fixture failures; test-only corrections Source clear, new qualification held for fresh global admission/final review.",
+    "active_phases": [
+      "R13"
+    ],
+    "parallel_source_phases": [],
+    "phase_started_at": "2026-11-24T13:57:14.048804+00:00",
+    "active_phases_scope": "R12 accepted. R13 predecessor retired interrupted with unknown Git exit/partial artifacts; test-only corrections Source clear and successor unchecked/unaccepted, held for admission."
+  },
+  "historical_R13_status_before_owner_closeout": "in_progress",
+  "historical_R13_phase_before_owner_closeout": {
+    "id": "R13",
+    "title": "Bounded organized 64 by 64 XYZ plus RGB point cloud",
+    "max_working_days": 5,
+    "depends_on": [
+      "R11",
+      "R12"
+    ],
+    "basis_commit": "114d4e1603e7dfe4d49600be4089c5f43246ee36",
+    "scope": "One explicit programmatic opt-in organized64x64 XYZ+RGB canonical PointCloudPacked from the same accepted RGBD capture, preserving XYZ-only/RGBD APIs and defaults.",
+    "acceptance": "Independently reviewed exact schema/byte-stride/RGB pairing/API/admission contract, independent all4096-point color/geometry and canonical wire/demand/lifecycle regressions; full normal/strict, exact hosted CI, local/official DATA and compatible Main promotion before acceptance.",
+    "excluded": "New GPU render/protocol/dependency, simultaneous multiple cloud formats, larger clouds, ROS/PCL/native-byte parity, alpha/color conversion, CLI/package/browser expansion.",
+    "selection_only": false,
+    "contract_preparation_started": true,
+    "contract_document": "docs/R13_ORGANIZED_XYZRGB_CLOUD.md",
+    "contract_source_review": "CLEAR",
+    "contract_adoption_pending": false,
+    "implementation_started": true,
+    "implementation_complete": true,
+    "checks_run": false,
+    "normal_passed": null,
+    "accepted": false,
+    "qualified": false,
+    "contract_adoption_sha256": "670a48db47c8bc47d69736a63eb0109843adcb8ab01de21eebf868255553fead",
+    "contract_document_state": "ADOPTED_SOURCE_CLEAR_CORRECTIONS_COMPLETE_FINAL_ADMISSION_PENDING",
+    "code_source_review": "CLEAR",
+    "independent_source_review_complete": false,
+    "implementation_state": "IMPLEMENTATION_COMPLETE_SOURCE_CLEAR_FRESH_ADMISSION_AND_FINAL_REVIEW_HELD",
+    "regression_declarations": 21,
+    "regression_Source_map": {
+      "CPU_messages": 6,
+      "synchronized_owner": 7,
+      "public_application": 6,
+      "real_worker_canonical_wire": 2
+    }
+  },
+  "current_R14_selection": {
+    "state": "implementation_in_progress",
+    "owner_authorized": "2026-12-15",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-installed-rgbd-20261215",
+    "parent_commit": "2d208c6c67946064a73ec968d1bf5fa37038eea6",
+    "main_basis": "c999f33216051101fd2351418010115cecae60ad",
+    "verification_snapshot_status": "Source-reviewed unverified work-branch snapshot; timing effectiveness unproven",
+    "contract": "docs/R14_INSTALLED_RGBD.md",
+    "checks_run": false,
+    "accepted": false,
+    "qualified": false,
+    "normal_result": null,
+    "hosted_result": null,
+    "timing_seconds": null,
+    "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results."
+  },
+  "current_R14_verification": {
+    "state": "corrected_source_complete_unverified",
+    "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
+    "first_normal_actual_exit": 1,
+    "first_normal_elapsed_seconds": 1364.3770901830867,
+    "first_normal_returned_reaped": true,
+    "first_normal_passed": false,
+    "preview_tests": {
+      "count": 148,
+      "actual_exit": 0,
+      "test_seconds": 33.866
+    },
+    "release_build_seconds": 873.4548511230387,
+    "provisional_assembly_seconds": 36.78643037402071,
+    "installed_manifest_seconds": 0.8772681769914925,
+    "longest_completed_headless_pressure_seconds": 934.78,
+    "corrections": "Direct CLI mode conflicts; standard focal constant; all-thread worker census; exact runtime RGB roster retains24 plus required25th R14 case. Independently Source reviewed; corrected tests not run yet.",
+    "accepted": false,
+    "qualified": false,
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-corrected-20261215",
+    "first_hosted": {
+      "run_id": 49558713485,
+      "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
+      "all_jobs_terminal": true,
+      "conclusion": "FAILURE",
+      "last_job_completed_at": "2026-12-15T14:33:58Z",
+      "hosted_coverage_timeouts": true,
+      "capacity_decision_pending": true,
+      "accepted": false
     }
   }
 }

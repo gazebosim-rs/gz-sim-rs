@@ -458,7 +458,7 @@ class CiOrdinaryGuardian(unittest.TestCase):
             after = dict(identity, tree="f" * 40) if changed else identity
             environment = dict(os.environ)
             began = time.monotonic()
-            deadline = min(began + 130, float(environment.get(verify.profile_process.DEADLINE_ENV, began + 130)))
+            deadline = min(began + 160, float(environment.get(verify.profile_process.DEADLINE_ENV, began + 160)))
             with patch.object(verify, "ROOT", root), patch.object(verify, "__file__", str(script)), \
                     patch.object(sys, "argv", [str(script), "--ci-ordinary-core", "--ci-run-name", "profiles-ci-7-2"]), \
                     patch.object(verify, "ci_source_identity", side_effect=[identity, after]), \
@@ -484,6 +484,92 @@ class CiOrdinaryGuardian(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(original.read_bytes()).hexdigest(), card["sha256"])
             self.assertIn(b"actual ordinary stdout", (results[0].parent / "verification.stdout").read_bytes())
             self.assertIn(b"actual ordinary stderr", (results[0].parent / "verification.stderr").read_bytes())
+
+    def test_ci_failed_child_retains_upload_headroom_without_renewing_deadline_or_passing(self):
+        reuse_spec = importlib.util.spec_from_file_location(
+            "cache_admission_headroom", ROOT / "scripts/ci_qualification_reuse.py")
+        reuse = importlib.util.module_from_spec(reuse_spec)
+        reuse_spec.loader.exec_module(reuse)
+        roles = [
+            ("--ci-ordinary-core", "verify-ordinary"),
+            ("--ci-headless-core", "verify-core-inputs"),
+            ("--ci-renderer-core", "verify-core-renderer"),
+            ("--renderer-companion", "verify-renderer"),
+        ]
+        for mode, role in roles:
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                script = root / "scripts/verify.py"
+                script.parent.mkdir()
+                script.write_text("controlled current verifier source")
+                began, deadline = 100.0, 100.0 + 29 * 60
+                now = [began]
+                environment = dict(GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS="1740",
+                    GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY="owner/repo", GITHUB_REF="refs/heads/review/test",
+                    GITHUB_RUN_ID="20", GITHUB_RUN_ATTEMPT="2", GZ_CI_RUN_NAME="profiles-ci-20-2",
+                    CHECK_NAME=role, GITHUB_OUTPUT=str(root / "cache-output"))
+                argv = [str(script), mode, "--ci-run-name", "profiles-ci-20-2"]
+
+                def failed_child(command, **kwargs):
+                    self.assertEqual(kwargs["supervisor_deadline"], deadline)
+                    child_deadline = float(kwargs["env"]["GZ_VERIFY_DEADLINE"])
+                    self.assertEqual(child_deadline, deadline - 150)
+                    self.assertEqual(kwargs["termination_grace"], 90)
+                    # Model an orderly inner budget failure shortly before its
+                    # inherited cutoff, with original channels kept first.
+                    now[0] = child_deadline - 5
+                    (kwargs["directory"] / "verification.stdout").write_text("partial original stdout")
+                    (kwargs["directory"] / "verification.stderr").write_text("inner budget exhausted")
+                    return subprocess.CompletedProcess(command, 1, "partial original stdout", "inner budget exhausted")
+
+                with patch.object(verify, "ROOT", root), patch.object(verify, "__file__", str(script)), \
+                        patch.object(sys, "argv", argv), patch.object(verify, "ci_source_identity", return_value={"fixture": True}), \
+                        patch.object(verify.profile_process, "run", side_effect=failed_child), \
+                        patch.object(verify.time, "monotonic", side_effect=lambda: now[0]), \
+                        redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        verify.supervise_budget(environment, deadline, started=began)
+                    report_path, = root.glob("artifacts/verification/run-*/result.json")
+                    report = json.loads(report_path.read_text())
+                    self.assertEqual((report["state"], report["passed"], report["actual_exit_code"]), ("failed", False, 1))
+                    self.assertTrue(report["invocation_returned"] and report["child_reaped"])
+                    self.assertEqual(report["deadline"], deadline)
+                    self.assertEqual(report["command"], [sys.executable, *argv])
+                    # Evidence upload precedes optional cache admission. Its
+                    # measured six-second cost must leave strictly over 120s.
+                    now[0] += 6
+                    self.assertEqual(deadline - now[0], 149)
+                    reuse.build_cache_admission(environment, root)
+                    self.assertEqual((root / "cache-output").read_text(), "safe=true\n")
+                    self.assertFalse(json.loads(report_path.read_text())["passed"])
+                    (root / "cache-output").unlink()
+                    now[0] = deadline - 120
+                    reuse.build_cache_admission(environment, root)
+                    self.assertEqual((root / "cache-output").read_text(), "safe=false\n")
+
+    def test_local_and_non_cache_ci_modes_keep_original_two_minute_child_reserve(self):
+        for arguments in [[], ["--staged"], ["--coverage-only"], ["--renderer-companion"],
+                          ["--ci-aggregate-core", "--ci-run-name", "profiles-ci-20-2", "--ci-inputs", "inputs"]]:
+            with self.subTest(arguments=arguments), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                deadline = 100.0 + 29 * 60
+
+                def failed_child(command, **kwargs):
+                    self.assertEqual(float(kwargs["env"]["GZ_VERIFY_DEADLINE"]), deadline - 120)
+                    self.assertEqual(kwargs["supervisor_deadline"], deadline)
+                    return subprocess.CompletedProcess(command, 1, "", "controlled failure")
+
+                with patch.object(verify, "ROOT", root), patch.object(sys, "argv", ["verify.py", *arguments]), \
+                        patch.object(verify.profile_process, "run", side_effect=failed_child), \
+                        patch.object(verify.time, "monotonic", return_value=100.0), \
+                        redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        verify.supervise_budget({}, deadline, started=100.0)
+                report_path, = root.glob("artifacts/verification/run-*/result.json")
+                report = json.loads(report_path.read_text())
+                self.assertEqual(report["deadline"], deadline)
+                self.assertFalse(report["passed"])
+                self.assertEqual(report["actual_exit_code"], 1)
 
     def test_original_guardian_binds_actual_success_channels_and_source_before_after(self):
         self.exercise()
