@@ -1,3 +1,18 @@
+# Current selected work: R14 installed RGBD workflow
+
+The owner authorized R14 implementation through completion on 2026-12-15.
+Use docs/R14_INSTALLED_RGBD.md for the selected CLI, installed camera package
+and repeatable acquisition/control/shutdown scope. Finish implementation,
+regression Source, documentation and independent Source review before the one
+consolidated final verification cycle. Report its full measured duration and
+bottlenecks; the shared end-to-end deadline stays below30minutes and a timeout
+remains a failure. R13 is closed by its owner exception at c999f332; the
+verification snapshot2d208c6 remains unverified until the combined R14 gates pass.
+Keep required hooks, coverage and hosted checks, frozen evidence, Fuel and the
+persistent demo. No continuation automation is selected.
+
+## Historical verification-only authorization (superseded by R14 authorization)
+
 # Current selected work: verification below 30 minutes
 
 The owner resumed only the testing/verification redesign after closing R13 on

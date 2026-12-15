@@ -88,8 +88,14 @@ struct Args {
     #[arg(long, requires = "server")]
     camera_worker: Option<PathBuf>,
     /// Explicitly run one RGB and one depth camera with independent outputs.
-    #[arg(long, requires = "camera_worker")]
+    #[arg(long, requires = "camera_worker", conflicts_with = "camera_rgbd_pair")]
     camera_mixed_pair: bool,
+    /// Explicitly run one co-located synchronized 64x64 RGB and depth pair.
+    #[arg(long, requires = "camera_worker", conflicts_with = "camera_mixed_pair")]
+    camera_rgbd_pair: bool,
+    /// Publish an organized six-field XYZ+RGB cloud from the same RGBD capture.
+    #[arg(long, requires = "camera_rgbd_pair")]
+    camera_xyzrgb_topic: Option<String>,
 }
 
 /// Accepts short names and the upstream `gz sim --physics-engine` plugin names.
@@ -217,22 +223,38 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     }
     let (mut simulation, lifecycle_sdf) = loaded?;
     let iterations = if args.server {
-        let result = live::run_with_camera_http_port(
-            simulation,
-            &args.world,
-            args.run,
-            args.iterations.unwrap_or(0),
-            live::CameraOptions {
-                worker: args.camera_worker,
-                mixed_pair: args.camera_mixed_pair,
-            },
-            live::ViewerOptions {
-                port: args.web_viewer,
-                lifecycle_sdf,
-                recording_path: args.record_scene,
-            },
-            args.web_http_port,
-        )?;
+        let viewer = live::ViewerOptions {
+            port: args.web_viewer,
+            lifecycle_sdf,
+            recording_path: args.record_scene,
+        };
+        let result = if args.camera_rgbd_pair {
+            live::run_with_synchronized_camera_http_port(
+                simulation,
+                &args.world,
+                args.run,
+                args.iterations.unwrap_or(0),
+                live::SynchronizedCameraOptions {
+                    worker: args.camera_worker.expect("clap requires the camera worker"),
+                    xyz_rgb_topic: args.camera_xyzrgb_topic,
+                },
+                viewer,
+                args.web_http_port,
+            )
+        } else {
+            live::run_with_camera_http_port(
+                simulation,
+                &args.world,
+                args.run,
+                args.iterations.unwrap_or(0),
+                live::CameraOptions {
+                    worker: args.camera_worker,
+                    mixed_pair: args.camera_mixed_pair,
+                },
+                viewer,
+                args.web_http_port,
+            )
+        }?;
         simulation = result.0;
         result.1
     } else {
@@ -284,3 +306,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 #[path = "../tests/private/recording_cli.rs"]
 mod recording_cli_tests;
+
+#[cfg(test)]
+#[path = "../tests/private/rgbd_cli.rs"]
+mod rgbd_cli_tests;

@@ -1110,7 +1110,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     # recovery. The paired relocation flag lives in rustc-coverage.py.
     profile_name = "%p-%m%c.profraw" if sys.platform == "linux" else "%p-%m.profraw"
     env["LLVM_PROFILE_FILE"] = str(raw_dir / profile_name)
-    for key in ("GZ_RENDER_CLI_PATH", "GZ_RENDER_WORKER_PATH", "GZ_RENDER_EXECUTABLES_JSON"):
+    for key in ("GZ_RENDER_CLI_PATH", "GZ_RENDER_WORKER_PATH", "GZ_RENDER_EXECUTABLES_JSON",
+                "GZ_R14_INSTALLED_PREFIX"):
         env.pop(key, None)
     prepared_executables = None
     if name == "renderer":

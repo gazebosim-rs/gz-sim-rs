@@ -1,3 +1,29 @@
+# Current selected increment: R14 installed RGBD and colored point clouds
+
+R14 is authorized for implementation through completion: expose the existing
+synchronized64x64 RGBD and optional organized XYZ+RGB cloud through the explicit
+camera CLI mode and a source-bound installed camera package. See
+[R14_INSTALLED_RGBD.md](R14_INSTALLED_RGBD.md). The default CPU package and existing
+camera modes remain unchanged. Dependencies are shipped R11–R13; candidate parent
+is the independently Source-reviewed, unverified verification snapshot
+`2d208c6c67946064a73ec968d1bf5fa37038eea6` over Main
+`c999f33216051101fd2351418010115cecae60ad`.
+
+R13 is closed by its explicit owner incomplete-test exception at that exact Main;
+its remaining hosted/official gates are waived and unverified for R13 only.
+Older R13-in-progress text below is historical. No R14 qualification, successful
+sub30minute result, acceptance, Main promotion or new release is claimed.
+
+Complete implementation, meaningful regression Source, documentation and
+independent Source review, then run one consolidated final cycle. Preserve normal
+hooks, strict coverage, exact hosted CI, independent audits and applicable
+package/clean-install/application proof under one end-to-end deadline below
+30minutes including setup and cleanup. Report actual duration and bottlenecks;
+timeout or incomplete work is failure. No per-edit checks or demo restart.
+Root owns operations and publication. Preserve Fuel and all original evidence.
+
+## Historical checkpoints before R14 selection
+
 ## Current selected increment: R13 XYZ+RGB observed fixture failures; isolated Source corrections
 
 R12 organized 64 by 64 XYZ-only cloud is accepted on Main
