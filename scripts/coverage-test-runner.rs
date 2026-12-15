@@ -18,16 +18,26 @@ const FINE_PICKUP: &str = concat!(
     "fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison"
 );
 
-fn foundations(executable: &Path, target: &Path) -> bool {
-    executable.parent() == Some(target.join("debug/examples").as_path())
+fn isolated_example(executable: &Path, target: &Path) -> bool {
+    // Only Cargo's exact canonical hashed example path admits process sharding.
+    // Symlinks, other target directories, helper names and user selections keep
+    // their original direct-exec behavior.
+    target.is_absolute()
+        && target.canonicalize().ok().as_deref() == Some(target)
+        && executable.is_absolute()
+        && executable.canonicalize().ok().as_deref() == Some(executable)
+        && executable.parent() == Some(target.join("debug/examples").as_path())
         && executable
             .file_name()
             .and_then(OsStr::to_str)
             .is_some_and(|name| {
-                name.strip_prefix("local_robot_foundations-")
-                    .is_some_and(|hash| {
-                        hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
-                    })
+                name.rsplit_once('-').is_some_and(|(name, hash)| {
+                    matches!(
+                        name,
+                        "local_robot_foundations" | "terrain_walk" | "walking_robot"
+                    ) && hash.len() == 16
+                        && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+                })
             })
 }
 
@@ -121,7 +131,7 @@ fn run() -> io::Result<ExitCode> {
     let rest: Vec<_> = args.collect();
     if (rest.is_empty() || rest.as_slice() == [OsStr::new("--nocapture")])
         && let Some(target) = env::var_os("CARGO_TARGET_DIR")
-        && foundations(&executable, Path::new(&target))
+        && isolated_example(&executable, Path::new(&target))
     {
         let workers = match env::var("RUST_TEST_THREADS") {
             Ok(value) => value

@@ -98,7 +98,7 @@ class StagedEnvironment(unittest.TestCase):
                     patch.object(verify, 'export_snapshot', side_effect=export), \
                     patch.object(verify, 'changed_sources', return_value={}), \
                     patch.object(verify, 'retain_staged_evidence') as retain, \
-                    patch.object(verify.subprocess, 'run') as child:
+                    patch.object(verify.profile_process, 'call') as child:
                 verify.main()
             child.assert_called_once()
             command = child.call_args.args[0]
@@ -130,8 +130,11 @@ class StagedEnvironment(unittest.TestCase):
                 client_command = [sys.executable, 'scripts/qualify-python-wire-client.py']
                 if expected is not None:
                     client_command += ['--offline-inputs', str(expected)]
-                self.assertEqual(calls[-3:], [[sys.executable, 'scripts/qualify-rapier-runtime.py'],
-                                             client_command, ('coverage', None)])
+                runtime = [sys.executable, 'scripts/qualify-rapier-runtime.py']
+                self.assertIn(runtime, calls)
+                self.assertIn(client_command, calls)
+                self.assertEqual(calls.count(('coverage', None)), 1)
+                self.assertLess(calls.index(runtime), calls.index(client_command))
                 self.assertIn(['cargo', 'fmt', '--all', '--', '--check'], calls)
                 self.assertIn([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'], calls)
 

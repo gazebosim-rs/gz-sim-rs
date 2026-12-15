@@ -30,12 +30,14 @@ class CoverageTestRunner(unittest.TestCase):
             subprocess.run(["rustc", "--edition=2024", "-Dwarnings", *flags, str(source),
                             "-o", str(output)], check=True)
 
-    def run_fixture(self, *args, executable=None, failing=False):
+    def run_fixture(self, *args, executable=None, failing=False, target=None, cwd=None, context=False):
         with tempfile.TemporaryDirectory(dir=self.root) as directory:
             result = subprocess.run([self.runner, executable or self.binary, *args], env={
-                **os.environ, "CARGO_TARGET_DIR": str(self.target), "RUST_TEST_THREADS": "2",
+                **os.environ, "CARGO_TARGET_DIR": str(target or self.target), "RUST_TEST_THREADS": "2",
                 "GZ_RUNNER_FIXTURE_DIR": directory, "GZ_RUNNER_FIXTURE_FAIL": str(int(failing)),
-            }, capture_output=True, text=True)
+                **({"GZ_RUNNER_FIXTURE_EXPECT_CWD": str(cwd),
+                    "GZ_RUNNER_FIXTURE_CONTEXT": "caller-env"} if context else {}),
+            }, cwd=cwd, capture_output=True, text=True)
             pids = {p.name: p.read_text() for p in Path(directory).iterdir()}
             return result, pids
 
@@ -133,3 +135,95 @@ class CoverageTestRunner(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("coverage test runner", result.stderr)
         self.assertFalse(pids)
+
+    def example_copy(self, name, directory=None):
+        executable = (directory or self.binary.parent) / name
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self.binary, executable)
+        executable.chmod(0o755)
+        return executable
+
+    def test_new_example_families_isolate_default_cases_and_keep_failure_collection(self):
+        for name in ("terrain_walk", "walking_robot"):
+            executable = self.example_copy(name + "-0123456789abcdef")
+            for arguments in ((), ("--nocapture",)):
+                with self.subTest(name=name, arguments=arguments):
+                    result, pids = self.run_fixture(*arguments, executable=executable)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(set(pids), {"first", "second"})
+                    self.assertEqual(len(set(pids.values())), 2)
+                    self.assertIn("1 ignored", result.stdout)
+                    if arguments:
+                        self.assertIn("first fixture diagnostic", result.stdout)
+            result, pids = self.run_fixture(executable=executable, failing=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(set(pids), {"first", "second"})
+            self.assertIn("second", result.stderr)
+
+    def test_new_families_preserve_caller_cwd_environment_and_explicit_selections(self):
+        for name in ("terrain_walk", "walking_robot"):
+            executable = self.example_copy(name + "-fedcba9876543210")
+            result, pids = self.run_fixture("--nocapture", executable=executable,
+                                            cwd=self.root, context=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(set(pids), {"first", "second"})
+            self.assertEqual(len(set(pids.values())), 2)
+            for arguments, names in [(("--ignored",), {"dormant"}),
+                                     (("--exact", "second", "--nocapture"), {"second"})]:
+                result, pids = self.run_fixture(*arguments, executable=executable,
+                                                cwd=self.root, context=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(set(pids), names)
+                self.assertNotIn("exact libtest cases", result.stderr)
+
+    def test_lookalikes_wrong_locations_and_noncanonical_paths_do_not_shard(self):
+        invalid = [
+            self.example_copy("terrain_walk_helper-0123456789abcdef"),
+            self.example_copy("walking_robot-0123456789abcde"),
+            self.example_copy("terrain_walk-0123456789abcdeg"),
+            self.example_copy("walking_robot-0123456789abcdef", self.target / "debug/deps"),
+            self.example_copy("terrain_walk-0123456789abcdef", self.target / "release/examples"),
+        ]
+        for executable in invalid:
+            with self.subTest(executable=executable):
+                result, pids = self.run_fixture(executable=executable)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(set(pids), {"first", "second"})
+                self.assertEqual(len(set(pids.values())), 1)
+                self.assertNotIn("exact libtest cases", result.stderr)
+        link = self.binary.with_name("terrain_walk-ffffffffffffffff")
+        link.symlink_to(self.binary)
+        alias = self.root / "target-alias"
+        alias.symlink_to(self.target, target_is_directory=True)
+        for executable, target in [(link, self.target),
+                                   (alias / "debug/examples" / self.binary.name, alias)]:
+            result, pids = self.run_fixture(executable=executable, target=target)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(set(pids.values())), 1)
+            self.assertNotIn("exact libtest cases", result.stderr)
+
+    def test_real_cargo_new_hashed_examples_use_the_runner_without_changing_case_policy(self):
+        package = self.root / "new cargo fixture"
+        (package / "examples").mkdir(parents=True)
+        for name in ("terrain_walk", "walking_robot"):
+            shutil.copyfile(ROOT / "tests/support/coverage_runner_fixture.rs",
+                            package / "examples" / (name + ".rs"))
+        (package / "Cargo.toml").write_text(
+            '[package]\nname="new-fixture"\nversion="0.1.0"\nedition="2024"\n')
+        host = next(row[6:] for row in subprocess.check_output(["rustc", "-vV"], text=True)
+                    .splitlines() if row.startswith("host: "))
+        for name in ("terrain_walk", "walking_robot"):
+            with tempfile.TemporaryDirectory(dir=self.root) as directory:
+                result = subprocess.run([
+                    "cargo", "test", "--offline", "--example", name, "--message-format=json",
+                    "--config", f"target.{host}.runner=" + json.dumps([str(self.runner)]),
+                ], cwd=package, env={
+                    **os.environ, "CARGO_TARGET_DIR": str(package / "target"), "RUSTC_WRAPPER": "",
+                    "RUST_TEST_THREADS": "2", "GZ_RUNNER_FIXTURE_DIR": directory,
+                    "GZ_RUNNER_FIXTURE_FAIL": "0",
+                }, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("3 exact libtest cases", result.stderr)
+                self.assertIn("1 ignored", result.stdout)
+                self.assertEqual({p.name for p in Path(directory).iterdir()}, {"first", "second"})
+                self.assertEqual(len({p.read_text() for p in Path(directory).iterdir()}), 2)

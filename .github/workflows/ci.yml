@@ -1,7 +1,24 @@
 name: simulator
 on: [push, pull_request]
+permissions:
+  contents: read
+  actions: read
+# Cancel only stale runs of the SAME ref, never sibling matrix jobs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Starts before checkout/setup. Four minutes remain for restoration/evidence.
+  GZ_VERIFY_WORK_SECONDS: '1440'
 jobs:
   verify-core:
+    # Every same-repository branch push is already tested by this workflow.
+    # Fork PRs have no push run in this repository, so retain their full gate.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name &&
+       github.event.pull_request.head.repo.full_name != github.repository)
     name: ${{ matrix.check }}
     strategy:
       fail-fast: false
@@ -12,17 +29,78 @@ jobs:
           - check: verify-renderer
             artifact: renderer-companion-coverage
     runs-on: ubuntu-24.04
+    timeout-minutes: 28
     steps:
+      - name: Start shared verification deadline
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import time
+          deadline = time.monotonic() + int(os.environ['GZ_VERIFY_WORK_SECONDS'])
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
+              output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
+          PYTHON
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
         with:
           fetch-depth: 0
-      - run: rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Find prior exact review qualification for Main
+        id: qualification
+        # Only this optional metadata lookup may fail; all actual gates stay strict.
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_qualification_reuse.py
+      - name: Install pinned Rust toolchain
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 5
+        run: rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
       - name: Install Rust, Python and Vulkan build dependencies
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 4
         run: |
           sudo apt-get update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
           sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+      - name: Fingerprint compiler and native build environment
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_inputs
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          import subprocess
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          native = subprocess.check_output(['dpkg-query', '-W', '-f=${binary:Package}=${Version}\n', *packages])
+          compiler = subprocess.check_output(['rustc', '-vV'])
+          image = (os.environ.get('ImageOS', '') + '\n' + os.environ.get('ImageVersion', '')).encode()
+          fingerprint = hashlib.sha256(compiler + b'\0' + native + b'\0' + image).hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + fingerprint + '\n')
+          PYTHON
+      - name: Restore build-only cache
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 2
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.check }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: |
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.check }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
       - name: Enable isolated process-limit controls on the hosted runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
         id: userns
         shell: bash
         run: |
@@ -32,6 +110,8 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           unshare -Ur true
       - name: Select the software Vulkan adapter
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
         shell: bash
         run: |
           shopt -s nullglob
@@ -40,6 +120,7 @@ jobs:
           echo "VK_ICD_FILENAMES=${icds[0]}" >> "$GITHUB_ENV"
           echo "GZ_RENDER_REQUIRE_LLVMPIPE=1" >> "$GITHUB_ENV"
       - name: Run python3 scripts/verify.py
+        if: steps.qualification.outputs.reused != 'true'
         shell: bash
         run: |
           # Match the qualified local debug-info profile without changing coverage.
@@ -67,22 +148,29 @@ jobs:
           exit "$status"
         env:
           CHECK_NAME: ${{ matrix.check }}
-          # The full verifier still checks both profiles on the same machine.
+          # Preserve the full core gate and independent renderer companion.
+          # Both inherit the SAME pre-setup absolute deadline and build-only root.
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
           GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       - name: Restore the hosted runner user-namespace policy
-        if: always()
+        id: cache_admission
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
         env:
           ORIGINAL_USERNS_POLICY: ${{ steps.userns.outputs.policy }}
+          CHECK_NAME: ${{ matrix.check }}
         shell: bash
         run: |
           if [ -n "$ORIGINAL_USERNS_POLICY" ]; then
             sudo sysctl -w "kernel.apparmor_restrict_unprivileged_userns=$ORIGINAL_USERNS_POLICY"
           fi
+          # Cheap receipt admission shares this cleanup step's existing minute.
+          python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Retain separate coverage profiles
-        if: always()
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -90,9 +178,21 @@ jobs:
           # archive and closed DATA snapshot, not a portable live venv.
           path: |
             artifacts/coverage/
+            artifacts/verification/
             !artifacts/coverage/python-wire-client/prefix/**
             !artifacts/coverage/python-wire-client/prepare-work/**
             !artifacts/coverage/python-wire-client/cwd/**
             !artifacts/coverage/python-wire-client/tmp/**
             !artifacts/coverage/python-wire-client/cache/**
           if-no-files-found: error
+      - name: Save completed build-only cache
+        # A failed check stays failed; only a returned/reaped child admits products.
+        if: always() && !cancelled() && github.event_name == 'push' && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 1
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: ${{ steps.cache_restore.outputs.cache-primary-key }}
