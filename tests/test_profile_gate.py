@@ -121,11 +121,15 @@ class FeatureProfiles(unittest.TestCase):
                     with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid coverage"):
                         verify.load_profile_contract()
                 self.assertEqual(contract["test_profile"], dict(
-                    opt_level=2, debug_assertions=True, overflow_checks=True, codegen_units=256))
-                for field, value in (("opt_level", 1), ("opt_level", 3),
+                    opt_level=1, debug_assertions=True, overflow_checks=True, codegen_units=16,
+                    package_opt_levels={"gz-physics-rapier:1.2.0": 2, "gz-physics-multifidelity:1.2.0": 2,
+                        "rapier3d-f64:0.36.1": 2, "parry3d-f64:0.31.1": 2, "glamx:0.3.1": 2,
+                        "glam:0.33.12": 2, "libm:0.2.16": 2}))
+                for field, value in (("opt_level", 2), ("opt_level", 3), ("opt_level", 1.0),
                                      ("debug_assertions", False), ("overflow_checks", False),
-                                     ("codegen_units", 16), ("codegen_units", 128),
-                                     ("codegen_units", 256.0)):
+                                     ("debug_assertions", 1), ("overflow_checks", 1),
+                                     ("codegen_units", 256), ("codegen_units", 128),
+                                     ("codegen_units", 16.0)):
                     weakened = json.loads(json.dumps(contract))
                     weakened["test_profile"][field] = value
                     path.write_text(json.dumps(weakened))
@@ -136,6 +140,18 @@ class FeatureProfiles(unittest.TestCase):
                 path.write_text(json.dumps(weakened))
                 with self.assertRaisesRegex(ValueError, "invalid coverage"):
                     verify.load_profile_contract()
+                for change in ("missing", "wrong_version", "wrong_level", "float_level"):
+                    weakened = json.loads(json.dumps(contract))
+                    levels = weakened["test_profile"]["package_opt_levels"]
+                    if change == "missing":
+                        del levels["glam:0.33.12"]
+                    elif change == "wrong_version":
+                        levels["glam:0.30.9"] = levels.pop("glam:0.33.12")
+                    else:
+                        levels["glam:0.33.12"] = 1 if change == "wrong_level" else 2.0
+                    path.write_text(json.dumps(weakened))
+                    with self.subTest(package_policy=change), self.assertRaisesRegex(ValueError, "invalid coverage"):
+                        verify.load_profile_contract()
                 weakened = json.loads(json.dumps(contract))
                 del weakened["test_profile"]
                 path.write_text(json.dumps(weakened))
@@ -163,6 +179,31 @@ class FeatureProfiles(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "invalid coverage"):
                     verify.load_profile_contract()
 
+    def test_mixed_optimization_binds_actual_package_ids_and_exact_versions(self):
+        metadata = {"packages": [
+            {"id": "registry+fixture#glam@0.33.12", "name": "glam", "version": "0.33.12"},
+            {"id": "registry+fixture#glam@0.30.9", "name": "glam", "version": "0.30.9"},
+            {"id": "path+fixture#gz-sim-cli@1.2.0", "name": "gz-sim-cli", "version": "1.2.0"}]}
+        packages = verify.test_package_profiles(metadata)
+        self.assertEqual([row["opt_level"] for row in packages.values()], [2, 1, 1])
+        artifacts = [{"package_id": identity, "profile": {"opt_level": str(package["opt_level"]),
+                      "debug_assertions": True, "overflow_checks": True, "test": True}}
+                     for identity, package in packages.items()]
+        verify.check_test_artifact_profiles(artifacts, packages)
+        for index in range(len(artifacts)):
+            for field, value in (("opt_level", "1" if index == 0 else "2"),
+                                 ("debug_assertions", False), ("overflow_checks", False)):
+                wrong = json.loads(json.dumps(artifacts))
+                wrong[index]["profile"][field] = value
+                with self.subTest(index=index, field=field), self.assertRaisesRegex(ValueError, "artifact optimization or safety"):
+                    verify.check_test_artifact_profiles(wrong, packages)
+        wrong = json.loads(json.dumps(artifacts))
+        wrong[0]["package_id"] = "registry+fixture#unknown@0.33.12"
+        with self.assertRaisesRegex(ValueError, "artifact optimization or safety"):
+            verify.check_test_artifact_profiles(wrong, packages)
+        with self.assertRaisesRegex(ValueError, "duplicate Cargo package"):
+            verify.test_package_profiles({"packages": [metadata["packages"][0]] * 2})
+
     def test_profiles_cover_exact_members_and_preserve_unified_core(self):
         crates = sources()
         plan = verify.profile_plan(crates)
@@ -172,6 +213,8 @@ class FeatureProfiles(unittest.TestCase):
         self.assertEqual(set(plan["headless"][0]) | set(plan["renderer"][0]), set(crates))
         for profile in ("headless", "renderer"):
             command = plan[profile][1]
+            for config in verify.test_profile_config()[1::2]:
+                self.assertEqual(command.count(config), 1)
             self.assertEqual(command.count("--no-fail-fast"), 1)
             self.assertIn("gz-sim-cli/rgb-camera", command[command.index("--features") + 1].split(","))
             self.assertIn("gz-sim-cli", plan[profile][0])
@@ -305,7 +348,8 @@ class FeatureProfiles(unittest.TestCase):
         binary.chmod(0o700)
         return {"reason": "compiler-artifact", "package_id": "path+" + manifest.parent.as_uri() + "#0.1.0",
                 "manifest_path": str(manifest), "target": {"kind": ["bin"], "crate_types": ["bin"],
-                    "name": name, "src_path": str(source)}, "profile": {"test": False},
+                    "name": name, "src_path": str(source)}, "profile": {"test": False,
+                    "opt_level": "1", "debug_assertions": True, "overflow_checks": True},
                 "features": ["rgb-camera"] if name == "gz-sim-rs" else [],
                 "executable": str(binary), "filenames": [str(binary)], "fresh": False}
 
@@ -381,10 +425,10 @@ class FeatureProfiles(unittest.TestCase):
             env = run.call_args_list[1].kwargs["env"]
             self.assertEqual(env["GZ_RENDER_CLI_PATH"], artifacts[0]["executable"])
             self.assertEqual(env["GZ_RENDER_WORKER_PATH"], artifacts[1]["executable"])
-            self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "2")
+            self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "1")
             self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
             self.assertEqual(env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
-            self.assertEqual(env["CARGO_PROFILE_TEST_CODEGEN_UNITS"], "256")
+            self.assertEqual(env["CARGO_PROFILE_TEST_CODEGEN_UNITS"], "16")
             self.assertEqual(json.loads(env["GZ_RENDER_EXECUTABLES_JSON"])["gz-sim-rs"]["cargo_artifact"], artifacts[0])
             self.assertTrue((root / "profile/renderer-build-output.log").is_file())
             self.assertEqual((root / "profile/test-output.log").read_text(), "actual test failure")
@@ -642,7 +686,9 @@ class FeatureProfiles(unittest.TestCase):
                             return SimpleNamespace(returncode=0, stdout="", stderr="")
                         raw = Path(kwargs["env"]["LLVM_PROFILE_FILE"]).parent
                         (raw / "fixture.profraw").write_bytes(b"nonexecuted raw fixture")
-                        artifact = {"reason": "compiler-artifact", "executable": str(binary)}
+                        artifact = {"reason": "compiler-artifact", "executable": str(binary),
+                                    "package_id": "coverage-fixture", "profile": {"test": True,
+                                        "opt_level": "1", "debug_assertions": True, "overflow_checks": True}}
                         events = [artifact]
                         if scenario.startswith("proto_"):
                             events += [
@@ -650,11 +696,17 @@ class FeatureProfiles(unittest.TestCase):
                                  "target": {"src_path": str(proto_build), "kind": ["custom-build"]}},
                                 {"reason": "build-script-executed", "package_id": "proto-fixture", "out_dir": str(generated)},
                                 {"reason": "compiler-artifact", "executable": str(auditor),
+                                 "package_id": "proto-fixture", "profile": {"test": True,
+                                     "opt_level": "1", "debug_assertions": True, "overflow_checks": True},
                                  "target": {"src_path": str(auditor_source), "kind": ["test"]}},
                             ]
                         return SimpleNamespace(returncode=0, stdout="\n".join(map(json.dumps, events)), stderr="", args=["cargo"])
 
                     def llvm(command, **kwargs):
+                        if command[:2] == ["cargo", "metadata"]:
+                            return SimpleNamespace(stdout=json.dumps({"packages": [
+                                {"id": "coverage-fixture", "name": "owned", "version": "0.1.0"},
+                                {"id": "proto-fixture", "name": "gz-sim-proto", "version": "0.1.0"}]}))
                         if command[:2] == ["rustc", "-vV"]:
                             return SimpleNamespace(stdout="fixture rustc")
                         if command[1] == "merge":
@@ -848,6 +900,36 @@ class FeatureProfiles(unittest.TestCase):
             self.assertEqual(missing, [])
             self.assertEqual((output / "profiles-test/headless/raw/one.profraw").read_text(), "headless")
             self.assertEqual((output / "profiles-test/renderer/raw/one.profraw").read_text(), "renderer")
+            # Legacy profiles above retain their original artifact contract.
+            # The mixed policy adds authoritative Cargo ID/version provenance.
+            planning = candidate / "planning"
+            planning.mkdir()
+            (planning / "coverage-profiles.json").write_text(json.dumps({
+                "test_profile": verify.test_profile_policy()}))
+            for profile in ("headless", "renderer"):
+                relative = f"profiles-test/{profile}/cargo-metadata.json"
+                blob = json.dumps({"packages": [{"id": "fixture-" + profile,
+                    "name": "owned", "version": "1.2.0"}]}).encode()
+                (coverage / relative).write_bytes(blob)
+            hashes, missing = {}, []
+            verify.retain_profile_evidence(candidate, output, hashes, missing)
+            self.assertEqual(missing, [])
+            for profile in ("headless", "renderer"):
+                relative = f"profiles-test/{profile}/cargo-metadata.json"
+                blob = (coverage / relative).read_bytes()
+                self.assertEqual((output / relative).read_bytes(), blob)
+                self.assertEqual(hashes[relative], hashlib.sha256(blob).hexdigest())
+            absent_metadata = coverage / "profiles-test/headless/cargo-metadata.json"
+            metadata_blob = absent_metadata.read_bytes()
+            absent_metadata.unlink()
+            with patch.object(verify, "ROOT", Path(tmp)), self.assertRaisesRegex(
+                    ValueError, "missing retained profile evidence.*cargo-metadata.json"):
+                verify.retain_staged_evidence("c" * 40, candidate, "passed")
+            retained, = (Path(tmp) / "artifacts/staged").iterdir()
+            partial_record = json.loads((retained / "stage-result.json").read_text())
+            self.assertEqual(partial_record["evidence_state"], "partial")
+            self.assertIn("profiles-test/headless/cargo-metadata.json", partial_record["missing_artifacts"])
+            absent_metadata.write_bytes(metadata_blob)
             index_path = coverage / "profile-index.json"
             index = json.loads(index_path.read_text())
             index["headless_test_groups"] = list(verify.HEADLESS_TEST_GROUPS)
@@ -892,7 +974,7 @@ class FeatureProfiles(unittest.TestCase):
             verify.retain_profile_evidence(candidate, output, hashes, missing)
             self.assertIn("profiles-test/renderer/raw/*.profraw", missing)
             (coverage / "profiles-test/renderer/raw/one.profraw").write_text("renderer")
-            for name in ("proto-coverage.json", "coverage-unfiltered.lcov"):
+            for name in ("proto-coverage.json", "coverage-unfiltered.lcov", "cargo-metadata.json"):
                 with self.subTest(artifact=name):
                     relative = "profiles-test/headless/" + name
                     proof = coverage / relative

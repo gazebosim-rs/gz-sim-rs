@@ -282,7 +282,7 @@ class _ParallelContext:
         self.admission = threading.Condition()
         self.waiters = deque()
 
-    def acquire(self, reserve):
+    def acquire(self, reserve, *, deadline=None):
         # A queued command keeps its place rather than racing new arrivals every
         # 50ms. Signal handlers remain lock-free; normal waiters observe flags.
         ticket = object()
@@ -291,7 +291,7 @@ class _ParallelContext:
             admitted = False
             try:
                 while True:
-                    self.check(reserve)
+                    self.check(reserve, deadline=deadline)
                     if self.waiters[0] is ticket and self.available:
                         self.waiters.popleft()
                         self.available -= 1
@@ -315,12 +315,13 @@ class _ParallelContext:
         with self.deadline_lock:
             self.deadline = min(self.deadline, deadline)
 
-    def check(self, reserve=0):
+    def check(self, reserve=0, *, deadline=None):
         if self.first_signal is not None:
             raise CommandInterrupted(self.first_signal)
         if self.cancelled.is_set():
             raise _BatchCancelled("parallel profile batch cancelled")
-        remaining_budget({DEADLINE_ENV: str(self.deadline)}, reserve)
+        effective = self.deadline if deadline is None else min(self.deadline, deadline)
+        remaining_budget({DEADLINE_ENV: str(effective)}, reserve)
 
     def interrupted(self, number, _frame):
         # Never raise through join or take a worker's child ownership. Workers
@@ -355,16 +356,16 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
         if not math.isfinite(supervisor_deadline) or supervisor_deadline <= 0:
             raise ValueError("invalid supervisor deadline")
         deadline = min(deadline, supervisor_deadline)
-    context.shorten(deadline)
+    # A command-local cap must not change the shared deadline of its siblings.
     # A nested owner may intentionally receive an EARLIER self-deadline while
     # this capture reserves a later supervisor deadline for that owner's cleanup.
-    environment[DEADLINE_ENV] = str(min(context.deadline, child_deadline)
-                                   if child_deadline is not None else context.deadline)
-    arguments.update(env=environment, supervisor_deadline=context.deadline)
-    context.check(termination_grace + 5)
-    context.acquire(termination_grace + 5)
+    environment[DEADLINE_ENV] = str(min(deadline, child_deadline)
+                                   if child_deadline is not None else deadline)
+    arguments.update(env=environment, supervisor_deadline=deadline)
+    context.check(termination_grace + 5, deadline=deadline)
+    context.acquire(termination_grace + 5, deadline=deadline)
     try:
-        context.check(termination_grace + 5)
+        context.check(termination_grace + 5, deadline=deadline)
         return _run(command, **arguments, _parallel=context)
     finally:
         context.release()
@@ -390,8 +391,9 @@ def run_many(jobs, workers=2):
         raise ValueError("parallel nesting exceeds five levels")
     if inherited is None and threading.current_thread() is not threading.main_thread():
         raise RuntimeError("parallel batch requires the main signal owner")
-    deadline = time.monotonic() + VERIFICATION_SECONDS
-    environments = [os.environ]
+    # The enclosing environment owns the common batch budget. Dictionary jobs
+    # may have earlier private caps; those are validated here and enforced by run.
+    deadline = start_budget(os.environ.copy())
     prepared = []
     outputs = set()
     required = {"command", "cwd", "env", "directory", "label"}
@@ -412,9 +414,7 @@ def run_many(jobs, workers=2):
             if output in outputs:
                 raise ValueError("parallel command outputs overlap")
             outputs.add(output)
-        if item.get("supervisor_deadline") is None:
-            environments.append(item["env"])
-        elif DEADLINE_ENV in item["env"]:
+        if DEADLINE_ENV in item["env"]:
             child_deadline = float(item["env"][DEADLINE_ENV])
             if not math.isfinite(child_deadline) or child_deadline <= 0:
                 raise ValueError("invalid verification deadline")
@@ -422,17 +422,10 @@ def run_many(jobs, workers=2):
             value = item["supervisor_deadline"]
             if not math.isfinite(value) or value <= 0:
                 raise ValueError("invalid supervisor deadline")
-            deadline = min(deadline, value)
         prepared.append(item)
-    for environment in environments:
-        if DEADLINE_ENV in environment:
-            value = float(environment[DEADLINE_ENV])
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError("invalid verification deadline")
-            deadline = min(deadline, value)
+    # Nested batches retain the original owner, cancellation and command cap.
+    # No completed or pending command can permanently shorten unrelated work.
     context = inherited or _ParallelContext(deadline)
-    # A nested caller may shorten, never renew, the one verification budget.
-    context.shorten(deadline)
     context.check()
     results = [None] * len(prepared)
     errors = [None] * len(prepared)

@@ -1,5 +1,63 @@
 # Current selected delivery: R14 installed RGBD and colored point clouds
 
+The tenth consolidated attempt failed at reviewed tree
+2c5343f796c6af4145b143a6804de877af0ecca3, draft90d2d3f8920a872f87df6c9e1360deee451e98c2.
+The normal hook returned and reaped exit1 in1,531.224 seconds (25m31s), with no
+guard faults. Its actual failure was budget exhaustion and profile cancellation;
+no non-budget failed-test marker was found in the retained logs. All535 Python
+tests passed in99.500 seconds. Headless compilation took13m29s, renderer17m25s.
+Headless pressure passed587.36/218.69 seconds; renderer historical passed269.82
+seconds, while renderer half-ms remained incomplete. The staged packet is
+checks_failed/partial, with4,334 retained members and267 missing artifacts.
+The8,061 function-mismatch warning remains unresolved and unwaived.
+
+Exact hosted CI49640092093 was fully terminal FAILED by20:58:08Z: ordinary passed,
+all three coverage producers failed with budget exhaustion, and aggregation failed.
+No normal success summary, local/official DATA or hosted success collector ran.
+GitHub REST returned quota403 with a reset23 seconds beyond the original shared
+deadline. Access returned only after that window, for diagnostic failed-log reads;
+this does not renew qualification or make the attempt successful.
+
+Package components passed. Clean Ubuntu41 controls, the finite R14 control and
+installed RGBD/XYZRGB lifecycle test passed; the latter took5.62 seconds. The
+finite caller returned and reaped0 in330.302 seconds, with no guard faults, an
+actual launcher exit0 and the owned qualification container stopped. Browser proof
+remains INCOMPLETE: webgl2/Waiting was observed, but screenshot and state/log calls
+timed out. No visible world or control proof was captured. Temporary tab30 closed;
+the persistent owner demo remains running by actual readback.
+
+The next bounded correction retires the unsuccessful CGU256 policy. It prepares
+default test optimization1, explicit CGU16 and optimization2 overrides for seven
+named numerical packages using maintained Cargo configuration. All assertion and
+overflow checks, numerical/reset/contact oracles, workloads, rosters and strict
+coverage gates remain. CLI controller/capture and other packages remain atopt1;
+there is no claim that pressure runtime is unchanged. Actual package/profile
+admission and a real mixed-package Cargo regression must bind the policy.
+Performance, including the cold rebuild, remains UNPROVEN until final measurement.
+
+A separate scheduler correction isolates a successful command's shorter deadline
+from unrelated sibling jobs while retaining the common deadline, admission cap,
+cancellation and each command's cleanup guard. This API defect was identified by
+Source review; the observed25m31 cutoff alone does not prove it fired. That cutoff
+matches the29-minute verifier cap minus120-second supervision and90-second staged
+retention reserves. Those reserves remain required.
+
+The candidate is based on unqualified90d2d3f8920a872f87df6c9e1360deee451e98c2.
+Implementation, meaningful regressions, documentation and independent Source
+review precede the next single verification cycle. No checks ran during this
+correction. The tenth window ended with23,747,559,424 bytes free. A further independently
+reviewed native cleanup of20 obsolete private immutable BuildKit records completed
+in7.750 seconds, restoring76,596,797,440 bytes (71.34GiB). Its scope was eight old
+package-install layers, eight repository-configuration layers and four cached
+Debian-package COPY layers. All selected records are gone; Fuel's78 protected
+records, images, all containers and the running demo are unchanged. Host archives,
+RAW, referenced ELFs and pending/frozen trees were not removed. Fresh64GiB/API
+admission remains required before launch.
+Fuel, pending/frozen trees, the live demo, original logs/RAW and referenced ELFs
+remain protected. R14 is unaccepted; Main remainsc999f332.
+
+## Earlier qualification checkpoints
+
 The ninth consolidated window failed. The normal hook returned and reaped exit 1
 in 1,471.025 seconds (24m31s), with no guard faults. Its only native failure was
 the motor/reset fixture's one-shot WebSocket upgrade: HandshakeIncomplete at

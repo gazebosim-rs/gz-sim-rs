@@ -260,7 +260,7 @@ class ParallelProfiles(unittest.TestCase):
         self.assertFalse((self.root / "pending.stdout").exists())
 
     @unittest.skipIf(PROFILE._parallel_process_limit() < 2, "overlap requires four available CPUs")
-    def test_active_child_reserves_cleanup_after_nested_deadline_shortens(self):
+    def test_active_child_reserves_cleanup_after_nested_private_deadline_expires(self):
         observed = []
         shortened = []
         def started(process):
@@ -276,7 +276,8 @@ class ParallelProfiles(unittest.TestCase):
                 time.sleep(.005)
             deadline = time.monotonic() + 6.5
             shortened.append(deadline)
-            job = self.job("short", "print('nested completed')")
+            job = self.job("short", "print('nested active',flush=True); "
+                           "import time; time.sleep(20)")
             job["env"][PROFILE.DEADLINE_ENV] = str(deadline)
             return PROFILE.run_many([job])
         with self.assertRaises(subprocess.TimeoutExpired):
@@ -286,7 +287,7 @@ class ParallelProfiles(unittest.TestCase):
         self.assertEqual(len(observed), 1)
         self.assertIsNotNone(observed[0].returncode)
         self.assertEqual((self.root / "active.stdout").read_text(), "active\n")
-        self.assertEqual((self.root / "short.stdout").read_text(), "nested completed\n")
+        self.assertEqual((self.root / "short.stdout").read_text(), "nested active\n")
 
     def test_repeated_signal_handler_never_acquires_event_condition(self):
         module = ROOT / "scripts/profile_process.py"

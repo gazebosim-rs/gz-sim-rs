@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Ninth normal failed one native WebSocket scene-probe handshake; Python535 and all local pressure cases passed. Hosted ordinary succeeded, three coverage compilations exhausted the shared budget, aggregate failed. Corrected finite caller returned0 but browser proof INCOMPLETE; no DATA/collector/Main. Next bounded codegen-units256 plus reviewed peer fixture and restored022 diagnostic permissions is unverified; all gates retained and effects unproven. Capacity above64GiB at retained checkpoint; fresh admission required. No acceptance."
+      "verification_status": "Tenth normal failed budget exhaustion after25m31;535Python passed. Hosted ordinary passed, all3coverage producers budgetfailed. Package/installedwire/launcher shutdown passed; browser INCOMPLETE. Mixedopt1/default+namedopt2/CGU16 and isolatedprivate-deadline correction in Source preparation; effectsUNPROVEN. No R14 acceptance."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -71812,10 +71812,10 @@
     }
   },
   "current_R14_selection": {
-    "state": "codegen256_and_peer_fixture_source_preparation_verification_pending",
+    "state": "mixed_profile_and_command_deadline_source_preparation",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-codegen-20261215",
-    "parent_commit": "a2068197a9a05b73965afc29f8f7d0880d448e7c",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-throughput-20261215",
+    "parent_commit": "90d2d3f8920a872f87df6c9e1360deee451e98c2",
     "main_basis": "c999f33216051101fd2351418010115cecae60ad",
     "verification_snapshot_status": "Source-reviewed unverified work-branch snapshot; timing effectiveness unproven",
     "contract": "docs/R14_INSTALLED_RGBD.md",
@@ -71827,15 +71827,24 @@
     "timing_seconds": null,
     "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results.",
     "test_profile": {
-      "opt_level": 2,
-      "codegen_units": 256,
+      "opt_level": 1,
+      "codegen_units": 16,
       "debug_assertions": true,
-      "overflow_checks": true
+      "overflow_checks": true,
+      "package_opt_levels": {
+        "gz-physics-rapier:1.2.0": 2,
+        "gz-physics-multifidelity:1.2.0": 2,
+        "rapier3d-f64:0.36.1": 2,
+        "parry3d-f64:0.31.1": 2,
+        "glamx:0.3.1": 2,
+        "glam:0.33.12": 2,
+        "libm:0.2.16": 2
+      }
     },
-    "performance_effectiveness": "UNPROVEN: hosted compile bottleneck remains; no whole-run speed pass."
+    "performance_effectiveness": "UNPROVEN; no whole-window speed pass; controller/capture remainopt1."
   },
   "current_R14_verification": {
-    "state": "codegen256_and_peer_readiness_source_preparation_unverified",
+    "state": "mixed_profile_and_command_deadline_source_preparation",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71853,7 +71862,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-codegen-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-throughput-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71906,7 +71915,7 @@
       "blocker_resolved": true
     },
     "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-fixture-isolation-20261215",
-    "current_parent": "a2068197a9a05b73965afc29f8f7d0880d448e7c",
+    "current_parent": "90d2d3f8920a872f87df6c9e1360deee451e98c2",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71938,7 +71947,11 @@
       "free_after_bytes": 69033406464,
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
-    "current_corrections": "Test-only motor scene observations reuse the maintained bounded read-only status connection. Existing forced closed-upgrade regression additionally covers status with zero mutation before the original single-step retry. Explicit test codegen-units256 targets hosted compilation while retaining opt2 and both numerical safety flags, complete workloads and strict gates. Diagnostic umask restored022. Whole batch Source review/verification pending; compile/runtime effects unproven, new hashed contract cold.",
+    "current_corrections": [
+      "Defaultopt1 with exact numerical opt2 overrides, safetytrue andCGU16; strict per-package artifact policy and real native regression.",
+      "Isolate successful child private deadlines without truncating unrelated siblings; preserve all cleanup reserves.",
+      "Reviewed obsolete compiler cleanup and freshresource/APIadmission before nextsinglecycle."
+    ],
     "fourth_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
       "tree": "f8bb8216385494e9c6b2ea66331752ea81d99bbc",
@@ -72177,27 +72190,20 @@
       "protected": "Original evidence; current end-to-end products; old7f products; third completed release-cache origin; Fuel; persistent demo; pending/frozen trees."
     },
     "current_capacity_resolution": {
-      "complete": true,
-      "actual_exit": 0,
-      "elapsed_seconds": 8.653094884939492,
-      "original": "artifacts/r14-installed-rgbd/docker-build-cache-parent-release.json",
-      "selected_obsolete_private_immutable_BuildKit_records": 29,
-      "earlier_seed_leaf_records_removed": 4,
-      "remaining_records_removed": 25,
-      "selected_records_remaining": 0,
-      "free_after_bytes": 85083987968,
-      "required_initial_free_GiB": 64,
-      "floor_restored": true,
-      "Fuel_metadata_records_unchanged": 44,
-      "Fuel_ancestor_metadata_records_unchanged": 78,
-      "all_images_and_container_IDs_unchanged": true,
-      "persistent_demo_Image_Mounts_HostConfig_running_unchanged": true,
-      "ELF_archive_RAW_Source_Fuel_pending_tree_deletion": false,
-      "first_parent_noop_removed_bytes": 0,
-      "earlier_four_leaf_seed_and_failed_strict_metadata_continuation_preserved": true,
-      "verification_pass_established": false,
-      "latest_retained_free_bytes": 74639597568,
-      "fresh_initial_admission_still_required": true
+      "state": "resolved_for_next_fresh_admission",
+      "free_before_bytes": 23548289024,
+      "free_after_bytes": 76596797440,
+      "seconds": 7.74963454878889,
+      "selected_obsolete_records": 20,
+      "removed_records": 20,
+      "remaining_records": 0,
+      "scope": "8packageinstall/8repositoryconfig/4cachedDebCOPY private immutable BuildKit records; no host archive/ELF/RAW/Source removal",
+      "fuel_protected_records": 78,
+      "images_containers_demo_unchanged": true,
+      "source_script_sha256": "adc9c863969c94430ab088cb1064efe1c54a0da8f9423063d8bd0ac0f3c8c42f",
+      "receipt_sha256": "d79353708b93e6ba7204dcb68a6fd2aa2b4d3dda342e7681f3e32ce1d201284e",
+      "receipt": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-throughput-20261215/artifacts/r14-installed-rgbd/docker-obsolete-cache-cleanup.json",
+      "fresh_admission_required": true
     },
     "signal_diagnostic_preparation": "Finite signal-only trace retained: ninth Root exited1 with no observedSIGTERM. Diagnostic umask077 caused the first finite caller permission failure; independently reviewed restoration022 preserved the same deadline and produced wrapper0/ownedlauncher0, while browser proof remained incomplete.",
     "ninth_attempt": {
@@ -72274,6 +72280,105 @@
       "whole_verification_speed_pass": false,
       "accepted": false,
       "qualified": false
+    },
+    "tenth_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-codegen-20261215",
+      "tree": "2c5343f796c6af4145b143a6804de877af0ecca3",
+      "unqualified_commit": "90d2d3f8920a872f87df6c9e1360deee451e98c2",
+      "normal_actual_exit": 1,
+      "normal_returned_reaped": true,
+      "normal_seconds": 1531.2238711828832,
+      "root_seconds": 1534.1823837461416,
+      "faults": [],
+      "failure": "verification budget exhaustion; profile batch cancellation",
+      "non_budget_failed_test_marker_found": false,
+      "local_python": {
+        "tests": 535,
+        "seconds": 99.5,
+        "result": "OK"
+      },
+      "test_build_seconds": {
+        "headless": 809,
+        "renderer": 1045
+      },
+      "pressure_seconds": {
+        "headless_half_ms": 587.36,
+        "headless_historical": 218.69,
+        "renderer_historical": 269.82,
+        "renderer_half_ms": null
+      },
+      "stage": {
+        "state": "checks_failed",
+        "evidence": "partial",
+        "retained_members": 4334,
+        "missing_artifacts": 267
+      },
+      "function_mismatch_warning": {
+        "functions": 8061,
+        "resolved": false,
+        "waived": false
+      },
+      "hosted": {
+        "run": 49640092093,
+        "attempt": 1,
+        "state": "FAILED",
+        "terminal_at": "2026-12-15T20:58:08Z",
+        "ordinary": "SUCCESS",
+        "coverage_producers": "all3FAILED_budget_exhaustion",
+        "aggregate": "FAILED"
+      },
+      "rest_quota": {
+        "remaining": 0,
+        "reset_at": "2026-12-15T20:59:59Z",
+        "after_original_deadline_seconds": 23,
+        "qualification_extended": false
+      },
+      "package_components_passed": true,
+      "clean_caller": {
+        "actual_exit": 0,
+        "reaped": true,
+        "seconds": 330.3017709609121,
+        "faults": [],
+        "owned_launcher_exit": 0,
+        "owned_container_stopped": true
+      },
+      "installed_wire_seconds": 5.62,
+      "browser": {
+        "proof": "INCOMPLETE_NOT_PASSED",
+        "tab": "30",
+        "world_rendered": null,
+        "controls_verified": false,
+        "temporary_tab_closed": true,
+        "screenshot_timeout_seconds": 45,
+        "state_log_timeout_seconds": 15
+      },
+      "persistent_demo_running": true,
+      "final_free_bytes": 23747559424,
+      "accepted": false,
+      "qualified": false,
+      "preceding_capacity_resolution": {
+        "complete": true,
+        "actual_exit": 0,
+        "elapsed_seconds": 8.653094884939492,
+        "original": "artifacts/r14-installed-rgbd/docker-build-cache-parent-release.json",
+        "selected_obsolete_private_immutable_BuildKit_records": 29,
+        "earlier_seed_leaf_records_removed": 4,
+        "remaining_records_removed": 25,
+        "selected_records_remaining": 0,
+        "free_after_bytes": 85083987968,
+        "required_initial_free_GiB": 64,
+        "floor_restored": true,
+        "Fuel_metadata_records_unchanged": 44,
+        "Fuel_ancestor_metadata_records_unchanged": 78,
+        "all_images_and_container_IDs_unchanged": true,
+        "persistent_demo_Image_Mounts_HostConfig_running_unchanged": true,
+        "ELF_archive_RAW_Source_Fuel_pending_tree_deletion": false,
+        "first_parent_noop_removed_bytes": 0,
+        "earlier_four_leaf_seed_and_failed_strict_metadata_continuation_preserved": true,
+        "verification_pass_established": false,
+        "latest_retained_free_bytes": 74639597568,
+        "fresh_initial_admission_still_required": true
+      }
     }
   }
 }

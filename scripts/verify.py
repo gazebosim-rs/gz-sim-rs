@@ -28,7 +28,16 @@ import proto_inputs
 import profile_process
 
 ROOT = Path(__file__).resolve().parents[1]
-TEST_CODEGEN_UNITS = 256
+TEST_CODEGEN_UNITS = 16
+TEST_PACKAGE_OPT_LEVELS = {
+    "gz-physics-rapier:1.2.0": 2,
+    "gz-physics-multifidelity:1.2.0": 2,
+    "rapier3d-f64:0.36.1": 2,
+    "parry3d-f64:0.31.1": 2,
+    "glamx:0.3.1": 2,
+    "glam:0.33.12": 2,
+    "libm:0.2.16": 2,
+}
 WIRE_HELPER_INPUTS = ("tests/support/wire_peer.rs",
                       "crates/gz-render-worker/tests/support/camera_wire.rs")
 PYTHON_WIRE_INPUTS = (
@@ -448,6 +457,57 @@ HEADLESS_FEATURES = [RGB_FEATURE, "gz-sim-cli/landing-audit", "gz-physics-xpbd/o
 RENDER_FEATURES = ["gz-renderer/gpu", RGB_FEATURE, "gz-sim-cli/gpu-batch"]
 
 
+def test_profile_policy():
+    return {"opt_level": 1, "debug_assertions": True, "overflow_checks": True,
+            "codegen_units": TEST_CODEGEN_UNITS, "package_opt_levels": dict(TEST_PACKAGE_OPT_LEVELS)}
+
+
+def test_profile_config():
+    return [arg for package, level in sorted(TEST_PACKAGE_OPT_LEVELS.items())
+            for arg in ("--config", f'profile.test.package."{package}".opt-level={level}')]
+
+
+def test_package_profiles(metadata):
+    """Bind actual Cargo IDs to package names/versions, never target-name guesses."""
+    profiles = {}
+    for package in metadata["packages"]:
+        identity, name, version = (package.get(key) for key in ("id", "name", "version"))
+        if (not all(isinstance(value, str) and value for value in (identity, name, version))
+                or identity in profiles):
+            raise ValueError("invalid or duplicate Cargo package identity")
+        profiles[identity] = {"name": name, "version": version,
+                              "opt_level": TEST_PACKAGE_OPT_LEVELS.get(f"{name}:{version}", 1)}
+    return profiles
+
+
+def check_test_artifact_profiles(artifacts, packages):
+    # This is the existing executable coverage-object domain. Host build
+    # scripts, proc macros and their dependencies keep Cargo's separate policy.
+    if not artifacts:
+        raise ValueError("Cargo runtime/test artifact domain is empty")
+    for artifact in artifacts:
+        package = packages.get(artifact.get("package_id"))
+        profile = artifact.get("profile")
+        if (package is None or not isinstance(profile, dict)
+                or profile.get("opt_level") != str(package["opt_level"])
+                or profile.get("debug_assertions") is not True
+                or profile.get("overflow_checks") is not True):
+            raise ValueError("Cargo runtime/test artifact optimization or safety policy differs")
+
+
+def profile_package_metadata(directory, command):
+    options = []
+    for index, arg in enumerate(command):
+        if arg == "--features":
+            options += [arg, command[index + 1]]
+        elif arg in ("--all-features", "--no-default-features"):
+            options.append(arg)
+    result = run(["cargo", "metadata", "--locked", "--offline", "--format-version=1", *options],
+                 capture_output=True, text=True)
+    (directory / "cargo-metadata.json").write_text(result.stdout)
+    return test_package_profiles(json.loads(result.stdout))
+
+
 def load_profile_contract():
     path = ROOT / "planning/coverage-profiles.json"
     if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(ROOT.resolve()):
@@ -455,8 +515,7 @@ def load_profile_contract():
     contract = json.loads(path.read_text())
     expected = {
         "version": 2,
-        "test_profile": {"opt_level": 2, "debug_assertions": True, "overflow_checks": True,
-                         "codegen_units": TEST_CODEGEN_UNITS},
+        "test_profile": test_profile_policy(),
         "source_distribution": "local-physics",
         "interoperability": "wire-protocol",
         "profiles": {
@@ -471,7 +530,11 @@ def load_profile_contract():
         "test_support_packages": [TEST_SUPPORT_PACKAGE],
     }
     if (contract != expected
-            or type(contract["test_profile"]["codegen_units"]) is not int):
+            or type(contract["test_profile"]["codegen_units"]) is not int
+            or type(contract["test_profile"]["opt_level"]) is not int
+            or contract["test_profile"]["debug_assertions"] is not True
+            or contract["test_profile"]["overflow_checks"] is not True
+            or any(type(value) is not int for value in contract["test_profile"]["package_opt_levels"].values())):
         raise ValueError("invalid coverage profile contract")
     return contract
 
@@ -508,6 +571,8 @@ def profile_plan(sources):
     for name in render:
         render_command += ["--package", name]
     render_command += ["--package", TEST_SUPPORT_PACKAGE, "--features", ",".join(RENDER_FEATURES)]
+    headless_command += test_profile_config()
+    render_command += test_profile_config()
     return {"headless": (headless, headless_command), "renderer": (render, render_command)}
 
 
@@ -1103,7 +1168,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     env = os.environ.copy()
     env["CARGO_TARGET_DIR"] = str(target or build_target("coverage-" + name))
     # Keep full numerical workloads inside the bounded coverage command.
-    env["CARGO_PROFILE_TEST_OPT_LEVEL"] = "2"
+    env["CARGO_PROFILE_TEST_OPT_LEVEL"] = "1"
     env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"] = "true"
     env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"] = "true"
     env["CARGO_PROFILE_TEST_CODEGEN_UNITS"] = str(TEST_CODEGEN_UNITS)
@@ -1363,8 +1428,10 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     "auditor": str(proto_audit if path == (ROOT / proto_inputs.FACADE).resolve() else facade_audit)} for path in zero_executable},
                 "objects": object_evidence}
     evidence["gpu_module_ownership"] = module_proof
-    evidence["test_profile"] = {"opt_level": 2, "debug_assertions": True, "overflow_checks": True,
-                                "codegen_units": TEST_CODEGEN_UNITS}
+    packages = profile_package_metadata(directory, command)
+    check_test_artifact_profiles(object_evidence, packages)
+    evidence["test_profile"] = test_profile_policy()
+    evidence["test_package_profiles"] = packages
     if grouped:
         evidence[f"{name}_test_groups_sha256"] = hashlib.sha256(
             (directory / f"{name}-test-groups.json").read_bytes()).hexdigest()
@@ -1517,10 +1584,19 @@ def ci_check_profile(name, directory, index, plan, changed):
                         for paths in crates.values() for p in paths}
     if (evidence.get("profile") != name or evidence.get("rustc") != index["rustc"]
             or evidence.get("sources") != expected_sources
-            or evidence.get("test_profile") != dict(opt_level=2, debug_assertions=True, overflow_checks=True,
-                                                    codegen_units=TEST_CODEGEN_UNITS)
-            or type(evidence["test_profile"]["codegen_units"]) is not int):
+            or evidence.get("test_profile") != test_profile_policy()
+            or type(evidence["test_profile"]["codegen_units"]) is not int
+            or type(evidence["test_profile"]["opt_level"]) is not int
+            or evidence["test_profile"]["debug_assertions"] is not True
+            or evidence["test_profile"]["overflow_checks"] is not True
+            or any(type(value) is not int for value in evidence["test_profile"]["package_opt_levels"].values())):
         raise ValueError("CI profile Source/compiler/test graph differs")
+    packages = test_package_profiles(json.loads((directory / "cargo-metadata.json").read_text()))
+    if (evidence.get("test_package_profiles") != packages
+            or any(type(value["opt_level"]) is not int
+                   for value in evidence["test_package_profiles"].values())):
+        raise ValueError("CI Cargo package identity/profile map differs")
+    check_test_artifact_profiles(evidence["objects"], packages)
     lcov = (directory / "coverage.lcov").read_text()
     zero = frozenset()
     if proto_inputs.PACKAGE in crates:
@@ -1990,6 +2066,9 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         required = ["test-output.log", "coverage.json", "coverage.lcov", "summary.json",
                     "evidence.json", "merged.profdata", "proto-generated.json",
                     "proto-facade-audit.json", "proto-facade-audit-output.log", "proto-generated.rs", "proto-descriptor.pb", "proto-coverage.json", "coverage-unfiltered.lcov"]
+        if (contract_path.is_file()
+                and "package_opt_levels" in contract.get("test_profile", {})):
+            required.append("cargo-metadata.json")
         if local_product:
             required.extend(local_release_scope.receipt_files(candidate, base, profile))
         group_key = f"{profile}_test_groups"

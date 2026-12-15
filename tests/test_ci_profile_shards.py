@@ -184,9 +184,13 @@ class CiProfileAggregation(unittest.TestCase):
                        for crate, paths in crates.items()}
             summary["workspace"] = dict(lines=[len(selected), len(selected)], regions=[len(selected), len(selected)])
             changes = {crate: [len(paths), len(paths)] for crate, paths in crates.items()}
+            metadata = {"packages": [{"id": crate, "name": crate, "version": "1.2.0"} for crate in crates]}
+            (directory / "cargo-metadata.json").write_text(json.dumps(metadata))
             evidence = dict(profile=name, rustc=self.compiler, sources={str(p.relative_to(self.root)): hashes[str(p.relative_to(self.root))] for p in selected},
-                            test_profile=dict(opt_level=2, debug_assertions=True, overflow_checks=True,
-                                              codegen_units=256),
+                            test_profile=verify.test_profile_policy(),
+                            test_package_profiles=verify.test_package_profiles(metadata),
+                            objects=[{"package_id": crate, "profile": {"opt_level": "1",
+                                      "debug_assertions": True, "overflow_checks": True}} for crate in crates],
                             zero_executable_sources={}, coverage=summary, changed_lines=changes)
             files = {str(p.relative_to(self.root)): crate for crate, paths in crates.items() for p in paths}
             selection = dict(profile=name, files=files, changed={key: [1] for key in files})
@@ -373,13 +377,14 @@ class CiProfileAggregation(unittest.TestCase):
 
     def test_cross_source_or_shrunken_command_graph_is_refused_even_with_valid_index_digest(self):
         # Rehash authentic producer bytes after each controlled profile change:
-        # neither old opt1 evidence nor disabled numerical safety is admissible.
+        # Neither the old uniform policy nor disabled numerical safety is admissible.
         evidence_path = self.inputs / "headless/coverage" / self.run_name / "headless/evidence.json"
         original = evidence_path.read_bytes()
-        for field, value in (("opt_level", 1), ("opt_level", 3),
+        for field, value in (("opt_level", 2), ("opt_level", 3), ("opt_level", 1.0),
                              ("debug_assertions", False), ("overflow_checks", False),
-                             ("codegen_units", None), ("codegen_units", 16),
-                             ("codegen_units", 128), ("codegen_units", 256.0)):
+                             ("debug_assertions", 1), ("overflow_checks", 1),
+                             ("codegen_units", None), ("codegen_units", 256),
+                             ("codegen_units", 128), ("codegen_units", 16.0)):
             try:
                 evidence = json.loads(original)
                 if value is None:
@@ -398,6 +403,34 @@ class CiProfileAggregation(unittest.TestCase):
                 output = self.root / "artifacts/coverage"
                 self.assertFalse((output / "profile-index.json").exists())
                 for generated in (output, self.root / "artifacts/verification/ordinary"):
+                    if generated.exists():
+                        shutil.rmtree(generated)
+        metadata_path = evidence_path.parent / "cargo-metadata.json"
+        metadata_original = metadata_path.read_bytes()
+        for change in ("default_opt2", "unknown_id", "float_map", "metadata_version", "numeric_opt1", "numeric_float"):
+            try:
+                evidence = json.loads(original)
+                metadata = json.loads(metadata_original)
+                if change == "default_opt2":
+                    evidence["objects"][0]["profile"]["opt_level"] = "2"
+                elif change == "unknown_id":
+                    evidence["objects"][0]["package_id"] = "unbound-package-id"
+                elif change == "float_map":
+                    next(iter(evidence["test_package_profiles"].values()))["opt_level"] = 1.0
+                elif change == "metadata_version":
+                    metadata["packages"][0]["version"] = "9.9.9"
+                else:
+                    evidence["test_profile"]["package_opt_levels"]["glam:0.33.12"] = 1 if change == "numeric_opt1" else 2.0
+                evidence_path.write_text(json.dumps(evidence))
+                metadata_path.write_text(json.dumps(metadata))
+                self.write_index("headless")
+                with self.subTest(mixed_policy=change), self.assertRaisesRegex(ValueError, "policy differs|identity/profile map|Source/compiler/test graph"):
+                    self.aggregate()
+            finally:
+                evidence_path.write_bytes(original)
+                metadata_path.write_bytes(metadata_original)
+                self.write_index("headless")
+                for generated in (self.root / "artifacts/coverage", self.root / "artifacts/verification/ordinary"):
                     if generated.exists():
                         shutil.rmtree(generated)
         path = self.inputs / "renderer/coverage/profile-index.json"

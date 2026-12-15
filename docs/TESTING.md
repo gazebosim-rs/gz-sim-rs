@@ -33,25 +33,37 @@ fails on any test failure; coverage, assertions, thresholds and required jobs st
 unchanged. Inspect all available failures and batch their corrections before the
 next required pass.
 
-Both instrumented Cargo test profiles use optimization level2 with debug
-assertions and integer overflow checks explicitly enabled, plus256 codegen units.
-The checked-in coverage profile contract, producer environment/evidence, aggregate
-admission and independent auditors bind these settings. Cargo1.97.1's artifact
-JSON reports optimization and assertion/overflow settings but has no codegen-unit
-field; the native cache regression checks256 in Cargo's actual rustc invocation.
+Both instrumented Cargo test profiles default to optimization level 1 with debug
+assertions and integer overflow checks explicitly enabled, plus 16 codegen units.
+Coverage commands use exact versioned Cargo package overrides at level 2 for
+`gz-physics-rapier:1.2.0`, `gz-physics-multifidelity:1.2.0`,
+`rapier3d-f64:0.36.1`, `parry3d-f64:0.31.1`, `glamx:0.3.1`,
+`glam:0.33.12` and `libm:0.2.16`. Other locked versions, including other glam
+versions, retain the default. The same overrides reach preparation, grouped test
+execution and coverage course builds. Ordinary and release commands are unchanged.
+
+The checked-in contract, producer environment/evidence, aggregate admission and
+independent auditors bind the exact policy. Each profile retains actual locked,
+offline Cargo metadata; admitted test/program coverage objects bind their Cargo
+package ID to its name/version and one required optimization level. They cannot
+accept either level interchangeably. Cargo's host build scripts, proc macros and
+their dependencies retain their separate existing build policy. Cargo 1.97.1's
+artifact JSON has no codegen-unit field; the native two-member Cargo regression
+checks actual rustc flags for default 1/named 2 and codegen 16, runtime numerical
+safety, fresh pass/fail and RAW despite restored compiler binaries.
 Every retained workload, numeric oracle and strict coverage threshold is unchanged.
-Opt2 targets the earlier15–16minute pressure-course bottleneck. In the subsequent
-run, local profile builds took10m13s/11m39s, followed by575s/558s pressure cases;
-all three hosted coverage builds exhausted their work budgets before producing a
-build-finished footer or executing tests. Explicit256 codegen units targets that
-compile bottleneck. Cargo defaults to16 units for nonincremental builds and256
-for incremental builds; verification disables incremental compilation. More units
-may shorten compilation while producing slower code. The new compile/runtime
-tradeoff, including its cold build, remains unproven until final measurement.
+Uniform opt2 targeted the earlier 15–16 minute pressure bottleneck, but compilation
+became dominant. The later codegen256 attempt built headless in 13m29s and renderer
+in 17m25s and still exhausted the shared budget; it established no throughput pass.
+The mixed policy targets compilation while retaining selected numerical kernels
+at opt2. Generic math may be instantiated in its caller, and CLI/core/scene/Bevy
+per-tick work remains opt1; neither pressure runtime nor complete throughput is
+proven by selecting those dependencies. The full cold-build/runtime tradeoff
+requires final measurement. Workloads and deadline limits are unchanged.
 Changing the hashed profile contract deliberately selects a new compiler-cache
 namespace. The first rebuild, additional storage and all setup/cleanup consume the
 same deadline; a cold-build timeout remains failure, not a warm-up pass. Existing
-opt1 evidence and compiler products do not qualify opt2, and no warming or retry is
+earlier profile evidence does not qualify this mixed policy, and no warming or retry is
 excluded from reported timings.
 
 ## Hosted verification budget and build cache

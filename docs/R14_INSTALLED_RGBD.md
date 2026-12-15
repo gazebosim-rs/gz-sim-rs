@@ -6,14 +6,15 @@
 The owner authorized implementation through completion on 2026-12-15. This is
 one bounded increment toward the existing 2.0 robot-application milestone, with
 at most five working days including independent review and required verification.
-Implementation and regression Source are complete through nine unaccepted
-consolidated attempts. The ninth normal failed one WebSocket observation fixture;
-hosted compilation exhausted all three coverage budgets. The corrected finite
-application caller shut down successfully, but browser proof remains incomplete.
-The next candidate combines the reviewed peer-readiness fixture with explicit
-test codegen-units 256 and restored diagnostic permissions. Compile/runtime
-improvement is unproven; whole Source review and all required gates remain pending.
-See DELIVERY_PLAN.md for measured results and preserved failures.
+Implementation and regression Source are complete, but ten consolidated attempts
+remain failed or incomplete. The tenth normal and all hosted coverage producers
+exhausted their budgets; its cold compile times did not establish a CGU256 gain.
+Package and installed wire controls passed, while browser proof remains incomplete.
+The next correction prepares default opt1 with named numerical opt2 overrides,
+CGU16 and isolated per-command deadlines. All safety checks, workloads and strict
+gates remain. Runtime and whole-window effectiveness are UNPROVEN; implementation
+and whole Source review precede final checks. See DELIVERY_PLAN.md for measured
+results and preserved failures.
 
 ## Basis and explicit activation
 
@@ -23,7 +24,7 @@ unverified for R13 only; original failures remain failures. The separately
 Source-reviewed verification snapshot
 `2d208c6c67946064a73ec968d1bf5fa37038eea6` is an unverified ancestor contained
 in this R14 candidate, not its immediate parent. The current candidate is based
-on unqualified `a2068197a9a05b73965afc29f8f7d0880d448e7c`. R14 includes the
+on unqualified `90d2d3f8920a872f87df6c9e1360deee451e98c2`. R14 includes the
 verification changes in its final measurement;
 no previous passing result transfers to the combined candidate.
 

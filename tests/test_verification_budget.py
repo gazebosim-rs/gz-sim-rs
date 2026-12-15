@@ -209,6 +209,7 @@ fn every_invocation_runs() {
     let maximum = std::hint::black_box(u8::MAX);
     assert!(std::panic::catch_unwind(|| maximum + 1).is_err(),
         "test optimization must retain integer overflow checks");
+    assert!(gz_physics_rapier::numerical_safety());
     let mut witness = std::fs::OpenOptions::new().create(true).append(true)
         .open(std::env::var("GZ_CACHE_NATIVE_WITNESS").unwrap()).unwrap();
     writeln!(witness, "actual native invocation").unwrap();
@@ -218,9 +219,25 @@ fn every_invocation_runs() {
 """)
         (self.root / "Cargo.toml").write_text(
             '[package]\nname = "native-cache-control"\nversion = "0.0.0"\nedition = "2024"\n'
-            '[lib]\npath = "native_cache_control.rs"\n[workspace]\n')
+            '[lib]\npath = "native_cache_control.rs"\n'
+            '[dependencies]\ngz-physics-rapier = { path = "crates/gz-physics-rapier" }\n'
+            '[workspace]\nmembers = ["crates/gz-physics-rapier"]\n')
+        numerical = self.root / "crates/gz-physics-rapier"
+        (numerical / "src").mkdir(parents=True)
+        (numerical / "Cargo.toml").write_text(
+            '[package]\nname = "gz-physics-rapier"\nversion = "1.2.0"\nedition = "2024"\n')
+        (numerical / "src/lib.rs").write_text(r'''pub fn numerical_safety() -> bool {
+    assert!(cfg!(debug_assertions), "numerical override must retain debug assertions");
+    let maximum = std::hint::black_box(u8::MAX);
+    std::panic::catch_unwind(|| maximum + 1).is_err()
+}
+#[test]
+fn numerical_safety_is_retained() { assert!(numerical_safety()); }
+''')
         (self.root / "Cargo.lock").write_text(
-            'version = 4\n[[package]]\nname = "native-cache-control"\nversion = "0.0.0"\n')
+            'version = 4\n[[package]]\nname = "gz-physics-rapier"\nversion = "1.2.0"\n'
+            '[[package]]\nname = "native-cache-control"\nversion = "0.0.0"\n'
+            'dependencies = ["gz-physics-rapier"]\n')
         (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.1"\n')
         (self.root / ".cargo/config.toml").write_text("# No external dependencies.\n")
         (self.root / "planning/coverage-profiles.json").write_bytes(
@@ -233,7 +250,7 @@ fn every_invocation_runs() {
             target = verify.build_target("coverage-renderer")
             compile_environment = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1",
                 CARGO_TARGET_DIR=str(target), CARGO_INCREMENTAL="0",
-                CARGO_PROFILE_TEST_OPT_LEVEL="2", CARGO_PROFILE_TEST_DEBUG="0",
+                CARGO_PROFILE_TEST_OPT_LEVEL="1", CARGO_PROFILE_TEST_DEBUG="0",
                 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="true", CARGO_PROFILE_TEST_OVERFLOW_CHECKS="true",
                 CARGO_PROFILE_TEST_CODEGEN_UNITS=str(verify.TEST_CODEGEN_UNITS),
                 CARGO_TERM_COLOR="never", CARGO_CACHE_AUTO_CLEAN_FREQUENCY="never",
@@ -242,30 +259,39 @@ fn every_invocation_runs() {
                          "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"):
                 compile_environment.pop(name, None)
             build = owner.call(["cargo", "test", "--offline", "--locked", "--no-run",
-                                "--message-format=json", "--verbose", "--verbose", "--jobs", "1"],
+                                "--workspace", "--message-format=json", "--verbose", "--verbose",
+                                "--jobs", "1", *verify.test_profile_config()],
                                cwd=self.root, env=compile_environment, text=True,
                                capture_output=True, check=True, timeout=30, termination_grace=1)
             events = [json.loads(line) for line in build.stdout.splitlines() if line.startswith("{")]
             self.assertEqual(events[-1], {"reason": "build-finished", "success": True})
             artifacts = [row for row in events if row.get("reason") == "compiler-artifact"
                          and row.get("executable") and row["profile"]["test"]]
-            self.assertEqual(len(artifacts), 1)
-            artifact = artifacts[0]
-            self.assertEqual(artifact["profile"]["opt_level"], "2")
-            self.assertTrue(artifact["profile"]["debug_assertions"])
-            self.assertTrue(artifact["profile"]["overflow_checks"])
+            self.assertEqual(len(artifacts), 2)
+            metadata = owner.call(["cargo", "metadata", "--offline", "--locked", "--format-version=1"],
+                                  cwd=self.root, env=compile_environment, text=True,
+                                  capture_output=True, check=True, timeout=15, termination_grace=1)
+            packages = verify.test_package_profiles(json.loads(metadata.stdout))
+            verify.check_test_artifact_profiles(artifacts, packages)
+            self.assertEqual({packages[a["package_id"]]["name"]: a["profile"]["opt_level"]
+                              for a in artifacts}, {"native-cache-control": "1", "gz-physics-rapier": "2"})
             # Cargo's profile JSON omits CGUs. Bind the actual rustc command,
             # rather than inventing a compiler-artifact metadata field.
             invocations = [shlex.split(line.split("`", 1)[1].rsplit("`", 1)[0])
                            for line in build.stderr.splitlines()
-                           if "Running `" in line and "--crate-name native_cache_control" in line]
-            tests = [args for args in invocations if "--test" in args]
-            self.assertEqual(len(tests), 1)
-            flags = [tests[0][i + 1] for i, arg in enumerate(tests[0][:-1]) if arg == "-C"]
-            self.assertIn("codegen-units=256", flags)
-            self.assertIn("opt-level=2", flags)
+                           if "Running `" in line and "--crate-name " in line]
+            tests = {args[args.index("--crate-name") + 1]: args for args in invocations if "--test" in args}
+            self.assertEqual(set(tests), {"native_cache_control", "gz_physics_rapier"})
+            for name, level in (("native_cache_control", 1), ("gz_physics_rapier", 2)):
+                args = tests[name]
+                flags = [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "-C"]
+                self.assertIn("codegen-units=16", flags)
+                self.assertIn(f"opt-level={level}", flags)
+            artifact, = [a for a in artifacts if packages[a["package_id"]]["name"] == "native-cache-control"]
             binary = Path(artifact["executable"])
             self.assertTrue(binary.resolve().is_relative_to(target))
+            binary_cards = {a["executable"]: (Path(a["executable"]).stat().st_ino,
+                            hashlib.sha256(Path(a["executable"]).read_bytes()).hexdigest()) for a in artifacts}
             identity = binary.stat()
             digest = hashlib.sha256(binary.read_bytes()).hexdigest()
             first = self.root / "native-first"
@@ -277,6 +303,13 @@ fn every_invocation_runs() {
                 output_limit=1024**2)
             self.assertEqual(result.returncode, 0)
             self.assertIn("test result: ok. 1 passed; 0 failed;", result.stdout)
+            numerical_binary, = [a["executable"] for a in artifacts
+                                 if packages[a["package_id"]]["name"] == "gz-physics-rapier"]
+            numerical_result = owner.run([numerical_binary, "--exact", "numerical_safety_is_retained", "--nocapture"],
+                cwd=self.root, env=environment, directory=first, label="numerical", timeout=15,
+                output_limit=1024**2)
+            self.assertEqual(numerical_result.returncode, 0)
+            self.assertIn("test result: ok. 1 passed; 0 failed;", numerical_result.stdout)
             self.assertTrue(any(path.stat().st_size for path in first.glob("*.profraw")))
         # Outer workflow recipe changes may restore compiler products, but
         # never qualification status. Inner ABI inputs remain unchanged here.
@@ -288,6 +321,9 @@ fn every_invocation_runs() {
             same_binary = verify.build_target("coverage-renderer") / "debug/deps" / binary.name
             self.assertEqual(same_binary.stat().st_ino, identity.st_ino)
             self.assertEqual(hashlib.sha256(same_binary.read_bytes()).hexdigest(), digest)
+            for name, expected in binary_cards.items():
+                retained = restored / Path(name).relative_to(admitted)
+                self.assertEqual((retained.stat().st_ino, hashlib.sha256(retained.read_bytes()).hexdigest()), expected)
             second = self.root / "native-second"
             second.mkdir()
             environment = dict(os.environ, GZ_CACHE_NATIVE_WITNESS=str(witness),
@@ -303,6 +339,7 @@ fn every_invocation_runs() {
         self.assertFalse(list(self.cache.rglob("result.json")))
         for name in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml",
                      "scripts/rustc-coverage.py", "planning/coverage-profiles.json",
+                     "crates/gz-physics-rapier/Cargo.toml",
                      "crates/fixture/Cargo.toml"):
             path = self.root / name
             original = path.read_bytes()
