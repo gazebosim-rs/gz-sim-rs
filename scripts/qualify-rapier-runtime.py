@@ -295,6 +295,10 @@ RGB_TESTS = [
     "camera_listener_port_selection_refuses_malformed_and_insufficient_ranges",
     "camera_listener_reservations_exclude_automatic_sources_and_release_exact_addresses",
     "synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_before_io",
+    # The included isolation module contributes these real libtest cases too.
+    "isolation::tests::actual_nocapture_child_diagnostics_preserve_exact_single_test_proof",
+    "isolation::tests::child_protocol_rejects_other_missing_failed_or_duplicate_results",
+    "isolation::tests::selected_success_allows_owned_diagnostics_before_the_completion",
 ]
 # The retained directory and feature names stay RGB for compatibility. This
 # CPU-only proof also covers loaded depth admission without demand or GPU images.

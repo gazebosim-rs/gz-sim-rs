@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Fourth attempt failed setup/cancelled; reviewed bounded restore-budget correction complete. All final exact-Source gates pending; no acceptance/Main promotion."
+      "verification_status": "Fifth attempt failed native-free RGB roster validation and enclosing budget; actual28RGB cases passed, local strict summaries exceeded95%, but hosted coverage failed. Reviewed included-helper roster correction adopted; all complete-tree gates pending, no acceptance/Main promotion."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23958,7 +23958,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Qualify the independently reviewed R14 correction batch after first failed normal; preserve original failures and report measured end-to-end timings.",
+  "current_development_task": "Qualify the independently reviewed included-helper RGB roster correction after the fifth failed R14 attempt; preserve all failed originals and report actual end-to-end timings and bottlenecks.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71812,10 +71812,10 @@
     }
   },
   "current_R14_selection": {
-    "state": "implementation_in_progress",
+    "state": "included_helper_roster_correction_adopted_verification_pending",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-installed-rgbd-20261215",
-    "parent_commit": "2d208c6c67946064a73ec968d1bf5fa37038eea6",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-rgb-roster-20261215",
+    "parent_commit": "9405c1d85391a04103e088944b58a59dc3dff385",
     "main_basis": "c999f33216051101fd2351418010115cecae60ad",
     "verification_snapshot_status": "Source-reviewed unverified work-branch snapshot; timing effectiveness unproven",
     "contract": "docs/R14_INSTALLED_RGBD.md",
@@ -71828,7 +71828,7 @@
     "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results."
   },
   "current_R14_verification": {
-    "state": "reviewed_restore_setup_budget_correction_unverified",
+    "state": "reviewed_included_helper_roster_correction_unverified",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71846,7 +71846,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-restore-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-rgb-roster-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71898,8 +71898,8 @@
       "test_executables_and_evidence_preserved": true,
       "blocker_resolved": true
     },
-    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
-    "current_parent": "2cf8ddf1c2991e33ee0f0cec0c5b3f15fcad10ee",
+    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-restore-20261215",
+    "current_parent": "9405c1d85391a04103e088944b58a59dc3dff385",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71931,7 +71931,7 @@
       "free_after_bytes": 69033406464,
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
-    "current_corrections": "Four compiler cache restore caps2→5minutes inside unchanged shared29minute deadline; existing workflow control assertion and documentation updated. Independently Source reviewed; no new verification yet.",
+    "current_corrections": "Retain all25 prior native-free RGB cases and require three included isolation-helper cases as well; exact path-bound Source census and missing/failed/skipped/replaced-case controls. Independently Source reviewed; no Rust, workload, parser tolerance, command, deadline or gate changes, and no new checks during correction.",
     "fourth_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
       "tree": "f8bb8216385494e9c6b2ea66331752ea81d99bbc",
@@ -71948,6 +71948,79 @@
       "normal_interrupted_no_final_result": true,
       "original_partial_evidence_preserved": true,
       "accepted": false
+    },
+    "fifth_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-restore-20261215",
+      "tree": "97226b1402817b04233dcb76de4fd238186e17cc",
+      "unqualified_commit": "9405c1d85391a04103e088944b58a59dc3dff385",
+      "normal_actual_exit": 1,
+      "normal_seconds": 1434.2629350228235,
+      "normal_returned_reaped": true,
+      "normal_faults": [],
+      "root_batch_seconds": 1437.0843580549117,
+      "python_count": 535,
+      "python_seconds": 121.987,
+      "python_actual_exit": 0,
+      "rgb_harness": {
+        "actual_passed": 28,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 26.79,
+        "qualifier_expected_cases": 25,
+        "qualifier_failed": true,
+        "included_helper_cases_missing_from_old_roster": 3,
+        "original_stdout_sha256": "6670d08928c9ad7fb68a90e4fa472bd405b11fec824513a870851588228a8adb"
+      },
+      "local_strict_summaries": {
+        "headless_workspace": {
+          "lines": [
+            122360,
+            126008
+          ],
+          "regions": [
+            201510,
+            208960
+          ]
+        },
+        "renderer_workspace": {
+          "lines": [
+            67473,
+            69302
+          ],
+          "regions": [
+            104864,
+            109199
+          ]
+        },
+        "both_summaries_above_95_percent": true,
+        "enclosing_coverage_operation_timed_out": true,
+        "whole_normal_passed": false
+      },
+      "hosted_run": 49591322567,
+      "hosted_conclusion": "FAILURE",
+      "all_coverage_jobs_failed": true,
+      "all_jobs_terminal": true,
+      "hosted_last_completed_at": "2026-12-15T17:04:53Z",
+      "original_wrong_ROOT_package_actual_exit": 1,
+      "original_wrong_ROOT_method_remains_failed": true,
+      "corrected_package_components_actual_exit": 0,
+      "corrected_package_components_seconds": 413.93226085510105,
+      "clean_install_wrapper_actual_exit": 0,
+      "clean_install_wrapper_returned_reaped": true,
+      "clean_install_wrapper_seconds": 211.3722082048189,
+      "clean_install_wrapper_faults": [],
+      "installed_wire_browser_control_shutdown_components_passed": true,
+      "component_results_are_not_acceptance": true,
+      "accepted": false,
+      "qualified": false,
+      "coverage_warnings": {
+        "mismatched_functions": [
+          5816,
+          7469
+        ],
+        "cause": "UNKNOWN",
+        "waived": false
+      }
     }
   }
 }

@@ -192,7 +192,7 @@ class AuxiliaryRetention(unittest.TestCase):
         old = "\n".join("test " + name + " ... ok" for name in QUALIFIER.RGB_TESTS[:14]) + "\n"
         complement = "\n".join("test " + name + " ... ok"
                                for name in QUALIFIER.RGB_TESTS if name != case) + "\n"
-        summary = "test result: ok. 25 passed; 0 failed; 0 ignored;\n"
+        summary = "test result: ok. 28 passed; 0 failed; 0 ignored;\n"
         self.write("rgb-camera/stdout", (complement + "test " + case + " ... ok\n" + summary).encode())
         self.finish_manifest()
         QUALIFIER.validate_evidence(self.root, self.directory)
@@ -222,16 +222,16 @@ class AuxiliaryRetention(unittest.TestCase):
 
     def test_rehashed_camera_receipts_require_the_r14_case_and_every_original_case(self):
         case = "synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_before_io"
-        self.assertEqual(QUALIFIER.RGB_TESTS[24:], [case])
+        self.assertEqual(QUALIFIER.RGB_TESTS[24:25], [case])
         rows = ["test " + name + " ... ok\n" for name in QUALIFIER.RGB_TESTS]
-        old = "".join(rows[:24])
+        old = "".join(rows[:24] + rows[25:])
         selected = rows[24]
-        summary = "test result: ok. 25 passed; 0 failed; 0 ignored;\n"
+        summary = "test result: ok. 28 passed; 0 failed; 0 ignored;\n"
         self.write("rgb-camera/stdout", (old + selected + summary).encode())
         self.finish_manifest()
         QUALIFIER.validate_evidence(self.root, self.directory)
         for stdout in [
-            old + "test result: ok. 24 passed; 0 failed; 0 ignored;\n",
+            old + "test result: ok. 27 passed; 0 failed; 0 ignored;\n",
             old + summary,
             old + selected.replace(" ... ok", " ... FAILED") + summary,
             old + selected.replace(" ... ok", " ... ignored") + summary,

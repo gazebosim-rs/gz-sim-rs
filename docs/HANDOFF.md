@@ -1,5 +1,30 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The fifth consolidated attempt failed and is not accepted. Its normal hook
+returned/reaped with exit1 after1,434.263seconds (23m54s). The native-free RGB
+harness actually passed all28 cases in26.79seconds; its closed qualifier roster
+expected25 and omitted three tests compiled from the included isolation helper.
+Both local strict coverage summaries exceeded95% line/region thresholds, but the
+enclosing operation timed out. Exact hosted CI49591322567 also failed: all three
+coverage jobs failed and every job was terminal by17:04:53Z. All original failed
+and partial results and unknown/unwaived coverage warnings remain preserved.
+
+The independently reviewed correction retains all25 prior RGB names and requires
+the three included helper cases too. Its Source census now follows that exact
+included file, with omission/failure/skip/replacement refusal controls. No Rust,
+workload, parser tolerance, command, deadline or gate changes are included.
+This candidate is based on unqualified9405c1d85391a04103e088944b58a59dc3dff385;
+new complete-tree verification remains pending. No checks ran during correction.
+
+The fifth attempt's corrected package build/assembly/extraction/manifest components
+passed in413.932seconds; the original wrong-Root adapter failure remains failed.
+Clean Ubuntu installed wire and real browser/control/shutdown components passed,
+with its wrapper returned/reaped0 in211.372seconds and no guard faults. These
+components do not qualify the failed normal or hosted run. R14 remains unaccepted
+and unpublished on Main; fresh normal/hosted/audit gates remain required.
+
+## Earlier qualification checkpoints
+
 The fourth attempt is failed/cancelled, not accepted. Two hosted renderer jobs
 stopped before testing because downloading/unpacking a6,045,532,817byte compiler
 cache exceeded the2minute restore step. Root cancelled the irrecoverably failed
