@@ -1,0 +1,249 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""Source and tiny metadata controls; never invoke Rust/GPU or hosted jobs."""
+import ast
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import textwrap
+import time
+import unittest
+from unittest.mock import patch
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / '.github/workflows/ci.yml'
+CACHE_PIN = '0057852bfaa89a56745cba8c7296529d2fc39830'
+DOWNLOAD_PIN = 'd3f86a106a0bac45b974a628896c90dbdf5c8093'
+INPUTS = ('verify-ordinary', 'verify-core-inputs', 'verify-core-renderer', 'verify-renderer')
+PROFILE_INPUTS = ('verify-core-inputs', 'verify-core-renderer')
+ROLES = (*INPUTS, 'verify-core')
+
+
+def jobs(source):
+    body = source.split('\njobs:\n', 1)[1]
+    starts = list(re.finditer(r'^  ([a-z][a-z0-9-]+):\n', body, re.MULTILINE))
+    return {match.group(1): body[match.start():end] for match, end in
+            zip(starts, [row.start() for row in starts[1:]] + [len(body)])}
+
+
+def steps(source):
+    starts = [match.start() for match in re.finditer(r'^      - ', source, re.MULTILINE)]
+    return [source[start:end] for start, end in zip(starts, starts[1:] + [len(source)])]
+
+
+def named_step(source, name):
+    found = [step for step in steps(source) if step.startswith('      - name: ' + name + '\n')]
+    if len(found) != 1:
+        raise ValueError('missing or duplicate step: ' + name)
+    return found[0]
+
+
+def inline_python(step):
+    body = textwrap.dedent(step.split('        run: |\n', 1)[1]).strip()
+    first, body = body.split('\n', 1)
+    if first != "python3 - <<'PYTHON'" or not body.endswith('\nPYTHON'):
+        raise ValueError('not the owned inline Python step')
+    return body[:-len('\nPYTHON')]
+
+
+def trigger_allowed(source, event, head_repository, repository='owner/simulator'):
+    guard = re.search(r'^    if: >-\n((?:      .*\n)+)', source, re.MULTILINE).group(1)
+    expression = ' '.join(guard.split())
+    for variable, value in [('github.event.pull_request.head.repo.full_name', head_repository),
+                            ('github.event_name', event), ('github.repository', repository)]:
+        expression = expression.replace(variable, repr(value))
+    tree = ast.parse(expression.replace('||', ' or ').replace('&&', ' and '), mode='eval')
+    def evaluate(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str): return node.value
+        if isinstance(node, ast.BoolOp):
+            values = [bool(evaluate(child)) for child in node.values]
+            if isinstance(node.op, ast.Or): return any(values)
+            if isinstance(node.op, ast.And): return all(values)
+        if isinstance(node, ast.Compare) and len(node.ops) == len(node.comparators) == 1:
+            left, right = evaluate(node.left), evaluate(node.comparators[0])
+            if isinstance(node.ops[0], ast.Eq): return left == right
+            if isinstance(node.ops[0], ast.NotEq): return left != right
+        raise ValueError('unsupported trigger expression')
+    return bool(evaluate(tree.body))
+
+
+class BoundedVerificationWorkflow(unittest.TestCase):
+    def setUp(self):
+        self.source = WORKFLOW.read_text()
+        self.jobs = jobs(self.source)
+
+    def test_five_job_dag_preserves_independent_second_renderer_and_strict_final_core(self):
+        self.assertEqual(tuple(self.jobs), ROLES)
+        self.assertIn('needs: [verify-ordinary, verify-core-inputs, verify-core-renderer, verify-renderer]', self.jobs['verify-core'])
+        flags = {'verify-ordinary': '--ci-ordinary-core', 'verify-core-inputs': '--ci-headless-core', 'verify-core-renderer': '--ci-renderer-core',
+                 'verify-renderer': '--renderer-companion', 'verify-core': '--ci-aggregate-core'}
+        for role, flag in flags.items():
+            job = self.jobs[role]
+            run = named_step(job, 'Run python3 scripts/verify.py')
+            self.assertIn('python3 scripts/verify.py ' + flag + ' --ci-run-name "$GZ_CI_RUN_NAME"', run)
+            self.assertNotIn('continue-on-error', run)
+            self.assertIn('GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}', run)
+            self.assertNotIn('--coverage-only', job)
+            if role in INPUTS:
+                self.assertIn('exit "$status"', run)
+        self.assertIn('--ci-inputs artifacts/ci-inputs', self.jobs['verify-core'])
+        final = named_step(self.jobs['verify-core'], 'Require all four upstream job conclusions')
+        self.assertIn('success/success/success/success', final)
+        for role in INPUTS:
+            self.assertIn("needs['" + role + "'].result", final)
+        self.assertNotIn('continue-on-error', final)
+
+    def test_pushes_and_fork_prs_keep_all_inputs_without_duplicate_same_repo_pr(self):
+        self.assertRegex(self.source, r'^name: simulator\non: \[push, pull_request\]')
+        for role in INPUTS:
+            for event, head, expected in [('push', '', True), ('push', 'owner/simulator', True),
+                    ('pull_request', 'owner/simulator', False), ('pull_request', 'fork/repo', True),
+                    ('pull_request', '', False), ('workflow_dispatch', 'fork/repo', False)]:
+                with self.subTest(role=role, event=event, head=head):
+                    self.assertEqual(trigger_allowed(self.jobs[role], event, head), expected)
+        self.assertIn('always() && (github.event_name', self.jobs['verify-core'])
+        self.assertIn('github.event.pull_request.head.sha || github.sha', self.source)
+        for job in self.jobs.values():
+            self.assertNotIn('ref:', next(block for block in steps(job) if 'uses: actions/checkout@' in block))
+
+    def test_workflow_level_cancellation_does_not_cancel_sibling_jobs(self):
+        group = self.source.split('\nconcurrency:\n', 1)[1].split('\nenv:', 1)[0]
+        self.assertIn('group: ${{ github.workflow }}-${{ github.ref }}', group)
+        self.assertIn('cancel-in-progress: true', group)
+        self.assertIsNone(re.search(r'^    concurrency:', self.source, re.MULTILINE))
+        self.assertNotIn('matrix.', self.source)
+
+    def test_every_job_converts_the_same_authenticated_created_utc_deadline_before_checkout(self):
+        self.assertIn("GZ_VERIFY_WORK_SECONDS: '1740'", self.source)
+        snippets = []
+        for role, job in self.jobs.items():
+            ordered = steps(job)
+            first = named_step(job, 'Start shared verification deadline')
+            self.assertEqual(first, ordered[0]); self.assertIn('actions/checkout@', ordered[1])
+            self.assertIn('    timeout-minutes: 29', job)
+            self.assertNotIn('continue-on-error', first)
+            snippets.append(inline_python(first))
+        self.assertEqual(len(set(snippets)), 1)
+        created = '2026-12-15T00:00:00Z'
+        epoch = datetime.fromisoformat(created.replace('Z', '+00:00')).timestamp()
+        payload = dict(id=20, run_attempt=2, repository={'full_name': 'owner/simulator'},
+                       head_repository={'full_name': 'owner/simulator'}, event='push',
+                       head_sha='a' * 40, path='.github/workflows/ci.yml', created_at=created)
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def read(self, _): return json.dumps(payload).encode()
+        for queued in (0, 600, 1500, 1800):
+            with self.subTest(queued=queued), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / 'env'
+                environment = dict(GITHUB_REPOSITORY='owner/simulator', GITHUB_RUN_ID='20',
+                    GITHUB_RUN_ATTEMPT='2', GZ_CI_RUN_HEAD_SHA='a' * 40, GH_TOKEN='fixture-only',
+                    GITHUB_EVENT_NAME='push', GITHUB_SHA='a' * 40, GZ_CI_HEAD_REPOSITORY='owner/simulator',
+                    GITHUB_ENV=str(output), RUNNER_TEMP=directory)
+                with patch.dict(os.environ, environment, clear=True), \
+                        patch.object(urllib.request, 'build_opener') as opener, \
+                        patch.object(time, 'time', return_value=epoch + queued), \
+                        patch.object(time, 'monotonic', return_value=100):
+                    opener.return_value.open.return_value = Response()
+                    if queued >= 1740:
+                        with self.assertRaisesRegex(ValueError, 'exhausted'):
+                            exec(compile(snippets[0], '<owned deadline>', 'exec'), {})
+                        self.assertFalse(output.exists())
+                    else:
+                        exec(compile(snippets[0], '<owned deadline>', 'exec'), {})
+                        values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                        self.assertEqual(float(values['GZ_VERIFY_DEADLINE']), 100 + 1740 - queued)
+                        self.assertEqual(values['GZ_CI_DEADLINE_UTC'], '2026-12-15T00:29:00+00:00')
+                        self.assertEqual(values['GZ_VERIFY_BUILD_CACHE'], directory + '/gz-sim-verification-build')
+
+    def test_cache_is_pinned_build_only_role_partitioned_and_optional_only_after_admission(self):
+        for role in INPUTS:
+            job = self.jobs[role]
+            restore = named_step(job, 'Restore build-only cache')
+            save = named_step(job, 'Save completed build-only cache')
+            for block, action in [(restore, 'restore'), (save, 'save')]:
+                self.assertIn('actions/cache/' + action + '@' + CACHE_PIN, block)
+                paths = block.split('          path: |\n', 1)[1].split('          key:', 1)[0]
+                self.assertEqual({line.strip() for line in paths.splitlines()},
+                                 {'~/.cargo/registry', '~/.cargo/git', '${{ env.GZ_VERIFY_BUILD_CACHE }}'})
+            for key in ('runner.os', 'runner.arch', 'env.CHECK_NAME', 'rust1971',
+                        'steps.cache_inputs.outputs.fingerprint', 'github.sha', '**/Cargo.toml',
+                        '**/Cargo.lock', '.cargo/config.toml', 'scripts/rustc-coverage.py',
+                        'scripts/profile_process.py', 'planning/coverage-profiles.json'):
+                self.assertIn(key, restore)
+            fingerprint = inline_python(named_step(job, 'Fingerprint compiler and native build environment'))
+            for actual_environment in ("['rustc', '-vV']", 'dpkg-query', 'mesa-vulkan-drivers',
+                                       'libssl-dev', 'ImageOS', 'ImageVersion', 'sha256'):
+                self.assertIn(actual_environment, fingerprint)
+            self.assertIn("SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'", restore)
+            self.assertNotIn('continue-on-error', restore)
+            self.assertIn('continue-on-error: true', save)
+            self.assertIn("!cancelled() && github.event_name == 'push'", save)
+            self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
+            self.assertIn('cache-primary-key', save)
+            self.assertIn('--build-cache-admission', named_step(job, 'Admit optional build-only cache'))
+
+    def test_index_outputs_and_exact_named_downloads_bind_both_original_component_bytes(self):
+        for role in PROFILE_INPUTS:
+            job = self.jobs[role]
+            self.assertIn('index-sha256: ${{ steps.index.outputs.sha256 }}', job)
+            step = named_step(job, 'Bind completed producer index')
+            self.assertIn("if: success() && steps.qualification.outputs.reused != 'true'", step)
+            self.assertIn("Path('artifacts/coverage/profile-index.json')", step)
+            self.assertIn('hashlib.sha256(path.read_bytes())', step)
+        final = self.jobs['verify-core']
+        ordinary = self.jobs['verify-ordinary']
+        self.assertIn("guardian-sha256: ${{ steps.index.outputs.sha256 }}", ordinary)
+        binding = named_step(ordinary, 'Bind completed ordinary guardian')
+        self.assertIn("glob('run-*/result.json')", binding)
+        self.assertIn('len(records) != 1', binding)
+        self.assertIn("needs['verify-ordinary'].outputs['guardian-sha256']", final)
+        self.assertIn('GZ_CI_ORDINARY_RESULT_SHA:', final)
+        for plane, prefix, role in [('ordinary', 'ordinary-verification', 'verify-ordinary'), ('headless', 'core-headless-inputs', 'verify-core-inputs'),
+                                    ('renderer', 'core-renderer-inputs', 'verify-core-renderer')]:
+            block = named_step(final, 'Download ' + plane + ' core inputs')
+            self.assertIn('actions/download-artifact@' + DOWNLOAD_PIN, block)
+            self.assertIn(prefix + '-${{ github.run_id }}-${{ github.run_attempt }}', block)
+            self.assertIn('path: artifacts/ci-inputs/' + plane, block)
+            self.assertNotIn('pattern:', block)
+            self.assertNotIn('continue-on-error', block)
+            if role != 'verify-ordinary':
+                self.assertIn("needs['" + role + "'].outputs['index-sha256']", final)
+
+    def test_all_five_original_artifacts_and_kernel_cleanup_remain_strict_and_low_compression(self):
+        expected = dict(zip(ROLES, ('ordinary-verification', 'core-headless-inputs', 'core-renderer-inputs',
+                                   'renderer-companion-coverage', 'render-coverage')))
+        for role, job in self.jobs.items():
+            self.assertIn('COVERAGE_ARTIFACT: ' + expected[role], job)
+            block = named_step(job, 'Retain separate coverage profiles')
+            self.assertIn('if: always()', block)
+            self.assertIn('compression-level: 1', block)
+            self.assertIn('include-hidden-files: true', block)
+            self.assertIn('if-no-files-found: error', block)
+            self.assertIn('artifacts/coverage/', block)
+            self.assertIn('artifacts/verification/', block)
+            self.assertIn('!artifacts/coverage/python-wire-client/prefix/**', block)
+            self.assertNotIn('continue-on-error', block)
+            if role in INPUTS:
+                cleanup = named_step(job, 'Restore the hosted runner user-namespace policy')
+                self.assertIn('if: always()', cleanup)
+                self.assertIn('kernel.apparmor_restrict_unprivileged_userns=$ORIGINAL_USERNS_POLICY', cleanup)
+
+    def test_only_optional_metadata_and_build_save_can_continue_after_failure(self):
+        allowed = {'Find prior exact review qualification for Main',
+                   'Admit optional build-only cache', 'Save completed build-only cache'}
+        for role, job in self.jobs.items():
+            lookup = named_step(job, 'Find prior exact review qualification for Main')
+            self.assertIn('continue-on-error: true', lookup)
+            self.assertIn('timeout-minutes: 1', lookup)
+            for step in steps(job):
+                if 'continue-on-error' in step:
+                    name = step.split('      - name: ', 1)[1].splitlines()[0]
+                    self.assertIn(name, allowed)
+                if 'uses: actions/checkout@' not in step and 'Start shared verification deadline' not in step:
+                    if not step.startswith('      - name: Require all four upstream job conclusions'):
+                        self.assertIn("steps.qualification.outputs.reused != 'true'", step) if 'Find prior' not in step else None
