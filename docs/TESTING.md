@@ -33,6 +33,149 @@ fails on any test failure; coverage, assertions, thresholds and required jobs st
 unchanged. Inspect all available failures and batch their corrections before the
 next required pass.
 
+## Hosted verification budget and build cache
+
+The simulator workflow uses four standard jobs. `verify-core-inputs` runs the
+ordinary checks and the complete headless profile; `verify-core-renderer` runs the
+complete renderer profile. `verify-renderer` still executes the independent
+renderer companion again. The final `verify-core` depends on all three successful
+producers and rechecks their current Source, complete graphs, original evidence
+and strict combined headless/renderer gates. This splits scheduling rather than
+removing any workload, assertion, ignored course or coverage threshold. Normal
+local and staged verification still run the full retained gate.
+
+Every job's first step authenticates its workflow run before checkout, derives
+one UTC deadline from `run.created_at + 29 minutes`, and converts the remaining
+time to its local monotonic clock. Queue and setup time are already consumed;
+children cannot renew the budget. The deterministic profile directory is
+`profiles-ci-<run_id>-<attempt>` across producers and the aggregator. Job timeouts
+are 29 minutes. The coordinator cancels pending work at 28 minutes 59 seconds and
+retains a final cleanup interval inside its 29 minute 59 second bound. Static
+GitHub setup, artifact and job timeouts alone are not a workflow-wide deadline;
+external queues, provider stalls and network availability cannot be guaranteed.
+Timeout, cancellation, incomplete evidence or failed checks remain failures,
+never evidence of successful verification below 30 minutes.
+
+The two core producers upload `core-headless-inputs-<id>-<attempt>` and
+`core-renderer-inputs-<id>-<attempt>`. The final core and independent companion
+retain the original `render-coverage-<id>-<attempt>` and
+`renderer-companion-coverage-<id>-<attempt>` artifacts. All four are required.
+Artifact compression level 1 reduces archive CPU cost without discarding or
+rewriting RAW, channels or evidence. The final job downloads each named core
+input into its distinct directory with pinned standard `actions/download-artifact`.
+Successful producer steps expose the exact original `profile-index.json` SHA256
+through their separate workflow job outputs. The final reader authenticates the
+current API run/attempt/roles/artifact metadata, verifies those trusted output
+hashes against original index bytes and then verifies every selected original
+file hash before combining proof. Original profile paths and bytes remain intact;
+no old run is renamed into a new qualification. PR API head SHA and checked-out
+merge Source SHA remain distinct and explicitly bound.
+
+Every branch push remains gated; same-repository PR events reuse their branch's
+push gate rather than duplicate it. Fork PRs retain the full gate and the existing
+checkout semantics. Workflow-level same-ref concurrency cancels stale runs
+without cancelling sibling jobs. Cancellation requests bounded owned-process
+cleanup; namespace restoration and partial upload are attempted, and their
+actual outcomes must be retained.
+
+Main push jobs may reuse only an earlier successful review-branch push for the
+identical commit and repository. All four unique job roles must have actually
+executed their verifier successfully and all four original attempt artifacts
+must be unexpired. Original completion must strictly predate Main creation;
+equal-second timestamps or other uncertainty run the complete graph instead.
+Review jobs cannot reuse, so proof cannot become transitive. Reuse explicitly
+names the original run and states that no checks executed in the Main job.
+Only the optional one-minute metadata lookup may fail without failing a gate;
+its missing output falls back to full verification. Aggregate input authentication
+is mandatory and fails closed. Normal hooks and exact-commit qualification remain
+required before promotion.
+
+Pinned upstream cache restore/save steps retain only Cargo registry/git downloads
+and the owned `GZ_VERIFY_BUILD_CACHE` compiler lanes. Keys bind the job role,
+OS/architecture, pinned compiler and actual native/image fingerprint, manifests,
+locks, configuration, instrumentation wrapper and profile contract. Cargo still
+checks its fingerprints; all tests, graphs and RAW are fresh. Never cache RAW,
+coverage evidence, passing status, Python environments or qualification results.
+Trusted pushes may optionally save compiler products after a fresh guardian
+records its owned child returned/reaped with typed exit 0 or 1 and exact current
+Source/command/deadline binding. Orderly inner budget failures remain failed but
+can retain compiler products. Outer timeout, signal, unknown completion, forks,
+external cancellation and reused qualification cannot admit saves. Optional
+cache admission requires more than 120 seconds remaining; cache-save failure is
+nonfatal only to that compiler-cache step and cannot change failed gate status.
+
+Official pinned action contracts: [cache 4.3.0](https://raw.githubusercontent.com/actions/cache/0057852bfaa89a56745cba8c7296529d2fc39830/action.yml)
+and [download-artifact 4.3.0](https://raw.githubusercontent.com/actions/download-artifact/d3f86a106a0bac45b974a628896c90dbdf5c8093/action.yml),
+both using Node 20. Successful verification below the shared deadline still needs
+actual measured proof; no timing success is inferred from these limits.
+
+## One delivery verification window
+
+The delivery coordinator starts one deadline below 30 minutes before publishing
+verification inputs. Local hooks, hosted queue/setup/work, collection, independent
+audits and cancellation consume that same window. Do not concatenate a full local
+run and another full hosted run, reset the clock for each phase, warm caches off
+the clock, or accept an unfinished check when the window expires.
+
+After independent Source review, freeze the staged tree, sole parent, exact
+message and author/committer identities and dates. An explicitly **unqualified**
+`git commit-tree` object may be pushed only to a fresh review ref to start hosted
+verification while the ordinary `git commit` runs the unchanged normal hook.
+The final porcelain commit must have exactly the tentative object's SHA. Signing,
+encoding, hook/index mutation or a moved Main base that prevents that exact match
+fails closed. The tentative object and review ref are inputs to qualification,
+not accepted commits. Main stays held until both actual normal and exact hosted
+results and independent audits pass. Reuse that exact completed review proof on
+Main instead of running it again.
+
+If the overall window expires, fail the attempt and request cancellation while
+the cleanup reserve remains. GitHub cancellation is asynchronous: an API success
+means **requested**, not stopped. Record remote completion as unknown until
+observed; do not keep waiting for hours or count a timeout as a successful speedup.
+
+## Local deadline and independent scheduling
+
+`python3 scripts/verify.py` and `--staged` start one 29-minute monotonic budget
+before cache admission or snapshot export. The staged child inherits a shorter
+work deadline, reserving the supervisor's final two minutes for owned cleanup and
+partial evidence. A staged child reserves a further 90 seconds for its parent,
+and the wire-client qualifier reserves 60 seconds for its separate-session server.
+Each parent gives its child enough TERM grace to finish that shorter budget. A phase uses the smaller of its existing timeout and the
+remaining shared budget; queued work cannot renew it. Timeout, output overflow,
+interruption, incomplete cleanup or incomplete evidence fails verification.
+This is a bounded pass/fail result, not a promise that broken code, an undersized
+runner, an unavailable service or an unresponsive kernel will produce a pass.
+No cache warming or retry is silently excluded from a run's reported duration.
+
+Compiler products use separate ordinary, headless, renderer and production-audit
+lanes below an exclusively locked, canonical, owned `GZ_VERIFY_BUILD_CACHE`
+(default `~/.cache/gz-sim-verification`). A competing invocation fails admission
+instead of waiting behind another whole suite. Compiler/toolchain, manifest/lock,
+configuration, instrumentation wrapper and feature-profile identities partition
+the cache. The wrapper path is content-stable. Cached products still go through
+Cargo's current graph checks; neither passing results nor coverage counters are
+reused. Each invocation creates a new profile run and RAW directories outside the
+build cache. Source changes, object identity and full prepared target rosters
+remain checked before acceptance.
+
+Independent ordinary checks and coverage run concurrently. The two coverage
+profiles have separate Cargo targets and RAW; within each profile, ordinary test
+groups overlap the retained replay/pressure courses after complete preparation.
+The maintained process owner bounds nested command concurrency by CPU affinity,
+with at most eight owned commands, four workers per batch and five finite
+scheduling levels, and joins/reaps all work before returning. Admission is FIFO;
+queued cancellation or expiry releases its place without renewing the budget. The two retained pressure cases use separate processes
+concurrently; each keeps its exact case and `--test-threads=1`. Their original
+stdout/stderr channels are retained separately and joined in declared case order.
+Both case results, the complete roster and fresh counters remain required.
+Cargo, libtest and software-Vulkan thread counts are bounded separately. The
+existing runner isolates exact cases in `local_robot_foundations`, `terrain_walk`
+and `walking_robot`, preserving their ignored cases, arguments and assertions.
+All retained pressure durations, physics steps, numerical tolerances, default
+ignore policy, feature graphs and strict coverage thresholds are unchanged.
+Successful complete verification below the deadline requires actual measured
+proof; a timeout must never be described as a performance success.
+
 ## Bounded coverage test groups
 
 Renderer execution uses the same prepared `primary`, `cli` and `scene` target
@@ -52,8 +195,8 @@ exit remains a failure; splitting groups does not retry failed work. Retain the
 group plan, original per-group stdout/stderr and coverage index for independent
 local and official audits, including partial evidence on failure. All groups
 contribute to one profile RAW cohort and one merge; no separately passing group
-substitutes for the complete renderer profile. The full normal operation retains
-its four-hour bound and existing initial/dynamic resource and fault guards.
+substitutes for the complete renderer profile. The full normal operation uses
+the shared sub-30-minute budget and retains existing initial/dynamic resource and fault guards.
 Source preparation supplies no new test, coverage or hosted passing result.
 
 ## Bounded wire-test observation
