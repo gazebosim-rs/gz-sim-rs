@@ -104,16 +104,37 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 4
         run: |
-          python3 - <<'PYTHON'
+          apt_source="$(python3 - <<'PYTHON'
           import os
+          from pathlib import Path
           import sys
+          import tempfile
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
           remaining_budget(os.environ, reserve=120)
+          # Preserve the native Ubuntu suites, components and Signed-By. Bypass
+          # only the known Azure mirror indirection; never edit the image source.
+          source = Path('/etc/apt/sources.list.d/ubuntu.sources').read_text()
+          mirrors = {
+              'URIs: mirror+file:/etc/apt/apt-mirrors.txt': 'URIs: https://archive.ubuntu.com/ubuntu',
+              'URIs: mirror+file:/etc/apt/apt-security-mirrors.txt': 'URIs: https://security.ubuntu.com/ubuntu',
+          }
+          uri_lines = [line for line in source.splitlines() if line.startswith('URIs:')]
+          if not uri_lines or any(line not in mirrors for line in uri_lines):
+              raise SystemExit('unexpected native Ubuntu mirror source')
+          for mirror, official in mirrors.items():
+              source = ''.join(line.replace(mirror, official, 1)
+                               if line.rstrip('\r\n') == mirror else line
+                               for line in source.splitlines(keepends=True))
+          descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
+          with os.fdopen(descriptor, 'w') as stream:
+              stream.write(source)
+          print(filename)
           PYTHON
-          # Select only the runner's existing signed Ubuntu source. Unrelated
-          # image repositories are neither edited nor used for these dependencies.
-          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          )"
+          trap '/bin/rm -f -- "$apt_source"' EXIT
+          # Ignore unrelated image repositories while retaining native APT authentication.
+          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
           sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
           sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
@@ -377,16 +398,37 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 4
         run: |
-          python3 - <<'PYTHON'
+          apt_source="$(python3 - <<'PYTHON'
           import os
+          from pathlib import Path
           import sys
+          import tempfile
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
           remaining_budget(os.environ, reserve=120)
+          # Preserve the native Ubuntu suites, components and Signed-By. Bypass
+          # only the known Azure mirror indirection; never edit the image source.
+          source = Path('/etc/apt/sources.list.d/ubuntu.sources').read_text()
+          mirrors = {
+              'URIs: mirror+file:/etc/apt/apt-mirrors.txt': 'URIs: https://archive.ubuntu.com/ubuntu',
+              'URIs: mirror+file:/etc/apt/apt-security-mirrors.txt': 'URIs: https://security.ubuntu.com/ubuntu',
+          }
+          uri_lines = [line for line in source.splitlines() if line.startswith('URIs:')]
+          if not uri_lines or any(line not in mirrors for line in uri_lines):
+              raise SystemExit('unexpected native Ubuntu mirror source')
+          for mirror, official in mirrors.items():
+              source = ''.join(line.replace(mirror, official, 1)
+                               if line.rstrip('\r\n') == mirror else line
+                               for line in source.splitlines(keepends=True))
+          descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
+          with os.fdopen(descriptor, 'w') as stream:
+              stream.write(source)
+          print(filename)
           PYTHON
-          # Select only the runner's existing signed Ubuntu source. Unrelated
-          # image repositories are neither edited nor used for these dependencies.
-          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          )"
+          trap '/bin/rm -f -- "$apt_source"' EXIT
+          # Ignore unrelated image repositories while retaining native APT authentication.
+          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
           sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
           sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
@@ -647,16 +689,37 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 4
         run: |
-          python3 - <<'PYTHON'
+          apt_source="$(python3 - <<'PYTHON'
           import os
+          from pathlib import Path
           import sys
+          import tempfile
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
           remaining_budget(os.environ, reserve=120)
+          # Preserve the native Ubuntu suites, components and Signed-By. Bypass
+          # only the known Azure mirror indirection; never edit the image source.
+          source = Path('/etc/apt/sources.list.d/ubuntu.sources').read_text()
+          mirrors = {
+              'URIs: mirror+file:/etc/apt/apt-mirrors.txt': 'URIs: https://archive.ubuntu.com/ubuntu',
+              'URIs: mirror+file:/etc/apt/apt-security-mirrors.txt': 'URIs: https://security.ubuntu.com/ubuntu',
+          }
+          uri_lines = [line for line in source.splitlines() if line.startswith('URIs:')]
+          if not uri_lines or any(line not in mirrors for line in uri_lines):
+              raise SystemExit('unexpected native Ubuntu mirror source')
+          for mirror, official in mirrors.items():
+              source = ''.join(line.replace(mirror, official, 1)
+                               if line.rstrip('\r\n') == mirror else line
+                               for line in source.splitlines(keepends=True))
+          descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
+          with os.fdopen(descriptor, 'w') as stream:
+              stream.write(source)
+          print(filename)
           PYTHON
-          # Select only the runner's existing signed Ubuntu source. Unrelated
-          # image repositories are neither edited nor used for these dependencies.
-          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          )"
+          trap '/bin/rm -f -- "$apt_source"' EXIT
+          # Ignore unrelated image repositories while retaining native APT authentication.
+          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
           sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
           sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
@@ -915,16 +978,37 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 4
         run: |
-          python3 - <<'PYTHON'
+          apt_source="$(python3 - <<'PYTHON'
           import os
+          from pathlib import Path
           import sys
+          import tempfile
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
           remaining_budget(os.environ, reserve=120)
+          # Preserve the native Ubuntu suites, components and Signed-By. Bypass
+          # only the known Azure mirror indirection; never edit the image source.
+          source = Path('/etc/apt/sources.list.d/ubuntu.sources').read_text()
+          mirrors = {
+              'URIs: mirror+file:/etc/apt/apt-mirrors.txt': 'URIs: https://archive.ubuntu.com/ubuntu',
+              'URIs: mirror+file:/etc/apt/apt-security-mirrors.txt': 'URIs: https://security.ubuntu.com/ubuntu',
+          }
+          uri_lines = [line for line in source.splitlines() if line.startswith('URIs:')]
+          if not uri_lines or any(line not in mirrors for line in uri_lines):
+              raise SystemExit('unexpected native Ubuntu mirror source')
+          for mirror, official in mirrors.items():
+              source = ''.join(line.replace(mirror, official, 1)
+                               if line.rstrip('\r\n') == mirror else line
+                               for line in source.splitlines(keepends=True))
+          descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
+          with os.fdopen(descriptor, 'w') as stream:
+              stream.write(source)
+          print(filename)
           PYTHON
-          # Select only the runner's existing signed Ubuntu source. Unrelated
-          # image repositories are neither edited nor used for these dependencies.
-          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          )"
+          trap '/bin/rm -f -- "$apt_source"' EXIT
+          # Ignore unrelated image repositories while retaining native APT authentication.
+          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
           sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
           sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv

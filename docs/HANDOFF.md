@@ -1,5 +1,35 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The sixth consolidated attempt failed before hosted companion tests: exact
+CI49599207841 companion152737516256 exceeded its4minute dependency setup cap
+while fetching28.2MB through the Azure Ubuntu mirror at about50KB/s. Root retired
+the irrecoverably failed window; all hosted jobs were terminal by17:22:42Z.
+The local Root batch returned1 after732.428seconds (12m12s), interrupted by
+owned SIGTERM, with no final normal result. All original partial/failed evidence
+remains preserved; there is no normal, hosted or phase acceptance.
+
+The reviewed correction copies only the native signed Ubuntu source to a private
+owned file, changes its exact known main/security mirror URI fields to official
+HTTPS endpoints, and preserves suites, components, Signed-By, package upgrades
+and authentication. Unknown URI fields fail closed; unrelated image repositories
+stay excluded. Four-minute setup and shared29minute deadlines are unchanged.
+This candidate is based on unqualified39b25cb776cb3efa0c85d6f177810d03b428f8c4;
+new complete-tree verification is pending. No checks ran during this correction.
+
+The sixth package build/assembly/extraction/manifest components returned0. Clean
+installed wire acquisition/pause/reset/worker retirement passed in5.79seconds.
+The clean wrapper returned/reaped0 in342.500seconds without guard faults, but
+browser/application/control/shutdown proof is INCOMPLETE, NOT PASSED: no rendered
+world or controls were observed before browser timeouts. Wrapper0 and the owned
+launcher exit0 marker do not establish browser success. R14 remains unaccepted
+and unpublished on Main; the persistent owner demo is unchanged.
+
+Owner-authorized obsolete compiler cleanup completed with exit0:329 rebuildable
+files,6,449,446,912allocated bytes reclaimed in4.687seconds. The fresh free-space
+checkpoint is70,554,062,848bytes; original evidence and retained work remain.
+
+## Earlier qualification checkpoints
+
 The fifth consolidated attempt failed and is not accepted. Its normal hook
 returned/reaped with exit1 after1,434.263seconds (23m54s). The native-free RGB
 harness actually passed all28 cases in26.79seconds; its closed qualifier roster

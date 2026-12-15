@@ -23958,7 +23958,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Qualify the independently reviewed included-helper RGB roster correction after the fifth failed R14 attempt; preserve all failed originals and report actual end-to-end timings and bottlenecks.",
+  "current_development_task": "Qualify the independently reviewed official signed Ubuntu mirror correction after the sixth failed R14 attempt; preserve all failed originals and incomplete browser proof, and report actual end-to-end timings and bottlenecks.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71812,10 +71812,10 @@
     }
   },
   "current_R14_selection": {
-    "state": "included_helper_roster_correction_adopted_verification_pending",
+    "state": "official_ubuntu_mirror_correction_adopted_verification_pending",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-rgb-roster-20261215",
-    "parent_commit": "9405c1d85391a04103e088944b58a59dc3dff385",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-ubuntu-mirror-20261215",
+    "parent_commit": "39b25cb776cb3efa0c85d6f177810d03b428f8c4",
     "main_basis": "c999f33216051101fd2351418010115cecae60ad",
     "verification_snapshot_status": "Source-reviewed unverified work-branch snapshot; timing effectiveness unproven",
     "contract": "docs/R14_INSTALLED_RGBD.md",
@@ -71828,7 +71828,7 @@
     "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results."
   },
   "current_R14_verification": {
-    "state": "reviewed_included_helper_roster_correction_unverified",
+    "state": "reviewed_official_ubuntu_mirror_correction_unverified",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71846,7 +71846,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-rgb-roster-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-ubuntu-mirror-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71898,8 +71898,8 @@
       "test_executables_and_evidence_preserved": true,
       "blocker_resolved": true
     },
-    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-restore-20261215",
-    "current_parent": "9405c1d85391a04103e088944b58a59dc3dff385",
+    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-rgb-roster-20261215",
+    "current_parent": "39b25cb776cb3efa0c85d6f177810d03b428f8c4",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71931,7 +71931,7 @@
       "free_after_bytes": 69033406464,
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
-    "current_corrections": "Retain all25 prior native-free RGB cases and require three included isolation-helper cases as well; exact path-bound Source census and missing/failed/skipped/replaced-case controls. Independently Source reviewed; no Rust, workload, parser tolerance, command, deadline or gate changes, and no new checks during correction.",
+    "current_corrections": "Copy native signed Ubuntu source into private owned0600 file; replace only known main/security mirror URI fields with official HTTPS endpoints; preserve all other fields/signing, package upgrades, strict update, repository isolation, four-minute setup cap and shared deadline. Unknown URI fields fail closed. Existing actual-shell/native-APT regressions updated and independent Source review complete; no new checks during correction.",
     "fourth_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
       "tree": "f8bb8216385494e9c6b2ea66331752ea81d99bbc",
@@ -72021,6 +72021,50 @@
         "cause": "UNKNOWN",
         "waived": false
       }
+    },
+    "sixth_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-rgb-roster-20261215",
+      "tree": "4c950ea2e1fe53262fa7c3544c3897045fed7af7",
+      "unqualified_commit": "39b25cb776cb3efa0c85d6f177810d03b428f8c4",
+      "hosted_run": 49599207841,
+      "hosted_conclusion": "FAILURE",
+      "hosted_companion_job": 152737516256,
+      "companion_failed_before_tests": true,
+      "companion_setup_timeout_seconds": 240,
+      "apt_archives_requested_MB": 28.2,
+      "apt_mirror": "http://azure.archive.ubuntu.com/ubuntu",
+      "observed_archive_throughput_approx_KB_per_second": 50,
+      "all_hosted_jobs_terminal": true,
+      "hosted_last_completed_at": "2026-12-15T17:22:42Z",
+      "root_actual_exit": 1,
+      "root_elapsed_seconds": 732.4278226171155,
+      "root_interrupted_signal": 15,
+      "root_faults": [],
+      "normal_interrupted_no_final_result": true,
+      "package_build_assembly_extraction_manifest_components_actual_exit": 0,
+      "clean_install_wrapper_actual_exit": 0,
+      "clean_install_wrapper_returned_reaped": true,
+      "clean_install_wrapper_seconds": 342.50043782009743,
+      "clean_install_wrapper_faults": [],
+      "installed_wire_case_passed": true,
+      "installed_wire_test_seconds": 5.79,
+      "browser_application_controls_shutdown_qualification": "INCOMPLETE_NOT_PASSED",
+      "rendered_world_observed": false,
+      "controls_observed": false,
+      "owned_launcher_exit_zero_marker": true,
+      "wrapper_zero_is_not_browser_pass": true,
+      "persistent_demo_untouched": true,
+      "original_partial_evidence_preserved": true,
+      "accepted": false,
+      "qualified": false
+    },
+    "sixth_retirement_capacity_cleanup": {
+      "actual_exit": 0,
+      "deleted_rebuildable_files": 329,
+      "freed_allocated_bytes": 6449446912,
+      "elapsed_seconds": 4.687,
+      "free_after_bytes": 70554062848,
+      "original_evidence_and_retained_work_preserved": true
     }
   }
 }

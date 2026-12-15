@@ -7,9 +7,10 @@ The owner authorized implementation through completion on 2026-12-15. This is
 one bounded increment toward the existing 2.0 robot-application milestone, with
 at most five working days including independent review and required verification.
 Implementation and regression Source are complete, including independently
-reviewed corrections after two failed final runs. Current qualification
-and phase acceptance remain pending; see DELIVERY_PLAN.md for measured component
-results and preserved failure status.
+reviewed corrections after six failed or interrupted final attempts. The sixth
+failed during hosted dependency setup; its browser proof remains incomplete.
+Current qualification and phase acceptance remain pending; see DELIVERY_PLAN.md
+for measured component results and preserved failure status.
 
 ## Basis and explicit activation
 
@@ -17,8 +18,10 @@ R13 is shipped on Main `c999f33216051101fd2351418010115cecae60ad` under its
 explicit owner exception. Its incomplete hosted/official gates remain waived and
 unverified for R13 only; original failures remain failures. The separately
 Source-reviewed verification snapshot
-`2d208c6c67946064a73ec968d1bf5fa37038eea6` is the R14 candidate's parent and is
-unverified. R14 includes those verification changes in its final measurement;
+`2d208c6c67946064a73ec968d1bf5fa37038eea6` is an unverified ancestor contained
+in this R14 candidate, not its immediate parent. The current candidate is based
+on unqualified `39b25cb776cb3efa0c85d6f177810d03b428f8c4`. R14 includes the
+verification changes in its final measurement;
 no previous passing result transfers to the combined candidate.
 
 Expose existing R11 synchronized RGBD and R13 XYZ+RGB through the optional
