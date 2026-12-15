@@ -301,6 +301,9 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
+        env:
+          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
+          ZSTD_CLEVEL: '1'
         with:
           path: |
             ~/.cargo/registry
@@ -592,6 +595,9 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
+        env:
+          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
+          ZSTD_CLEVEL: '1'
         with:
           path: |
             ~/.cargo/registry
@@ -883,6 +889,9 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
+        env:
+          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
+          ZSTD_CLEVEL: '1'
         with:
           path: |
             ~/.cargo/registry
@@ -1158,6 +1167,9 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
+        env:
+          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
+          ZSTD_CLEVEL: '1'
         with:
           path: |
             ~/.cargo/registry

@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Tenth normal failed budget exhaustion after25m31;535Python passed. Hosted ordinary passed, all3coverage producers budgetfailed. Package/installedwire/launcher shutdown passed; browser INCOMPLETE. Mixedopt1/default+namedopt2/CGU16 and isolatedprivate-deadline correction in Source preparation; effectsUNPROVEN. No R14 acceptance."
+      "verification_status": "Eleventh normal failed2Pythonfixtureerrors/539tests after23m19. Local native reports+all4pressurecases completed; builds7m45/9m55. Hostedordinarysame2errors,3coveragebudgetsfailed. Browserworld/controls+launcher0 observed but outercaller143 leavesqualification INCOMPLETE. Reviewedtwo-fixturecorrection pendingfinalgates; noR14acceptance."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23958,7 +23958,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Complete Source review and qualify the bounded codegen-units256, peer-readiness fixture and restored diagnostic-permissions batch after the ninth failed R14 window. Compile/runtime effects remain unproven; preserve all original failures and browser limitations.",
+  "current_development_task": "Complete the two retention fixtures and compatible-namespace compiler-cache archive correction, independently review Source, then one consolidated required R14 verification within the original shared budget. Preserve all eleven failed windows.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71812,12 +71812,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "mixed_profile_and_command_deadline_source_preparation",
+    "state": "current_main_integrated_source_clear",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-throughput-20261215",
-    "parent_commit": "90d2d3f8920a872f87df6c9e1360deee451e98c2",
-    "main_basis": "c999f33216051101fd2351418010115cecae60ad",
-    "verification_snapshot_status": "Source-reviewed unverified work-branch snapshot; timing effectiveness unproven",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-main-integration-20261215",
+    "parent_commit": "6fb2456d12833405a99d1db0255c77032b030d00",
+    "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
+    "verification_snapshot_status": "13-path correction and current Main integration Source CLEAR; no tests run; final verification pending",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,10 +71841,20 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "UNPROVEN; no whole-window speed pass; controller/capture remainopt1."
+    "performance_effectiveness": "Local native compile improved7m45/9m55; allfourpressurecasespassed, but wholequalificationfailed. UNPROVEN whole-window throughput.",
+    "obsolete_cleanup": {
+      "complete": true,
+      "records": 18,
+      "elapsed_seconds": 8.009899609023705,
+      "free_before": 29871587328,
+      "free_after": 82060431360,
+      "procedure_sha256": "50ce5bdfdb9b90d9d8380c2173b01fd2e6d2c3310a39e9b0b9b1331e432c0fc6",
+      "receipt_sha256": "5d2df25a19d36156c41a14f751ffc3565aa7afb7ce5bfb613153ac65635f8498",
+      "protected": "Fuel78 ancestry records, live demo, all containers/images, Source/pending/frozen trees and ELF/RAW/archive verification evidence"
+    }
   },
   "current_R14_verification": {
-    "state": "mixed_profile_and_command_deadline_source_preparation",
+    "state": "current_main_integrated_source_clear",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71862,7 +71872,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-throughput-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-main-integration-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71904,18 +71914,17 @@
       "preserved_builds_and_evidence_deleted": false
     },
     "capacity_resolution": {
-      "owner_authorization": "2026-12-15 clean obsolete build artifacts; preserve Fuel, live demo, pending worktrees and verification evidence",
-      "deleted_rebuildable_files": 4551,
-      "freed_allocated_bytes": 6951899136,
-      "cleanup_elapsed_seconds": 8.903872924856842,
-      "free_after_bytes": 70234931200,
-      "required_initial_free_GiB": 64,
-      "current_R14_cache_preserved": true,
-      "test_executables_and_evidence_preserved": true,
-      "blocker_resolved": true
+      "complete": true,
+      "records": 18,
+      "elapsed_seconds": 8.009899609023705,
+      "free_before": 29871587328,
+      "free_after": 82060431360,
+      "procedure_sha256": "50ce5bdfdb9b90d9d8380c2173b01fd2e6d2c3310a39e9b0b9b1331e432c0fc6",
+      "receipt_sha256": "5d2df25a19d36156c41a14f751ffc3565aa7afb7ce5bfb613153ac65635f8498",
+      "protected": "Fuel78 ancestry records, live demo, all containers/images, Source/pending/frozen trees and ELF/RAW/archive verification evidence"
     },
     "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-fixture-isolation-20261215",
-    "current_parent": "90d2d3f8920a872f87df6c9e1360deee451e98c2",
+    "current_parent": "6fb2456d12833405a99d1db0255c77032b030d00",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71948,9 +71957,9 @@
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
     "current_corrections": [
-      "Defaultopt1 with exact numerical opt2 overrides, safetytrue andCGU16; strict per-package artifact policy and real native regression.",
-      "Isolate successful child private deadlines without truncating unrelated siblings; preserve all cleanup reserves.",
-      "Reviewed obsolete compiler cleanup and freshresource/APIadmission before nextsinglecycle."
+      "Complete both observed retention fixtures without changing production gates or negative controls.",
+      "Use maintained Root/caller directly; retain old traces and unknown interruption records, all deadline/resource/PID guards and no new watcher.",
+      "Restore64GiB initial floor with reviewed obsolete cache records; fresh API admission."
     ],
     "fourth_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
@@ -72379,6 +72388,111 @@
         "latest_retained_free_bytes": 74639597568,
         "fresh_initial_admission_still_required": true
       }
+    },
+    "eleventh_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-throughput-20261215",
+      "tree": "62366a0de69d4d2b1664a2651c144c789e282df4",
+      "unqualified_commit": "ac7e8caf30d1a7a602c8a939294d67cb52689eed",
+      "normal_actual_exit": 1,
+      "normal_returned_reaped": true,
+      "normal_seconds": 1399.2067899829708,
+      "normal_faults": [],
+      "local_python": {
+        "tests": 539,
+        "seconds": 115.177,
+        "errors": 2
+      },
+      "ordinary_hosted_python": {
+        "tests": 539,
+        "seconds": 83.112,
+        "errors": 2
+      },
+      "fixture_errors": [
+        "minimal retention contract missing profiles",
+        "current staged fixture missing both cargo-metadata.json files"
+      ],
+      "test_build_seconds": {
+        "headless": 465,
+        "renderer": 595
+      },
+      "pressure_seconds": {
+        "headless_half_ms": 630.24,
+        "headless_historical": 254.77,
+        "renderer_half_ms": 577.85,
+        "renderer_historical": 271.54
+      },
+      "native_profile_reports_completed": true,
+      "stage": {
+        "state": "checks_failed",
+        "evidence": "partial",
+        "retained_members": 4334,
+        "missing_downstream_ordinary_components": 2
+      },
+      "mismatch_function_warnings": [
+        4781,
+        6182
+      ],
+      "warnings_resolved": false,
+      "warnings_waived": false,
+      "hosted": {
+        "run": 49653127249,
+        "attempt": 1,
+        "state": "FAILED",
+        "terminal_at": "2026-12-15T22:03:58Z",
+        "ordinary": "FAILED_fixture_errors",
+        "coverage_producers": "all3FAILED_budget_exhaustion",
+        "aggregate": "FAILED"
+      },
+      "outer_root_session": 99544,
+      "outer_root_exit": 143,
+      "outer_finite_session": 87946,
+      "outer_finite_exit": 143,
+      "signal_traces_empty": true,
+      "interruption_cause": "UNKNOWN",
+      "finite_caller_result_missing": true,
+      "package_components_passed": true,
+      "browser": {
+        "world_rendered": true,
+        "resume_ack": {
+          "epoch": 0,
+          "simulation_ns": 1000000,
+          "paused": false,
+          "sequence": 1
+        },
+        "pause_ack": {
+          "epoch": 0,
+          "simulation_ns": 101661000000,
+          "paused": true,
+          "sequence": 2
+        },
+        "reset_ack": {
+          "epoch": 1,
+          "simulation_ns": 0,
+          "paused": true,
+          "sequence": 4
+        },
+        "owned_launcher_exit": 0,
+        "whole_qualification": "INCOMPLETE_outer_interruption",
+        "temporary_tab_closed": true
+      },
+      "finite_retirement": {
+        "actual_exit": 0,
+        "original_deadline": 1757555.638304521,
+        "owner_demo_unchanged_running": true,
+        "source_sha256": "791113770858baf4b73c370c829acf851aa9cb20d310749dfaaca5e631ff11c7"
+      },
+      "final_free_bytes": 30460162048,
+      "accepted": false,
+      "qualified": false
+    },
+    "next_action": "Finish independent Source/procedure review of two fixture fixes and guardian-bound compatible compiler-cache save correction; fresh resource/API admission precedes one consolidated required cycle.",
+    "Main_integration": {
+      "main": "eb756a08e759ea049397f28b0507f05151903734",
+      "previous_main": "c999f33216051101fd2351418010115cecae60ad",
+      "merged_parent": "6fb2456d12833405a99d1db0255c77032b030d00",
+      "merge_conflicts": false,
+      "accepted": false,
+      "Source_review": "CLEAR_interaction_boundary_no_overlap"
     }
   }
 }

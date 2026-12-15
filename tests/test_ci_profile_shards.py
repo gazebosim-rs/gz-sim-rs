@@ -566,10 +566,15 @@ class CiOrdinaryGuardian(unittest.TestCase):
                 script.write_text("controlled current verifier source")
                 began, deadline = 100.0, 100.0 + 29 * 60
                 now = [began]
+                base = root / "compiler-cache"
+                selected = base / ("a" * 64)
+                selected.mkdir(parents=True, mode=0o700); base.chmod(0o700)
+                (base / ".lock").write_bytes(b""); (base / ".lock").chmod(0o600)
                 environment = dict(GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS="1740",
                     GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY="owner/repo", GITHUB_REF="refs/heads/review/test",
                     GITHUB_RUN_ID="20", GITHUB_RUN_ATTEMPT="2", GZ_CI_RUN_NAME="profiles-ci-20-2",
-                    CHECK_NAME=role, GITHUB_OUTPUT=str(root / "cache-output"))
+                    CHECK_NAME=role, GITHUB_OUTPUT=str(root / "cache-output"),
+                    GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS="")
                 argv = [str(script), mode, "--ci-run-name", "profiles-ci-20-2"]
 
                 def failed_child(command, **kwargs):
@@ -590,7 +595,8 @@ class CiOrdinaryGuardian(unittest.TestCase):
                         patch.object(verify.time, "monotonic", side_effect=lambda: now[0]), \
                         redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                     with self.assertRaises(subprocess.CalledProcessError):
-                        verify.supervise_budget(environment, deadline, started=began)
+                        verify.supervise_budget(dict(environment, GZ_VERIFY_BUILD_CACHE=str(selected)),
+                                                deadline, started=began)
                     report_path, = root.glob("artifacts/verification/run-*/result.json")
                     # The local test runner may inherit umask 0002; optional
                     # CI cache admission correctly requires a non-writable
@@ -600,13 +606,14 @@ class CiOrdinaryGuardian(unittest.TestCase):
                     self.assertEqual((report["state"], report["passed"], report["actual_exit_code"]), ("failed", False, 1))
                     self.assertTrue(report["invocation_returned"] and report["child_reaped"])
                     self.assertEqual(report["deadline"], deadline)
+                    self.assertEqual(report["build_cache_namespace"], str(selected))
                     self.assertEqual(report["command"], [sys.executable, *argv])
                     # Evidence upload precedes optional cache admission. Its
                     # measured six-second cost must leave strictly over 120s.
                     now[0] += 6
                     self.assertEqual(deadline - now[0], 149)
                     reuse.build_cache_admission(environment, root)
-                    self.assertEqual((root / "cache-output").read_text(), "safe=true\n")
+                    self.assertEqual((root / "cache-output").read_text(), "safe=true\ntar_options=\n")
                     self.assertFalse(json.loads(report_path.read_text())["passed"])
                     (root / "cache-output").unlink()
                     report_path.chmod(0o660)

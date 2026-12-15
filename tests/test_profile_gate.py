@@ -905,7 +905,8 @@ class FeatureProfiles(unittest.TestCase):
             planning = candidate / "planning"
             planning.mkdir()
             (planning / "coverage-profiles.json").write_text(json.dumps({
-                "test_profile": verify.test_profile_policy()}))
+                "test_profile": verify.test_profile_policy(),
+                "profiles": {"headless": {"features": []}, "renderer": {"features": []}}}))
             for profile in ("headless", "renderer"):
                 relative = f"profiles-test/{profile}/cargo-metadata.json"
                 blob = json.dumps({"packages": [{"id": "fixture-" + profile,

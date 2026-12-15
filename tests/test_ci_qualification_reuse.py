@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""Pure authenticated-API payload controls; no hosted job or network is run."""
+"""Authenticated API and native cache-archive controls; no hosted job or network."""
 from copy import deepcopy
 from datetime import datetime, timezone
 import importlib.util
@@ -172,17 +172,25 @@ class ExactReviewQualification(unittest.TestCase):
             script = root / 'scripts/verify.py'
             script.parent.mkdir()
             script.write_text('fixture source')
+            base = root / 'compiler-cache'
+            selected = base / ('a' * 64)
+            selected.mkdir(parents=True, mode=0o700)
+            base.chmod(0o700)
+            (base / '.lock').write_bytes(b'')
+            (base / '.lock').chmod(0o600)
             deadline = time.monotonic() + 300
             report.write_text(json.dumps(dict(actual_exit_code=1, deadline=deadline,
                 state='failed', passed=False, invocation_returned=True, child_reaped=True,
+                build_cache_namespace=str(selected),
                 command=[sys.executable, str(script.resolve()), '--ci-headless-core', '--ci-run-name', 'profiles-ci-20-2'],
                 verifier_sha256=hashlib.sha256(script.read_bytes()).hexdigest(),
                 error="CalledProcessError(1, ['python3', 'verify.py'])")))
             report.chmod(0o600)
             env = dict(self.environment, GITHUB_OUTPUT=str(output),
-                       GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='1440', CHECK_NAME='verify-core-inputs')
+                       GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='1440', CHECK_NAME='verify-core-inputs',
+                       GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS='')
             reuse.build_cache_admission(env, root)
-            self.assertEqual(output.read_text(), 'safe=true\n')
+            self.assertEqual(output.read_text(), 'safe=true\ntar_options=\n')
             output.unlink()
             reuse.build_cache_admission(dict(env, GITHUB_EVENT_NAME='pull_request'), root)
             self.assertEqual(output.read_text(), 'safe=false\n')
@@ -193,7 +201,7 @@ class ExactReviewQualification(unittest.TestCase):
                                    '--ci-run-name', 'profiles-ci-20-2']
             report.write_text(json.dumps(ordinary))
             reuse.build_cache_admission(dict(env, CHECK_NAME='verify-ordinary'), root)
-            self.assertEqual(output.read_text(), 'safe=true\n')
+            self.assertEqual(output.read_text(), 'safe=true\ntar_options=\n')
             output.unlink()
             reuse.build_cache_admission(env, root)
             self.assertEqual(output.read_text(), 'safe=false\n')
@@ -210,6 +218,92 @@ class ExactReviewQualification(unittest.TestCase):
             extra.parent.mkdir(); extra.write_text(report.read_text())
             reuse.build_cache_admission(env, root)
             self.assertEqual(output.read_text(), 'safe=false\n')
+
+    def test_native_cache_tar_filter_preserves_v1_paths_current_lanes_and_all_source_bytes(self):
+        import subprocess
+        with tempfile.TemporaryDirectory(prefix='gz-cache-save-') as directory:
+            root = Path(directory).resolve()
+            base = root / 'compiler-cache'
+            base.mkdir(mode=0o700)
+            (base / '.lock').write_bytes(b'original lock metadata')
+            (base / '.lock').chmod(0o600)
+            current = base / ('a' * 64)
+            old = [base / (letter * 64) for letter in ('b', 'c')]
+            for namespace in [current, *old]:
+                namespace.mkdir(mode=0o700)
+                for lane in ('ordinary', 'coverage-headless', 'coverage-renderer'):
+                    target = namespace / lane / 'debug/deps'
+                    target.mkdir(parents=True)
+                    (target / 'compiler.rlib').write_bytes((namespace.name + lane).encode())
+            downloads = root / 'cargo-downloads'
+            downloads.mkdir()
+            (downloads / 'source.crate').write_bytes(b'original registry source')
+            inputs = [path for tree in (base, downloads) for path in tree.rglob('*') if path.is_file()]
+            original = {path: path.read_bytes() for path in inputs}
+            options = reuse.build_cache_tar_options(
+                dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS=''),
+                dict(build_cache_namespace=str(current)))
+            self.assertEqual(options.split(), ['--exclude=' + str(path) for path in old])
+            manifest = root / 'manifest.txt'
+            manifest.write_text(str(base) + '\n' + str(downloads) + '\n')
+            archive = root / 'cache.tzst'
+            environment = dict(os.environ, TAR_OPTIONS=options, ZSTD_CLEVEL='1')
+            # Same GNU-tar creation options used by the pinned cache action.
+            created = subprocess.run(['/usr/bin/tar', '--posix', '-cf', str(archive),
+                '--exclude', 'cache.tzst', '-P', '-C', str(root), '--files-from', str(manifest),
+                '--use-compress-program', 'zstdmt'], env=environment,
+                capture_output=True, text=True, timeout=15)
+            self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+            # Never let exclusions hide an incorrectly retained member on readback.
+            listed = subprocess.run(['/usr/bin/tar', '-tf', str(archive), '-P',
+                '--use-compress-program', 'unzstd'], env=dict(environment, TAR_OPTIONS=''),
+                capture_output=True, text=True, timeout=15)
+            self.assertEqual(listed.returncode, 0, listed.stdout + listed.stderr)
+            members = {line.rstrip('/') for line in listed.stdout.splitlines()}
+            self.assertIn(str(base / '.lock'), members)
+            self.assertIn(str(downloads / 'source.crate'), members)
+            for lane in ('ordinary', 'coverage-headless', 'coverage-renderer'):
+                self.assertIn(str(current / lane / 'debug/deps/compiler.rlib'), members)
+            for path in old:
+                self.assertFalse(any(name == str(path) or name.startswith(str(path) + '/') for name in members))
+            self.assertEqual(original, {path: path.read_bytes() for path in inputs})
+            self.assertTrue(all(path.is_dir() for path in [current, *old]))
+
+    def test_cache_filter_refuses_foreign_options_wrong_namespace_and_unsafe_entries(self):
+        with tempfile.TemporaryDirectory(prefix='gz-cache-guard-') as directory:
+            root = Path(directory).resolve()
+            base = root / 'compiler-cache'
+            base.mkdir(mode=0o700)
+            selected = base / ('a' * 64)
+            selected.mkdir(mode=0o700)
+            lock = base / '.lock'; lock.write_bytes(b''); lock.chmod(0o600)
+            environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS='')
+            report = dict(build_cache_namespace=str(selected))
+            self.assertEqual(reuse.build_cache_tar_options(environment, report), '')
+            for altered in (dict(environment, TAR_OPTIONS='--exclude=/anything'),
+                            dict(environment, GZ_VERIFY_BUILD_CACHE=str(base / '..'))):
+                with self.subTest(environment=altered), self.assertRaises(ValueError):
+                    reuse.build_cache_tar_options(altered, report)
+            for altered in ({}, dict(build_cache_namespace=str(root / ('a' * 64))),
+                            dict(build_cache_namespace=str(base / ('b' * 64)))):
+                with self.subTest(report=altered), self.assertRaises((ValueError, KeyError)):
+                    reuse.build_cache_tar_options(environment, altered)
+            unknown = base / 'unrecognized'; unknown.mkdir(mode=0o700)
+            with self.assertRaisesRegex(ValueError, 'unknown'):
+                reuse.build_cache_tar_options(environment, report)
+            unknown.rmdir()
+            link = base / ('b' * 64); link.symlink_to(selected, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                reuse.build_cache_tar_options(environment, report)
+            link.unlink()
+            selected.chmod(0o770)
+            with self.assertRaises(ValueError):
+                reuse.build_cache_tar_options(environment, report)
+            selected.chmod(0o700)
+            unsafe = root / 'cache with space'; unsafe.mkdir(mode=0o700)
+            with self.assertRaises(ValueError):
+                reuse.build_cache_tar_options(dict(environment, GZ_VERIFY_BUILD_CACHE=str(unsafe)),
+                                              dict(build_cache_namespace=str(unsafe / ('a' * 64))))
 
     def test_prior_completion_must_be_strictly_before_main_including_equal_second_refusal(self):
         # API timestamps do not establish ordering within an equal second.

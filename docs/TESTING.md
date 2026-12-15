@@ -147,6 +147,22 @@ OS/architecture, pinned compiler and actual native/image fingerprint, manifests,
 locks, configuration, instrumentation wrapper and profile contract. Cargo still
 checks its fingerprints; all tests, graphs and RAW are fresh. Never cache RAW,
 coverage evidence, passing status, Python environments or qualification results.
+Optional saves retain the existing v1 path lists, keys and cache version. The
+trusted completed guardian records its selected compiler namespace; admission
+binds that canonical owned direct child to the job's cache base. Save-only GNU
+`TAR_OPTIONS` exclude exactly the other 64-hex namespace directories, leaving
+all current lanes, base lock metadata and Cargo downloads in the archive. No
+source bytes or old targets are moved or deleted. Foreign tar options, unknown
+base entries, symlinks, unsafe ownership/modes and ambiguous paths are refused.
+The bounded filter accepts only safe absolute ASCII paths without whitespace,
+quotes, backslashes or glob metacharacters; unsupported paths refuse optional
+saving. Save-only `ZSTD_CLEVEL=1` reduces the default compression level while
+keeping ordinary zstd archives. The two-minute save cap, strict >120-second
+admission and shared deadline remain unchanged. Existing full-base v1 archives
+remain restorable; future filtered saves stop accumulating old policy namespaces.
+Compression/upload and whole verification improvements remain unproven until
+measured; a failed check remains failed even when compiler products are saved.
+
 The restore action has a five-minute maximum within the shared 29-minute
 workflow window, including download and unpacking. The 2026-12-15 R14 attempt's
 6,045,532,817-byte renderer cache exceeded the former two-minute step before

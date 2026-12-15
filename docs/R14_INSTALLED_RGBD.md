@@ -6,15 +6,24 @@
 The owner authorized implementation through completion on 2026-12-15. This is
 one bounded increment toward the existing 2.0 robot-application milestone, with
 at most five working days including independent review and required verification.
-Implementation and regression Source are complete, but ten consolidated attempts
-remain failed or incomplete. The tenth normal and all hosted coverage producers
-exhausted their budgets; its cold compile times did not establish a CGU256 gain.
-Package and installed wire controls passed, while browser proof remains incomplete.
-The next correction prepares default opt1 with named numerical opt2 overrides,
-CGU16 and isolated per-command deadlines. All safety checks, workloads and strict
-gates remain. Runtime and whole-window effectiveness are UNPROVEN; implementation
-and whole Source review precede final checks. See DELIVERY_PLAN.md for measured
-results and preserved failures.
+Implementation and regression Source are complete, but eleven consolidated
+attempts remain failed or incomplete. The latest local native profiles completed
+with faster compilation and all four pressure cases passing. The normal hook and
+hosted ordinary job failed two incomplete test fixtures; hosted coverage still
+exhausted its budgets. The browser displayed world/control acknowledgements and
+the owned launcher exited0, but the interrupted outer caller leaves application
+qualification incomplete. The next correction completes those fixtures and limits
+compiler-only CI cache archives to the guardian-bound compatible namespace. Other namespaces
+remain on disk. The mixed optimization policy and every gate are preserved.
+Whole-window effectiveness remains UNPROVEN.
+See DELIVERY_PLAN.md for exact measurements and retained failures.
+
+Current integration: Main advanced to `eb756a08e759ea049397f28b0507f05151903734`
+with the qualified humanoid return-impact change. A conflict-free unqualified
+merge parent `6fb2456d12833405a99d1db0255c77032b030d00` includes both exact Main and the
+prior R14 draft. The reviewed cache/fixture correction is adopted unchanged.
+Integration Source review is clear; final verification remains pending. This record
+does not upgrade the eleven prior failed attempts.
 
 ## Basis and explicit activation
 
@@ -24,7 +33,7 @@ unverified for R13 only; original failures remain failures. The separately
 Source-reviewed verification snapshot
 `2d208c6c67946064a73ec968d1bf5fa37038eea6` is an unverified ancestor contained
 in this R14 candidate, not its immediate parent. The current candidate is based
-on unqualified `90d2d3f8920a872f87df6c9e1360deee451e98c2`. R14 includes the
+on unqualified `ac7e8caf30d1a7a602c8a939294d67cb52689eed`. R14 includes the
 verification changes in its final measurement;
 no previous passing result transfers to the combined candidate.
 

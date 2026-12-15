@@ -199,6 +199,10 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             self.assertIn("!cancelled() && github.event_name == 'push'", save)
             self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
             self.assertIn('cache-primary-key', save)
+            self.assertIn('TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}', save)
+            self.assertIn("ZSTD_CLEVEL: '1'", save)
+            self.assertNotIn('TAR_OPTIONS', restore)
+            self.assertNotIn('ZSTD_CLEVEL', restore)
             self.assertIn('--build-cache-admission', named_step(job, 'Admit optional build-only cache'))
 
     def test_compiler_cache_fallback_keeps_abi_boundaries_and_only_shares_renderer_products(self):

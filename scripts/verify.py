@@ -2505,6 +2505,7 @@ def supervise_budget(environment, deadline, *, started=None):
              "budget_seconds": profile_process.VERIFICATION_SECONDS,
              "command": command,
              "verifier_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+             "build_cache_namespace": environment.get("GZ_VERIFY_BUILD_CACHE"),
              "actual_exit_code": None, "invocation_returned": False,
              "child_reaped": None, "error": None}
     try:

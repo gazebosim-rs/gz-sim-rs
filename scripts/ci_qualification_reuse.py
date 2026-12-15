@@ -147,8 +147,54 @@ def completed_build_report(report, deadline):
             and isinstance(error, str) and error.startswith('CalledProcessError(1, '))
 
 
+def build_cache_tar_options(environment, report):
+    """Filter save contents without changing cache paths/version or moving bytes."""
+    if environment.get('TAR_OPTIONS'):
+        raise ValueError('foreign TAR_OPTIONS refused')
+    base = Path(environment['GZ_VERIFY_BUILD_CACHE'])
+    selected = Path(report['build_cache_namespace'])
+    # GNU tar treats exclusions as patterns and TAR_OPTIONS as option words.
+    # Reject ambiguous paths instead of adding quoting or glob interpretation.
+    if (not base.is_absolute() or base.resolve() != base
+            or not re.fullmatch(r'/[A-Za-z0-9_./-]+', str(base))
+            or selected.parent != base or selected.resolve() != selected
+            or not re.fullmatch(r'[0-9a-f]{64}', selected.name)):
+        raise ValueError('unsafe or mismatched compiler-cache namespace')
+    def owned(info, directory):
+        return ((stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))
+                and info.st_uid == os.getuid() and not info.st_mode & 0o022
+                and (directory or info.st_nlink == 1))
+    if not owned(base.lstat(), True):
+        raise ValueError('unsafe compiler-cache base')
+    excluded = []
+    selected_seen = lock_seen = False
+    for count, entry in enumerate(base.iterdir(), 1):
+        if count > 128:
+            raise ValueError('compiler-cache namespace inventory exceeds bound')
+        info = entry.lstat()
+        if entry.name == '.lock':
+            if not owned(info, False):
+                raise ValueError('unsafe compiler-cache lock')
+            lock_seen = True
+            continue
+        if (not re.fullmatch(r'[0-9a-f]{64}', entry.name)
+                or not owned(info, True) or entry.resolve() != entry):
+            raise ValueError('unknown or unsafe compiler-cache entry')
+        if entry == selected:
+            selected_seen = True
+        else:
+            excluded.append('--exclude=' + str(entry))
+    if not selected_seen or not lock_seen:
+        raise ValueError('admitted compiler namespace or base lock is absent')
+    options = ' '.join(sorted(excluded))
+    if len(options.encode()) > 32768:
+        raise ValueError('compiler-cache exclusions exceed bound')
+    return options
+
+
 def build_cache_admission(environment, root=Path('.')):
     safe = False
+    tar_options = ''
     try:
         if (environment.get('GITHUB_EVENT_NAME') == 'push'
                 and environment.get('GITHUB_REPOSITORY')
@@ -180,10 +226,14 @@ def build_cache_admission(environment, root=Path('.')):
                     safe = (check in flags and run_name == expected_name and report.get('command') == expected
                             and report.get('verifier_sha256') == hashlib.sha256(script.read_bytes()).hexdigest()
                             and completed_build_report(report, deadline))
+                    if safe:
+                        tar_options = build_cache_tar_options(environment, report)
     except Exception:
         safe = False
     with open(environment['GITHUB_OUTPUT'], 'a') as output:
         output.write('safe=' + ('true' if safe else 'false') + '\n')
+        if safe:
+            output.write('tar_options=' + tar_options + '\n')
     print('Build cache only; failed checks remain failed. ' +
           ('Guardian child returned/reaped; compiler products may be saved.' if safe
            else 'No completed trusted guardian receipt; compiler cache save refused.'))

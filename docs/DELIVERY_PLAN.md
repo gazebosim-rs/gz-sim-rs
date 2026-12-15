@@ -1,5 +1,73 @@
 # Current selected delivery: R14 installed RGBD and colored point clouds
 
+The eleventh consolidated window failed. At reviewed tree62366a0de69d4d2b1664a2651c144c789e282df4
+and draftac7e8caf30d1a7a602c8a939294d67cb52689eed, the normal hook returned and
+reaped1 in1,399.207 seconds (23m19s), without guard faults. Its539 Python tests
+finished in115.177 seconds with exactly two fixture errors: the new miniature
+retention contract lacked profile fields, and a positive staged fixture lacked
+both required Cargo metadata files. The hosted ordinary job found the same two
+errors in83.112 seconds. No additional failing assertion was found in retained
+normal evidence. The separately reviewed next patch completes those fixtures;
+production admission and every negative control remain unchanged.
+
+Both local native profiles completed reports and metadata. Builds took7m45s
+and9m55s, versus13m29s/17m25s in the preceding CGU256 attempt. Pressure cases passed:
+headless630.24/254.77 seconds, renderer577.85/271.54 seconds. These component gains
+do not establish a successful whole cycle. The staged packet remains
+checks_failed/partial, with4,334 members and two missing downstream ordinary
+components (Rapier-runtime evidence and Python-wire result). LLVM warnings for
+4,781 and6,182 mismatched functions remain unresolved and unwaived. No success
+summary or independent local/official DATA ran.
+
+Exact hosted CI49653127249 was fully terminal FAILED at22:03:58Z. Ordinary failed
+on the two fixtures; all three coverage producers exhausted their shared budgets,
+and aggregation failed. Original job logs and failed artifacts remain diagnostic
+evidence. Successful collection and Main publication were not performed.
+
+The installed package, finite Ubuntu controls and installed wire test completed.
+The actual browser rendered the red-cube world and displayed explicit Resume,
+Pause and Reset acknowledgements; Reset reached epoch1, zero clock and pausedtrue.
+Screenshots are retained. Initial visible-page creation timed out, then the same
+loaded tab was bound and lower screenshot capture succeeded; no cause is inferred.
+The owned launcher printed its exit0 marker. Both outer execution sessions ended
+143 with empty signal traces, and the finite caller did not retain its final
+result; cause remains UNKNOWN. Whole application qualification is therefore
+INCOMPLETE. A separately reviewed exact-CID retirement completed0 within the
+original deadline, preserving the owner demo. Temporary tab31 closed.
+
+The next candidate completes the two incomplete test fixtures and corrects
+compiler-only CI cache saves. Save-only filtering excludes other incompatible
+namespace directories from the archive while retaining them on disk. Existing
+v1 restore/save paths remain compatible; compression uses zstd level1. The
+selected namespace is bound to the completed guardian; foreign options, unsafe
+paths and unknown entries are refused. Runtime tests, coverage evidence and
+acceptance results are never reused from compiler caches. Performance remains
+unproven until the complete cycle finishes.
+The seven-package mixed optimization policy, scheduler fix, safety checks,
+workloads, numerical oracles, strict coverage and all cleanup reserves stay.
+The diagnostic tracer is no longer selected for the next Root release; maintained
+Root/caller procedures run directly, with all resource/PID/deadline guards intact.
+The old interrupted traces remain preserved; this is not a proved signal fix.
+Root alone watches the original invocation and active locator.
+
+The candidate is based on unqualifiedac7e8caf30d1a7a602c8a939294d67cb52689eed.
+The held two-fixture correction has independent Source clearance. No checks ran
+during correction; final Source/procedure readback and fresh capacity/API
+admission precede one consolidated affected rerun. Separately reviewed cleanup
+50ce5bdf removed exactly18 obsolete private immutable BuildKit records in8.010s.
+Available space increased29,871,587,328 to82,060,431,360 bytes (76.4GiB). All78
+Fuel ancestry records, images and containers were excluded and preserved. Fuel, demo, pending/frozen trees, ELF/RAW/archive evidence
+and every failed attempt remain protected. R14 is unaccepted; Mainc999f332.
+
+Current integration: Main advanced to `eb756a08e759ea049397f28b0507f05151903734`
+with the qualified humanoid return-impact change. A conflict-free unqualified
+merge parent `6fb2456d12833405a99d1db0255c77032b030d00` includes both exact Main and the
+prior R14 draft. The reviewed cache/fixture correction is adopted unchanged.
+Integration Source review is clear; final verification remains pending. This record
+does not upgrade the eleven prior failed attempts.
+
+## Earlier qualification checkpoints
+
 The tenth consolidated attempt failed at reviewed tree
 2c5343f796c6af4145b143a6804de877af0ecca3, draft90d2d3f8920a872f87df6c9e1360deee451e98c2.
 The normal hook returned and reaped exit1 in1,531.224 seconds (25m31s), with no

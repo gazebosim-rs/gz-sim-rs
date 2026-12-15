@@ -392,6 +392,8 @@ class SelectedNativeGate(unittest.TestCase):
             (base / 'raw').mkdir(parents=True)
             for filename in required + (['facade-audit.json', 'renderer-build-output.log'] if profile == 'renderer' else []):
                 (base / filename).write_text('synthetic retention control, not coverage')
+            (base / 'cargo-metadata.json').write_text(json.dumps({'packages': [{
+                'id': 'synthetic-' + profile, 'name': 'retention-control', 'version': '0.1.0'}]}))
             (base / 'raw/control.profraw').write_text('not an LLVM profile')
         return root, candidate, coverage, run, index
 
@@ -436,6 +438,12 @@ class SelectedNativeGate(unittest.TestCase):
             output = next((root / 'artifacts/staged').iterdir())
             preparation = Path(run.name) / 'renderer/renderer-build-output.log'
             self.assertEqual((output / preparation).read_bytes(), (coverage / preparation).read_bytes())
+            retained = json.loads((output / 'stage-result.json').read_text())['artifacts_sha256']
+            for profile in ('headless', 'renderer'):
+                metadata = Path(run.name) / profile / 'cargo-metadata.json'
+                blob = (coverage / metadata).read_bytes()
+                self.assertEqual((output / metadata).read_bytes(), blob)
+                self.assertEqual(retained[metadata.as_posix()], digest(blob))
             self.assertEqual(json.loads((output / 'profile-index.json').read_text())['interoperability'],
                              'wire-protocol')
             self.assertFalse((output / 'zenoh-native-reference.json').exists())
