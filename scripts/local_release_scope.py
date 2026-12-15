@@ -93,17 +93,62 @@ def pressure_cases(root, directory, env, artifacts):
             and str(exe) in matches[0]["filenames"], "unbound serial-transfer test executable")
     before = digest(exe)
     raw = Path(env["LLVM_PROFILE_FILE"])
-    local_env = dict(env, LLVM_PROFILE_FILE=str(raw.with_name("local-pressure-" + raw.name)))
-    result = profile_process.run([str(exe), "--ignored", "--exact", "--test-threads=1", *PRESSURE],
-                                 cwd=root, env=local_env, directory=directory, label="local-pressure")
-    result.check_returncode()
-    require_cases(result.stdout, PRESSURE)
+    jobs = []
+    for index, case in enumerate(PRESSURE):
+        label = f"local-pressure-{index}"
+        local_env = dict(env, LLVM_PROFILE_FILE=str(raw.with_name(label + "-" + raw.name)))
+        jobs.append(dict(command=[str(exe), "--ignored", "--exact", "--test-threads=1", case],
+                         cwd=root, env=local_env, directory=directory, label=label))
+    # Separate processes isolate the two simulations. The maintained owner shares
+    # its existing command cap/deadline/cancellation with all enclosing batches.
+    results = profile_process.run_many(jobs, workers=2)
+    require(len(results) == len(PRESSURE), "pressure process result roster changed")
+    for channel in ("stdout", "stderr"):
+        # Preserve original transcripts in stable case order; never invent an
+        # aggregate libtest summary for the two independent one-case processes.
+        (directory / ("local-pressure." + channel)).write_text(
+            "".join(getattr(result, channel) for result in results))
+    processes = []
+    for case, job, result in zip(PRESSURE, jobs, results):
+        result.check_returncode()
+        require_cases(result.stdout, [case])
+        require(any(p.stat().st_size for p in raw.parent.glob(job["label"] + "-*.profraw")),
+                f"local pressure case produced no counters: {case}")
+        processes.append(dict(case=case, command=job["command"], returncode=result.returncode,
+                              stdout=job["label"] + ".stdout", stderr=job["label"] + ".stderr",
+                              stdout_sha256=digest(directory / (job["label"] + ".stdout")),
+                              stderr_sha256=digest(directory / (job["label"] + ".stderr"))))
     require(before == digest(exe), "serial-transfer test executable changed")
-    require(any(p.stat().st_size for p in raw.parent.glob("local-pressure-*.profraw")),
-            "local pressure tests produced no counters")
     receipt = {"source": SERIAL, "cases": list(PRESSURE), "source_sha256": digest(source),
-               "target_sha256": before, "stdout_sha256": digest(directory / "local-pressure.stdout")}
+               "target_sha256": before, "stdout_sha256": digest(directory / "local-pressure.stdout"),
+               "stderr_sha256": digest(directory / "local-pressure.stderr"), "processes": processes}
     (directory / "local-pressure.json").write_text(json.dumps(receipt, indent=2) + "\n")
+
+
+def check_pressure_receipt(directory, pressure):
+    """Validate both exact original case transcripts and their combined view."""
+    processes = pressure.get("processes", [])
+    require(len(processes) == len(PRESSURE), "staged pressure process roster changed")
+    combined = {"stdout": [], "stderr": []}
+    for index, (case, row) in enumerate(zip(PRESSURE, processes)):
+        label = f"local-pressure-{index}"
+        require(row.get("case") == case and type(row.get("returncode")) is int
+                and row["returncode"] == 0, "staged pressure case did not pass")
+        command = row.get("command", [])
+        require(len(command) == 5 and command[1:] == ["--ignored", "--exact", "--test-threads=1", case],
+                "staged pressure case arguments changed")
+        for channel in combined:
+            filename = label + "." + channel
+            path = directory / filename
+            require(row.get(channel) == filename and digest(path) == row.get(channel + "_sha256"),
+                    "staged pressure original channel changed")
+            combined[channel].append(path.read_text())
+        require_cases(combined["stdout"][-1], [case])
+    for channel, bodies in combined.items():
+        path = directory / ("local-pressure." + channel)
+        require(path.read_text() == "".join(bodies)
+                and digest(path) == pressure.get(channel + "_sha256"),
+                "staged pressure combined channel changed")
 
 def check_gpu_roster(root, receipt):
     """Prevent a shrinking ignored-test list from passing a software or hardware run."""
@@ -382,6 +427,8 @@ def receipt_files(root, directory, profile):
              "production-check.log", "local-scene-build.stdout", "local-scene-build.stderr",
              "local-scene-results.stdout", "local-scene-results.stderr",
              "local-scene-courses/verified-replays.json"]
+    files.extend(f"local-pressure-{index}.{channel}" for index in range(len(PRESSURE))
+                 for channel in ("stdout", "stderr"))
     if profile == "headless":
         files.append("local-scene-courses/verified-foot-contacts.json")
     selection = case_roster(root, profile)
@@ -407,9 +454,7 @@ def receipt_files(root, directory, profile):
     require(pressure["cases"] == list(PRESSURE) and pressure["source"] == SERIAL
             and pressure["source_sha256"] == digest(root / SERIAL),
             "staged pressure qualification differs")
-    require(digest(directory / "local-pressure.stdout") == pressure["stdout_sha256"],
-            "staged pressure output changed")
-    require_cases((directory / "local-pressure.stdout").read_text(), PRESSURE)
+    check_pressure_receipt(directory, pressure)
     for source, names in selection.items():
         row = rows[source]
         label = suite_label(source)
