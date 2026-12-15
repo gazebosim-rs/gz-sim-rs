@@ -1,5 +1,51 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The ninth consolidated window failed. The normal hook returned and reaped exit 1
+in 1,471.025 seconds (24m31s), with no guard faults. Its only native failure was
+the motor/reset fixture's one-shot WebSocket upgrade: HandshakeIncomplete at
+local_robot_operator.rs:208; that harness had 23 passes and one failure in 3.60
+seconds. All 535 Python tests passed in 104.084 seconds. All four pressure cases
+passed: headless 575.35/251.88 seconds and renderer 558.74/270.46 seconds. Local
+headless compilation took 10m13s and renderer 11m39s. The Root signal trace ended
+with exit 1 and observed no SIGTERM; the eighth window's signal cause remains
+UNKNOWN. Original failures and diagnostics are preserved.
+
+Hosted CI49629000628 was fully terminal by 20:04:03Z: ordinary succeeded, all three
+coverage producers exhausted their shared budget, and aggregation failed. The
+retained hosted coverage logs had no completed test-build footer before the
+22m25s work cutoff; compilation was the blocking component. No success collector,
+independent local/official DATA or Main promotion occurred. Passing local pressure
+components do not qualify the failed hosted run or prove whole-run throughput.
+
+Package components returned 0. The first finite application caller failed in
+46.019 seconds because the diagnostic umask 077 denied control-file traversal.
+The independently reviewed correction restored the normal umask 022 under the
+same original deadline: its wrapper returned and reaped 0 in 528.614 seconds,
+with no guard faults or SIGTERM, a launcher exit-0 marker and the owned container
+stopped. Browser proof remains INCOMPLETE: Waiting, screenshot/focus timeouts and
+canvas-only accessibility observations supplied no visible world/control proof.
+Wrapper success does not complete that browser gate, and no waiver applies.
+
+The next bounded batch combines the reviewed test-only peer-readiness correction
+with explicit test codegen-units 256 and restored diagnostic permissions. Scene
+observations reuse the maintained bounded read-only status connector; regression
+Source forces closed upgrades before status and the original single step, with
+all motor/reset/numeric/wire assertions retained. Codegen partitioning targets the
+observed compile bottleneck while retaining opt2, debug assertions, overflow
+checks, all workloads and strict gates. Compile and runtime effects are UNPROVEN;
+the changed profile contract selects a cold namespace inside the same deadline.
+The candidate is based on unqualified a2068197a9a05b73965afc29f8f7d0880d448e7c;
+whole Source review and new verification remain required. No checks ran during
+this correction batch.
+
+The retained storage checkpoint after the corrected caller was 74,639,597,568
+bytes, above the 64 GiB initial floor; fresh admission remains required. The
+completed native cleanup checkpoint was 85,083,987,968 bytes. Preserve current
+end-to-end products, old7f products, the third release-cache origin, original
+archives/logs/RAW, Fuel, the persistent demo and pending/frozen trees.
+
+## Earlier qualification checkpoints
+
 The eighth consolidated window failed. Exact hosted CI49616855449 was fully
 terminal by 19:04:37Z, about 28m39s after the window started. The ordinary
 Python batch ran 535 tests in 70.961 seconds

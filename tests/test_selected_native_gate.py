@@ -233,6 +233,7 @@ class SelectedNativeGate(unittest.TestCase):
         self.assertEqual(environment['CARGO_PROFILE_TEST_OPT_LEVEL'], '2')
         self.assertEqual(environment['CARGO_PROFILE_TEST_DEBUG_ASSERTIONS'], 'true')
         self.assertEqual(environment['CARGO_PROFILE_TEST_OVERFLOW_CHECKS'], 'true')
+        self.assertEqual(environment['CARGO_PROFILE_TEST_CODEGEN_UNITS'], '256')
         self.assertEqual(environment['RUSTC_WORKSPACE_WRAPPER'], str(root / 'wrapper'))
         bindings = json.loads(environment['GZ_RENDER_EXECUTABLES_JSON'])
         self.assertEqual(environment['GZ_RENDER_CLI_PATH'], bindings['gz-sim-rs']['cargo_artifact']['executable'])

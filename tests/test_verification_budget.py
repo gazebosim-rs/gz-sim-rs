@@ -198,8 +198,11 @@ class VerificationCacheTests(unittest.TestCase):
 
     def test_restored_compiler_binary_still_runs_fresh_native_checks_and_isolates_incompatible_inputs(self):
         import hashlib
+        import json
+        import shlex
         source = self.root / "native_cache_control.rs"
-        source.write_text(r"""use std::io::Write;
+        source.write_text(r"""#[cfg(test)]
+use std::io::Write;
 #[test]
 fn every_invocation_runs() {
     assert!(cfg!(debug_assertions), "test optimization must retain debug assertions");
@@ -213,18 +216,56 @@ fn every_invocation_runs() {
         "fresh native failure must remain failed despite a restored compiler binary");
 }
 """)
+        (self.root / "Cargo.toml").write_text(
+            '[package]\nname = "native-cache-control"\nversion = "0.0.0"\nedition = "2024"\n'
+            '[lib]\npath = "native_cache_control.rs"\n[workspace]\n')
+        (self.root / "Cargo.lock").write_text(
+            'version = 4\n[[package]]\nname = "native-cache-control"\nversion = "0.0.0"\n')
+        (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.1"\n')
+        (self.root / ".cargo/config.toml").write_text("# No external dependencies.\n")
+        (self.root / "planning/coverage-profiles.json").write_bytes(
+            (ROOT / "planning/coverage-profiles.json").read_bytes())
         manifest = self.root / "crates/fixture/Cargo.toml"
         manifest.parent.mkdir(parents=True)
         manifest.write_text("fixture manifest input")
         witness = self.root / "native-invocations"
         with verify.build_cache() as admitted:
-            binary = verify.build_target("coverage-renderer") / "native-cache-control"
-            owner.call(["rustc", "--edition=2024", "--test", str(source),
-                        "-C", "opt-level=2", "-C", "debug-assertions=yes",
-                        "-C", "overflow-checks=yes", "-C", "instrument-coverage",
-                        "-o", str(binary)], cwd=self.root,
-                       env=dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1"),
-                       capture_output=True, check=True, timeout=30, termination_grace=1)
+            target = verify.build_target("coverage-renderer")
+            compile_environment = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1",
+                CARGO_TARGET_DIR=str(target), CARGO_INCREMENTAL="0",
+                CARGO_PROFILE_TEST_OPT_LEVEL="2", CARGO_PROFILE_TEST_DEBUG="0",
+                CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="true", CARGO_PROFILE_TEST_OVERFLOW_CHECKS="true",
+                CARGO_PROFILE_TEST_CODEGEN_UNITS=str(verify.TEST_CODEGEN_UNITS),
+                CARGO_TERM_COLOR="never", CARGO_CACHE_AUTO_CLEAN_FREQUENCY="never",
+                RUSTFLAGS="-C instrument-coverage")
+            for name in ("CARGO_ENCODED_RUSTFLAGS", "RUSTC", "CARGO_BUILD_RUSTC",
+                         "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"):
+                compile_environment.pop(name, None)
+            build = owner.call(["cargo", "test", "--offline", "--locked", "--no-run",
+                                "--message-format=json", "--verbose", "--verbose", "--jobs", "1"],
+                               cwd=self.root, env=compile_environment, text=True,
+                               capture_output=True, check=True, timeout=30, termination_grace=1)
+            events = [json.loads(line) for line in build.stdout.splitlines() if line.startswith("{")]
+            self.assertEqual(events[-1], {"reason": "build-finished", "success": True})
+            artifacts = [row for row in events if row.get("reason") == "compiler-artifact"
+                         and row.get("executable") and row["profile"]["test"]]
+            self.assertEqual(len(artifacts), 1)
+            artifact = artifacts[0]
+            self.assertEqual(artifact["profile"]["opt_level"], "2")
+            self.assertTrue(artifact["profile"]["debug_assertions"])
+            self.assertTrue(artifact["profile"]["overflow_checks"])
+            # Cargo's profile JSON omits CGUs. Bind the actual rustc command,
+            # rather than inventing a compiler-artifact metadata field.
+            invocations = [shlex.split(line.split("`", 1)[1].rsplit("`", 1)[0])
+                           for line in build.stderr.splitlines()
+                           if "Running `" in line and "--crate-name native_cache_control" in line]
+            tests = [args for args in invocations if "--test" in args]
+            self.assertEqual(len(tests), 1)
+            flags = [tests[0][i + 1] for i, arg in enumerate(tests[0][:-1]) if arg == "-C"]
+            self.assertIn("codegen-units=256", flags)
+            self.assertIn("opt-level=2", flags)
+            binary = Path(artifact["executable"])
+            self.assertTrue(binary.resolve().is_relative_to(target))
             identity = binary.stat()
             digest = hashlib.sha256(binary.read_bytes()).hexdigest()
             first = self.root / "native-first"
@@ -244,7 +285,7 @@ fn every_invocation_runs() {
         workflow.write_text("changed workflow-only recipe")
         with verify.build_cache() as restored:
             self.assertEqual(restored, admitted)
-            same_binary = verify.build_target("coverage-renderer") / binary.name
+            same_binary = verify.build_target("coverage-renderer") / "debug/deps" / binary.name
             self.assertEqual(same_binary.stat().st_ino, identity.st_ino)
             self.assertEqual(hashlib.sha256(same_binary.read_bytes()).hexdigest(), digest)
             second = self.root / "native-second"
@@ -269,23 +310,24 @@ fn every_invocation_runs() {
                 path.write_bytes(original + b" incompatible namespace input")
                 with verify.build_cache() as different:
                     self.assertNotEqual(different, admitted, name)
-                    self.assertFalse((verify.build_target("coverage-renderer") / binary.name).exists())
+                    self.assertFalse((verify.build_target("coverage-renderer") / "debug/deps" / binary.name).exists())
             finally:
                 path.write_bytes(original)
         for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_TEST_OPT_LEVEL",
+                     "CARGO_PROFILE_TEST_CODEGEN_UNITS",
                      "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN"):
             with self.subTest(flag=name), patch.dict(os.environ, {name: "incompatible-fixture-value"}):
                 with verify.build_cache() as different:
                     self.assertNotEqual(different, admitted)
-                    self.assertFalse((verify.build_target("coverage-renderer") / binary.name).exists())
+                    self.assertFalse((verify.build_target("coverage-renderer") / "debug/deps" / binary.name).exists())
         with patch.object(verify, "run", return_value=subprocess.CompletedProcess([], 0, "different rustc ABI")):
             with verify.build_cache() as different:
                 self.assertNotEqual(different, admitted)
-                self.assertFalse((verify.build_target("coverage-renderer") / binary.name).exists())
+                self.assertFalse((verify.build_target("coverage-renderer") / "debug/deps" / binary.name).exists())
         with patch.object(verify.sys, "platform", "different-platform"):
             with verify.build_cache() as different:
                 self.assertNotEqual(different, admitted)
-                self.assertFalse((verify.build_target("coverage-renderer") / binary.name).exists())
+                self.assertFalse((verify.build_target("coverage-renderer") / "debug/deps" / binary.name).exists())
         self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(), digest)
         self.assertEqual(binary.stat().st_ino, identity.st_ino)
 

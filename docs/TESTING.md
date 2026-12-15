@@ -34,13 +34,20 @@ unchanged. Inspect all available failures and batch their corrections before the
 next required pass.
 
 Both instrumented Cargo test profiles use optimization level2 with debug
-assertions and integer overflow checks explicitly enabled. The checked-in coverage
-profile contract, producer evidence, aggregate admission and independent auditors
-bind these exact settings, including the actual Cargo test-artifact profile.
+assertions and integer overflow checks explicitly enabled, plus256 codegen units.
+The checked-in coverage profile contract, producer environment/evidence, aggregate
+admission and independent auditors bind these settings. Cargo1.97.1's artifact
+JSON reports optimization and assertion/overflow settings but has no codegen-unit
+field; the native cache regression checks256 in Cargo's actual rustc invocation.
 Every retained workload, numeric oracle and strict coverage threshold is unchanged.
-This targets the observed15–16minute pressure-course bottleneck in the retained
-local coverage run;
-its runtime benefit and compile cost are unmeasured until the next bounded run.
+Opt2 targets the earlier15–16minute pressure-course bottleneck. In the subsequent
+run, local profile builds took10m13s/11m39s, followed by575s/558s pressure cases;
+all three hosted coverage builds exhausted their work budgets before producing a
+build-finished footer or executing tests. Explicit256 codegen units targets that
+compile bottleneck. Cargo defaults to16 units for nonincremental builds and256
+for incremental builds; verification disables incremental compilation. More units
+may shorten compilation while producing slower code. The new compile/runtime
+tradeoff, including its cold build, remains unproven until final measurement.
 Changing the hashed profile contract deliberately selects a new compiler-cache
 namespace. The first rebuild, additional storage and all setup/cleanup consume the
 same deadline; a cold-build timeout remains failure, not a warm-up pass. Existing

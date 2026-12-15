@@ -28,6 +28,7 @@ import proto_inputs
 import profile_process
 
 ROOT = Path(__file__).resolve().parents[1]
+TEST_CODEGEN_UNITS = 256
 WIRE_HELPER_INPUTS = ("tests/support/wire_peer.rs",
                       "crates/gz-render-worker/tests/support/camera_wire.rs")
 PYTHON_WIRE_INPUTS = (
@@ -454,7 +455,8 @@ def load_profile_contract():
     contract = json.loads(path.read_text())
     expected = {
         "version": 2,
-        "test_profile": {"opt_level": 2, "debug_assertions": True, "overflow_checks": True},
+        "test_profile": {"opt_level": 2, "debug_assertions": True, "overflow_checks": True,
+                         "codegen_units": TEST_CODEGEN_UNITS},
         "source_distribution": "local-physics",
         "interoperability": "wire-protocol",
         "profiles": {
@@ -468,7 +470,8 @@ def load_profile_contract():
         "excluded_sources": [],
         "test_support_packages": [TEST_SUPPORT_PACKAGE],
     }
-    if contract != expected:
+    if (contract != expected
+            or type(contract["test_profile"]["codegen_units"]) is not int):
         raise ValueError("invalid coverage profile contract")
     return contract
 
@@ -1103,6 +1106,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     env["CARGO_PROFILE_TEST_OPT_LEVEL"] = "2"
     env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"] = "true"
     env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"] = "true"
+    env["CARGO_PROFILE_TEST_CODEGEN_UNITS"] = str(TEST_CODEGEN_UNITS)
     env["RUSTFLAGS"] = ""
     env.pop("CARGO_ENCODED_RUSTFLAGS", None)
     env["RUSTC_WORKSPACE_WRAPPER"] = str(wrapper)
@@ -1359,7 +1363,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     "auditor": str(proto_audit if path == (ROOT / proto_inputs.FACADE).resolve() else facade_audit)} for path in zero_executable},
                 "objects": object_evidence}
     evidence["gpu_module_ownership"] = module_proof
-    evidence["test_profile"] = {"opt_level": 2, "debug_assertions": True, "overflow_checks": True}
+    evidence["test_profile"] = {"opt_level": 2, "debug_assertions": True, "overflow_checks": True,
+                                "codegen_units": TEST_CODEGEN_UNITS}
     if grouped:
         evidence[f"{name}_test_groups_sha256"] = hashlib.sha256(
             (directory / f"{name}-test-groups.json").read_bytes()).hexdigest()
@@ -1512,7 +1517,9 @@ def ci_check_profile(name, directory, index, plan, changed):
                         for paths in crates.values() for p in paths}
     if (evidence.get("profile") != name or evidence.get("rustc") != index["rustc"]
             or evidence.get("sources") != expected_sources
-            or evidence.get("test_profile") != dict(opt_level=2, debug_assertions=True, overflow_checks=True)):
+            or evidence.get("test_profile") != dict(opt_level=2, debug_assertions=True, overflow_checks=True,
+                                                    codegen_units=TEST_CODEGEN_UNITS)
+            or type(evidence["test_profile"]["codegen_units"]) is not int):
         raise ValueError("CI profile Source/compiler/test graph differs")
     lcov = (directory / "coverage.lcov").read_text()
     zero = frozenset()

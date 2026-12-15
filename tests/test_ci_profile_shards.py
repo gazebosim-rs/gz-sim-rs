@@ -185,7 +185,8 @@ class CiProfileAggregation(unittest.TestCase):
             summary["workspace"] = dict(lines=[len(selected), len(selected)], regions=[len(selected), len(selected)])
             changes = {crate: [len(paths), len(paths)] for crate, paths in crates.items()}
             evidence = dict(profile=name, rustc=self.compiler, sources={str(p.relative_to(self.root)): hashes[str(p.relative_to(self.root))] for p in selected},
-                            test_profile=dict(opt_level=2, debug_assertions=True, overflow_checks=True),
+                            test_profile=dict(opt_level=2, debug_assertions=True, overflow_checks=True,
+                                              codegen_units=256),
                             zero_executable_sources={}, coverage=summary, changed_lines=changes)
             files = {str(p.relative_to(self.root)): crate for crate, paths in crates.items() for p in paths}
             selection = dict(profile=name, files=files, changed={key: [1] for key in files})
@@ -376,10 +377,15 @@ class CiProfileAggregation(unittest.TestCase):
         evidence_path = self.inputs / "headless/coverage" / self.run_name / "headless/evidence.json"
         original = evidence_path.read_bytes()
         for field, value in (("opt_level", 1), ("opt_level", 3),
-                             ("debug_assertions", False), ("overflow_checks", False)):
+                             ("debug_assertions", False), ("overflow_checks", False),
+                             ("codegen_units", None), ("codegen_units", 16),
+                             ("codegen_units", 128), ("codegen_units", 256.0)):
             try:
                 evidence = json.loads(original)
-                evidence["test_profile"][field] = value
+                if value is None:
+                    del evidence["test_profile"][field]
+                else:
+                    evidence["test_profile"][field] = value
                 evidence_path.write_text(json.dumps(evidence))
                 self.write_index("headless")
                 with self.subTest(test_profile=field, value=value), self.assertRaisesRegex(ValueError, "Source/compiler/test graph"):

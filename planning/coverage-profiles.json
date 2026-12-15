@@ -3,7 +3,8 @@
   "test_profile": {
     "opt_level": 2,
     "debug_assertions": true,
-    "overflow_checks": true
+    "overflow_checks": true,
+    "codegen_units": 256
   },
   "profiles": {
     "headless": {

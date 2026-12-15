@@ -121,14 +121,21 @@ class FeatureProfiles(unittest.TestCase):
                     with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid coverage"):
                         verify.load_profile_contract()
                 self.assertEqual(contract["test_profile"], dict(
-                    opt_level=2, debug_assertions=True, overflow_checks=True))
+                    opt_level=2, debug_assertions=True, overflow_checks=True, codegen_units=256))
                 for field, value in (("opt_level", 1), ("opt_level", 3),
-                                     ("debug_assertions", False), ("overflow_checks", False)):
+                                     ("debug_assertions", False), ("overflow_checks", False),
+                                     ("codegen_units", 16), ("codegen_units", 128),
+                                     ("codegen_units", 256.0)):
                     weakened = json.loads(json.dumps(contract))
                     weakened["test_profile"][field] = value
                     path.write_text(json.dumps(weakened))
                     with self.subTest(test_profile=field, value=value), self.assertRaisesRegex(ValueError, "invalid coverage"):
                         verify.load_profile_contract()
+                weakened = json.loads(json.dumps(contract))
+                del weakened["test_profile"]["codegen_units"]
+                path.write_text(json.dumps(weakened))
+                with self.assertRaisesRegex(ValueError, "invalid coverage"):
+                    verify.load_profile_contract()
                 weakened = json.loads(json.dumps(contract))
                 del weakened["test_profile"]
                 path.write_text(json.dumps(weakened))
@@ -377,6 +384,7 @@ class FeatureProfiles(unittest.TestCase):
             self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "2")
             self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
             self.assertEqual(env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
+            self.assertEqual(env["CARGO_PROFILE_TEST_CODEGEN_UNITS"], "256")
             self.assertEqual(json.loads(env["GZ_RENDER_EXECUTABLES_JSON"])["gz-sim-rs"]["cargo_artifact"], artifacts[0])
             self.assertTrue((root / "profile/renderer-build-output.log").is_file())
             self.assertEqual((root / "profile/test-output.log").read_text(), "actual test failure")
