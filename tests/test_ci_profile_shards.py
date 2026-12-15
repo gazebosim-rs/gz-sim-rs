@@ -387,6 +387,13 @@ class CiProfileAggregation(unittest.TestCase):
             finally:
                 evidence_path.write_bytes(original)
                 self.write_index("headless")
+                # Profile refusal occurs after aggregate output installation.
+                # Retire only these owned temporary outputs, preserving ci-inputs.
+                output = self.root / "artifacts/coverage"
+                self.assertFalse((output / "profile-index.json").exists())
+                for generated in (output, self.root / "artifacts/verification/ordinary"):
+                    if generated.exists():
+                        shutil.rmtree(generated)
         path = self.inputs / "renderer/coverage/profile-index.json"
         index = json.loads(path.read_text()); index["profile_contracts"]["renderer"]["command"] = ["cargo", "test", "subset"]
         self.write_index("renderer", index)

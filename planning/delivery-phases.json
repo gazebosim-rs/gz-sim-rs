@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Seventh normal and affected installed application components passed; all three hosted coverage producers failed the shared budget, and no local/official DATA or Main promotion occurred. Reviewed opt2 test profile retains debug assertions, overflow checks and every workload/gate; effectiveness is unproven and all new complete-tree gates remain pending. No phase acceptance."
+      "verification_status": "Eighth hosted run failed three ordinary fixture-isolation subcases and all three coverage budgets; actual normal UNKNOWN, shutdown UNVERIFIED, no audits or Main promotion. Reviewed fixture-only output isolation is adopted, unverified. Lower pressure-component times are not a whole speed pass. Native cleanup resolved the initial capacity blocker: free85,083,987,968B exceeds64GiB, with preserved products/evidence/Fuel/demo. New full verification remains pending; no acceptance."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23958,7 +23958,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Qualify the independently reviewed opt2 instrumented test profile with debug assertions and overflow checks retained after seventh hosted budget failures; report cold rebuild, storage and end-to-end timing without transferring old-profile proof.",
+  "current_development_task": "Qualify the independently reviewed fixture-output isolation correction after the eighth failed R14 window. Reviewed native cache cleanup resolved the initial storage-floor blocker; preserve all partial evidence and include finite signal diagnosis within the original deadline.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71812,10 +71812,10 @@
     }
   },
   "current_R14_selection": {
-    "state": "opt2_safety_profile_adopted_verification_pending",
+    "state": "fixture_output_isolation_adopted_capacity_resolved_verification_pending",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-opt2-20261215",
-    "parent_commit": "369ba8502219fc21422a6034b8d1a8e63777af1d",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-fixture-isolation-20261215",
+    "parent_commit": "2c963cbd77b6b540b66ee99bde57e90474699c26",
     "main_basis": "c999f33216051101fd2351418010115cecae60ad",
     "verification_snapshot_status": "Source-reviewed unverified work-branch snapshot; timing effectiveness unproven",
     "contract": "docs/R14_INSTALLED_RGBD.md",
@@ -71831,10 +71831,10 @@
       "debug_assertions": true,
       "overflow_checks": true
     },
-    "performance_effectiveness": "UNPROVEN"
+    "performance_effectiveness": "Whole verification success UNPROVEN; observed pressure component times are lower but do not isolate cause."
   },
   "current_R14_verification": {
-    "state": "reviewed_opt2_safety_profile_correction_unverified",
+    "state": "reviewed_fixture_output_isolation_correction_unverified_capacity_resolved",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71852,7 +71852,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-opt2-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-fixture-isolation-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71904,8 +71904,8 @@
       "test_executables_and_evidence_preserved": true,
       "blocker_resolved": true
     },
-    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-ubuntu-mirror-20261215",
-    "current_parent": "369ba8502219fc21422a6034b8d1a8e63777af1d",
+    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-opt2-20261215",
+    "current_parent": "2c963cbd77b6b540b66ee99bde57e90474699c26",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71937,7 +71937,7 @@
       "free_after_bytes": 69033406464,
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
-    "current_corrections": "Instrumented Cargo test opt2 with debug assertions and integer overflow checks enabled; strict hashed contract, producer evidence, aggregate and independent auditor bindings agree. Existing regressions reject old/unsafe profiles and exercise actual optimized Rust debug/overflow plus fresh success/failure/RAW controls. All workloads, numeric oracles, coverage thresholds, toolchain and deadlines retained. Cold namespace/rebuild/disk costs included; performance unproven. No checks during correction.",
+    "current_corrections": "Fixture only: restore and rehash original evidence, assert no completed aggregate profile-index, then retire only temporary artifacts/coverage and artifacts/verification/ordinary between deliberate profile refusals. Original ci-inputs and production guards retained. Source reviewed; no tests or lint during correction. Reviewed native cache cleanup restored free space above the initial64GiB floor; no verification pass is implied.",
     "fourth_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
       "tree": "f8bb8216385494e9c6b2ea66331752ea81d99bbc",
@@ -72108,6 +72108,94 @@
       "old_profile_evidence_does_not_qualify_opt2": true,
       "accepted": false,
       "qualified": false
-    }
+    },
+    "eighth_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-opt2-20261215",
+      "tree": "f60a0772ba94ebef174236587617c861ddbe9abe",
+      "unqualified_commit": "2c963cbd77b6b540b66ee99bde57e90474699c26",
+      "root_actual_exit": 1,
+      "root_elapsed_seconds": 1450.3456056420691,
+      "root_interrupted_signal": 15,
+      "root_signal_sender_and_cause": "UNKNOWN",
+      "root_faults": [],
+      "normal_actual_exit": null,
+      "normal_final_controller_result_exists": false,
+      "normal_outcome": "UNKNOWN",
+      "hosted_run": 49616855449,
+      "hosted_conclusion": "FAILURE",
+      "all_hosted_jobs_terminal": true,
+      "hosted_last_completed_at": "2026-12-15T19:04:37Z",
+      "ordinary_python_count": 535,
+      "ordinary_python_seconds": 70.961,
+      "ordinary_python_failed_subcases": 3,
+      "ordinary_python_failure": "Intentional profile refusals left aggregate outputs; later subcases reached the freshness guard instead of the intended profile rejection.",
+      "all_three_coverage_producers_shared_budget_timeout_seconds": 1740,
+      "compiler_only_caches_saved": true,
+      "package_components_actual_exit": 0,
+      "clean_wrapper_actual_exit": null,
+      "clean_wrapper_error": "CommandInterrupted(signal15)",
+      "clean_wrapper_seconds": 391.4014983258676,
+      "clean_wrapper_faults": [],
+      "browser_world_and_play_pause_reset_observed": true,
+      "application_shutdown": "UNVERIFIED",
+      "owned_launcher_exit_zero_marker": false,
+      "stopped_qualification_container_exit": 137,
+      "cross_kill_source_analysis_cause_established": false,
+      "pressure_components_seconds": {
+        "headless_half_ms": 581.37,
+        "headless_historical": 219.0,
+        "prior_opt1_headless_half_ms": 960.75,
+        "prior_opt1_headless_historical": 434.18,
+        "renderer_historical": 267.05,
+        "prior_opt1_renderer_historical": 457.23,
+        "renderer_half_ms": null,
+        "renderer_half_ms_outcome": "UNKNOWN",
+        "whole_verification_speed_pass": false,
+        "optimization_as_sole_cause_established": false
+      },
+      "local_DATA_executed": false,
+      "official_DATA_executed": false,
+      "main_promoted": false,
+      "accepted": false,
+      "qualified": false,
+      "test_profile_compile_seconds": {
+        "headless": 678,
+        "renderer": 885
+      },
+      "package_build_seconds": 288.363,
+      "installed_wire_test_seconds": 5.67,
+      "root_window_start_to_all_hosted_terminal_seconds_approx": 1719
+    },
+    "capacity_at_eighth_closeout": {
+      "free_bytes": 29642211328,
+      "required_initial_free_GiB": 64,
+      "additional_inventoried_obsolete_compiler_bodies_GiB_less_than": 9,
+      "inventory_insufficient_to_close_gap": true,
+      "extra_deletion_authorized_by_this_record": false,
+      "paid_capacity_authorized": false,
+      "protected": "Original evidence; current end-to-end products; old7f products; third completed release-cache origin; Fuel; persistent demo; pending/frozen trees."
+    },
+    "current_capacity_resolution": {
+      "complete": true,
+      "actual_exit": 0,
+      "elapsed_seconds": 8.653094884939492,
+      "original": "artifacts/r14-installed-rgbd/docker-build-cache-parent-release.json",
+      "selected_obsolete_private_immutable_BuildKit_records": 29,
+      "earlier_seed_leaf_records_removed": 4,
+      "remaining_records_removed": 25,
+      "selected_records_remaining": 0,
+      "free_after_bytes": 85083987968,
+      "required_initial_free_GiB": 64,
+      "floor_restored": true,
+      "Fuel_metadata_records_unchanged": 44,
+      "Fuel_ancestor_metadata_records_unchanged": 78,
+      "all_images_and_container_IDs_unchanged": true,
+      "persistent_demo_Image_Mounts_HostConfig_running_unchanged": true,
+      "ELF_archive_RAW_Source_Fuel_pending_tree_deletion": false,
+      "first_parent_noop_removed_bytes": 0,
+      "earlier_four_leaf_seed_and_failed_strict_metadata_continuation_preserved": true,
+      "verification_pass_established": false
+    },
+    "signal_diagnostic_preparation": "Finite signal-only strace -I1 without -f, observing signal15 under the inherited original deadline; no signal suppression, new watcher, extended lifetime, acceptance claim or relaxed resource/cancellation guard."
   }
 }

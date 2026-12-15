@@ -1,5 +1,51 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The eighth consolidated window failed. Exact hosted CI49616855449 was fully
+terminal by 19:04:37Z, about 28m39s after the window started. The ordinary
+Python batch ran 535 tests in 70.961 seconds
+and failed exactly three profile-rejection subcases because earlier intentional
+failures left aggregate outputs behind. All three coverage producers exhausted
+the shared 1,740-second budget; their compiler-only caches were saved. Root
+returned 1 after 1,450.346 seconds, interrupted by signal 15 with no guard faults.
+No final normal result exists, so the actual normal outcome remains UNKNOWN.
+
+Cold test-profile compilation took 11m18s for headless and 14m45s for renderer.
+The fresh package build took 288.363 seconds (4m48s), and installed wire checks
+passed in 5.67 seconds. Package components returned 0. The clean wrapper was
+interrupted by signal 15
+after 391.401 seconds with no guard faults. The browser rendered the world and
+acknowledged Play, Pause and Reset, but shutdown remains UNVERIFIED: no launcher
+exit-0 marker exists, and the stopped qualification container exited 137. Source
+cross-kill analysis has not established the signal sender or cause. These partial
+observations are not application acceptance; original failures and warnings stay
+preserved. No local or official DATA or Main promotion occurred.
+
+Observed opt2 headless pressure components took 581.37 seconds (half-ms) and
+219.00 seconds (historical), compared with retained opt1 times of 960.75 and
+434.18 seconds. Renderer historical time was 267.05 seconds versus 457.23 seconds;
+its half-ms result is UNKNOWN. These lower component times do not establish a
+successful whole verification run or isolate optimization as their sole cause.
+
+The reviewed fixture-only correction restores original producer input, confirms
+that no completed aggregate index exists, and retires only its temporary coverage
+and ordinary output directories between intentional refusals. Original ci-inputs
+and all production freshness guards remain intact. The candidate is based on
+unqualified 2c963cbd77b6b540b66ee99bde57e90474699c26. Its checks and acceptance
+remain pending; no tests or lint ran during correction.
+
+The storage blocker is resolved. Reviewed native BuildKit cleanup completed with
+exit 0 in 8.653 seconds; all 29 selected obsolete private immutable cache records
+are gone (four earlier leaf seeds plus 25 remaining records). Free space is now
+85,083,987,968 bytes (79.24 GiB), above the required 64 GiB initial floor. Earlier
+zero-byte parent removal, four-leaf removal and failed metadata-continuation
+records remain preserved. Fuel and ancestor metadata, images, containers and the
+owner's running demo are unchanged; no ELF, archive, RAW, Source or pending tree
+was deleted. This resolves capacity and establishes no passing verification.
+A finite signal trace is prepared to investigate the unknown SIGTERM within the
+original deadline, with all existing cancellation and resource guards retained.
+
+## Earlier qualification checkpoints
+
 The seventh consolidated window remains failed and unaccepted despite its first
 successful full normal hook: exit0 in1,444.387seconds (24m04s). Package components
 also returned0. The affected clean application correction returned/reaped0 in

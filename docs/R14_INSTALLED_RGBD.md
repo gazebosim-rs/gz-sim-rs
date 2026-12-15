@@ -7,12 +7,14 @@ The owner authorized implementation through completion on 2026-12-15. This is
 one bounded increment toward the existing 2.0 robot-application milestone, with
 at most five working days including independent review and required verification.
 Implementation and regression Source are complete, including independently
-reviewed corrections after seven unaccepted consolidated attempts. The seventh
-normal and affected installed application components passed, while all three
-hosted coverage producers exhausted their shared budget; no independent DATA or
-phase acceptance exists. The next candidate selects test optimization level2
-with debug assertions and overflow checks retained. Its timing effectiveness is
-unproven. See DELIVERY_PLAN.md for measured results and preserved failures.
+reviewed corrections after eight unaccepted consolidated attempts. The eighth
+hosted run failed three ordinary regression subcases and exhausted all three
+coverage budgets. Its normal result is unknown and application shutdown remains
+unverified. Lower opt2 pressure-component times do not establish a complete speed
+pass. The next candidate corrects only temporary regression output isolation;
+verification is pending. Reviewed native cache cleanup has restored free space
+above the required local storage floor without qualifying the code.
+See DELIVERY_PLAN.md for measured results and preserved failures.
 
 ## Basis and explicit activation
 
@@ -22,7 +24,7 @@ unverified for R13 only; original failures remain failures. The separately
 Source-reviewed verification snapshot
 `2d208c6c67946064a73ec968d1bf5fa37038eea6` is an unverified ancestor contained
 in this R14 candidate, not its immediate parent. The current candidate is based
-on unqualified `369ba8502219fc21422a6034b8d1a8e63777af1d`. R14 includes the
+on unqualified `2c963cbd77b6b540b66ee99bde57e90474699c26`. R14 includes the
 verification changes in its final measurement;
 no previous passing result transfers to the combined candidate.
 
