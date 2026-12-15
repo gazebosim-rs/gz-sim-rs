@@ -1,3 +1,20 @@
+# Current selected work: verification below 30 minutes
+
+The owner resumed only the testing/verification redesign after closing R13 on
+Main c999f332. Keep R13's owner exception and original evidence unchanged.
+The new requirement is a total verification duration below 30 minutes, including
+setup and cleanup, without renewing the budget per phase. Complete this bounded
+implementation, meaningful regressions, documentation and independent Source
+review before one consolidated check cycle. Preserve all required tests and
+strict coverage unless the owner explicitly changes their cadence. A timeout or
+incomplete run is a failure, never a passing speedup. Keep the normal hook and
+hosted gates, fresh RAW and Source identity checks. Cache build products only;
+use owned, exclusive cache lanes and bounded independent scheduling. No new
+product phase or continuation automation is authorized. Preserve Fuel, frozen
+qualification trees, compiler targets and the persistent demo.
+
+## Historical Source checkpoint
+
 # Current selected delivery: R12 accepted; R13 XYZ+RGB observed fixture failures; isolated Source corrections
 
 R12 organized 64 by 64 XYZ-only cloud is accepted on Main

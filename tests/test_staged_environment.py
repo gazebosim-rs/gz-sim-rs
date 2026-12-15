@@ -98,7 +98,7 @@ class StagedEnvironment(unittest.TestCase):
                     patch.object(verify, 'export_snapshot', side_effect=export), \
                     patch.object(verify, 'changed_sources', return_value={}), \
                     patch.object(verify, 'retain_staged_evidence') as retain, \
-                    patch.object(verify.subprocess, 'run') as child:
+                    patch.object(verify.profile_process, 'call') as child:
                 verify.main()
             child.assert_called_once()
             command = child.call_args.args[0]
@@ -120,18 +120,29 @@ class StagedEnvironment(unittest.TestCase):
                      (['--python-wire-inputs', str(inputs)], {'GZ_PYTHON_WIRE_INPUTS': 'bad-default'}, inputs)]
             for arguments, environment, expected in cases:
                 calls = []
+                def full_coverage(changed, *, ci_profile=None, ci_run_name=None):
+                    self.assertIsNone(ci_profile)
+                    self.assertIsNone(ci_run_name)
+                    calls.append(('coverage', changed))
                 with self.subTest(arguments=arguments, environment=environment), \
                         patch.dict(os.environ, environment, clear=True), \
                         patch.object(sys, 'argv', [str(VERIFIER), *arguments]), \
                         patch.object(verify.local_release_scope, 'check_upstream_port_history'), \
                         patch.object(verify, 'run', side_effect=lambda command, **kwargs: calls.append(command)), \
-                        patch.object(verify, 'coverage', side_effect=lambda changed: calls.append(('coverage', changed))):
+                        patch.object(verify, 'coverage', side_effect=full_coverage):
                     verify.main()
                 client_command = [sys.executable, 'scripts/qualify-python-wire-client.py']
                 if expected is not None:
                     client_command += ['--offline-inputs', str(expected)]
-                self.assertEqual(calls[-3:], [[sys.executable, 'scripts/qualify-rapier-runtime.py'],
-                                             client_command, ('coverage', None)])
+                runtime = [sys.executable, 'scripts/qualify-rapier-runtime.py']
+                self.assertIn(runtime, calls)
+                self.assertIn(client_command, calls)
+                self.assertEqual(calls.count(('coverage', None)), 1)
+                self.assertLess(calls.index(runtime), calls.index(client_command))
+                fetch = ['cargo', 'fetch', '--locked']
+                self.assertEqual(calls.count(fetch), 1)
+                self.assertLess(calls.index(fetch), calls.index(runtime))
+                self.assertLess(calls.index(fetch), calls.index(('coverage', None)))
                 self.assertIn(['cargo', 'fmt', '--all', '--', '--check'], calls)
                 self.assertIn([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'], calls)
 

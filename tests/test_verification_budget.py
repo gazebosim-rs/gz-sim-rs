@@ -1,0 +1,329 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""Budget and build-cache controls use small real children, never product workloads."""
+import importlib.util
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("budget_verify", ROOT / "scripts/verify.py")
+verify = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(verify)
+owner = verify.profile_process
+
+
+class VerificationBudgetTests(unittest.TestCase):
+    def test_inherited_deadline_is_not_renewed_and_invalid_values_fail(self):
+        environment = {}
+        with patch.object(owner.time, "monotonic", return_value=100):
+            deadline = owner.start_budget(environment)
+        self.assertEqual(deadline, 100 + 29 * 60)
+        with patch.object(owner.time, "monotonic", return_value=200):
+            self.assertEqual(owner.start_budget(environment), deadline)
+        for value in ("nan", "inf", "-1", "0", "broken"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                owner.start_budget({owner.DEADLINE_ENV: value})
+
+    def test_exhausted_shared_budget_refuses_next_phase_before_spawn(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = dict(os.environ, GZ_VERIFY_DEADLINE=str(time.monotonic() - 1))
+            with patch.object(owner.subprocess, "Popen") as spawn:
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    owner.run([sys.executable, "-c", "pass"], cwd=directory,
+                              env=environment, directory=directory, label="never")
+            spawn.assert_not_called()
+            self.assertFalse(list(Path(directory).iterdir()))
+
+    def test_shared_deadline_covers_term_resistant_child_group_cleanup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = ("import os,signal,subprocess,sys,time; from pathlib import Path; "
+                      "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+                      "p=subprocess.Popen([sys.executable,'-c','import signal,time; "
+                      "signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(60)']); "
+                      "identity=Path('/proc/'+str(p.pid)+'/stat').read_text().rsplit(') ',1)[1].split()[19]; "
+                      "Path('pids').write_text(str(os.getpid())+' '+str(p.pid)+' '+identity); "
+                      "print('partial',flush=True); time.sleep(60)")
+            began = time.monotonic()
+            environment = dict(os.environ, GZ_VERIFY_DEADLINE=str(began + 5.6))
+            with self.assertRaises(subprocess.TimeoutExpired):
+                owner.run([sys.executable, "-c", source], cwd=root, env=environment,
+                          directory=root, label="timeout", timeout=3600, termination_grace=0.05)
+            self.assertLess(time.monotonic() - began, 2)
+            self.assertEqual((root / "timeout.stdout").read_text(), "partial\n")
+            child, grandchild, grandchild_start = map(int, (root / "pids").read_text().split())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child, 0)
+            status = Path(f"/proc/{grandchild}/stat")
+            # SIGKILL delivery is asynchronous: waiting for the direct parent
+            # does not wait for its orphaned grandchild to finish scheduling.
+            # Pin the original starttime recorded by the live parent, observe
+            # only that identity, and include this wait in the ORIGINAL bound.
+            until = began + 2
+            while True:
+                try:
+                    fields = status.read_text().rsplit(") ", 1)[1].split()
+                except FileNotFoundError:
+                    break
+                if int(fields[19]) != grandchild_start or fields[0] in ("Z", "X"):
+                    break  # The original identity exited; never touch a reuse.
+                now = time.monotonic()
+                self.assertLess(now, until, "original grandchild did not exit within cleanup bound")
+                time.sleep(min(.005, until - now))
+            self.assertLess(time.monotonic() - began, 2)
+
+    def test_stale_child_environment_cannot_bypass_guardian_or_cache_admission(self):
+        with patch.dict(os.environ, {"GZ_VERIFY_BUDGET_CHILD": "1"}), \
+                patch.object(verify, "build_cache") as cache, \
+                patch.object(verify, "main") as child:
+            with self.assertRaisesRegex(ValueError, "unowned"):
+                verify.budgeted_main()
+        cache.assert_not_called()
+        child.assert_not_called()
+
+    def test_outer_call_allows_actual_separate_session_server_retirement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "qualifier.py"
+            script.write_text(f"""import importlib.util,os,signal,subprocess,sys,time
+from pathlib import Path
+sys.path.insert(0,{str(ROOT / 'scripts')!r})
+import profile_process as owner
+spec=importlib.util.spec_from_file_location('wire',{str(ROOT / 'scripts/qualify-python-wire-client.py')!r})
+wire=importlib.util.module_from_spec(spec);spec.loader.exec_module(wire)
+p=subprocess.Popen([sys.executable,'-c',"import signal,time;signal.signal(signal.SIGINT,signal.SIG_IGN);signal.signal(signal.SIGTERM,signal.SIG_IGN);from pathlib import Path;Path('server-ready').write_text('ready');time.sleep(60)"],start_new_session=True)
+server=dict(process=p,pidfd=os.pidfd_open(p.pid),identity=wire.proc_identity(p.pid))
+wait=p.wait
+p.wait=lambda timeout=None:wait(timeout=min(timeout or 1,0.05))
+retire=owner._retire
+owner._retire=lambda process,grace:retire(process,0.05)
+def stop(number,frame):
+    raise owner.CommandInterrupted(number)
+signal.signal(signal.SIGTERM,stop)
+try:
+    until=time.monotonic()+1
+    while not Path('server-ready').exists():
+        if time.monotonic()>=until:raise RuntimeError('server not ready')
+        time.sleep(0.01)
+    Path('server-pid').write_text(str(p.pid))
+    time.sleep(60)
+except owner.CommandInterrupted:
+    pass
+finally:
+    result,errors=wire.retire_server(server,owner)
+    assert result['reaped'] and result['pid_absent'],(result,errors)
+    Path('retired').write_text(str(p.pid))
+    os.close(server['pidfd'])
+""")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                owner.call([sys.executable, str(script)], cwd=root, timeout=2,
+                           termination_grace=2)
+            self.assertEqual((root / "retired").read_text(), (root / "server-pid").read_text())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int((root / "server-pid").read_text()), 0)
+
+    def test_ordinary_call_preserves_binary_text_redirection_and_nonzero_exit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            command = [sys.executable, "-c", "import sys; print('out'); print('err',file=sys.stderr)"]
+            raw = owner.call(command, cwd=directory, capture_output=True)
+            self.assertEqual((raw.stdout, raw.stderr), (b"out\n", b"err\n"))
+            text = owner.call(command, cwd=directory, capture_output=True, text=True)
+            self.assertEqual((text.stdout, text.stderr), ("out\n", "err\n"))
+            with (Path(directory) / "redirected").open("w") as stream:
+                owner.call(command, cwd=directory, stdout=stream, stderr=subprocess.DEVNULL, check=True)
+            self.assertEqual((Path(directory) / "redirected").read_bytes(), b"out\n")
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                owner.call([sys.executable, "-c", "raise SystemExit(7)"], cwd=directory, check=True)
+            self.assertEqual(error.exception.returncode, 7)
+
+    def test_supervisor_timeout_cannot_emit_a_passing_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run",
+                    side_effect=subprocess.TimeoutExpired("fixture", 0.1)):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    verify.supervise_budget({}, time.monotonic() + 2)
+            import json
+            result, = root.glob("artifacts/verification/run-*/result.json")
+            report = json.loads(result.read_bytes())
+            self.assertFalse(report["passed"])
+            self.assertEqual(report["state"], "failed")
+            self.assertIsNone(report["actual_exit_code"])
+
+
+class VerificationCacheTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name) / "source"
+        self.root.mkdir()
+        for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml",
+                     "scripts/rustc-coverage.py", "planning/coverage-profiles.json"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(name)
+        self.cache = Path(temporary.name) / "build cache"
+        self.environment = patch.dict(os.environ, {"GZ_VERIFY_BUILD_CACHE": str(self.cache)})
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+        root = patch.object(verify, "ROOT", self.root)
+        root.start()
+        self.addCleanup(root.stop)
+        compiler = patch.object(verify, "run", return_value=subprocess.CompletedProcess([], 0, "rustc fixture"))
+        compiler.start()
+        self.addCleanup(compiler.stop)
+
+    def test_reuse_is_build_only_and_manifest_wrapper_profile_changes_invalidate(self):
+        with verify.build_cache() as first:
+            self.assertEqual(verify.build_target("coverage-headless"), first / "coverage-headless")
+            self.assertNotEqual(verify.build_target("coverage-headless"), verify.build_target("coverage-renderer"))
+        with verify.build_cache() as second:
+            self.assertEqual(first, second)
+        for name in ("Cargo.lock", "scripts/rustc-coverage.py", "planning/coverage-profiles.json"):
+            path = self.root / name
+            path.write_text(path.read_text() + " changed")
+            with verify.build_cache() as current:
+                self.assertNotEqual(current, first)
+                first = current
+        self.assertFalse(list(self.cache.rglob("*.profraw")))
+        self.assertFalse(list(self.cache.rglob("result.json")))
+        self.assertEqual(os.environ["GZ_VERIFY_BUILD_CACHE"], str(self.cache))
+
+    def test_writable_digest_and_build_lanes_or_nondirectories_are_refused(self):
+        with verify.build_cache() as cache:
+            first = cache
+        first.chmod(0o777)
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            with verify.build_cache():
+                self.fail("writable digest was accepted")
+        first.chmod(0o700)
+        with verify.build_cache() as cache:
+            lane = cache / "coverage-headless"
+            lane.mkdir(mode=0o700)
+            lane.chmod(0o777)
+            with self.assertRaisesRegex(ValueError, "unsafe"):
+                verify.build_target("coverage-headless")
+            lane.rmdir()
+            lane.write_text("not a directory")
+            with self.assertRaisesRegex(ValueError, "unsafe"):
+                verify.build_target("coverage-headless")
+
+    def test_ordinary_lane_symlink_cannot_escape_cache_admission(self):
+        with verify.build_cache() as cache:
+            selected = cache
+        # build_cache now creates this private lane; remove only our empty
+        # fixture directory before installing the original unsafe-path control.
+        (selected / "ordinary").rmdir()
+        (selected / "ordinary").symlink_to(self.root, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "canonical"):
+            with verify.build_cache():
+                self.fail("ordinary symlink escaped admission")
+        self.assertEqual(os.environ["GZ_VERIFY_BUILD_CACHE"], str(self.cache))
+
+    def test_fresh_lanes_are_private_under_group_write_umask_and_repeat_without_repair(self):
+        previous = os.umask(0o002)
+        try:
+            with self.assertRaisesRegex(ValueError, "not been admitted"):
+                verify.build_target("ordinary")
+            self.assertFalse(self.cache.exists())
+            with verify.build_cache() as cache:
+                lanes = [verify.build_target(name) for name in
+                         ("ordinary", "wrappers", "production-coverage-audit",
+                          "coverage-headless", "coverage-renderer")]
+                for lane in lanes:
+                    self.assertEqual(lane.parent, cache)
+                    self.assertEqual(lane.stat().st_mode & 0o777, 0o700)
+                    self.assertEqual(lane.stat().st_uid, os.getuid())
+                product = lanes[-1] / "retained-build-product"
+                product.write_bytes(b"compiler product, not verification evidence")
+                identity = lanes[-1].stat()
+                self.assertEqual(verify.build_target("coverage-renderer"), lanes[-1])
+                self.assertEqual(lanes[-1].stat().st_ino, identity.st_ino)
+                lanes[-1].chmod(0o775)
+                with self.assertRaisesRegex(ValueError, "unsafe"):
+                    verify.build_target("coverage-renderer")
+                self.assertEqual(lanes[-1].stat().st_mode & 0o777, 0o775)
+                self.assertEqual(product.read_bytes(), b"compiler product, not verification evidence")
+                # Preserve the rejected directory; another safe lane still reuses
+                # its exact existing inode without permission normalization.
+                safe = lanes[0].stat()
+                self.assertEqual(verify.build_target("ordinary"), lanes[0])
+                self.assertEqual(lanes[0].stat().st_ino, safe.st_ino)
+        finally:
+            os.umask(previous)
+
+    def test_layout_v2_preserves_the_old_unsafe_cache_instead_of_repairing_it(self):
+        import hashlib
+        import json
+        inputs = [self.root / name for name in
+                  ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml",
+                   "scripts/rustc-coverage.py", "planning/coverage-profiles.json")]
+        # This is the retained v1 fingerprint, deliberately lacking lane_layout.
+        # Creating a bad old product must neither poison nor be silently repaired
+        # by the newly versioned layout's fresh compiler-product namespace.
+        legacy_identity = {"compiler": "rustc fixture", "platform": sys.platform,
+                           "inputs": {str(path.relative_to(self.root)):
+                                      hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs},
+                           "flags": {key: value for key, value in os.environ.items()
+                                     if key.startswith(("CARGO_PROFILE_", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"))
+                                     or key in ("CARGO_INCREMENTAL", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN")}}
+        legacy = self.cache / hashlib.sha256(json.dumps(legacy_identity, sort_keys=True).encode()).hexdigest()
+        self.cache.mkdir(mode=0o700)
+        legacy.mkdir(mode=0o700)
+        bad = legacy / "ordinary"
+        bad.mkdir(mode=0o700)
+        bad.chmod(0o775)
+        original = bad / "old-product"
+        original.write_bytes(b"preserved v1 bytes")
+        original_identity = bad.stat()
+        with verify.build_cache() as current:
+            self.assertNotEqual(current, legacy)
+            self.assertEqual(verify.build_target("ordinary").stat().st_mode & 0o777, 0o700)
+        with verify.build_cache() as repeated:
+            self.assertEqual(repeated, current)
+        self.assertEqual(bad.stat().st_ino, original_identity.st_ino)
+        self.assertEqual(bad.stat().st_mode & 0o777, 0o775)
+        self.assertEqual(original.read_bytes(), b"preserved v1 bytes")
+
+    def test_entry_pins_toolchain_before_cache_compiler_observation(self):
+        from contextlib import contextmanager
+        observed = []
+        @contextmanager
+        def admission():
+            observed.append(os.environ.get("RUSTUP_TOOLCHAIN"))
+            yield self.cache
+        with patch.dict(os.environ, {"RUSTUP_TOOLCHAIN": "wrong-toolchain"}), \
+                patch.object(verify, "build_cache", side_effect=admission), \
+                patch.object(verify, "supervise_budget"):
+            os.environ.pop("GZ_VERIFY_BUDGET_CHILD", None)
+            verify.budgeted_main()
+        self.assertEqual(observed, ["1.97.1"])
+
+    def test_busy_cache_and_symlinked_root_or_lane_fail_closed(self):
+        with verify.build_cache():
+            with self.assertRaisesRegex(ValueError, "busy"):
+                # A distinct open description cannot bypass the held owner lock.
+                with patch.dict(os.environ, {"GZ_VERIFY_BUILD_CACHE": str(self.cache)}):
+                    with verify.build_cache():
+                        self.fail("busy cache was accepted")
+        link = self.cache.parent / "alias"
+        link.symlink_to(self.cache, target_is_directory=True)
+        with patch.dict(os.environ, {"GZ_VERIFY_BUILD_CACHE": str(link)}):
+            with self.assertRaisesRegex(ValueError, "canonical"):
+                with verify.build_cache():
+                    self.fail("symlink cache was accepted")
+        with verify.build_cache() as cache:
+            (cache / "coverage-headless").symlink_to(self.root, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "canonical"):
+                verify.build_target("coverage-headless")
+
+
+if __name__ == "__main__":
+    unittest.main()
