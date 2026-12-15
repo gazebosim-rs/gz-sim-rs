@@ -20,6 +20,7 @@ pub(super) struct WalkConfig {
     pub track_touchdown: bool,
     pub soft_touchdown: bool,
     pub planted_transfer: bool,
+    pub cushion_recontact: bool,
     pub refresh_touchdown_height: bool,
     pub support_link: Option<String>,
 }
@@ -186,6 +187,7 @@ pub(crate) fn parse(
                                 "track_touchdown",
                                 "soft_touchdown",
                                 "planted_transfer",
+                                "cushion_recontact",
                                 "refresh_touchdown_height",
                                 "lateral_m",
                                 "length_m",
@@ -294,6 +296,15 @@ pub(crate) fn parse(
                     if planted_transfer && !soft_touchdown {
                         return Err(fault("planted transfer requires soft touchdown"));
                     }
+                    let cushion_recontact = n
+                        .attribute("cushion_recontact")
+                        .map(str::parse::<bool>)
+                        .transpose()
+                        .map_err(|_| fault("invalid recontact cushion switch"))?
+                        .unwrap_or(false);
+                    if cushion_recontact && !planted_transfer {
+                        return Err(fault("recontact cushioning requires planted transfer"));
+                    }
                     let refresh_touchdown_height = n
                         .attribute("refresh_touchdown_height")
                         .map(str::parse::<bool>)
@@ -308,6 +319,7 @@ pub(crate) fn parse(
                         track_touchdown,
                         soft_touchdown,
                         planted_transfer,
+                        cushion_recontact,
                         sense_terrain,
                         plan,
                         step_ms: period,

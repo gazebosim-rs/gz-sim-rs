@@ -210,6 +210,9 @@ The source example can also track the chosen foothold through touchdown and reme
 
 After touchdown the humanoid can use the measured load to shift weight onto
 the new foot. [Run the weight transfer and watch the load on each landing](measurements/local-manipulation/planted-transfer.md).
+If the landing foot then loses support, an optional motor response cushions its
+return. The replay shows the combined push on both feet. [Run the return-impact comparison](measurements/local-manipulation/return-impact.md).
+
 
 Version 1.2.0 adds [six walking courses with measured contacts](measurements/local-manipulation/terrain-walk.md).
 Run `./bin/terrain_walk courses --benchmark` in the installation directory.

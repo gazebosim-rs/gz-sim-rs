@@ -5,25 +5,7 @@ use super::*;
 use gz_sim_scene::joint_posture::footsteps::TouchdownSurface;
 use serde_json::json;
 
-pub(super) const EDIT_MS: usize = 1200;
-
-pub(super) fn edit(sim: &mut Simulation, change: TreadChange) -> Result<()> {
-    if change == TreadChange::Steady {
-        return Ok(());
-    }
-    let world = sim.world_mut();
-    let id = world
-        .query::<(&Name, &EntityId)>()
-        .iter(world)
-        .find(|(n, _)| n.0 == "default::tile1")
-        .ok_or("missing movable tread")?
-        .1
-        .get();
-    let mut state = gz_sim_scene::model_state(sim, id)?;
-    state.translation[2] += change.delta_m();
-    gz_sim_scene::set_model_state(sim, id, state)?;
-    Ok(())
-}
+pub(super) use physics::{EDIT_MS, edit};
 
 /// Verify that the edited tread was measured while the foot was still airborne.
 pub(super) fn first_reading(

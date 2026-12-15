@@ -24,6 +24,7 @@ use std::{
 mod course;
 #[path = "terrain_landing_probe/observe.rs"]
 mod observe;
+#[allow(dead_code)]
 #[path = "terrain_walk/physics.rs"]
 mod physics;
 #[path = "terrain_landing_probe/recording.rs"]

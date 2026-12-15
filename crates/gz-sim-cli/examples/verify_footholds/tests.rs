@@ -110,6 +110,7 @@ fn args(path: &Path, cohort: Cohort) -> Args {
         require_timing: true,
         soft_touchdown: false,
         planted_transfer: false,
+        cushion_recontact: false,
     }
 }
 #[test]

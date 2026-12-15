@@ -1,9 +1,10 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use super::super::observations::{Lane, Run, Step, TICKS};
+use super::super::observations::{Lane, Run, Step, TICKS, Tracking};
 use super::super::{Result, STEPS};
 use super::continuity::Continuity;
 use super::planted::{FootPlant, Late, RESPONSE_TICKS, Response};
+use super::recontact::{Cushion, CushionCommands};
 use super::transfer::{HORIZON, Transfer};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,16 +14,20 @@ use std::{
 };
 
 #[derive(Deserialize)]
-struct Load {
+#[cfg_attr(test, derive(Default))]
+pub(super) struct Load {
+    tracking: Option<Tracking>,
+    pub(super) loaded_slip_m_s: Option<[f64; 2]>,
+    recontact_cushion: Option<Cushion>,
     planted_transfer: Option<Response>,
     landing_substeps: Option<u32>,
     tick_ms: usize,
     deck_impulse_ns: [[f64; 2]; 4],
-    upward_impulse_ns: [f64; 2],
-    foot_x_m: [f64; 2],
-    foot_vz_m_s: [f64; 2],
+    pub(super) upward_impulse_ns: [f64; 2],
+    pub(super) foot_x_m: [f64; 2],
+    pub(super) foot_vz_m_s: [f64; 2],
     com_z_m: f64,
-    com_vz_m_s: f64,
+    pub(super) com_vz_m_s: f64,
 }
 
 #[derive(Deserialize)]
@@ -41,8 +46,11 @@ struct Height {
 
 #[derive(Deserialize)]
 struct Sample {
+    tracking: Option<Tracking>,
+    witness_slip_m_s: Option<[[f64; 2]; 4]>,
     tick: usize,
     soft_touchdown: Option<Adjustment>,
+    recontact_cushion: Option<Cushion>,
     planted_transfer: Option<Response>,
     landing_substeps: Option<u32>,
     foothold: Option<Height>,
@@ -57,6 +65,8 @@ struct Sample {
 #[cfg_attr(test, derive(Default))]
 #[derive(Serialize, Clone)]
 pub(super) struct Landing {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_second: Option<super::recontact::FirstSecond>,
     pub touchdown_ms: usize,
     pub transfer: Transfer,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,6 +99,8 @@ struct Commands {
     peak_m: f64,
     in_flight: usize,
     plant_ticks: usize,
+    tracking_ticks: usize,
+    peak_tracking_m: f64,
     peak_extension_m: f64,
     peak_horizontal_adjustment_m: f64,
     peak_minimum_share: f64,
@@ -139,7 +151,34 @@ impl Sample {
                 .peak_m
                 .max(c.height_adjustment_m.abs());
         }
+        if let Some(slip) = f.loaded_slip_m_s {
+            let speeds = self
+                .witness_slip_m_s
+                .ok_or("missing decimated contact witness speeds")?;
+            for (side, &speed) in slip.iter().enumerate() {
+                let total = self.floor_impulse_ns[side];
+                let mut weighted = 0.;
+                for (w, j) in speeds.iter().zip(self.deck_impulse_ns) {
+                    if !w[side].is_finite() || w[side] < 0. {
+                        return Err("invalid decimated contact speed".into());
+                    }
+                    weighted += w[side] * j[side];
+                }
+                let expected = if total > 0.001 { weighted / total } else { 0. };
+                if !close(speed, expected) {
+                    return Err(
+                        format!("loaded slip disagrees with deck witnesses at {tick} ms").into(),
+                    );
+                }
+            }
+        }
+        if f.loaded_slip_m_s.is_some() && self.tracking != f.tracking {
+            return Err(
+                format!("controller feedback disagrees with the trace at {tick} ms").into(),
+            );
+        }
         if self.tick != tick
+            || self.recontact_cushion != f.recontact_cushion
             || self.planted_transfer != f.planted_transfer
             || (f.landing_substeps.is_some() && self.landing_substeps != f.landing_substeps)
             || self.com_m[2] != f.com_z_m
@@ -158,8 +197,10 @@ impl Sample {
     }
 }
 
-pub(super) fn read(dir: &Path, run: &Run, full_window: bool) -> Result<Vec<Landing>> {
-    let softened = matches!(run.lane, Lane::Softened | Lane::Planted);
+pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>> {
+    let planting = matches!(run.lane, Lane::Planted | Lane::Cushioned);
+    let full_window = matches!(new_lane, Lane::Planted | Lane::Cushioned);
+    let softened = run.lane == Lane::Softened || planting;
     let mut refined = 0;
     let trace = BufReader::new(File::open(dir.join("trace.jsonl"))?);
     let mut trace = trace.lines();
@@ -167,6 +208,7 @@ pub(super) fn read(dir: &Path, run: &Run, full_window: bool) -> Result<Vec<Landi
     let mut deck_totals = [0.; 4];
     let mut terminal_support = 0;
     let mut commands = [Commands::default(); STEPS];
+    let mut cushions = [CushionCommands::default(); STEPS];
     for (tick, line) in BufReader::new(File::open(dir.join("contact-loads.jsonl"))?)
         .lines()
         .enumerate()
@@ -177,6 +219,32 @@ pub(super) fn read(dir: &Path, run: &Run, full_window: bool) -> Result<Vec<Landi
             return Err(
                 format!("load history clock or contact state disagrees at {tick} ms").into(),
             );
+        }
+        if new_lane == Lane::Cushioned {
+            super::recontact::check_slip(&f, loaded)?;
+            if let Some(t) = f.tracking {
+                let step = run
+                    .report
+                    .steps
+                    .get(t.step_index)
+                    .ok_or("invalid full-rate tracking index")?;
+                let foot = 1 - t.step_index % 2;
+                let before = loads.last().ok_or("tracking on reset")?;
+                if (tick - 1) / 3000 != t.step_index
+                    || t.swing_foot != foot
+                    || t.chosen_x_m != step.landing.decision.chosen_x_m
+                    || t.foot_x_m != Some(before.foot_x_m[foot])
+                    || !t.foot_velocity_x_m_s.is_some_and(f64::is_finite)
+                    || !(-0.05..=0.05).contains(&t.correction_m)
+                {
+                    return Err(format!("invalid full-rate tracking command at {tick} ms").into());
+                }
+                if (step.liftoff_ms..step.first_impact_ms).contains(&tick) {
+                    let c = &mut commands[t.step_index];
+                    c.tracking_ticks += 1;
+                    c.peak_tracking_m = c.peak_tracking_m.max(t.correction_m.abs());
+                }
+            }
         }
         if full_window {
             if !matches!(
@@ -193,6 +261,14 @@ pub(super) fn read(dir: &Path, run: &Run, full_window: bool) -> Result<Vec<Landi
                 tick,
                 loads.last().map(|r| (r.upward_impulse_ns, r.foot_x_m)),
             )?;
+            if run.lane == Lane::Cushioned {
+                cushions[p.step_index].observe(
+                    tick,
+                    &p,
+                    &f.recontact_cushion,
+                    loads.last().unwrap(),
+                )?;
+            }
             let seen = &mut commands[p.step_index];
             seen.plant_ticks += 1;
             if tick != p.touchdown_tick + seen.plant_ticks {
@@ -203,6 +279,11 @@ pub(super) fn read(dir: &Path, run: &Run, full_window: bool) -> Result<Vec<Landi
             seen.peak_horizontal_adjustment_m = seen
                 .peak_horizontal_adjustment_m
                 .max(p.horizontal_adjustment_m.abs());
+        }
+        if f.recontact_cushion.is_some()
+            && (run.lane != Lane::Cushioned || f.planted_transfer.is_none())
+        {
+            return Err(format!("unexpected recontact command at {tick} ms").into());
         }
         let mut total = [0.; 2];
         for (j, pair) in f.deck_impulse_ns.iter().enumerate() {
@@ -251,13 +332,41 @@ pub(super) fn read(dir: &Path, run: &Run, full_window: bool) -> Result<Vec<Landi
         .zip(commands)
         .enumerate()
         .map(|(index, (step, command))| {
-            if step.planted_transfer_ticks
-                != (run.lane == Lane::Planted).then_some(command.plant_ticks)
-                || (run.lane == Lane::Planted && command.plant_ticks != RESPONSE_TICKS)
+            if new_lane == Lane::Cushioned
+                && (step.tracking_ticks != command.tracking_ticks
+                    || step.peak_tracking_correction_m != command.peak_tracking_m)
+            {
+                return Err(format!(
+                    "full-rate feedback count or peak disagrees on placement {}",
+                    index + 1
+                )
+                .into());
+            }
+            if step.planted_transfer_ticks != planting.then_some(command.plant_ticks)
+                || (planting && command.plant_ticks != RESPONSE_TICKS)
             {
                 return Err(format!("missing planted response on placement {}", index + 1).into());
             }
-            measure(&loads, step, index, softened, command, full_window)
+            if step.recontact_cushion_ticks
+                != (run.lane == Lane::Cushioned).then_some(cushions[index].ticks)
+            {
+                return Err(format!(
+                    "incorrect recontact command count on placement {}",
+                    index + 1
+                )
+                .into());
+            }
+            let mut landing = measure(&loads, step, index, softened, command, full_window)?;
+            if new_lane == Lane::Cushioned {
+                let mut first_second = super::recontact::FirstSecond::measure(
+                    &loads,
+                    step.first_impact_ms,
+                    1 - index % 2,
+                );
+                first_second.set_commands(&cushions[index], step.first_impact_ms);
+                landing.first_second = Some(first_second);
+            }
+            Ok(landing)
         })
         .collect()
 }
@@ -372,6 +481,7 @@ fn measure(
         }
     });
     Ok(Landing {
+        first_second: None,
         touchdown_ms: t,
         transfer: Transfer::measure(&load),
         full_400ms,

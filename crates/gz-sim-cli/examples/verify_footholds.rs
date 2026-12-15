@@ -30,7 +30,7 @@ impl Cohort {
     }
 }
 #[derive(Parser)]
-#[command(about = "Compare paired walks for tracking, soft landing, or planted weight transfer")]
+#[command(about = "Compare paired walks for touchdown tracking, load transfer and recontact")]
 struct Args {
     /// Output directory from the corresponding paired terrain_walk experiment.
     root: PathBuf,
@@ -42,6 +42,9 @@ struct Args {
     /// Compare soft touchdowns with and without load-driven weight transfer.
     #[arg(long, conflicts_with = "soft_touchdown")]
     planted_transfer: bool,
+    /// Compare planted and cushioned walks after first contact and reloading.
+    #[arg(long, conflicts_with_all = ["planted_transfer", "soft_touchdown"])]
+    cushion_recontact: bool,
     /// Require measured step timings for every run.
     #[arg(long)]
     require_timing: bool,
@@ -80,7 +83,7 @@ fn accuracy(a: &[f64], b: &[f64]) -> Value {
     })
 }
 fn run(args: Args) -> (bool, Value) {
-    if args.soft_touchdown || args.planted_transfer {
+    if args.soft_touchdown || args.planted_transfer || args.cushion_recontact {
         return soft::verify(args);
     }
     let mut courses = Vec::new();

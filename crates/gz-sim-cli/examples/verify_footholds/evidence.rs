@@ -81,10 +81,46 @@ pub(crate) fn terrain(seed: u64) -> Result<([i32; 3], [i32; 2])> {
         1373 => ([169, 372, 516], [7, 2]),
         3259 => ([164, 352, 508], [5, 4]),
         8087 => ([172, 346, 513], [6, 5]),
+        1559 => ([185, 399, 573], [4, 6]),
+        3167 => ([160, 371, 537], [6, 3]),
+        6863 => ([185, 356, 496], [8, 3]),
         _ => return Err("unexpected terrain seed".into()),
     };
     Ok(dimensions)
 }
+/// Authenticate the clock and gravitational impulse used in the recontact calculation.
+pub(crate) fn check_clock_and_gravity(doc: &roxmltree::Document<'_>) -> Result<()> {
+    fn unique_child<'a, 'b>(
+        node: roxmltree::Node<'a, 'b>,
+        name: &str,
+    ) -> Result<roxmltree::Node<'a, 'b>> {
+        let mut matches = node.children().filter(|child| child.has_tag_name(name));
+        let child = matches.next().ok_or_else(|| format!("missing {name}"))?;
+        if matches.next().is_some() {
+            return Err(format!("ambiguous {name}").into());
+        }
+        Ok(child)
+    }
+    let world = unique_child(doc.root_element(), "world")?;
+    let gravity = unique_child(world, "gravity")?
+        .text()
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::parse::<f64>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let dt = unique_child(unique_child(world, "physics")?, "max_step_size")?
+        .text()
+        .unwrap_or_default()
+        .trim()
+        .parse::<f64>()?;
+    if gravity != [0., 0., -9.81] || dt != 0.001 {
+        return Err(
+            "recontact evidence requires a 1 ms clock and 9.81 m/s² downward gravity".into(),
+        );
+    }
+    Ok(())
+}
+
 pub(super) fn check_terrain(xml: &str, seed: u64) -> Result<()> {
     let doc = roxmltree::Document::parse(xml)?;
     let (edges, heights) = terrain(seed)?;

@@ -77,11 +77,14 @@ struct Args {
     /// Compare the softer gait with a load-guided transfer onto the landing foot.
     #[arg(long, group = "landing_pair", requires = "landing_course")]
     planted_transfer: bool,
+    /// Compare weight transfer with motor cushioning when a foot loses contact and lands again.
+    #[arg(long, group = "landing_pair", requires = "landing_course")]
+    cushion_recontact: bool,
     /// Run the tracked walker first, or the softened walker for planted-transfer trials.
     #[arg(long, requires = "landing_pair")]
     tracked_first: bool,
-    /// Run the softened baseline first in a planted-transfer comparison.
-    #[arg(long, requires = "planted_transfer", conflicts_with = "tracked_first")]
+    /// Run the baseline first in a planted or cushioned comparison.
+    #[arg(long, requires = "landing_pair", conflicts_with_all = ["tracked_first", "soft_touchdown", "track_touchdown"])]
     baseline_first: bool,
     /// Recheck a landing patch after a 6 mm rise, 3 mm drop, or unchanged control.
     #[arg(long, conflicts_with_all = ["unseen_seed","course"],group="landing_course")]
@@ -210,7 +213,7 @@ fn simulate_capturing(
         trace.push(s);
         Ok(())
     });
-    if matches!(comparison, Pair::Soft | Pair::Planted) {
+    if matches!(comparison, Pair::Soft | Pair::Planted | Pair::Cushioned) {
         let out = BufWriter::new(File::create(output.join("contact-loads.jsonl"))?);
         measure::write_loads(out, &trace, comparison)?;
     }
@@ -288,7 +291,9 @@ fn execute(args: Args) -> Result<()> {
     {
         return Err("each unseen seed must be unique".into());
     }
-    let comparison = if args.planted_transfer {
+    let comparison = if args.cushion_recontact {
+        Pair::Cushioned
+    } else if args.planted_transfer {
         Pair::Planted
     } else if args.soft_touchdown {
         Pair::Soft
@@ -301,6 +306,10 @@ fn execute(args: Args) -> Result<()> {
     if let Some(change) = args.tread_change {
         let soft = Course::ChangingSoft { change };
         let courses = match comparison {
+            Pair::Cushioned => [
+                Course::ChangingPlanted { change },
+                Course::ChangingCushioned { change },
+            ],
             Pair::Planted => [soft, Course::ChangingPlanted { change }],
             Pair::Soft => [
                 Course::Changing {
@@ -343,6 +352,7 @@ enum Pair {
     Tracking,
     Soft,
     Planted,
+    Cushioned,
 }
 
 fn compare_seeds(
@@ -368,6 +378,7 @@ fn compare_seeds(
             ],
             Pair::Tracking => [sensed, Course::Tracked { seed }],
             Pair::Soft => [Course::Tracked { seed }, Course::Softened { seed }],
+            Pair::Cushioned => [Course::Planted { seed }, Course::Cushioned { seed }],
             Pair::Planted => [Course::Softened { seed }, Course::Planted { seed }],
         };
         if let Err(e) = compare_pair(&path, courses, pair, tracked_first, benchmark, world) {
@@ -398,7 +409,7 @@ fn compare_pair(
     let mut lanes = Vec::new();
     // Tracked is the candidate in the old comparison and the baseline in the soft comparison.
     let reverse = match pair {
-        Pair::Soft | Pair::Planted => !tracked_first,
+        Pair::Soft | Pair::Planted | Pair::Cushioned => !tracked_first,
         _ => tracked_first,
     };
     if reverse {
@@ -416,7 +427,16 @@ fn compare_pair(
                     changed::first_reading(trace, change)?;
                 }
                 if pair != Pair::Fixed {
-                    lanes.push(comparison_view::capture(report, trace, frames)?);
+                    let mut views = comparison_view::capture(report, trace, frames)?;
+                    if pair == Pair::Cushioned {
+                        comparison_view::add_impact_history(
+                            &mut views,
+                            report,
+                            trace,
+                            course.step_count(),
+                        );
+                    }
+                    lanes.push(views);
                 }
                 Ok(())
             },
