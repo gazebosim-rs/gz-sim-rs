@@ -294,6 +294,7 @@ RGB_TESTS = [
     "camera_listener_port_selection_preserves_inclusive_bounds_and_distinctness",
     "camera_listener_port_selection_refuses_malformed_and_insufficient_ranges",
     "camera_listener_reservations_exclude_automatic_sources_and_release_exact_addresses",
+    "synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_before_io",
 ]
 # The retained directory and feature names stay RGB for compatibility. This
 # CPU-only proof also covers loaded depth admission without demand or GPU images.

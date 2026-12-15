@@ -78,6 +78,7 @@ enum Runtime {
         application: Box<gz_camera_output::CameraServer>,
         options: Box<gz_camera_output::CameraServerOptions>,
         backpressured: bool,
+        mode: CameraOutputMode,
     },
 }
 
@@ -85,11 +86,11 @@ impl Runtime {
     fn new(
         simulation: Simulation,
         world: &str,
-        worker: Option<PathBuf>,
-        mixed_pair: bool,
+        camera: CameraSelection,
     ) -> Result<Self, Box<dyn Error>> {
         let options = gz_sim_server::ServerOptions::from_env()?;
         let budget = NonZeroUsize::new(64).expect("nonzero command budget");
+        let (worker, mode) = camera.into_parts()?;
         #[cfg(feature = "rgb-camera")]
         if let Some(worker_path) = worker {
             let config = match std::env::var_os("ZENOH_CONFIG") {
@@ -106,18 +107,26 @@ impl Runtime {
                 origin: [0.0; 3],
                 zenoh: config.clone(),
             };
-            let constructor = if mixed_pair {
-                gz_camera_output::CameraServer::new_mixed_pair_with_server_session
-            } else {
-                gz_camera_output::CameraServer::new_with_server_session
+            let application = match &mode {
+                CameraOutputMode::Scalar => gz_camera_output::CameraServer::new_with_server_session(
+                    simulation, world, options, config, budget, &camera_options,
+                )?,
+                CameraOutputMode::Mixed => gz_camera_output::CameraServer::new_mixed_pair_with_server_session(
+                    simulation, world, options, config, budget, &camera_options,
+                )?,
+                CameraOutputMode::Rgbd => gz_camera_output::CameraServer::new_synchronized_rgbd_pair_with_server_session(
+                    simulation, world, options, config, budget, &camera_options,
+                )?,
+                CameraOutputMode::XyzRgb(cloud) => gz_camera_output::CameraServer::new_synchronized_rgbd_pair_with_xyz_rgb_cloud_and_server_session(
+                    simulation, world, options, config, budget, &camera_options, cloud,
+                )?,
             };
-            let application =
-                constructor(simulation, world, options, config, budget, &camera_options)?;
             return Ok(if application.has_camera_output() {
                 Self::Camera {
                     application: Box::new(application),
                     options: Box::new(camera_options),
                     backpressured: false,
+                    mode,
                 }
             } else {
                 Self::Headless(Box::new(application.into_server()))
@@ -125,7 +134,7 @@ impl Runtime {
         }
         #[cfg(not(feature = "rgb-camera"))]
         debug_assert!(
-            worker.is_none() && !mixed_pair,
+            worker.is_none() && matches!(mode, CameraOutputMode::Scalar),
             "feature checked before loading"
         );
         Ok(Self::Headless(Box::new(Server::new(
@@ -164,20 +173,41 @@ impl Runtime {
                 application,
                 options,
                 backpressured,
+                mode,
             } => {
-                let info = application
-                    .tick(options)
-                    .map_err(|error| super::with_fault(application.server().simulation(), error))?;
+                let info = match mode {
+                    CameraOutputMode::XyzRgb(cloud) => {
+                        application.tick_with_xyz_rgb_cloud(options, cloud)
+                    }
+                    _ => application.tick(options),
+                }
+                .map_err(|error| super::with_fault(application.server().simulation(), error))?;
+                // A wire reset can be accepted at the end of this committed
+                // tick. The next iteration must prepare that reset before any
+                // camera operation; capture correctly refuses unprepared IO.
+                if application.server().io_preparation_required() {
+                    return Ok(info);
+                }
                 // Physics is already committed. Busy affects output only: never
                 // retry tick or request the same acquisition in this iteration.
-                let captures = application
-                    .capture_all()
-                    .map_err(|error| super::with_fault(application.server().simulation(), error))?;
+                let captures =
+                    if matches!(mode, CameraOutputMode::Rgbd | CameraOutputMode::XyzRgb(_)) {
+                        vec![application.capture_synchronized_rgbd()]
+                    } else {
+                        application
+                            .capture_all()
+                            .map_err(|error| {
+                                super::with_fault(application.server().simulation(), error)
+                            })?
+                            .into_iter()
+                            .map(|capture| capture.result)
+                            .collect()
+                    };
                 let mut busy = false;
                 let mut failure = None;
                 // All owners were visited before these results are interpreted.
                 for capture in captures {
-                    match capture.result {
+                    match capture {
                         Ok(_) => {}
                         Err(gz_camera_output::CameraServerError::Camera(
                             gz_camera_output::CameraOutputError::Busy,
@@ -246,6 +276,68 @@ pub struct CameraOptions {
     pub mixed_pair: bool,
 }
 
+/// Explicit synchronized 64 by 64 camera mode. Existing independent camera
+/// option literals and entry points retain their behavior.
+pub struct SynchronizedCameraOptions {
+    pub worker: PathBuf,
+    /// Absolute canonical topic for the six-field organized cloud. None keeps
+    /// synchronized RGB/depth image and calibration output only.
+    pub xyz_rgb_topic: Option<String>,
+}
+
+enum CameraSelection {
+    Independent(CameraOptions),
+    Synchronized(SynchronizedCameraOptions),
+}
+
+// This small selection is retained only for an admitted camera runtime. In a
+// build without camera support, synchronized intent is refused before world IO.
+enum CameraOutputMode {
+    Scalar,
+    Mixed,
+    #[cfg(feature = "rgb-camera")]
+    Rgbd,
+    #[cfg(feature = "rgb-camera")]
+    XyzRgb(Box<gz_camera_output::XyzRgbCloudOptions>),
+}
+
+impl CameraSelection {
+    fn into_parts(self) -> Result<(Option<PathBuf>, CameraOutputMode), Box<dyn Error>> {
+        match self {
+            Self::Independent(options) => Ok((
+                options.worker,
+                if options.mixed_pair {
+                    CameraOutputMode::Mixed
+                } else {
+                    CameraOutputMode::Scalar
+                },
+            )),
+            Self::Synchronized(options) => {
+                #[cfg(feature = "rgb-camera")]
+                {
+                    let mode = options
+                        .xyz_rgb_topic
+                        .map_or(CameraOutputMode::Rgbd, |topic| {
+                            CameraOutputMode::XyzRgb(Box::new(
+                                gz_camera_output::XyzRgbCloudOptions {
+                                    topic,
+                                    max_message_bytes: NonZeroUsize::new(65_536)
+                                        .expect("fixed bounded cloud envelope"),
+                                },
+                            ))
+                        });
+                    Ok((Some(options.worker), mode))
+                }
+                #[cfg(not(feature = "rgb-camera"))]
+                {
+                    let _ = options;
+                    Err("synchronized cameras require a build with the rgb-camera feature".into())
+                }
+            }
+        }
+    }
+}
+
 pub fn run(
     simulation: Simulation,
     world: &str,
@@ -279,11 +371,53 @@ pub fn run_with_camera(
 }
 
 pub fn run_with_camera_http_port(
-    mut simulation: Simulation,
+    simulation: Simulation,
     world: &str,
     running: bool,
     iterations: u64,
     camera: CameraOptions,
+    viewer: ViewerOptions,
+    http_port: Option<u16>,
+) -> Result<(Simulation, u64), Box<dyn Error>> {
+    run_selected_camera_http_port(
+        simulation,
+        world,
+        running,
+        iterations,
+        CameraSelection::Independent(camera),
+        viewer,
+        http_port,
+    )
+}
+
+/// Run the installed synchronized RGBD/XYZ+RGB workflow on the same live-loop,
+/// viewer and termination owners as the existing camera modes.
+pub fn run_with_synchronized_camera_http_port(
+    simulation: Simulation,
+    world: &str,
+    running: bool,
+    iterations: u64,
+    camera: SynchronizedCameraOptions,
+    viewer: ViewerOptions,
+    http_port: Option<u16>,
+) -> Result<(Simulation, u64), Box<dyn Error>> {
+    run_selected_camera_http_port(
+        simulation,
+        world,
+        running,
+        iterations,
+        CameraSelection::Synchronized(camera),
+        viewer,
+        http_port,
+    )
+}
+
+fn run_selected_camera_http_port(
+    mut simulation: Simulation,
+    world: &str,
+    running: bool,
+    iterations: u64,
+    camera: CameraSelection,
     viewer: ViewerOptions,
     http_port: Option<u16>,
 ) -> Result<(Simulation, u64), Box<dyn Error>> {
@@ -307,7 +441,7 @@ pub fn run_with_camera_http_port(
         .checked_add(period)
         .ok_or_else(|| io::Error::other("real-time update period exceeds wall-clock range"))?;
     simulation.set_paused(!running);
-    let mut runtime = Runtime::new(simulation, world, camera.worker, camera.mixed_pair)?;
+    let mut runtime = Runtime::new(simulation, world, camera)?;
     runtime.server_mut().prepare_run(Duration::from_secs(5))?;
     let mut viewer = web_viewer
         .map(|port| match (http_port, lifecycle_sdf.as_ref()) {
@@ -377,6 +511,53 @@ pub fn run_with_camera_http_port(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn camera_selection_preserves_independent_defaults_and_explicit_modes() {
+        let (worker, mode) = CameraSelection::Independent(CameraOptions::default())
+            .into_parts()
+            .unwrap();
+        assert!(worker.is_none());
+        assert!(matches!(mode, CameraOutputMode::Scalar));
+        let worker_path = PathBuf::from("/nonexistent/r14-worker");
+        let (worker, mode) = CameraSelection::Independent(CameraOptions {
+            worker: Some(worker_path.clone()),
+            mixed_pair: true,
+        })
+        .into_parts()
+        .unwrap();
+        assert_eq!(worker, Some(worker_path.clone()));
+        assert!(matches!(mode, CameraOutputMode::Mixed));
+        let selected = |xyz_rgb_topic| {
+            CameraSelection::Synchronized(SynchronizedCameraOptions {
+                worker: worker_path.clone(),
+                xyz_rgb_topic,
+            })
+            .into_parts()
+        };
+        #[cfg(feature = "rgb-camera")]
+        {
+            let (worker, mode) = selected(None).unwrap();
+            assert_eq!(worker, Some(worker_path.clone()));
+            assert!(matches!(mode, CameraOutputMode::Rgbd));
+            let (worker, mode) = selected(Some("/r14/points".into())).unwrap();
+            assert_eq!(worker, Some(worker_path));
+            let CameraOutputMode::XyzRgb(cloud) = mode else {
+                panic!("cloud mode missing")
+            };
+            assert_eq!(cloud.topic, "/r14/points");
+            assert_eq!(cloud.max_message_bytes.get(), 65_536);
+        }
+        #[cfg(not(feature = "rgb-camera"))]
+        {
+            for topic in [None, Some("/r14/points".into())] {
+                assert_eq!(
+                    selected(topic).err().unwrap().to_string(),
+                    "synchronized cameras require a build with the rgb-camera feature"
+                );
+            }
+        }
+    }
 
     #[test]
     fn pacing_preserves_simulation_step_and_checks_invalid_wall_periods() {

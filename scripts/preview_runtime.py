@@ -79,6 +79,12 @@ M70_BINARY_ROLES = {
     'camera_worker': {'path': 'bin/gz-render-worker', 'package': 'gz-render-worker',
                       'target': 'gz-render-worker', 'features': []},
 }
+R14_PROFILE = ('release; no-default-features; simulator rgb-camera; helpers native-free; '
+               'packaged RGBD worker')
+R14_BINARY_ROLES = {**M70_BINARY_ROLES,
+    'control': {'path': 'bin/gz-sim-control', 'package': 'gz-sim-cli',
+                'target': 'gz-sim-control', 'features': []},
+}
 CAMERA_ICD_DIRECTORY = Path('/usr/share/vulkan/icd.d')
 CAMERA_LIBRARY_DIRECTORIES = (Path('/usr/lib/x86_64-linux-gnu'),
                               Path('/lib/x86_64-linux-gnu'))
@@ -163,11 +169,14 @@ def verify_prefix(prefix):
                 header = stream.read(64)
             if len(header) != 64 or header[:6] != b'\x7fELF\x02\x01' or struct.unpack_from('<H', header, 18)[0] != 62:
                 raise ValueError('CPU binary role is not Linux x86_64 ELF')
-    camera_generation = manifest.get('guide_generation') == 'M70'
+    generation = manifest.get('guide_generation')
+    camera_generation = generation in ('M70', 'R14')
+    camera_roles = R14_BINARY_ROLES if generation == 'R14' else M70_BINARY_ROLES
+    camera_profile = R14_PROFILE if generation == 'R14' else M70_PROFILE
     if camera_generation and (manifest.get('target') != 'ubuntu-24.04-x86_64'
-                              or manifest.get('profile') != M70_PROFILE
-                              or manifest.get('binary_roles') != M70_BINARY_ROLES):
-        raise ValueError('M70 requires the exact four installed binary roles')
+                              or manifest.get('profile') != camera_profile
+                              or manifest.get('binary_roles') != camera_roles):
+        raise ValueError('camera package requires its exact installed binary roles')
     if 'manifest.json' in files:
         raise ValueError('manifest cannot list itself')
     required = {'bin/gz-preview', 'bin/gz-sim-rs', 'bin/gz-drive-command', 'bin/gz-joint-command',
@@ -187,11 +196,16 @@ def verify_prefix(prefix):
             *(r['path'] for r in CPU_VIEWER_BINARY_ROLES.values())})
     if camera_generation:
         required.update({'bin/gz-render-worker', 'INSTALL.md', 'CAPABILITIES.md', 'PREVIEW.md'})
-        for role in M70_BINARY_ROLES.values():
+        if generation == 'R14':
+            required.update({'bin/gz-sim-control', 'share/examples/r14_rgbd.sdf'})
+            if {name for name in files if name.startswith('bin/')} != {
+                    'bin/gz-preview', *(role['path'] for role in camera_roles.values())}:
+                raise ValueError('R14 requires exactly five ELF roles and its launcher')
+        for role in camera_roles.values():
             entry = files.get(role['path'])
             if (not isinstance(entry, dict) or entry.get('mode') != 0o755
                     or type(entry.get('bytes')) is not int or not 0 < entry['bytes'] <= 256 * 1024**2):
-                raise ValueError('M70 requires four bounded executable binary files')
+                raise ValueError('camera package requires bounded executable binary files')
     guide_pairs = ({'INSTALL.md', 'CAPABILITIES.md'},
                    {'M12_INSTALL.md', 'M12_CAPABILITIES.md'})
     if not required <= files.keys() or (not cpu_profile and not any(pair <= files.keys() for pair in guide_pairs)):
@@ -390,16 +404,26 @@ def camera_environment(prefix, partition, runtime):
 
 
 def serve(prefix, http_port, ws_port, partition, *, lifecycle=False, example=None,
-          camera_output=False):
-    if not camera_output:
+          camera_output=False, rgbd_output=False, xyzrgb_topic=None):
+    if xyzrgb_topic is not None and (not rgbd_output or not valid_cloud_topic(xyzrgb_topic)):
+        raise ValueError('xyzrgb topic requires RGBD output and a concrete absolute topic')
+    if camera_output and rgbd_output:
+        raise ValueError('choose camera output or synchronized RGBD output')
+    if not camera_output and not rgbd_output:
         return _serve(prefix, http_port, ws_port, partition,
                       lifecycle=lifecycle, example=example)
     if lifecycle:
         raise ValueError('camera output cannot be combined with lifecycle editing')
     refuse_camera_overrides()
     manifest = verify_prefix(prefix)
-    if manifest.get('guide_generation') != 'M70':
-        raise ValueError('camera output requires the M70 packaged worker')
+    if manifest.get('guide_generation') not in ('M70', 'R14'):
+        raise ValueError('camera output requires a camera-enabled packaged worker')
+    if rgbd_output and manifest.get('guide_generation') != 'R14':
+        raise ValueError('RGBD output requires the R14 package')
+    if rgbd_output and example is None:
+        example = 'r14_rgbd.sdf'
+    if example is not None:
+        example_path(prefix, manifest, example)
     worker = prefix / manifest['binary_roles']['camera_worker']['path']
     runtime = Path(tempfile.mkdtemp(prefix='gz-preview-camera-', dir='/tmp'))
     identity = None
@@ -407,8 +431,9 @@ def serve(prefix, http_port, ws_port, partition, *, lifecycle=False, example=Non
     try:
         identity = runtime.lstat()
         env = camera_environment(prefix, partition, runtime)
+        options = {'rgbd_output': True, 'xyzrgb_topic': xyzrgb_topic} if rgbd_output else {}
         return _serve(prefix, http_port, ws_port, partition, example=example,
-                      worker=worker, child_environment=env, retirement=retirement)
+                      worker=worker, child_environment=env, retirement=retirement, **options)
     finally:
         primary = sys.exception()
         cleanup_error = None
@@ -510,8 +535,16 @@ class ViewerHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+def valid_cloud_topic(topic):
+    # The server performs canonical topic/key admission too, before camera IO.
+    return (isinstance(topic, str) and topic.startswith('/') and len(topic) <= 4096
+            and not any(c.isspace() or ord(c) < 32 or c in '*?#$\\' for c in topic)
+            and all(part and part not in ('.', '..') for part in topic[1:].split('/')))
+
+
 def _serve(prefix, http_port, ws_port, partition, *, lifecycle=False, example=None,
-           worker=None, child_environment=None, retirement=None, zenoh_port=7449, cpu_profile=False):
+           worker=None, child_environment=None, retirement=None, zenoh_port=7449, cpu_profile=False,
+           rgbd_output=False, xyzrgb_topic=None):
     if cpu_profile:
         cpu_ports(http_port, ws_port, zenoh_port)
     world = prefix / ('share/gz-sim/m8_diff_drive.sdf' if cpu_profile else 'share/robot.sdf')
@@ -545,6 +578,10 @@ def _serve(prefix, http_port, ws_port, partition, *, lifecycle=False, example=No
             command.append('--web-lifecycle')
         if worker is not None:
             command.extend(['--camera-worker', str(worker)])
+        if rgbd_output:
+            command.append('--camera-rgbd-pair')
+        if xyzrgb_topic is not None:
+            command.extend(['--camera-xyzrgb-topic', xyzrgb_topic])
         # Even a constructor exception can leave spawn outcome uncertain.
         if retirement is not None:
             retirement['confirmed'] = False
@@ -618,6 +655,10 @@ def main(argv=None, prefix=None):
     run.add_argument('--ws-port', type=int, default=9014)
     run.add_argument('--camera-output', action='store_true',
                      help='use the manifest-verified M70 camera worker and system lavapipe')
+    run.add_argument('--rgbd-output', action='store_true',
+                     help='run the R14 synchronized RGBD scene with the packaged worker')
+    run.add_argument('--xyzrgb-topic', metavar='TOPIC',
+                     help='publish organized XYZ+RGB on a concrete topic; requires --rgbd-output')
     run.add_argument('--lifecycle', action='store_true',
                      help='enable existing local lifecycle controls and publication credit')
     run.add_argument('--example', metavar='BASENAME',
@@ -658,13 +699,23 @@ def main(argv=None, prefix=None):
                          + ' (choose from 8080, 8081, 8082)')
         if not 1024 <= args.ws_port <= 65535:
             raise ValueError('WebSocket port must be in 1024..=65535')
-        if args.camera_output and args.lifecycle:
+        if args.xyzrgb_topic is not None and (not args.rgbd_output or not valid_cloud_topic(args.xyzrgb_topic)):
+            raise ValueError('xyzrgb topic requires RGBD output and a concrete absolute topic')
+        if args.camera_output and args.rgbd_output:
+            raise ValueError('choose camera output or synchronized RGBD output')
+        if (args.camera_output or args.rgbd_output) and args.lifecycle:
             raise ValueError('camera output cannot be combined with lifecycle editing')
         options = {}
         if args.camera_output:
-            if manifest.get('guide_generation') != 'M70':
-                raise ValueError('camera output requires the M70 packaged worker')
+            if manifest.get('guide_generation') not in ('M70', 'R14'):
+                raise ValueError('camera output requires a camera-enabled packaged worker')
             options['camera_output'] = True
+        if args.rgbd_output:
+            if manifest.get('guide_generation') != 'R14':
+                raise ValueError('RGBD output requires the R14 package')
+            options['rgbd_output'] = True
+            if args.xyzrgb_topic is not None:
+                options['xyzrgb_topic'] = args.xyzrgb_topic
         if args.lifecycle:
             options['lifecycle'] = True
         if args.example is not None:

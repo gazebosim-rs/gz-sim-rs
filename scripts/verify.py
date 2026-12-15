@@ -1110,7 +1110,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     # recovery. The paired relocation flag lives in rustc-coverage.py.
     profile_name = "%p-%m%c.profraw" if sys.platform == "linux" else "%p-%m.profraw"
     env["LLVM_PROFILE_FILE"] = str(raw_dir / profile_name)
-    for key in ("GZ_RENDER_CLI_PATH", "GZ_RENDER_WORKER_PATH", "GZ_RENDER_EXECUTABLES_JSON"):
+    for key in ("GZ_RENDER_CLI_PATH", "GZ_RENDER_WORKER_PATH", "GZ_RENDER_EXECUTABLES_JSON",
+                "GZ_R14_INSTALLED_PREFIX"):
         env.pop(key, None)
     prepared_executables = None
     if name == "renderer":
@@ -2403,8 +2404,13 @@ def supervise_budget(environment, deadline, *, started=None):
     directory = Path(tempfile.mkdtemp(prefix="run-", dir=output))
     # Nested command owners stop before this supervisor. In particular, the
     # wire-client qualifier needs time to reap its separately owned server.
+    # CI producers also leave 30 seconds for original evidence upload before
+    # optional compiler-cache admission, whose >120-second guard stays intact.
+    ci_cache_role = "--ci-run-name" in sys.argv[1:] and any(mode in sys.argv[1:] for mode in (
+        "--ci-ordinary-core", "--ci-headless-core", "--ci-renderer-core", "--renderer-companion"))
+    child_reserve = 150 if ci_cache_role else 120
     child = dict(environment, GZ_VERIFY_BUDGET_CHILD=str(os.getpid()),
-                 GZ_VERIFY_DEADLINE=str(deadline - 120))
+                 GZ_VERIFY_DEADLINE=str(deadline - child_reserve))
     command = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]]
     if started is None:
         started = time.monotonic()

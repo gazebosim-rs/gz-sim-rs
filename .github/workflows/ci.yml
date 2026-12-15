@@ -111,9 +111,12 @@ jobs:
           from profile_process import remaining_budget
           remaining_budget(os.environ, reserve=120)
           PYTHON
-          sudo apt-get update
+          # Select only the runner's existing signed Ubuntu source. Unrelated
+          # image repositories are neither edited nor used for these dependencies.
+          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
       - name: Fingerprint compiler and native build environment
         if: steps.qualification.outputs.reused != 'true'
         id: cache_inputs
@@ -380,9 +383,12 @@ jobs:
           from profile_process import remaining_budget
           remaining_budget(os.environ, reserve=120)
           PYTHON
-          sudo apt-get update
+          # Select only the runner's existing signed Ubuntu source. Unrelated
+          # image repositories are neither edited nor used for these dependencies.
+          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
       - name: Fingerprint compiler and native build environment
         if: steps.qualification.outputs.reused != 'true'
         id: cache_inputs
@@ -646,9 +652,12 @@ jobs:
           from profile_process import remaining_budget
           remaining_budget(os.environ, reserve=120)
           PYTHON
-          sudo apt-get update
+          # Select only the runner's existing signed Ubuntu source. Unrelated
+          # image repositories are neither edited nor used for these dependencies.
+          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
       - name: Fingerprint compiler and native build environment
         if: steps.qualification.outputs.reused != 'true'
         id: cache_inputs
@@ -910,9 +919,12 @@ jobs:
           from profile_process import remaining_budget
           remaining_budget(os.environ, reserve=120)
           PYTHON
-          sudo apt-get update
+          # Select only the runner's existing signed Ubuntu source. Unrelated
+          # image repositories are neither edited nor used for these dependencies.
+          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
       - name: Fingerprint compiler and native build environment
         if: steps.qualification.outputs.reused != 'true'
         id: cache_inputs

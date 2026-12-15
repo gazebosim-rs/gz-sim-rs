@@ -1,3 +1,85 @@
+# Current selected delivery: R14 installed RGBD and colored point clouds
+
+The owner authorized obsolete build-artifact cleanup on2026-12-15. Root removed
+4,551 unused dependency archives/compiler metadata files from an older cache lane,
+freeing6,951,899,136bytes in8.904seconds. Free space rose to65.41GiB, above the
+retained64GiB admission floor. Test executables, coverage data, reports, logs,
+Fuel, the live demo, current R14 cache and pending worktrees were preserved.
+The capacity blocker is resolved; final corrected verification is pending.
+
+R14 remains unaccepted after two failed consolidated attempts. The corrected
+normal hook returned/reaped with exit1 after1,331.39seconds (22m11s); exact hosted
+CI49567552527 ended failed after28m02s. Ordinary CI passed, two coverage producers
+exhausted their budgets, and the companion failed before tests because an unrelated
+Microsoft APT repository returned403. Both timed-out producers saved compiler
+products under the unchanged cache-admission guard; failed evidence stays failed.
+
+The final source correction batch defers camera capture when an accepted remote
+reset requires IO preparation, adds phase-specific external-test diagnostics, fixes
+a group-writable cache-admission test fixture while retaining its refusal control,
+and selects the runner's existing signed Ubuntu sources for dependency setup.
+The original failed sources, targets, archives and evidence are preserved.
+No passing corrected verification, package/browser proof or Main promotion exists.
+
+Measured bottlenecks in the second local attempt: pressure cases900.93/887.74seconds
+(15m01s/14m48s) and415.09/437.07seconds (6m55s/7m17s), running in parallel;
+instrumented builds5m28s/6m08s;530 Python tests132.454seconds with four fixture-mode
+failures. Release compilation including a35.10second cache copy took279.59seconds
+(4m40s), versus873.45seconds (14m33s) cold. Provisional package assembly took47.21seconds;
+canonical producer umask022 assembly took35.38seconds after safe extraction exposed
+the original notice-mode mismatch. These component results are not acceptance.
+
+Another full local run currently lacks the required64GiB free-space admission
+floor; about59GiB is free. Additional storage or an isolated runner is requested.
+No preserved data is deleted, capacity purchased, guard weakened or demo restarted.
+
+## Earlier R14 checkpoints
+
+The failed hosted run also exposed a stale24-case runtime roster. The correction
+retains all24 cases and requires the new25th RGBD admission case, with missing,
+failed, skipped and substituted-case controls. Hosted CI49558713485 ended failed;
+all three coverage jobs exhausted their budgets on the standard runners.
+
+R14 implementation, regression Source and documentation are complete with
+independent Source review. The first final normal failed at exact staged tree
+`9ea5155a7b9766162f09f430b50048aba552817e` after 1,364.38 seconds;
+its actual Git exit was1 and owned cleanup completed. The independently reviewed
+correction batch adds direct CLI mode conflicts, uses the authored standard
+field-of-view constant and observes workers across all CLI threads. This corrected
+candidate is unverified. The original failed worktree and all evidence remain
+unchanged; no failing result is relabeled passing.
+
+The separate 148 packaging/launcher tests passed in33.866seconds. Five fresh
+release ELFs built in873.455seconds; provisional assembly took36.786seconds and
+installed inventory verification0.877seconds. Those component results do not
+establish phase acceptance. The longest completed headless pressure case took
+934.78seconds; profile builds took334 and390seconds concurrently. Exact hosted
+CI and all remaining acceptance gates still require actual current-source proof.
+
+R14 is authorized for implementation through completion: expose the existing
+synchronized64x64 RGBD and optional organized XYZ+RGB cloud through the explicit
+camera CLI mode and a source-bound installed camera package. See
+[R14_INSTALLED_RGBD.md](R14_INSTALLED_RGBD.md). The default CPU package and existing
+camera modes remain unchanged. Dependencies are shipped R11–R13; candidate parent
+is the independently Source-reviewed, unverified verification snapshot
+`2d208c6c67946064a73ec968d1bf5fa37038eea6` over Main
+`c999f33216051101fd2351418010115cecae60ad`.
+
+R13 is closed by its explicit owner incomplete-test exception at that exact Main;
+its remaining hosted/official gates are waived and unverified for R13 only.
+Older R13-in-progress text below is historical. No R14 qualification, successful
+sub30minute result, acceptance, Main promotion or new release is claimed.
+
+Complete implementation, meaningful regression Source, documentation and
+independent Source review, then run one consolidated final cycle. Preserve normal
+hooks, strict coverage, exact hosted CI, independent audits and applicable
+package/clean-install/application proof under one end-to-end deadline below
+30minutes including setup and cleanup. Report actual duration and bottlenecks;
+timeout or incomplete work is failure. No per-edit checks or demo restart.
+Root owns operations and publication. Preserve Fuel and all original evidence.
+
+## Historical checkpoints before R14 selection
+
 ## Current selected delivery: R12 accepted; R13 XYZ+RGB observed fixture failures; isolated Source corrections
 
 R12 organized 64 by 64 XYZ-only cloud is accepted on Main

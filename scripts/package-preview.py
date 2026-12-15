@@ -58,6 +58,7 @@ M70_CAMERA_EXAMPLES = (
     'm63_two_rgb_cameras.sdf', 'm64_rgb_cylinder.sdf', 'm66_rgb_sphere.sdf',
     'm67_rgb_ellipsoid.sdf', 'm68_depth_primitives.sdf', 'm69_two_depth_cameras.sdf',
 )
+R14_CAMERA_EXAMPLES = ('r14_rgbd.sdf',)
 CPU_VIEWER_PROFILE = 'local-cpu-viewer-v1'
 CPU_VIEWER_BINARY_ROLES = {
     'gz-sim-rs': {'path': 'bin/gz-sim-rs', 'package': 'gz-sim-cli',
@@ -114,11 +115,20 @@ M70_BINARY_ROLES = {
     'camera_worker': {'path': 'bin/gz-render-worker', 'package': 'gz-render-worker',
                       'target': 'gz-render-worker', 'features': []},
 }
+R14_PROFILE = ('release; no-default-features; simulator rgb-camera; helpers native-free; '
+               'packaged RGBD worker')
+R14_BINARY_ROLES = {**M70_BINARY_ROLES,
+    'control': {'path': 'bin/gz-sim-control', 'package': 'gz-sim-cli',
+                'target': 'gz-sim-control', 'features': []},
+}
 M70_ROLE_SOURCES = {
     'simulator': ('bin', 'crates/gz-sim-cli/src/main.rs'),
     'drive_command': ('example', 'crates/gz-sim-server/examples/drive_command.rs'),
     'joint_command': ('example', 'crates/gz-sim-server/examples/joint_command.rs'),
     'camera_worker': ('bin', 'crates/gz-render-worker/src/main.rs'),
+}
+R14_ROLE_SOURCES = {**M70_ROLE_SOURCES,
+    'control': ('bin', 'crates/gz-sim-cli/src/bin/gz-sim-control.rs'),
 }
 
 
@@ -647,27 +657,34 @@ def assemble(spec, output, archive=None):
     if spec.get('schema_version') != 1 or spec.get('target') != 'ubuntu-24.04-x86_64':
         raise ValueError('only the admitted Ubuntu 24.04 x86_64 package is supported')
     generation = spec.get('guide_generation', 'M44')
-    if type(generation) is not str or generation not in ('M44', 'M60', 'M65', 'M70'):
-        raise ValueError('guide_generation must be M44, M60, M65 or M70')
+    if type(generation) is not str or generation not in ('M44', 'M60', 'M65', 'M70', 'R14'):
+        raise ValueError('guide_generation must be M44, M60, M65, M70 or R14')
     guide_sources = {
         'M44': ('M44_INSTALL.md', 'M44_CAPABILITIES.md', 'M44_PREVIEW.md'),
         'M60': ('M60_INSTALL.md', 'M60_CAPABILITIES.md', 'M60_PREVIEW.md'),
         'M65': ('M65_INSTALL.md', 'M65_CAPABILITIES.md', 'M65_PREVIEW.md'),
         'M70': ('M70_INSTALL.md', 'M70_CAPABILITIES.md', 'M70_PREVIEW.md'),
+        'R14': ('R14_INSTALL.md', 'R14_CAPABILITIES.md', 'R14_PREVIEW.md'),
     }[generation]
-    selected_examples = NOISY_EXAMPLES + M65_FLEET_EXAMPLES if generation in ('M65', 'M70') else NOISY_EXAMPLES
-    if generation == 'M70':
+    selected_examples = NOISY_EXAMPLES + M65_FLEET_EXAMPLES if generation in ('M65', 'M70', 'R14') else NOISY_EXAMPLES
+    if generation in ('M70', 'R14'):
         selected_examples += M70_CAMERA_EXAMPLES
+    if generation == 'R14':
+        selected_examples += R14_CAMERA_EXAMPLES
+    binary_roles = R14_BINARY_ROLES if generation == 'R14' else M70_BINARY_ROLES
+    role_sources = R14_ROLE_SOURCES if generation == 'R14' else M70_ROLE_SOURCES
+    control_ids = set()
     repositories = spec['repositories']
     if set(repositories) != {'gz-sim-rs', 'gzweb-rs'} or not all(
             isinstance(value, str) and COMMIT.fullmatch(value) for value in repositories.values()):
         raise ValueError('exact simulator and viewer commit identities are required')
-    if generation == 'M70':
+    if generation in ('M70', 'R14'):
         selected_roles = {}
-        for role, definition in M70_BINARY_ROLES.items():
+        for role, definition in binary_roles.items():
             if not isinstance(spec.get(role), dict):
-                raise ValueError('M70 requires all four release artifact roles')
-            kind, source = M70_ROLE_SOURCES[role]
+                raise ValueError('M70 requires all four release artifact roles' if generation == 'M70'
+                                 else 'R14 requires all five release artifact roles')
+            kind, source = role_sources[role]
             selected_roles[role] = binary_input(
                 spec[role], definition['target'], definition['package'],
                 expected_features=definition['features'], expected_kind=kind,
@@ -676,6 +693,8 @@ def assemble(spec, output, archive=None):
         sender, helper_ids = selected_roles['drive_command']
         joint_sender, joint_ids = selected_roles['joint_command']
         worker, worker_ids = selected_roles['camera_worker']
+        if generation == 'R14':
+            control, control_ids = selected_roles['control']
     else:
         simulator, native_ids = binary_input(spec['simulator'], 'gz-sim-rs', 'gz-sim-cli')
         sender, helper_ids = binary_input(spec['drive_command'], 'drive_command', 'gz-sim-server')
@@ -711,7 +730,7 @@ def assemble(spec, output, archive=None):
     worker_admitted_ids = set()
     native_package_names = {}
     required_configurations = {'native', 'viewer-webgpu', 'viewer-webgl2'}
-    if generation == 'M70':
+    if generation in ('M70', 'R14'):
         required_configurations.add('worker')
     for record in metadata:
         document = json_file(bound_file(record['path'], record['sha256'], 64 * 1024 * 1024))
@@ -740,16 +759,16 @@ def assemble(spec, output, archive=None):
                           'packages': [by_id[identity] for identity in selected]})
     if configurations != required_configurations:
         raise ValueError('native and both accepted viewer feature graphs are required')
-    if not (native_ids | helper_ids | joint_ids) <= admitted_ids:
+    if not (native_ids | helper_ids | joint_ids | control_ids) <= admitted_ids:
         raise ValueError('notices omit native compiler artifact packages')
-    if generation == 'M70':
+    if generation in ('M70', 'R14'):
         if not worker_ids <= worker_admitted_ids:
             raise ValueError('notices omit worker compiler artifact packages')
         gpu_packages = {'gz-render-worker', 'gz-renderer', 'bevy', 'bevy_internal',
                         'bevy_render', 'bevy_core_pipeline', 'bevy_pbr',
                         'wgpu', 'wgpu-core', 'wgpu-hal'}
         if any(native_package_names[identity] in gpu_packages
-               for identity in native_ids | helper_ids | joint_ids):
+               for identity in native_ids | helper_ids | joint_ids | control_ids):
             raise ValueError('M70 native roles must remain GPU-free')
     extras = {name: regular(path, 1024 * 1024) for name, path in spec['extra_notices'].items()}
     if not {'licenses/Apache-2.0.txt', 'OSRF-NOTICE.txt', 'Geist-OFL.txt',
@@ -776,8 +795,10 @@ def assemble(spec, output, archive=None):
         copy_file(simulator, prefix / 'bin/gz-sim-rs', 0o755, spec['simulator']['sha256'])
         copy_file(sender, prefix / 'bin/gz-drive-command', 0o755, spec['drive_command']['sha256'])
         copy_file(joint_sender, prefix / 'bin/gz-joint-command', 0o755, spec['joint_command']['sha256'])
-        if generation == 'M70':
+        if generation in ('M70', 'R14'):
             copy_file(worker, prefix / 'bin/gz-render-worker', 0o755, spec['camera_worker']['sha256'])
+        if generation == 'R14':
+            copy_file(control, prefix / 'bin/gz-sim-control', 0o755, spec['control']['sha256'])
         copy_file(regular(ROOT / 'scripts/preview_runtime.py'), prefix / 'bin/gz-preview', 0o755)
         copy_file(regular(ROOT / 'examples/m19_robot.sdf'), prefix / 'share/robot.sdf')
         copy_file(mesh, prefix / 'share/meshes/m16-asymmetric.obj', expected=mesh_sha)
@@ -792,9 +813,9 @@ def assemble(spec, output, archive=None):
         for name, path in viewer.items():
             copy_file(path, prefix / 'web' / name, expected=spec['viewer_files'][name])
         for source_name, installed_name in zip(guide_sources, ('INSTALL.md', 'CAPABILITIES.md', 'PREVIEW.md')):
-            maximum = MAX_EXAMPLE if generation in ('M60', 'M65', 'M70') else MAX_FILE
+            maximum = MAX_EXAMPLE if generation in ('M60', 'M65', 'M70', 'R14') else MAX_FILE
             source = regular(ROOT / 'docs' / source_name, maximum)
-            if generation in ('M60', 'M65', 'M70') and source.resolve() != ROOT.resolve() / 'docs' / source_name:
+            if generation in ('M60', 'M65', 'M70', 'R14') and source.resolve() != ROOT.resolve() / 'docs' / source_name:
                 raise ValueError(generation + ' guide source may not traverse linked directories')
             copy_file(source, prefix / installed_name)
         copy_file(regular(ROOT / 'LICENSE'), prefix / 'LICENSE')
@@ -818,14 +839,14 @@ def assemble(spec, output, archive=None):
                     'mode': stat.S_IMODE(path.stat().st_mode)}
         manifest = {'schema_version': 1, 'target': spec['target'], 'repositories': repositories,
                     'guide_generation': generation,
-                    'profile': (M70_PROFILE if generation == 'M70'
+                    'profile': (R14_PROFILE if generation == 'R14' else M70_PROFILE if generation == 'M70'
                                 else 'release; no-default-features; no rgb-camera'),
                     'viewer_gzip_bytes': budgets, 'files': files}
-        if generation == 'M70':
+        if generation in ('M70', 'R14'):
             manifest['binary_roles'] = {
                 role: {key: (list(value) if isinstance(value, list) else value)
                        for key, value in definition.items()}
-                for role, definition in M70_BINARY_ROLES.items()}
+                for role, definition in binary_roles.items()}
         with (prefix / 'manifest.json').open('x') as stream:
             stream.write(json.dumps(manifest, indent=2) + '\n')
             stream.flush()

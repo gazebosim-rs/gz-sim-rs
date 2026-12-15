@@ -121,6 +121,11 @@ can retain compiler products. Outer timeout, signal, unknown completion, forks,
 external cancellation and reused qualification cannot admit saves. Optional
 cache admission requires more than 120 seconds remaining; cache-save failure is
 nonfatal only to that compiler-cache step and cannot change failed gate status.
+The four cache-producing CI roles with an explicit `--ci-run-name` give their
+child a cutoff 150 seconds before the unchanged outer deadline. The extra 30
+seconds allows original evidence upload before optional cache admission. Local
+normal verification and the CI aggregate retain their 120-second child reserve;
+failed checks remain failed even when their compiler products can be retained.
 
 Official pinned action contracts: [cache 4.3.0](https://raw.githubusercontent.com/actions/cache/0057852bfaa89a56745cba8c7296529d2fc39830/action.yml)
 and [download-artifact 4.3.0](https://raw.githubusercontent.com/actions/download-artifact/d3f86a106a0bac45b974a628896c90dbdf5c8093/action.yml),
