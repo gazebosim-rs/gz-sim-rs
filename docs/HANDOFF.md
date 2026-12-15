@@ -1,5 +1,23 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The fourth attempt is failed/cancelled, not accepted. Two hosted renderer jobs
+stopped before testing because downloading/unpacking a6,045,532,817byte compiler
+cache exceeded the2minute restore step. Root cancelled the irrecoverably failed
+attempt to avoid redundant long tests; all actual outcomes/partial evidence remain
+retained. CI49587429269 fully retired16:28:02Z (586.645s afterstart); the local
+Root batch retired659.361s afterstart. Normal completion was interrupted and its
+wrapper produced no final normal result; no normal pass or success audit exists.
+
+The independently reviewed correction changes the four restore caps to5minutes
+inside the unchanged29minute shared hosted deadline. Existing remaining-budget
+checks, work cutoffs, keys, ABI boundaries, fresh tests/RAW, strict coverage and
+2minute optional save cap remain unchanged. No checks were run during correction.
+The new candidate is based on unqualified2cf8ddf1c2991e33ee0f0cec0c5b3f15fcad10ee,
+which includes the reviewed APT/cache corrections and all R14 product Source.
+Full normal/hosted/audit/package/application gates remain pending on this tree.
+
+## Earlier qualification checkpoints
+
 The third consolidated attempt remains failed: normal hook1,408.773seconds
 (23m29s), exact hosted CI49578008765 failed27m56s. Both local coverage profiles
 completed above95% line/region thresholds; the533-case Python batch failed only

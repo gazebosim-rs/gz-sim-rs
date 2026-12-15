@@ -192,6 +192,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             for actual_environment in ("['rustc', '-vV']", 'dpkg-query', 'mesa-vulkan-drivers',
                                        'libssl-dev', 'ImageOS', 'ImageVersion', 'sha256'):
                 self.assertIn(actual_environment, fingerprint)
+            self.assertIn('        timeout-minutes: 5\n', restore)
             self.assertIn("SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'", restore)
             self.assertNotIn('continue-on-error', restore)
             self.assertIn('continue-on-error: true', save)

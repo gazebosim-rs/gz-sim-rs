@@ -114,6 +114,11 @@ OS/architecture, pinned compiler and actual native/image fingerprint, manifests,
 locks, configuration, instrumentation wrapper and profile contract. Cargo still
 checks its fingerprints; all tests, graphs and RAW are fresh. Never cache RAW,
 coverage evidence, passing status, Python environments or qualification results.
+The restore action has a five-minute maximum within the shared 29-minute
+workflow window, including download and unpacking. The 2026-12-15 R14 attempt's
+6,045,532,817-byte renderer cache exceeded the former two-minute step before
+any tests ran; that attempt remains failed. Restore time consumes the existing
+window and does not renew the work cutoff, setup budget or qualification gates.
 The exact role/recipe/commit cache key remains primary. A same-role fallback
 may restore older recipe hashes only within the identical platform, pinned
 compiler and native/image fingerprint. The independent renderer may additionally

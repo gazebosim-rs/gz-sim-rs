@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Third normal/hosted attempt failed; genuine installed application components passed. Reviewed APT fixture and bounded compiler-cache corrections complete; final exact-Source gates pending, no acceptance/Main promotion."
+      "verification_status": "Fourth attempt failed setup/cancelled; reviewed bounded restore-budget correction complete. All final exact-Source gates pending; no acceptance/Main promotion."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -71828,7 +71828,7 @@
     "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results."
   },
   "current_R14_verification": {
-    "state": "apt_fixture_and_cache_throughput_source_complete_unverified",
+    "state": "reviewed_restore_setup_budget_correction_unverified",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71846,7 +71846,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-restore-20261215",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71898,8 +71898,8 @@
       "test_executables_and_evidence_preserved": true,
       "blocker_resolved": true
     },
-    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
-    "current_parent": "b8f2e74603b01c0f8039f067ca91a30646f9e73f",
+    "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
+    "current_parent": "2cf8ddf1c2991e33ee0f0cec0c5b3f15fcad10ee",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71931,6 +71931,23 @@
       "free_after_bytes": 69033406464,
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
-    "current_corrections": "Private native apt-cache policy fixture; ABI/platform/compiler/native-image-scoped compiler-product restore fallback with unchanged inner namespace and fresh checks/RAW; companion may reuse identical core-renderer compiler products; bounded two-minute optional cache saves. Independently Source reviewed; new complete-tree verification pending."
+    "current_corrections": "Four compiler cache restore caps2→5minutes inside unchanged shared29minute deadline; existing workflow control assertion and documentation updated. Independently Source reviewed; no new verification yet.",
+    "fourth_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
+      "tree": "f8bb8216385494e9c6b2ea66331752ea81d99bbc",
+      "unqualified_commit": "2cf8ddf1c2991e33ee0f0cec0c5b3f15fcad10ee",
+      "hosted_run": 49587429269,
+      "all_jobs_terminal": true,
+      "hosted_conclusion": "FAILURE",
+      "core_renderer_and_companion_failed_setup_restore_timeout_seconds": 120,
+      "restore_cache_bytes": 6045532817,
+      "ordinary_and_headless": "CANCELLED",
+      "last_job_completed_at": "2026-12-15T16:28:02Z",
+      "hosted_wall_seconds": 586.645167,
+      "root_local_retired_seconds": 659.3610207049642,
+      "normal_interrupted_no_final_result": true,
+      "original_partial_evidence_preserved": true,
+      "accepted": false
+    }
   }
 }
