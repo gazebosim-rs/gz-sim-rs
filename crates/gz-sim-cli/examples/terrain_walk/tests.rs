@@ -160,6 +160,7 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
             tread_change: None,
             soft_touchdown: false,
             planted_transfer: false,
+            cushion_recontact: false,
             baseline_first: false,
             track_touchdown: false,
             benchmark: false
@@ -267,6 +268,7 @@ fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()>
             tread_change: None,
             soft_touchdown: false,
             planted_transfer: false,
+            cushion_recontact: false,
             baseline_first: false,
             track_touchdown: false,
             benchmark: false
@@ -489,6 +491,7 @@ fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() ->
         tracked_first: true,
         soft_touchdown: false,
         planted_transfer: false,
+        cushion_recontact: false,
         baseline_first: false,
         track_touchdown: true,
     })?;
@@ -701,5 +704,80 @@ fn raised_tread_keeps_the_second_foothold_through_the_third_landing() -> Result<
         Ok(())
     })?;
     assert!(second.is_some() && third);
+    Ok(())
+}
+
+#[test]
+fn recontact_world_pair_and_impulse_weighted_slip() -> Result<()> {
+    let switch = r#" cushion_recontact="true""#;
+    for (a, b) in [
+        (Course::Cushioned { seed: 73 }, Course::Planted { seed: 73 }),
+        (
+            Course::ChangingCushioned {
+                change: TreadChange::Lower,
+            },
+            Course::ChangingPlanted {
+                change: TreadChange::Lower,
+            },
+        ),
+    ] {
+        assert_eq!(a.world().replace(switch, ""), b.world());
+    }
+    assert!(Args::try_parse_from(["terrain_walk", "out", "--cushion-recontact"]).is_err());
+    assert!(
+        Args::try_parse_from([
+            "terrain_walk",
+            "out",
+            "--planted-transfer",
+            "--cushion-recontact",
+            "--unseen-seed",
+            "73"
+        ])
+        .is_err()
+    );
+    let course = Course::Cushioned { seed: 73 };
+    let mut sim = load(&course.world())?;
+    let (robot, _) = bind(&mut sim, course)?;
+    let mut frame = Frame::observe(&sim, &robot, 0)?;
+    frame.robot.loaded = [true, false];
+    frame.deck_impulse_ns = vec![[0.4, 0.], [0.1, 0.], [-0.2, 0.]];
+    frame.witness_slip_m_s = vec![[1., 3.], [2., 5.], [100., 0.]];
+    let mut bytes = Vec::new();
+    measure::write_loads(&mut bytes, &[frame], Pair::Cushioned)?;
+    let row: serde_json::Value = serde_json::from_slice(&bytes)?;
+    assert!((row["loaded_slip_m_s"][0].as_f64().unwrap() - 1.2).abs() < 1e-12);
+    assert_eq!(row["loaded_slip_m_s"][1], 0.);
+    Ok(())
+}
+
+#[test]
+fn full_rate_history_keeps_a_tracking_command_between_display_frames() -> Result<()> {
+    use gz_sim_scene::joint_posture::footsteps::TouchdownTracking;
+
+    let course = Course::Cushioned { seed: 73 };
+    let mut sim = load(&course.world())?;
+    let (robot, _) = bind(&mut sim, course)?;
+    let mut frame = Frame::observe(&sim, &robot, 0)?;
+    frame.robot.tick = 101;
+    let command = TouchdownTracking {
+        step_index: 0,
+        swing_foot: 1,
+        chosen_x_m: 0.14,
+        foot_x_m: 0.12,
+        foot_velocity_x_m_s: 0.05,
+        correction_m: 0.018,
+    };
+    frame.tracking = Some(command);
+    for pair in [Pair::Cushioned, Pair::Planted] {
+        let mut out = Vec::new();
+        measure::write_loads(&mut out, std::slice::from_ref(&frame), pair)?;
+        let row: serde_json::Value = serde_json::from_slice(&out)?;
+        assert_eq!(row["tick_ms"], 101);
+        if pair == Pair::Cushioned {
+            assert_eq!(row["tracking"], serde_json::to_value(command)?);
+        } else {
+            assert!(row.get("tracking").is_none());
+        }
+    }
     Ok(())
 }

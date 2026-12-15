@@ -49,12 +49,38 @@ pub struct PlantedTransfer {
     pub minimum_share: f64,
 }
 
+/// Extra motor-reference changes after a weight-bearing landing foot loses contact.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct RecontactCushion {
+    pub step_index: u16,
+    pub swing_foot: usize,
+    pub touchdown_tick: u64,
+    /// Committed public clock of the first unloaded interval after touchdown.
+    pub unloaded_tick: u64,
+    pub previous_impulse_ns: f64,
+    pub horizontal_adjustment_m: f64,
+    /// Positive raises the swing-foot vertical reference.
+    pub height_adjustment_m: f64,
+    /// Signed change to the minimum inverse dynamics weight fraction.
+    pub minimum_share_adjustment: f64,
+}
+
+impl RecontactCushion {
+    /// Bound on the absolute additional vertical leg reference in metres.
+    pub const MAX_HEIGHT_M: f64 = 0.013;
+}
+
 #[derive(Clone, Default)]
 pub(super) struct StepTracking {
     pub(super) components: Option<[bool; 2]>,
     enabled: bool,
     soft_enabled: bool,
     plant_enabled: bool,
+    cushion_enabled: bool,
+    cushion: Option<RecontactCushion>,
+    // First contact interruption and the measured closing speed scale at that instant.
+    first_unloaded: Option<(u64, f64)>,
+    filtered_excess_ns: f64,
     plant: Option<PlantedTransfer>,
     first_load: Option<u64>,
     approach_reach_m: Option<f64>,
@@ -65,11 +91,58 @@ pub(super) struct StepTracking {
 }
 
 impl StepTracking {
+    fn return_command(
+        &mut self,
+        plant: PlantedTransfer,
+        tick: u64,
+        vertical_speed_m_s: f64,
+        release: f64,
+        excess_impulse: impl FnOnce() -> Result<f64, PhysicsError>,
+    ) -> Result<Option<RecontactCushion>, PhysicsError> {
+        if !self.cushion_enabled {
+            return Ok(None);
+        }
+        if self.first_unloaded.is_none() && plant.previous_impulse_ns <= 0.001 {
+            // A closing foot travelling 2–2.3 mm in twenty milliseconds
+            // engages the compliance progressively. Sample COM speed once at loss.
+            let scale = ((-vertical_speed_m_s - 0.100) / (0.115 - 0.100)).clamp(0., 1.);
+            self.first_unloaded = Some((tick, scale));
+        }
+        let Some((unloaded_tick, scale)) = self.first_unloaded else {
+            return Ok(None);
+        };
+        let age = tick - unloaded_tick + 1;
+        if scale == 0. || age >= 150 {
+            return Ok(None);
+        }
+        // Extend during the gap. As the foot takes weight, allow the knee
+        // to yield to both its own reaction and excess total support.
+        // Integrating that second signal over several ticks limits chatter
+        // when the two feet share an impulse between neighboring solver ticks.
+        self.filtered_excess_ns =
+            (0.88 * self.filtered_excess_ns + 0.12 * excess_impulse()?).clamp(-0.5, 1.);
+        let yield_mm = -8. + 10. * self.filtered_excess_ns + 6. * plant.previous_impulse_ns.min(1.);
+        let age = age as f64;
+        let envelope =
+            scale * trajectory::ramp(age, 0, 22) * (1. - trajectory::ramp(age, 75, 150)) * release;
+        Ok(Some(RecontactCushion {
+            step_index: plant.step_index,
+            swing_foot: plant.swing_foot,
+            touchdown_tick: plant.touchdown_tick,
+            unloaded_tick,
+            previous_impulse_ns: plant.previous_impulse_ns,
+            horizontal_adjustment_m: 0.,
+            height_adjustment_m: 0.001 * yield_mm * envelope,
+            minimum_share_adjustment: 0.,
+        }))
+    }
+
     pub(super) fn configured(controller: &FootstepController) -> Self {
         Self {
             enabled: controller.track_touchdown,
             soft_enabled: controller.soft_touchdown,
             plant_enabled: controller.planted_transfer,
+            cushion_enabled: controller.cushion_recontact,
             ..Default::default()
         }
     }
@@ -107,6 +180,25 @@ impl PostureController {
     /// Landing-foot motor references and supporting load for the latest actuator tick.
     pub fn planted_transfer(&self) -> Option<&PlantedTransfer> {
         self.foothold.as_ref()?.tracking.plant.as_ref()
+    }
+
+    /// Extra weight-acceptance command issued after a break in contact.
+    pub fn recontact_cushion(&self) -> Option<&RecontactCushion> {
+        self.foothold.as_ref()?.tracking.cushion.as_ref()
+    }
+
+    /// Override return-impact control during the current planted response.
+    pub fn set_recontact_cushion_for_step(
+        &mut self,
+        step_index: u16,
+        enabled: bool,
+    ) -> Result<(), PhysicsError> {
+        let t = &mut self.current_step(step_index)?.tracking;
+        if !t.plant_enabled || t.plant.is_none() {
+            return Err(PhysicsError::InvalidValue);
+        }
+        t.cushion_enabled = enabled;
+        Ok(())
     }
 
     /// Override weight acceptance for this tracked, soft touchdown only. Can be
@@ -170,6 +262,7 @@ impl FootstepController {
         step: &mut SensedStep,
         be: &PhysicsBackend,
         tick: u64,
+        weight_impulse_ns: f64,
     ) -> Result<(), PhysicsError> {
         const RELEASE_MS: u64 = 750;
         let side = target.swing_foot;
@@ -187,10 +280,10 @@ impl FootstepController {
         }
         // Integrate reactions over the full 1 ms interval. A short-lived contact
         // can qualify even if it is already open at the last refined substep.
-        let previous_impulse_ns = be
+        let native = be
             .downcast_ref::<gz_physics_multifidelity::MultiFidelityBackend>()
-            .ok_or(PhysicsError::InvalidValue)?
-            .upward_fixed_impulse(id)?;
+            .ok_or(PhysicsError::InvalidValue)?;
+        let previous_impulse_ns = native.upward_fixed_impulse(id)?;
         if previous_impulse_ns > 0.001 {
             step.tracking.first_load.get_or_insert(tick);
             step.tracking.landed = true;
@@ -212,8 +305,7 @@ impl FootstepController {
         let correction = 5. * error * forward_projection(&state) * rise;
         let horizontal_adjustment_m = (correction + carry).clamp(-0.016, 0.016) * release;
         let extension_m = 0.00125 * rise * release;
-        target.adjust_swing_reach(horizontal_adjustment_m, -extension_m);
-        step.tracking.plant = Some(PlantedTransfer {
+        let plant = PlantedTransfer {
             step_index: step.decision.step_index,
             swing_foot: side,
             touchdown_tick,
@@ -221,7 +313,17 @@ impl FootstepController {
             horizontal_adjustment_m,
             extension_m,
             minimum_share: 0.22 * rise * release,
-        });
+        };
+        step.tracking.cushion =
+            step.tracking
+                .return_command(plant, tick, state.velocity[2], release, || {
+                    Ok(previous_impulse_ns
+                        + native.upward_fixed_impulse(self.foot_ids[1 - side])?
+                        - weight_impulse_ns)
+                })?;
+        let dz = step.tracking.cushion.map_or(0., |c| c.height_adjustment_m);
+        target.adjust_swing_reach(horizontal_adjustment_m, dz - extension_m);
+        step.tracking.plant = Some(plant);
         Ok(())
     }
 
@@ -232,6 +334,7 @@ impl FootstepController {
         be: &PhysicsBackend,
         tick: u64,
         recovering: bool,
+        weight_impulse_ns: f64,
     ) -> Result<(), PhysicsError> {
         step.tracking.last = None;
         step.tracking.finished = target.phase >= super::DEFAULT_STEP_MS as f64;
@@ -258,12 +361,13 @@ impl FootstepController {
             }
         }
         step.tracking.plant = None;
+        step.tracking.cushion = None;
         if recovering {
             // A capture owns the landing. A later load must not reactivate an
             // interrupted approach without a new tracked swing.
             step.tracking.approach_reach_m = None;
         } else if soft && step.tracking.plant_enabled {
-            self.accept_load(target, step, be, tick)?;
+            self.accept_load(target, step, be, tick, weight_impulse_ns)?;
         }
         if !tracking || !(3800.0..5500.0).contains(&target.phase) || step.tracking.landed {
             return Ok(());
@@ -311,6 +415,82 @@ impl FootstepController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rapid_contact_loss_engages_a_bounded_compliant_leg_and_expires() {
+        let mut plant = PlantedTransfer {
+            step_index: 1,
+            swing_foot: 0,
+            touchdown_tick: 2000,
+            previous_impulse_ns: 0.012,
+            horizontal_adjustment_m: 0.004,
+            extension_m: 0.0003,
+            minimum_share: 0.08,
+        };
+        let gap = 2001;
+        for &(vz, scale) in &[(0.12, 0.), (-0.100, 0.), (-0.1075, 0.5), (-0.15, 1.)] {
+            let mut step = StepTracking {
+                cushion_enabled: true,
+                ..Default::default()
+            };
+            plant.previous_impulse_ns = 0.012;
+            assert!(
+                step.return_command(plant, 2000, vz, 1., || panic!("no gap"))
+                    .unwrap()
+                    .is_none()
+            );
+            plant.previous_impulse_ns = 0.001;
+            let first = step
+                .return_command(plant, gap, vz, 1., || Ok(-0.1))
+                .unwrap();
+            if scale == 0. {
+                assert!(first.is_none());
+                assert!(
+                    step.return_command(plant, gap + 40, -0.25, 1., || panic!("slow gap"))
+                        .unwrap()
+                        .is_none()
+                );
+                continue;
+            }
+            let first = first.unwrap();
+            assert!(first.height_adjustment_m < 0. && first.height_adjustment_m > -0.0001);
+            plant.previous_impulse_ns = 0.;
+            let low = step
+                .return_command(plant, gap + 25, 0., 1., || Ok(-80.))
+                .unwrap()
+                .unwrap();
+            assert!(
+                (low.height_adjustment_m + RecontactCushion::MAX_HEIGHT_M * scale).abs() < 1e-15
+            );
+            plant.previous_impulse_ns = 22.;
+            let high = step
+                .return_command(plant, gap + 45, 0., 1., || Ok(80.))
+                .unwrap()
+                .unwrap();
+            assert!((high.height_adjustment_m - 0.008 * scale).abs() < 1e-15);
+            assert_eq!((high.touchdown_tick, high.unloaded_tick), (2000, gap));
+            assert_eq!((high.step_index, high.swing_foot), (1, 0));
+            assert_eq!(high.previous_impulse_ns, 22.);
+            assert_eq!(
+                (high.horizontal_adjustment_m, high.minimum_share_adjustment),
+                (0., 0.)
+            );
+            assert!(
+                step.return_command(plant, gap + 54, 0., 1., || Err(PhysicsError::MissingBody))
+                    .is_err()
+            );
+            let finished = step
+                .return_command(plant, gap + 148, 0., 0.5, || Ok(0.))
+                .unwrap()
+                .unwrap();
+            assert!(finished.height_adjustment_m.abs() < 0.00001);
+            assert!(
+                step.return_command(plant, gap + 149, -0.3, 1., || panic!("cushion released"))
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
 
     #[test]
     fn velocity_tracks_the_collision_center_with_a_rotated_offset_inertia() {

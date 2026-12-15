@@ -1,0 +1,252 @@
+// Copyright (C) 2026 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+use super::*;
+
+fn samples() -> Vec<Load> {
+    (0..1040)
+        .map(|_| {
+            let mut r = Load::default();
+            r.loaded_slip_m_s = Some([0.002, 0.003]);
+            r.upward_impulse_ns = [0.4, 0.33575];
+            r
+        })
+        .collect()
+}
+#[test]
+fn combined_pulses_cross_the_400ms_boundary_and_reloads_keep_their_tails() {
+    let mut rows = samples();
+    let start = 4;
+    for s in &mut rows[start + 390..start + 410] {
+        s.upward_impulse_ns = [0.8, 0.4];
+    }
+    for (i, r) in rows.iter_mut().enumerate() {
+        r.com_vz_m_s = i as f64 * 0.0003;
+    }
+    rows[start + 998].upward_impulse_ns = [0., 0.];
+    rows[start + 998].loaded_slip_m_s = Some([0., 0.]);
+    rows[start + 999].upward_impulse_ns = [0.1, 1.3];
+    rows[start + 1000..start + 1019]
+        .iter_mut()
+        .for_each(|r| r.upward_impulse_ns = [1., 2.]);
+    let w = FirstSecond::measure(&rows, start, 1);
+    assert_eq!(
+        (w.peak_20ms.start_offset_ms, w.peak_1ms.start_offset_ms),
+        (390, 999)
+    );
+    assert!((w.peak_20ms.both_ns - 24.).abs() < 1e-12);
+    assert!((w.peak_20ms.com_delta_vz_m_s - 0.006).abs() < 1e-12);
+    assert!(
+        (w.peak_20ms.vertical_momentum_residual_ns - (24. - 0.006 * 75. - 14.715)).abs() < 1e-12
+    );
+    assert_eq!(w.reloads.len(), 1);
+    assert_eq!(w.opposite_reloads, 1);
+    assert_eq!(w.left_right_independent_peak_1ms_ns, [0.8, 1.3]);
+    assert!((w.left_right_independent_peak_20ms_ns[0] - 16.).abs() < 1e-12);
+    assert!((w.left_right_independent_peak_20ms_ns[1] - 8.).abs() < 1e-12);
+    let r = &w.reloads[0];
+    assert_eq!((r.unloaded_offset_ms, r.reload_offset_ms), (998, 999));
+    assert!((r.first_20ms.both_ns - 58.4).abs() < 1e-12);
+    assert_eq!((w.opposite_unloaded_ms, w.both_unloaded_ms), (1, 1));
+    assert!((w.left_right_loaded_slip_m[1] - 0.003 * 0.999).abs() < 1e-12);
+    rows[start + 999].upward_impulse_ns = [0.2, 0.001];
+    let w = FirstSecond::measure(&rows, start, 1);
+    assert!(w.reloads.is_empty());
+    assert_eq!(w.open_gap_start_offset_ms, Some(998));
+}
+
+#[test]
+fn normal_and_momentum_maxima_can_occur_in_different_windows() {
+    let mut rows = samples();
+    let start = 2;
+    for (i, r) in rows.iter_mut().enumerate() {
+        let offset = i.saturating_sub(start);
+        r.com_vz_m_s = (offset as f64 - 499.).clamp(0., 20.) * 0.002;
+        if (100..120).contains(&offset) {
+            r.upward_impulse_ns[1] = 0.8;
+        }
+    }
+    let w = FirstSecond::measure(&rows, start, 0);
+    assert_eq!(w.peak_20ms.start_offset_ms, 100);
+    assert_eq!(w.peak_com_inferred_20ms.start_offset_ms, 500);
+    assert!((w.peak_com_inferred_20ms.com_inferred_vertical_support_ns - 17.715).abs() < 1e-12);
+    assert!((w.peak_com_inferred_20ms.vertical_momentum_residual_ns + 3.).abs() < 1e-12);
+    assert_eq!(w.largest_20ms_disagreement.start_offset_ms, 100);
+}
+#[test]
+fn scoring_requires_lower_worst_combined_load_and_sustained_accurate_steps() {
+    let rows = samples();
+    let mut a = Landing {
+        first_second: Some(FirstSecond::measure(&rows, 1, 0)),
+        ..Default::default()
+    };
+    a.transfer.sustained_start_offset_ms = Some(370); // exactly 30 samples to confirm
+    let mut b = a.clone();
+    let check = |b: &Landing| compare(std::slice::from_ref(&a), std::slice::from_ref(b));
+    assert!(!check(&b).0);
+    b.first_second.as_mut().unwrap().peak_20ms.both_ns -= 0.25;
+    let (pass, s) = check(&b);
+    assert!(pass);
+    assert_eq!(s["higher_peak_20ms_steps"], 0);
+    b.signed_error_m = -0.001;
+    assert!(!check(&b).0);
+    b.signed_error_m = 0.;
+    b.transfer.sustained_start_offset_ms = None;
+    assert!(!check(&b).0);
+}
+
+#[test]
+fn loaded_travel_requires_finite_nonnegative_speeds_and_zero_when_unloaded() {
+    let mut r = Load::default();
+    assert!(check_slip(&r, [false, true]).is_err());
+    r.loaded_slip_m_s = Some([0., 1.]);
+    assert!(check_slip(&r, [false, true]).is_ok());
+    for v in [f64::NAN, -1., 0.02] {
+        r.loaded_slip_m_s = Some([v, 1.]);
+        assert!(check_slip(&r, [false, true]).is_err());
+    }
+}
+
+#[test]
+fn command_ownership_uses_the_preceding_interval_and_first_loss() {
+    let plant: Response = serde_json::from_value(json!({
+        "step_index":0,"swing_foot":1,"touchdown_tick":100,"previous_impulse_ns":1.,
+        "extension_m":0.0,"horizontal_adjustment_m":0.0,"minimum_share":0.
+    }))
+    .unwrap();
+    let mut prior = Load::default();
+    prior.upward_impulse_ns = [1., 1.];
+    prior.foot_vz_m_s = [0., -0.115];
+    let raw = |tick: usize, impulse_ns: f64, filtered: f64| {
+        let age = (tick - 101) as f64;
+        let ramp = |t: f64| (1. - (std::f64::consts::PI * t.clamp(0., 1.)).cos()) * 0.5;
+        Cushion {
+            step_index: 0,
+            swing_foot: 1,
+            touchdown_tick: 100,
+            unloaded_tick: 101,
+            previous_impulse_ns: impulse_ns,
+            horizontal_adjustment_m: 0.,
+            minimum_share_adjustment: 0.,
+            height_adjustment_m: 0.001
+                * (-8. + 10. * filtered + 6. * impulse_ns.min(1.))
+                * ramp(age / 22.)
+                * (1. - ramp((age - 75.) / 75.)),
+        }
+    };
+    let mut seen = CushionCommands::default();
+    assert!(seen.observe(101, &plant, &None, &prior).is_ok());
+    assert!(
+        seen.observe(101, &plant, &Some(raw(102, 0., 0.)), &prior)
+            .is_err()
+    );
+    prior.upward_impulse_ns[1] = 0.001;
+    assert!(seen.observe(102, &plant, &None, &prior).is_err());
+    let mut filtered = 0.12 * (1.001 - 0.73575);
+    let good = raw(102, 0.001, filtered);
+    for wrong in [
+        Cushion {
+            unloaded_tick: 100,
+            ..good
+        },
+        Cushion {
+            touchdown_tick: 99,
+            ..good
+        },
+        Cushion {
+            step_index: 1,
+            ..good
+        },
+        Cushion {
+            swing_foot: 0,
+            ..good
+        },
+        Cushion {
+            previous_impulse_ns: 0.01,
+            ..good
+        },
+        Cushion {
+            minimum_share_adjustment: 0.04,
+            ..good
+        },
+        Cushion {
+            horizontal_adjustment_m: 0.01,
+            ..good
+        },
+        Cushion {
+            height_adjustment_m: f64::NAN,
+            ..good
+        },
+    ] {
+        assert!(seen.observe(102, &plant, &Some(wrong), &prior).is_err());
+    }
+    assert!(seen.observe(102, &plant, &Some(good), &prior).is_ok());
+    prior.upward_impulse_ns[1] = 1.75;
+    for tick in 103..=250 {
+        filtered = (0.88 * filtered + 0.12 * (2.75 - 0.73575)).clamp(-0.5, 1.);
+        assert!(seen.observe(tick, &plant, &None, &prior).is_err());
+        assert!(
+            seen.observe(tick, &plant, &Some(raw(tick, 1.75, filtered)), &prior)
+                .is_ok()
+        );
+    }
+    assert_eq!(seen.ticks, 149);
+    let mut first = FirstSecond::default();
+    first.set_commands(&seen, 100);
+    assert_eq!(first.qualifying_gap_offset_ms, Some(1));
+    assert_eq!(first.cushion_ticks, 149);
+    assert!((first.peak_cushion_up_m - 0.008).abs() < 1e-14);
+    assert!(first.peak_cushion_down_m > 0.);
+    assert!(
+        seen.observe(251, &plant, &Some(raw(251, 1.75, filtered)), &prior)
+            .is_err()
+    );
+    assert!(seen.observe(251, &plant, &None, &prior).is_ok());
+    // A gentle first interruption stays ineligible even if a later one closes faster.
+    let mut gentle = CushionCommands::default();
+    prior.upward_impulse_ns[1] = 0.;
+    prior.foot_vz_m_s[1] = -0.100;
+    assert!(gentle.observe(102, &plant, &None, &prior).is_ok());
+    prior.foot_vz_m_s[1] = -0.2;
+    assert!(gentle.observe(103, &plant, &None, &prior).is_ok());
+    assert_eq!(gentle.ticks, 0);
+}
+
+#[test]
+fn two_unloaded_feet_can_command_downward_reach_during_plant_release() {
+    let plant: Response = serde_json::from_value(json!({
+        "step_index":1,"swing_foot":0,"touchdown_tick":100,"previous_impulse_ns":0.,
+        "extension_m":0.0,"horizontal_adjustment_m":0.0,"minimum_share":0.
+    }))
+    .unwrap();
+    let mut prior = Load::default();
+    prior.foot_vz_m_s[0] = -0.1075;
+    let mut seen = CushionCommands::default();
+    let ramp = |u: f64| (1. - (std::f64::consts::PI * u.clamp(0., 1.)).cos()) * 0.5;
+    for age in 1..150usize {
+        let t = 600 + age;
+        // Both prior contacts are unloaded; the geometric series clips at -0.5 N s.
+        let c = (-0.73575 * (1. - 0.88_f64.powi(age as i32))).max(-0.5);
+        let dz = 0.001
+            * (-8. + 10. * c)
+            * 0.5
+            * ramp(age as f64 / 22.)
+            * (1. - ramp((age as f64 - 75.) / 75.))
+            * (1. - ramp(age as f64 / 250.));
+        let command = Cushion {
+            step_index: 1,
+            swing_foot: 0,
+            touchdown_tick: 100,
+            unloaded_tick: 600,
+            previous_impulse_ns: 0.,
+            horizontal_adjustment_m: 0.,
+            height_adjustment_m: dz,
+            minimum_share_adjustment: 0.,
+        };
+        seen.observe(t, &plant, &Some(command), &prior).unwrap();
+        // Once sampled at first loss, the speed scale ignores later motion.
+        prior.foot_vz_m_s[0] = 0.5;
+    }
+    assert_eq!(seen.peak_up_m, 0.);
+    assert!(seen.peak_down_m > 0.006 && seen.peak_down_m <= 0.0065);
+    assert_eq!(seen.filtered_excess_ns, -0.5);
+}

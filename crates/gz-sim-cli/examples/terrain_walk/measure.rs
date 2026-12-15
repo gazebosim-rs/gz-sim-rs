@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Measurements use every public tick. Replay decimation happens afterwards.
 use super::*;
-use gz_sim_scene::joint_posture::footsteps::{FootholdDecision, PlantedTransfer};
+use gz_sim_scene::joint_posture::footsteps::{
+    FootholdDecision, PlantedTransfer, RecontactCushion, TouchdownTracking,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(super) struct Frame {
@@ -11,13 +13,15 @@ pub(super) struct Frame {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) foothold: Option<FootholdDecision>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) tracking: Option<gz_sim_scene::joint_posture::footsteps::TouchdownTracking>,
+    pub(super) tracking: Option<TouchdownTracking>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) surface: Option<gz_sim_scene::joint_posture::footsteps::TouchdownSurface>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) soft_touchdown: Option<gz_sim_scene::joint_posture::footsteps::SoftTouchdown>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) planted_transfer: Option<PlantedTransfer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) recontact_cushion: Option<RecontactCushion>,
     pub(super) foot_com_velocity_m_s: [[f64; 3]; 2],
     pub(super) deck_impulse_ns: Vec<[f64; 2]>,
     pub(super) witness_slip_m_s: Vec<[f64; 2]>,
@@ -40,6 +44,7 @@ impl Frame {
             surface: posture.and_then(|p| p.touchdown_surface()).copied(),
             soft_touchdown: posture.and_then(|p| p.soft_touchdown()).copied(),
             planted_transfer: posture.and_then(|p| p.planted_transfer()).copied(),
+            recontact_cushion: posture.and_then(|p| p.recontact_cushion()).copied(),
             foot_com_velocity_m_s: [[0.; 3]; 2],
             deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
             witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
@@ -66,6 +71,23 @@ impl Frame {
             frame.robot.sole_clearance_m[i] = gap;
         }
         Ok(frame)
+    }
+
+    /// Impulse-weighted tangential witness speed on each loaded foot.
+    fn loaded_slip_m_s(&self) -> [f64; 2] {
+        std::array::from_fn(|foot| {
+            if !self.robot.loaded[foot] {
+                return 0.;
+            }
+            let mut weighted_speed = 0.;
+            let mut weight = 0.;
+            for (deck, speeds) in self.deck_impulse_ns.iter().zip(&self.witness_slip_m_s) {
+                let support = deck[foot].max(0.);
+                weighted_speed += support * speeds[foot];
+                weight += support;
+            }
+            weighted_speed / weight
+        })
     }
 
     fn validate(&self, tick: usize, decks: &[Deck]) -> Result<()> {
@@ -161,6 +183,8 @@ struct Step {
     soft_approach_ticks: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     planted_transfer_ticks: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recontact_cushion_ticks: Option<usize>,
     /// Swing-foot velocity on the last unloaded public tick, in world axes.
     incoming_foot_com_velocity_m_s: [f64; 3],
     /// Upward normal impulse delivered to this foot in the first loaded millisecond.
@@ -400,6 +424,12 @@ impl Report {
                 return Err(format!("unexpected soft approach on step {k}").into());
             }
             steps.push(Step {
+                recontact_cushion_ticks: course.cushioned().then(|| {
+                    cycle
+                        .iter()
+                        .filter(|f| f.recontact_cushion.is_some())
+                        .count()
+                }),
                 planted_transfer_ticks: transfer_ticks(course, cycle, k, end)?,
                 soft_approach_ticks,
                 landing: MeasuredLanding::observe(course, k, foot, flight, &trace[end])?,
@@ -546,24 +576,37 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
         #[serde(skip_serializing_if = "Option::is_none")]
         landing_substeps: Option<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        tracking: Option<TouchdownTracking>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         planted_transfer: Option<PlantedTransfer>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        loaded_slip_m_s: Option<[f64; 2]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recontact_cushion: Option<RecontactCushion>,
         com_z_m: f64,
         com_vz_m_s: f64,
         upward_impulse_ns: [f64; 2],
         deck_impulse_ns: &'a [[f64; 2]],
         foot_x_m: [f64; 2],
+        #[serde(skip_serializing_if = "Option::is_none")]
+        foot_z_m: Option<[f64; 2]>,
         foot_vz_m_s: [f64; 2],
     }
     for f in trace {
         let row = Row {
             tick_ms: f.robot.tick,
-            landing_substeps: (pair == Pair::Planted).then_some(f.robot.landing_substeps),
+            landing_substeps: matches!(pair, Pair::Planted | Pair::Cushioned)
+                .then_some(f.robot.landing_substeps),
+            tracking: (pair == Pair::Cushioned).then_some(f.tracking).flatten(),
             planted_transfer: f.planted_transfer,
+            loaded_slip_m_s: (pair == Pair::Cushioned).then(|| f.loaded_slip_m_s()),
+            recontact_cushion: f.recontact_cushion,
             com_z_m: f.robot.com_m[2],
             com_vz_m_s: f.robot.velocity_m_s[2],
             upward_impulse_ns: f.robot.floor_impulse_ns,
             deck_impulse_ns: &f.deck_impulse_ns,
             foot_x_m: f.robot.foot_centers_m.map(|p| p[0]),
+            foot_z_m: (pair == Pair::Cushioned).then(|| f.robot.foot_centers_m.map(|p| p[2])),
             foot_vz_m_s: f.foot_com_velocity_m_s.map(|v| v[2]),
         };
         serde_json::to_writer(&mut out, &row)?;

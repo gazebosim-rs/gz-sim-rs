@@ -52,7 +52,7 @@ impl Response {
             tick.saturating_sub(self.touchdown_tick),
             step.landing.decision.chosen_x_m - x[foot],
         );
-        if run.lane != Lane::Planted
+        if !matches!(run.lane, Lane::Planted | Lane::Cushioned)
             || self.swing_foot != foot
             || self.touchdown_tick != step.first_impact_ms
             || tick <= self.touchdown_tick

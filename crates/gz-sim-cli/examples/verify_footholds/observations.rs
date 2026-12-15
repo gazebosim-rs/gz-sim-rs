@@ -24,8 +24,10 @@ pub(super) enum Lane {
     Tracked,
     Softened,
     Planted,
+    Cushioned,
 }
 
+const CUSHION: &str = r#" cushion_recontact="true""#;
 const PLANTED: &str = r#" planted_transfer="true""#;
 const SOFT: &str = r#" soft_touchdown="true""#;
 const TRACKING: &str = r#" track_touchdown="true""#;
@@ -62,6 +64,7 @@ pub(super) struct Step {
     pub opposite_support_fraction: f64,
     pub tracking_ticks: usize,
     pub soft_approach_ticks: Option<usize>,
+    pub recontact_cushion_ticks: Option<usize>,
     pub planted_transfer_ticks: Option<usize>,
     pub peak_tracking_correction_m: f64,
     pub incoming_foot_com_velocity_m_s: [f64; 3],
@@ -100,12 +103,14 @@ struct Manifest {
     stream_bytes: u64,
     stream_sha256: [u8; 32],
 }
-#[derive(Deserialize)]
-struct Tracking {
-    step_index: usize,
-    swing_foot: usize,
-    chosen_x_m: f64,
-    correction_m: f64,
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+pub(super) struct Tracking {
+    pub step_index: usize,
+    pub swing_foot: usize,
+    pub chosen_x_m: f64,
+    pub correction_m: f64,
+    pub foot_x_m: Option<f64>,
+    pub foot_velocity_x_m_s: Option<f64>,
 }
 #[derive(Deserialize)]
 struct Sample {
@@ -134,6 +139,7 @@ impl Report {
         let expected = match lane {
             Lane::Sensed => json!({"unseen":{"seed":seed,"sensed":true}}),
             Lane::Tracked => json!({"tracked":{"seed":seed}}),
+            Lane::Cushioned => json!({"cushioned":{"seed":seed}}),
             Lane::Planted => json!({"planted":{"seed":seed}}),
             Lane::Softened => json!({"softened":{"seed":seed}}),
         };
@@ -191,7 +197,13 @@ impl Report {
         }
         Ok(())
     }
-    fn check_trace(&self, path: &Path, contacts: &Contacts, tracked: bool) -> Result<Value> {
+    fn check_trace(
+        &self,
+        path: &Path,
+        contacts: &Contacts,
+        tracked: bool,
+        full_rate_tracking: bool,
+    ) -> Result<Value> {
         let mut observed_feedback = [0usize; STEPS];
         let mut initial = None;
         let mut start_x = 0.;
@@ -274,7 +286,7 @@ impl Report {
         if observed_feedback
             .iter()
             .zip(&self.steps)
-            .any(|(&n, s)| tracked != (n > 0) || n > s.tracking_ticks)
+            .any(|(&n, s)| (!full_rate_tracking && tracked != (n > 0)) || n > s.tracking_ticks)
         {
             return Err("recording lacks measured feedback for one or more swings".into());
         }
@@ -283,6 +295,14 @@ impl Report {
 }
 impl Run {
     pub fn read(dir: &Path, seed: u64, lane: Lane) -> Result<Self> {
+        Self::read_comparison(dir, seed, lane, false)
+    }
+    pub fn read_comparison(
+        dir: &Path,
+        seed: u64,
+        lane: Lane,
+        full_rate_tracking: bool,
+    ) -> Result<Self> {
         let failure = dir.join("failure.txt");
         if failure.try_exists()? {
             return Err(format!("recorder failed: {}", fs::read_to_string(failure)?.trim()).into());
@@ -290,8 +310,12 @@ impl Run {
         let report: Report = read(&dir.join("result.json"))?;
         report.validate(seed, lane)?;
         let contacts = Contacts::read(&dir.join("touchdowns.jsonl"), &report.steps)?;
-        let start =
-            report.check_trace(&dir.join("trace.jsonl"), &contacts, lane != Lane::Sensed)?;
+        let start = report.check_trace(
+            &dir.join("trace.jsonl"),
+            &contacts,
+            lane != Lane::Sensed,
+            full_rate_tracking,
+        )?;
         let world = fs::read_to_string(dir.join("world.sdf"))?;
         check_terrain(&world, seed)?;
         let replay = dir.join("replay");
@@ -355,9 +379,13 @@ impl Run {
             (Lane::Sensed, Lane::Tracked) => TRACKING,
             (Lane::Tracked, Lane::Softened) => SOFT,
             (Lane::Softened, Lane::Planted) => PLANTED,
+            (Lane::Planted, Lane::Cushioned) => CUSHION,
             _ => return Err("unexpected lane pairing".into()),
         };
         let parsed = roxmltree::Document::parse(&other.world)?;
+        if other.lane == Lane::Cushioned {
+            evidence::check_clock_and_gravity(&parsed)?;
+        }
         let gait = parsed.descendants().find(|n| n.has_tag_name("footsteps"));
         if self.world.contains(attribute)
             || other.world.matches(attribute).count() != 1
@@ -366,7 +394,9 @@ impl Run {
                     && n.attribute("sense_terrain") == Some("true")
                     && n.attribute("track_touchdown") == Some("true")
                     && (attribute == TRACKING || n.attribute("soft_touchdown") == Some("true"))
-                    && (attribute != PLANTED || n.attribute("planted_transfer") == Some("true"))
+                    && (attribute != CUSHION || n.attribute("cushion_recontact") == Some("true"))
+                    && (!matches!(attribute, PLANTED | CUSHION)
+                        || n.attribute("planted_transfer") == Some("true"))
             })
             || other.world.replacen(attribute, "", 1) != self.world
             || self.start != other.start

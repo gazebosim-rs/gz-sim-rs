@@ -1,5 +1,59 @@
 # Local physics worklog
 
+## 2026-12-14 — Humanoid return impacts after a loss of support
+
+Start from `55a092b7`. Compare the planted walker with an optional motor
+response to measured loss of foot load. Reproduce course 1373 step 6 and the
+lowered tread step 8 from identical states through the first unloaded sample
+after contact. Require a smaller worst 20 ms combined impulse at the return
+and over the following observation window, with sustained weight by 400 ms.
+
+Check full walks on known courses 1373, 3259 and 8087, and reserve 1559, 3167
+and 6863 until the controller is fixed. On each cohort require all 24 steps
+and resets, sustained support by 400 ms, mean forward error below 1 mm and
+a lower worst combined 20 ms impulse within one second of touchdown. Measure
+1 ms peaks, loaded slip, body momentum and p95 tick cost in both orders.
+Repeat the raised, lowered and stationary tread controls.
+
+The first prototype lifted the leg 2 mm after any loss of support. On the full
+1373 walk the worst combined impulse rose from 20.377 to 21.291 N·s. A broader
+descent-speed trigger also allowed a fall on historical course 5927. The
+selected response uses the speed at the first loss of load and both feet’s
+measured reactions. At the two matched landings, the first 20 ms after the
+return fell from 19.203 to 13.778 N·s and from 21.288 to 18.602 N·s.
+The peak 1 ms impact grew in both. [Matched strikes and recordings](measurements/local-manipulation/return-impact-probe.md)
+
+The first whole-course readback caught a sampling problem on course 6863.
+During step 2 the robot issued 19 tracking commands, all between two 50 ms
+display samples. The recorder now exports the actual commands at 1 ms.
+The verifier checks the count, peak, incoming position and every overlapping
+display sample against this record. Both timing orders ran again with the
+additional telemetry and the same frozen controller. All 832,032 original
+physics records and 224 other files, including every replay, were identical.
+The ten gz-web-rs recordings played and reset across 6,966 frames.
+
+On the previous courses the worst combined 20 ms push fell from 20.377
+to 19.604 N·s. On the three new courses it fell from 21.040 to 20.321 N·s.
+All 24 new landings carried sustained weight by 63 ms. The mean placement
+error was 0.418 mm in both lanes. The worst 1 ms impulse on unfamiliar
+terrain rose from 3.587 to 5.530 N·s, and the number of reloads rose from
+23 to 26. The mean of per-course p95 step costs fell by 23 and 173 µs in the two
+orders on new terrain, and rose by 40 and 17 µs on the previous courses.
+The next local phase will compare vector normal and friction
+impulses at tread edges with the change in whole-body momentum.
+[Course measurements and replay instructions](measurements/local-manipulation/return-impact.md)
+
+Local checks passed 412 scene unit tests, 23 walking integration tests, 23
+terrain recorder tests, six terrain landing probe tests, 18 matched probe
+tests and 24 verifier tests. Focused LLVM coverage of the changed production
+scene code was 89/89 lines and 133/135 regions. The full-course recorder
+covered 169/170 changed executable lines and 261/266 regions. The four
+matched probe sources covered 661/667 lines and 1,224/1,266 regions.
+The verifier covered 453/456 changed lines and 783/793 regions. An independent
+readback reproduced all displayed gauge positions on course 1373 and
+reconstructed contact witness sliding from rigid-body motion on both matched
+landings. [Reproduce the whole-course validation](measurements/local-manipulation/recontact-validation.md)
+
 ## 2026-12-13 — Stable local humanoid weight transfer
 
 Start from main `4f9ecae4`. Keep the soft approach and use the measured

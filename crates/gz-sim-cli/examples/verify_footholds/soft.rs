@@ -9,6 +9,8 @@ mod continuity;
 mod loads;
 #[path = "soft/planted.rs"]
 mod planted;
+#[path = "soft/recontact.rs"]
+mod recontact;
 #[path = "soft/transfer.rs"]
 mod transfer;
 use loads::Landing;
@@ -18,9 +20,9 @@ struct Trial {
     landings: Vec<Landing>,
 }
 impl Trial {
-    fn read(dir: &Path, seed: u64, lane: Lane, full_window: bool) -> Result<Self> {
-        let run = Run::read(dir, seed, lane)?;
-        let landings = loads::read(dir, &run, full_window)?;
+    fn read(dir: &Path, seed: u64, lane: Lane, new_lane: Lane) -> Result<Self> {
+        let run = Run::read_comparison(dir, seed, lane, new_lane == Lane::Cushioned)?;
+        let landings = loads::read(dir, &run, new_lane)?;
         Ok(Self { run, landings })
     }
     fn status(result: &Result<Self>) -> Value {
@@ -97,27 +99,35 @@ fn compare(base: &[Landing], soft: &[Landing]) -> (bool, Value) {
 }
 
 pub(super) fn verify(args: Args) -> (bool, Value) {
-    let planting = args.planted_transfer;
-    let seeds: &[u64] = match (planting, args.cohort) {
-        (true, Cohort::Holdout) => &[1373, 3259, 8087],
-        (true, Cohort::Previous) | (false, Cohort::Holdout) => &[907, 2081, 5927],
-        (false, Cohort::Previous) => &[529, 1601, 4093],
-        (_, Cohort::Development) => &[73],
-    };
-    let ((baseline, base_lane), (candidate, new_lane)) = if planting {
-        (("softened", Lane::Softened), ("planted", Lane::Planted))
+    let (baseline, base_lane, candidate, new_lane) = if args.cushion_recontact {
+        ("planted", Lane::Planted, "cushioned", Lane::Cushioned)
+    } else if args.planted_transfer {
+        ("softened", Lane::Softened, "planted", Lane::Planted)
     } else {
-        (("tracked", Lane::Tracked), ("softened", Lane::Softened))
+        ("tracked", Lane::Tracked, "softened", Lane::Softened)
     };
-    let compare = if planting { planted::compare } else { compare };
+    let seeds: &[u64] = match (new_lane, args.cohort) {
+        (_, Cohort::Development) => &[73],
+        (Lane::Cushioned, Cohort::Holdout) => &[1559, 3167, 6863],
+        (Lane::Cushioned, Cohort::Previous) | (Lane::Planted, Cohort::Holdout) => {
+            &[1373, 3259, 8087]
+        }
+        (Lane::Planted, Cohort::Previous) | (_, Cohort::Holdout) => &[907, 2081, 5927],
+        (_, Cohort::Previous) => &[529, 1601, 4093],
+    };
+    let compare = match new_lane {
+        Lane::Cushioned => recontact::compare,
+        Lane::Planted => planted::compare,
+        _ => compare,
+    };
     let mut courses = Vec::new();
     let mut before = Vec::new();
     let mut after = Vec::new();
     let mut cost = Vec::new();
     for &seed in seeds {
         let dir = args.root.join(format!("seed-{seed}"));
-        let a = Trial::read(&dir.join(baseline), seed, base_lane, planting);
-        let b = Trial::read(&dir.join(candidate), seed, new_lane, planting);
+        let a = Trial::read(&dir.join(baseline), seed, base_lane, new_lane);
+        let b = Trial::read(&dir.join(candidate), seed, new_lane, new_lane);
         let mut course = json!({"seed":seed,"pair_valid":false,(baseline):Trial::status(&a),(candidate):Trial::status(&b)});
         if let (Ok(a), Ok(b)) = (a, b) {
             match a.run.pair(&b.run, args.require_timing) {
