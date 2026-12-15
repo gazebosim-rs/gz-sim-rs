@@ -2,11 +2,45 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bound a coverage command while preserving separate, partial output files."""
 import os
+from collections import deque
+import math
 from pathlib import Path
 import selectors
 import signal
 import subprocess
+import sys
+import tempfile
+import threading
 import time
+
+
+VERIFICATION_SECONDS = 29 * 60
+DEADLINE_ENV = "GZ_VERIFY_DEADLINE"
+
+
+def start_budget(env):
+    """Start once; exported snapshots and nested qualifiers may only shorten it."""
+    deadline = time.monotonic() + VERIFICATION_SECONDS
+    if DEADLINE_ENV in env:
+        inherited = float(env[DEADLINE_ENV])
+        if not math.isfinite(inherited) or inherited <= 0:
+            raise ValueError("invalid verification deadline")
+        deadline = min(deadline, inherited)
+    env[DEADLINE_ENV] = str(deadline)
+    return deadline
+
+
+def remaining_budget(env, reserve=0):
+    value = env.get(DEADLINE_ENV)
+    if value is None:
+        return None
+    deadline = float(value)
+    if not math.isfinite(deadline) or deadline <= 0:
+        raise ValueError("invalid verification deadline")
+    available = deadline - time.monotonic() - reserve
+    if available <= 0:
+        raise subprocess.TimeoutExpired("verification budget exhausted", VERIFICATION_SECONDS)
+    return available
 
 
 class CommandInterrupted(RuntimeError):
@@ -35,8 +69,9 @@ def _retire(process, grace):
     process.wait(timeout=5)
 
 
-def run(command, *, cwd, env, directory, label, timeout=3600,
-        output_limit=64 * 1024 * 1024, termination_grace=5, on_start=None):
+def _run(command, *, cwd, env, directory, label, timeout=3600,
+        output_limit=64 * 1024 * 1024, termination_grace=5, on_start=None,
+        supervisor_deadline=None, _parallel=None):
     """Return ordinary captured output; timeout or overflow is always failure.
 
     Both pipes are drained concurrently into exclusive files before command
@@ -50,6 +85,15 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
         raise ValueError("invalid profile command bounds")
     if not label or Path(label).name != label:
         raise ValueError("profile command label must be a filename")
+    # Cleanup is part of the shared budget, not a new timeout after each phase.
+    budget_environment = env
+    if supervisor_deadline is not None:
+        if not math.isfinite(supervisor_deadline) or supervisor_deadline > time.monotonic() + VERIFICATION_SECONDS:
+            raise ValueError("invalid supervisor deadline")
+        budget_environment = {DEADLINE_ENV: str(supervisor_deadline)}
+    available = remaining_budget(budget_environment, termination_grace + 5)
+    if available is not None:
+        timeout = min(timeout, available)
     paths = {name: Path(directory) / f"{label}.{name}" for name in ("stdout", "stderr")}
     process = None
     first_signal = None
@@ -66,22 +110,31 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
                 raise CommandInterrupted(number)
 
     deadline = time.monotonic() + timeout
+    if _parallel is not None:
+        _parallel.check(termination_grace + 5)
     with paths["stdout"].open("xb") as stdout, paths["stderr"].open("xb") as stderr:
         files = {"stdout": stdout, "stderr": stderr}
         sizes = {name: 0 for name in files}
         with selectors.DefaultSelector() as selector:
             try:
-                for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-                    previous_handlers[number] = signal.getsignal(number)
-                    signal.signal(number, interrupted)
+                if _parallel is None:
+                    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                        previous_handlers[number] = signal.getsignal(number)
+                        signal.signal(number, interrupted)
+                else:
+                    _parallel.check(termination_grace + 5)
                 # Defer raising during Popen construction until its child has
                 # been assigned to our cleanup owner. No signal mask is passed
                 # to Cargo or its children.
                 launching = True
+                if _parallel is not None:
+                    _parallel.check(termination_grace + 5)
                 process = subprocess.Popen(command, cwd=cwd, env=env,
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                            start_new_session=True)
                 launching = False
+                if _parallel is not None:
+                    _parallel.check(termination_grace + 5)
                 if first_signal is not None:
                     raise CommandInterrupted(first_signal)
                 for name in files:
@@ -91,6 +144,8 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
                 if on_start is not None:
                     on_start(process)
                 while selector.get_map():
+                    if _parallel is not None:
+                        _parallel.check(termination_grace + 5)
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise subprocess.TimeoutExpired(command, timeout)
@@ -109,6 +164,8 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
                 # Observe without reaping so an interruption cannot invalidate
                 # the process-group PID pin between waitpid and returncode.
                 while os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None:
+                    if _parallel is not None:
+                        _parallel.check(termination_grace + 5)
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise subprocess.TimeoutExpired(command, timeout)
@@ -116,9 +173,15 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
                 reaping = True
                 result = process.wait(timeout=5)
                 reaping = False
+                if _parallel is not None:
+                    _parallel.check()
                 if first_signal is not None:
                     raise CommandInterrupted(first_signal)
             except BaseException as error:
+                # Publish guard failure BEFORE cleanup: a sibling finishing now
+                # must not admit pending work during this child's grace period.
+                if _parallel is not None:
+                    _parallel.cancelled.set()
                 retiring = True
                 if process is not None:
                     try:
@@ -166,3 +229,316 @@ def run(command, *, cwd, env, directory, label, timeout=3600,
     # existing caller's stdout+stderr test-output.log representation.
     return subprocess.CompletedProcess(command, result,
                                        paths["stdout"].read_text(), paths["stderr"].read_text())
+
+
+
+_PARALLEL = threading.local()
+MAX_BATCH_WORKERS = 4
+MAX_OWNED_COMMANDS = 8
+
+
+def _parallel_process_limit():
+    cpus = os.cpu_count() or 1
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            cpus = min(cpus, len(os.sched_getaffinity(0)))
+        except OSError:
+            pass
+    return min(MAX_OWNED_COMMANDS, max(1, cpus))
+
+
+class _BatchCancelled(RuntimeError):
+    pass
+
+
+class _ParallelContext:
+    def __init__(self, deadline):
+        self.deadline = deadline
+        self.deadline_lock = threading.Lock()
+        self.cancelled = threading.Event()
+        self.first_signal = None
+        self.capacity = _parallel_process_limit()
+        self.available = self.capacity
+        self.admission = threading.Condition()
+        self.waiters = deque()
+
+    def acquire(self, reserve):
+        # A queued command keeps its place rather than racing new arrivals every
+        # 50ms. Signal handlers remain lock-free; normal waiters observe flags.
+        ticket = object()
+        with self.admission:
+            self.waiters.append(ticket)
+            admitted = False
+            try:
+                while True:
+                    self.check(reserve)
+                    if self.waiters[0] is ticket and self.available:
+                        self.waiters.popleft()
+                        self.available -= 1
+                        admitted = True
+                        self.admission.notify_all()
+                        return
+                    self.admission.wait(.05)
+            finally:
+                if not admitted:
+                    self.waiters.remove(ticket)
+                    self.admission.notify_all()
+
+    def release(self):
+        with self.admission:
+            if self.available >= self.capacity:
+                raise ValueError("parallel admission released without ownership")
+            self.available += 1
+            self.admission.notify_all()
+
+    def shorten(self, deadline):
+        with self.deadline_lock:
+            self.deadline = min(self.deadline, deadline)
+
+    def check(self, reserve=0):
+        if self.first_signal is not None:
+            raise CommandInterrupted(self.first_signal)
+        if self.cancelled.is_set():
+            raise _BatchCancelled("parallel profile batch cancelled")
+        remaining_budget({DEADLINE_ENV: str(self.deadline)}, reserve)
+
+    def interrupted(self, number, _frame):
+        # Never raise through join or take a worker's child ownership. Workers
+        # observe this flag and retire/reap only their own assigned process.
+        if self.first_signal is None:
+            self.first_signal = number
+        # Signal handlers never acquire Event/Condition or worker locks.
+        # first_signal is the cancellation flag; normal code sets the Event.
+
+
+def run(command, *, cwd, env, directory, label, timeout=3600,
+        output_limit=64 * 1024 * 1024, termination_grace=5, on_start=None,
+        supervisor_deadline=None):
+    """Capture one command; a trusted run_many worker inherits cancellation."""
+    context = getattr(_PARALLEL, "context", None)
+    arguments = dict(cwd=cwd, env=env, directory=directory, label=label,
+                     timeout=timeout, output_limit=output_limit,
+                     termination_grace=termination_grace, on_start=on_start,
+                     supervisor_deadline=supervisor_deadline)
+    if context is None:
+        return _run(command, **arguments)
+    environment = dict(env)
+    deadline = context.deadline
+    child_deadline = None
+    if DEADLINE_ENV in environment:
+        child_deadline = float(environment[DEADLINE_ENV])
+        if not math.isfinite(child_deadline) or child_deadline <= 0:
+            raise ValueError("invalid verification deadline")
+        if supervisor_deadline is None:
+            deadline = min(deadline, child_deadline)
+    if supervisor_deadline is not None:
+        if not math.isfinite(supervisor_deadline) or supervisor_deadline <= 0:
+            raise ValueError("invalid supervisor deadline")
+        deadline = min(deadline, supervisor_deadline)
+    context.shorten(deadline)
+    # A nested owner may intentionally receive an EARLIER self-deadline while
+    # this capture reserves a later supervisor deadline for that owner's cleanup.
+    environment[DEADLINE_ENV] = str(min(context.deadline, child_deadline)
+                                   if child_deadline is not None else context.deadline)
+    arguments.update(env=environment, supervisor_deadline=context.deadline)
+    context.check(termination_grace + 5)
+    context.acquire(termination_grace + 5)
+    try:
+        context.check(termination_grace + 5)
+        return _run(command, **arguments, _parallel=context)
+    finally:
+        context.release()
+
+
+def run_many(jobs, workers=2):
+    """Run a finite batch of command dictionaries or zero-argument callables.
+
+    Result order is input order. Nonzero command results do not skip other jobs.
+    Guard exceptions, budget exhaustion and signals cancel pending work; ALL started
+    workers finish owned cleanup before any error escapes. Nested batches inherit
+    the same cancellation, deadline and affinity-aware command cap (at most eight),
+    without signal handlers. Callables must be trusted cooperative verifier
+    functions; their enclosing process guardian supplies the outer deadline.
+    """
+    if type(workers) is not int or not 1 <= workers <= MAX_BATCH_WORKERS:
+        raise ValueError("parallel workers must be between one and four")
+    if not isinstance(jobs, (list, tuple)) or len(jobs) > 4096:
+        raise ValueError("parallel jobs must be a bounded list or tuple")
+    inherited = getattr(_PARALLEL, "context", None)
+    depth = getattr(_PARALLEL, "depth", 0)
+    if depth >= 5:
+        raise ValueError("parallel nesting exceeds five levels")
+    if inherited is None and threading.current_thread() is not threading.main_thread():
+        raise RuntimeError("parallel batch requires the main signal owner")
+    deadline = time.monotonic() + VERIFICATION_SECONDS
+    environments = [os.environ]
+    prepared = []
+    outputs = set()
+    required = {"command", "cwd", "env", "directory", "label"}
+    allowed = required | {"timeout", "output_limit", "termination_grace", "on_start",
+                          "supervisor_deadline"}
+    for job in jobs:
+        if callable(job):
+            prepared.append(job)
+            continue
+        if not isinstance(job, dict) or not required <= job.keys() or job.keys() - allowed:
+            raise ValueError("invalid parallel command arguments")
+        item = dict(job, env=dict(job["env"]))
+        label = item["label"]
+        if not label or Path(label).name != label:
+            raise ValueError("profile command label must be a filename")
+        for channel in ("stdout", "stderr"):
+            output = (Path(item["directory"]) / (label + "." + channel)).resolve()
+            if output in outputs:
+                raise ValueError("parallel command outputs overlap")
+            outputs.add(output)
+        if item.get("supervisor_deadline") is None:
+            environments.append(item["env"])
+        elif DEADLINE_ENV in item["env"]:
+            child_deadline = float(item["env"][DEADLINE_ENV])
+            if not math.isfinite(child_deadline) or child_deadline <= 0:
+                raise ValueError("invalid verification deadline")
+        if item.get("supervisor_deadline") is not None:
+            value = item["supervisor_deadline"]
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError("invalid supervisor deadline")
+            deadline = min(deadline, value)
+        prepared.append(item)
+    for environment in environments:
+        if DEADLINE_ENV in environment:
+            value = float(environment[DEADLINE_ENV])
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError("invalid verification deadline")
+            deadline = min(deadline, value)
+    context = inherited or _ParallelContext(deadline)
+    # A nested caller may shorten, never renew, the one verification budget.
+    context.shorten(deadline)
+    context.check()
+    results = [None] * len(prepared)
+    errors = [None] * len(prepared)
+    next_job = 0
+    lock = threading.Lock()
+
+    def work():
+        nonlocal next_job
+        previous = getattr(_PARALLEL, "context", None)
+        previous_depth = getattr(_PARALLEL, "depth", 0)
+        _PARALLEL.context, _PARALLEL.depth = context, depth + 1
+        try:
+            while True:
+                with lock:
+                    if (context.first_signal is not None or context.cancelled.is_set()
+                            or next_job == len(prepared)):
+                        return
+                    index = next_job
+                    next_job += 1
+                try:
+                    context.check()
+                    job = prepared[index]
+                    results[index] = job() if callable(job) else run(**job)
+                except subprocess.CalledProcessError as error:
+                    # A callable may use check_returncode(). Collect ordinary
+                    # nonzero exits across the batch, just like dict job results.
+                    errors[index] = error
+                except BaseException as error:
+                    errors[index] = error
+                    context.cancelled.set()
+                    return
+        finally:
+            _PARALLEL.context, _PARALLEL.depth = previous, previous_depth
+
+    previous_handlers = {}
+    threads = []
+    failure = None
+    timed_out = False
+    try:
+        if inherited is None:
+            for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                previous_handlers[number] = signal.getsignal(number)
+                signal.signal(number, context.interrupted)
+        for _ in range(min(workers, len(prepared))):
+            thread = threading.Thread(target=work)
+            thread.start()
+            threads.append(thread)
+        for thread in threads:
+            while thread.is_alive():
+                if context.first_signal is not None:
+                    context.cancelled.set()
+                if time.monotonic() >= context.deadline:
+                    timed_out = True
+                    context.cancelled.set()
+                thread.join(.05)
+    except BaseException as error:
+        failure = error
+        context.cancelled.set()
+    finally:
+        # Handlers only set cancellation while joining, including repeated late
+        # signals. No worker's group is signalled or reaped by this thread.
+        for thread in threads:
+            while thread.is_alive():
+                thread.join(.05)
+        for number, handler in previous_handlers.items():
+            signal.signal(number, handler)
+    if context.first_signal is not None:
+        failure = CommandInterrupted(context.first_signal)
+    elif timed_out:
+        failure = subprocess.TimeoutExpired("parallel verification budget", VERIFICATION_SECONDS)
+    if failure is None:
+        failure = next((error for error in errors
+                        if error is not None and not isinstance(error, _BatchCancelled)), None)
+    if failure is None:
+        failure = next((error for error in errors if error is not None), None)
+    if failure is not None:
+        for index, error in enumerate(errors):
+            if error is not None and error is not failure:
+                failure.add_note(f"parallel job {index}: {error!r}")
+        raise failure
+    context.check()
+    return results
+
+def call(command, *, cwd, env=None, capture_output=False, text=False, stdout=None,
+         stderr=None, check=False, timeout=3600, termination_grace=5,
+         supervisor_deadline=None):
+    """Bound ordinary verifier commands with the same owned-group cleanup."""
+    if capture_output and (stdout is not None or stderr is not None):
+        raise ValueError("capture_output cannot be combined with redirected channels")
+    environment = os.environ.copy() if env is None else env
+    with tempfile.TemporaryDirectory(prefix="gz-verify-command-") as directory:
+        try:
+            result = run(command, cwd=cwd, env=environment, directory=directory,
+                         label="command", timeout=timeout, output_limit=256 * 1024**2,
+                         termination_grace=termination_grace,
+                         supervisor_deadline=supervisor_deadline)
+        except BaseException:
+            # The enclosing verifier retains these channels even when a timed-out
+            # staged export is subsequently removed. Never report a partial pass.
+            for name in ("stdout", "stderr"):
+                path = Path(directory) / ("command." + name)
+                if path.exists():
+                    getattr(sys, name).write(path.read_text())
+            raise
+        values = []
+        for name, destination in (("stdout", stdout), ("stderr", stderr)):
+            body = (Path(directory) / ("command." + name)).read_bytes()
+            if capture_output or destination == subprocess.PIPE:
+                values.append(body.decode() if text else body)
+            else:
+                values.append(None)
+                if destination == subprocess.DEVNULL:
+                    continue
+                if destination is None:
+                    stream = getattr(sys, name)
+                    if hasattr(stream, "buffer"):
+                        stream.buffer.write(body)
+                        stream.buffer.flush()
+                    else:
+                        stream.write(body.decode())
+                else:
+                    # Match subprocess' file-descriptor semantics for text files too.
+                    destination.flush()
+                    with os.fdopen(os.dup(destination.fileno()), "wb") as stream:
+                        stream.write(body)
+        result = subprocess.CompletedProcess(command, result.returncode, *values)
+        if check:
+            result.check_returncode()
+        return result

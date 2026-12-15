@@ -79,13 +79,107 @@ class LocalReleaseScopeTests(unittest.TestCase):
         items = [dict(profile={"test": True}, target={"src_path": str(source), "kind": ["example"]},
                       executable=str(exe), filenames=[str(exe)])]
         gate.pressure_cases(self.root, self.root, env, items)
-        self.assertEqual(json.loads((self.root / "local-pressure.json").read_text())["cases"],
-                         list(gate.PRESSURE))
+        receipt = json.loads((self.root / "local-pressure.json").read_text())
+        self.assertEqual(receipt["cases"], list(gate.PRESSURE))
+        gate.check_pressure_receipt(self.root, receipt)
+        self.assertEqual([row["command"][1:] for row in receipt["processes"]],
+                         [["--ignored", "--exact", "--test-threads=1", name] for name in gate.PRESSURE])
         with self.assertRaisesRegex(ValueError, "ambiguous"):
             gate.pressure_cases(self.root, self.root, env, items * 2)
         with self.assertRaisesRegex(ValueError, "identity"):
             gate.require_cases("test other ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;",
                                gate.PRESSURE)
+
+    def pressure_fixture(self, omit_second=False):
+        source = self.root / gate.SERIAL
+        source.parent.mkdir(parents=True, exist_ok=True)
+        names = [name.rsplit('::', 1)[1] for name in gate.PRESSURE]
+        body = r'''
+use std::io::Write;
+fn run_case(name: &str) {
+    std::fs::write(format!("{name}.args"), std::env::args().skip(1).collect::<Vec<_>>().join("\n")).unwrap();
+    std::fs::write(format!("{name}.ready"), "ready").unwrap();
+    if std::env::var_os("PRESSURE_FIXTURE_BARRIER").is_some() {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !(std::path::Path::new("serial_pressure_matrix_half_ms.ready").exists()
+             && std::path::Path::new("serial_pressure_matrix_historical.ready").exists()) {
+            assert!(std::time::Instant::now() < until, "pressure processes did not overlap");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    writeln!(std::io::stderr(), "original stderr {name}").unwrap();
+    assert_ne!(std::env::var("FAIL_PRESSURE_CASE").ok().as_deref(), Some(name));
+}
+'''
+        functions = ['#[test] #[ignore] fn ' + name + '() { crate::run_case("' + name + '"); }'
+                     for name in names[:1 if omit_second else 2]]
+        source.write_text(body + '\nmod carry {mod tests {mod pressure_tests {\n' +
+                          '\n'.join(functions) + '\n}}}')
+        target, raw = self.root / 'target', self.root / 'raw'
+        target.mkdir(); raw.mkdir()
+        exe = target / 'fixture'
+        subprocess.run(['rustc', '--test', '-C', 'instrument-coverage', source, '-o', exe], check=True)
+        env = dict(os.environ, CARGO_TARGET_DIR=str(target), LLVM_PROFILE_FILE=str(raw / '%p-%m.profraw'))
+        for key in ('PRESSURE_FIXTURE_BARRIER', 'FAIL_PRESSURE_CASE'):
+            env.pop(key, None)
+        items = [dict(profile={'test': True}, target={'src_path': str(source), 'kind': ['example']},
+                      executable=str(exe), filenames=[str(exe)])]
+        return env, items
+
+    @unittest.skipIf(gate.profile_process._parallel_process_limit() < 2, 'overlap requires four available CPUs')
+    def test_pressure_pair_overlaps_real_case_processes_and_binds_both_original_channels(self):
+        env, items = self.pressure_fixture()
+        env['PRESSURE_FIXTURE_BARRIER'] = '1'
+        gate.pressure_cases(self.root, self.root, env, items)
+        receipt = json.loads((self.root / 'local-pressure.json').read_text())
+        gate.check_pressure_receipt(self.root, receipt)
+        self.assertEqual([row['case'] for row in receipt['processes']], list(gate.PRESSURE))
+        for index, case in enumerate(gate.PRESSURE):
+            leaf = case.rsplit('::', 1)[1]
+            self.assertEqual((self.root / (leaf + '.args')).read_text().splitlines(),
+                             ['--ignored', '--exact', '--test-threads=1', case])
+            for channel in ('stdout', 'stderr'):
+                self.assertIn(case if channel == 'stdout' else 'original stderr ' + leaf,
+                              (self.root / f'local-pressure-{index}.{channel}').read_text())
+        for channel in ('stdout', 'stderr'):
+            combined = (self.root / ('local-pressure.' + channel)).read_text()
+            self.assertEqual(combined, ''.join((self.root / f'local-pressure-{i}.{channel}').read_text()
+                                               for i in range(2)))
+        original = (self.root / 'local-pressure-1.stderr').read_text()
+        (self.root / 'local-pressure-1.stderr').write_text(original + 'changed')
+        with self.assertRaisesRegex(ValueError, 'original channel'):
+            gate.check_pressure_receipt(self.root, receipt)
+
+    def test_failed_pressure_case_still_runs_the_other_case_and_keeps_original_channels(self):
+        env, items = self.pressure_fixture()
+        env['FAIL_PRESSURE_CASE'] = gate.PRESSURE[0].rsplit('::', 1)[1]
+        with self.assertRaises(subprocess.CalledProcessError):
+            gate.pressure_cases(self.root, self.root, env, items)
+        for index, case in enumerate(gate.PRESSURE):
+            leaf = case.rsplit('::', 1)[1]
+            self.assertTrue((self.root / (leaf + '.ready')).exists())
+            for channel in ('stdout', 'stderr'):
+                self.assertIn(case if channel == 'stdout' else 'original stderr ' + leaf,
+                              (self.root / f'local-pressure-{index}.{channel}').read_text())
+        self.assertFalse((self.root / 'local-pressure.json').exists())
+        self.assertIn('test result: FAILED.', (self.root / 'local-pressure-0.stdout').read_text())
+        self.assertIn('test result: ok. 1 passed;', (self.root / 'local-pressure-1.stdout').read_text())
+        for channel in ('stdout', 'stderr'):
+            self.assertEqual((self.root / ('local-pressure.' + channel)).read_text(),
+                             ''.join((self.root / f'local-pressure-{i}.{channel}').read_text() for i in range(2)))
+
+    def test_pressure_pair_refuses_a_zero_case_success_and_incomplete_process_roster(self):
+        env, items = self.pressure_fixture(omit_second=True)
+        with self.assertRaisesRegex(ValueError, 'summary'):
+            gate.pressure_cases(self.root, self.root, env, items)
+        self.assertFalse((self.root / 'local-pressure.json').exists())
+        self.assertIn('test result: ok. 0 passed;', (self.root / 'local-pressure-1.stdout').read_text())
+        required = gate.receipt_files(ROOT, self.root, 'headless')
+        for index in range(2):
+            for channel in ('stdout', 'stderr'):
+                self.assertIn(f'local-pressure-{index}.{channel}', required)
+        with self.assertRaisesRegex(ValueError, 'roster'):
+            gate.check_pressure_receipt(self.root, {'processes': []})
 
     def test_local_inventory_requires_every_retained_case_and_the_immutable_worker_results(self):
         baseline = json.loads((ROOT / gate.CASE_FILE).read_text())["ports"]
