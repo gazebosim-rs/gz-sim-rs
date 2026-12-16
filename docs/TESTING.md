@@ -1218,3 +1218,38 @@ expired, missing and nonfinite deadlines fail before filesystem mutation. It
 also checks immediate step ordering and explicit upload outcome gating. No
 transfer speedup, hosted pass or Main compatibility is claimed before final
 integration and qualification.
+
+
+## Recovering a failed artifact transfer
+
+A failed upload or download is a failed run, even if its test processes passed.
+Do not rerun the full producer suites to repair a finalizer-only transfer failure.
+The maintained workflow accepts paired `recovery_run` and `recovery_attempt`
+inputs on an explicit same-repository review `workflow_dispatch`. Both finalizers
+must authenticate the original thirteen successful producers, exact original
+artifact IDs/digests and index outputs, and the reviewed Source-equivalence map.
+A missing half of the pair, changed product/build/coverage inputs, unsuccessful
+producer, changed original index, or expired artifact fails closed.
+
+Producer results retain their original run, attempt and Source identities. The
+new final coverage index records the current finalizer and the original producer
+provenance separately. The finalizers perform full original RAW aggregation and
+strict coverage checks; this is reuse of completed test executions, not reuse of
+an uncomputed coverage pass. The failed original whole run remains failed.
+
+The normal staged hook reuses only its explicitly authenticated original product
+checks and runs the changed provisioning/workflow/reuse/helper/shard regression
+suites freshly. Package and application reuse must preserve the original package
+commit and its complete nonproduct Source-equivalence chain. Independent DATA
+reads retain the same distinction. A recovery verification window includes its
+own setup, queueing, downloads, finalizers, audits and cleanup below45minutes;
+report previous failed attempts separately, never hide them in a speed claim.
+
+The immutable ELF bundle can exceed3.5GB. Native parallel shard downloads have a
+ten-minute cap and require more than720seconds on the original shared deadline
+before starting, leaving the unchanged120-second retention reserve. No nested
+step renews that deadline. All ordinary pushes/PRs still execute the complete
+fifteen-job DAG. When publishing a prepared recovery-only candidate, suppressing
+the redundant automatic push workflow with `[skip ci]` requires the explicit
+exact-commit recovery dispatch and all its actual gates before Main publication;
+it never substitutes for the normal staged hook or hosted acceptance.

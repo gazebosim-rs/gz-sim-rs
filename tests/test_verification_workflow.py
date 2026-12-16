@@ -53,17 +53,19 @@ def inline_python(step):
     return body[:-len('\nPYTHON')]
 
 
-def trigger_allowed(source, event, head_repository, repository='owner/simulator', event_repository=None):
+def trigger_allowed(source, event, head_repository, repository='owner/simulator', event_repository=None, recovery_run='', recovery_attempt=''):
     guard = re.search(r'^    if: >-\n((?:      .*\n)+)', source, re.MULTILINE).group(1)
     expression = ' '.join(guard.split())
     for variable, value in [('github.event.pull_request.head.repo.full_name', head_repository),
                             ('github.event.repository.full_name', repository if event_repository is None else event_repository),
-                            ('github.event_name', event), ('github.repository', repository)]:
+                            ('github.event_name', event), ('github.repository', repository),
+                            ('inputs.recovery_run', recovery_run), ('inputs.recovery_attempt', recovery_attempt)]:
         expression = expression.replace(variable, repr(value))
-    tree = ast.parse(expression.replace('||', ' or ').replace('&&', ' and '), mode='eval')
+    tree = ast.parse(expression.replace('||', ' or ').replace('&&', ' and ').replace('!(', 'not ('), mode='eval')
     def evaluate(node):
         if isinstance(node, ast.Constant) and isinstance(node.value, str): return node.value
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'always' and not node.args and not node.keywords: return True
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not): return not evaluate(node.operand)
         if isinstance(node, ast.BoolOp):
             values = [bool(evaluate(child)) for child in node.values]
             if isinstance(node.op, ast.Or): return any(values)
@@ -126,7 +128,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertNotIn('continue-on-error', guard)
 
     def test_pushes_and_fork_prs_keep_all_inputs_without_duplicate_same_repo_pr(self):
-        self.assertRegex(self.source, r'^name: simulator\non: \[push, pull_request, workflow_dispatch\]')
+        self.assertRegex(self.source, r'^name: simulator\non:\n  push:\n  pull_request:\n  workflow_dispatch:')
         for role in ROLES:
             for event, head, expected in [('push', '', True), ('push', 'owner/simulator', True),
                     ('pull_request', 'owner/simulator', False), ('pull_request', 'fork/repo', True),
@@ -138,6 +140,40 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertIn('github.event.pull_request.head.sha || github.sha', self.source)
         for job in self.jobs.values():
             self.assertNotIn('ref:', next(block for block in steps(job) if 'uses: actions/checkout@' in block))
+
+    def test_explicit_recovery_skips_producers_but_requires_authenticated_finalizers(self):
+        for run_id, attempt in (("11", "1"), ("11", ""), ("", "1")):
+            for role in INPUTS:
+                self.assertFalse(trigger_allowed(self.jobs[role], 'workflow_dispatch', '',
+                    recovery_run=run_id, recovery_attempt=attempt))
+                self.assertTrue(trigger_allowed(self.jobs[role], 'push', '',
+                    recovery_run=run_id, recovery_attempt=attempt))
+            for role in ('verify-core', 'verify-renderer'):
+                self.assertTrue(trigger_allowed(self.jobs[role], 'workflow_dispatch', '',
+                    recovery_run=run_id, recovery_attempt=attempt))
+        for role in PROFILE_INPUTS:
+            self.assertIn("'"+role+" (reused)'", self.jobs[role])
+            self.assertIn("format('"+role+" ({0})', matrix.shard)", self.jobs[role])
+        for role in ('verify-core', 'verify-renderer'):
+            job = self.jobs[role]
+            recovery = named_step(job, 'Authenticate completed producer inputs for recovery')
+            self.assertIn('--prepare-recovery', recovery)
+            self.assertIn('GZ_CI_PRIOR_RUN_ID: ${{ inputs.recovery_run }}', recovery)
+            self.assertIn('GZ_CI_PRIOR_RUN_ATTEMPT: ${{ inputs.recovery_attempt }}', recovery)
+            self.assertNotIn('continue-on-error', recovery)
+            final_guard = named_step(job, 'Require all '+('nine upstream' if role == 'verify-core' else 'four companion')+' shard job conclusions')
+            self.assertIn("if: steps.recovery.outcome == 'skipped'", final_guard)
+            for block in steps(job):
+                if 'uses: actions/download-artifact@' in block:
+                    self.assertLess(job.index(recovery), job.index(block))
+                    self.assertIn('run-id: ${{ steps.recovery.outputs.producer-run-id || github.run_id }}', block)
+                    self.assertIn('github-token: ${{ github.token }}', block)
+            placement = named_step(job, 'Place exact '+('core' if role == 'verify-core' else 'companion')+' shard batch')
+            self.assertIn("os.environ.get('GZ_CI_INPUT_RUN_ID',os.environ['GITHUB_RUN_ID'])", placement)
+            self.assertIn("os.environ.get('GZ_CI_INPUT_RUN_ATTEMPT',os.environ['GITHUB_RUN_ATTEMPT'])", placement)
+            run = named_step(job, 'Run python3 scripts/verify.py')
+            self.assertIn('GZ_CI_PRIOR_RUN_ID: ${{ inputs.recovery_run }}', run)
+            self.assertIn('GZ_CI_PRIOR_RUN_ATTEMPT: ${{ inputs.recovery_attempt }}', run)
 
     def test_source_timestamp_restore_precedes_all_verification_snapshots(self):
         for role in INPUTS:
@@ -327,7 +363,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         admission = named_step(final, 'Admit original window for ordinary core inputs')
         self.assertIn('remaining_budget(os.environ, reserve=240)', admission)
         self.assertEqual(steps(final).index(admission)+1, steps(final).index(block))
-        self.assertIn('name: ordinary-verification-${{ github.run_id }}-${{ github.run_attempt }}', block)
+        self.assertIn('name: ordinary-verification-${{ steps.recovery.outputs.producer-run-id || github.run_id }}-${{ steps.recovery.outputs.producer-attempt || github.run_attempt }}', block)
         self.assertIn('path: artifacts/ci-inputs/ordinary', block)
         self.assertNotIn('pattern:', block)
         for final_role, cohort, pattern, bucket, number in (
@@ -337,12 +373,12 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             block = named_step(final, 'Download '+cohort+' batch')
             admission = named_step(final, 'Admit original window for '+cohort+' batch')
             placement = named_step(final, 'Place exact '+cohort+' batch')
-            self.assertIn('remaining_budget(os.environ, reserve=420)', admission)
+            self.assertIn('remaining_budget(os.environ, reserve=720)', admission)
             self.assertEqual(steps(final).index(admission)+1, steps(final).index(block))
             self.assertEqual(steps(final).index(block)+1, steps(final).index(placement))
             self.assertIn('actions/download-artifact@'+DOWNLOAD_PIN, block)
-            self.assertIn('timeout-minutes: 5', block)
-            self.assertIn('pattern: '+pattern+'-${{ github.run_id }}-${{ github.run_attempt }}', block)
+            self.assertIn('timeout-minutes: 10', block)
+            self.assertIn('pattern: '+pattern+'-${{ steps.recovery.outputs.producer-run-id || github.run_id }}-${{ steps.recovery.outputs.producer-attempt || github.run_attempt }}', block)
             self.assertIn('merge-multiple: false', block)
             self.assertIn('path: artifacts/ci-inputs/'+bucket, block)
             self.assertNotIn('continue-on-error', block+admission+placement)
@@ -362,7 +398,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
 
     def test_native_artifact_admissions_require_original_deadline_and_preserve_failure_gating(self):
         # Execute the actual inline scripts with the actual maintained budget
-        # helper. A deterministic clock makes the 420-second boundary testable
+        # helper. A deterministic clock makes the native transfer boundary testable
         # without creating a new real verification deadline or sleeping.
         with patch.object(sys, 'path', [str(ROOT/'scripts'), *sys.path]):
             import profile_process
@@ -385,12 +421,13 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             admissions.append((role, inline_python(admission), bucket))
         self.assertEqual(len(admissions), 8)
         for role, script, bucket in admissions:
-            for deadline in ('1421', '1420', '999', None, 'nan'):
+            boundary = 1720 if bucket else 1420
+            for deadline in (str(boundary+1), str(boundary), '999', None, 'nan'):
                 with self.subTest(role=role, bucket=bucket, deadline=deadline), tempfile.TemporaryDirectory(prefix='gz-native-artifact-admission-') as temporary:
                     directory = Path(temporary)
                     environment = {} if deadline is None else {'GZ_VERIFY_DEADLINE': deadline}
                     with patch.dict(os.environ, environment, clear=True), patch.object(sys, 'path', [str(ROOT/'scripts'), *sys.path]), patch.object(profile_process.time, 'monotonic', return_value=1000), patch.object(Path, 'cwd', return_value=directory):
-                        if deadline == '1421':
+                        if deadline == str(boundary+1):
                             exec(compile(script, '<actual artifact admission>', 'exec'), {})
                             if bucket:
                                 self.assertTrue((directory/'artifacts/ci-inputs'/bucket).is_dir())

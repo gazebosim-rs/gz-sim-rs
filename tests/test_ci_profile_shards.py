@@ -357,6 +357,19 @@ class CiProfileAggregation(unittest.TestCase):
             self.assertEqual((out / "ci-input-indexes" / (name + ".json")).read_bytes(),
                              (self.inputs / name / "coverage/profile-index.json").read_bytes())
 
+    def test_recovery_ordinary_verifier_requires_explicit_authenticated_original_hash(self):
+        old_hash = self.ordinary["verifier_sha256"]
+        (self.root/"scripts/verify.py").write_text("# reviewed recovery verifier\n")
+        with self.assertRaises(ValueError):
+            verify.ci_ordinary_input(self.inputs, self.run_name, self.proof, self.identity)
+        relative, files = verify.ci_ordinary_input(self.inputs, self.run_name, self.proof,
+            self.identity, expected_verifier_sha=old_hash)
+        self.assertEqual(relative, "run-fixture/result.json")
+        self.assertEqual(files[relative][1]["sha256"], self.proof["ordinary_result_sha256"])
+        with self.assertRaises(ValueError):
+            verify.ci_ordinary_input(self.inputs, self.run_name, self.proof,
+                self.identity, expected_verifier_sha="0"*64)
+
     def test_ordinary_guardian_actual_completion_and_current_source_cannot_be_inherited(self):
         for field, value in (("actual_exit_code", 1), ("child_reaped", False), ("invocation_returned", False), ("passed", False)):
             with self.subTest(field=field):
@@ -773,3 +786,65 @@ class CiOrdinaryGuardian(unittest.TestCase):
 
     def test_zero_child_exit_does_not_override_a_changed_source_snapshot(self):
         self.exercise(changed=True)
+
+
+class CiRecoveryProjection(unittest.TestCase):
+    def fixture(self, directory):
+        source = directory / "crates/demo/src/lib.rs"
+        source.parent.mkdir(parents=True); source.write_bytes(b"pub fn retained() {}\n")
+        current = dict(commit="b"*40, tree="c"*40)
+        proof = dict(source_sha="a"*40, recovery=dict(
+            producer=dict(source_sha="a"*40, run_name="profiles-ci-11-1", coverage_base="d"*40),
+            source_equivalence=dict(baseline_commit="a"*40, baseline_tree="e"*40,
+                candidate_commit=current["commit"], candidate_tree=current["tree"],
+                changes={"scripts/verify.py": {"before": ["100644", "1"*40], "after": ["100644", "2"*40]}})))
+        original = b"original verifier\n"
+        entries = b"100644 blob "+b"3"*40+b"\tcrates/demo/src/lib.rs\0"+b"100644 blob "+b"1"*40+b"\tscripts/verify.py\0"
+        def command(argv, **kwargs):
+            if argv[1:3] == ["rev-parse", "a"*40+"^{tree}"]:
+                return subprocess.CompletedProcess(argv, 0, "e"*40+"\n")
+            if argv[1:3] == ["ls-tree", "-rz"]:
+                return subprocess.CompletedProcess(argv, 0, entries)
+            if argv[1:3] == ["show", "a"*40+":scripts/verify.py"]:
+                return subprocess.CompletedProcess(argv, 0, original)
+            if argv[1:3] == ["cat-file", "-e"]:
+                return subprocess.CompletedProcess(argv, 0, b"")
+            if argv[:4] == ["git", "-c", "core.quotepath=false", "diff"]:
+                self.assertEqual(argv[-4:], ["d"*40, "a"*40, "--", "*.rs"])
+                return subprocess.CompletedProcess(argv, 0, b"--- a/crates/demo/src/lib.rs\n+++ b/crates/demo/src/lib.rs\n@@ -0,0 +1 @@\n+pub fn retained() {}\n")
+            raise AssertionError(argv)
+        return source, current, proof, original, command
+
+    def test_original_git_source_and_changed_lines_remain_distinct_from_current_caller(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary); source, current, proof, original, command = self.fixture(directory)
+            inputs = {"scripts/verify.py": "f"*64}
+            with patch.object(verify, "ROOT", directory), patch.object(verify, "run", side_effect=command), patch.object(verify.profile_process, "remaining_budget"):
+                result = verify.ci_recovery_projection(proof, current, inputs)
+            self.assertEqual(result["source"]["commit"], "a"*40)
+            self.assertEqual(result["source"]["tree"], "e"*40)
+            self.assertEqual(result["source"]["files"], 2)
+            self.assertEqual(result["source"]["bytes"], len(original)+source.stat().st_size)
+            self.assertEqual(result["inputs"], {"scripts/verify.py": hashlib.sha256(original).hexdigest()})
+            self.assertEqual(result["changed"], {"crates/demo/src/lib.rs": [1]})
+            self.assertEqual(result["run"], "profiles-ci-11-1")
+            self.assertEqual(current["commit"], "b"*40)
+            self.assertEqual(inputs, {"scripts/verify.py": "f"*64})
+            self.assertIs(result["proof"], proof)
+
+    def test_recovery_refuses_wrong_current_source_and_unbound_coverage_input(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary); _, current, proof, _, command = self.fixture(directory)
+            with patch.object(verify, "ROOT", directory), patch.object(verify, "run", side_effect=command), patch.object(verify.profile_process, "remaining_budget"):
+                with self.assertRaisesRegex(ValueError, "checkout differs"):
+                    verify.ci_recovery_projection(proof, dict(current, commit="f"*40), {})
+                with self.assertRaisesRegex(ValueError, "input roster"):
+                    verify.ci_recovery_projection(proof, current, {"invented-input": "0"*64})
+                proof["recovery"]["producer"]["coverage_base"] = "0"*40
+                with self.assertRaisesRegex(ValueError, "concrete coverage base"):
+                    verify.ci_recovery_projection(proof, current, {})
+
+    def test_normal_aggregation_does_not_project_or_read_git(self):
+        with patch.object(verify, "run") as command:
+            self.assertIsNone(verify.ci_recovery_projection({}, {"commit": "a"*40}, {}))
+        command.assert_not_called()

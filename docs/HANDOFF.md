@@ -1,3 +1,44 @@
+# R14 recovery tooling corrections
+
+The first affected-only hook failed in workflow/helper regressions before any
+CI dispatch. Its successful tests and original product evidence are preserved.
+The correction batches the recovery-step condition, Main reuse summary formatting
+and a regression fixture that incorrectly required Git history in staged exports.
+The complete affected hook remains mandatory; product Rust/coverage, package and
+application checks are still authenticated from1c3 rather than rerun.
+
+# R14 artifact recovery; product checks retained
+
+Candidate1c3a5564df3aa042ec684b8326e0446e12a13d03 passed the normal hook and
+strict coverage in1175.436951s, independent local DATA in52.081846s, and the
+installed application course in264.740060s. Independent application DATAe6059460
+confirms41finite examples, wire acquisition and real browser play/pause/reset/
+shutdown. Packageba086 was authenticated and reused; it was not rebuilt or
+relabelled as a new package. The persistent demo remains running.
+
+Hosted49924361186/1 passed all13producer jobs. Both finalizers failed while
+transferring the3.543GB renderer shard0 under a five-minute step cap; coverage
+aggregation did not execute. The full run remains failed and R14 unaccepted.
+No success collector or official audit ran on that failure. The earlier
+provisioning issue is fixed. Original failures and all evidence are preserved.
+
+The bounded correction adds an explicit authenticated recovery dispatch to the
+maintained workflow. It requires the exact prior run/attempt, all13successful
+producer jobs and their original artifacts, original trusted index outputs, and
+full Git blob/mode equivalence outside the reviewed verification-only correction.
+It runs only the two finalizers and preserves original Source/run identities in
+producer provenance. New verifier/helper/workflow regressions run freshly through
+the normal staged hook; Rust tests, package and application proofs are reused.
+Native shard downloads receive ten minutes within the unchanged44-minute shared
+workflow deadline and120-second reserve. A new affected verification attempt has
+its own reported total below45minutes; it never extends or repairs an old clock.
+
+Acceptance still requires actual finalizer success, strict aggregated coverage,
+independent local and official DATA, accepted-Main coverage, and exact normal Main
+publication. No R15 or release tag is selected. This batch is not yet verified.
+
+## Previous checkpoint preserved
+
 # R14 integrated Main candidate; fresh qualification pending
 
 Exact review 9451ea5e passed its affected local hook in 30.7385s and local reuse

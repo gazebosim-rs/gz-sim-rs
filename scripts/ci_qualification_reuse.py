@@ -6,6 +6,10 @@ from datetime import datetime, timedelta, timezone
 import json
 import math
 import hashlib
+import ast
+import copy
+import subprocess
+import textwrap
 import os
 from pathlib import Path
 import re
@@ -13,8 +17,9 @@ import stat
 import sys
 import time
 import tempfile
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.error import HTTPError
 
 
 WORKFLOW = '.github/workflows/ci.yml'
@@ -140,9 +145,10 @@ class NoRedirect(HTTPRedirectHandler):
         raise ValueError('API redirect refused')
 
 
-def lookup(environment, fetch, now):
-    if (environment.get('GITHUB_EVENT_NAME') != 'push'
-            or environment.get('GITHUB_REF') != 'refs/heads/main'):
+def lookup(environment, fetch, now, *, log_fetch=None, root=None, source_policy=None):
+    if (environment.get('GITHUB_EVENT_NAME') not in ('push','workflow_dispatch')
+            or environment.get('GITHUB_REF') != 'refs/heads/main'
+            or any(environment.get(key)for key in('GZ_CI_PRIOR_RUN_ID','GZ_CI_PRIOR_RUN_ATTEMPT'))):
         return None
     repository, sha = environment['GITHUB_REPOSITORY'], environment['GITHUB_SHA']
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
@@ -156,7 +162,7 @@ def lookup(environment, fetch, now):
             or current.get('run_attempt') != int(environment['GITHUB_RUN_ATTEMPT'])
             or current.get('repository', {}).get('full_name') != repository
             or current.get('head_repository', {}).get('full_name') != repository
-            or current.get('event') != 'push' or current.get('head_branch') != 'main'
+            or current.get('event') != environment['GITHUB_EVENT_NAME'] or current.get('head_branch') != 'main'
             or current.get('path') != WORKFLOW or type(current.get('run_number')) is not int):
         return None
     query = urlencode(dict(status='completed', head_sha=sha, per_page=20))
@@ -169,6 +175,13 @@ def lookup(environment, fetch, now):
         if complete_proof(run, jobs, artifacts, sha, now() if callable(now) else now,
                           timestamp(current['created_at'])):
             return run
+        try:
+            proof=complete_recovery_review(run,jobs,artifacts,sha,environment,fetch,
+                now()if callable(now)else now,timestamp(current['created_at']),
+                log_fetch=log_fetch,root=root,source_policy=source_policy)
+        except Exception:
+            continue
+        return dict(run,producer_origin=proof['recovery']['producer'])
     return None
 
 
@@ -891,8 +904,408 @@ def api_fetcher(environment):
     return fetch
 
 
+RECOVERY_PRODUCER_SHA = '1c3a5564df3aa042ec684b8326e0446e12a13d03'
+RECOVERY_PRODUCER_TREE = 'b053b12f973318ce3a8056d819758fe9edb6f043'
+RECOVERY_VERIFY_SHA256 = '90c260d2a661eace6987ad2d8410e73b1594bec4a9e3ae36147d8eba354b15ad'
+RECOVERY_ALLOWED_FILES = frozenset(('.github/workflows/ci.yml',
+    'scripts/ci_qualification_reuse.py', 'scripts/verify.py',
+    'tests/test_ci_qualification_reuse.py', 'tests/test_staged_reuse.py', 'tests/test_ci_profile_shards.py',
+    'tests/test_verification_workflow.py', 'docs/TESTING.md',
+    'docs/DELIVERY_PLAN.md', 'docs/HANDOFF.md', 'planning/delivery-phases.json'))
+
+
+def recovery_git(root, *arguments, data=None):
+    deadline = float(os.environ['GZ_VERIFY_DEADLINE'])
+    remaining = deadline - time.monotonic() - 120
+    if not math.isfinite(deadline) or remaining <= 0:
+        raise ValueError('recovery Git read exceeded original deadline')
+    result = subprocess.run(['git', *arguments], cwd=root, input=data,
+        capture_output=True, timeout=min(30, remaining))
+    if result.returncode or len(result.stdout)>256*1024**2 or len(result.stderr)>1024**2:
+        raise ValueError('bounded recovery Git read failed')
+    return result.stdout
+
+
+def recovery_verifier_policy(original, current):
+    if (not isinstance(RECOVERY_VERIFY_SHA256, str)
+            or hashlib.sha256(current).hexdigest()!=RECOVERY_VERIFY_SHA256):
+        raise ValueError('HELD: recovery verifier is not the exact reviewed Source')
+    nodes=[node for node in ast.parse(current).body
+           if isinstance(node,ast.FunctionDef)and node.name=='staged_reuse_policy']
+    if len(nodes)!=1:raise ValueError('maintained recovery AST policy is absent')
+    namespace={'ast':ast,'copy':copy}
+    exec(compile(ast.Module(body=nodes,type_ignores=[]),'<reviewed recovery AST policy>','exec'),namespace)
+    namespace['staged_reuse_policy'](original,current)
+
+
+def recovery_source_equivalence(root, original, current):
+    """Close every Git blob/mode; only reviewed pipeline changes may differ."""
+    root=Path(root).resolve()
+    if (recovery_git(root,'rev-parse','HEAD').decode().strip()!=current
+            or recovery_git(root,'rev-parse','--show-object-format').strip()!=b'sha1'):
+        raise ValueError('recovery checkout does not match the authenticated caller')
+    def entries(commit):
+        rows={}
+        for row in recovery_git(root,'ls-tree','-rz',commit).split(b'\0'):
+            if not row:continue
+            meta,name=row.split(b'\t',1);mode,kind,oid=meta.split()
+            path=Path(os.fsdecode(name))
+            if (kind!=b'blob' or mode not in (b'100644',b'100755') or name in rows
+                    or path.is_absolute() or '..'in path.parts):
+                raise ValueError('unsafe recovery Git entry')
+            rows[name]=(mode,oid)
+        if not rows or len(rows)>50000:raise ValueError('recovery Git roster exceeds bound')
+        return rows
+    before,after=entries(original),entries(current)
+    if set(before)!=set(after):raise ValueError('recovery added or removed Source files')
+    changes={os.fsdecode(name):dict(before=[v.decode()for v in before[name]],
+        after=[v.decode()for v in after[name]])for name in before if before[name]!=after[name]}
+    if not changes or set(changes)-RECOVERY_ALLOWED_FILES:
+        raise ValueError('recovery changed product/compiler/coverage inputs')
+    old_tree=recovery_git(root,'rev-parse',original+'^{tree}').decode().strip()
+    if original!=RECOVERY_PRODUCER_SHA or old_tree!=RECOVERY_PRODUCER_TREE:
+        raise ValueError('recovery producer Source is not the reviewed original')
+    current_tree=recovery_git(root,'rev-parse',current+'^{tree}').decode().strip()
+    # Actual bytes and executable modes must close the current committed index.
+    index=recovery_git(root,'ls-files','--stage','-z')
+    expected=b''.join(mode+b' '+oid+b' 0\t'+name+b'\0'for name,(mode,oid)in after.items())
+    if index!=expected:raise ValueError('recovery index differs from current HEAD')
+    total_bytes=0
+    for name,(mode,oid)in after.items():
+        if time.monotonic()>=float(os.environ['GZ_VERIFY_DEADLINE'])-120:
+            raise ValueError('physical recovery closure exceeded deadline')
+        path=root/os.fsdecode(name);info=path.lstat()
+        if (path.resolve()!=path or not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid()
+                or bool(info.st_mode&0o111)!=(mode==b'100755') or info.st_size>64*1024**2):
+            raise ValueError('unsafe physical recovery Source')
+        with os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW),'rb')as stream:
+            opened=os.fstat(stream.fileno())
+            if (opened.st_dev,opened.st_ino,opened.st_size,opened.st_mtime_ns,opened.st_ctime_ns)!=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns):
+                raise ValueError('physical recovery Source descriptor differs')
+            body=stream.read(64*1024**2+1)
+            if (opened.st_dev,opened.st_ino,opened.st_size,opened.st_mtime_ns,opened.st_ctime_ns)!=(
+                    (ending:=os.fstat(stream.fileno())).st_dev,ending.st_ino,ending.st_size,ending.st_mtime_ns,ending.st_ctime_ns):
+                raise ValueError('physical recovery Source changed through descriptor')
+        total_bytes+=len(body)
+        if total_bytes>256*1024**2:raise ValueError('recovery physical Source byte bound exceeded')
+        closed=path.lstat()
+        if (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)!=(closed.st_dev,closed.st_ino,closed.st_size,closed.st_mtime_ns,closed.st_ctime_ns):
+            raise ValueError('recovery Source changed while reading')
+        if hashlib.sha1(b'blob '+str(len(body)).encode()+b'\0'+body).hexdigest()!=oid.decode():
+            raise ValueError('physical recovery Source differs from Git')
+    old_verifier=recovery_git(root,'show',original+':scripts/verify.py')
+    current_verifier=recovery_git(root,'show',current+':scripts/verify.py')
+    recovery_verifier_policy(old_verifier,current_verifier)
+    return dict(baseline_commit=original,baseline_tree=old_tree,candidate_commit=current,
+        candidate_tree=current_tree,changes=changes,unchanged_git_entries=len(after)-len(changes),
+        verifier_policy_sha256=RECOVERY_VERIFY_SHA256)
+
+
+def recovery_workflow_step(source, job, name=None, command=None):
+    matches=list(re.finditer(r'^  ([a-z][a-z0-9-]+):\n',source,re.M))
+    jobs={m[1]:source[m.start():end]for m,end in zip(matches,[x.start()for x in matches[1:]]+[len(source)])}
+    if job not in jobs:raise ValueError('original workflow job is absent')
+    pieces=re.split(r'(?=^      - )',jobs[job],flags=re.M)
+    found=[]
+    for piece in pieces:
+        if not piece.startswith('      - name: '):continue
+        title=piece.splitlines()[0].split(': ',1)[1]
+        if '        run: |\n'in piece:
+            script=textwrap.dedent(piece.split('        run: |\n',1)[1]).strip()
+        elif '        run: 'in piece:
+            script=piece.split('        run: ',1)[1].splitlines()[0]
+        else:continue
+        if (name is None or title==name)and(command is None or script==command):found.append((title,script))
+    if len(found)!=1:raise ValueError('original workflow step is absent or ambiguous')
+    return found[0]
+
+
+def recovery_runner_environment(raw, script, required):
+    """Read only the exact runner-echoed script's generated environment block."""
+    if not isinstance(raw,bytes)or not 0<len(raw)<=4*1024**2 or not raw.endswith(b'\n'):
+        raise ValueError('incomplete or excessive original job log')
+    lines=[]
+    for line in raw.decode('utf-8').splitlines():
+        match=re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z (.*)',line)
+        if match:lines.append(re.sub(r'\x1b\[[0-9;]*m','',match[1]))
+    if not any('Cleaning up orphan processes'in line for line in lines):
+        raise ValueError('original job log is truncated before runner cleanup')
+    expected=script.splitlines();blocks=[]
+    for i,line in enumerate(lines):
+        if line!='##[group]Run '+expected[0]:continue
+        end=next((j for j in range(i+1,len(lines))if lines[j]=='##[endgroup]'),None)
+        if end is None:raise ValueError('original runner environment block is truncated')
+        body=lines[i+1:end]
+        if body[:len(expected)]!=expected:continue
+        rest=body[len(expected):]
+        if len(rest)<2 or not rest[0].startswith('shell: ')or rest[1]!='env:':continue
+        values={}
+        for item in rest[2:]:
+            match=re.fullmatch(r'  ([A-Z][A-Z0-9_]*): (.*)',item)
+            if not match:raise ValueError('malformed original runner environment')
+            if match[1]in values and values[match[1]]!=match[2]:raise ValueError('conflicting original runner environment')
+            values[match[1]]=match[2]
+        if not set(required)<=set(values):raise ValueError('missing original trusted workflow output')
+        blocks.append(values)
+    if not blocks:raise ValueError('original runner script/environment was not observed')
+    selected={key:blocks[0][key]for key in required}
+    if any({key:block[key]for key in required}!=selected for block in blocks):
+        raise ValueError('original trusted workflow outputs conflict')
+    return selected
+
+
+def api_log_fetcher(environment):
+    inherited=float(environment['GZ_VERIFY_DEADLINE'])
+    if not math.isfinite(inherited):raise ValueError('original job log deadline must be finite')
+    deadline=min(time.monotonic()+30,inherited-120)
+    if deadline<=time.monotonic():
+        raise ValueError('original job log deadline is unavailable')
+    class LogNoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    token=environment['GH_TOKEN'];opener=build_opener(LogNoRedirect())
+    def read(response):
+        body=bytearray()
+        while True:
+            if time.monotonic()>=deadline:raise TimeoutError('original job log deadline exhausted')
+            chunk=response.read(65536)
+            if not chunk:break
+            body.extend(chunk)
+            if len(body)>4*1024**2:raise ValueError('original job log exceeds bound')
+        if time.monotonic()>=deadline:raise TimeoutError('original job log deadline exhausted')
+        length=response.headers.get('Content-Length')
+        if length is not None and int(length)!=len(body):raise ValueError('truncated original job log response')
+        return bytes(body)
+    def fetch(job):
+        if type(job)is not int or job<=0:raise ValueError('invalid original job ID')
+        request=Request('https://api.github.com/repos/'+environment['GITHUB_REPOSITORY']+'/actions/jobs/'+str(job)+'/logs',
+            headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Accept-Encoding':'identity','X-GitHub-Api-Version':'2022-11-28'})
+        remaining=deadline-time.monotonic()
+        if remaining<=0:raise TimeoutError('original job log deadline exhausted')
+        try:
+            response=opener.open(request,timeout=min(5,remaining))
+        except HTTPError as error:
+            if error.code!=302:raise
+            location=error.headers.get('Location','');url=urlsplit(location)
+            if (url.scheme!='https' or url.username or url.password or url.fragment or url.port not in(None,443)
+                    or not url.hostname or not(url.hostname.endswith('.blob.core.windows.net')or url.hostname.endswith('.actions.githubusercontent.com'))):
+                raise ValueError('untrusted original job log redirect')from None
+            # Never forward the GitHub bearer token to the signed storage URL.
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise TimeoutError('original job log deadline exhausted')
+            response=opener.open(Request(location,headers={'Accept-Encoding':'identity'}),timeout=min(5,remaining))
+        with response:return read(response)
+    return fetch
+
+
+def authenticate_recovery_inputs(environment, fetch, now, *, log_fetch=None, root=None, source_policy=None,
+                                 current_run=None, completed=False, prior_inputs=None):
+    deadline=float(environment['GZ_VERIFY_DEADLINE'])
+    if not math.isfinite(deadline) or deadline-time.monotonic()<=120:
+        raise ValueError('recovery admission exhausted the original deadline')
+    repository=environment['GITHUB_REPOSITORY'];sha=environment['GITHUB_SHA']
+    if (not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',repository)
+            or not re.fullmatch('[0-9a-f]{40}',sha)
+            or (not completed and environment.get('CHECK_NAME')not in('verify-core','verify-renderer'))
+            or (not completed and any(k in environment for k in('GZ_VERIFY_CI_SHARD_INDEX','GZ_VERIFY_CI_SHARD_COUNT')))):
+        raise ValueError('recovery requires an exact aggregate caller')
+    run_id,attempt=((str(current_run['id']),str(current_run['run_attempt']))if completed and current_run is not None
+                    else(environment.get('GITHUB_RUN_ID',''),environment.get('GITHUB_RUN_ATTEMPT','')))
+    prior_id,prior_attempt=(prior_inputs if completed and prior_inputs is not None else
+        (environment.get('GZ_CI_PRIOR_RUN_ID',''),environment.get('GZ_CI_PRIOR_RUN_ATTEMPT','')))
+    if not all(isinstance(value,str)and re.fullmatch('[1-9][0-9]*',value)for value in(run_id,attempt,prior_id,prior_attempt)):
+        raise ValueError('paired positive original run/attempt inputs required')
+    run_id,attempt,prior_id,prior_attempt=map(int,(run_id,attempt,prior_id,prior_attempt))
+    base=f'/repos/{repository}/actions/runs/'
+    current=fetch(base+str(run_id))if current_run is None else current_run
+    observed=now()if callable(now)else now
+    if (current.get('id')!=run_id or current.get('run_attempt')!=attempt or current.get('head_sha')!=sha
+            or current.get('path')!=WORKFLOW or current.get('event')!='workflow_dispatch'
+            or current.get('repository',{}).get('full_name')!=repository
+            or current.get('head_repository',{}).get('full_name')!=repository
+            or not isinstance(current.get('head_branch'),str)or not current['head_branch'].startswith('review/')
+            or current.get('status')!=('completed'if completed else'in_progress')
+            or (completed and current.get('conclusion')!='success')
+            or (not completed and (environment.get('GZ_CI_RUN_HEAD_SHA')!=sha or environment.get('GZ_CI_HEAD_REPOSITORY')!=repository
+                or environment.get('GITHUB_EVENT_NAME')!='workflow_dispatch'
+                or environment.get('GITHUB_REF')!='refs/heads/'+current['head_branch']
+                or environment.get('GZ_CI_RUN_NAME')!=f'profiles-ci-{run_id}-{attempt}'))):
+        raise ValueError('authenticated current recovery workflow differs')
+    if (completed and not timestamp(current['updated_at'])<timestamp(current['created_at'])+timedelta(minutes=44)):
+        raise ValueError('completed recovery exceeded its original work window')
+    if not completed and not timestamp(current['created_at'])<=observed<timestamp(current['created_at'])+timedelta(minutes=44):
+        raise ValueError('current recovery exceeded its original work window')
+    original=fetch(base+str(prior_id))
+    if (prior_id==run_id or original.get('id')!=prior_id or original.get('run_attempt')!=prior_attempt
+            or original.get('head_sha')!=RECOVERY_PRODUCER_SHA or original.get('path')!=WORKFLOW
+            or original.get('event')not in('push','workflow_dispatch')or original.get('status')!='completed'
+            or original.get('repository',{}).get('full_name')!=repository
+            or original.get('head_repository',{}).get('full_name')!=repository
+            or not isinstance(original.get('head_branch'),str)or not original['head_branch'].startswith('review/')
+            or not timestamp(original['updated_at'])<timestamp(current['created_at'])):
+        raise ValueError('original producer run identity/completion differs')
+    jobs=fetch(base+f'{prior_id}/attempts/{prior_attempt}/jobs?per_page=100')
+    artifacts=fetch(base+f'{prior_id}/artifacts?per_page=100')
+    producers=INPUT_ROLES+COMPANION_INPUT_ROLES
+    if not complete_proof(original,jobs,artifacts,RECOVERY_PRODUCER_SHA,observed,
+            timestamp(current['created_at']),roles=producers,after=timestamp(original['created_at'])):
+        raise ValueError('all thirteen original executed producers/artifacts are required')
+    if set(job.get('name')for job in jobs['jobs'])!=set(CHECKS):raise ValueError('original full job roster differs')
+    allowed={f'{prefix}-{prior_id}-{prior_attempt}'for prefix in ARTIFACTS}
+    if (len({a.get('name')for a in artifacts['artifacts']})!=len(artifacts['artifacts'])
+            or any(a.get('name')not in allowed for a in artifacts['artifacts'])):
+        raise ValueError('unknown or duplicate original artifact')
+    selected={role:next(a for a in artifacts['artifacts']if a['name']==f'{ROLE_ARTIFACTS[role]}-{prior_id}-{prior_attempt}')for role in producers}
+    if any(not isinstance(a.get('digest'),str)or re.fullmatch('sha256:[0-9a-f]{64}',a['digest'])is None for a in selected.values()):
+        raise ValueError('original artifact API digest is unavailable')
+    for role,artifact in selected.items():
+        cap=9*1024**3 if role.endswith('(0)')else 2*1024**3
+        if type(artifact.get('size_in_bytes'))is not int or not 0<artifact['size_in_bytes']<=cap:
+            raise ValueError('original producer artifact exceeds its download bound')
+    root=Path(__file__).resolve().parents[1]if root is None else Path(root)
+    policy=recovery_source_equivalence if source_policy is None else source_policy
+    equivalence=policy(root,RECOVERY_PRODUCER_SHA,sha)
+    workflow=recovery_git(root,'show',RECOVERY_PRODUCER_SHA+':'+WORKFLOW).decode()
+    read_logs=api_log_fetcher(environment)if log_fetch is None else log_fetch
+    values={};logs={}
+    for job_name,workflow_job,step_name in (('verify-core','verify-core','Start shared verification deadline'),
+            ('verify-renderer','verify-renderer','Start shared verification deadline'),
+            ('verify-ordinary','verify-ordinary','Run python3 scripts/verify.py')):
+        job=next(j for j in jobs['jobs']if j['name']==job_name)
+        if (job.get('run_id')!=prior_id or job.get('run_attempt')!=prior_attempt
+                or job.get('head_sha')!=RECOVERY_PRODUCER_SHA or job.get('status')!='completed'):
+            raise ValueError('original authority job identity differs')
+        steps=[step for step in job.get('steps',[])if step.get('name')==step_name]
+        if (len(steps)!=1 or steps[0].get('status')!='completed'or steps[0].get('conclusion')!='success'
+                or type(steps[0].get('number'))is not int or steps[0]['number']<=0):
+            raise ValueError('original authority step did not execute successfully')
+        title,script=recovery_workflow_step(workflow,workflow_job,name=step_name)
+        raw=read_logs(job['id'])
+        required=(['GZ_COVERAGE_BASE']if job_name=='verify-ordinary'else
+            ['GZ_CI_ORDINARY_RESULT_SHA']+[f'GZ_CI_{profile}_INDEX_SHA_{i}'for profile in('HEADLESS','RENDERER')for i in range(CI_SHARD_COUNT)]
+            if job_name=='verify-core'else[f'GZ_CI_COMPANION_INDEX_SHA_{i}'for i in range(CI_SHARD_COUNT)])
+        fields=recovery_runner_environment(raw,script,required)
+        if any(re.fullmatch('[0-9a-f]{40}'if key=='GZ_COVERAGE_BASE'else'[0-9a-f]{64}',value)is None for key,value in fields.items()):
+            raise ValueError('original index/base output is malformed')
+        values.update(fields);logs[job_name]=dict(job_id=job['id'],step_number=steps[0].get('number'),
+            step_name=title,sha256=hashlib.sha256(raw).hexdigest(),bytes=len(raw))
+    coverage_base=values['GZ_COVERAGE_BASE']
+    if recovery_git(root,'rev-parse',RECOVERY_PRODUCER_SHA+'^').decode().strip()!=coverage_base:
+        raise ValueError('original changed-line base differs from its exact parent')
+    cohort='core'if completed or environment['CHECK_NAME']=='verify-core'else'companion'
+    prefixes={'headless':'HEADLESS','renderer':'RENDERER'}if cohort=='core'else{'renderer':'COMPANION'}
+    indexes={name:{str(i):values[f'GZ_CI_{prefix}_INDEX_SHA_{i}']for i in range(CI_SHARD_COUNT)}for name,prefix in prefixes.items()}
+    roles=INPUT_ROLES if cohort=='core'else COMPANION_INPUT_ROLES
+    return dict(run_id=prior_id,attempt=prior_attempt,repository=repository,source_sha=RECOVERY_PRODUCER_SHA,
+        api_head_sha=RECOVERY_PRODUCER_SHA,head_repository=repository,workflow=WORKFLOW,event=original['event'],
+        index_sha256=indexes,cohort=cohort,shard_count=CI_SHARD_COUNT,
+        ordinary_result_sha256=values['GZ_CI_ORDINARY_RESULT_SHA']if cohort=='core'else None,
+        role_artifacts={role:selected[role]for role in roles},recovery=dict(
+            current=dict(run_id=run_id,attempt=attempt,source_sha=sha,api_head_sha=sha,repository=repository,
+                head_repository=repository,workflow=WORKFLOW,event=current['event'],branch=current['head_branch'],created_at=current['created_at']),
+            producer=dict(run_id=prior_id,attempt=prior_attempt,source_sha=RECOVERY_PRODUCER_SHA,
+                run_name=f'profiles-ci-{prior_id}-{prior_attempt}',coverage_base=coverage_base,created_at=original['created_at'],
+                updated_at=original['updated_at'],status=original['status'],conclusion=original.get('conclusion')),
+            source_equivalence=equivalence,producer_jobs={j['name']:j for j in jobs['jobs']if j['name']in producers},
+            aggregate_log_cards=logs,artifact_cards=selected))
+
+
+def recovery_persisted_proof(environment, proof):
+    path=environment.get('GZ_CI_RECOVERY_PROOF')
+    digest=environment.get('GZ_CI_RECOVERY_PROOF_SHA256')
+    if path is None and digest is None:return proof
+    expected=Path(__file__).resolve().parents[1]/'artifacts/verification/recovery-input-proof.json'
+    if path!=str(expected)or not isinstance(digest,str)or re.fullmatch('[0-9a-f]{64}',digest)is None:
+        raise ValueError('recovery proof path/SHA differs')
+    before=expected.lstat();stamp=lambda value:(value.st_dev,value.st_ino,value.st_uid,value.st_mode,value.st_nlink,value.st_size,value.st_mtime_ns,value.st_ctime_ns)
+    if (expected.resolve()!=expected or not stat.S_ISREG(before.st_mode)or before.st_uid!=os.getuid()
+            or before.st_nlink!=1 or before.st_mode&0o022 or not 0<before.st_size<=2*1024**2):
+        raise ValueError('unsafe persisted recovery proof')
+    with os.fdopen(os.open(expected,os.O_RDONLY|os.O_NOFOLLOW),'rb')as stream:
+        if stamp(os.fstat(stream.fileno()))!=stamp(before):raise ValueError('recovery proof replaced')
+        body=stream.read(2*1024**2+1)
+        if stamp(os.fstat(stream.fileno()))!=stamp(before):raise ValueError('recovery proof changed')
+    if (len(body)!=before.st_size or stamp(expected.lstat())!=stamp(before)
+            or hashlib.sha256(body).hexdigest()!=digest or json.loads(body)!=proof):
+        raise ValueError('re-authenticated recovery proof differs from prepared original')
+    return proof
+
+
+def complete_recovery_review(run,jobs,artifacts,sha,environment,fetch,now,before,*,log_fetch=None,root=None,source_policy=None):
+    """One level only: two executed finalizers plus thirteen original producers."""
+    names=[job.get('name')for job in jobs.get('jobs',[])]
+    collapsed={'verify-ordinary','verify-core-inputs (reused)',
+               'verify-core-renderer (reused)','verify-renderer-inputs (reused)',
+               'verify-core','verify-renderer'}
+    if (jobs.get('total_count')!=len(names)or len(names)!=len(set(names))
+            or set(names)not in(collapsed,set(CHECKS))):
+        raise ValueError('completed recovery job roster differs')
+    ids=[job.get('id')for job in jobs['jobs']]
+    if any(type(value)is not int or value<=0 for value in ids)or len(set(ids))!=len(ids):
+        raise ValueError('completed recovery job IDs differ')
+    final_roles=('verify-core','verify-renderer')
+    for job in jobs['jobs']:
+        if (job.get('run_id')!=run['id']or job.get('run_attempt')!=run['run_attempt']
+                or job.get('head_sha')!=sha or job.get('status')!='completed'):
+            raise ValueError('completed recovery job identity differs')
+        if job['name']not in final_roles:
+            if job.get('conclusion')!='skipped'or any(step.get('conclusion')not in(None,'skipped')
+                    for step in(job.get('steps')or[])):
+                raise ValueError('recovery producer was not an explicit skipped role')
+    final_jobs={'total_count':2,'jobs':[job for job in jobs['jobs']if job['name']in final_roles]}
+    if not complete_proof(run,final_jobs,artifacts,sha,now,before,roles=final_roles,after=timestamp(run['created_at'])):
+        raise ValueError('completed recovery finalizers/artifacts did not pass')
+    expected={f'{ROLE_ARTIFACTS[role]}-{run["id"]}-{run["run_attempt"]}'for role in final_roles}
+    if artifacts.get('total_count')!=2 or {a.get('name')for a in artifacts['artifacts']}!=expected:
+        raise ValueError('completed recovery final artifact roster differs')
+    if any(not isinstance(a.get('digest'),str)or re.fullmatch('sha256:[0-9a-f]{64}',a['digest'])is None
+            or type(a.get('size_in_bytes'))is not int or not 0<a['size_in_bytes']<=(1024**3 if a['name'].startswith('renderer-companion-coverage-')else 2*1024**3)
+            for a in artifacts['artifacts']):
+        raise ValueError('completed recovery final artifact digest/size differs')
+    root=Path(__file__).resolve().parents[1]if root is None else Path(root)
+    workflow=recovery_git(root,'show',sha+':'+WORKFLOW).decode()
+    read_logs=api_log_fetcher(environment)if log_fetch is None else log_fetch
+    pairs=[]
+    for role in final_roles:
+        job=next(job for job in jobs['jobs']if job['name']==role)
+        title,script=recovery_workflow_step(workflow,role,command='python3 scripts/ci_qualification_reuse.py --prepare-recovery')
+        selected=[step for step in(job.get('steps')or[])if step.get('name')==title]
+        if (len(selected)!=1 or selected[0].get('conclusion')!='success'or selected[0].get('status')!='completed'
+                or type(selected[0].get('number'))is not int or selected[0]['number']<=0):
+            raise ValueError('completed recovery never authenticated original inputs')
+        values=recovery_runner_environment(read_logs(job['id']),script,
+            ['GZ_CI_PRIOR_RUN_ID','GZ_CI_PRIOR_RUN_ATTEMPT'])
+        pair=(values['GZ_CI_PRIOR_RUN_ID'],values['GZ_CI_PRIOR_RUN_ATTEMPT'])
+        if any(re.fullmatch('[1-9][0-9]*',value)is None for value in pair):
+            raise ValueError('completed recovery original run/attempt is malformed')
+        pairs.append(pair)
+    if len(set(pairs))!=1:raise ValueError('completed finalizers disagree on original producers')
+    return authenticate_recovery_inputs(environment,fetch,now,log_fetch=read_logs,root=root,
+        source_policy=source_policy,current_run=run,completed=True,prior_inputs=pairs[0])
+
+
+def prepare_recovery(environment):
+    proof=authenticate_recovery_inputs(environment,api_fetcher(environment),lambda:datetime.now(timezone.utc))
+    root=Path(__file__).resolve().parents[1];directory=root/'artifacts/verification'
+    directory.mkdir(parents=True,exist_ok=True);path=directory/'recovery-input-proof.json'
+    info=directory.lstat()
+    if directory.resolve()!=directory or not stat.S_ISDIR(info.st_mode)or info.st_uid!=os.getuid()or info.st_mode&0o022:
+        raise ValueError('unsafe recovery proof directory')
+    body=(json.dumps(proof,sort_keys=True,indent=2)+'\n').encode()
+    if not 0<len(body)<=2*1024**2:raise ValueError('recovery proof exceeds its byte bound')
+    with os.fdopen(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600),'wb')as stream:stream.write(body)
+    digest=hashlib.sha256(body).hexdigest()
+    with open(environment['GITHUB_OUTPUT'],'a')as output:
+        output.write(f'producer-run-id={proof["run_id"]}\nproducer-attempt={proof["attempt"]}\nproducer-run-name={proof["recovery"]["producer"]["run_name"]}\nproof-sha256={digest}\n')
+    with open(environment['GITHUB_ENV'],'a')as output:
+        output.write(f'GZ_CI_INPUT_RUN_ID={proof["run_id"]}\nGZ_CI_INPUT_RUN_ATTEMPT={proof["attempt"]}\nGZ_CI_RECOVERY_PROOF={path}\nGZ_CI_RECOVERY_PROOF_SHA256={digest}\n')
+    return proof
+
+
 def authenticate_current_inputs(environment, fetch, now):
     """Authenticate current producer roles; the caller still validates bytes."""
+    if any(environment.get(key) for key in ('GZ_CI_PRIOR_RUN_ID', 'GZ_CI_PRIOR_RUN_ATTEMPT')):
+        return authenticate_recovery_inputs(environment, fetch, now)
     repository = environment['GITHUB_REPOSITORY']
     source_sha = environment['GITHUB_SHA']
     api_sha = environment['GZ_CI_RUN_HEAD_SHA']
@@ -958,8 +1371,8 @@ def authenticate_current_inputs(environment, fetch, now):
 
 def current_inputs_proof(environment):
     try:
-        return authenticate_current_inputs(environment, api_fetcher(environment),
-                                           lambda: datetime.now(timezone.utc))
+        proof=authenticate_current_inputs(environment,api_fetcher(environment),lambda:datetime.now(timezone.utc))
+        return recovery_persisted_proof(environment,proof)if 'recovery'in proof else proof
     except Exception:
         raise ValueError('current authenticated CI input proof unavailable or invalid') from None
 
@@ -980,14 +1393,18 @@ def main():
         url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{reused['id']}/attempts/{reused['run_attempt']}"
         message = ('Reused qualification; no checks executed in this Main job. '
                    f'Exact commit: {os.environ["GITHUB_SHA"]}. Original full review run: {url}. '
-                   'All nine original jobs executed successfully; all nine original attempt artifacts are unexpired.')
+                   + ('Two recovery finalizers executed successfully, authenticating all thirteen original producer jobs and artifacts.'
+                    if 'producer_origin'in reused else
+                    'All fifteen original jobs executed successfully; all fifteen original attempt artifacts are unexpired.'))
         print(message)
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
             output.write(message + '\n')
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--restore-source-times']:
+    if sys.argv[1:] == ['--prepare-recovery']:
+        prepare_recovery(os.environ)
+    elif sys.argv[1:] == ['--restore-source-times']:
         restore_source_times(os.environ)
     elif sys.argv[1:] == ['--build-cache-admission']:
         build_cache_admission(os.environ)

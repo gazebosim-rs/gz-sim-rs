@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-16T21:43:41.543307+00:00",
+  "as_of": "2026-12-16T23:44:35.608075+00:00",
   "execution_state": "active",
   "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Integrated reviewed R14 correction onto Main66a10041 in gz-sim-r14-main-integration-20261216; actual47-file Main product/Cargo/physics delta preserved. Historical9451 affected normal30.7385s/local reuse DATA3.0252s and071 product proofs retain original identities, not qualification of the combination. Hosted49905859193 failed evidence transfer after13 passing verificationsteps; all15terminal12success3failure,2019.2157s. Fresh integrated normal/strict/package/app/hosted/local+official DATA required; unchanged R14 checks reusable only under existing exact-input gates. No new checks or acceptance."
+      "verification_status": "Product1c3 passed normal1175.436951s/localDATA52.081846s/application264.740060s; ba086 package reused with exact provenance. CI49924361186/1 all13producers passed; two finalizers failed5min download of3.543GB renderer leader. Whole run remains failed. Explicit authenticated affected-only recovery correction in progress: original13producer proofs, new finalizers and fresh helper/workflow regressions, no product test replay. R14 unaccepted; no R15."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",

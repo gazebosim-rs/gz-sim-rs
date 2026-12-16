@@ -93,8 +93,7 @@ class ExactReviewQualification(unittest.TestCase):
             with self.subTest(mutation=mutation): self.assertFalse(self.valid(artifacts=artifacts))
 
     def test_non_main_push_and_every_pull_request_never_query_or_reuse(self):
-        for event, ref in [('push', 'refs/heads/review/bounded'), ('pull_request', 'refs/pull/1/merge'),
-                           ('workflow_dispatch', 'refs/heads/main')]:
+        for event, ref in [('push', 'refs/heads/review/bounded'), ('pull_request', 'refs/pull/1/merge')]:
             with patch.dict(self.environment, GITHUB_EVENT_NAME=event, GITHUB_REF=ref), \
                     patch.object(reuse, 'review_run') as validation:
                 result = reuse.lookup(self.environment, lambda _: self.fail('unexpected API'), self.now)
@@ -138,8 +137,8 @@ class ExactReviewQualification(unittest.TestCase):
         missing = deepcopy(self.artifacts); missing['artifacts'].pop(); missing['total_count'] -= 1
         self.assertFalse(self.valid(run=dispatched, artifacts=missing))
         with patch.object(reuse, 'review_run') as review:
-            self.assertIsNone(reuse.lookup(dict(self.environment, GITHUB_EVENT_NAME='workflow_dispatch'),
-                                          lambda _: self.fail('dispatch must run fresh gates'), self.now))
+            self.assertIsNone(reuse.lookup(dict(self.environment, GZ_CI_PRIOR_RUN_ID='10'),
+                                          lambda _: self.fail('recovery input cannot claim Main reuse'), self.now))
             review.assert_not_called()
 
     def test_unknown_api_falls_back_to_full_gate_without_a_passing_claim(self):
@@ -155,17 +154,20 @@ class ExactReviewQualification(unittest.TestCase):
             self.assertFalse(summary.exists())
 
     def test_reuse_summary_names_original_proof_and_says_no_checks_executed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            output, summary = [Path(directory) / name for name in ('output', 'summary')]
-            environment = dict(self.environment, GH_TOKEN='not-a-real-token',
-                               GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
-            with patch.dict(os.environ, environment, clear=True), \
-                    patch.object(reuse, 'build_opener'), patch.object(reuse, 'lookup', return_value=self.run):
-                reuse.main()
-            self.assertEqual(output.read_text(), 'reused=true\n')
-            self.assertIn('no checks executed', summary.read_text())
-            self.assertIn('/actions/runs/10/attempts/2', summary.read_text())
-            self.assertIn(self.sha, summary.read_text())
+        for recovered in (False,True):
+            with self.subTest(recovered=recovered),tempfile.TemporaryDirectory() as directory:
+                output, summary = [Path(directory) / name for name in ('output', 'summary')]
+                environment = dict(self.environment, GH_TOKEN='not-a-real-token',
+                                   GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+                prior=dict(self.run,**({'producer_origin':{'run_id':9}}if recovered else{}))
+                with patch.dict(os.environ, environment, clear=True), \
+                        patch.object(reuse, 'build_opener'), patch.object(reuse, 'lookup', return_value=prior):
+                    reuse.main()
+                self.assertEqual(output.read_text(), 'reused=true\n')
+                self.assertIn('no checks executed', summary.read_text())
+                self.assertIn('/actions/runs/10/attempts/2', summary.read_text())
+                self.assertIn(self.sha, summary.read_text())
+                self.assertIn('Two recovery finalizers'if recovered else'All fifteen original jobs',summary.read_text())
 
     def test_build_save_accepts_completed_success_or_failed_checks_but_not_unknown_cleanup(self):
         good = dict(actual_exit_code=0, deadline=100, state='passed', passed=True, error=None,
@@ -883,6 +885,425 @@ class ExactReviewQualification(unittest.TestCase):
             self.assertNotIn(os.path.relpath(exact, root), excluded)
             self.assertIn(os.path.relpath(extra, root), excluded)
             self.assertEqual(before, {p: (p.stat().st_ino, p.stat().st_size, p.stat().st_mode) for p in before})
+
+
+class AuthenticatedProducerRecovery(unittest.TestCase):
+    """Real parser/custody and API-domain controls, without hosted calls."""
+    def setUp(self):
+        ExactReviewQualification.setUp(self)
+        import time
+        self.candidate = 'b' * 40
+        self.base = 'c' * 40
+        self.original = dict(self.run, head_sha=reuse.RECOVERY_PRODUCER_SHA,
+                             conclusion='failure')
+        self.current = dict(self.current, head_sha=self.candidate, event='workflow_dispatch',
+            head_branch='review/recovery', status='in_progress', conclusion=None)
+        self.now = datetime(2026, 12, 15, 0, 5, tzinfo=timezone.utc)
+        self.environment.update(GITHUB_SHA=self.candidate, GZ_CI_RUN_HEAD_SHA=self.candidate,
+            GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REF='refs/heads/review/recovery',
+            CHECK_NAME='verify-core', GZ_CI_PRIOR_RUN_ID='10', GZ_CI_PRIOR_RUN_ATTEMPT='2',
+            GZ_VERIFY_DEADLINE=str(min(float(os.environ.get('GZ_VERIFY_DEADLINE', 'inf')),
+                                        time.monotonic()+300)))
+        self.workflow = ('jobs:\n'
+            '  verify-core:\n    steps:\n'
+            '      - name: Start shared verification deadline\n        run: |\n'
+            '          echo deadline\n          echo original\n'
+            '      - uses: actions/checkout@fixture\n'
+            '      - name: Authenticate completed producer inputs for recovery\n'
+            '        run: python3 scripts/ci_qualification_reuse.py --prepare-recovery\n'
+            '  verify-renderer:\n    steps:\n'
+            '      - name: Start shared verification deadline\n        run: |\n'
+            '          echo deadline\n          echo original\n'
+            '      - uses: actions/checkout@fixture\n'
+            '      - name: Authenticate completed producer inputs for recovery\n'
+            '        run: python3 scripts/ci_qualification_reuse.py --prepare-recovery\n'
+            '  verify-ordinary:\n    steps:\n'
+            '      - name: Run python3 scripts/verify.py\n        run: python3 scripts/verify.py\n')
+        self.fields = dict(GZ_CI_ORDINARY_RESULT_SHA='d'*64)
+        for prefix in ('HEADLESS', 'RENDERER', 'COMPANION'):
+            for index in range(4):
+                self.fields[f'GZ_CI_{prefix}_INDEX_SHA_{index}'] = reuse.hashlib.sha256(
+                    f'{prefix}-{index}'.encode()).hexdigest()
+        self.logs = {}
+        for job in self.jobs['jobs']:
+            job['head_sha'] = reuse.RECOVERY_PRODUCER_SHA
+            job['steps'][0]['number'] = 2
+            if job['name'] in ('verify-core', 'verify-renderer'):
+                job['conclusion'] = 'failure'
+                job['steps'] = [dict(name='Start shared verification deadline', number=1,
+                                      status='completed', conclusion='success')]
+                fields = {key: value for key, value in self.fields.items()
+                          if ('COMPANION' in key) == (job['name']=='verify-renderer')}
+                script = 'echo deadline\necho original'
+            elif job['name'] == 'verify-ordinary':
+                fields, script = {'GZ_COVERAGE_BASE': self.base}, 'python3 scripts/verify.py'
+            else:
+                continue
+            self.logs[job['id']] = self.runner_log(script, fields)
+        self.artifacts['artifacts'] = self.artifacts['artifacts'][:13]
+        self.artifacts['total_count'] = 13
+        for artifact in self.artifacts['artifacts']:
+            artifact['workflow_run']['head_sha'] = reuse.RECOVERY_PRODUCER_SHA
+            artifact['digest'] = 'sha256:' + reuse.hashlib.sha256(artifact['name'].encode()).hexdigest()
+        self.paths = []
+        self.policy_calls = []
+
+    @staticmethod
+    def runner_log(script, fields):
+        rows = ['##[group]Run '+script.splitlines()[0], *script.splitlines(),
+                'shell: /usr/bin/bash -e {0}', 'env:',
+                *('  '+key+': '+value for key,value in fields.items()),
+                '##[endgroup]', 'child output is not authority', 'Cleaning up orphan processes']
+        return ''.join('2026-12-14T23:10:00.0000000Z '+row+'\n' for row in rows).encode()
+
+    def fetch(self, path):
+        self.paths.append(path)
+        if path.endswith('/runs/20'): return self.current
+        if path.endswith('/runs/10'): return self.original
+        if '/runs/10/attempts/2/jobs?' in path: return self.jobs
+        if '/runs/10/artifacts?' in path: return self.artifacts
+        self.fail('unexpected authenticated API path '+path)
+
+    def git(self, root, *arguments, **unused):
+        if arguments == ('show', reuse.RECOVERY_PRODUCER_SHA+':'+reuse.WORKFLOW):
+            return self.workflow.encode()
+        if arguments == ('show', self.candidate+':'+reuse.WORKFLOW):
+            return self.workflow.encode()
+        if arguments == ('rev-parse', reuse.RECOVERY_PRODUCER_SHA+'^'):
+            return self.base.encode()+b'\n'
+        self.fail('unexpected Git read '+repr(arguments))
+
+    def policy(self, root, original, current):
+        self.policy_calls.append((original,current))
+        return dict(baseline_commit=original, baseline_tree=reuse.RECOVERY_PRODUCER_TREE,
+                    candidate_commit=current, candidate_tree='e'*40, changes={},
+                    unchanged_git_entries=123, verifier_policy_sha256=reuse.RECOVERY_VERIFY_SHA256)
+
+    def authenticate(self, environment=None):
+        with patch.object(reuse, 'recovery_git', side_effect=self.git):
+            return reuse.authenticate_recovery_inputs(self.environment if environment is None else environment,
+                self.fetch, self.now, log_fetch=lambda job:self.logs[job], source_policy=self.policy)
+
+    def test_failed_original_run_can_supply_only_its_thirteen_successful_producers(self):
+        core = self.authenticate()
+        companion = self.authenticate(dict(self.environment, CHECK_NAME='verify-renderer'))
+        self.assertEqual((core['run_id'],core['attempt'],core['source_sha']),
+                         (10,2,reuse.RECOVERY_PRODUCER_SHA))
+        self.assertEqual(core['recovery']['current']['source_sha'],self.candidate)
+        self.assertEqual(core['recovery']['producer']['conclusion'],'failure')
+        self.assertEqual(len(core['recovery']['producer_jobs']),13)
+        self.assertEqual(len(core['role_artifacts']),9)
+        self.assertEqual(len(companion['role_artifacts']),4)
+        self.assertEqual(core['ordinary_result_sha256'],self.fields['GZ_CI_ORDINARY_RESULT_SHA'])
+        self.assertEqual(core['index_sha256']['headless']['0'],self.fields['GZ_CI_HEADLESS_INDEX_SHA_0'])
+        self.assertEqual(companion['index_sha256']['renderer']['3'],self.fields['GZ_CI_COMPANION_INDEX_SHA_3'])
+        self.assertNotEqual(core['index_sha256']['renderer'],companion['index_sha256']['renderer'])
+        self.assertIsNone(companion['ordinary_result_sha256'])
+        self.assertEqual(core['recovery']['producer']['coverage_base'],self.base)
+        for role, card in core['recovery']['aggregate_log_cards'].items():
+            self.assertEqual(card['sha256'],reuse.hashlib.sha256(self.logs[card['job_id']]).hexdigest())
+            self.assertEqual(card['bytes'],len(self.logs[card['job_id']]))
+            self.assertGreater(card['step_number'],0)
+        self.assertEqual(self.policy_calls,[(reuse.RECOVERY_PRODUCER_SHA,self.candidate)]*2)
+        self.assertTrue(any('/attempts/2/jobs?' in path for path in self.paths))
+
+    def test_recovery_refuses_foreign_callers_partial_inputs_and_renewed_time(self):
+        for key,value in [('GITHUB_EVENT_NAME','push'),('GITHUB_REF','refs/heads/main'),
+                ('GZ_CI_PRIOR_RUN_ATTEMPT',''),('GZ_CI_PRIOR_RUN_ID','20'),
+                ('GITHUB_SHA','f'*40),('GZ_CI_RUN_HEAD_SHA','f'*40),
+                ('GZ_CI_HEAD_REPOSITORY','fork/repo'),('GITHUB_RUN_ATTEMPT','1'),
+                ('CHECK_NAME','verify-core-inputs'),('GZ_VERIFY_CI_SHARD_INDEX','0'),
+                ('GZ_VERIFY_DEADLINE','nan'),('GZ_VERIFY_DEADLINE','inf'),('GZ_VERIFY_DEADLINE','0')]:
+            with self.subTest(key=key,value=value), self.assertRaises((ValueError,KeyError)):
+                self.authenticate(dict(self.environment,**{key:value}))
+        for item,key,value in [(self.current,'created_at','2026-12-14T23:00:00Z'),
+                (self.original,'head_sha',self.candidate), (self.original,'status','in_progress'),
+                (self.original,'run_attempt',1),(self.original,'head_repository',{'full_name':'fork/repo'})]:
+            original=deepcopy(item)
+            try:
+                item[key]=value
+                with self.subTest(key=key,value=value),self.assertRaises(ValueError):self.authenticate()
+            finally:item.clear();item.update(original)
+
+    def test_original_jobs_artifacts_authority_and_caps_are_not_optional(self):
+        jobs,artifacts=deepcopy(self.jobs),deepcopy(self.artifacts)
+        mutations = ('failed_producer','skipped_verifier','missing_producer','foreign_authority',
+            'bad_authority_step','boolean_step','duplicate_job','extra_artifact','missing_artifact',
+            'expired','bad_digest','oversize','duplicate_artifact','artifact_wrong_head')
+        for mutation in mutations:
+            self.jobs,self.artifacts=deepcopy(jobs),deepcopy(artifacts)
+            job=self.jobs['jobs'][0];artifact=self.artifacts['artifacts'][0]
+            authority=next(j for j in self.jobs['jobs']if j['name']=='verify-core')
+            if mutation=='failed_producer':job['conclusion']='failure'
+            elif mutation=='skipped_verifier':job['steps'][0]['conclusion']='skipped'
+            elif mutation=='missing_producer':self.jobs['jobs'].pop(0)
+            elif mutation=='foreign_authority':authority['run_id']=11
+            elif mutation=='bad_authority_step':authority['steps'][0]['conclusion']='failure'
+            elif mutation=='boolean_step':authority['steps'][0]['number']=True
+            elif mutation=='duplicate_job':self.jobs['jobs'].append(deepcopy(job))
+            elif mutation=='extra_artifact':self.artifacts['artifacts'].append(dict(artifact,id=999,name='unknown'))
+            elif mutation=='missing_artifact':self.artifacts['artifacts'].pop(0)
+            elif mutation=='expired':artifact['expired']=True
+            elif mutation=='bad_digest':artifact['digest']='sha256:unknown'
+            elif mutation=='oversize':artifact['size_in_bytes']=2*1024**3+1
+            elif mutation=='duplicate_artifact':self.artifacts['artifacts'].append(dict(artifact,id=999))
+            elif mutation=='artifact_wrong_head':artifact['workflow_run']['head_sha']=self.candidate
+            self.jobs['total_count']=len(self.jobs['jobs']);self.artifacts['total_count']=len(self.artifacts['artifacts'])
+            with self.subTest(mutation=mutation),self.assertRaises(ValueError):self.authenticate()
+        self.jobs,self.artifacts=jobs,artifacts
+        # Existing official-reader limits: 9GiB leaders and 2GiB all followers/ordinary.
+        for artifact in self.artifacts['artifacts']:
+            artifact['size_in_bytes']=(9 if '-shard0-'in artifact['name']else 2)*1024**3
+        self.authenticate()
+
+    def test_only_exact_runner_script_environment_can_authorize_old_outputs(self):
+        script='echo deadline\necho original'
+        good=self.runner_log(script,self.fields)
+        self.assertEqual(reuse.recovery_runner_environment(good,script,self.fields),self.fields)
+        self.assertEqual(reuse.recovery_workflow_step(self.workflow,'verify-core',
+            name='Start shared verification deadline')[1],script)
+        for mutation in ('truncated','wrong_script','child_only','missing','malformed','conflicting','two_blocks'):
+            raw=good
+            if mutation=='truncated':raw=good.rsplit(b'Cleaning up orphan processes',1)[0]
+            elif mutation=='wrong_script':raw=good.replace(b'echo original',b'echo impostor')
+            elif mutation=='child_only':raw=self.runner_log('echo unrelated',{})+b'\nGZ_CI_ORDINARY_RESULT_SHA: '+b'd'*64+b'\n'
+            elif mutation=='missing':raw=self.runner_log(script,{})
+            elif mutation=='malformed':raw=good.replace(b'  GZ_CI_ORDINARY_RESULT_SHA:',b'not environment:')
+            elif mutation=='conflicting':raw=good.replace(b'##[endgroup]',b'  GZ_CI_ORDINARY_RESULT_SHA: '+b'e'*64+b'\n2026-12-14T23:10:00.0000000Z ##[endgroup]')
+            elif mutation=='two_blocks':raw=good+self.runner_log(script,dict(self.fields,GZ_CI_ORDINARY_RESULT_SHA='e'*64))
+            with self.subTest(mutation=mutation),self.assertRaises(ValueError):
+                reuse.recovery_runner_environment(raw,script,self.fields)
+        ordinary=next(j for j in self.jobs['jobs']if j['name']=='verify-ordinary')
+        original=self.logs[ordinary['id']]
+        self.logs[ordinary['id']]=self.runner_log('python3 scripts/verify.py',{'GZ_COVERAGE_BASE':'f'*40})
+        with self.assertRaises(ValueError):self.authenticate()
+        self.logs[ordinary['id']]=original
+
+    def completed_recovery(self, expanded=False):
+        run=dict(self.current,status='completed',conclusion='success',updated_at='2026-12-15T00:30:00Z')
+        names=(reuse.CHECKS if expanded else ('verify-ordinary','verify-core-inputs (reused)',
+               'verify-core-renderer (reused)','verify-renderer-inputs (reused)','verify-core','verify-renderer'))
+        jobs={'total_count':len(names),'jobs':[]};artifacts={'total_count':2,'artifacts':[]}
+        for index,name in enumerate(names):
+            final=name in ('verify-core','verify-renderer')
+            job=dict(id=400+index,name=name,run_id=20,run_attempt=2,head_sha=self.candidate,
+                status='completed',conclusion='success'if final else'skipped',
+                started_at='2026-12-15T00:10:00Z',completed_at='2026-12-15T00:25:00Z',steps=[])
+            if final:
+                job['steps']=[dict(name='Authenticate completed producer inputs for recovery',number=2,
+                                  status='completed',conclusion='success'),
+                              dict(name='Run python3 scripts/verify.py',number=3,
+                                  status='completed',conclusion='success')]
+                self.logs[job['id']]=self.runner_log('python3 scripts/ci_qualification_reuse.py --prepare-recovery',
+                    {'GZ_CI_PRIOR_RUN_ID':'10','GZ_CI_PRIOR_RUN_ATTEMPT':'2'})
+                artifacts['artifacts'].append(dict(id=600+index,name=f'{reuse.ROLE_ARTIFACTS[name]}-20-2',
+                    expired=False,size_in_bytes=100,digest='sha256:'+'e'*64,
+                    expires_at='2026-12-16T00:00:00Z',created_at='2026-12-15T00:20:00Z',
+                    updated_at='2026-12-15T00:25:00Z',workflow_run=dict(id=20,head_sha=self.candidate)))
+            jobs['jobs'].append(job)
+        return run,jobs,artifacts
+
+    def completed(self,run,jobs,artifacts,environment=None):
+        with patch.object(reuse,'recovery_git',side_effect=self.git):
+            return reuse.complete_recovery_review(run,jobs,artifacts,self.candidate,
+                self.environment if environment is None else environment,self.fetch,self.now,
+                reuse.timestamp('2026-12-15T01:00:00Z'),log_fetch=lambda job:self.logs[job],source_policy=self.policy)
+
+    def test_main_matrix_push_or_empty_dispatch_reuses_one_completed_recovery_level(self):
+        for expanded in (False,True):
+            run,jobs,artifacts=self.completed_recovery(expanded)
+            for event in ('push','workflow_dispatch'):
+                main=dict(run,id=30,run_number=30,event=event,head_branch='main',
+                          status='in_progress',conclusion=None,created_at='2026-12-15T01:00:00Z')
+                env=dict(self.environment,GITHUB_RUN_ID='30',GITHUB_REF='refs/heads/main',GITHUB_EVENT_NAME=event,
+                         CHECK_NAME='verify-core-inputs',GZ_VERIFY_CI_SHARD_INDEX='3',GZ_VERIFY_CI_SHARD_COUNT='4',
+                         GZ_CI_PRIOR_RUN_ID='',GZ_CI_PRIOR_RUN_ATTEMPT='')
+                def fetch(path):
+                    if path.endswith('/runs/30'):return main
+                    if '/workflows/ci.yml/runs?'in path:return {'workflow_runs':[run]}
+                    if '/runs/20/attempts/2/jobs?'in path:return jobs
+                    if '/runs/20/artifacts?'in path:return artifacts
+                    return self.fetch(path)
+                with self.subTest(expanded=expanded,event=event),patch.object(reuse,'recovery_git',side_effect=self.git):
+                    result=reuse.lookup(env,fetch,datetime(2026,12,15,1,5,tzinfo=timezone.utc),
+                        log_fetch=lambda job:self.logs[job],source_policy=self.policy)
+                self.assertIsNotNone(result)
+                self.assertEqual(result['id'],20)
+                self.assertEqual(result['producer_origin']['run_id'],10)
+                self.assertEqual(result['producer_origin']['source_sha'],reuse.RECOVERY_PRODUCER_SHA)
+
+    def test_completed_recovery_rejects_missing_extra_executed_or_late_jobs_and_artifacts(self):
+        good=self.completed_recovery()
+        for mutation in ('missing','extra','executed_producer','executed_setup','failed_final','late_final','late_artifact',
+                         'late_run','bad_digest','foreign_log_pair','recursive_origin'):
+            run,jobs,artifacts=deepcopy(good)
+            if mutation=='missing':jobs['jobs'].pop(0)
+            elif mutation=='extra':jobs['jobs'].append(dict(jobs['jobs'][0],id=900,name='unknown'))
+            elif mutation=='executed_producer':jobs['jobs'][0]['conclusion']='success'
+            elif mutation=='executed_setup':jobs['jobs'][0]['steps']=[dict(name='setup',conclusion='success')]
+            elif mutation=='failed_final':jobs['jobs'][-1]['conclusion']='failure'
+            elif mutation=='late_final':jobs['jobs'][-1]['completed_at']='2026-12-15T00:44:00Z'
+            elif mutation=='late_artifact':artifacts['artifacts'][0]['updated_at']='2026-12-15T00:44:00Z'
+            elif mutation=='late_run':run['updated_at']='2026-12-15T00:44:00Z'
+            elif mutation=='bad_digest':artifacts['artifacts'][0]['digest']='sha256:unknown'
+            elif mutation=='foreign_log_pair':
+                self.logs[jobs['jobs'][-1]['id']]=self.runner_log('python3 scripts/ci_qualification_reuse.py --prepare-recovery',
+                    {'GZ_CI_PRIOR_RUN_ID':'11','GZ_CI_PRIOR_RUN_ATTEMPT':'2'})
+            elif mutation=='recursive_origin':self.original['head_sha']=self.candidate
+            jobs['total_count']=len(jobs['jobs'])
+            with self.subTest(mutation=mutation),self.assertRaises(ValueError):self.completed(run,jobs,artifacts)
+            self.original['head_sha']=reuse.RECOVERY_PRODUCER_SHA
+            self.completed_recovery()
+
+    def test_reviewed_verifier_projection_keeps_original_test_and_coverage_gates(self):
+        import ast
+        current=(ROOT/'scripts/verify.py').read_bytes()
+        self.assertEqual(reuse.hashlib.sha256(current).hexdigest(),reuse.RECOVERY_VERIFY_SHA256)
+        policy=next(node for node in ast.parse(current).body
+                    if isinstance(node,ast.FunctionDef)and node.name=='staged_reuse_policy')
+        # Staged exports intentionally have no old Git history. Exercise the
+        # actual maintained policy against self-contained before/after Source.
+        original=b'''import os
+
+def staged(wire_inputs):
+    return retained_full_checks(wire_inputs)
+
+def ci_check_profile(profile):
+    if not profile["strict"]:
+        raise ValueError("strict coverage is mandatory")
+    return profile["counter"] > 0
+
+def ci_ordinary_input(inputs, run_name, proof, identity):
+    return hashlib.sha256((ROOT / "scripts/verify.py").read_bytes()).hexdigest()
+
+def aggregate_ci_profiles(run_name, proof):
+    if run_name != f"profiles-ci-{proof['run_id']}-{proof['attempt']}":
+        raise ValueError("CI run name differs from authenticated upstream roles")
+    return retained_aggregate()
+'''
+        fixture='import ast\n'+original.decode()
+        fixture=fixture.replace('def staged(wire_inputs):\n',
+            'def staged(wire_inputs):\n'
+            "    if ('GZ_VERIFY_STAGED_REUSE_PROOF' in os.environ or "
+            "'GZ_VERIFY_STAGED_REUSE_SHA256' in os.environ):\n"
+            '        return staged_reuse(wire_inputs)\n')
+        fixture=fixture.replace('def ci_ordinary_input(inputs, run_name, proof, identity):',
+            'def ci_ordinary_input(inputs, run_name, proof, identity, *, expected_verifier_sha=None):')
+        fixture=fixture.replace('return hashlib.sha256((ROOT / "scripts/verify.py").read_bytes()).hexdigest()',
+            'return expected_verifier_sha or hashlib.sha256((ROOT / "scripts/verify.py").read_bytes()).hexdigest()')
+        fixture=fixture.replace('def aggregate_ci_profiles(run_name, proof):\n',
+            'def aggregate_ci_profiles(run_name, proof):\n    caller=proof.get("recovery",{}).get("current",proof)\n')
+        fixture=fixture.replace("proof['run_id']}-{proof['attempt']}","caller['run_id']}-{caller['attempt']}")
+        fixture=fixture.replace('CI run name differs from authenticated upstream roles',
+                                'CI run name differs from authenticated current caller')
+        helpers=('staged_reuse_read','staged_reuse_tree','staged_reuse_data','staged_reuse_package',
+                 'ci_recovery_projection','validate_staged_reuse','retain_staged_reuse','staged_reuse')
+        fixture+='\n'+ast.get_source_segment(current.decode(),policy)+'\n'
+        fixture+=''.join('\ndef '+name+'(*args):\n    pass\n'for name in helpers)
+        fixture=fixture.encode()
+        with patch.object(reuse,'RECOVERY_VERIFY_SHA256',reuse.hashlib.sha256(fixture).hexdigest()):
+            reuse.recovery_verifier_policy(original,fixture)
+            with self.assertRaises(ValueError):reuse.recovery_verifier_policy(original,fixture+b'\n# unreviewed\n')
+        for before,after in ((b'def ci_check_profile(',b'def ci_check_profile_removed('),
+                (b'profile["counter"] > 0',b'True'),
+                (b'expected_verifier_sha=None',b'expected_verifier_sha="unchecked"'),
+                (b"caller['attempt']",b"proof['attempt']"),
+                (b'return retained_full_checks(wire_inputs)',b'return True')):
+            altered=fixture.replace(before,after,1)
+            self.assertNotEqual(altered,fixture)
+            with self.subTest(before=before),patch.object(reuse,'RECOVERY_VERIFY_SHA256',reuse.hashlib.sha256(altered).hexdigest()),self.assertRaises(ValueError):
+                reuse.recovery_verifier_policy(original,altered)
+
+    def test_source_equivalence_closes_real_git_bytes_modes_and_physical_source(self):
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory()as directory:
+            root=Path(directory)
+            def git(*args):return subprocess.run(['git',*args],cwd=root,capture_output=True,check=True,timeout=10).stdout
+            git('init','--quiet')
+            git('config','user.name','fixture');git('config','user.email','fixture@example.invalid')
+            for name,body in {'product.rs':'retained product','scripts/verify.py':'old verifier',
+                              'docs/TESTING.md':'old tooling'}.items():
+                path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(body);path.chmod(0o644)
+            git('add','.');git('commit','--quiet','-m','original')
+            original=git('rev-parse','HEAD').decode().strip();tree=git('rev-parse','HEAD^{tree}').decode().strip()
+            (root/'scripts/verify.py').write_text('current verifier')
+            (root/'docs/TESTING.md').write_text('reviewed tooling')
+            git('add','.');git('commit','--quiet','-m','pipeline')
+            current=git('rev-parse','HEAD').decode().strip()
+            deadline=min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+180)
+            with patch.dict(os.environ,GZ_VERIFY_DEADLINE=str(deadline)), \
+                    patch.object(reuse,'RECOVERY_PRODUCER_SHA',original),patch.object(reuse,'RECOVERY_PRODUCER_TREE',tree), \
+                    patch.object(reuse,'recovery_verifier_policy')as policy:
+                proof=reuse.recovery_source_equivalence(root,original,current)
+                self.assertEqual(set(proof['changes']),{'docs/TESTING.md','scripts/verify.py'})
+                policy.assert_called_once_with(b'old verifier',b'current verifier')
+                (root/'product.rs').write_text('dirty product')
+                with self.assertRaises(ValueError):reuse.recovery_source_equivalence(root,original,current)
+                git('checkout','--','product.rs');(root/'product.rs').chmod(0o755)
+                with self.assertRaises(ValueError):reuse.recovery_source_equivalence(root,original,current)
+                (root/'product.rs').chmod(0o644)
+                (root/'product.rs').write_text('changed product');git('add','.');git('commit','--quiet','-m','invalid product')
+                with self.assertRaises(ValueError):reuse.recovery_source_equivalence(root,original,git('rev-parse','HEAD').decode().strip())
+                git('reset','--hard',current)
+                (root/'extra.rs').write_text('extra input');git('add','.');git('commit','--quiet','-m','new path')
+                with self.assertRaises(ValueError):reuse.recovery_source_equivalence(root,original,git('rev-parse','HEAD').decode().strip())
+
+    def test_prepared_proof_is_exclusive_and_reauthenticated_before_use(self):
+        import json
+        with tempfile.TemporaryDirectory()as directory:
+            root=Path(directory);module=root/'scripts/ci_qualification_reuse.py'
+            module.parent.mkdir();module.write_text('fixture path only')
+            output,envfile=root/'output',root/'environment'
+            proof=self.authenticate()
+            environment=dict(self.environment,GITHUB_OUTPUT=str(output),GITHUB_ENV=str(envfile))
+            with patch.object(reuse,'__file__',str(module)),patch.object(reuse,'api_fetcher'), \
+                    patch.object(reuse,'authenticate_recovery_inputs',return_value=proof):
+                self.assertEqual(reuse.prepare_recovery(environment),proof)
+                path=root/'artifacts/verification/recovery-input-proof.json'
+                body=path.read_bytes();digest=reuse.hashlib.sha256(body).hexdigest()
+                self.assertEqual(path.stat().st_mode&0o777,0o600)
+                self.assertIn('producer-run-id=10\n',output.read_text())
+                self.assertIn('producer-run-name=profiles-ci-10-2\n',output.read_text())
+                self.assertIn('GZ_CI_INPUT_RUN_ATTEMPT=2\n',envfile.read_text())
+                bound=dict(environment,GZ_CI_RECOVERY_PROOF=str(path),GZ_CI_RECOVERY_PROOF_SHA256=digest)
+                self.assertEqual(reuse.recovery_persisted_proof(bound,deepcopy(proof)),proof)
+                with self.assertRaises(FileExistsError):reuse.prepare_recovery(environment)
+                wrong=deepcopy(proof);wrong['run_id']=11
+                with self.assertRaises(ValueError):reuse.recovery_persisted_proof(bound,wrong)
+                with self.assertRaises(ValueError):reuse.recovery_persisted_proof(dict(bound,GZ_CI_RECOVERY_PROOF_SHA256='f'*64),proof)
+                path.write_text(json.dumps(wrong));path.chmod(0o600)
+                with self.assertRaises(ValueError):reuse.recovery_persisted_proof(bound,proof)
+
+    def test_log_redirect_is_official_bounded_and_does_not_forward_bearer(self):
+        import io
+        from urllib.error import HTTPError
+        class Response(io.BytesIO):
+            def __init__(self,body,length=None):
+                super().__init__(body);self.headers={'Content-Length':str(len(body)if length is None else length)}
+        class Opener:
+            def __init__(self,location,body=b'actual log\n',length=None):
+                self.location,self.body,self.length,self.requests=location,body,length,[]
+            def open(self,request,timeout):
+                self.requests.append(request)
+                if len(self.requests)==1:
+                    raise HTTPError(request.full_url,302,'redirect',{'Location':self.location},None)
+                return Response(self.body,self.length)
+        environment=dict(self.environment,GH_TOKEN='private-token')
+        for value in ('nan','inf','0'):
+            with self.subTest(deadline=value),self.assertRaises(ValueError):
+                reuse.api_log_fetcher(dict(environment,GZ_VERIFY_DEADLINE=value))
+        good=Opener('https://fixture.blob.core.windows.net/log?signature=retained')
+        with patch.object(reuse,'build_opener',return_value=good):
+            self.assertEqual(reuse.api_log_fetcher(environment)(123),b'actual log\n')
+        self.assertEqual(good.requests[0].get_header('Authorization'),'Bearer private-token')
+        self.assertIsNone(good.requests[1].get_header('Authorization'))
+        for opener in (Opener('https://attacker.invalid/log'),Opener('http://fixture.blob.core.windows.net/log'),
+                Opener('https://fixture.blob.core.windows.net/log',length=999),
+                Opener('https://fixture.blob.core.windows.net/log',body=b'x'*(4*1024**2+1))):
+            with self.subTest(location=opener.location,length=opener.length),patch.object(reuse,'build_opener',return_value=opener),self.assertRaises(ValueError):
+                reuse.api_log_fetcher(environment)(123)
+
 
 class ContentAuthenticatedSourceTimes(unittest.TestCase):
     def checkout(self, directory):
