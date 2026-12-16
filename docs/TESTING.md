@@ -37,6 +37,7 @@ Both instrumented Cargo test profiles default to optimization level 1 with debug
 assertions and integer overflow checks explicitly enabled, plus 16 codegen units.
 Coverage commands use exact versioned Cargo package overrides at level 2 for
 `gz-physics-rapier:1.2.0`, `gz-physics-multifidelity:1.2.0`,
+`gz-physics-xpbd:1.2.0`,
 `rapier3d-f64:0.36.1`, `parry3d-f64:0.31.1`, `glamx:0.3.1`,
 `glam:0.33.12` and `libm:0.2.16`. Other locked versions, including other glam
 versions, retain the default. The same overrides reach preparation, grouped test
@@ -60,11 +61,18 @@ at opt2. Generic math may be instantiated in its caller, and CLI/core/scene/Bevy
 per-tick work remains opt1; neither pressure runtime nor complete throughput is
 proven by selecting those dependencies. The full cold-build/runtime tradeoff
 requires final measurement. Workloads and deadline limits are unchanged.
-Changing the hashed profile contract deliberately selects a new compiler-cache
-namespace. The first rebuild, additional storage and all setup/cleanup consume the
-same deadline; a cold-build timeout remains failure, not a warm-up pass. Existing
-earlier profile evidence does not qualify this mixed policy, and no warming or retry is
-excluded from reported timings.
+The compiler-cache namespace retains the historical layout-2 compatibility salt
+for the coverage contract. Changing a package optimization level therefore keeps
+unaffected compiler products available; Cargo's own unit/profile fingerprints
+rebuild the affected package and dependents. This salt is not a current Source
+hash: the complete current contract is still authenticated by the profile gate,
+actual Cargo artifact profiles and all evidence readers. Compiler, platform,
+manifest, lockfile, wrapper and global flag changes retain their existing namespace
+separation. A native regression checks legacy-key compatibility, actual affected
+recompilation and unaffected reuse, numerical safety and fresh pass/fail counters.
+No Cargo fingerprints or build-product timestamps are rewritten. All rebuilds,
+cache I/O and setup/cleanup consume the same deadline. Earlier profile evidence
+cannot qualify the changed policy, and no warming or retry is excluded from timing.
 
 Build caches retain selected expensive compiler executables as well as libraries. A cache hit is
 never a test result: Cargo validates the current graph, every retained test runs,
@@ -97,6 +105,17 @@ remain mandatory. A native Cargo regression checks actual warm freshness and
 changed, removed and unexpected inputs. System-tool times, Cargo fingerprints and
 build outputs are not rewritten. End-to-end timing remains unproven until the final
 verification cycle completes.
+
+On Linux hosts with at least four available CPUs, coverage first prepares the
+serial-transfer pressure executable with the same package selection, features,
+compiler wrapper and profile settings as the complete build. An owned immutable
+copy runs the two unchanged pressure courses while Cargo builds the remaining
+targets, with two CPUs reserved from that build. The full build must reproduce
+the exact early Cargo artifact identity and executable bytes. All pressure cases,
+fresh RAW and original transcripts are required; they are not executed a second
+time later. Smaller hosts retain the existing sequential preparation path. This
+removes the complete-build barrier before long pressure execution; its net
+benefit and build-contention cost require the final timed cycle.
 
 The auxiliary Rapier/TPE and RGB tests use the same optimized test policy as the
 coverage profiles, including debug assertions and overflow checks. Their CPU and

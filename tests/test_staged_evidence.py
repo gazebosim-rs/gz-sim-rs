@@ -314,12 +314,25 @@ sys.exit(7 if mode == 'failure' else 0)
             plan_file.write_text(json.dumps(plan))
             (base / 'evidence.json').write_text(json.dumps({profile + '_test_groups_sha256':
                 hashlib.sha256(plan_file.read_bytes()).hexdigest()}))
+            for filename in ('pressure-prepared', f'{profile}-pressure-build.stdout', f'{profile}-pressure-build.stderr'):
+                (base / filename).write_bytes(('original early ' + filename).encode())
+            (base / 'pressure-prepared').chmod(0o500)
+            if profile == 'renderer':
+                (base / 'early-pressure.json').write_text('{"partial_fixture":true}\n')
         output = root / 'retained-partial'
         output.mkdir()
         hashes, missing = {}, []
         verify.retain_profile_evidence(candidate, output, hashes, missing)
         for profile in ('headless', 'renderer'):
             prefix = run.name + '/' + profile + '/'
+            for filename in ('pressure-prepared', f'{profile}-pressure-build.stdout', f'{profile}-pressure-build.stderr'):
+                self.assertEqual((output / prefix / filename).read_bytes(), (run / profile / filename).read_bytes())
+                self.assertIn(prefix + filename, hashes)
+            self.assertEqual((output / prefix / 'pressure-prepared').stat().st_mode & 0o777, 0o500)
+            if profile == 'headless':
+                self.assertIn(prefix + 'early-pressure.json', missing)
+            else:
+                self.assertIn(prefix + 'early-pressure.json', hashes)
             for group in ('cli', 'primary'):
                 self.assertIn(prefix + f'tests-{group}-000.stderr', missing)
                 for filename in channels(group):

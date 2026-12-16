@@ -896,11 +896,15 @@ fn main() {
             self.assertIn(os.path.relpath(deps / 'terrain_walk-0123456789abcdef', root), patterns)
             self.assertNotIn(os.path.relpath(deps / 'serial_transfer-0123456789abcdef', root), patterns)
             self.assertIn(os.path.relpath(deps / 'other_test', root), patterns)
-            with patch.object(reuse, 'CACHE_ELF_BYTES', 38):
-                options = reuse.build_cache_tar_options(
-                    dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
-                    dict(build_cache_namespace=str(selected)), root=root)
-            patterns = Path(options.removeprefix('--exclude-from=')).read_text().splitlines()
-            self.assertNotIn(os.path.relpath(deps / 'other_test', root), patterns)
-            self.assertIn(os.path.relpath(deps / 'terrain_walk-0123456789abcdef', root), patterns)
+            # All three priority roots fit first: 20 + 12 + 10 = 42 bytes.
+            # The nonpriority 8-byte root fits exactly at 50, but not at 49.
+            for budget, fallback_fits in ((49, False), (50, True)):
+                with patch.object(reuse, 'CACHE_ELF_BYTES', budget):
+                    options = reuse.build_cache_tar_options(
+                        dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
+                        dict(build_cache_namespace=str(selected)), root=root)
+                patterns = Path(options.removeprefix('--exclude-from=')).read_text().splitlines()
+                for name in ('local_robot_foundations', 'terrain_walk', 'serial_transfer'):
+                    self.assertNotIn(os.path.relpath(deps / (name+'-0123456789abcdef'), root), patterns)
+                self.assertEqual(os.path.relpath(deps / 'other_test', root) not in patterns, fallback_fits)
             self.assertEqual(inputs, {path:path.read_bytes() for path in inputs})

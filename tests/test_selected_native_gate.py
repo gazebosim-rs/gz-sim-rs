@@ -208,7 +208,7 @@ class SelectedNativeGate(unittest.TestCase):
         def build_owned(*args, **kwargs):
             admissions.append('cold-build')
             return build
-        with patch.object(verify, 'ROOT', root), patch.object(verify, 'run', side_effect=compile_owned) as compile_runner, patch.object(
+        with patch.object(verify, 'available_processors', return_value=2), patch.object(verify, 'ROOT', root), patch.object(verify, 'run', side_effect=compile_owned) as compile_runner, patch.object(
                 verify.profile_process, 'run', side_effect=build_owned) as owner, patch.object(
                 verify, 'headless_test_execution', return_value=failure) as grouped, patch.object(
                 verify, 'qualify_profile_workloads', return_value=([], None)):

@@ -3,6 +3,8 @@
 """Additional release checks for a checkout that physically ships local physics."""
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import subprocess
@@ -81,7 +83,7 @@ def require_cases(stdout, names):
     require(sorted(passes) == sorted(names), "local case identity differs from the required names")
 
 
-def pressure_cases(root, directory, env, artifacts):
+def pressure_cases(root, directory, env, artifacts, *, prepared=None):
     """Run both previously worker-hosted, fully local pressure courses in this graph."""
     source = root / SERIAL
     target = Path(env["CARGO_TARGET_DIR"]).resolve()
@@ -92,6 +94,13 @@ def pressure_cases(root, directory, env, artifacts):
     require(exe == exe.resolve() and exe.is_file() and exe.is_relative_to(target)
             and str(exe) in matches[0]["filenames"], "unbound serial-transfer test executable")
     before = digest(exe)
+    if prepared is not None:
+        info = prepared.lstat()
+        require(prepared == directory / "pressure-prepared" and prepared.resolve() == prepared
+                and stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o500
+                and digest(prepared) == before, "unbound early pressure executable copy")
+        exe = prepared
     raw = Path(env["LLVM_PROFILE_FILE"])
     jobs = []
     for index, case in enumerate(PRESSURE):

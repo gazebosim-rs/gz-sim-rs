@@ -180,13 +180,17 @@ class VerificationCacheTests(unittest.TestCase):
         compiler.start()
         self.addCleanup(compiler.stop)
 
-    def test_reuse_is_build_only_and_manifest_wrapper_profile_changes_invalidate(self):
+    def test_reuse_is_build_only_contract_policy_is_cargo_owned_and_abi_changes_invalidate(self):
         with verify.build_cache() as first:
             self.assertEqual(verify.build_target("coverage-headless"), first / "coverage-headless")
             self.assertNotEqual(verify.build_target("coverage-headless"), verify.build_target("coverage-renderer"))
         with verify.build_cache() as second:
             self.assertEqual(first, second)
-        for name in ("Cargo.lock", "scripts/rustc-coverage.py", "planning/coverage-profiles.json"):
+        contract = self.root / "planning/coverage-profiles.json"
+        contract.write_text("different current policy; Source admission is a separate gate")
+        with verify.build_cache() as current:
+            self.assertEqual(current, first)
+        for name in ("Cargo.lock", "scripts/rustc-coverage.py"):
             path = self.root / name
             path.write_text(path.read_text() + " changed")
             with verify.build_cache() as current:
@@ -209,7 +213,8 @@ fn every_invocation_runs() {
     let maximum = std::hint::black_box(u8::MAX);
     assert!(std::panic::catch_unwind(|| maximum + 1).is_err(),
         "test optimization must retain integer overflow checks");
-    assert!(gz_physics_rapier::numerical_safety());
+    assert!(gz_physics_xpbd::numerical_safety());
+    assert_eq!(cache_unaffected::identity(), 7);
     let mut witness = std::fs::OpenOptions::new().create(true).append(true)
         .open(std::env::var("GZ_CACHE_NATIVE_WITNESS").unwrap()).unwrap();
     writeln!(witness, "actual native invocation").unwrap();
@@ -220,12 +225,19 @@ fn every_invocation_runs() {
         (self.root / "Cargo.toml").write_text(
             '[package]\nname = "native-cache-control"\nversion = "0.0.0"\nedition = "2024"\n'
             '[lib]\npath = "native_cache_control.rs"\n'
-            '[dependencies]\ngz-physics-rapier = { path = "crates/gz-physics-rapier" }\n'
-            '[workspace]\nmembers = ["crates/gz-physics-rapier"]\n')
-        numerical = self.root / "crates/gz-physics-rapier"
+            '[dependencies]\ngz-physics-xpbd = { path = "crates/gz-physics-xpbd" }\n'
+            'cache-unaffected = { path = "crates/cache-unaffected" }\n'
+            '[workspace]\nmembers = ["crates/gz-physics-xpbd"]\n'
+            'exclude = ["crates/cache-unaffected"]\n')
+        unaffected = self.root / "crates/cache-unaffected"
+        (unaffected / "src").mkdir(parents=True)
+        (unaffected / "Cargo.toml").write_text(
+            '[package]\nname = "cache-unaffected"\nversion = "0.0.0"\nedition = "2024"\n')
+        (unaffected / "src/lib.rs").write_text("pub fn identity() -> u8 { 7 }\n")
+        numerical = self.root / "crates/gz-physics-xpbd"
         (numerical / "src").mkdir(parents=True)
         (numerical / "Cargo.toml").write_text(
-            '[package]\nname = "gz-physics-rapier"\nversion = "1.2.0"\nedition = "2024"\n')
+            '[package]\nname = "gz-physics-xpbd"\nversion = "1.2.0"\nedition = "2024"\n')
         (numerical / "src/lib.rs").write_text(r'''pub fn numerical_safety() -> bool {
     assert!(cfg!(debug_assertions), "numerical override must retain debug assertions");
     let maximum = std::hint::black_box(u8::MAX);
@@ -235,18 +247,36 @@ fn every_invocation_runs() {
 fn numerical_safety_is_retained() { assert!(numerical_safety()); }
 ''')
         (self.root / "Cargo.lock").write_text(
-            'version = 4\n[[package]]\nname = "gz-physics-rapier"\nversion = "1.2.0"\n'
+            'version = 4\n[[package]]\nname = "cache-unaffected"\nversion = "0.0.0"\n'
+            '[[package]]\nname = "gz-physics-xpbd"\nversion = "1.2.0"\n'
             '[[package]]\nname = "native-cache-control"\nversion = "0.0.0"\n'
-            'dependencies = ["gz-physics-rapier"]\n')
+            'dependencies = ["cache-unaffected", "gz-physics-xpbd"]\n')
         (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.1"\n')
         (self.root / ".cargo/config.toml").write_text("# No external dependencies.\n")
-        (self.root / "planning/coverage-profiles.json").write_bytes(
-            (ROOT / "planning/coverage-profiles.json").read_bytes())
+        contract_path = self.root / "planning/coverage-profiles.json"
+        current_contract = (ROOT / "planning/coverage-profiles.json").read_bytes()
+        legacy_contract = current_contract.replace(b'      "gz-physics-xpbd:1.2.0": 2,\n', b'')
+        self.assertNotEqual(legacy_contract, current_contract)
+        self.assertEqual(hashlib.sha256(legacy_contract).hexdigest(), verify.COVERAGE_CACHE_ABI_SHA256)
+        contract_path.write_bytes(legacy_contract)
+        legacy_policy = dict(verify.TEST_PACKAGE_OPT_LEVELS)
+        del legacy_policy["gz-physics-xpbd:1.2.0"]
         manifest = self.root / "crates/fixture/Cargo.toml"
         manifest.parent.mkdir(parents=True)
         manifest.write_text("fixture manifest input")
         witness = self.root / "native-invocations"
-        with verify.build_cache() as admitted:
+        with patch.object(verify, "TEST_PACKAGE_OPT_LEVELS", legacy_policy), verify.build_cache() as admitted:
+            # Reconstruct the previous key from its actual contract bytes. The
+            # salt must preserve this identity, not merely produce any warm key.
+            inputs = [self.root / name for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
+                ".cargo/config.toml", "scripts/rustc-coverage.py", "planning/coverage-profiles.json")]
+            inputs += sorted((self.root / "crates").glob("*/Cargo.toml"))
+            legacy_identity = {"lane_layout": 2, "compiler": "rustc fixture", "platform": sys.platform,
+                "inputs": {str(p.relative_to(self.root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},
+                "flags": {k: v for k, v in os.environ.items()
+                    if k.startswith(("CARGO_PROFILE_", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"))
+                    or k in ("CARGO_INCREMENTAL", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN")}}
+            self.assertEqual(admitted.name, hashlib.sha256(json.dumps(legacy_identity, sort_keys=True).encode()).hexdigest())
             target = verify.build_target("coverage-renderer")
             compile_environment = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1",
                 CARGO_TARGET_DIR=str(target), CARGO_INCREMENTAL="0",
@@ -268,21 +298,26 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
             artifacts = [row for row in events if row.get("reason") == "compiler-artifact"
                          and row.get("executable") and row["profile"]["test"]]
             self.assertEqual(len(artifacts), 2)
+            unaffected_first, = [row for row in events if row.get("reason") == "compiler-artifact"
+                and row["target"]["name"] == "cache_unaffected"]
+            unaffected_binary = Path(unaffected_first["filenames"][0])
+            unaffected_card = (unaffected_binary.stat().st_ino,
+                              hashlib.sha256(unaffected_binary.read_bytes()).hexdigest())
             metadata = owner.call(["cargo", "metadata", "--offline", "--locked", "--format-version=1"],
                                   cwd=self.root, env=compile_environment, text=True,
                                   capture_output=True, check=True, timeout=15, termination_grace=1)
             packages = verify.test_package_profiles(json.loads(metadata.stdout))
             verify.check_test_artifact_profiles(artifacts, packages)
             self.assertEqual({packages[a["package_id"]]["name"]: a["profile"]["opt_level"]
-                              for a in artifacts}, {"native-cache-control": "1", "gz-physics-rapier": "2"})
+                              for a in artifacts}, {"native-cache-control": "1", "gz-physics-xpbd": "1"})
             # Cargo's profile JSON omits CGUs. Bind the actual rustc command,
             # rather than inventing a compiler-artifact metadata field.
             invocations = [shlex.split(line.split("`", 1)[1].rsplit("`", 1)[0])
                            for line in build.stderr.splitlines()
                            if "Running `" in line and "--crate-name " in line]
             tests = {args[args.index("--crate-name") + 1]: args for args in invocations if "--test" in args}
-            self.assertEqual(set(tests), {"native_cache_control", "gz_physics_rapier"})
-            for name, level in (("native_cache_control", 1), ("gz_physics_rapier", 2)):
+            self.assertEqual(set(tests), {"native_cache_control", "gz_physics_xpbd"})
+            for name, level in (("native_cache_control", 1), ("gz_physics_xpbd", 1)):
                 args = tests[name]
                 flags = [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "-C"]
                 self.assertIn("codegen-units=16", flags)
@@ -304,7 +339,7 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
             self.assertEqual(result.returncode, 0)
             self.assertIn("test result: ok. 1 passed; 0 failed;", result.stdout)
             numerical_binary, = [a["executable"] for a in artifacts
-                                 if packages[a["package_id"]]["name"] == "gz-physics-rapier"]
+                                 if packages[a["package_id"]]["name"] == "gz-physics-xpbd"]
             numerical_result = owner.run([numerical_binary, "--exact", "numerical_safety_is_retained", "--nocapture"],
                 cwd=self.root, env=environment, directory=first, label="numerical", timeout=15,
                 output_limit=1024**2)
@@ -312,10 +347,12 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
             self.assertIn("test result: ok. 1 passed; 0 failed;", numerical_result.stdout)
             self.assertTrue(any(path.stat().st_size for path in first.glob("*.profraw")))
         # Outer workflow recipe changes may restore compiler products, but
-        # never qualification status. Inner ABI inputs remain unchanged here.
+        # never qualification status. Cargo must apply the changed package
+        # profile inside the retained compiler namespace.
         workflow = self.root / ".github/workflows/ci.yml"
         workflow.parent.mkdir(parents=True)
         workflow.write_text("changed workflow-only recipe")
+        contract_path.write_bytes(current_contract)
         with verify.build_cache() as restored:
             self.assertEqual(restored, admitted)
             same_binary = verify.build_target("coverage-renderer") / "debug/deps" / binary.name
@@ -324,22 +361,58 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
             for name, expected in binary_cards.items():
                 retained = restored / Path(name).relative_to(admitted)
                 self.assertEqual((retained.stat().st_ino, hashlib.sha256(retained.read_bytes()).hexdigest()), expected)
+            rebuilt = owner.call(["cargo", "test", "--offline", "--locked", "--no-run", "--workspace",
+                                  "--message-format=json", "--verbose", "--verbose", *verify.test_profile_config()],
+                                 cwd=self.root, env=compile_environment, text=True,
+                                 capture_output=True, check=True, timeout=30, termination_grace=1)
+            rebuilt_events = [json.loads(line) for line in rebuilt.stdout.splitlines() if line.startswith("{")]
+            self.assertEqual(rebuilt_events[-1], {"reason": "build-finished", "success": True})
+            current_packages = verify.test_package_profiles(json.loads(metadata.stdout))
+            current_artifacts = [row for row in rebuilt_events if row.get("reason") == "compiler-artifact"
+                                 and row.get("executable") and row["profile"]["test"]]
+            verify.check_test_artifact_profiles(current_artifacts, current_packages)
+            numerical_current, = [row for row in current_artifacts
+                if current_packages[row["package_id"]]["name"] == "gz-physics-xpbd"]
+            self.assertEqual(numerical_current["profile"]["opt_level"], "2")
+            self.assertIs(numerical_current["fresh"], False)
+            current_invocations = [shlex.split(line.split("`", 1)[1].rsplit("`", 1)[0])
+                for line in rebuilt.stderr.splitlines() if "Running `" in line and "--crate-name gz_physics_xpbd " in line]
+            numerical_invocation, = [args for args in current_invocations if "--test" in args]
+            numerical_flags = [numerical_invocation[i + 1] for i, arg in enumerate(numerical_invocation[:-1]) if arg == "-C"]
+            self.assertIn("codegen-units=16", numerical_flags)
+            self.assertIn("opt-level=2", numerical_flags)
+            unaffected_current, = [row for row in rebuilt_events if row.get("reason") == "compiler-artifact"
+                and current_packages[row["package_id"]]["name"] == "cache-unaffected"]
+            self.assertIs(unaffected_current["fresh"], True)
+            self.assertEqual(unaffected_current["profile"]["opt_level"], "1")
+            self.assertEqual((unaffected_binary.stat().st_ino,
+                              hashlib.sha256(unaffected_binary.read_bytes()).hexdigest()), unaffected_card)
+            current_root, = [row for row in current_artifacts
+                if current_packages[row["package_id"]]["name"] == "native-cache-control"]
+            same_binary = Path(current_root["executable"])
             second = self.root / "native-second"
             second.mkdir()
             environment = dict(os.environ, GZ_CACHE_NATIVE_WITNESS=str(witness),
                 GZ_CACHE_NATIVE_FAIL="1", LLVM_PROFILE_FILE=str(second / "native-%p.profraw"))
+            passed = owner.run([str(same_binary), "--exact", "every_invocation_runs", "--nocapture"],
+                cwd=self.root, env=dict(environment, GZ_CACHE_NATIVE_FAIL="0"), directory=second,
+                label="current-policy-pass", timeout=15, output_limit=1024**2)
+            self.assertEqual(passed.returncode, 0)
+            self.assertIn("test result: ok. 1 passed; 0 failed;", passed.stdout)
+            pass_raw = {path for path in second.glob("*.profraw") if path.stat().st_size}
+            self.assertTrue(pass_raw)
             result = owner.run([str(same_binary), "--exact", "every_invocation_runs", "--nocapture"],
                 cwd=self.root, env=environment, directory=second, label="test", timeout=15,
                 output_limit=1024**2)
             self.assertEqual(result.returncode, 101)
             self.assertIn("test result: FAILED. 0 passed; 1 failed;", result.stdout)
-            self.assertTrue(any(path.stat().st_size for path in second.glob("*.profraw")))
-        self.assertEqual(witness.read_text().splitlines(), ["actual native invocation"] * 2)
+            self.assertTrue({path for path in second.glob("*.profraw") if path.stat().st_size} - pass_raw)
+        self.assertEqual(witness.read_text().splitlines(), ["actual native invocation"] * 3)
         self.assertFalse(list(self.cache.rglob("*.profraw")))
         self.assertFalse(list(self.cache.rglob("result.json")))
         for name in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml",
-                     "scripts/rustc-coverage.py", "planning/coverage-profiles.json",
-                     "crates/gz-physics-rapier/Cargo.toml",
+                     "scripts/rustc-coverage.py",
+                     "crates/gz-physics-xpbd/Cargo.toml",
                      "crates/fixture/Cargo.toml"):
             path = self.root / name
             original = path.read_bytes()
@@ -365,8 +438,8 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
             with verify.build_cache() as different:
                 self.assertNotEqual(different, admitted)
                 self.assertFalse((verify.build_target("coverage-renderer") / "debug/deps" / binary.name).exists())
-        self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(), digest)
-        self.assertEqual(binary.stat().st_ino, identity.st_ino)
+        self.assertEqual((unaffected_binary.stat().st_ino,
+                          hashlib.sha256(unaffected_binary.read_bytes()).hexdigest()), unaffected_card)
 
     def test_writable_digest_and_build_lanes_or_nondirectories_are_refused(self):
         with verify.build_cache() as cache:

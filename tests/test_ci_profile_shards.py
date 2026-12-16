@@ -450,7 +450,8 @@ class CiProfileAggregation(unittest.TestCase):
                         shutil.rmtree(generated)
         metadata_path = evidence_path.parent / "cargo-metadata.json"
         metadata_original = metadata_path.read_bytes()
-        for change in ("default_opt2", "unknown_id", "float_map", "metadata_version", "numeric_opt1", "numeric_float"):
+        for change in ("default_opt2", "unknown_id", "float_map", "metadata_version", "numeric_opt1", "numeric_float",
+                       "missing_xpbd", "xpbd_opt1", "xpbd_float"):
             try:
                 evidence = json.loads(original)
                 metadata = json.loads(metadata_original)
@@ -462,6 +463,10 @@ class CiProfileAggregation(unittest.TestCase):
                     next(iter(evidence["test_package_profiles"].values()))["opt_level"] = 1.0
                 elif change == "metadata_version":
                     metadata["packages"][0]["version"] = "9.9.9"
+                elif change == "missing_xpbd":
+                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:1.2.0"]
+                elif change in ("xpbd_opt1", "xpbd_float"):
+                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:1.2.0"] = 1 if change == "xpbd_opt1" else 2.0
                 else:
                     evidence["test_profile"]["package_opt_levels"]["glam:0.33.12"] = 1 if change == "numeric_opt1" else 2.0
                 evidence_path.write_text(json.dumps(evidence))

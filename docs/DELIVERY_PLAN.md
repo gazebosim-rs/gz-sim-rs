@@ -1,3 +1,36 @@
+# Current R14 work: reuse compiler products and overlap pressure tests with builds
+
+R14 remains unaccepted. Exact candidate `5bf673e2` completed local verification
+in **21m43.498s**, failing only a cache-budget test expectation. All local Rust
+roots, strict coverage, pressure courses and auxiliary checks passed. Hosted run
+[49720825357](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49720825357)
+finished failed in **27m25s**; all three coverage jobs exhausted their budgets.
+All nineteen failed or incomplete attempts retain their original outcomes.
+
+The schema timestamp correction eliminated production-library rebuilds in both
+renderer jobs: 710 non-executable artifacts were fresh, but 567 executables were
+rebuilt. Builds took 8m45s for Core Renderer and 11m44s for Companion. The latest
+saved executable caches are larger than the restored caches; their improved
+reuse has not yet been measured. Long CLI contact cases also remained unfinished.
+Those cases exercise real physical failure and retain their complete simulations.
+
+The current batch corrects the cache-budget boundary fixture, optimizes the XPBD
+solver at level 2 while retaining debug assertions and overflow checks, and starts
+the unchanged pressure tests before the complete target build finishes. Exact
+Cargo graph, executable identity, fresh counters and all tests remain required.
+Cache compatibility and resource admission must be reviewed before release; no
+speedup or successful end-to-end duration is claimed from these Source changes.
+
+Implementation is isolated in `gz-sim-r14-cache-budget-boundary-20261216`, over
+`5bf673e2`. Finish regression code, documentation and independent Source review
+before one consolidated final cycle. All setup, checks, evidence retention and
+cleanup share the original deadline below 30 minutes. Main remains `eb756a08`.
+The reviewed obsolete Docker cleanup freed 21.82 GB in 26.79 seconds, leaving
+90.87 GB free. Fuel, the live demo, compiler caches, frozen and pending trees and
+verification evidence were preserved. No qualification job is currently active.
+
+## Previous checkpoint preserved
+
 # Current R14 work: cache invalidation and deterministic test fixtures
 
 R14 remains unaccepted. Exact candidate `b08de465` completed its local normal

@@ -200,3 +200,127 @@ fn main() {
 
     def test_gpu_failure_cancels_and_reaps_resistant_overlapping_pressure_before_escape(self):
         self.renderer_exercise(fail=True)
+
+    def early_pressure_exercise(self, fail_full=False):
+        import json
+        import time
+        with tempfile.TemporaryDirectory(prefix="early pressure context ") as directory:
+            root = Path(directory).resolve()
+            cli = root / "crates/gz-sim-cli"; extra = root / "crates/fixture-extra"
+            (cli / "examples").mkdir(parents=True); (extra / "src").mkdir(parents=True)
+            (root / "Cargo.toml").write_text('[workspace]\nmembers=["crates/gz-sim-cli","crates/fixture-extra"]\nresolver="2"\n')
+            (cli / "Cargo.toml").write_text('[package]\nname="gz-sim-cli"\nversion="1.2.0"\nedition="2024"\n[features]\nenabled=[]\n')
+            (extra / "Cargo.toml").write_text('[package]\nname="fixture-extra"\nversion="1.0.0"\nedition="2024"\n')
+            (extra / "src/lib.rs").write_text('#[test] fn remaining_target() { assert_eq!(2+2,4); }\n')
+            (cli / "examples/serial_transfer.rs").write_text(r'''
+use std::{env,fs,path::PathBuf,thread,time::{Duration,Instant}};
+fn course() {
+ assert!(cfg!(feature="enabled"));
+ let root=PathBuf::from(env::var_os("PROFILE_FIXTURE_DIR").unwrap());
+ fs::write(root.join("pressure.started"),b"started").unwrap();
+ let until=Instant::now()+Duration::from_secs(5);
+ while !root.join("full.compiler.started").exists() {
+  assert!(Instant::now()<until,"full compiler did not overlap pressure");
+  thread::sleep(Duration::from_millis(5));
+ }
+ fs::write(root.join("pressure.observed-compiler"),b"overlapped").unwrap();
+}
+mod carry { mod tests { mod pressure_tests {
+ #[test] #[ignore] fn serial_pressure_matrix_half_ms() { crate::course(); }
+ #[test] #[ignore] fn serial_pressure_matrix_historical() { crate::course(); }
+}}}
+fn main() {}
+''')
+            wrapper = root / "compiler-wrapper"
+            wrapper.write_text('#!/usr/bin/python3\n' + r'''
+import os,sys,time
+from pathlib import Path
+args=sys.argv[1:]
+if '--crate-name' in args and args[args.index('--crate-name')+1]=='fixture_extra' and '--test' in args:
+ root=Path(os.environ['PROFILE_FIXTURE_DIR'])
+ (root/'full.compiler.started').write_text('started')
+ until=min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf'))-1,time.monotonic()+5)
+ while not (root/'pressure.observed-compiler').exists():
+  assert time.monotonic()<until,'pressure did not overlap full compiler'
+  time.sleep(.005)
+ (root/'compiler.observed-pressure').write_text('overlapped')
+os.execvp(args[0],[*args,'-C','instrument-coverage'])
+''')
+            wrapper.chmod(0o700)
+            target = root / "target"; output = root / "profile"; output.mkdir(mode=0o700)
+            (output / "raw").mkdir()
+            env = {key:value for key,value in os.environ.items() if not key.startswith(("CARGO_","RUST","LLVM_"))}
+            env.update(CARGO_TARGET_DIR=str(target), CARGO_NET_OFFLINE="true", CARGO_INCREMENTAL="0",
+                CARGO_BUILD_JOBS="2", CARGO_PROFILE_TEST_OPT_LEVEL="1", CARGO_PROFILE_TEST_DEBUG="0",
+                CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="true", CARGO_PROFILE_TEST_OVERFLOW_CHECKS="true",
+                RUSTUP_TOOLCHAIN="1.97.1", RUSTC_WORKSPACE_WRAPPER=str(wrapper),
+                LLVM_PROFILE_FILE=str(output / "raw/%p-%m.profraw"), PROFILE_FIXTURE_DIR=str(root),
+                GZ_VERIFY_DEADLINE=str(min(float(os.environ.get("GZ_VERIFY_DEADLINE","inf")),time.monotonic()+60)))
+            subprocess.run(["cargo","generate-lockfile","--offline"], cwd=root, env=env,
+                           capture_output=True, check=True, timeout=10)
+            command = ["cargo","test","--workspace","--all-targets","--locked","--offline",
+                       "--features","gz-sim-cli/enabled"]
+            with patch.object(verify, "ROOT", root):
+                early = verify.prepare_early_pressure(command, output, env, "headless")
+                self.assertEqual(early["command"], [arg for arg in command if arg!="--all-targets"] +
+                                 ["--example","serial_transfer","--no-run","--message-format=json"])
+                self.assertEqual(early["artifact"]["features"], ["enabled"])
+                self.assertEqual(Path(early["prepared"]).stat().st_mode & 0o777, 0o500)
+                self.assertEqual(Path(early["prepared"]).read_bytes(), Path(early["artifact"]["executable"]).read_bytes())
+                if fail_full:
+                    (extra / "src/lib.rs").write_text('#[cfg(test)] compile_error!("controlled complete-build failure");\n')
+                observed = []
+                original = verify.profile_process.run
+                def captured(*args, **kwargs):
+                    kwargs.update(timeout=15, termination_grace=.05, on_start=observed.append)
+                    return original(*args, **kwargs)
+                def full():
+                    result = verify.profile_process.run([*command,"--no-run","--message-format=json"],
+                        cwd=root, env=env, directory=output, label="full-build")
+                    result.check_returncode()
+                    return verify.cargo_build_rows(result.stdout)
+                with patch.object(verify.profile_process, "run", side_effect=captured):
+                    jobs = [lambda: verify.local_release_scope.pressure_cases(root,output,env,[early["artifact"]],
+                                    prepared=Path(early["prepared"])), full]
+                    if fail_full:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            verify.profile_process.run_many(jobs, workers=2)
+                    else:
+                        _, rows = verify.profile_process.run_many(jobs, workers=2)
+                        verify.validate_early_pressure(early, rows, output)
+                self.assertEqual(len(observed), 3)
+                self.assertTrue(all(child.returncode is not None for child in observed))
+                self.assertTrue((root / "compiler.observed-pressure").is_file())
+                self.assertTrue((root / "pressure.observed-compiler").is_file())
+                if not fail_full:
+                    self.assertEqual(len(list((output / "raw").glob("local-pressure-*.profraw"))), 2)
+                if fail_full:
+                    self.assertFalse((output / "early-pressure.json").exists())
+                else:
+                    self.assertTrue((output / "early-pressure.json").is_file())
+                    self.assertTrue(any(row["target"]["name"]=="fixture_extra" for row in rows))
+                    # These were compiled in the complete graph, with an extra
+                    # selected package that has no named serial example.
+                    final = verify.pressure_artifact("\n".join(json.dumps(row) for row in rows), target)
+                    self.assertEqual(final["features"], ["enabled"])
+                    for field, wrong in (("features", []), ("package_id", "wrong-owner")):
+                        altered = [dict(row, **{field:wrong}) if row.get("executable")==final["executable"] else row for row in rows]
+                        with self.subTest(field=field), self.assertRaisesRegex(ValueError, "artifacts differ"):
+                            verify.validate_early_pressure(early, altered, output)
+                    # No mismatched binary may be used to qualify fresh RAW.
+                    copied = Path(early["prepared"]); copied.chmod(0o700)
+                    copied.write_bytes(copied.read_bytes()+b"changed")
+                    with self.assertRaisesRegex(ValueError, "artifacts differ"):
+                        verify.validate_early_pressure(early, rows, output)
+                    refused = root / "refused-early"; refused.mkdir()
+                    without_cli = ["cargo","test","--package","fixture-extra","--all-targets","--locked","--offline"]
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        verify.prepare_early_pressure(without_cli, refused, env, "headless")
+                    self.assertFalse((refused / "pressure-prepared").exists())
+                    self.assertFalse((refused / "early-pressure.json").exists())
+
+    def test_actual_narrow_and_complete_cargo_graphs_match_while_pressure_overlaps_compilation(self):
+        self.early_pressure_exercise()
+
+    def test_failed_complete_cargo_build_cannot_qualify_overlapping_pressure(self):
+        self.early_pressure_exercise(fail_full=True)

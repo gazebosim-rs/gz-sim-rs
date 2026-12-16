@@ -29,9 +29,14 @@ import profile_process
 
 ROOT = Path(__file__).resolve().parents[1]
 TEST_CODEGEN_UNITS = 16
+# Historical compiler-namespace salt, not authentication of current Source.
+# Cargo fingerprints actual profile changes; the current contract and every
+# artifact's optimization/safety policy remain independently authenticated.
+COVERAGE_CACHE_ABI_SHA256 = "e554e37867b039328742bba54f612ef77a52425ae86335b46f5d823346ce594e"
 TEST_PACKAGE_OPT_LEVELS = {
     "gz-physics-rapier:1.2.0": 2,
     "gz-physics-multifidelity:1.2.0": 2,
+    "gz-physics-xpbd:1.2.0": 2,
     "rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
@@ -124,7 +129,10 @@ def build_cache():
         inputs += sorted((ROOT / "crates").glob("*/Cargo.toml"))
         compiler = run(["rustc", "-vV"], capture_output=True, text=True).stdout
         identity = {"lane_layout": 2, "compiler": compiler, "platform": sys.platform,
-                    "inputs": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+                    "inputs": {str(p.relative_to(ROOT)): (
+                                   COVERAGE_CACHE_ABI_SHA256
+                                   if p == ROOT / "planning/coverage-profiles.json"
+                                   else hashlib.sha256(p.read_bytes()).hexdigest())
                                for p in inputs},
                     "flags": {k: v for k, v in os.environ.items()
                               if k.startswith(("CARGO_PROFILE_", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"))
@@ -1147,7 +1155,7 @@ def headless_test_execution(command, prepared_output, directory, env, *, profile
     return result
 
 
-def qualify_profile_workloads(name, crates, command, directory, env, artifacts, library_builds):
+def qualify_profile_workloads(name, crates, command, directory, env, artifacts, library_builds, *, pressure_external=False):
     def courses():
         if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
             return local_scene_courses.qualify(ROOT, directory, env, command, artifacts, name)
@@ -1185,7 +1193,7 @@ def qualify_profile_workloads(name, crates, command, directory, env, artifacts, 
         return module_proof
 
     def pressure():
-        if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys():
+        if {"gz-sim-cli", "gz-sim-scene"} <= crates.keys() and not pressure_external:
             local_release_scope.pressure_cases(ROOT, directory, env, artifacts)
 
     def registered():
@@ -1195,6 +1203,85 @@ def qualify_profile_workloads(name, crates, command, directory, env, artifacts, 
     _pressure, proof, examples, _registered = profile_process.run_many(
         [pressure, qualifications, courses, registered], workers=4)
     return examples, proof
+
+
+def pressure_artifact(output, target):
+    rows = [row for row in cargo_build_rows(output) if row.get("profile", {}).get("test") is True
+            and row.get("target", {}).get("kind") == ["example"]
+            and row["target"].get("src_path") == str(ROOT / local_release_scope.SERIAL)]
+    if len(rows) != 1:
+        raise ValueError("missing or duplicate prepared pressure artifact")
+    row = rows[0]
+    path = Path(row["executable"])
+    info = path.lstat()
+    if (path.resolve() != path or not path.is_relative_to(Path(target).resolve())
+            or not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_mode & 0o022 or not info.st_mode & 0o100
+            or not 0 < info.st_size <= 512*1024**2 or str(path) not in row["filenames"]
+            or row["profile"].get("opt_level") != "1"
+            or row["profile"].get("debug_assertions") is not True
+            or row["profile"].get("overflow_checks") is not True):
+        raise ValueError("unsafe prepared pressure artifact or profile")
+    return row
+
+
+def prepare_early_pressure(command, directory, env, name):
+    if command[:2] != ["cargo", "test"] or command.count("--all-targets") != 1 or "--" in command:
+        raise ValueError("unexpected early pressure Cargo selection")
+    selected = [arg for arg in command if arg != "--all-targets"]
+    selected += ["--example", "serial_transfer", "--no-run", "--message-format=json"]
+    result = profile_process.run(selected, cwd=ROOT, env=env, directory=directory,
+                                 label=name + "-pressure-build")
+    result.check_returncode()
+    records = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+    if not records or records[-1] != {"reason": "build-finished", "success": True}:
+        raise ValueError("early pressure preparation did not complete")
+    row = pressure_artifact(result.stdout, env["CARGO_TARGET_DIR"])
+    source = Path(row["executable"]); before = source.lstat()
+    identity = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode,
+                              value.st_nlink, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
+    prepared = directory / "pressure-prepared"
+    digest = hashlib.sha256(); total = 0
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), "rb") as original:
+        if identity(os.fstat(original.fileno())) != identity(before):
+            raise ValueError("pressure executable descriptor changed")
+        with os.fdopen(os.open(prepared, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o500), "wb") as copy:
+            while chunk := original.read(1024**2):
+                profile_process.remaining_budget(env, 10)
+                total += len(chunk)
+                if total > 512*1024**2:
+                    raise ValueError("early pressure copy exceeds bound")
+                digest.update(chunk); copy.write(chunk)
+        if (total != before.st_size or identity(os.fstat(original.fileno())) != identity(before)
+                or identity(source.lstat()) != identity(before)):
+            raise ValueError("pressure executable changed during copy")
+    return {"command": selected, "artifact": row, "prepared": str(prepared),
+            "sha256": digest.hexdigest(), "bytes": total,
+            "stdout": name + "-pressure-build.stdout", "stderr": name + "-pressure-build.stderr",
+            "stdout_sha256": hashlib.sha256(result.stdout.encode()).hexdigest(),
+            "stderr_sha256": hashlib.sha256(result.stderr.encode()).hexdigest()}
+
+
+def validate_early_pressure(early, artifacts, directory):
+    prepared = Path(early["prepared"]); info = prepared.lstat()
+    if (prepared != directory / "pressure-prepared" or prepared.resolve() != prepared
+            or not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+            or stat.S_IMODE(info.st_mode) != 0o500 or info.st_size != early["bytes"]
+            or not 0 < info.st_size <= 512*1024**2):
+        raise ValueError("early and full pressure Cargo artifacts differ: unsafe prepared copy")
+    selected = pressure_artifact("\n".join(json.dumps(row) for row in artifacts),
+                                 Path(early["artifact"]["executable"]).parent.parent)
+    identity = lambda row: {key: value for key, value in row.items() if key != "fresh"}
+    if (identity(selected) != identity(early["artifact"])
+            or hashlib.sha256(Path(selected["executable"]).read_bytes()).hexdigest() != early["sha256"]
+            or hashlib.sha256(Path(early["prepared"]).read_bytes()).hexdigest() != early["sha256"]):
+        raise ValueError("early and full pressure Cargo artifacts differ")
+    receipt = json.loads((directory / "local-pressure.json").read_text())
+    local_release_scope.check_pressure_receipt(directory, receipt)
+    if (receipt["target_sha256"] != early["sha256"]
+            or any(row["command"][0] != early["prepared"] for row in receipt["processes"])):
+        raise ValueError("early pressure execution differs from the prepared copy")
+    (directory / "early-pressure.json").write_text(json.dumps(early, indent=2) + "\n")
 
 
 def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None):
@@ -1238,97 +1325,142 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         runner = (directory / "coverage-test-runner").resolve()
         run(["rustc", "--edition=2024", "-O", str(ROOT / "scripts/coverage-test-runner.rs"),
              "-o", str(runner)])
-    if "gz-sim-cli" in crates:
-        # Build the complete, identically instrumented target set before the
-        # bounded execution. A cold workspace build took 13m22s on hosted CI.
-        label = f"{name}-build"
-        preparation = profile_process.run([*command, "--no-run", "--message-format=json"],
-                                          cwd=ROOT, env=env, directory=directory, label=label)
-        (directory / f"{label}-output.log").write_text(preparation.stdout + preparation.stderr)
-        if preparation.returncode:
-            raise subprocess.CalledProcessError(preparation.returncode, preparation.args,
-                                                preparation.stdout, preparation.stderr)
-        if name == "renderer":
-            prepared_executables = renderer_executables(preparation.stdout, env["CARGO_TARGET_DIR"])
-            env["GZ_RENDER_CLI_PATH"] = prepared_executables["gz-sim-rs"]["cargo_artifact"]["executable"]
-            env["GZ_RENDER_WORKER_PATH"] = prepared_executables["gz-render-worker"]["cargo_artifact"]["executable"]
-            env["GZ_RENDER_EXECUTABLES_JSON"] = json.dumps(prepared_executables)
-    test_command = [*command, "--message-format=json"]
-    if runner is not None:
-        test_command += ["--config", f"target.{host}.runner=" + json.dumps([str(runner)])]
-    if name == "renderer":
-        # Preserve adapter identity in evidence, including for successful tests.
-        test_command += ["--", "--nocapture"]
     grouped = name in ("headless", "renderer") and {"gz-sim-cli", "gz-sim-scene"} <= crates.keys()
-    def execute_tests():
-        if grouped:
-            result = headless_test_execution(test_command, preparation.stdout, directory, env, profile=name, runner=runner)
-        else:
-            result = profile_process.run(test_command, cwd=ROOT, env=env, directory=directory, label="tests")
-        (directory / "test-output.log").write_text(result.stdout + result.stderr)
-        if result.returncode:
-            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
-        if prepared_executables is not None:
-            same_renderer_executables(prepared_executables,
-                                      renderer_executables(result.cargo_stdout if grouped else result.stdout,
-                                                           env["CARGO_TARGET_DIR"]))
-        return result
+    early = None
+    build_env = env
+    if grouped and runner is not None and available_processors() >= 4:
+        early = prepare_early_pressure(command, directory, env, name)
+        build_env = dict(env, CARGO_BUILD_JOBS=str(min(int(env["CARGO_BUILD_JOBS"]), available_processors()-2)))
 
-    if not grouped:
-        result = execute_tests()
-    contract_path = ROOT / "planning/coverage-profiles.json"
-    objects = []
-    artifacts = []
-    worker_objects = []
-    library_builds = []
-    audit_objects = []
-    proto_auditors, proto_ids, build_events = [], set(), []
-    cargo_output = preparation.stdout if grouped else result.stdout
-    for line in cargo_output.splitlines():
-        try:
-            item = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        # With --nocapture, test output may also be a JSON number or array.
-        if not isinstance(item, dict):
-            continue
-        if item.get("reason") == "build-script-executed":
-            build_events.append(item)
-        if item.get("reason") == "compiler-artifact":
-            target = item.get("target", {})
-            if target.get("kind") == ["lib"]:
-                library_builds.append(item)
-            source = Path(target.get("src_path", "")).resolve()
-            if source == (ROOT / proto_inputs.BUILD).resolve() and "custom-build" in target.get("kind", []):
-                proto_ids.add(item["package_id"])
-            if (source == (ROOT / proto_inputs.AUDITOR).resolve()
-                    and "test" in target.get("kind", []) and item.get("executable")):
-                proto_auditors.append(Path(item["executable"]))
-        if item.get("reason") == "compiler-artifact" and item.get("executable"):
-            objects.append(item["executable"])
-            artifacts.append(item)
-            target = item.get("target", {})
-            source = Path(target.get("src_path", "")).resolve()
-            if (target.get("name") == "gz-render-worker" and "bin" in target.get("kind", [])
-                    and source == (ROOT / "crates/gz-render-worker/src/main.rs").resolve()
-                    and not item.get("profile", {}).get("test", False)):
-                worker_objects.append(item["executable"])
-            if (target.get("name") == "source_audit" and "bin" in target.get("kind", [])
-                    and source == (ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs").resolve()
-                    and not item.get("profile", {}).get("test", False)):
-                audit_objects.append(item["executable"])
-    if not objects:
-        raise ValueError(f"{name}: no instrumented test binaries")
-    work = lambda: qualify_profile_workloads(name, crates, command, directory, env,
-                                             artifacts, library_builds)
-    if grouped:
-        # Start the long pressure/replay course while the independent ordinary
-        # test groups run, rather than appending it to their critical path.
-        (courses, module_proof), result = profile_process.run_many([work, execute_tests], workers=2)
+    early_ready = threading.Event()
+    early_work = {}
+
+    def prepare_and_execute():
+        nonlocal prepared_executables
+        if "gz-sim-cli" in crates:
+            # Build the complete, identically instrumented target set before the
+            # bounded execution. A cold workspace build took 13m22s on hosted CI.
+            label = f"{name}-build"
+            preparation = profile_process.run([*command, "--no-run", "--message-format=json"],
+                                              cwd=ROOT, env=build_env, directory=directory, label=label)
+            (directory / f"{label}-output.log").write_text(preparation.stdout + preparation.stderr)
+            if preparation.returncode:
+                raise subprocess.CalledProcessError(preparation.returncode, preparation.args,
+                                                    preparation.stdout, preparation.stderr)
+            if name == "renderer":
+                prepared_executables = renderer_executables(preparation.stdout, env["CARGO_TARGET_DIR"])
+                env["GZ_RENDER_CLI_PATH"] = prepared_executables["gz-sim-rs"]["cargo_artifact"]["executable"]
+                env["GZ_RENDER_WORKER_PATH"] = prepared_executables["gz-render-worker"]["cargo_artifact"]["executable"]
+                env["GZ_RENDER_EXECUTABLES_JSON"] = json.dumps(prepared_executables)
+        test_command = [*command, "--message-format=json"]
+        if runner is not None:
+            test_command += ["--config", f"target.{host}.runner=" + json.dumps([str(runner)])]
+        if name == "renderer":
+            # Preserve adapter identity in evidence, including for successful tests.
+            test_command += ["--", "--nocapture"]
+        def execute_tests():
+            if grouped:
+                result = headless_test_execution(test_command, preparation.stdout, directory, env, profile=name, runner=runner)
+            else:
+                result = profile_process.run(test_command, cwd=ROOT, env=env, directory=directory, label="tests")
+            (directory / "test-output.log").write_text(result.stdout + result.stderr)
+            if result.returncode:
+                raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+            if prepared_executables is not None:
+                same_renderer_executables(prepared_executables,
+                                          renderer_executables(result.cargo_stdout if grouped else result.stdout,
+                                                               env["CARGO_TARGET_DIR"]))
+            return result
+
+        if not grouped:
+            result = execute_tests()
+        objects = []
+        artifacts = []
+        worker_objects = []
+        library_builds = []
+        audit_objects = []
+        proto_auditors, proto_ids, build_events = [], set(), []
+        cargo_output = preparation.stdout if grouped else result.stdout
+        for line in cargo_output.splitlines():
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            # With --nocapture, test output may also be a JSON number or array.
+            if not isinstance(item, dict):
+                continue
+            if item.get("reason") == "build-script-executed":
+                build_events.append(item)
+            if item.get("reason") == "compiler-artifact":
+                target = item.get("target", {})
+                if target.get("kind") == ["lib"]:
+                    library_builds.append(item)
+                source = Path(target.get("src_path", "")).resolve()
+                if source == (ROOT / proto_inputs.BUILD).resolve() and "custom-build" in target.get("kind", []):
+                    proto_ids.add(item["package_id"])
+                if (source == (ROOT / proto_inputs.AUDITOR).resolve()
+                        and "test" in target.get("kind", []) and item.get("executable")):
+                    proto_auditors.append(Path(item["executable"]))
+            if item.get("reason") == "compiler-artifact" and item.get("executable"):
+                objects.append(item["executable"])
+                artifacts.append(item)
+                target = item.get("target", {})
+                source = Path(target.get("src_path", "")).resolve()
+                if (target.get("name") == "gz-render-worker" and "bin" in target.get("kind", [])
+                        and source == (ROOT / "crates/gz-render-worker/src/main.rs").resolve()
+                        and not item.get("profile", {}).get("test", False)):
+                    worker_objects.append(item["executable"])
+                if (target.get("name") == "source_audit" and "bin" in target.get("kind", [])
+                        and source == (ROOT / "tests/support/render-fixtures/src/bin/source_audit.rs").resolve()
+                        and not item.get("profile", {}).get("test", False)):
+                    audit_objects.append(item["executable"])
+        if not objects:
+            raise ValueError(f"{name}: no instrumented test binaries")
+        work = lambda: qualify_profile_workloads(name, crates, command, directory, env,
+                                                 artifacts, library_builds, pressure_external=early is not None)
+        if early is not None:
+            # Share the original batch level with pressure and remaining courses;
+            # retain the existing five-level owner bound for prepared test roots.
+            early_work["prepared"] = (artifacts, library_builds)
+            early_ready.set()
+            result = execute_tests()
+            courses, module_proof = [], None
+        elif grouped:
+            (courses, module_proof), result = profile_process.run_many([work, execute_tests], workers=2)
+        else:
+            courses, module_proof = work()
+        artifacts.extend(courses)
+        objects.extend(item["executable"] for item in courses)
+        return objects, artifacts, worker_objects, audit_objects, proto_auditors, proto_ids, build_events, module_proof
+
+    if early is None:
+        completed = prepare_and_execute()
     else:
-        courses, module_proof = work()
-    artifacts.extend(courses)
-    objects.extend(item["executable"] for item in courses)
+        def pressure():
+            local_release_scope.pressure_cases(ROOT, directory, dict(env), [early["artifact"]],
+                                               prepared=Path(early["prepared"]))
+        def build_and_tests():
+            try:
+                return prepare_and_execute()
+            except BaseException as error:
+                early_work["error"] = error
+                raise
+            finally:
+                early_ready.set()
+        def remaining_courses():
+            while not early_ready.wait(.02):
+                profile_process.remaining_budget(env, 10)
+            if "error" in early_work:
+                raise ValueError("full preparation failed before remaining courses") from early_work["error"]
+            artifacts, libraries = early_work["prepared"]
+            return qualify_profile_workloads(name, crates, command, directory, env, artifacts, libraries,
+                                             pressure_external=True)
+        _, completed, remaining = profile_process.run_many([pressure, build_and_tests, remaining_courses], workers=3)
+    objects, artifacts, worker_objects, audit_objects, proto_auditors, proto_ids, build_events, module_proof = completed
+    if early is not None:
+        courses, module_proof = remaining
+        artifacts.extend(courses); objects.extend(row["executable"] for row in courses)
+        validate_early_pressure(early, artifacts, directory)
     if name == "renderer":
         target_root = Path(env["CARGO_TARGET_DIR"]).resolve()
         if (len(worker_objects) != 1 or not Path(worker_objects[0]).is_file()
@@ -1471,6 +1603,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
                     "auditor": str(proto_audit if path == (ROOT / proto_inputs.FACADE).resolve() else facade_audit)} for path in zero_executable},
                 "objects": object_evidence}
     evidence["gpu_module_ownership"] = module_proof
+    if early is not None:
+        evidence["early_pressure"] = early
     packages = profile_package_metadata(directory, command)
     check_test_artifact_profiles(object_evidence, packages)
     evidence["test_profile"] = test_profile_policy()
@@ -1493,14 +1627,18 @@ def ci_profile_run_name(value):
     return value
 
 
-def cpu_environment_defaults(environment):
+def available_processors():
     processors = os.cpu_count() or 1
     if hasattr(os, "sched_getaffinity"):
         try:
             processors = min(processors, len(os.sched_getaffinity(0)))
         except OSError:
             pass
-    processors = max(1, processors)
+    return max(1, processors)
+
+
+def cpu_environment_defaults(environment):
+    processors = available_processors()
     # Keep an explicit legacy request before installing our libtest default.
     environment.setdefault("GZ_COVERAGE_CASE_WORKERS", environment.get(
         "RUST_TEST_THREADS", str(1 if processors <= 4 else min(4, processors // 2))))
@@ -2143,6 +2281,10 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             required.append("cargo-metadata.json")
         if local_product:
             required.extend(local_release_scope.receipt_files(candidate, base, profile))
+        early_files = ["early-pressure.json", "pressure-prepared",
+                       f"{profile}-pressure-build.stdout", f"{profile}-pressure-build.stderr"]
+        if any(os.path.lexists(base / filename) for filename in early_files):
+            required.extend(early_files)
         group_key = f"{profile}_test_groups"
         if require_groups and group_key not in data:
             missing.append(f"{run_name}/{profile}/{group_key} index")
@@ -2210,8 +2352,12 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                 continue
             target = output / name
             target.parent.mkdir(parents=True, exist_ok=True)
+            if source.name == "pressure-prepared" and source.stat().st_size > 512*1024**2:
+                raise ValueError("retained early pressure copy exceeds bound")
             blob = source.read_bytes()
             target.write_bytes(blob)
+            if source.name == "pressure-prepared":
+                target.chmod(0o500)
             hashes[name] = hashlib.sha256(blob).hexdigest()
         if require_groups and group_key in data:
             plan_name = f"{run_name}/{profile}/{profile}-test-groups.json"
