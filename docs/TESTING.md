@@ -107,6 +107,24 @@ previous post-build context publication;
 unsafe, mismatched or incomplete records refuse restoration. Frozen qualification
 trees are never changed. The first cache miss and all cache I/O count in the budget.
 
+Local staged verification now exports fresh Git-index bytes to one stable, disposable
+path inside its admitted compiler namespace. The existing guardian must still hold
+the exclusive cache lock. An existing export is refused; no unknown leftover is
+adopted or removed. Exact Git blobs, modes and physical paths are checked before
+unchanged input timestamps can be restored, using the same internal timestamp
+logic as CI. The public CI entry point still requires its authenticated mutable
+Actions checkout. Stable paths also preserve actual absolute protobuf watches and
+compile-time manifest directories; timestamps alone did not address those inputs.
+
+After the child returns and original evidence is retained, all staged inputs are
+checked again. Only this operation's owned export is cleaned up, then completed
+compiler-input times may be published. A reaped nonzero child remains failed;
+an unreturned child leaves its export for inspection and publishes no context.
+Changed or newly tracked input must postdate the previous completed publication.
+Fresh RAW counters, tests, strict coverage and independent audits always run.
+The first stable-path adoption is cold and counts inside the original deadline;
+subsequent reuse and whole-cycle timing require actual verification.
+
 The protobuf generator also watches its whole schema directory. File-only timestamp
 restoration left that directory newer after checkout, a source-supported cause of
 unnecessary rebuilds; it is not established as the only cause. Existing schema-1
@@ -981,11 +999,20 @@ Every measured executable still joins by Cargo package ID and retains its named
 optimization, debug-assertion and overflow-check policy. This query does not
 resolve unrelated target-platform dependencies or use the network.
 
-CI execution ownership reserves capacity for auxiliary qualification: shard0 owns
-units whose stable identity digest modulo4 equals1; shard1 owns the other three
-buckets. Both use the same complete unit roster, and the final merge rejects
-missing or duplicate executions. This deterministic workload split does not
-relax any test, RAW counter, compiler-object or coverage requirement.
+CI execution ownership reserves capacity for auxiliary qualification. For primary
+and scene roots, shard0 owns stable identity digests modulo4 equal to1; shard1
+owns the other three buckets. CLI units instead split equally: odd digests go to
+shard0 and even digests to shard1. Both use the same complete roster, and the final
+merge rejects missing, duplicate or wrong-owner executions. Auxiliary courses
+remain on shard0; local unsharded execution is unchanged.
+
+Attempt27 completed headless producer0 in20m00s and producer1 in23m10s. Both
+renderer shard1 rosters completed all279 primary and44 scene units, but26 core
+and108 companion CLI units remained unfinished at timeout. The CLI-only split
+moves100 of353 units in each renderer cohort from shard1 to shard0, leaving179
+and174 respectively. These observations justify redistribution, not a successful
+speed claim. Every test, fresh RAW counter, compiler object and strict coverage
+requirement remains mandatory; complete timing still needs the final cycle.
 
 Producer artifact uploads use lossless compression level1, matching final
 artifacts. This compresses sparse RAW counters and transcripts before transfer;

@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
+import subprocess
 import tempfile
 import textwrap
 import time
@@ -322,30 +324,91 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertIn('len(records) != 1', binding)
         self.assertIn("needs['verify-ordinary'].outputs['guardian-sha256']", final)
         self.assertIn('GZ_CI_ORDINARY_RESULT_SHA:', final)
-        selections = [('verify-core', 'ordinary core', 'ordinary', 'ordinary-verification', None, 'verify-ordinary')]
-        for final_role, plane, prefix, role in (
-                ('verify-core', 'headless', 'core-headless-inputs', 'verify-core-inputs'),
-                ('verify-core', 'renderer', 'core-renderer-inputs', 'verify-core-renderer'),
-                ('verify-renderer', 'companion', 'renderer-companion-inputs', 'verify-renderer-inputs')):
-            for index in (0, 1):
-                path = ('renderer' if plane == 'companion' else plane) + '/shard' + str(index)
-                selections.append((final_role, plane + ' shard' + str(index), path,
-                                   prefix + '-shard' + str(index), index, role))
-        for final_role, name, path, prefix, index, role in selections:
+        block = named_step(final, 'Download ordinary core inputs')
+        admission = named_step(final, 'Admit original window for ordinary core inputs')
+        self.assertIn('remaining_budget(os.environ, reserve=240)', admission)
+        self.assertEqual(steps(final).index(admission)+1, steps(final).index(block))
+        self.assertIn('name: ordinary-verification-${{ github.run_id }}-${{ github.run_attempt }}', block)
+        self.assertIn('path: artifacts/ci-inputs/ordinary', block)
+        self.assertNotIn('pattern:', block)
+        for final_role, cohort, pattern, bucket, number in (
+                ('verify-core', 'core shard', 'core-*-inputs-shard[01]', '.core-shard-downloads', 4),
+                ('verify-renderer', 'companion shard', 'renderer-companion-inputs-shard[01]', '.companion-shard-downloads', 2)):
             final = self.jobs[final_role]
-            block = named_step(final, 'Download ' + name + ' inputs')
-            admission = named_step(final, 'Admit original window for ' + name + ' inputs')
+            block = named_step(final, 'Download '+cohort+' batch')
+            admission = named_step(final, 'Admit original window for '+cohort+' batch')
+            placement = named_step(final, 'Place exact '+cohort+' batch')
             self.assertIn('remaining_budget(os.environ, reserve=240)', admission)
-            self.assertNotIn('continue-on-error', admission)
-            ordered = steps(final)
-            self.assertEqual(ordered.index(admission) + 1, ordered.index(block))
-            self.assertIn('actions/download-artifact@' + DOWNLOAD_PIN, block)
-            self.assertIn(prefix + '-${{ github.run_id }}-${{ github.run_attempt }}', block)
-            self.assertIn('path: artifacts/ci-inputs/' + path, block)
-            self.assertNotIn('pattern:', block)
-            self.assertNotIn('continue-on-error', block)
-            if index is not None:
-                self.assertIn("needs['" + role + "'].outputs['index-sha256-" + str(index) + "']", final)
+            self.assertEqual(steps(final).index(admission)+1, steps(final).index(block))
+            self.assertEqual(steps(final).index(block)+1, steps(final).index(placement))
+            self.assertIn('actions/download-artifact@'+DOWNLOAD_PIN, block)
+            self.assertIn('timeout-minutes: 2', block)
+            self.assertIn('pattern: '+pattern+'-${{ github.run_id }}-${{ github.run_attempt }}', block)
+            self.assertIn('merge-multiple: false', block)
+            self.assertIn('path: artifacts/ci-inputs/'+bucket, block)
+            self.assertNotIn('continue-on-error', block+admission+placement)
+            code = ast.parse(inline_python(placement))
+            expected = next(node for node in code.body if isinstance(node, ast.Assign)
+                            and any(isinstance(target, ast.Name) and target.id == 'expected' for target in node.targets))
+            mapping = ast.literal_eval(expected.value.generators[0].iter.func.value)
+            self.assertEqual(len(mapping), number)
+            self.assertEqual(mapping, {
+                (('core-'+profile+'-inputs') if number == 4 else 'renderer-companion-inputs')
+                +'-shard'+str(shard)+'-{run_id}-{attempt}':profile+'/shard'+str(shard)
+                for profile in (('headless', 'renderer') if number == 4 else ('renderer',)) for shard in (0,1)})
+            roles = ('verify-core-inputs','verify-core-renderer') if number == 4 else ('verify-renderer-inputs',)
+            for role in roles:
+                for index in (0,1):
+                    self.assertIn("needs['"+role+"'].outputs['index-sha256-"+str(index)+"']", final)
+
+    def test_native_batch_placement_moves_exact_inputs_and_refuses_unsafe_layouts_before_mutation(self):
+        functions = []
+        for role, label in (('verify-core', 'core shard'), ('verify-renderer', 'companion shard')):
+            tree = ast.parse(inline_python(named_step(self.jobs[role], 'Place exact '+label+' batch')))
+            functions.append(next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'place_downloads'))
+        self.assertEqual(ast.dump(functions[0]), ast.dump(functions[1]))
+        namespace = {}
+        with patch.object(sys, 'path', [str(ROOT/'scripts'), *sys.path]):
+            exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))]+[functions[0]], type_ignores=[]),
+                         str(WORKFLOW), 'exec'), namespace)
+        place = namespace['place_downloads']
+        for defect in (None, 'missing', 'extra', 'symlink', 'hardlink', 'destination', 'foreign-run', 'unexpected-payload', 'expired'):
+            with self.subTest(defect=defect), tempfile.TemporaryDirectory(prefix='gz-native-download-placement-') as temporary:
+                base = Path(temporary)/'inputs'; base.mkdir(mode=0o700)
+                bucket = base/'.batch'; bucket.mkdir(mode=0o700)
+                expected = {'core-'+profile+'-inputs-shard'+str(shard)+'-42-3':profile+'/shard'+str(shard)
+                            for profile in ('headless','renderer') for shard in (0,1)}
+                bodies = {}
+                for name in expected:
+                    source=bucket/name;source.mkdir(mode=0o700)
+                    coverage=source/'coverage';coverage.mkdir(mode=0o700)
+                    payload=coverage/'profile-index.json';payload.write_text(json.dumps({'source':name}));payload.chmod(0o644)
+                    bodies[name] = (payload.read_bytes(), payload.stat().st_ino)
+                first = bucket/next(iter(expected)); original = first/'coverage/profile-index.json'
+                if defect == 'missing': original.unlink(); (first/'coverage').rmdir(); first.rmdir()
+                elif defect == 'extra': (bucket/'unselected-artifact').mkdir(mode=0o700)
+                elif defect == 'symlink': original.unlink(); original.symlink_to(WORKFLOW)
+                elif defect == 'hardlink': os.link(original, first/'coverage/second-index.json')
+                elif defect == 'destination':
+                    destination=base/expected[first.name];destination.parent.mkdir(mode=0o700);destination.mkdir(mode=0o700)
+                elif defect == 'foreign-run': first.rename(first.with_name(first.name.replace('-42-3','-43-3')))
+                elif defect == 'unexpected-payload': (first/'unexpected.txt').write_text('not a producer payload')
+                until = time.monotonic()-1 if defect == 'expired' else min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+300)
+                with patch.dict(os.environ, GZ_VERIFY_DEADLINE=str(until)):
+                    if defect is None:
+                        place(base,bucket,expected)
+                        self.assertFalse(bucket.exists())
+                        for name,relative in expected.items():
+                            retained=base/relative/'coverage/profile-index.json'
+                            self.assertEqual((retained.read_bytes(),retained.stat().st_ino),bodies[name])
+                    else:
+                        with self.assertRaises((ValueError, subprocess.TimeoutExpired)):
+                            place(base,bucket,expected)
+                        # Admission is complete before any original input moves.
+                        self.assertTrue(bucket.is_dir())
+                        for name in expected:
+                            if defect not in ('missing','foreign-run') or name != first.name:
+                                self.assertTrue((bucket/name).is_dir())
 
     def test_all_nine_original_artifacts_and_kernel_cleanup_remain_strict_and_low_compression(self):
         expected = dict(zip(ROLES, ('ordinary-verification', 'core-headless-inputs-shard${{ matrix.shard }}',

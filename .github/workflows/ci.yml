@@ -1386,82 +1386,102 @@ jobs:
         with:
           name: ordinary-verification-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/ci-inputs/ordinary
-      - name: Admit original window for headless shard0 inputs
+      - name: Admit original window for core shard batch
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
         run: |
           python3 - <<'PYTHON'
           import os
+          from pathlib import Path
           import sys
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
-          # Native download timeout120s plus the unchanged120s final reserve.
+          # One native120s parallel batch plus the unchanged120s final reserve.
           remaining_budget(os.environ, reserve=240)
+          base=Path.cwd()/'artifacts/ci-inputs'
+          base.mkdir(parents=True, exist_ok=True)
+          if base.resolve()!=base or base.stat().st_uid!=os.getuid() or base.stat().st_mode&0o022:
+              raise ValueError('unsafe native batch parent')
+          (base/'.core-shard-downloads').mkdir(mode=0o700)
           PYTHON
-      - name: Download headless shard0 inputs
+      - name: Download core shard batch
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 2
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-headless-inputs-shard0-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-inputs/headless/shard0
-      - name: Admit original window for headless shard1 inputs
+          pattern: core-*-inputs-shard[01]-${{ github.run_id }}-${{ github.run_attempt }}
+          merge-multiple: false
+          path: artifacts/ci-inputs/.core-shard-downloads
+      - name: Place exact core shard batch
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
         run: |
           python3 - <<'PYTHON'
           import os
+          from pathlib import Path
+          import stat
           import sys
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
-          # Native download timeout120s plus the unchanged120s final reserve.
-          remaining_budget(os.environ, reserve=240)
+          
+          def place_downloads(base, bucket, expected):
+              remaining_budget(os.environ, reserve=120)
+              for directory in (base, bucket):
+                  info = directory.lstat()
+                  if (directory.resolve() != directory or not stat.S_ISDIR(info.st_mode)
+                          or info.st_uid != os.getuid() or info.st_mode & 0o022):
+                      raise ValueError('unsafe native artifact batch directory')
+              if bucket.parent != base or {entry.name for entry in bucket.iterdir()} != set(expected):
+                  raise ValueError('native artifact batch has missing or extra names')
+              count = total = 0
+              def inspect(path):
+                  nonlocal count, total
+                  remaining_budget(os.environ, reserve=120)
+                  info = path.lstat(); count += 1
+                  if (count > 100000 or path.resolve() != path or info.st_uid != os.getuid()
+                          or info.st_mode & 0o022):
+                      raise ValueError('unsafe or oversized native artifact tree')
+                  if stat.S_ISDIR(info.st_mode):
+                      for entry in path.iterdir(): inspect(entry)
+                  elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                      total += info.st_size
+                      if info.st_size > 8*1024**3 or total > 64*1024**3:
+                          raise ValueError('native artifact batch exceeds payload bounds')
+                  else:
+                      raise ValueError('native artifact batch contains a link or special file')
+              destinations = []
+              for name, relative in expected.items():
+                  source = bucket/name; destination = base/relative
+                  if (not source.is_dir() or source.is_symlink()
+                          or not {entry.name for entry in source.iterdir()} <= {'coverage', 'verification'}
+                          or not (source/'coverage/profile-index.json').is_file()
+                          or os.path.lexists(destination) or destination.resolve() != destination
+                          or destination.parent.parent != base):
+                      raise ValueError('native artifact layout or destination differs')
+                  inspect(source)
+                  parent = destination.parent
+                  if parent.exists():
+                      info = parent.lstat()
+                      if parent.resolve() != parent or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                          raise ValueError('unsafe native artifact destination parent')
+                  destinations.append((source, destination))
+              # All inputs and all absent destinations are admitted before the first move.
+              for source, destination in destinations:
+                  remaining_budget(os.environ, reserve=120)
+                  destination.parent.mkdir(mode=0o700, exist_ok=True)
+                  if os.path.lexists(destination):
+                      raise ValueError('native artifact destination appeared')
+                  source.rename(destination)
+              bucket.rmdir()
+              remaining_budget(os.environ, reserve=120)
+          
+          run_id=os.environ['GITHUB_RUN_ID'];attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          if not run_id.isdecimal() or not attempt.isdecimal():
+              raise ValueError('invalid native artifact run identity')
+          expected={name.format(run_id=run_id, attempt=attempt):relative for name,relative in {'core-headless-inputs-shard0-{run_id}-{attempt}': 'headless/shard0', 'core-headless-inputs-shard1-{run_id}-{attempt}': 'headless/shard1', 'core-renderer-inputs-shard0-{run_id}-{attempt}': 'renderer/shard0', 'core-renderer-inputs-shard1-{run_id}-{attempt}': 'renderer/shard1'}.items()}
+          base=Path.cwd()/'artifacts/ci-inputs'
+          place_downloads(base,base/'.core-shard-downloads',expected)
           PYTHON
-      - name: Download headless shard1 inputs
-        if: steps.qualification.outputs.reused != 'true'
-        timeout-minutes: 2
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: core-headless-inputs-shard1-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-inputs/headless/shard1
-      - name: Admit original window for renderer shard0 inputs
-        if: steps.qualification.outputs.reused != 'true'
-        timeout-minutes: 1
-        run: |
-          python3 - <<'PYTHON'
-          import os
-          import sys
-          sys.path.insert(0, 'scripts')
-          from profile_process import remaining_budget
-          # Native download timeout120s plus the unchanged120s final reserve.
-          remaining_budget(os.environ, reserve=240)
-          PYTHON
-      - name: Download renderer shard0 inputs
-        if: steps.qualification.outputs.reused != 'true'
-        timeout-minutes: 2
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: core-renderer-inputs-shard0-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-inputs/renderer/shard0
-      - name: Admit original window for renderer shard1 inputs
-        if: steps.qualification.outputs.reused != 'true'
-        timeout-minutes: 1
-        run: |
-          python3 - <<'PYTHON'
-          import os
-          import sys
-          sys.path.insert(0, 'scripts')
-          from profile_process import remaining_budget
-          # Native download timeout120s plus the unchanged120s final reserve.
-          remaining_budget(os.environ, reserve=240)
-          PYTHON
-      - name: Download renderer shard1 inputs
-        if: steps.qualification.outputs.reused != 'true'
-        timeout-minutes: 2
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: core-renderer-inputs-shard1-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-inputs/renderer/shard1
       - name: Run python3 scripts/verify.py
         if: steps.qualification.outputs.reused != 'true'
         env:
@@ -1586,44 +1606,102 @@ jobs:
           remaining_budget(os.environ, reserve=120)
           PYTHON
           rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
-      - name: Admit original window for companion shard0 inputs
+      - name: Admit original window for companion shard batch
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
         run: |
           python3 - <<'PYTHON'
           import os
+          from pathlib import Path
           import sys
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
-          # Native download timeout120s plus the unchanged120s final reserve.
+          # One native120s parallel batch plus the unchanged120s final reserve.
           remaining_budget(os.environ, reserve=240)
+          base=Path.cwd()/'artifacts/ci-inputs'
+          base.mkdir(parents=True, exist_ok=True)
+          if base.resolve()!=base or base.stat().st_uid!=os.getuid() or base.stat().st_mode&0o022:
+              raise ValueError('unsafe native batch parent')
+          (base/'.companion-shard-downloads').mkdir(mode=0o700)
           PYTHON
-      - name: Download companion shard0 inputs
+      - name: Download companion shard batch
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 2
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: renderer-companion-inputs-shard0-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-inputs/renderer/shard0
-      - name: Admit original window for companion shard1 inputs
+          pattern: renderer-companion-inputs-shard[01]-${{ github.run_id }}-${{ github.run_attempt }}
+          merge-multiple: false
+          path: artifacts/ci-inputs/.companion-shard-downloads
+      - name: Place exact companion shard batch
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
         run: |
           python3 - <<'PYTHON'
           import os
+          from pathlib import Path
+          import stat
           import sys
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
-          # Native download timeout120s plus the unchanged120s final reserve.
-          remaining_budget(os.environ, reserve=240)
+          
+          def place_downloads(base, bucket, expected):
+              remaining_budget(os.environ, reserve=120)
+              for directory in (base, bucket):
+                  info = directory.lstat()
+                  if (directory.resolve() != directory or not stat.S_ISDIR(info.st_mode)
+                          or info.st_uid != os.getuid() or info.st_mode & 0o022):
+                      raise ValueError('unsafe native artifact batch directory')
+              if bucket.parent != base or {entry.name for entry in bucket.iterdir()} != set(expected):
+                  raise ValueError('native artifact batch has missing or extra names')
+              count = total = 0
+              def inspect(path):
+                  nonlocal count, total
+                  remaining_budget(os.environ, reserve=120)
+                  info = path.lstat(); count += 1
+                  if (count > 100000 or path.resolve() != path or info.st_uid != os.getuid()
+                          or info.st_mode & 0o022):
+                      raise ValueError('unsafe or oversized native artifact tree')
+                  if stat.S_ISDIR(info.st_mode):
+                      for entry in path.iterdir(): inspect(entry)
+                  elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                      total += info.st_size
+                      if info.st_size > 8*1024**3 or total > 64*1024**3:
+                          raise ValueError('native artifact batch exceeds payload bounds')
+                  else:
+                      raise ValueError('native artifact batch contains a link or special file')
+              destinations = []
+              for name, relative in expected.items():
+                  source = bucket/name; destination = base/relative
+                  if (not source.is_dir() or source.is_symlink()
+                          or not {entry.name for entry in source.iterdir()} <= {'coverage', 'verification'}
+                          or not (source/'coverage/profile-index.json').is_file()
+                          or os.path.lexists(destination) or destination.resolve() != destination
+                          or destination.parent.parent != base):
+                      raise ValueError('native artifact layout or destination differs')
+                  inspect(source)
+                  parent = destination.parent
+                  if parent.exists():
+                      info = parent.lstat()
+                      if parent.resolve() != parent or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                          raise ValueError('unsafe native artifact destination parent')
+                  destinations.append((source, destination))
+              # All inputs and all absent destinations are admitted before the first move.
+              for source, destination in destinations:
+                  remaining_budget(os.environ, reserve=120)
+                  destination.parent.mkdir(mode=0o700, exist_ok=True)
+                  if os.path.lexists(destination):
+                      raise ValueError('native artifact destination appeared')
+                  source.rename(destination)
+              bucket.rmdir()
+              remaining_budget(os.environ, reserve=120)
+          
+          run_id=os.environ['GITHUB_RUN_ID'];attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          if not run_id.isdecimal() or not attempt.isdecimal():
+              raise ValueError('invalid native artifact run identity')
+          expected={name.format(run_id=run_id, attempt=attempt):relative for name,relative in {'renderer-companion-inputs-shard0-{run_id}-{attempt}': 'renderer/shard0', 'renderer-companion-inputs-shard1-{run_id}-{attempt}': 'renderer/shard1'}.items()}
+          base=Path.cwd()/'artifacts/ci-inputs'
+          place_downloads(base,base/'.companion-shard-downloads',expected)
           PYTHON
-      - name: Download companion shard1 inputs
-        if: steps.qualification.outputs.reused != 'true'
-        timeout-minutes: 2
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: renderer-companion-inputs-shard1-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-inputs/renderer/shard1
       - name: Run python3 scripts/verify.py
         if: steps.qualification.outputs.reused != 'true'
         env:

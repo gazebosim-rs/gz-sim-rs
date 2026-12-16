@@ -277,20 +277,24 @@ def source_time_write(path, value, *, exclusive):
                 os.unlink(temporary)
 
 
-def source_time_inventory(root, deadline):
+def source_time_inventory(root, deadline, *, entries=None, algorithm="sha1"):
     # Git supplies the exact clean input set; ignored output, .git and caches
     # cannot become source inputs. No package fingerprint or output is edited.
     import subprocess
     if time.monotonic() >= deadline:
         raise ValueError('source timestamp scan exhausted budget')
-    if (root / '.git/index').stat().st_size > 16*1024**2:
-        raise ValueError('source index exceeds bound')
-    result = subprocess.run(['git', 'ls-files', '--stage', '-z'], cwd=root,
-                            check=True, capture_output=True, timeout=max(.1, min(10, deadline-time.monotonic())))
-    if len(result.stdout) > 16*1024**2 or result.stderr:
+    if entries is None:
+        if (root / '.git/index').stat().st_size > 16*1024**2:
+            raise ValueError('source index exceeds bound')
+        result = subprocess.run(['git', 'ls-files', '--stage', '-z'], cwd=root,
+                                check=True, capture_output=True, timeout=max(.1, min(10, deadline-time.monotonic())))
+        if result.stderr:
+            raise ValueError('source index output exceeds bound')
+        entries = result.stdout
+    if not isinstance(entries, bytes) or len(entries) > 16*1024**2 or algorithm not in ('sha1', 'sha256'):
         raise ValueError('source index output exceeds bound')
     cards = {}; total = 0
-    for entry in result.stdout.split(b'\0'):
+    for entry in entries.split(b'\0'):
         if time.monotonic() >= deadline:
             raise ValueError('source timestamp scan exhausted budget')
         if not entry:
@@ -310,7 +314,7 @@ def source_time_inventory(root, deadline):
             raise ValueError('unsafe indexed source')
         stamp = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_nlink,
                            s.st_size, s.st_mtime_ns, s.st_ctime_ns)
-        digest = hashlib.sha256(); git_blob = hashlib.sha1(b'blob '+str(before.st_size).encode()+b'\0')
+        digest = hashlib.sha256(); git_blob = hashlib.new(algorithm, b'blob '+str(before.st_size).encode()+b'\0')
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
             if stamp(os.fstat(stream.fileno())) != stamp(before):
                 raise ValueError('source descriptor changed')
@@ -431,9 +435,14 @@ def restore_source_times(environment, root=Path('.')):
     if not math.isfinite(outer) or time.monotonic() >= outer-120:
         raise ValueError('source timestamp work has no budget')
     deadline = min(time.monotonic()+30, outer-120)
+    return _restore_source_times(root, cached, pending, deadline, source_time_inventory)
+
+
+def _restore_source_times(root, cached, pending, deadline, inventory):
+    """Internal input-time primitive; callers authenticate their own filesystem admission."""
     if os.path.lexists(pending):
         raise ValueError('prebuild source timestamp snapshot already exists')
-    current = source_time_inventory(root, deadline)
+    current = inventory(root, deadline)
     previous = source_time_read(cached) if os.path.lexists(cached) else None
     if previous is not None and (previous['root'] != str(root) or type(previous['published_ns']) is not int):
         raise ValueError('cached source root or completed publication differs')
@@ -492,7 +501,7 @@ def restore_source_times(environment, root=Path('.')):
     if ([p for p, _, _ in closed_directories] != [p for p, _, _ in directories]
             or any(info.st_mtime_ns != derived for _, info, derived in closed_directories)):
         raise ValueError('schema directory closure changed during normalization')
-    if source_time_inventory(root, deadline) != current or time.monotonic() >= deadline:
+    if inventory(root, deadline) != current or time.monotonic() >= deadline:
         raise ValueError('source changed while restoring timestamps')
     source_time_write(pending, current, exclusive=True)
     print(f'Compiler source times: authenticated {len(restore)} unchanged inputs; fresh checks and RAW still required.')
@@ -500,16 +509,21 @@ def restore_source_times(environment, root=Path('.')):
     return current
 
 
+def _source_times_after_build(root, pending, deadline, inventory):
+    initial = source_time_read(pending)
+    current = inventory(root, deadline)
+    if current != initial or time.monotonic() >= deadline:
+        raise ValueError('source changed after prebuild timestamp snapshot')
+    return current
+
+
 def save_source_times(environment, root):
     root, cached, pending = source_time_locations(environment, root)
-    initial = source_time_read(pending)
     outer = float(environment['GZ_VERIFY_DEADLINE'])
     if not math.isfinite(outer) or time.monotonic() >= outer-120:
         raise ValueError('source timestamp save has no budget')
     deadline = min(time.monotonic()+30, outer-120)
-    current = source_time_inventory(root, deadline)
-    if current != initial or time.monotonic() >= deadline:
-        raise ValueError('source changed after prebuild timestamp snapshot')
+    current = _source_times_after_build(root, pending, deadline, source_time_inventory)
     current['published_ns'] = time.time_ns()  # Publication follows the completed guardian/build.
     source_time_write(cached, current, exclusive=False)
 

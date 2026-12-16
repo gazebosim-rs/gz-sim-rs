@@ -1,3 +1,39 @@
+# Current R14 work: repair cache reuse and hosted workload balance
+
+R14 remains unaccepted. Attempt27 at `acbf5334` completed locally in
+**18m34s** and hosted in **26m57s**, with failures. Both headless shards and
+renderer companion shard0 passed; ordinary verification had six fixture
+failures, core renderer0 had an M52 magnetometer cutoff failure, and both
+renderer shard1 jobs exhausted their execution budget. The final coverage jobs
+refused their failed prerequisites. All nine hosted jobs are terminal.
+
+The current batch corrects the three Python fixture files and observes every
+M52 acquisition through its unchanged cutoff. Independent Source review is clear.
+The local cache fix replaces random staged source paths and fresh timestamps with
+an exact-index export at a stable path under the existing exclusive cache lock.
+Only identical content and modes inherit timestamps; changed inputs still rebuild.
+A real Cargo regression covers cold/warm builds, absolute schema watches, fresh
+execution and counters, input changes, missing outputs and unsafe reuse refusal.
+Implementation and regression Source are independently reviewed, not yet tested.
+
+Actual local main builds took **4m28s headless** and **3m20s renderer**.
+Hosted headless producers took **20m00s** and **23m10s**. Both timed-out renderer
+shards had completed primary and scene execution; their CLI groups were incomplete
+(26 and108 assigned units respectively). The current25/75 allocation overloads
+shard1. CLI cases now split equally while primary/scene ownership remains unchanged.
+The four core and two companion artifacts download in native parallel batches,
+with exact membership checks before placement. No successful whole-cycle speedup
+is claimed before the consolidated final cycle.
+
+The editable successor is `gz-sim-r14-verification-fixture-corrections-20261216`,
+based on `acbf5334`. Finish the complete implementation, regression and documentation
+batch and independent review before running tests. The original sub-30-minute
+cycle deadline includes setup, cleanup and evidence retention. Frozen failures,
+Fuel, the live persistent demo, pending worktrees, compiler targets and original
+evidence remain preserved. Main is unchanged at `eb756a08`.
+
+## Previous checkpoint preserved
+
 # Current R14 work: finish the verification failure corrections
 
 R14 remains unaccepted. Attempt26 at `0f469583` stopped locally after

@@ -658,6 +658,9 @@ pub fn actual(family:&str,case:&str){
                             self.assertTrue(any((output/'raw').glob(row['raw_prefix']+'*.profraw')))
                         archive=root/f'retained-{shard}';output.rename(archive);retained.append(archive);plans.append(item)
                     self.assertEqual(plans[0]['unit_roster'],plans[1]['unit_roster'])
+                    for unit in plans[0]['unit_roster']:
+                        divisor=2 if group=='cli' else 4
+                        self.assertEqual(unit['owner'],0 if int(unit['id'],16)%divisor==1 else 1)
                     left={r['unit_id']for r in plans[0]['executions']};right={r['unit_id']for r in plans[1]['executions']}
                     self.assertFalse(left&right);self.assertEqual(left|right,{u['id']for u in plans[0]['unit_roster']})
                     if family=='cases':
@@ -696,24 +699,26 @@ pub fn actual(family:&str,case:&str){
                         (retained[0]/'headless-test-groups.json').write_bytes(originals[0])
                 self.assertEqual(list(private.iterdir()),[])
 
-    def test_auxiliary_owner_keeps_one_of_four_stable_identity_buckets(self):
+    def test_cli_balances_buckets_while_primary_and_scene_keep_the_auxiliary_reserve(self):
         with tempfile.TemporaryDirectory(prefix="auxiliary unit policy ") as temporary:
             root=Path(temporary).resolve(); manifest=root/"Cargo.toml"; source=root/"case.rs"
             manifest.write_text('[package]\nname="unit-policy"\nversion="1.0.0"\n')
             source.write_text('#[test] fn actual() {}\n')
-            buckets={}
             with patch.object(verify,"ROOT",root):
-                for index in range(4096):
-                    artifact=dict(manifest_path=str(manifest),package_id="path+"+root.as_uri()+"#unit-policy@1.0.0",
-                        target=dict(src_path=str(source),name=f"actual_{index}",kind=["test"]),features=[])
-                    unit=verify.execution_unit("primary",artifact)
-                    bucket=int(unit["id"],16)%4
-                    self.assertIs(type(unit["owner"]),int)
-                    self.assertEqual(unit["owner"],0 if bucket==1 else 1)
-                    self.assertEqual(unit,verify.execution_unit("primary",artifact))
-                    buckets.setdefault(bucket,unit["owner"])
-                    if len(buckets)==4:break
-            self.assertEqual(buckets,{0:1,1:0,2:1,3:1})
+                for group in ("cli", "primary", "scene"):
+                    buckets={}
+                    for index in range(4096):
+                        artifact=dict(manifest_path=str(manifest),package_id="path+"+root.as_uri()+"#unit-policy@1.0.0",
+                            target=dict(src_path=str(source),name=f"actual_{index}",kind=["test"]),features=[])
+                        unit=verify.execution_unit(group,artifact)
+                        bucket=int(unit["id"],16)%4
+                        expected=0 if bucket in ((1,3) if group=="cli" else (1,)) else 1
+                        self.assertIs(type(unit["owner"]),int)
+                        self.assertEqual(unit["owner"],expected)
+                        self.assertEqual(unit,verify.execution_unit(group,artifact))
+                        buckets.setdefault(bucket,unit["owner"])
+                        if len(buckets)==4:break
+                    self.assertEqual(buckets,{0:1,1:0,2:1,3:0 if group=="cli" else 1})
 
     def test_ci_unit_partition_rejects_ambient_activation_boolean_parameters_and_wrong_cohort(self):
         with patch.object(verify,'ACTIVE_CI_SHARD',None),patch.dict(os.environ,{'GZ_VERIFY_CI_SHARD_INDEX':'1','GZ_VERIFY_CI_SHARD_COUNT':'2'}):
@@ -802,7 +807,7 @@ pub fn actual(family:&str,case:&str){
         peer = {'name': 'peer', 'executions': []}
         plan = [item, peer]; path = output/'headless-test-groups.json'
         verify.write_test_group_plan(path, plan, item=peer)
-        serializing = threading.Event(); mutated = threading.Event(); failures = []; snapshots = []
+        serializing = threading.Event(); mutated = threading.Event(); snapshots = []
         original_dumps = json.dumps
 
         def timeout():
@@ -833,22 +838,24 @@ pub fn actual(family:&str,case:&str){
                 peer['executions'].append(dict(returncode=result.returncode, stdout=result.stdout))
                 mutated.set()
                 verify.write_test_group_plan(path, plan, item=peer)
-            except BaseException as error:
-                failures.append(error); mutated.set()
+                return result
+            finally:
+                mutated.set()
 
-        thread = threading.Thread(target=complete_peer)
-        with patch.object(verify, 'ROOT', root), patch.dict(os.environ, {'TMPDIR': str(private)}), \
-                patch.object(verify.json, 'dumps', side_effect=encode):
-            thread.start()
+        def complete_primary():
             try:
-                result = verify.prepared_cli_execution(item, rows, output, env, runner, plan, path)
+                return verify.prepared_cli_execution(item, rows, output, env, runner, plan, path)
             finally:
                 serializing.set()
-                thread.join(timeout=max(.1, deadline-time.monotonic()))
-        self.assertFalse(thread.is_alive())
-        if failures:
-            raise failures[0]
+
+        with patch.object(verify, 'ROOT', root), patch.dict(os.environ, {
+                'TMPDIR': str(private), 'GZ_VERIFY_DEADLINE': str(deadline)}), \
+                patch.object(verify.json, 'dumps', side_effect=encode):
+            # The main owner installs signals and propagates its original
+            # cancellation/deadline context into both actual subprocess jobs.
+            result, peer_result = verify.profile_process.run_many([complete_primary, complete_peer], workers=2)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(peer_result.returncode, 0, peer_result.stderr)
         self.assertEqual(len(snapshots), 1)
         self.assertNotIn('discovery_after_child', json.loads(snapshots[0])[1])
         retained = json.loads(path.read_text())

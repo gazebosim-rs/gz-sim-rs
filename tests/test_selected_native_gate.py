@@ -447,15 +447,21 @@ class SelectedNativeGate(unittest.TestCase):
             self.assertEqual(json.loads((output / 'profile-index.json').read_text())['interoperability'],
                              'wire-protocol')
             self.assertFalse((output / 'zenoh-native-reference.json').exists())
-            index.pop('interoperability')
+        # Retention deliberately hard-links completed evidence on this device.
+        # Each rejection needs fresh single-owner inputs, not a second attempt
+        # to retain or mutate the already preserved successful evidence.
+        for defect, expected in (
+                ('missing', 'missing retained profile evidence'),
+                ('retired', r'retired C\+\+ interoperability')):
+            root, candidate, coverage, _, index = self.staged_fixture()
+            if defect == 'missing':
+                index.pop('interoperability')
+            else:
+                index['zenoh_reference'] = {'scope': 'retired C++ metadata; not a current input'}
             (coverage / 'profile-index.json').write_text(json.dumps(index))
-            with self.assertRaisesRegex(ValueError, 'missing retained profile evidence'):
-                verify.retain_staged_evidence('b' * 40, candidate, 'passed')
-            index['interoperability'] = 'wire-protocol'
-            index['zenoh_reference'] = {'scope': 'retired C++ metadata; not a current input'}
-            (coverage / 'profile-index.json').write_text(json.dumps(index))
-            with self.assertRaisesRegex(ValueError, r'retired C\+\+ interoperability'):
-                verify.retain_staged_evidence('c' * 40, candidate, 'passed')
+            with self.subTest(defect=defect), patch.object(verify, 'ROOT', root), redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(ValueError, expected):
+                    verify.retain_staged_evidence('b' * 40, candidate, 'passed')
 
     def test_current_rgb_stage_requires_the_renderer_build_output(self):
         root, candidate, _, run, _ = self.staged_fixture()

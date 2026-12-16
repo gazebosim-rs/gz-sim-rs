@@ -760,7 +760,12 @@ class FeatureProfiles(unittest.TestCase):
 
                     def llvm(command, **kwargs):
                         if command[:2] == ["cargo", "metadata"]:
-                            return SimpleNamespace(stdout=json.dumps({"packages": [
+                            self.assertEqual(command, ["cargo", "metadata", "--locked", "--offline",
+                                                       "--no-deps", "--format-version=1"])
+                            return SimpleNamespace(stdout=json.dumps({
+                                "resolve": None,
+                                "workspace_members": ["coverage-fixture", "proto-fixture"],
+                                "packages": [
                                 {"id": "coverage-fixture", "name": "owned", "version": "0.1.0"},
                                 {"id": "proto-fixture", "name": "gz-sim-proto", "version": "0.1.0"}]}))
                         if command[:2] == ["rustc", "-vV"]:

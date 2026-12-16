@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-16T11:39:38+00:00",
+  "as_of": "2026-12-16T12:14:31.386396+00:00",
   "execution_state": "active",
   "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Attempt26 terminal: local setup failed before hook/tests; ordinary formatting, two progress races and M49 cutoff failed; H0 passed, two renderers cancelled for originaldeadline. Successor unchecked."
+      "verification_status": "Attempt27 failed: local18m34s six Python fixture failures; hosted26m57s, nine terminal jobs, three producers passed, M52 cutoff and two renderer shard1 CLI execution timeouts. Reviewed local stable-path cache and fixture corrections await the complete workload-balancing batch and final verification."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -71811,12 +71811,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "final_verification_failure_correction_batch",
+    "state": "cache_and_workload_correction_batch",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-verification-corrections-20261216",
-    "parent_commit": "0f4695830e28ba85f0edcc495b6cd950246fd813",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-verification-fixture-corrections-20261216",
+    "parent_commit": "acbf533413087cf662345a3d9be2e8a7bd8fffac",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Attempt26 terminal: local setup failed before hook/tests; ordinary formatting, two progress races and M49 cutoff failed; H0 passed, two renderers cancelled for originaldeadline. Successor unchecked.",
+    "verification_snapshot_status": "Attempt27 failed: local18m34s six Python fixture failures; hosted26m57s, nine terminal jobs, three producers passed, M52 cutoff and two renderer shard1 CLI execution timeouts. Reviewed local stable-path cache and fixture corrections await the complete workload-balancing batch and final verification.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,7 +71841,7 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "Prior attempt25 headless shard1 verification took 644s and 764s including hosted setup; partial result only. Attempt26 headless0 producer passed, but the complete cycle failed.",
+    "performance_effectiveness": "Attempt27 local controller18m34s, hosted26m57s; whole cycle failed. H0/H1 producer20m00s/23m10s; renderer shard1 CLI execution incomplete. Successful whole-cycle throughput remains unproven.",
     "obsolete_cleanup": {
       "scopes": [
         {
@@ -71862,32 +71862,33 @@
     }
   },
   "current_R14_verification": {
-    "state": "attempt26_terminal_failure_correction_batch",
+    "state": "attempt27_terminal_failure_correction_batch",
     "accepted": false,
-    "revision": "0f4695830e28ba85f0edcc495b6cd950246fd813",
-    "tree": "ba969c4756aec6f02976ebc553ff04217e2a41d6",
-    "run_id": 49782798144,
-    "normal_actual_exit": null,
+    "revision": "acbf533413087cf662345a3d9be2e8a7bd8fffac",
+    "tree": "913fdce0bf4e45c2fbff5224c5e3ac4440d9fa82",
+    "run_id": 49788852408,
+    "normal_actual_exit": 1,
     "local_controller_state": "FAILED",
-    "local_elapsed_seconds": 124.5964646958746,
-    "local_hook_or_tests_started": false,
-    "hosted_state": "cancelled",
+    "local_elapsed_seconds": 1114.4781276939902,
+    "normal_elapsed_seconds": 1111.191964634927,
+    "local_hook_or_tests_started": true,
+    "hosted_state": "failure",
+    "hosted_terminal_jobs": 9,
+    "hosted_completed_at": "2026-12-16T12:11:44Z",
+    "hosted_elapsed_seconds": 1617,
     "completed_failures": [
-      "Retained original harness compared against mutable compiler-cache path.",
-      "Thread probe assert formatting.",
-      "Concurrent shared progress dictionary serialization in headless1 and companion1.",
-      "Companion0 M49 exact cutoff missing actual packet; prefix was unobserved."
+      "Six Python fixture failures.",
+      "Core renderer0 M52 magnetometer prefix cutoff.",
+      "Core renderer1 and companion1 CLI execution budget exhausted.",
+      "Both final hosted gates refused failed prerequisites."
+    ],
+    "passed_producers": [
+      "core headless0",
+      "core headless1",
+      "renderer companion0"
     ],
     "new_correction_checks_run": false,
-    "next": "Freeze complete independently reviewed corrections; fresh admission and one affected final cycle without repeating cleanup.",
-    "hosted_completed_at": "2026-12-16T11:35:23Z",
-    "end_to_end_seconds": 1771,
-    "headless0_state": "success",
-    "incomplete": [
-      "core renderer0 cancelled",
-      "core renderer1 cancelled",
-      "final core not started"
-    ]
+    "next": "Complete and review stable local cache, CLI-only balanced ownership and parallel native artifact downloads; admit reviewed obsolete-cache cleanup and run one consolidated affected cycle."
   },
   "R14_previous_cache_capacity_selection": {
     "state": "cache_capacity_and_fresh_trigger_source_implementation",
@@ -72880,16 +72881,16 @@
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
   "R14_verification_efficiency": {
-    "state": "parallel_progress_failure_correction_batch",
+    "state": "cache_and_workload_correction_batch",
     "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
-    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-verification-corrections-20261216",
-    "base": "0f4695830e28ba85f0edcc495b6cd950246fd813",
+    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-verification-fixture-corrections-20261216",
+    "base": "acbf533413087cf662345a3d9be2e8a7bd8fffac",
     "accepted": false,
     "qualified": false,
     "checks_run": false,
-    "previous_normal_seconds": 1196.7418593529146,
+    "previous_normal_seconds": 1111.191964634927,
     "previous_installed_seconds": 333.19066262990236,
-    "previous_hosted_run": 49750112684,
+    "previous_hosted_run": 49788852408,
     "previous_hosted_conclusion": "failure",
     "changes": [
       "content-authenticated checkout timestamps and executable build cache",
@@ -72916,9 +72917,13 @@
       "Stream-authenticate preserved compiler archive in place; avoid duplicate staged evidence bodies where the filesystem permits.",
       "Authenticate archived historical harness bytes rather than a mutable compiler-cache pathname.",
       "Publish detached per-group progress snapshots under the shared lock; keep commands parallel.",
-      "Validate every M49 acquisition through the unchanged cutoff instead of bursting past unobserved prefix packets."
+      "Validate every M49 acquisition through the unchanged cutoff instead of bursting past unobserved prefix packets.",
+      "Stable exclusively locked local staged path and authenticated exact-index equal-content timestamps; real native cache invalidation and fresh-execution regression.",
+      "Correct signal-owner, workspace metadata and retained-evidence negative fixtures; per-acquisition M52 prefix validation.",
+      "Balance CLI identity buckets equally while retaining primary/scene auxiliary reserve and exact complete union.",
+      "Parallel native downloads for the four core and two companion artifacts with exact folder membership and unchanged deadline/coverage admission."
     ],
-    "next_action": "Freeze complete independently reviewed corrections; fresh admission and one affected final cycle without repeating cleanup."
+    "next_action": "Complete and review stable local cache, CLI-only balanced ownership and parallel native artifact downloads; admit reviewed obsolete-cache cleanup and run one consolidated affected cycle."
   },
   "R14_previous_attempt17_checkpoint": {
     "current_R14_selection": {
@@ -73590,6 +73595,128 @@
         "Stream-authenticate preserved compiler archive in place; avoid duplicate staged evidence bodies where the filesystem permits."
       ],
       "next_action": "Finish reviewed correction batch, including auxiliary-capacity balancing and archive/evidence storage efficiency; then fresh admission and one affected cycle."
+    }
+  },
+  "R14_attempt26_correction_checkpoint": {
+    "current_R14_selection": {
+      "state": "final_verification_failure_correction_batch",
+      "owner_authorized": "2026-12-15",
+      "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-verification-corrections-20261216",
+      "parent_commit": "0f4695830e28ba85f0edcc495b6cd950246fd813",
+      "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
+      "verification_snapshot_status": "Attempt26 terminal: local setup failed before hook/tests; ordinary formatting, two progress races and M49 cutoff failed; H0 passed, two renderers cancelled for originaldeadline. Successor unchecked.",
+      "contract": "docs/R14_INSTALLED_RGBD.md",
+      "checks_run": false,
+      "accepted": false,
+      "qualified": false,
+      "normal_result": null,
+      "hosted_result": null,
+      "timing_seconds": null,
+      "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results.",
+      "test_profile": {
+        "opt_level": 1,
+        "debug_assertions": true,
+        "overflow_checks": true,
+        "codegen_units": 16,
+        "package_opt_levels": {
+          "gz-physics-rapier:1.2.0": 2,
+          "gz-physics-multifidelity:1.2.0": 2,
+          "gz-physics-xpbd:1.2.0": 2,
+          "rapier3d-f64:0.36.1": 2,
+          "parry3d-f64:0.31.1": 2,
+          "glamx:0.3.1": 2,
+          "glam:0.33.12": 2,
+          "libm:0.2.16": 2
+        }
+      },
+      "performance_effectiveness": "Prior attempt25 headless shard1 verification took 644s and 764s including hosted setup; partial result only. Attempt26 headless0 producer passed, but the complete cycle failed.",
+      "obsolete_cleanup": {
+        "scopes": [
+          {
+            "records": 31,
+            "elapsed_seconds": 5.699105493025854,
+            "state": "failed_final_floor",
+            "all_selected_removed": true
+          },
+          {
+            "records": 33,
+            "elapsed_seconds": 4.110598125960678,
+            "state": "complete",
+            "all_selected_removed": true
+          }
+        ],
+        "free_after": 24616497152,
+        "consumed": true
+      }
+    },
+    "current_R14_verification": {
+      "state": "attempt26_terminal_failure_correction_batch",
+      "accepted": false,
+      "revision": "0f4695830e28ba85f0edcc495b6cd950246fd813",
+      "tree": "ba969c4756aec6f02976ebc553ff04217e2a41d6",
+      "run_id": 49782798144,
+      "normal_actual_exit": null,
+      "local_controller_state": "FAILED",
+      "local_elapsed_seconds": 124.5964646958746,
+      "local_hook_or_tests_started": false,
+      "hosted_state": "cancelled",
+      "completed_failures": [
+        "Retained original harness compared against mutable compiler-cache path.",
+        "Thread probe assert formatting.",
+        "Concurrent shared progress dictionary serialization in headless1 and companion1.",
+        "Companion0 M49 exact cutoff missing actual packet; prefix was unobserved."
+      ],
+      "new_correction_checks_run": false,
+      "next": "Freeze complete independently reviewed corrections; fresh admission and one affected final cycle without repeating cleanup.",
+      "hosted_completed_at": "2026-12-16T11:35:23Z",
+      "end_to_end_seconds": 1771,
+      "headless0_state": "success",
+      "incomplete": [
+        "core renderer0 cancelled",
+        "core renderer1 cancelled",
+        "final core not started"
+      ]
+    },
+    "R14_verification_efficiency": {
+      "state": "parallel_progress_failure_correction_batch",
+      "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-verification-corrections-20261216",
+      "base": "0f4695830e28ba85f0edcc495b6cd950246fd813",
+      "accepted": false,
+      "qualified": false,
+      "checks_run": false,
+      "previous_normal_seconds": 1196.7418593529146,
+      "previous_installed_seconds": 333.19066262990236,
+      "previous_hosted_run": 49750112684,
+      "previous_hosted_conclusion": "failure",
+      "changes": [
+        "content-authenticated checkout timestamps and executable build cache",
+        "shared sequential auxiliary/headless compiler lane with fresh execution and evidence",
+        "optimized wire-server profile with retained safety checks",
+        "bounded nested CLI parallelism",
+        "early invalid fold-clock and cable output admission",
+        "start renderer independently of auxiliary headless qualification",
+        "prepare and execute independent primary test roots longest first under shared admission",
+        "Authenticate complete unchanged watched schema directory closure before restoring its timestamps.",
+        "Fill remaining bounded executable cache space after priority roots.",
+        "Correct the three test fixtures without weakening their oracles.",
+        "Correct the 49/50-byte boundary fixture.",
+        "Optimize the actual XPBD solver kernel with numerical safety checks retained.",
+        "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts.",
+        "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
+        "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state.",
+        "Four-CPU exact-case admission reuses the existing shared command budget; larger hosts unchanged.",
+        "Role-specific raw executable retention: headless6GiB, renderer8GiB, ordinary256MiB; no new paid capacity or manual cache eviction.",
+        "Two disjoint standard-runner execution shards per coverage cohort with strict complete RAW/object aggregation.",
+        "Dependency-free workspace metadata for exact executable profile checks.",
+        "Production-equivalent continuous-counter fixture and bounded kernel task-retirement observation.",
+        "One of four stable execution identity buckets on auxiliary0; remaining three on1, complete exactly-once closure unchanged.",
+        "Stream-authenticate preserved compiler archive in place; avoid duplicate staged evidence bodies where the filesystem permits.",
+        "Authenticate archived historical harness bytes rather than a mutable compiler-cache pathname.",
+        "Publish detached per-group progress snapshots under the shared lock; keep commands parallel.",
+        "Validate every M49 acquisition through the unchanged cutoff instead of bursting past unobserved prefix packets."
+      ],
+      "next_action": "Freeze complete independently reviewed corrections; fresh admission and one affected final cycle without repeating cleanup."
     }
   }
 }

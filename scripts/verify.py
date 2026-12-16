@@ -31,6 +31,7 @@ import proto_inputs
 import profile_process
 
 ROOT = Path(__file__).resolve().parents[1]
+STAGED_CACHE_ROOT = STAGED_CACHE_OWNER = None
 TEST_CODEGEN_UNITS = 16
 # Historical compiler-namespace salt, not authentication of current Source.
 # Cargo fingerprints actual profile changes; the current contract and every
@@ -149,6 +150,7 @@ def compiler_input_digest(path):
 @contextmanager
 def build_cache():
     """Cache compiler products only; every invocation still runs fresh checks."""
+    global STAGED_CACHE_ROOT, STAGED_CACHE_OWNER
     selected = Path(os.environ.get("GZ_VERIFY_BUILD_CACHE",
                                    str(Path.home() / ".cache/gz-sim-verification")))
     if not selected.is_absolute() or selected.resolve() != selected:
@@ -189,11 +191,14 @@ def build_cache():
                 or info.st_uid != os.getuid() or info.st_mode & 0o022):
             raise ValueError("unsafe verification cache lane")
         previous = {k: os.environ.get(k) for k in ("GZ_VERIFY_BUILD_CACHE", "CARGO_TARGET_DIR")}
+        previous_staged = STAGED_CACHE_ROOT, STAGED_CACHE_OWNER
         try:
             os.environ["GZ_VERIFY_BUILD_CACHE"] = str(cache)
             os.environ["CARGO_TARGET_DIR"] = str(build_target("ordinary"))
+            STAGED_CACHE_ROOT, STAGED_CACHE_OWNER = cache, os.getpid()
             yield cache
         finally:
+            STAGED_CACHE_ROOT, STAGED_CACHE_OWNER = previous_staged
             for name, value in previous.items():
                 if value is None:
                     os.environ.pop(name, None)
@@ -889,9 +894,9 @@ def execution_unit(group, artifact, module=None, case=None):
         kind=artifact["target"]["kind"], features=artifact.get("features", []), module=module, case=case)
     key = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return dict(id=key, identity=identity, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-                # Shard0 also owns pressure, registered cases and real courses.
-                # Leave it one quarter of ordinary units; shard1 owns the rest.
-                owner=0 if int(key, 16) % 4 == 1 else 1)
+                # CLI cases were the measured tail after primary/scene finished.
+                # Balance CLI equally; keep the auxiliary reserve for other roots.
+                owner=0 if int(key, 16) % (2 if group == "cli" else 4) == 1 else 1)
 
 
 CLI_CASE_FAMILIES = frozenset(("local_robot_foundations", "terrain_walk", "walking_robot"))
@@ -3155,7 +3160,7 @@ def coverage(changed_file=None, *, renderer_companion=False, ci_profile=None, ci
     print(json.dumps(summaries, indent=2))
 
 
-def validate_snapshot(tree, candidate):
+def validate_snapshot(tree, candidate, *, outputs=False):
     """Require raw staged bytes before executing the exported verifier."""
     algorithm = run(["git", "rev-parse", "--show-object-format"], capture_output=True, text=True).stdout.strip()
     expected = set()
@@ -3184,7 +3189,18 @@ def validate_snapshot(tree, candidate):
         actual = hashlib.new(algorithm, f"blob {len(data)}\0".encode() + data).hexdigest()
         if actual != oid.decode():
             raise ValueError(f"exported blob differs from staged tree: {relative}")
-    actual_paths = {str(path.relative_to(candidate)) for path in candidate.rglob("*")}
+    actual_paths = set()
+    for base, directories, files in os.walk(candidate, followlinks=False):
+        parent = Path(base)
+        for name in list(directories):
+            path = parent / name; relative = path.relative_to(candidate)
+            if outputs and (relative.parts[0] in ("artifacts", "target") or name == "__pycache__"):
+                if path.is_symlink() or path.resolve() != path or path.stat().st_uid != os.getuid():
+                    raise ValueError("unsafe generated snapshot directory")
+                directories.remove(name)
+                continue
+            actual_paths.add(str(relative))
+        actual_paths.update(str((parent/name).relative_to(candidate)) for name in files)
     if actual_paths != expected:
         raise ValueError("exported paths differ from staged tree")
 
@@ -3588,19 +3604,184 @@ def python_wire_input_directory(value):
     return path
 
 
+def _locked_staged_cache(cache, owner):
+    """Check the existing guardian's actual exclusive cache lock, not an env switch."""
+    profile_process.remaining_budget(os.environ, 10)
+    cache = Path(cache)
+    if (not cache.is_absolute() or cache.resolve() != cache or not re.fullmatch('[0-9a-f]{64}', cache.name)
+            or type(owner) is not int or owner not in (os.getpid(), os.getppid())):
+        raise ValueError("unowned staged compiler cache")
+    for directory in (cache.parent, cache):
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise ValueError("unsafe staged compiler cache")
+    lock = cache.parent/".lock"; info = lock.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+            or info.st_mode & 0o022 or lock.resolve() != lock):
+        raise ValueError("unsafe staged compiler lock")
+    descriptors = list((Path('/proc')/str(owner)/'fd').iterdir())
+    if len(descriptors) > 256:
+        raise ValueError("staged guardian descriptor bound exceeded")
+    for descriptor in descriptors:
+        try:
+            opened = descriptor.stat()
+            if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
+                continue
+            details = (descriptor.parent.parent/'fdinfo'/descriptor.name).read_text()
+        except FileNotFoundError:
+            continue
+        if len(details) > 16384:
+            raise ValueError("staged lock descriptor metadata exceeds bound")
+        for line in details.splitlines():
+            fields = line.split()
+            if (len(fields) == 9 and fields[0] == 'lock:' and fields[2:5] == ['FLOCK', 'ADVISORY', 'WRITE']
+                    and fields[5] == str(owner) and fields[6].rsplit(':', 1)[-1] == str(info.st_ino)
+                    and fields[7:] == ['0', 'EOF']):
+                return cache
+    raise ValueError("staged export requires its actual guardian-held cache lock")
+
+
+@contextmanager
+def staged_workspace(tree):
+    """A fresh exact index export at one lock-owned, disposable compiler input path."""
+    if STAGED_CACHE_ROOT is None:
+        with tempfile.TemporaryDirectory(prefix="gz-sim-index-") as temporary:
+            directory = Path(temporary); candidate = directory/'repo'
+            try:
+                export_snapshot(tree, candidate)
+            except BaseException:
+                retain_staged_evidence(tree, candidate, 'export_failed')
+                raise
+            yield candidate, directory, dict(child_started=False, child_returned=False, retained=False)
+        return
+    cache = _locked_staged_cache(STAGED_CACHE_ROOT, STAGED_CACHE_OWNER)
+    directory = cache/'staged-source'
+    directory.mkdir(mode=0o700)  # Any leftover, including an unknown symlink, refuses reuse.
+    original = directory.lstat()
+    identity = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode)
+    candidate = directory/'repo'; cached = cache/'.local-source-times.json'; pending = directory/'input-times.json'
+    lifecycle = dict(child_started=False, child_returned=False, retained=False)
+    publication = None
+    original_candidate = None
+    yielded = False
+    def deadline():
+        profile_process.remaining_budget(os.environ, 10)
+        return min(time.monotonic()+30, float(os.environ[profile_process.DEADLINE_ENV])-10)
+    try:
+        algorithm = run(['git', 'rev-parse', '--show-object-format'], capture_output=True, text=True).stdout.strip()
+        entries = []
+        for record in run(['git', 'ls-tree', '-rz', tree], capture_output=True).stdout.split(b'\0'):
+            if record:
+                metadata, name = record.split(b'\t', 1); mode, kind, blob = metadata.split()
+                if kind != b'blob' or mode not in (b'100644', b'100755'):
+                    raise ValueError('unsupported staged timestamp input')
+                entries.append(mode+b' '+blob+b' 0\t'+name+b'\0')
+        roster = b''.join(entries)
+        def inventory(root, until):
+            validate_snapshot(tree, root, outputs=lifecycle['child_started'])
+            return timestamps.source_time_inventory(root, until, entries=roster, algorithm=algorithm)
+        export_snapshot(tree, candidate)
+        candidate.chmod(0o700)
+        original_candidate = identity(candidate.lstat())
+        # checkout-index honors umask. Normalize only this new private export to
+        # Git file modes and safe directory modes before any input guard observes it.
+        parents = {parent for record in entries for parent in (candidate/os.fsdecode(record.rstrip(b'\0').split(b'\t', 1)[1])).parents
+                   if parent != candidate and parent.is_relative_to(candidate)}
+        for path in sorted(parents):
+            before = path.lstat()
+            if (path.resolve() != path or not stat.S_ISDIR(before.st_mode) or before.st_uid != os.getuid()
+                    or stat.S_IMODE(before.st_mode) & 0o7002):
+                raise ValueError('unsafe fresh export directory')
+            descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                if ci_file_identity(os.fstat(descriptor)) != ci_file_identity(before):
+                    raise ValueError('fresh export directory descriptor changed')
+                os.fchmod(descriptor, 0o755)
+                if (path.lstat().st_dev, path.lstat().st_ino) != (before.st_dev, before.st_ino):
+                    raise ValueError('fresh export directory path changed')
+            finally:
+                os.close(descriptor)
+            profile_process.remaining_budget(os.environ, 10)
+        for record in entries:
+            metadata, name = record.rstrip(b'\0').split(b'\t', 1)
+            mode = int(metadata.split()[0], 8) & 0o777
+            path = candidate/os.fsdecode(name); before = path.lstat()
+            if (path.resolve() != path or not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid()
+                    or before.st_nlink != 1 or stat.S_IMODE(before.st_mode) & 0o7002):
+                raise ValueError('unsafe fresh export mode')
+            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as descriptor:
+                if ci_file_identity(os.fstat(descriptor.fileno())) != ci_file_identity(before):
+                    raise ValueError('fresh export descriptor changed')
+                os.fchmod(descriptor.fileno(), mode)
+                if (path.lstat().st_dev, path.lstat().st_ino) != (before.st_dev, before.st_ino):
+                    raise ValueError('fresh export path changed')
+            profile_process.remaining_budget(os.environ, 10)
+        helper_path = candidate/'scripts/ci_qualification_reuse.py'
+        spec = importlib.util.spec_from_file_location('local_staged_source_times', helper_path)
+        timestamps = importlib.util.module_from_spec(spec)
+        # Execute authenticated index bytes without creating an untracked pyc
+        # inside the pristine export or importing the caller's unstaged helper.
+        exec(compile(helper_path.read_bytes(), str(helper_path), 'exec'), timestamps.__dict__)
+        timestamps._restore_source_times(candidate, cached, pending, deadline(), inventory)
+        yielded = True
+        yield candidate, directory, lifecycle
+        if lifecycle['child_returned'] and lifecycle['retained']:
+            publication = timestamps._source_times_after_build(candidate, pending, deadline(), inventory)
+    except BaseException as error:
+        if not yielded:
+            try:
+                retain_staged_evidence(tree, candidate, 'export_failed')
+            except BaseException as retention_error:
+                error.add_note('Could not retain export failure: '+repr(retention_error))
+        if lifecycle['child_returned'] and lifecycle['retained']:
+            try:
+                publication = timestamps._source_times_after_build(candidate, pending, deadline(), inventory)
+            except BaseException as context_error:
+                error.add_note('Compiler input time publication refused: '+repr(context_error))
+        raise
+    finally:
+        if lifecycle['child_started'] and not lifecycle['child_returned']:
+            raise ValueError('unreturned staged child; owned export retained for inspection')
+        _locked_staged_cache(cache, STAGED_CACHE_OWNER)
+        if identity(directory.lstat()) != identity(original) or directory.resolve() != directory:
+            raise ValueError('staged export identity changed; cleanup refused')
+        for path in directory.iterdir():
+            if path.name not in ('repo', 'input-times.json', 'changed-lines.json') or path.is_symlink() or path.stat().st_uid != os.getuid():
+                raise ValueError('unknown staged export member; cleanup refused')
+        if candidate.exists():
+            if original_candidate is None:
+                original_candidate = identity(candidate.lstat())
+            if (identity(candidate.lstat()) != original_candidate or candidate.resolve() != candidate
+                    or not candidate.is_dir() or candidate.stat().st_uid != os.getuid()):
+                raise ValueError('staged Source identity changed; cleanup refused')
+            profile_process.remaining_budget(os.environ, 10)
+            shutil.rmtree(candidate)
+            profile_process.remaining_budget(os.environ, 10)
+        for path in directory.iterdir():
+            info = path.lstat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600
+                    or info.st_size > 16*1024**2):
+                raise ValueError('unsafe staged control member; cleanup refused')
+            path.unlink()
+        directory.rmdir()
+        if publication is not None:
+            profile_process.remaining_budget(os.environ, 10)
+            publication['published_ns'] = time.time_ns()
+            timestamps.source_time_write(cached, publication, exclusive=False)
+
+
 def staged(wire_inputs=None):
     if wire_inputs is not None:
         wire_inputs = python_wire_input_directory(wire_inputs)
     tree = run(["git", "write-tree"], capture_output=True, text=True).stdout.strip()
-    with tempfile.TemporaryDirectory(prefix="gz-sim-index-") as directory:
-        candidate = Path(directory) / "repo"
+    with staged_workspace(tree) as (candidate, directory, lifecycle):
         state = "export_failed"
         failure = None
         try:
-            export_snapshot(tree, candidate)
             changed = changed_sources({}, index=True)
             manifest = Path(directory) / "changed-lines.json"
             manifest.write_text(json.dumps({path: sorted(lines) for path, lines in changed.items()}))
+            manifest.chmod(0o600)
             # Child Git commands must not inherit the caller's worktree or index.
             env = os.environ.copy()
             keys = run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True).stdout.splitlines()
@@ -3615,8 +3796,14 @@ def staged(wire_inputs=None):
                 deadline = float(deadline)
                 env[profile_process.DEADLINE_ENV] = str(deadline - 90)
             env["GZ_VERIFY_BUDGET_CHILD"] = str(os.getpid())
-            profile_process.call(command, cwd=candidate, env=env, check=True,
-                                 termination_grace=60, supervisor_deadline=deadline)
+            lifecycle['child_started'] = True
+            try:
+                profile_process.call(command, cwd=candidate, env=env, check=True,
+                                     termination_grace=60, supervisor_deadline=deadline)
+                lifecycle['child_returned'] = True
+            except subprocess.CalledProcessError:
+                lifecycle['child_returned'] = True
+                raise
             state = "index_changed"
             if run(["git", "write-tree"], capture_output=True, text=True).stdout.strip() != tree:
                 raise ValueError("index changed during verification")
@@ -3627,6 +3814,7 @@ def staged(wire_inputs=None):
         finally:
             try:
                 retain_staged_evidence(tree, candidate, state)
+                lifecycle['retained'] = True
             except Exception as error:
                 if failure is None:
                     raise
@@ -3766,6 +3954,7 @@ def main():
 
 def budgeted_main():
     """Bound the complete invocation, including export, cleanup and retention."""
+    global STAGED_CACHE_ROOT, STAGED_CACHE_OWNER
     started = time.monotonic()
     os.environ["RUSTUP_TOOLCHAIN"] = "1.97.1"
     environment = os.environ.copy()
@@ -3788,6 +3977,9 @@ def budgeted_main():
     os.environ[profile_process.DEADLINE_ENV] = str(deadline)
     if child_marker is not None:
         os.environ[profile_process.DEADLINE_ENV] = str(deadline)
+        if '--staged' in sys.argv:
+            STAGED_CACHE_OWNER = os.getppid()
+            STAGED_CACHE_ROOT = _locked_staged_cache(Path(environment['GZ_VERIFY_BUILD_CACHE']), STAGED_CACHE_OWNER)
         main()
         return
     # Match the already-qualified CI debug-info settings; do not spend the
