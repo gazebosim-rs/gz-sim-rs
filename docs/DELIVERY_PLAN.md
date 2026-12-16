@@ -1,3 +1,39 @@
+# Current R14 work: distribute hosted coverage across standard runners
+
+R14 remains unaccepted. Hosted attempt24 at `ae9a6c24` ran from
+2026-12-16T09:02:16Z to09:29:51Z (**27m35s**) and failed. All three Rust
+coverage producers exhausted their work budgets. Builds took **5m45s headless,
+7m48s core renderer and10m16s companion**. Completed diagnostic transcripts
+contain no failed Rust test result. Long physics cases occupied the four runner
+slots: one exact case took232.06s/290.64s on the renderer hosts, while coarse
+multi-case harnesses were still running at the deadline. Preparation/listing timestamps are consistent with queueing behind long work;
+individual admission wait times were not recorded. The larger executable caches
+were saved; their next-run effect has not been measured.
+
+Ordinary verification ran573 Python tests in70.345s and found three errors from
+one new cache test placed in the wrong class. The unchanged test now belongs to
+the class that provides its fixture helper. Local verification stopped before
+tests after125.100s: its retained-image reader expected PNG, but the six pinned
+screenshots contain JPEG data despite their `.png` names. The corrected reader
+validates the actual JPEG image and dimensions. Original files and failures are
+preserved; neither correction is a successful qualification result.
+
+The current implementation extends the existing CI producer/aggregation path to
+two standard-runner shards per coverage cohort. Every execution unit must belong
+to exactly one shard. The final aggregate must authenticate the full union,
+matching compiler objects and fresh RAW data before applying the unchanged
+workspace, per-crate and changed-line coverage gates. The companion cohort
+remains independently produced and checked. The original deadline includes queue
+and setup time, object transfer, aggregation, cleanup and evidence retention;
+incomplete or late results fail. No speedup is claimed before measurement.
+
+Finish the whole implementation, meaningful regressions, documentation and
+independent Source review before the next consolidated cycle. The successor is
+editable; no new verification or cleanup has started. Main remains `eb756a08`.
+Preserve Fuel, the persistent demo, pending/frozen trees and existing evidence.
+
+## Previous checkpoint preserved
+
 # Current R14 work: share case capacity and retain useful executables
 
 R14 is not accepted. Exact `3482b961` passed the normal staged hook in

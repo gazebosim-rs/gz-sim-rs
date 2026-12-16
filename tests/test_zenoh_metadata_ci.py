@@ -19,20 +19,21 @@ class SignedMetadataWorkflow(unittest.TestCase):
             self.assertNotIn(retired, workflow)
         roles = {'verify-ordinary': '--ci-ordinary-core', 'verify-core-inputs': '--ci-headless-core',
                  'verify-core-renderer': '--ci-renderer-core',
-                 'verify-renderer': '--renderer-companion'}
+                 'verify-renderer-inputs': '--renderer-companion'}
         for role, flag in roles.items():
             block = re.search(r'^  ' + role + r':\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)',
                               workflow, re.MULTILINE | re.DOTALL).group(1)
             for required in ('build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
                              'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1',
                              'unshare -Ur true', 'if-no-files-found: error', 'exit "$status"',
-                             'python3 scripts/verify.py ' + flag + ' --ci-run-name "$GZ_CI_RUN_NAME" || status=$?'):
+                             'python3 scripts/verify.py ' + flag + ' --ci-run-name "$GZ_CI_RUN_NAME"'):
                 with self.subTest(role=role, required=required):
                     self.assertIn(required, block)
-        # Separate jobs have no matrix fail-fast; the strict final core waits for
-        # all four original producers and refuses any failed conclusion.
-        self.assertNotIn('matrix:', workflow)
-        self.assertIn('needs: [verify-ordinary, verify-core-inputs, verify-core-renderer, verify-renderer]', workflow)
+        # Both shards run even after a sibling failure; finalizers reject it.
+        self.assertEqual(workflow.count('      fail-fast: false'), 3)
+        self.assertIn('needs: [verify-ordinary, verify-core-inputs, verify-core-renderer]', workflow)
+        self.assertIn('needs: [verify-renderer-inputs]', workflow)
+        self.assertIn('python3 scripts/verify.py --ci-aggregate-renderer --ci-run-name "$GZ_CI_RUN_NAME"', workflow)
         self.assertIn('python3 scripts/verify.py --ci-aggregate-core --ci-run-name "$GZ_CI_RUN_NAME"', workflow)
 
     def test_authored_cpp_sources_and_dedicated_support_are_absent(self):

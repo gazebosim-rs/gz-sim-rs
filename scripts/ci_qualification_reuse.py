@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
 """Reuse an authenticated, exact-commit review qualification on Main only."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import math
 import hashlib
@@ -20,14 +20,30 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 WORKFLOW = '.github/workflows/ci.yml'
 ROLE_ARTIFACTS = {
     'verify-ordinary': 'ordinary-verification',
-    'verify-core-inputs': 'core-headless-inputs',
-    'verify-core-renderer': 'core-renderer-inputs',
-    'verify-renderer': 'renderer-companion-coverage',
+    'verify-core-inputs (0)': 'core-headless-inputs-shard0',
+    'verify-core-inputs (1)': 'core-headless-inputs-shard1',
+    'verify-core-renderer (0)': 'core-renderer-inputs-shard0',
+    'verify-core-renderer (1)': 'core-renderer-inputs-shard1',
+    'verify-renderer-inputs (0)': 'renderer-companion-inputs-shard0',
+    'verify-renderer-inputs (1)': 'renderer-companion-inputs-shard1',
     'verify-core': 'render-coverage',
+    'verify-renderer': 'renderer-companion-coverage',
 }
 CHECKS = tuple(ROLE_ARTIFACTS)
 ARTIFACTS = tuple(ROLE_ARTIFACTS.values())
-INPUT_ROLES = CHECKS[:4]
+INPUT_ROLES = CHECKS[:5]
+COMPANION_INPUT_ROLES = CHECKS[5:7]
+
+
+def ci_shard_arguments(environment):
+    """One explicit native matrix identity; ordinary remains unsharded."""
+    if environment.get('CHECK_NAME') == 'verify-ordinary':
+        return []
+    index, count = (environment.get('GZ_VERIFY_CI_SHARD_INDEX'),
+                    environment.get('GZ_VERIFY_CI_SHARD_COUNT'))
+    if index not in ('0', '1') or count != '2':
+        raise ValueError('coverage cache requires its exact two-shard identity')
+    return ['--ci-shard-index', index, '--ci-shard-count', count]
 
 
 
@@ -52,12 +68,22 @@ def review_run(run, current, repository, sha):
             and isinstance(run.get('head_branch'), str)
             and run['head_branch'].startswith('review/')
             and timestamp(run['created_at']) < timestamp(current['created_at'])
-            and timestamp(run['updated_at']) < timestamp(current['created_at']))
+            and timestamp(run['updated_at']) < timestamp(current['created_at'])
+            and timestamp(run['updated_at']) < timestamp(run['created_at']) + timedelta(minutes=29))
 
 
 def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=None):
     """All jobs come from the explicit attempt endpoint; never mix attempts."""
+    window_end = timestamp(run['created_at']) + timedelta(minutes=29)
     if jobs.get('total_count') != len(jobs.get('jobs', [])):
+        return False
+    names = [job.get('name') for job in jobs['jobs']]
+    ids = [job.get('id') for job in jobs['jobs']]
+    if any(type(value) is not int or value <= 0 for value in ids) or len(ids) != len(set(ids)):
+        return False
+    if len(names) != len(set(names)) or not set(names) <= set(CHECKS):
+        return False
+    if tuple(roles) == CHECKS and set(names) != set(CHECKS):
         return False
     for name in roles:
         selected = [job for job in jobs['jobs'] if job.get('name') == name]
@@ -66,25 +92,35 @@ def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=N
         job = selected[0]
         executed = [step for step in job.get('steps', [])
                     if step.get('name') == 'Run python3 scripts/verify.py']
-        if (job.get('run_id') != run['id'] or job.get('head_sha') != sha
+        if (job.get('run_id') != run['id'] or job.get('run_attempt') != run['run_attempt']
+                or job.get('head_sha') != sha
                 or job.get('status') != 'completed' or job.get('conclusion') != 'success'
-                or timestamp(job['completed_at']) >= before
+                or timestamp(job['completed_at']) >= min(before, window_end)
                 or (after is not None and timestamp(job['started_at']) < after)
                 or len(executed) != 1 or executed[0].get('status') != 'completed'
                 or executed[0].get('conclusion') != 'success'):
             return False
     if artifacts.get('total_count') != len(artifacts.get('artifacts', [])):
         return False
+    if tuple(roles) == CHECKS:
+        expected = {f"{prefix}-{run['id']}-{run['run_attempt']}" for prefix in ARTIFACTS}
+        names = [artifact.get('name') for artifact in artifacts['artifacts']]
+        if len(names) != len(expected) or set(names) != expected:
+            return False
+    selected_ids = set()
     for prefix in (ROLE_ARTIFACTS[role] for role in roles):
         name = f"{prefix}-{run['id']}-{run['run_attempt']}"
         selected = [a for a in artifacts['artifacts'] if a.get('name') == name]
         if len(selected) != 1:
             return False
         artifact = selected[0]
+        if type(artifact.get('id')) is not int or artifact['id'] <= 0 or artifact['id'] in selected_ids:
+            return False
+        selected_ids.add(artifact['id'])
         if (artifact.get('expired') is not False or artifact.get('size_in_bytes', 0) <= 0
                 or timestamp(artifact['expires_at']) <= now
-                or timestamp(artifact['created_at']) >= before
-                or timestamp(artifact['updated_at']) >= before
+                or timestamp(artifact['created_at']) >= min(before, window_end)
+                or timestamp(artifact['updated_at']) >= min(before, window_end)
                 or (after is not None and timestamp(artifact['created_at']) < after)
                 or artifact.get('workflow_run', {}).get('id') != run['id']
                 or artifact.get('workflow_run', {}).get('head_sha') != sha):
@@ -495,7 +531,8 @@ def current_coverage_executables(environment, report, root, selected, scan_deadl
     run_name = f'profiles-ci-{run}-{attempt}'
     script = root / 'scripts/verify.py'
     if (environment.get('GZ_CI_RUN_NAME') != run_name
-            or report.get('command') != [sys.executable, str(script), flag, '--ci-run-name', run_name]
+            or report.get('command') != [sys.executable, str(script), flag, '--ci-run-name', run_name,
+                                      *ci_shard_arguments(environment)]
             or report.get('verifier_sha256') != hashlib.sha256(script.read_bytes()).hexdigest()):
         raise ValueError('compiler-cache graph differs from current Source/role/run')
     path = root / 'artifacts/coverage' / run_name / profile / (profile + '-build.stdout')
@@ -792,9 +829,11 @@ def build_cache_admission(environment, root=Path('.')):
                              'verify-core-inputs': '--ci-headless-core',
                              'verify-core-renderer': '--ci-renderer-core',
                              'verify-renderer': '--renderer-companion'}
-                    arguments = [flags.get(check, ''), '--ci-run-name', run_name]
+                    arguments = [flags.get(check, ''), '--ci-run-name', run_name,
+                                 *ci_shard_arguments(environment)]
                     expected = [sys.executable, str(script), *arguments]
-                    safe = (check in flags and run_name == expected_name and report.get('command') == expected
+                    leader = check == 'verify-ordinary' or environment.get('GZ_VERIFY_CI_SHARD_INDEX') == '0'
+                    safe = (leader and check in flags and run_name == expected_name and report.get('command') == expected
                             and report.get('verifier_sha256') == hashlib.sha256(script.read_bytes()).hexdigest()
                             and completed_build_report(report, deadline))
                     if safe:
@@ -849,12 +888,27 @@ def authenticate_current_inputs(environment, fetch, now):
             or (environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
                 and not environment.get('GITHUB_REF', '').startswith('refs/heads/'))):
         raise ValueError('current CI Source/run identity differs')
-    indexes = {role: environment[key] for role, key in (
-        ('headless', 'GZ_CI_HEADLESS_INDEX_SHA'), ('renderer', 'GZ_CI_RENDERER_INDEX_SHA'))}
-    ordinary_sha = environment['GZ_CI_ORDINARY_RESULT_SHA']
-    if (any(not re.fullmatch(r'[0-9a-f]{64}', value) for value in indexes.values())
-            or not re.fullmatch(r'[0-9a-f]{64}', ordinary_sha)):
-        raise ValueError('trusted workflow index/ordinary outputs are absent or malformed')
+    cohort = environment.get('CHECK_NAME')
+    if cohort == 'verify-core':
+        roles, group = INPUT_ROLES, 'core'
+        prefixes = {'headless': 'GZ_CI_HEADLESS_INDEX_SHA_',
+                    'renderer': 'GZ_CI_RENDERER_INDEX_SHA_'}
+        ordinary_sha = environment.get('GZ_CI_ORDINARY_RESULT_SHA', '')
+        if not isinstance(ordinary_sha, str) or not re.fullmatch(r'[0-9a-f]{64}', ordinary_sha):
+            raise ValueError('trusted ordinary workflow output is absent or malformed')
+    elif cohort == 'verify-renderer':
+        roles, group = COMPANION_INPUT_ROLES, 'companion'
+        prefixes = {'renderer': 'GZ_CI_COMPANION_INDEX_SHA_'}
+        ordinary_sha = None
+    else:
+        raise ValueError('current input proof requires a final aggregate role')
+    if any(key in environment for key in ('GZ_VERIFY_CI_SHARD_INDEX', 'GZ_VERIFY_CI_SHARD_COUNT')):
+        raise ValueError('a producer shard cannot claim aggregate input proof')
+    indexes = {profile: {str(index): environment.get(prefix + str(index), '') for index in range(2)}
+               for profile, prefix in prefixes.items()}
+    if any(not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{64}', value)
+           for pairs in indexes.values() for value in pairs.values()):
+        raise ValueError('trusted workflow shard-index outputs are absent or malformed')
     base = f'/repos/{repository}/actions/runs/{run_id}'
     run = fetch(base)
     if (run.get('id') != run_id or run.get('run_attempt') != attempt
@@ -869,15 +923,16 @@ def authenticate_current_inputs(environment, fetch, now):
     jobs = fetch(f'{base}/attempts/{attempt}/jobs?per_page=100')
     artifacts = fetch(f'{base}/artifacts?per_page=100')
     observed = now() if callable(now) else now
-    if not complete_proof(run, jobs, artifacts, api_sha, observed, observed, roles=INPUT_ROLES,
+    if not complete_proof(run, jobs, artifacts, api_sha, observed, observed, roles=roles,
                           after=timestamp(run['created_at'])):
         raise ValueError('current producer jobs/artifacts are incomplete or unsuccessful')
     return {'run_id': run_id, 'attempt': attempt, 'repository': repository,
             'source_sha': source_sha, 'api_head_sha': api_sha, 'head_repository': head_repository,
             'workflow': WORKFLOW, 'event': run['event'], 'index_sha256': indexes,
+            'cohort': group, 'shard_count': 2,
             'ordinary_result_sha256': ordinary_sha,
             'role_artifacts': {role: next(a for a in artifacts['artifacts']
-                if a['name'] == f"{ROLE_ARTIFACTS[role]}-{run_id}-{attempt}") for role in INPUT_ROLES}}
+                if a['name'] == f"{ROLE_ARTIFACTS[role]}-{run_id}-{attempt}") for role in roles}}
 
 
 def current_inputs_proof(environment):
@@ -904,7 +959,7 @@ def main():
         url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{reused['id']}/attempts/{reused['run_attempt']}"
         message = ('Reused qualification; no checks executed in this Main job. '
                    f'Exact commit: {os.environ["GITHUB_SHA"]}. Original full review run: {url}. '
-                   'All five original jobs executed successfully; all five original attempt artifacts are unexpired.')
+                   'All nine original jobs executed successfully; all nine original attempt artifacts are unexpired.')
         print(message)
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
             output.write(message + '\n')

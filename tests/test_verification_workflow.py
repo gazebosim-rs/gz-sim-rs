@@ -18,10 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/ci.yml'
 CACHE_PIN = '0057852bfaa89a56745cba8c7296529d2fc39830'
 DOWNLOAD_PIN = 'd3f86a106a0bac45b974a628896c90dbdf5c8093'
-INPUTS = ('verify-ordinary', 'verify-core-inputs', 'verify-core-renderer', 'verify-renderer')
-PROFILE_INPUTS = ('verify-core-inputs', 'verify-core-renderer')
+INPUTS = ('verify-ordinary', 'verify-core-inputs', 'verify-core-renderer', 'verify-renderer-inputs')
+PROFILE_INPUTS = INPUTS[1:]
 CACHE_SAVERS = INPUTS[:3]
-ROLES = (*INPUTS, 'verify-core')
+ROLES = (*INPUTS, 'verify-core', 'verify-renderer')
 
 
 def jobs(source):
@@ -79,11 +79,12 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.source = WORKFLOW.read_text()
         self.jobs = jobs(self.source)
 
-    def test_five_job_dag_preserves_independent_second_renderer_and_strict_final_core(self):
+    def test_nine_job_dag_preserves_independent_companion_and_strict_final_aggregates(self):
         self.assertEqual(tuple(self.jobs), ROLES)
-        self.assertIn('needs: [verify-ordinary, verify-core-inputs, verify-core-renderer, verify-renderer]', self.jobs['verify-core'])
+        self.assertIn('needs: [verify-ordinary, verify-core-inputs, verify-core-renderer]', self.jobs['verify-core'])
         flags = {'verify-ordinary': '--ci-ordinary-core', 'verify-core-inputs': '--ci-headless-core', 'verify-core-renderer': '--ci-renderer-core',
-                 'verify-renderer': '--renderer-companion', 'verify-core': '--ci-aggregate-core'}
+                 'verify-renderer-inputs': '--renderer-companion', 'verify-core': '--ci-aggregate-core',
+                 'verify-renderer': '--ci-aggregate-renderer'}
         for role, flag in flags.items():
             job = self.jobs[role]
             run = named_step(job, 'Run python3 scripts/verify.py')
@@ -94,24 +95,32 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             if role in INPUTS:
                 self.assertIn('exit "$status"', run)
         self.assertIn('--ci-inputs artifacts/ci-inputs', self.jobs['verify-core'])
-        final = named_step(self.jobs['verify-core'], 'Require all four upstream job conclusions')
-        self.assertIn('success/success/success/success', final)
-        for role in INPUTS:
+        final = named_step(self.jobs['verify-core'], 'Require all five upstream shard job conclusions')
+        self.assertIn('success/success/success', final)
+        for role in INPUTS[:3]:
             self.assertIn("needs['" + role + "'].result", final)
         self.assertNotIn('continue-on-error', final)
 
-    def test_only_heavy_profiles_can_use_the_explicit_repository_runner_pool(self):
-        # This checks routing only; it does not establish a configured pool,
-        # entitlement, billing approval, CPU capacity or a measured speedup.
-        heavy = {'verify-core-inputs', 'verify-core-renderer', 'verify-renderer'}
-        selected = "    runs-on: ${{ vars.GZ_VERIFY_HEAVY_RUNNER || 'ubuntu-24.04' }}"
-        self.assertEqual(self.source.count('vars.GZ_VERIFY_HEAVY_RUNNER'), len(heavy))
+    def test_standard_runner_matrix_preserves_all_cohorts_and_independent_finalizers(self):
+        self.assertNotIn('vars.GZ_VERIFY_HEAVY_RUNNER', self.source)
         for role, job in self.jobs.items():
-            routing = re.findall(r'^    runs-on: .+$', job, re.MULTILINE)
-            with self.subTest(role=role):
-                self.assertEqual(routing, [selected if role in heavy else '    runs-on: ubuntu-24.04'])
-                self.assertIn('    timeout-minutes: 29', job)
-        self.assertEqual(set(self.jobs), heavy | {'verify-ordinary', 'verify-core'})
+            self.assertEqual(re.findall(r'^    runs-on: .+$', job, re.MULTILINE),
+                             ['    runs-on: ubuntu-24.04'])
+            self.assertIn('    timeout-minutes: 29', job)
+            if role in PROFILE_INPUTS:
+                self.assertIn('fail-fast: false', job)
+                self.assertIn('shard: [0, 1]', job)
+                self.assertIn("GZ_VERIFY_CI_SHARD_COUNT: '2'", job)
+                self.assertIn('--ci-shard-index "$GZ_VERIFY_CI_SHARD_INDEX"', job)
+                self.assertIn('--ci-shard-count "$GZ_VERIFY_CI_SHARD_COUNT"', job)
+            else:
+                self.assertNotIn('matrix:', job)
+        companion = self.jobs['verify-renderer']
+        self.assertIn('needs: [verify-renderer-inputs]', companion)
+        guard = named_step(companion, 'Require both companion shard job conclusions')
+        self.assertIn("needs['verify-renderer-inputs'].result", guard)
+        self.assertIn('test "$COMPANION" = success', guard)
+        self.assertNotIn('continue-on-error', guard)
 
     def test_pushes_and_fork_prs_keep_all_inputs_without_duplicate_same_repo_pr(self):
         self.assertRegex(self.source, r'^name: simulator\non: \[push, pull_request, workflow_dispatch\]')
@@ -145,7 +154,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertIn('group: ${{ github.workflow }}-${{ github.ref }}', group)
         self.assertIn('cancel-in-progress: true', group)
         self.assertIsNone(re.search(r'^    concurrency:', self.source, re.MULTILINE))
-        self.assertNotIn('matrix.', self.source)
+        self.assertEqual(self.source.count('      fail-fast: false'), 3)
 
     def test_every_job_converts_the_same_authenticated_created_utc_deadline_before_checkout(self):
         self.assertIn("GZ_VERIFY_WORK_SECONDS: '1740'", self.source)
@@ -257,6 +266,9 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                 self.assertNotIn('name: Save completed build-only cache', job)
                 self.assertNotIn('name: Admit optional build-only cache', job)
                 continue
+            if role in PROFILE_INPUTS:
+                self.assertIn('if: matrix.shard == 0 &&', save)
+                self.assertIn('if: matrix.shard == 0 &&', named_step(job, 'Admit optional build-only cache'))
             self.assertIn('continue-on-error: true', save)
             self.assertIn("!cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", save)
             self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
@@ -278,7 +290,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             self.assertTrue(key.startswith(prefix))
             self.assertEqual(fallback[0], key.removesuffix('${{ github.sha }}'))
             self.assertEqual(fallback[1], prefix)
-            if role == 'verify-renderer':
+            if role == 'verify-renderer-inputs':
                 self.assertEqual(fallback[2:], [prefix.replace('${{ env.CHECK_NAME }}', 'verify-core-renderer')])
             else:
                 self.assertEqual(fallback[2:], [])
@@ -296,7 +308,8 @@ class BoundedVerificationWorkflow(unittest.TestCase):
     def test_index_outputs_and_exact_named_downloads_bind_both_original_component_bytes(self):
         for role in PROFILE_INPUTS:
             job = self.jobs[role]
-            self.assertIn('index-sha256: ${{ steps.index.outputs.sha256 }}', job)
+            for index in (0, 1):
+                self.assertIn("index-sha256-%d: ${{ steps.index.outputs['sha256-%d'] }}" % (index, index), job)
             step = named_step(job, 'Bind completed producer index')
             self.assertIn("if: success() && steps.qualification.outputs.reused != 'true'", step)
             self.assertIn("Path('artifacts/coverage/profile-index.json')", step)
@@ -309,25 +322,41 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertIn('len(records) != 1', binding)
         self.assertIn("needs['verify-ordinary'].outputs['guardian-sha256']", final)
         self.assertIn('GZ_CI_ORDINARY_RESULT_SHA:', final)
-        for plane, prefix, role in [('ordinary', 'ordinary-verification', 'verify-ordinary'), ('headless', 'core-headless-inputs', 'verify-core-inputs'),
-                                    ('renderer', 'core-renderer-inputs', 'verify-core-renderer')]:
-            block = named_step(final, 'Download ' + plane + ' core inputs')
+        selections = [('verify-core', 'ordinary core', 'ordinary', 'ordinary-verification', None, 'verify-ordinary')]
+        for final_role, plane, prefix, role in (
+                ('verify-core', 'headless', 'core-headless-inputs', 'verify-core-inputs'),
+                ('verify-core', 'renderer', 'core-renderer-inputs', 'verify-core-renderer'),
+                ('verify-renderer', 'companion', 'renderer-companion-inputs', 'verify-renderer-inputs')):
+            for index in (0, 1):
+                path = ('renderer' if plane == 'companion' else plane) + '/shard' + str(index)
+                selections.append((final_role, plane + ' shard' + str(index), path,
+                                   prefix + '-shard' + str(index), index, role))
+        for final_role, name, path, prefix, index, role in selections:
+            final = self.jobs[final_role]
+            block = named_step(final, 'Download ' + name + ' inputs')
+            admission = named_step(final, 'Admit original window for ' + name + ' inputs')
+            self.assertIn('remaining_budget(os.environ, reserve=240)', admission)
+            self.assertNotIn('continue-on-error', admission)
+            ordered = steps(final)
+            self.assertEqual(ordered.index(admission) + 1, ordered.index(block))
             self.assertIn('actions/download-artifact@' + DOWNLOAD_PIN, block)
             self.assertIn(prefix + '-${{ github.run_id }}-${{ github.run_attempt }}', block)
-            self.assertIn('path: artifacts/ci-inputs/' + plane, block)
+            self.assertIn('path: artifacts/ci-inputs/' + path, block)
             self.assertNotIn('pattern:', block)
             self.assertNotIn('continue-on-error', block)
-            if role != 'verify-ordinary':
-                self.assertIn("needs['" + role + "'].outputs['index-sha256']", final)
+            if index is not None:
+                self.assertIn("needs['" + role + "'].outputs['index-sha256-" + str(index) + "']", final)
 
-    def test_all_five_original_artifacts_and_kernel_cleanup_remain_strict_and_low_compression(self):
-        expected = dict(zip(ROLES, ('ordinary-verification', 'core-headless-inputs', 'core-renderer-inputs',
-                                   'renderer-companion-coverage', 'render-coverage')))
+    def test_all_nine_original_artifacts_and_kernel_cleanup_remain_strict_and_low_compression(self):
+        expected = dict(zip(ROLES, ('ordinary-verification', 'core-headless-inputs-shard${{ matrix.shard }}',
+                                   'core-renderer-inputs-shard${{ matrix.shard }}',
+                                   'renderer-companion-inputs-shard${{ matrix.shard }}',
+                                   'render-coverage', 'renderer-companion-coverage')))
         for role, job in self.jobs.items():
             self.assertIn('COVERAGE_ARTIFACT: ' + expected[role], job)
             block = named_step(job, 'Retain separate coverage profiles')
             self.assertIn('if: always()', block)
-            self.assertIn('compression-level: 1', block)
+            self.assertIn('compression-level: ' + ('0' if role in PROFILE_INPUTS else '1'), block)
             self.assertIn('include-hidden-files: true', block)
             self.assertIn('if-no-files-found: error', block)
             self.assertIn('artifacts/coverage/', block)
@@ -351,5 +380,6 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                     name = step.split('      - name: ', 1)[1].splitlines()[0]
                     self.assertIn(name, allowed)
                 if 'uses: actions/checkout@' not in step and 'Start shared verification deadline' not in step:
-                    if not step.startswith('      - name: Require all four upstream job conclusions'):
+                    if not step.startswith(('      - name: Require all five upstream shard job conclusions',
+                                            '      - name: Require both companion shard job conclusions')):
                         self.assertIn("steps.qualification.outputs.reused != 'true'", step) if 'Find prior' not in step else None

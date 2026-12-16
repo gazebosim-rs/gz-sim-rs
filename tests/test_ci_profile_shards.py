@@ -27,6 +27,10 @@ class CiProfileCli(unittest.TestCase):
         stack = ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(patch.dict(os.environ))
+        stack.enter_context(patch.object(verify, "ACTIVE_CI_SHARD", None))
+        stack.enter_context(patch.object(verify.profile_process, "MAX_OWNED_COMMANDS", verify.profile_process.MAX_OWNED_COMMANDS))
+        os.environ.pop("GZ_VERIFY_CI_SHARD_INDEX", None)
+        os.environ.pop("GZ_VERIFY_CI_SHARD_COUNT", None)
         os.environ.pop("GZ_CI_RUN_NAME", None)
         os.environ.pop("GZ_PYTHON_WIRE_INPUTS", None)
         stack.enter_context(patch.object(sys, "argv", ["verify.py", *arguments]))
@@ -80,6 +84,34 @@ class CiProfileCli(unittest.TestCase):
                     self.assertEqual(commands[0], ["cargo", "fetch", "--locked"])
                     self.assertEqual(commands.count(["cargo", "fetch", "--locked"]), 1)
                     self.assertEqual(sum(command[:2] == wire[:2] for command in commands), 1)
+
+    def test_matrix_headless_shards_keep_auxiliary_owner_and_share_four_command_admission(self):
+        for shard in (0, 1):
+            with self.subTest(shard=shard):
+                _, coverage, aggregate, finalize, commands = self.invoke([
+                    "--ci-headless-core", "--ci-run-name", "profiles-ci-7-2",
+                    "--ci-shard-index", str(shard), "--ci-shard-count", "2"])
+                verify.main()
+                self.assertEqual(verify.ci_execution_shard(), (shard, 2))
+                self.assertEqual(verify.profile_process.MAX_OWNED_COMMANDS, 4)
+                coverage.assert_called_once_with(None, ci_profile="headless", ci_run_name="profiles-ci-7-2")
+                self.assertEqual([sys.executable, "scripts/qualify-rapier-runtime.py"] in commands, shard == 0)
+                self.assertEqual(any(command[:2] == [sys.executable, "scripts/qualify-python-wire-client.py"] for command in commands), shard == 0)
+                aggregate.assert_not_called(); finalize.assert_called_once()
+
+    def test_matrix_cli_rejects_partial_or_foreign_shard_context_before_workloads(self):
+        for arguments, context in (
+                (["--ci-headless-core", "--ci-run-name", "profiles-ci-7-2", "--ci-shard-index", "0"], {}),
+                (["--ci-ordinary-core", "--ci-run-name", "profiles-ci-7-2", "--ci-shard-index", "0", "--ci-shard-count", "2"], {}),
+                (["--ci-headless-core", "--ci-run-name", "profiles-ci-7-2", "--ci-shard-index", "0", "--ci-shard-count", "2"], {"GZ_VERIFY_CI_SHARD_INDEX": "1"}),
+                (["--ci-headless-core", "--ci-run-name", "profiles-ci-7-2"], {"GZ_VERIFY_CI_SHARD_INDEX": "0"})):
+            with self.subTest(arguments=arguments, context=context):
+                _, coverage, aggregate, finalize, commands = self.invoke(arguments)
+                os.environ.update(context)
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    verify.main()
+                coverage.assert_not_called(); aggregate.assert_not_called(); finalize.assert_not_called()
+                self.assertEqual(commands, [])
 
     def test_headless_wire_course_finishes_before_coverage_cpu_workers_start(self):
         _, coverage, _, finalize, commands = self.invoke([
@@ -636,6 +668,9 @@ class CiOrdinaryGuardian(unittest.TestCase):
                     CHECK_NAME=role, GITHUB_OUTPUT=str(root / "cache-output"),
                     GITHUB_WORKSPACE=str(root), GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS="")
                 argv = [str(script), mode, "--ci-run-name", "profiles-ci-20-2"]
+                if role != "verify-ordinary":
+                    argv += ["--ci-shard-index", "0", "--ci-shard-count", "2"]
+                    environment.update(GZ_VERIFY_CI_SHARD_INDEX="0", GZ_VERIFY_CI_SHARD_COUNT="2")
 
                 def failed_child(command, **kwargs):
                     self.assertEqual(kwargs["supervisor_deadline"], deadline)

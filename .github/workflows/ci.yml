@@ -326,20 +326,28 @@ jobs:
             ${{ env.GZ_VERIFY_BUILD_CACHE }}
           key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-core-inputs:
-    name: verify-core-inputs
+    name: verify-core-inputs (${{ matrix.shard }})
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: ${{ vars.GZ_VERIFY_HEAVY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 29
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     env:
       CHECK_NAME: verify-core-inputs
-      COVERAGE_ARTIFACT: core-headless-inputs
+      COVERAGE_ARTIFACT: core-headless-inputs-shard${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_INDEX: ${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_COUNT: '2'
+      CARGO_BUILD_JOBS: '4'
     outputs:
-      index-sha256: ${{ steps.index.outputs.sha256 }}
+      index-sha256-0: ${{ steps.index.outputs['sha256-0'] }}
+      index-sha256-1: ${{ steps.index.outputs['sha256-1'] }}
     steps:
       - name: Start shared verification deadline
         timeout-minutes: 1
@@ -556,11 +564,11 @@ jobs:
           mkdir -p artifacts/coverage
           snapshot before 2>&1 | head -c 65536 | tee artifacts/coverage/ci-resources.log || echo "Initial resource diagnostics incomplete"
           status=0
-          python3 scripts/verify.py --ci-headless-core --ci-run-name "$GZ_CI_RUN_NAME" || status=$?
+          python3 scripts/verify.py --ci-headless-core --ci-run-name "$GZ_CI_RUN_NAME" --ci-shard-index "$GZ_VERIFY_CI_SHARD_INDEX" --ci-shard-count "$GZ_VERIFY_CI_SHARD_COUNT" || status=$?
           snapshot after 2>&1 | head -c 65536 | tee -a artifacts/coverage/ci-resources.log || echo "Final resource diagnostics incomplete"
           exit "$status"
         env:
-          # Each shard retains its full selected gate; final core rechecks their union.
+          # Provisional execution shard only; the final cohort validates its complete union.
           # All jobs share one run-created UTC deadline and fresh RAW.
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_DEV_DEBUG: '0'
@@ -579,7 +587,10 @@ jobs:
           if path.is_symlink() or not path.is_file():
               raise ValueError('completed producer index is absent or unsafe')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write('sha256=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
+              shard = os.environ['GZ_VERIFY_CI_SHARD_INDEX']
+              if shard not in ('0', '1') or os.environ['GZ_VERIFY_CI_SHARD_COUNT'] != '2':
+                  raise ValueError('invalid producer matrix identity')
+              output.write('sha256-' + shard + '=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
           PYTHON
       - name: Restore the hosted runner user-namespace policy
         id: userns_restore
@@ -608,12 +619,12 @@ jobs:
             !artifacts/coverage/python-wire-client/cwd/**
             !artifacts/coverage/python-wire-client/tmp/**
             !artifacts/coverage/python-wire-client/cache/**
-          compression-level: 1
+          compression-level: 0
           include-hidden-files: true
           if-no-files-found: error
       - name: Admit optional build-only cache
         id: cache_admission
-        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
         continue-on-error: true
         timeout-minutes: 1
         env:
@@ -621,7 +632,7 @@ jobs:
         run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Save completed build-only cache
         # A failed check stays failed; only a returned/reaped child admits products.
-        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
@@ -635,20 +646,28 @@ jobs:
             ${{ env.GZ_VERIFY_BUILD_CACHE }}
           key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-core-renderer:
-    name: verify-core-renderer
+    name: verify-core-renderer (${{ matrix.shard }})
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: ${{ vars.GZ_VERIFY_HEAVY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 29
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     env:
       CHECK_NAME: verify-core-renderer
-      COVERAGE_ARTIFACT: core-renderer-inputs
+      COVERAGE_ARTIFACT: core-renderer-inputs-shard${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_INDEX: ${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_COUNT: '2'
+      CARGO_BUILD_JOBS: '4'
     outputs:
-      index-sha256: ${{ steps.index.outputs.sha256 }}
+      index-sha256-0: ${{ steps.index.outputs['sha256-0'] }}
+      index-sha256-1: ${{ steps.index.outputs['sha256-1'] }}
     steps:
       - name: Start shared verification deadline
         timeout-minutes: 1
@@ -865,11 +884,11 @@ jobs:
           mkdir -p artifacts/coverage
           snapshot before 2>&1 | head -c 65536 | tee artifacts/coverage/ci-resources.log || echo "Initial resource diagnostics incomplete"
           status=0
-          python3 scripts/verify.py --ci-renderer-core --ci-run-name "$GZ_CI_RUN_NAME" || status=$?
+          python3 scripts/verify.py --ci-renderer-core --ci-run-name "$GZ_CI_RUN_NAME" --ci-shard-index "$GZ_VERIFY_CI_SHARD_INDEX" --ci-shard-count "$GZ_VERIFY_CI_SHARD_COUNT" || status=$?
           snapshot after 2>&1 | head -c 65536 | tee -a artifacts/coverage/ci-resources.log || echo "Final resource diagnostics incomplete"
           exit "$status"
         env:
-          # Each shard retains its full selected gate; final core rechecks their union.
+          # Provisional execution shard only; the final cohort validates its complete union.
           # All jobs share one run-created UTC deadline and fresh RAW.
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_DEV_DEBUG: '0'
@@ -888,7 +907,10 @@ jobs:
           if path.is_symlink() or not path.is_file():
               raise ValueError('completed producer index is absent or unsafe')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write('sha256=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
+              shard = os.environ['GZ_VERIFY_CI_SHARD_INDEX']
+              if shard not in ('0', '1') or os.environ['GZ_VERIFY_CI_SHARD_COUNT'] != '2':
+                  raise ValueError('invalid producer matrix identity')
+              output.write('sha256-' + shard + '=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
           PYTHON
       - name: Restore the hosted runner user-namespace policy
         id: userns_restore
@@ -917,12 +939,12 @@ jobs:
             !artifacts/coverage/python-wire-client/cwd/**
             !artifacts/coverage/python-wire-client/tmp/**
             !artifacts/coverage/python-wire-client/cache/**
-          compression-level: 1
+          compression-level: 0
           include-hidden-files: true
           if-no-files-found: error
       - name: Admit optional build-only cache
         id: cache_admission
-        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
         continue-on-error: true
         timeout-minutes: 1
         env:
@@ -930,7 +952,7 @@ jobs:
         run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Save completed build-only cache
         # A failed check stays failed; only a returned/reaped child admits products.
-        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         continue-on-error: true
         timeout-minutes: 2
@@ -943,19 +965,29 @@ jobs:
             ~/.cargo/git
             ${{ env.GZ_VERIFY_BUILD_CACHE }}
           key: ${{ steps.cache_restore.outputs.cache-primary-key }}
-  verify-renderer:
-    name: verify-renderer
+  verify-renderer-inputs:
+    name: verify-renderer-inputs (${{ matrix.shard }})
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: ${{ vars.GZ_VERIFY_HEAVY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 29
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     env:
       CHECK_NAME: verify-renderer
-      COVERAGE_ARTIFACT: renderer-companion-coverage
+      COVERAGE_ARTIFACT: renderer-companion-inputs-shard${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_INDEX: ${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_COUNT: '2'
+      CARGO_BUILD_JOBS: '4'
+    outputs:
+      index-sha256-0: ${{ steps.index.outputs['sha256-0'] }}
+      index-sha256-1: ${{ steps.index.outputs['sha256-1'] }}
     steps:
       - name: Start shared verification deadline
         timeout-minutes: 1
@@ -1173,16 +1205,34 @@ jobs:
           mkdir -p artifacts/coverage
           snapshot before 2>&1 | head -c 65536 | tee artifacts/coverage/ci-resources.log || echo "Initial resource diagnostics incomplete"
           status=0
-          python3 scripts/verify.py --renderer-companion --ci-run-name "$GZ_CI_RUN_NAME" || status=$?
+          python3 scripts/verify.py --renderer-companion --ci-run-name "$GZ_CI_RUN_NAME" --ci-shard-index "$GZ_VERIFY_CI_SHARD_INDEX" --ci-shard-count "$GZ_VERIFY_CI_SHARD_COUNT" || status=$?
           snapshot after 2>&1 | head -c 65536 | tee -a artifacts/coverage/ci-resources.log || echo "Final resource diagnostics incomplete"
           exit "$status"
         env:
-          # Each shard retains its full selected gate; final core rechecks their union.
+          # Provisional execution shard only; the final cohort validates its complete union.
           # All jobs share one run-created UTC deadline and fresh RAW.
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
           GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Bind completed producer index
+        id: index
+        if: success() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          from pathlib import Path
+          path = Path('artifacts/coverage/profile-index.json')
+          if path.is_symlink() or not path.is_file():
+              raise ValueError('completed producer index is absent or unsafe')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              shard = os.environ['GZ_VERIFY_CI_SHARD_INDEX']
+              if shard not in ('0', '1') or os.environ['GZ_VERIFY_CI_SHARD_COUNT'] != '2':
+                  raise ValueError('invalid producer matrix identity')
+              output.write('sha256-' + shard + '=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
+          PYTHON
       - name: Restore the hosted runner user-namespace policy
         id: userns_restore
         if: always() && steps.qualification.outputs.reused != 'true'
@@ -1210,12 +1260,12 @@ jobs:
             !artifacts/coverage/python-wire-client/cwd/**
             !artifacts/coverage/python-wire-client/tmp/**
             !artifacts/coverage/python-wire-client/cache/**
-          compression-level: 1
+          compression-level: 0
           include-hidden-files: true
           if-no-files-found: error
   verify-core:
     name: verify-core
-    needs: [verify-ordinary, verify-core-inputs, verify-core-renderer, verify-renderer]
+    needs: [verify-ordinary, verify-core-inputs, verify-core-renderer]
     if: >-
       always() && (github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
@@ -1228,8 +1278,10 @@ jobs:
       CHECK_NAME: verify-core
       COVERAGE_ARTIFACT: render-coverage
       GZ_CI_ORDINARY_RESULT_SHA: ${{ needs['verify-ordinary'].outputs['guardian-sha256'] }}
-      GZ_CI_HEADLESS_INDEX_SHA: ${{ needs['verify-core-inputs'].outputs['index-sha256'] }}
-      GZ_CI_RENDERER_INDEX_SHA: ${{ needs['verify-core-renderer'].outputs['index-sha256'] }}
+      GZ_CI_HEADLESS_INDEX_SHA_0: ${{ needs['verify-core-inputs'].outputs['index-sha256-0'] }}
+      GZ_CI_HEADLESS_INDEX_SHA_1: ${{ needs['verify-core-inputs'].outputs['index-sha256-1'] }}
+      GZ_CI_RENDERER_INDEX_SHA_0: ${{ needs['verify-core-renderer'].outputs['index-sha256-0'] }}
+      GZ_CI_RENDERER_INDEX_SHA_1: ${{ needs['verify-core-renderer'].outputs['index-sha256-1'] }}
     steps:
       - name: Start shared verification deadline
         timeout-minutes: 1
@@ -1297,13 +1349,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
-      - name: Require all four upstream job conclusions
+      - name: Require all five upstream shard job conclusions
         env:
           ORDINARY: ${{ needs['verify-ordinary'].result }}
           HEADLESS: ${{ needs['verify-core-inputs'].result }}
           RENDERER: ${{ needs['verify-core-renderer'].result }}
-          COMPANION: ${{ needs['verify-renderer'].result }}
-        run: test "$ORDINARY/$HEADLESS/$RENDERER/$COMPANION" = success/success/success/success
+        run: test "$ORDINARY/$HEADLESS/$RENDERER" = success/success/success
       - name: Install pinned Rust toolchain
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 5
@@ -1316,6 +1367,18 @@ jobs:
           remaining_budget(os.environ, reserve=120)
           PYTHON
           rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Admit original window for ordinary core inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # Native download timeout120s plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          PYTHON
       - name: Download ordinary core inputs
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 2
@@ -1323,26 +1386,250 @@ jobs:
         with:
           name: ordinary-verification-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/ci-inputs/ordinary
-      - name: Download headless core inputs
+      - name: Admit original window for headless shard0 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # Native download timeout120s plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          PYTHON
+      - name: Download headless shard0 inputs
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 2
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-headless-inputs-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-inputs/headless
-      - name: Download renderer core inputs
+          name: core-headless-inputs-shard0-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-inputs/headless/shard0
+      - name: Admit original window for headless shard1 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # Native download timeout120s plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          PYTHON
+      - name: Download headless shard1 inputs
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 2
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-renderer-inputs-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-inputs/renderer
+          name: core-headless-inputs-shard1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-inputs/headless/shard1
+      - name: Admit original window for renderer shard0 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # Native download timeout120s plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          PYTHON
+      - name: Download renderer shard0 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-renderer-inputs-shard0-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-inputs/renderer/shard0
+      - name: Admit original window for renderer shard1 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # Native download timeout120s plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          PYTHON
+      - name: Download renderer shard1 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-renderer-inputs-shard1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-inputs/renderer/shard1
       - name: Run python3 scripts/verify.py
         if: steps.qualification.outputs.reused != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/verify.py --ci-aggregate-core --ci-run-name "$GZ_CI_RUN_NAME" --ci-inputs artifacts/ci-inputs
+      - name: Retain separate coverage profiles
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.COVERAGE_ARTIFACT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # The R9 qualifier retains the complete environment as an ordinary
+          # archive and closed DATA snapshot, not a portable live venv.
+          path: |
+            artifacts/coverage/
+            artifacts/verification/
+            !artifacts/coverage/python-wire-client/prefix/**
+            !artifacts/coverage/python-wire-client/prepare-work/**
+            !artifacts/coverage/python-wire-client/cwd/**
+            !artifacts/coverage/python-wire-client/tmp/**
+            !artifacts/coverage/python-wire-client/cache/**
+          compression-level: 1
+          include-hidden-files: true
+          if-no-files-found: error
+  verify-renderer:
+    name: verify-renderer
+    needs: [verify-renderer-inputs]
+    if: >-
+      always() && (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name &&
+       github.event.pull_request.head.repo.full_name != github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 29
+    env:
+      CHECK_NAME: verify-renderer
+      COVERAGE_ARTIFACT: renderer-companion-coverage
+      GZ_CI_COMPANION_INDEX_SHA_0: ${{ needs['verify-renderer-inputs'].outputs['index-sha256-0'] }}
+      GZ_CI_COMPANION_INDEX_SHA_1: ${{ needs['verify-renderer-inputs'].outputs['index-sha256-1'] }}
+    steps:
+      - name: Start shared verification deadline
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          import re
+          import time
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise ValueError('deadline API redirect refused')
+          repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
+          if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
+              raise ValueError('invalid CI identity')
+          request = Request(f'https://api.github.com/repos/{repo}/actions/runs/{run_id}', headers={
+              'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+          with build_opener(NoRedirect()).open(request, timeout=10) as response:
+              payload = response.read(1024 * 1024 + 1)
+          if len(payload) > 1024 * 1024:
+              raise ValueError('deadline API response exceeds bound')
+          run = json.loads(payload)
+          if (run.get('id') != int(run_id) or run.get('run_attempt') != int(os.environ['GITHUB_RUN_ATTEMPT'])
+                  or run.get('repository', {}).get('full_name') != repo
+                  or run.get('head_sha') != os.environ['GZ_CI_RUN_HEAD_SHA']
+                  or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
+                  or run.get('event') != os.environ['GITHUB_EVENT_NAME']
+                  or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
+                  or run.get('path') != '.github/workflows/ci.yml'):
+              raise ValueError('deadline API identity differs')
+          created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+          if created.tzinfo is None:
+              raise ValueError('CI creation timestamp has no timezone')
+          utc_deadline = created + timedelta(minutes=29)
+          remaining = min(1740, utc_deadline.timestamp() - time.time())
+          if remaining <= 0:
+              raise ValueError('shared workflow deadline already exhausted in queue/setup')
+          deadline = time.monotonic() + remaining
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
+              output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
+          PYTHON
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+      - name: Find prior exact review qualification for Main
+        id: qualification
+        # Only this optional metadata lookup may fail; all actual gates stay strict.
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_qualification_reuse.py
+      - name: Require both companion shard job conclusions
+        env:
+          COMPANION: ${{ needs['verify-renderer-inputs'].result }}
+        run: test "$COMPANION" = success
+      - name: Install pinned Rust toolchain
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 5
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Admit original window for companion shard0 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # Native download timeout120s plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          PYTHON
+      - name: Download companion shard0 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: renderer-companion-inputs-shard0-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-inputs/renderer/shard0
+      - name: Admit original window for companion shard1 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # Native download timeout120s plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          PYTHON
+      - name: Download companion shard1 inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: renderer-companion-inputs-shard1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-inputs/renderer/shard1
+      - name: Run python3 scripts/verify.py
+        if: steps.qualification.outputs.reused != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/verify.py --ci-aggregate-renderer --ci-run-name "$GZ_CI_RUN_NAME" --ci-inputs artifacts/ci-inputs
       - name: Retain separate coverage profiles
         if: always() && steps.qualification.outputs.reused != 'true'
         timeout-minutes: 2

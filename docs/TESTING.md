@@ -153,15 +153,17 @@ qualifiers without an admitted cache retain private disposable build directories
 Retained cache records explicitly state that the target was not removed and bind
 locked Cargo metadata, exact package optimization levels and wrapper identity.
 
-On at most four available CPUs, the three already isolated CLI example families
+On at most four available CPUs, the three existing CLI example families
 (`local_robot_foundations`, `terrain_walk`, `walking_robot`) expose each actual
 libtest case directly to the existing shared four-process admission budget.
 The prepared executor interleaves their case queues with the remaining CLI roots;
 no serial parent consumes a slot while hiding another child queue. Each case uses
 its original exact-case arguments, Cargo working directory, environment, provider
 bindings and fresh RAW prefix. Actual all/ignored listings and per-case rows remain
-retained for independent roster checks. Every other original module retains its
-process boundary. Larger-host execution remains unchanged. Explicit requests and
+retained for independent roster checks. Hosted matrix shards additionally expose `serial_transfer` cases, keeping local
+unsharded execution unchanged. Each within-test simulation, reset, repeat and
+concurrency oracle stays intact.
+Other original modules retain their process boundaries. Larger-host local execution remains unchanged. Explicit requests and
 original ownership, deadline and cancellation guards remain. The fixed 60-second wire course and every positive physics workload are
 unchanged. Early validation avoids running physics for already invalid inputs.
 The effect on complete cold and warm verification still requires measurement.
@@ -176,26 +178,45 @@ the new scheduling has not yet established a successful complete duration.
 
 ## Hosted verification budget and build cache
 
-The simulator workflow uses five standard jobs. `verify-ordinary` runs the full
-format, both Clippy configurations, documentation, Python and ordinary hardware
-rejection checks on its own VM. `verify-core-inputs` retains the complete headless
-profile plus the Rapier/R9 qualifiers; `verify-core-renderer` runs the complete
-renderer profile. `verify-renderer` still executes the independent renderer
-companion again. The final `verify-core` depends on all four successful producers
-and rechecks their current Source, complete graphs, original evidence, successful
-ordinary guardian and strict combined headless/renderer gates. This splits scheduling rather than
-removing any workload, assertion, ignored course or coverage threshold. Normal
-local and staged verification still run the full retained gate.
+The simulator workflow uses nine physical jobs on standard `ubuntu-24.04`
+runners. `verify-ordinary` runs format, both Clippy configurations, documentation,
+Python and ordinary hardware rejection checks. Each of `verify-core-inputs`,
+`verify-core-renderer` and `verify-renderer-inputs` has two matrix shards, with
+fail-fast disabled. These are respectively the headless core, renderer core and
+independent renderer companion cohorts. `verify-core` aggregates ordinary and
+both core cohorts; `verify-renderer` separately aggregates the companion cohort.
+All nine jobs are required for acceptance. Local staged verification remains a
+complete unsharded run.
 
-Only `verify-core-inputs`, `verify-core-renderer` and `verify-renderer` may select
-`vars.GZ_VERIFY_HEAVY_RUNNER`; unset or empty configuration keeps `ubuntu-24.04`.
-Ordinary and final aggregate jobs remain standard. Any configured value must name
-an actually authorized, isolated, ephemeral Ubuntu 24 x64 runner pool accessible
-to this repository. CI bootstrap installs dependencies and temporarily changes
-user-namespace policy, so it must not run on a shared Fuel or live-demo host.
-The routing code alone creates no pool or variable, authorizes no provisioning,
-plan change or billing, and establishes no successful verification result.
-Activation requires a separate explicit capacity decision.
+Each coverage producer prepares the complete canonical Cargo graph. Deterministic
+partitioning assigns each execution unit to exactly one shard in its cohort.
+Discovery, ignored-case decisions, Cargo runtime context and fresh RAW ownership
+remain authenticated. A successful shard is provisional execution evidence, not a
+coverage pass. Final aggregation requires both disjoint, complete shard rosters,
+matching Source/compiler/graph identities and successful ordinary proof where
+applicable. It merges the actual LLVM RAW counters against matching native
+objects, exports coverage, and applies unchanged strict workspace, per-crate and
+changed-line gates once. Coverage percentages and region maxima are never summed.
+Auxiliary checks have an explicit owner in the core union. The companion cannot
+borrow execution results from the core cohort.
+
+Only shard zero transports native coverage objects and saves the shared cohort's
+compiler cache; the companion restores compatible renderer products without a
+duplicate cache save. The hosted object transport is separately bounded to 1,500
+regular objects, 512 MiB per object, 16 GiB expanded and 8 GiB compressed per
+profile. Native tar and zstd level 1 avoid expensive recompression; exact numeric
+members exclude links and escaping paths. Finalizers use these authenticated
+objects without rebuilding the compiler graph. Transport originals remain in
+hosted producer artifacts with identities and provenance. Final coverage artifacts
+exclude derivative object bodies, preserving the coordinator's existing proof
+allocation. The independent final reader authenticates transport metadata and
+object digest bindings; it does not claim to independently download and rehash
+the remote object bodies. No paid runner or additional local compiler cleanup is
+introduced by this matrix. The coordinator caps the final core ZIP at 2 GiB and
+the companion ZIP at 1 GiB, plus 256 MiB Source and 16 MiB job logs: 3.266 GiB
+total within its existing 4 GiB write allocation. Each decoded ZIP remains
+bounded to 4 GiB in shared-memory scratch with live free-space guards. Exceeding
+these bounds fails; it does not discard evidence or extend the deadline.
 
 Every job's first step authenticates its workflow run before checkout, derives
 one UTC deadline from `run.created_at + 29 minutes`, and converts the remaining
@@ -209,26 +230,25 @@ external queues, provider stalls and network availability cannot be guaranteed.
 Timeout, cancellation, incomplete evidence or failed checks remain failures,
 never evidence of successful verification below 30 minutes.
 
-The ordinary job uploads `ordinary-verification-<id>-<attempt>`; the two coverage
-producers upload `core-headless-inputs-<id>-<attempt>` and
-`core-renderer-inputs-<id>-<attempt>`. The final core and independent companion
-retain the original `render-coverage-<id>-<attempt>` and
-`renderer-companion-coverage-<id>-<attempt>` artifacts. All five original job artifacts are required.
-Artifact compression level 1 reduces archive CPU cost without discarding or
-rewriting RAW, channels or evidence. The final job downloads each named core
-input into its distinct directory with pinned standard `actions/download-artifact`.
-Successful coverage producer steps expose the exact original `profile-index.json`
-SHA256 through their separate workflow job outputs. The ordinary producer exposes
-the SHA256 of its existing completed guardian `result.json`, binding actual zero
-exit, return/reap, before/after full Source identity and the original verification
-file manifest. It is ordinary proof, not a coverage profile. The aggregator
-retains those ordinary bytes under final core `verification/ordinary/`; the two
-final core/companion ZIPs remain the independent DATA download inputs. The final reader authenticates the
-current API run/attempt/roles/artifact metadata, verifies those trusted output
-hashes against original index bytes and then verifies every selected original
-file hash before combining proof. Original profile paths and bytes remain intact;
-no old run is renamed into a new qualification. PR API head SHA and checked-out
-merge Source SHA remain distinct and explicitly bound.
+The ordinary job uploads `ordinary-verification-<id>-<attempt>`. The six
+coverage producers upload `core-headless-inputs-shard<N>-<id>-<attempt>`,
+`core-renderer-inputs-shard<N>-<id>-<attempt>` and
+`renderer-companion-inputs-shard<N>-<id>-<attempt>`. The final artifacts remain
+`render-coverage-<id>-<attempt>` and
+`renderer-companion-coverage-<id>-<attempt>`. All nine originals are required.
+Finalizers download exact artifact names into separate shard directories with
+pinned native Actions. Producer index digests use distinct matrix output names,
+so one shard cannot overwrite the other's trusted output. The ordinary guardian
+digest binds actual zero exit, return/reap, full before/after Source identity and
+its original file manifest. The core retains that proof under
+`verification/ordinary/`.
+
+The two final ZIPs remain the independent DATA download inputs. They preserve
+original shard indexes and execution provenance, with explicit deterministic RAW
+relocation to avoid process-ID collisions. Original channels are not rewritten.
+The reader authenticates current API run/attempt/job/artifact identity, trusted
+index digests and each retained original byte before accepting the complete union.
+PR API head SHA and checked-out merge Source SHA remain distinct and bound.
 
 Every branch push remains gated; same-repository PR events reuse their branch's
 push gate rather than duplicate it. Fork PRs retain the full gate and the existing
@@ -238,8 +258,8 @@ cleanup; namespace restoration and partial upload are attempted, and their
 actual outcomes must be retained.
 
 Main push jobs may reuse only an earlier successful review-branch push for the
-identical commit and repository. All five unique job roles must have actually
-executed their verifier successfully and all five original attempt artifacts
+identical commit and repository. All nine unique physical job roles must have actually
+executed their verifier successfully and all nine original attempt artifacts
 must be unexpired. Original completion must strictly predate Main creation;
 equal-second timestamps or other uncertainty run the complete graph instead.
 Review jobs cannot reuse, so proof cannot become transitive. Reuse explicitly
@@ -292,13 +312,13 @@ concrete footprint without deleting local compiler products or evicting caches.
 
 A same-repository review ref may start a fresh `workflow_dispatch` qualification.
 Its authenticated API `created_at` anchors the same 29-minute original deadline;
-ref, head SHA, repository, attempt and all five fresh gates remain required.
+ref, head SHA, repository, attempt and all nine fresh gates remain required.
 Manual dispatch does not reuse a prior success or renew an expired rerun clock.
 Changed-line coverage uses the committed parent (`HEAD^`) when available; a
 missing comparison base checks all Sources. It does not depend on a mutable
 Main branch.
 A later Main push may reuse a fully successful prior review push or dispatch only
-through the existing exact-SHA, five-role, original artifact, expiry and
+through the existing exact-SHA, nine-role, original artifact, expiry and
 completion-before-Main checks. The dispatch itself always runs fresh gates.
 A failed check remains failed even when compiler products can be saved.
 
@@ -324,7 +344,7 @@ cache admission requires more than 120 seconds remaining; cache-save failure is
 nonfatal only to that compiler-cache step and cannot change failed gate status.
 The optional cache-save action has a two-minute maximum inside the same common
 clock; a save timeout never changes an unsuccessful qualification into a pass.
-The four cache-producing CI roles with an explicit `--ci-run-name` give their
+The four producer role definitions with an explicit `--ci-run-name` give their
 child a cutoff 150 seconds before the unchanged outer deadline. The extra 30
 seconds allows original evidence upload before optional cache admission. Local
 normal verification and the CI aggregate retain their 120-second child reserve;

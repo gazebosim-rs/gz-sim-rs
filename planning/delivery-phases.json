@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-16T08:45:58.232944+00:00",
+  "as_of": "2026-12-16T10:13:03.708248+00:00",
   "execution_state": "active",
   "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Attempt23 exact3482 passed normal19m56.742 and package; application returned0 in333.191s but independent closeout missed common deadline. Hosted49750112684 failed coverage budget in27m27s; local DATA reader failures preserved. Shared-case/cache correction unchecked; R14 unaccepted."
+      "verification_status": "Attempt24 exactae9a failed in27m35s: three Rust coverage budgets exhausted (builds5m45/7m48/10m16); no failed Rust stdout result found. Ordinary573/70.345s exposed one misplaced fixture test; local reader assumed PNG for pinned JPEG screenshots before tests. Both tooling fixes are Source reviewed. Implementing two standard-runner shards per coverage cohort with complete unit/RAW/object union and unchanged strict final gates; no new cycle, speedup or acceptance yet."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",

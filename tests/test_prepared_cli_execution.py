@@ -19,7 +19,7 @@ spec.loader.exec_module(verify)
 
 
 class PreparedCliExecution(unittest.TestCase):
-    def fixture(self, failing=False, *, priority=False, primary=False, wide=False):
+    def fixture(self, failing=False, *, priority=False, primary=False, wide=False, uncovered=False):
         scratch = tempfile.TemporaryDirectory(prefix="prepared CLI ")
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name).resolve()
@@ -64,6 +64,9 @@ fn actual_body() {
     println!("actual runtime {name}");
 }
 '''
+        if uncovered:
+            (package / "src/lib.rs").write_text('pub fn value() -> u32 {\n if std::env::var_os("GZ_FIXTURE_UNTAKEN").is_some() {\n  8\n } else {\n  7\n }\n}\n')
+            body=body.replace('let expected=Path::new', 'assert_eq!(gz_sim_cli::value(),7);\n    let expected=Path::new')
         for name in [*examples, "cli"]:
             path = package / ("tests/cli.rs" if name == "cli" else f"examples/{name}.rs")
             path.write_text(body.replace("FIXTURE_NAME", name))
@@ -414,6 +417,7 @@ fn value()->usize{0}
         command=['cargo','test','--offline','-p','gz-sim-scene',*sum((['--test',name] for name in data['suites']),[]),
             '--message-format=json','--config',f'target.{host}.runner='+json.dumps([str(runner)])]
         prepared=subprocess.run([*command,'--no-run'],cwd=root,env=env,capture_output=True,text=True,check=True,timeout=45)
+        (output/'headless-build.stdout').write_text(prepared.stdout)
         rows=verify.cargo_build_rows(prepared.stdout)
         roots=sorted(row['executable'] for row in rows if row['profile']['test'] and row.get('executable'))
         item=dict(name='primary',command=command,test_executables=roots)
@@ -484,14 +488,14 @@ fn value()->usize{0}
             with self.subTest(wrong=wrong),self.assertRaisesRegex(ValueError,'omitted or added'):
                 verify.check_scene_module_result(subprocess.CompletedProcess([],0,wrong,''),card,4)
 
-    def shared_case_fixture(self, *, failing=False, empty=False):
+    def shared_case_fixture(self, *, failing=False, empty=False, matrix=False):
         import time
         scratch = tempfile.TemporaryDirectory(prefix='shared case command slots ')
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name).resolve(); package = root/'crates/gz-sim-cli'
         (package/'src').mkdir(parents=True); (package/'examples').mkdir(); (package/'tests').mkdir()
         (root/'Cargo.toml').write_text('[workspace]\nmembers=["crates/gz-sim-cli"]\nresolver="3"\n')
-        names=sorted(verify.CLI_CASE_FAMILIES)
+        names=sorted(verify.CLI_CASE_FAMILIES|({'serial_transfer'}if matrix else set()))
         (package/'Cargo.toml').write_text('[package]\nname="gz-sim-cli"\nversion="1.2.3"\nedition="2024"\n'+
             ''.join('[[example]]\nname="'+name+'"\ntest=true\n' for name in names))
         (package/'src/lib.rs').write_text(r'''
@@ -518,7 +522,7 @@ pub fn actual(family:&str,case:&str){
  let base=PathBuf::from(env::var("MARKERS").unwrap());let name=format!("{family}.{case}");
  let mut marker=fs::OpenOptions::new().write(true).create_new(true).open(base.join(&name)).unwrap();
  use std::io::Write;write!(marker,"{}",std::process::id()).unwrap();drop(marker);
- if case=="a"||family=="peer"{
+ if env::var("MATRIX").unwrap()=="0"&&(case=="a"||family=="peer"){
   let until=Instant::now()+Duration::from_secs(5);
   while ["local_robot_foundations.a","terrain_walk.a","walking_robot.a","peer.only"].iter().any(|s|!base.join(s).exists()){
    assert!(Instant::now()<until,"four cross-group actual children were not admitted");thread::sleep(Duration::from_millis(2));
@@ -542,7 +546,7 @@ pub fn actual(family:&str,case:&str){
         env={k:v for k,v in os.environ.items()if k not in(verify.CLI_CONTEXT_ENV,'RUSTC_WORKSPACE_WRAPPER')}
         env.update(CARGO_TARGET_DIR=str(target),RUSTC_WRAPPER='',RUSTFLAGS='-C instrument-coverage',RUSTUP_TOOLCHAIN='1.97.1',
             LLVM_PROFILE_FILE=str(output/'raw/run-%p-%m.profraw'),TMPDIR=str(private),MARKERS=str(markers),
-            FAIL_CASE='terrain_walk.b'if failing else'',RUST_TEST_THREADS='99',GZ_COVERAGE_CASE_WORKERS='99',
+            FAIL_CASE='terrain_walk.b'if failing else'',MATRIX='1'if matrix else'0',RUST_TEST_THREADS='99',GZ_COVERAGE_CASE_WORKERS='99',
             GZ_VERIFY_DEADLINE=str(min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+90)))
         runner=output/'coverage-test-runner'
         subprocess.run(['rustc','--edition=2024','-Dwarnings',str(ROOT/'scripts/coverage-test-runner.rs'),'-o',str(runner)],check=True,env=env,timeout=20)
@@ -550,6 +554,7 @@ pub fn actual(family:&str,case:&str){
         command=['cargo','test','--offline','-p','gz-sim-cli',*sum((['--example',n]for n in names),[]),'--test','cli',
             '--message-format=json','--config',f'target.{host}.runner='+json.dumps([str(runner)])]
         built=subprocess.run([*command,'--no-run'],cwd=root,env=env,capture_output=True,text=True,check=True,timeout=45)
+        (output/'headless-build.stdout').write_text(built.stdout)
         rows=verify.cargo_build_rows(built.stdout);roots=sorted(r['executable']for r in rows if r['profile']['test']and r.get('executable'))
         peer,=[r['executable']for r in rows if r['target']['kind']==['bin']and r['profile']['test']is False]
         return root,package,output,private,markers,env,runner,rows,dict(name='cli',command=command,test_executables=roots),peer
@@ -620,3 +625,145 @@ pub fn actual(family:&str,case:&str){
         self.assertEqual((markers/'active').read_text(),'0');self.assertEqual((markers/'peak').read_text(),'0')
         self.assertEqual(list(private.iterdir()),[])
         self.assertTrue(list(output.glob('tests-cli-cases-*-all.stdout')))
+
+
+    def test_native_two_shard_case_and_module_unions_keep_every_original_process_counter_and_ignored_case(self):
+        for family in ('cases','modules'):
+            with self.subTest(family=family):
+                if family=='cases':
+                    root,package,output,private,markers,env,runner,rows,initial,_=self.shared_case_fixture(matrix=True)
+                else:
+                    root,package,output,private,markers,env,runner,rows,initial,_,_=self.scene_suite_fixture()
+                retained=[];plans=[];runner_bytes=runner.read_bytes();group=initial['name']
+                build_bytes=(output/'headless-build.stdout').read_bytes()
+                env['LLVM_PROFILE_FILE']=str(output/'raw/%p-%m%c.profraw')
+                with patch.object(verify,'ROOT',root),patch.dict(os.environ,{'TMPDIR':str(private)}), \
+                        patch.object(verify.os,'cpu_count',return_value=4),patch.object(verify.os,'sched_getaffinity',return_value=set(range(4))):
+                    for shard in (0,1):
+                        if shard:
+                            output.mkdir();(output/'raw').mkdir();runner.write_bytes(runner_bytes);runner.chmod(0o700)
+                            (output/'headless-build.stdout').write_bytes(build_bytes)
+                        item=dict(name=group,command=initial['command'],test_executables=initial['test_executables'])
+                        with patch.object(verify,'ACTIVE_CI_SHARD',(shard,2)):
+                            result=verify.prepared_cli_execution(item,rows,output,env,runner,[item],output/'headless-test-groups.json')
+                        self.assertEqual(result.returncode,0,result.stderr)
+                        self.assertEqual({r['unit_id']for r in item['executions']},{u['id']for u in item['unit_roster']if u['owner']==shard})
+                        self.assertTrue(all(r['returncode']==0 and r['shard_owner']==shard for r in item['executions']))
+                        for row in item['executions']:
+                            self.assertTrue(any((output/'raw').glob(row['raw_prefix']+'*.profraw')))
+                        archive=root/f'retained-{shard}';output.rename(archive);retained.append(archive);plans.append(item)
+                    self.assertEqual(plans[0]['unit_roster'],plans[1]['unit_roster'])
+                    left={r['unit_id']for r in plans[0]['executions']};right={r['unit_id']for r in plans[1]['executions']}
+                    self.assertFalse(left&right);self.assertEqual(left|right,{u['id']for u in plans[0]['unit_roster']})
+                    if family=='cases':
+                        selected=[r for plan in plans for r in plan['executions']if 'logical_case'in r]
+                        self.assertEqual(len(selected),12);self.assertEqual(sum(r['logical_case']['ignored']for r in selected),4)
+                        self.assertEqual(len({r['executable']for r in selected}),4)
+                        actual={p.name:p.read_text()for p in markers.iterdir()if p.name not in('active','peak')}
+                        self.assertEqual(len(actual),9);self.assertEqual(len(set(actual.values())),9)
+                    else:
+                        self.assertEqual(len(left|right),16)
+                        self.assertEqual(len({p.read_text()for p in markers.iterdir()}),16)
+                    output.mkdir()
+                    hashes={r['executable']:r['executable_sha256_before']for plan in plans for r in plan['executions']}
+                    expected=[(group,[],initial['test_executables'])]
+                    with patch.object(verify,'HEADLESS_TEST_GROUPS',(group,)),patch.object(verify,'headless_test_groups',return_value=expected):
+                        joined=verify.ci_join_execution_groups('headless',retained,output,hashes)
+                    self.assertEqual(len(joined[0]['executions']),len(left|right))
+                    self.assertEqual((output/f'tests-{group}.stdout').read_bytes(),b''.join((output/r['stdout']).read_bytes()for r in joined[0]['executions']))
+                    originals=[(path/'headless-test-groups.json').read_bytes()for path in retained]
+                    for defect in ('missing','duplicate','owner','bool_owner','context','raw_prefix','environment','channel','ignored','roster'):
+                        altered=json.loads(originals[0]);row=altered[0]
+                        if defect=='missing':row['executions'].pop()
+                        elif defect=='duplicate':row['executions'].append(row['executions'][0])
+                        elif defect=='owner':row['executions'][0]['shard_owner']=1
+                        elif defect=='bool_owner':row['executions'][0]['shard_owner']=False
+                        elif defect=='context':row['context_roster'][next(iter(row['context_roster']))]['cwd']=str(root)
+                        elif defect=='raw_prefix':row['executions'][0]['raw_prefix']=row['executions'][-1]['raw_prefix']
+                        elif defect=='environment':row['executions'][0]['environment_overrides']['RUST_TEST_THREADS']='2'
+                        elif defect=='channel':row['executions'][0]['stdout_sha256']='0'*64
+                        elif defect=='ignored':row['unit_roster'][0]['owner']=bool(row['unit_roster'][0]['owner'])
+                        else:row['unit_roster'].pop()
+                        (retained[0]/'headless-test-groups.json').write_text(json.dumps(altered))
+                        rejected=root/('rejected-'+defect);rejected.mkdir()
+                        with patch.object(verify,'HEADLESS_TEST_GROUPS',(group,)),patch.object(verify,'headless_test_groups',return_value=expected),self.subTest(defect=defect),self.assertRaises((ValueError,KeyError)):
+                            verify.ci_join_execution_groups('headless',retained,rejected,hashes)
+                        (retained[0]/'headless-test-groups.json').write_bytes(originals[0])
+                self.assertEqual(list(private.iterdir()),[])
+
+    def test_ci_unit_partition_rejects_ambient_activation_boolean_parameters_and_wrong_cohort(self):
+        with patch.object(verify,'ACTIVE_CI_SHARD',None),patch.dict(os.environ,{'GZ_VERIFY_CI_SHARD_INDEX':'1','GZ_VERIFY_CI_SHARD_COUNT':'2'}):
+            self.assertIsNone(verify.ci_execution_shard())
+        for value in ((True,2),(0,True),(0,3),(2,2)):
+            with patch.object(verify,'ACTIVE_CI_SHARD',value),self.assertRaisesRegex(ValueError,'execution shard'):
+                verify.ci_execution_shard()
+        with patch.object(verify,'ci_source_identity',return_value={'commit':'current'}), \
+                patch.object(verify,'production_sources',return_value={}),patch.object(verify,'profile_plan',return_value={}), \
+                patch.object(verify,'load_profile_contract'):
+            with self.assertRaisesRegex(ValueError,'cohort'):
+                verify.aggregate_ci_execution_shards('profiles-ci-1-1',Path('/unused'),
+                    {'source_sha':'current','cohort':'core','index_sha256':{'renderer':{'0':'a','1':'b'}}},renderer_companion=True)
+
+    def test_native_object_transport_rejects_unsafe_or_missing_members_and_strict_union_still_refuses_gaps(self):
+        import io
+        import tarfile
+        import time
+        root, output, private, markers, env, runner, rows, item = self.fixture(uncovered=True)
+        deadline = min(float(os.environ.get('GZ_VERIFY_DEADLINE', 'inf')), time.monotonic() + 90)
+        env['GZ_VERIFY_DEADLINE'] = str(deadline)
+        with patch.object(verify, 'ROOT', root), patch.dict(os.environ, env, clear=True):
+            result = verify.prepared_cli_execution(item, rows, output, env, runner, [item], output/'headless-test-groups.json')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            artifacts = list({row['executable']: row for row in rows if row.get('executable')}.values())
+            cards = [verify.shard_object_card(row['executable']) for row in artifacts]
+            before = {card['path']: card['sha256'] for card in cards}
+            payload = {'object_bundle': verify.bundle_shard_objects(output, cards)}
+            with verify.ci_object_directory('gz-ci-objects-') as work:
+                mapping = verify.ci_unpack_objects(output, payload, work)
+                self.assertEqual(set(mapping), set(before))
+                self.assertTrue(all(path.stat().st_mode & 0o777 == 0o500 for path in mapping.values()))
+                self.assertEqual({name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in mapping.items()}, before)
+                sysroot = Path(subprocess.check_output(['rustc', '--print', 'sysroot'], env=env, text=True, timeout=10).strip())
+                version = subprocess.check_output(['rustc', '-vV'], env=env, text=True, timeout=10)
+                host = next(line[6:] for line in version.splitlines() if line.startswith('host: '))
+                source = root/'crates/gz-sim-cli/src/lib.rs'
+                with self.assertRaisesRegex(ValueError, 'must exceed 95%'):
+                    verify.finish_profile_coverage('headless', {'gz-sim-cli': {source}}, item['command'], output,
+                        {}, sysroot/'lib/rustlib'/host/'bin', version, list(before), artifacts,
+                        {}, None, {str(source.relative_to(root)): hashlib.sha256(source.read_bytes()).hexdigest()},
+                        None, None, None, None, None, None, None, coverage_objects=mapping)
+                self.assertTrue((output/'merged.profdata').stat().st_size)
+                self.assertTrue((output/'coverage.json').is_file())
+                self.assertFalse((output/'evidence.json').exists())
+                self.assertFalse((output/'summary.json').exists())
+            self.assertEqual({name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in before}, before)
+            first = payload['object_bundle']['objects'][0]
+            for defect in ('digest', 'missing', 'traversal', 'symlink', 'member_hash'):
+                with self.subTest(defect=defect):
+                    directory = root/('bad-transport-'+defect); directory.mkdir()
+                    modified = json.loads(json.dumps(payload))
+                    archive = directory/'objects.tar.zst'
+                    if defect == 'digest':
+                        shutil.copyfile(output/'objects.tar.zst', archive)
+                        modified['object_bundle']['sha256'] = '0'*64
+                    else:
+                        plain = directory/'members.tar'
+                        with tarfile.open(plain, 'w', format=tarfile.PAX_FORMAT) as stream:
+                            if defect != 'missing':
+                                member = tarfile.TarInfo('../outside' if defect == 'traversal' else first['member'])
+                                member.mode = 0o500
+                                if defect == 'symlink':
+                                    member.type = tarfile.SYMTYPE; member.linkname = first['path']; stream.addfile(member)
+                                else:
+                                    body = Path(first['path']).read_bytes()
+                                    if defect == 'member_hash': body = b'\x7fELF' + b'x'*(len(body)-4)
+                                    member.size = len(body); stream.addfile(member, io.BytesIO(body))
+                        with archive.open('xb') as compressed:
+                            subprocess.run(['zstd', '-1', '-T1', '-c', str(plain)], stdout=compressed,
+                                env=env, check=True, timeout=max(.1, min(10, deadline-time.monotonic()-10)))
+                        modified['object_bundle'].update(bytes=archive.stat().st_size,
+                            sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+                    with verify.ci_object_directory('gz-ci-objects-') as work, self.assertRaises(ValueError):
+                        verify.ci_unpack_objects(directory, modified, work)
+                    self.assertFalse((root/'outside').exists())
+            self.assertEqual({name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in before}, before)

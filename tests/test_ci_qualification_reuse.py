@@ -27,17 +27,17 @@ class ExactReviewQualification(unittest.TestCase):
                             created_at='2026-12-15T00:00:00Z')
         self.run = dict(common, id=10, run_number=10, run_attempt=2,
                         head_branch='review/bounded', status='completed', conclusion='success',
-                        created_at='2026-12-14T23:00:00Z', updated_at='2026-12-14T23:30:00Z')
-        self.jobs = {'total_count': 5, 'jobs': [
-            dict(name=name, run_id=10, head_sha=self.sha, status='completed', conclusion='success',
-                 started_at='2026-12-14T23:10:00Z', completed_at='2026-12-14T23:30:00Z',
+                        created_at='2026-12-14T23:00:00Z', updated_at='2026-12-14T23:25:00Z')
+        self.jobs = {'total_count': len(reuse.CHECKS), 'jobs': [
+            dict(id=100+index, name=name, run_id=10, run_attempt=2, head_sha=self.sha, status='completed', conclusion='success',
+                 started_at='2026-12-14T23:10:00Z', completed_at='2026-12-14T23:25:00Z',
                  steps=[dict(name='Run python3 scripts/verify.py', status='completed', conclusion='success')])
-            for name in reuse.CHECKS]}
-        self.artifacts = {'total_count': 5, 'artifacts': [
-            dict(name=f'{prefix}-10-2', expired=False, size_in_bytes=100,
+            for index, name in enumerate(reuse.CHECKS)]}
+        self.artifacts = {'total_count': len(reuse.ARTIFACTS), 'artifacts': [
+            dict(id=200+index, name=f'{prefix}-10-2', expired=False, size_in_bytes=100,
                  expires_at='2026-12-16T00:00:00Z', created_at='2026-12-14T23:20:00Z',
-                 updated_at='2026-12-14T23:30:00Z', workflow_run=dict(id=10, head_sha=self.sha))
-            for prefix in reuse.ARTIFACTS]}
+                 updated_at='2026-12-14T23:25:00Z', workflow_run=dict(id=10, head_sha=self.sha))
+            for index, prefix in enumerate(reuse.ARTIFACTS)]}
         self.environment = dict(GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/main',
                                 GITHUB_REPOSITORY='owner/repo', GITHUB_SHA=self.sha, GITHUB_RUN_ID='20',
                                 GITHUB_RUN_ATTEMPT='2', GZ_CI_RUN_NAME='profiles-ci-20-2',
@@ -206,10 +206,12 @@ class ExactReviewQualification(unittest.TestCase):
             subprocess.run(['git', 'add', 'Cargo.toml', 'src/lib.rs'], cwd=root, check=True, timeout=5)
         environment = dict(CHECK_NAME='verify-core-inputs' if profile == 'headless' else 'verify-core-renderer',
             GITHUB_RUN_ID='20', GITHUB_RUN_ATTEMPT='2', GZ_CI_RUN_NAME='profiles-ci-20-2',
-            GZ_VERIFY_DEADLINE=str(time.monotonic()+300), GZ_VERIFY_WORK_SECONDS='1440')
+            GZ_VERIFY_DEADLINE=str(time.monotonic()+300), GZ_VERIFY_WORK_SECONDS='1440',
+            GZ_VERIFY_CI_SHARD_INDEX='0', GZ_VERIFY_CI_SHARD_COUNT='2')
         flag = '--ci-headless-core' if profile == 'headless' else '--ci-renderer-core'
         report = dict(build_cache_namespace=str(selected),
-            command=[sys.executable, str(script), flag, '--ci-run-name', 'profiles-ci-20-2'],
+            command=[sys.executable, str(script), flag, '--ci-run-name', 'profiles-ci-20-2',
+                     '--ci-shard-index', '0', '--ci-shard-count', '2'],
             verifier_sha256=hashlib.sha256(script.read_bytes()).hexdigest())
         graph = root / 'artifacts/coverage/profiles-ci-20-2' / profile / (profile+'-build.stdout')
         graph.parent.mkdir(parents=True, exist_ok=True)
@@ -249,12 +251,14 @@ class ExactReviewQualification(unittest.TestCase):
             report.write_text(json.dumps(dict(actual_exit_code=1, deadline=deadline,
                 state='failed', passed=False, invocation_returned=True, child_reaped=True,
                 build_cache_namespace=str(selected),
-                command=[sys.executable, str(script.resolve()), '--ci-headless-core', '--ci-run-name', 'profiles-ci-20-2'],
+                command=[sys.executable, str(script.resolve()), '--ci-headless-core', '--ci-run-name', 'profiles-ci-20-2',
+                         '--ci-shard-index', '0', '--ci-shard-count', '2'],
                 verifier_sha256=hashlib.sha256(script.read_bytes()).hexdigest(),
                 error="CalledProcessError(1, ['python3', 'verify.py'])")))
             report.chmod(0o600)
             env = dict(self.environment, GITHUB_OUTPUT=str(output),
                        GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='1440', CHECK_NAME='verify-core-inputs',
+                       GZ_VERIFY_CI_SHARD_INDEX='0', GZ_VERIFY_CI_SHARD_COUNT='2',
                        GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='',
                        GITHUB_ACTIONS='true', GZ_CACHE_MUTABLE_CHECKOUT='1')
             exe = selected / 'coverage-headless/debug/deps/current'
@@ -276,6 +280,16 @@ class ExactReviewQualification(unittest.TestCase):
             self.assertEqual(output.read_text(), 'safe=false\n')
             output.unlink()
             original = report.read_text()
+            follower = json.loads(original); follower['command'][-3] = '1'
+            report.write_text(json.dumps(follower))
+            reuse.build_cache_admission(dict(env, GZ_VERIFY_CI_SHARD_INDEX='1'), root)
+            self.assertEqual(output.read_text(), 'safe=false\n')
+            output.unlink(); report.write_text(original)
+            for field, value in (('GZ_VERIFY_CI_SHARD_INDEX', '-1'),
+                                 ('GZ_VERIFY_CI_SHARD_INDEX', ''),
+                                 ('GZ_VERIFY_CI_SHARD_COUNT', '3')):
+                reuse.build_cache_admission(dict(env, **{field: value}), root)
+                self.assertEqual(output.read_text(), 'safe=false\n'); output.unlink()
             ordinary = json.loads(original)
             ordinary['command'] = [sys.executable, str(script.resolve()), '--ci-ordinary-core',
                                    '--ci-run-name', 'profiles-ci-20-2']
@@ -600,19 +614,24 @@ class ExactReviewQualification(unittest.TestCase):
             self.assertEqual(output.read_text(), 'reused=false\n')
             self.assertFalse(summary.exists())
 
-    def current_input_fixture(self, fork=False):
+    def current_input_fixture(self, fork=False, cohort='core'):
         now = datetime(2026, 12, 15, 0, 10, tzinfo=timezone.utc)
-        environment = dict(self.environment, GZ_CI_HEADLESS_INDEX_SHA='1' * 64,
-                           GZ_CI_RENDERER_INDEX_SHA='2' * 64, GZ_CI_ORDINARY_RESULT_SHA='3' * 64)
+        environment = dict(self.environment, CHECK_NAME='verify-core' if cohort == 'core' else 'verify-renderer',
+                           GZ_CI_HEADLESS_INDEX_SHA_0='1' * 64, GZ_CI_HEADLESS_INDEX_SHA_1='4' * 64,
+                           GZ_CI_RENDERER_INDEX_SHA_0='2' * 64, GZ_CI_RENDERER_INDEX_SHA_1='5' * 64,
+                           GZ_CI_COMPANION_INDEX_SHA_0='6' * 64, GZ_CI_COMPANION_INDEX_SHA_1='7' * 64,
+                           GZ_CI_ORDINARY_RESULT_SHA='3' * 64)
         run = dict(self.current, run_attempt=2, status='in_progress')
+        roles = reuse.INPUT_ROLES if cohort == 'core' else reuse.COMPANION_INPUT_ROLES
         jobs = deepcopy(self.jobs)
-        jobs['jobs'] = [job for job in jobs['jobs'] if job['name'] in reuse.INPUT_ROLES]
-        jobs['total_count'] = 4
+        jobs['jobs'] = [job for job in jobs['jobs'] if job['name'] in roles]
+        jobs['total_count'] = len(roles)
         for job in jobs['jobs']:
             job.update(run_id=20, started_at='2026-12-15T00:01:00Z', completed_at='2026-12-15T00:02:00Z')
         artifacts = deepcopy(self.artifacts)
-        artifacts['artifacts'] = artifacts['artifacts'][:4]
-        artifacts['total_count'] = 4
+        prefixes = {reuse.ROLE_ARTIFACTS[role] + '-10-2' for role in roles}
+        artifacts['artifacts'] = [row for row in artifacts['artifacts'] if row['name'] in prefixes]
+        artifacts['total_count'] = len(roles)
         for artifact in artifacts['artifacts']:
             artifact.update(name=artifact['name'].replace('-10-2', '-20-2'),
                             created_at='2026-12-15T00:02:00Z', updated_at='2026-12-15T00:02:30Z',
@@ -628,14 +647,16 @@ class ExactReviewQualification(unittest.TestCase):
             self.fail('wrong authenticated endpoint: ' + path)
         return environment, run, jobs, artifacts, now, fetch
 
-    def test_current_input_auth_binds_three_actual_jobs_attempt_artifacts_and_trusted_index_hashes(self):
+    def test_current_input_auth_binds_five_core_parents_and_distinct_matrix_index_hashes(self):
         for event in ('push', 'pull_request', 'workflow_dispatch'):
             fork = event == 'pull_request'
             environment, run, jobs, artifacts, now, fetch = self.current_input_fixture(fork)
             environment['GITHUB_EVENT_NAME'] = run['event'] = event
             result = reuse.authenticate_current_inputs(environment, fetch, now)
             self.assertEqual((result['run_id'], result['attempt']), (20, 2))
-            self.assertEqual(result['index_sha256'], {'headless': '1' * 64, 'renderer': '2' * 64})
+            self.assertEqual(result['index_sha256'], {'headless': {'0': '1' * 64, '1': '4' * 64},
+                                                         'renderer': {'0': '2' * 64, '1': '5' * 64}})
+            self.assertEqual((result['cohort'], result['shard_count']), ('core', 2))
             self.assertEqual(set(result['role_artifacts']), set(reuse.INPUT_ROLES))
             self.assertEqual(result['api_head_sha'], self.sha)
             self.assertEqual(result['source_sha'], 'b' * 40 if fork else self.sha)
@@ -645,7 +666,8 @@ class ExactReviewQualification(unittest.TestCase):
 
     def test_current_input_auth_refuses_partial_failed_wrong_attempt_or_pre_run_proofs(self):
         for mutation in ('failed-job', 'missing-job', 'wrong-attempt-artifact', 'expired-artifact',
-                         'pre-run-job', 'pre-run-artifact', 'wrong-current-attempt', 'wrong-current-source'):
+                         'pre-run-job', 'pre-run-artifact', 'wrong-current-attempt', 'wrong-current-source',
+                         'wrong-job-attempt', 'duplicate-job-id', 'duplicate-artifact-id'):
             environment, run, jobs, artifacts, now, fetch = self.current_input_fixture()
             if mutation == 'failed-job': jobs['jobs'][0]['conclusion'] = 'failure'
             elif mutation == 'missing-job': jobs['jobs'].pop(); jobs['total_count'] -= 1
@@ -655,8 +677,63 @@ class ExactReviewQualification(unittest.TestCase):
             elif mutation == 'pre-run-artifact': artifacts['artifacts'][0]['created_at'] = '2026-12-14T23:00:00Z'
             elif mutation == 'wrong-current-attempt': run['run_attempt'] = 1
             elif mutation == 'wrong-current-source': run['head_sha'] = 'c' * 40
+            elif mutation == 'wrong-job-attempt': jobs['jobs'][0]['run_attempt'] = 1
+            elif mutation == 'duplicate-job-id': jobs['jobs'][1]['id'] = jobs['jobs'][0]['id']
+            elif mutation == 'duplicate-artifact-id': artifacts['artifacts'][1]['id'] = artifacts['artifacts'][0]['id']
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 reuse.authenticate_current_inputs(environment, fetch, now)
+
+    def test_global_creation_deadline_cannot_be_renewed_by_a_late_successful_shard(self):
+        for mutation in ('job', 'artifact', 'run'):
+            run, jobs, artifacts = deepcopy(self.run), deepcopy(self.jobs), deepcopy(self.artifacts)
+            late = '2026-12-14T23:29:00Z'
+            if mutation == 'job': jobs['jobs'][1]['completed_at'] = late
+            elif mutation == 'artifact': artifacts['artifacts'][1]['updated_at'] = late
+            else: run['updated_at'] = late
+            with self.subTest(mutation=mutation):
+                self.assertFalse(self.valid(run=run, jobs=jobs, artifacts=artifacts))
+
+    def test_companion_aggregate_authenticates_only_its_independent_two_shards(self):
+        environment, run, jobs, artifacts, now, fetch = self.current_input_fixture(cohort='companion')
+        proof = reuse.authenticate_current_inputs(environment, fetch, now)
+        self.assertEqual((proof['cohort'], proof['shard_count']), ('companion', 2))
+        self.assertEqual(proof['index_sha256'], {'renderer': {'0': '6'*64, '1': '7'*64}})
+        self.assertIsNone(proof['ordinary_result_sha256'])
+        self.assertEqual(set(proof['role_artifacts']), set(reuse.COMPANION_INPUT_ROLES))
+        for mutation in ('core-jobs', 'core-artifacts', 'duplicate-shard', 'skipped-step',
+                         'wrong-cohort', 'producer-role', 'missing-index', 'malformed-index'):
+            env, run, rows, blobs, now, fetch = self.current_input_fixture(cohort='companion')
+            if mutation == 'core-jobs':
+                for index, row in enumerate(rows['jobs']): row['name'] = f'verify-core-renderer ({index})'
+            elif mutation == 'core-artifacts':
+                for row in blobs['artifacts']:
+                    row['name'] = row['name'].replace('renderer-companion-inputs', 'core-renderer-inputs')
+            elif mutation == 'duplicate-shard': rows['jobs'][1]['name'] = rows['jobs'][0]['name']
+            elif mutation == 'skipped-step': rows['jobs'][0]['steps'][0]['conclusion'] = 'skipped'
+            elif mutation == 'wrong-cohort': env['CHECK_NAME'] = 'verify-core'
+            elif mutation == 'producer-role': env['GZ_VERIFY_CI_SHARD_INDEX'] = '0'
+            elif mutation == 'missing-index': env.pop('GZ_CI_COMPANION_INDEX_SHA_1')
+            elif mutation == 'malformed-index': env['GZ_CI_COMPANION_INDEX_SHA_0'] = 1
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                reuse.authenticate_current_inputs(env, fetch, now)
+
+    def test_prior_qualification_requires_exact_nine_jobs_and_all_shard_artifacts(self):
+        self.assertEqual(len(reuse.CHECKS), 9)
+        self.assertTrue(self.valid())
+        for mutation in ('missing-shard', 'duplicate-shard', 'unknown-job', 'missing-artifact',
+                         'unknown-artifact', 'old-five-jobs'):
+            jobs, artifacts = deepcopy(self.jobs), deepcopy(self.artifacts)
+            if mutation == 'missing-shard': jobs['jobs'].pop(1)
+            elif mutation == 'duplicate-shard': jobs['jobs'][2]['name'] = jobs['jobs'][1]['name']
+            elif mutation == 'unknown-job': jobs['jobs'].append(dict(jobs['jobs'][0], name='unreviewed-job'))
+            elif mutation == 'missing-artifact': artifacts['artifacts'].pop(1)
+            elif mutation == 'unknown-artifact':
+                artifacts['artifacts'].append(dict(artifacts['artifacts'][0], name='unreviewed-artifact'))
+            elif mutation == 'old-five-jobs':
+                jobs['jobs'] = [dict(jobs['jobs'][0], name=name) for name in (
+                    'verify-ordinary', 'verify-core-inputs', 'verify-core-renderer', 'verify-core', 'verify-renderer')]
+            jobs['total_count'] = len(jobs['jobs']); artifacts['total_count'] = len(artifacts['artifacts'])
+            with self.subTest(mutation=mutation): self.assertFalse(self.valid(jobs=jobs, artifacts=artifacts))
 
     def test_dispatch_auth_refuses_other_ref_fork_merge_source_and_failed_current_jobs(self):
         for mutation in ('ref', 'branch', 'fork', 'source', 'attempt', 'failed-job'):
@@ -673,14 +750,15 @@ class ExactReviewQualification(unittest.TestCase):
 
     def test_current_input_auth_refuses_missing_workflow_outputs_and_api_unknown_without_fallback(self):
         environment, run, jobs, artifacts, now, fetch = self.current_input_fixture()
-        for key in ('GZ_CI_RUN_NAME', 'GZ_CI_HEADLESS_INDEX_SHA', 'GZ_CI_RENDERER_INDEX_SHA', 'GZ_CI_ORDINARY_RESULT_SHA'):
+        for key in ('GZ_CI_RUN_NAME', 'GZ_CI_HEADLESS_INDEX_SHA_0', 'GZ_CI_HEADLESS_INDEX_SHA_1',
+                    'GZ_CI_RENDERER_INDEX_SHA_0', 'GZ_CI_RENDERER_INDEX_SHA_1', 'GZ_CI_ORDINARY_RESULT_SHA'):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 reuse.authenticate_current_inputs(dict(environment, **{key: ''}), fetch, now)
         with patch.object(reuse, 'api_fetcher', side_effect=OSError('unavailable')):
             with self.assertRaisesRegex(ValueError, 'unavailable or invalid'):
                 reuse.current_inputs_proof(environment)
 
-    def test_five_role_reuse_refuses_old_two_role_success_or_missing_intermediate_artifact(self):
+    def test_nine_role_reuse_refuses_old_two_role_success_or_missing_shard_artifact(self):
         jobs = deepcopy(self.jobs)
         jobs['jobs'] = [job for job in jobs['jobs'] if job['name'] in ('verify-core', 'verify-renderer')]
         jobs['total_count'] = 2
@@ -719,6 +797,58 @@ class ExactReviewQualification(unittest.TestCase):
                 reuse.build_cache_admission(env, Path(directory))
             self.assertEqual(output.read_text(), 'safe=false\n')
 
+
+    def test_role_specific_executable_caps_apply_to_current_graph_without_mutation(self):
+        self.assertEqual(reuse.CACHE_ELF_BYTES, 8*1024**3)
+        self.assertEqual(reuse.CACHE_HEADLESS_ELF_BYTES, 6*1024**3)
+        # Scale only the two raw ceilings. Exercise the real Source/run-bound
+        # Cargo admission and actual archive exclusion list for every role.
+        for role, profile in (("verify-core-inputs", "headless"),
+                              ("verify-core-renderer", "renderer"),
+                              ("verify-renderer", "renderer")):
+            with self.subTest(role=role), tempfile.TemporaryDirectory(prefix='gz-role-cap-') as directory:
+                root = Path(directory).resolve(); base = root / 'cache'
+                selected = base / ('a' * 64); deps = selected / ('coverage-' + profile) / 'debug/deps'
+                deps.mkdir(parents=True, mode=0o700)
+                for parent in (base, selected, deps.parent.parent, deps.parent): parent.chmod(0o700)
+                (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
+                outputs = []
+                for index in range(4):
+                    path = deps / ('serial_transfer_'+str(index))
+                    path.write_bytes(b'\x7fELF'+b'x'*16); path.chmod(0o700); outputs.append(path)
+                env, report, _, _ = self.current_cargo_graph(root, selected, outputs, profile=profile)
+                env.update(CHECK_NAME=role, GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
+                if role == 'verify-renderer':
+                    report['command'][2] = '--renderer-companion'
+                before = {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode) for p in outputs}
+                with patch.object(reuse, 'CACHE_ELF_BYTES', 80), \
+                        patch.object(reuse, 'CACHE_HEADLESS_ELF_BYTES', 60):
+                    options = reuse.build_cache_tar_options(env, report, root=root)
+                excluded = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
+                retained = [p for p in outputs if os.path.relpath(p, root) not in excluded]
+                self.assertEqual(len(retained), 3 if profile == 'headless' else 4)
+                self.assertEqual(before, {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode) for p in outputs})
+        # Ordinary remains256MiB even though renderer admission now allows8GiB.
+        # Sparse files test the actual boundary without allocating/reading it.
+        with tempfile.TemporaryDirectory(prefix='gz-ordinary-cap-') as directory:
+            root = Path(directory).resolve(); base = root / 'cache'
+            selected = base / ('a' * 64); deps = selected / 'ordinary/debug/deps'
+            deps.mkdir(parents=True, mode=0o700)
+            for parent in (base, selected, deps.parent.parent, deps.parent): parent.chmod(0o700)
+            (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
+            exact = deps / 'serial_transfer'; extra = deps / 'other_test'
+            with exact.open('wb') as stream:
+                stream.write(b'\x7fELF'); stream.truncate(256*1024**2)
+            extra.write_bytes(b'\x7fELFmore'); exact.chmod(0o700); extra.chmod(0o700)
+            before = {p: (p.stat().st_ino, p.stat().st_size, p.stat().st_mode) for p in (exact, extra)}
+            options = reuse.build_cache_tar_options(
+                dict(CHECK_NAME='verify-ordinary', GZ_VERIFY_BUILD_CACHE=str(base),
+                     GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
+                dict(build_cache_namespace=str(selected)), root=root)
+            excluded = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
+            self.assertNotIn(os.path.relpath(exact, root), excluded)
+            self.assertIn(os.path.relpath(extra, root), excluded)
+            self.assertEqual(before, {p: (p.stat().st_ino, p.stat().st_size, p.stat().st_mode) for p in before})
 
 class ContentAuthenticatedSourceTimes(unittest.TestCase):
     def checkout(self, directory):
@@ -968,57 +1098,6 @@ fn main() {
             context.unlink(); context.symlink_to(root / '.git' / reuse.SOURCE_PENDING)
             with self.assertRaises(ValueError): reuse.source_time_read(context)
 
-    def test_role_specific_executable_caps_apply_to_current_graph_without_mutation(self):
-        self.assertEqual(reuse.CACHE_ELF_BYTES, 8*1024**3)
-        self.assertEqual(reuse.CACHE_HEADLESS_ELF_BYTES, 6*1024**3)
-        # Scale only the two raw ceilings. Exercise the real Source/run-bound
-        # Cargo admission and actual archive exclusion list for every role.
-        for role, profile in (("verify-core-inputs", "headless"),
-                              ("verify-core-renderer", "renderer"),
-                              ("verify-renderer", "renderer")):
-            with self.subTest(role=role), tempfile.TemporaryDirectory(prefix='gz-role-cap-') as directory:
-                root = Path(directory).resolve(); base = root / 'cache'
-                selected = base / ('a' * 64); deps = selected / ('coverage-' + profile) / 'debug/deps'
-                deps.mkdir(parents=True, mode=0o700)
-                for parent in (base, selected, deps.parent.parent, deps.parent): parent.chmod(0o700)
-                (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
-                outputs = []
-                for index in range(4):
-                    path = deps / ('serial_transfer_'+str(index))
-                    path.write_bytes(b'\x7fELF'+b'x'*16); path.chmod(0o700); outputs.append(path)
-                env, report, _, _ = self.current_cargo_graph(root, selected, outputs, profile=profile)
-                env.update(CHECK_NAME=role, GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
-                if role == 'verify-renderer':
-                    report['command'][2] = '--renderer-companion'
-                before = {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode) for p in outputs}
-                with patch.object(reuse, 'CACHE_ELF_BYTES', 80), \
-                        patch.object(reuse, 'CACHE_HEADLESS_ELF_BYTES', 60):
-                    options = reuse.build_cache_tar_options(env, report, root=root)
-                excluded = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
-                retained = [p for p in outputs if os.path.relpath(p, root) not in excluded]
-                self.assertEqual(len(retained), 3 if profile == 'headless' else 4)
-                self.assertEqual(before, {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode) for p in outputs})
-        # Ordinary remains256MiB even though renderer admission now allows8GiB.
-        # Sparse files test the actual boundary without allocating/reading it.
-        with tempfile.TemporaryDirectory(prefix='gz-ordinary-cap-') as directory:
-            root = Path(directory).resolve(); base = root / 'cache'
-            selected = base / ('a' * 64); deps = selected / 'ordinary/debug/deps'
-            deps.mkdir(parents=True, mode=0o700)
-            for parent in (base, selected, deps.parent.parent, deps.parent): parent.chmod(0o700)
-            (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
-            exact = deps / 'serial_transfer'; extra = deps / 'other_test'
-            with exact.open('wb') as stream:
-                stream.write(b'\x7fELF'); stream.truncate(256*1024**2)
-            extra.write_bytes(b'\x7fELFmore'); exact.chmod(0o700); extra.chmod(0o700)
-            before = {p: (p.stat().st_ino, p.stat().st_size, p.stat().st_mode) for p in (exact, extra)}
-            options = reuse.build_cache_tar_options(
-                dict(CHECK_NAME='verify-ordinary', GZ_VERIFY_BUILD_CACHE=str(base),
-                     GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
-                dict(build_cache_namespace=str(selected)), root=root)
-            excluded = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
-            self.assertNotIn(os.path.relpath(exact, root), excluded)
-            self.assertIn(os.path.relpath(extra, root), excluded)
-            self.assertEqual(before, {p: (p.stat().st_ino, p.stat().st_size, p.stat().st_mode) for p in before})
 
     def test_elf_cache_priorities_fit_a_byte_budget_without_removing_other_outputs(self):
         with tempfile.TemporaryDirectory(prefix='gz-selected-elf-cache-') as directory:
