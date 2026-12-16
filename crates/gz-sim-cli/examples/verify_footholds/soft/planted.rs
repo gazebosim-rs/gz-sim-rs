@@ -3,7 +3,21 @@
 use super::{Lane, Result, Run, Value, continuity::Continuity, json, loads::Landing, summarize};
 use serde::{Deserialize, Serialize};
 
-pub(super) const RESPONSE_TICKS: usize = 749;
+const RESPONSE_TICKS: usize = 749;
+
+/// The last command belongs to the tick that integrates up to the cycle boundary.
+pub(super) fn expected_response_ticks(step: usize, touchdown: usize) -> usize {
+    RESPONSE_TICKS.min(((step + 1) * 3000).saturating_sub(touchdown))
+}
+
+#[cfg(test)]
+#[test]
+fn response_ends_at_the_earlier_of_release_and_gait_handoff() {
+    assert_eq!(expected_response_ticks(2, 8331), 669);
+    assert_eq!(expected_response_ticks(2, 8251), 749);
+    assert_eq!(expected_response_ticks(2, 8250), 749);
+    assert_eq!(expected_response_ticks(6, 20018), 749);
+}
 
 /// Evaluate the rise and release as a squared half-sine, independently of
 /// the controller's cosine interpolation. Age one is the first command.

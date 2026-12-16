@@ -113,6 +113,7 @@ fn args(path: &Path, cohort: Cohort) -> Args {
         cushion_recontact: false,
         previous_cushion: None,
         return_load_step: None,
+        earlier_support_step: None,
         unseen_seed: vec![],
     }
 }
@@ -437,18 +438,29 @@ fn generated_terrain_matches_reserved_course_dimensions() {
 
 #[test]
 fn return_step_requires_a_numbered_step_and_explicit_comparison() {
-    let complete = [
+    let common = [
+        "score",
         ".",
         "--cushion-recontact",
         "--previous-cushion",
         "old",
         "--unseen-seed",
         "1061",
-        "--return-load-step",
     ];
-    for step in ["0", "9"] {
-        assert!(Args::try_parse_from(["score"].into_iter().chain(complete).chain([step])).is_err());
+    for flag in ["--return-load-step", "--earlier-support-step"] {
+        for step in ["0", "9"] {
+            assert!(Args::try_parse_from(common.into_iter().chain([flag, step])).is_err());
+        }
+        assert!(Args::try_parse_from(common.into_iter().chain([flag, "7"])).is_ok());
+        assert!(Args::try_parse_from(["score", ".", flag, "7"]).is_err());
     }
-    assert!(Args::try_parse_from(["score"].into_iter().chain(complete).chain(["7"])).is_ok());
-    assert!(Args::try_parse_from(["score", ".", "--return-load-step", "7"]).is_err());
+    assert!(
+        Args::try_parse_from(common.into_iter().chain([
+            "--return-load-step",
+            "7",
+            "--earlier-support-step",
+            "7"
+        ]))
+        .is_err()
+    );
 }

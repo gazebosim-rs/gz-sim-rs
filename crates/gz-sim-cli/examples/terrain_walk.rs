@@ -58,6 +58,9 @@ struct Args {
     #[arg(long, action = clap::ArgAction::Set, num_args = 2, value_names = ["SHIPPING", "CANDIDATE"],
         conflicts_with_all = ["course", "landing_course", "landing_pair", "benchmark", "baseline_first", "tracked_first"])]
     compare_return_peak: Vec<PathBuf>,
+    /// Show the landing foot load and the first 30 ms of sustained support.
+    #[arg(long, requires = "compare_return_peak")]
+    show_support: bool,
     /// Select a single course.
     #[arg(long)]
     course: Option<Course>,
@@ -315,7 +318,12 @@ fn main() -> Result<()> {
 
 fn execute(args: Args) -> Result<()> {
     if let [shipping, candidate] = args.compare_return_peak.as_slice() {
-        return comparison_view::return_peak::write(&args.output, shipping, candidate);
+        return comparison_view::return_peak::write(
+            &args.output,
+            shipping,
+            candidate,
+            args.show_support,
+        );
     }
     ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
     if args

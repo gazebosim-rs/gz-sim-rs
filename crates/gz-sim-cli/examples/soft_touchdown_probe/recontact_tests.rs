@@ -112,6 +112,7 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
         height_adjustment_m: 0.001,
         descent_braking_m: 0.,
         withheld_seek_m: 0.,
+        reaction_filter_adjustment_m: -0.0003,
         minimum_share_adjustment: 0.,
     };
     assert!(comparison("test", 6, 0, &a, &b).is_err());
@@ -134,6 +135,10 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
         ..command
     });
     for wrong in [
+        RecontactCushion {
+            reaction_filter_adjustment_m: f64::NAN,
+            ..command
+        },
         RecontactCushion {
             horizontal_adjustment_m: 0.001,
             ..command

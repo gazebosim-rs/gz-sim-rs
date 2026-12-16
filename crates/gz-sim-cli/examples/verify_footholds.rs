@@ -53,6 +53,11 @@ struct Args {
     /// and sustained support. The report also retains the original cohort score.
     #[arg(long, requires_all = ["previous_cushion", "unseen_seed"], value_parser = clap::value_parser!(u8).range(1..=8))]
     return_load_step: Option<u8>,
+    /// Require earlier sustained weight on this step, measured from touchdown. On every
+    /// step require sustained support by the previous onset, no higher 1 or 20 ms
+    /// peak and no added landing-foot slide.
+    #[arg(long, conflicts_with = "return_load_step", requires_all = ["previous_cushion", "unseen_seed"], value_parser = clap::value_parser!(u8).range(1..=8))]
+    earlier_support_step: Option<u8>,
     /// Select an explicit set of generated recontact courses, once per seed.
     #[arg(
         long,

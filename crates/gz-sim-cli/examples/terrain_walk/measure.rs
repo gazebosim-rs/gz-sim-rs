@@ -122,6 +122,9 @@ impl Frame {
             .chain(s.floor_impulse_ns)
             .chain([s.tilt_rad, s.peak_effort_nm, s.mass_kg])
             .all(f64::is_finite);
+        if tick == 0 && (self.planted_transfer.is_some() || self.recontact_cushion.is_some()) {
+            return Err("command at reset".into());
+        }
         if s.tick != tick
             || s.time_ns != tick as u64 * 1_000_000
             || self.soft_touchdown.is_some_and(|soft| {
@@ -300,19 +303,19 @@ pub(super) fn transfer_ticks(
 ) -> Result<Option<usize>> {
     let foot = 1 - step % 2;
     let mut count = 0;
-    for (i, sample) in cycle.iter().enumerate() {
+    for pair in cycle.windows(2) {
+        let (previous, sample) = (&pair[0], &pair[1]);
         let Some(command) = sample.planted_transfer else {
             continue;
         };
         if sample.robot.tick != touchdown + count + 1
-            || i == 0
             || command.touchdown_tick != touchdown as u64
             || usize::from(command.step_index) != step
             || command.swing_foot != foot
             || !command.extension_m.is_finite()
             || !command.horizontal_adjustment_m.is_finite()
             || !(0.0..=1.0).contains(&command.minimum_share)
-            || command.previous_impulse_ns != cycle[i - 1].robot.floor_impulse_ns[foot]
+            || command.previous_impulse_ns != previous.robot.floor_impulse_ns[foot]
         {
             return Err(
                 format!("inconsistent weight transfer at tick {}", sample.robot.tick).into(),
@@ -390,9 +393,12 @@ impl Report {
         let first = &trace[0].robot;
         let last = &trace[course.ticks()].robot;
         let mut steps = Vec::new();
-        for (k, cycle) in trace.chunks_exact(CYCLE).enumerate() {
+        for k in 0..course.step_count() {
+            // Tick t records the command using state t-1. The boundary state
+            // starts the next physical cycle but its command ends this one.
+            let cycle = &trace[k * CYCLE..=(k + 1) * CYCLE];
             let foot = 1 - k % 2;
-            let flight = cycle
+            let flight = cycle[..CYCLE]
                 .split(|s| s.robot.loaded[foot])
                 .max_by_key(|w| w.len())
                 .ok_or("missing cycle")?;
@@ -432,7 +438,7 @@ impl Report {
             }
             steps.push(Step {
                 recontact_cushion_ticks: course.cushioned().then(|| {
-                    cycle
+                    cycle[1..]
                         .iter()
                         .filter(|f| f.recontact_cushion.is_some())
                         .count()

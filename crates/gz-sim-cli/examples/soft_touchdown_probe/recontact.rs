@@ -257,6 +257,7 @@ pub(super) fn command_window(
             || c.previous_impulse_ns != pair[0].vertical_ground_impulses_ns[side]
             || !(0.0..=gz_sim_scene::joint_posture::footsteps::RecontactCushion::MAX_HEIGHT_M)
                 .contains(&c.height_adjustment_m.abs())
+            || !c.reaction_filter_adjustment_m.is_finite()
             || c.horizontal_adjustment_m != 0.
             || c.minimum_share_adjustment != 0.
         {

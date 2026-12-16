@@ -38,7 +38,76 @@ pub(super) struct Cushion {
     // Absent in recordings made before speed-dependent braking was added.
     pub(super) descent_braking_m: Option<f64>,
     pub(super) withheld_seek_m: Option<f64>,
+    reaction_filter_adjustment_m: Option<f64>,
     minimum_share_adjustment: f64,
+}
+
+impl Cushion {
+    pub(super) fn response_fields(&self) -> [bool; 3] {
+        [
+            self.descent_braking_m.is_some(),
+            self.withheld_seek_m.is_some(),
+            self.reaction_filter_adjustment_m.is_some(),
+        ]
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct ReturnedFoot {
+    filtered_impulse_ns: f64,
+    first_loaded_tick: Option<usize>,
+    peak_ns: f64,
+    trough_ns: Option<f64>,
+    bypassed: bool,
+    weak_contact: bool,
+}
+
+impl ReturnedFoot {
+    /// Use only the already-solved impulse. Its timestamp is one before the actuator tick.
+    fn adjustment(
+        &mut self,
+        sample_tick: usize,
+        impulse: f64,
+        stopped: bool,
+        engagement: f64,
+    ) -> f64 {
+        const CONTACT_NS: f64 = 0.001;
+        let capped_ns = impulse.min(1.);
+        self.filtered_impulse_ns = 0.5 * (self.filtered_impulse_ns + capped_ns);
+        if stopped && impulse > CONTACT_NS {
+            self.first_loaded_tick.get_or_insert(sample_tick);
+        }
+        let Some(start) = self.first_loaded_tick else {
+            return 0.;
+        };
+        if self.bypassed {
+            return 0.;
+        }
+        if !self.weak_contact {
+            // The first pulse must stay compressive until it reaches weak load.
+            // Compare to the extrema so small successive changes still accumulate.
+            if impulse <= 0. {
+                self.bypassed = true;
+            } else if impulse <= CONTACT_NS {
+                self.weak_contact = true;
+            } else if let Some(low) = self.trough_ns {
+                self.bypassed = impulse > low + CONTACT_NS;
+                self.trough_ns = Some(low.min(impulse));
+            } else {
+                self.peak_ns = self.peak_ns.max(impulse);
+                if impulse < self.peak_ns - CONTACT_NS {
+                    self.trough_ns = Some(impulse);
+                }
+            }
+            if !self.weak_contact {
+                return 0.;
+            }
+        }
+        let age = sample_tick - start + 1;
+        let phase = (age.saturating_sub(11) as f64 / 22.).min(1.);
+        let rise = (phase * std::f64::consts::FRAC_PI_2).sin().powi(2);
+        0.006 * (self.filtered_impulse_ns - capped_ns) * engagement * rise
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -48,8 +117,9 @@ pub(super) struct CushionCommands {
     peak_up_m: f64,
     peak_down_m: f64,
     filtered_excess_ns: f64,
-    braking_recorded: Option<(bool, bool)>,
+    braking_recorded: Option<[bool; 3]>,
     stop_seeking: bool,
+    returned_foot: ReturnedFoot,
 }
 impl CushionCommands {
     pub(super) fn observe(
@@ -108,8 +178,18 @@ impl CushionCommands {
             } else {
                 0.
             };
+            let mut returned_foot = self.returned_foot;
+            let correction = returned_foot.adjustment(tick - 1, previous_ns, stop, engagement);
+            let filter = if recorded
+                .as_ref()
+                .is_some_and(|c| c.reaction_filter_adjustment_m.is_some())
+            {
+                correction
+            } else {
+                0.
+            };
             let height_m = if braking.is_some() {
-                (0.001 * base_mm + retreat_m + seek).clamp(-0.013, 0.013)
+                (0.001 * base_mm + retreat_m + seek + filter).clamp(-0.013, 0.013)
             } else {
                 0.001 * base_mm
             };
@@ -118,39 +198,41 @@ impl CushionCommands {
                 height_m * envelope,
                 retreat_m * envelope,
                 withheld_m * envelope,
+                correction * envelope,
                 filtered,
                 stop,
+                returned_foot,
             ))
         });
         match (recorded, expected) {
             (None, None) => {}
-            (Some(command), Some((gap, height, retreat, withheld, filtered, stop)))
-                if command
-                    .descent_braking_m
-                    .is_none_or(|v| (v - retreat).abs() <= 1e-14)
-                    && command.withheld_seek_m.is_none_or(|v| {
-                        command.descent_braking_m.is_some() && (v - withheld).abs() <= 1e-14
-                    })
-                    && self.braking_recorded.is_none_or(|v| {
-                        v == (
-                            command.descent_braking_m.is_some(),
-                            command.withheld_seek_m.is_some(),
-                        )
-                    })
-                    && command.unloaded_tick == gap
-                    && command.step_index == plant.step_index
-                    && command.swing_foot == foot
-                    && command.touchdown_tick == plant.touchdown_tick
-                    && (command.previous_impulse_ns - previous_ns).abs()
-                        <= 1e-12 * (1. + previous_ns)
-                    && (command.height_adjustment_m - height).abs() <= 1e-14
-                    && command.horizontal_adjustment_m == 0.
-                    && command.minimum_share_adjustment == 0. =>
+            (
+                Some(command),
+                Some((gap, height, retreat, withheld, correction, filtered, stop, returned_foot)),
+            ) if command
+                .descent_braking_m
+                .is_none_or(|v| (v - retreat).abs() <= 1e-14)
+                && command.withheld_seek_m.is_none_or(|v| {
+                    command.descent_braking_m.is_some() && (v - withheld).abs() <= 1e-14
+                })
+                && command.reaction_filter_adjustment_m.is_none_or(|v| {
+                    command.withheld_seek_m.is_some() && (v - correction).abs() <= 1e-14
+                })
+                && self
+                    .braking_recorded
+                    .is_none_or(|fields| fields == command.response_fields())
+                && command.unloaded_tick == gap
+                && command.step_index == plant.step_index
+                && command.swing_foot == foot
+                && command.touchdown_tick == plant.touchdown_tick
+                && (command.previous_impulse_ns - previous_ns).abs()
+                    <= 1e-12 * (1. + previous_ns)
+                && (command.height_adjustment_m - height).abs() <= 1e-14
+                && command.horizontal_adjustment_m == 0.
+                && command.minimum_share_adjustment == 0. =>
             {
-                self.braking_recorded = Some((
-                    command.descent_braking_m.is_some(),
-                    command.withheld_seek_m.is_some(),
-                ));
+                self.returned_foot = returned_foot;
+                self.braking_recorded = Some(command.response_fields());
                 self.stop_seeking = stop;
                 self.ticks += 1;
                 self.peak_up_m = self.peak_up_m.max(command.height_adjustment_m);
@@ -401,32 +483,90 @@ fn score(landings: &[Landing]) -> Value {
     report
 }
 
+#[derive(Serialize)]
+struct ReturnLoad {
+    peak_1ms_ns: f64,
+    peak_20ms_ns: f64,
+    loaded_slip_m: f64,
+    sustained_start_offset_ms: Option<usize>,
+}
+
+impl ReturnLoad {
+    fn measure(landing: &Landing, side: usize) -> Self {
+        let sample = measured(landing);
+        Self {
+            peak_1ms_ns: sample.peak_1ms.both_ns,
+            peak_20ms_ns: sample.peak_20ms.both_ns,
+            loaded_slip_m: sample.left_right_loaded_slip_m[side],
+            sustained_start_offset_ms: landing.transfer.sustained_start_offset_ms,
+        }
+    }
+
+    fn preserves(&self, previous: &Self) -> bool {
+        self.peak_1ms_ns <= previous.peak_1ms_ns
+            && self.peak_20ms_ns <= previous.peak_20ms_ns
+            && self.loaded_slip_m <= previous.loaded_slip_m
+            && self.sustained_start_offset_ms.is_some()
+    }
+}
+
 /// Score one specified return over a full second. The chronological maxima
 /// of the two different window lengths may occur on different ticks.
 pub(super) fn compare_return_step(old: &Landing, new: &Landing, step: u8) -> (bool, Value) {
     // The first step swings the right foot (index 1). Run::read validates each side.
     let side = usize::from(step % 2);
-    let values = |l: &Landing| {
-        let w = measured(l);
-        (
-            w.peak_1ms.both_ns,
-            w.peak_20ms.both_ns,
-            w.left_right_loaded_slip_m[side],
-        )
-    };
-    let (old_tick, old_window, old_slip) = values(old);
-    let (tick, window, slip) = values(new);
-    let sustained = new.transfer.sustained_start_offset_ms;
-    let passed = tick <= old_tick && window < old_window && slip <= old_slip && sustained.is_some();
+    let previous = ReturnLoad::measure(old, side);
+    let current = ReturnLoad::measure(new, side);
+    let passed = current.preserves(&previous) && current.peak_20ms_ns < previous.peak_20ms_ns;
     (
         passed,
-        json!({
-            "step":step, "swing_foot":if side == 1 { "right" } else { "left" },
-            "previous":{"peak_1ms_ns":old_tick,"peak_20ms_ns":old_window,"loaded_slip_m":old_slip,
-                        "sustained_start_offset_ms":old.transfer.sustained_start_offset_ms},
-            "current":{"peak_1ms_ns":tick,"peak_20ms_ns":window,"loaded_slip_m":slip,"sustained_start_offset_ms":sustained},
-            "passed":passed
-        }),
+        json!({"step":step,"swing_foot":(["left","right"][side]),
+        "previous":previous,"current":current,"passed":passed}),
+    )
+}
+
+pub(super) fn compare_support_steps(
+    old: &[Landing],
+    new: &[Landing],
+    selected: u8,
+) -> (bool, Value) {
+    let mut all_preserved = true;
+    let mut selected_earlier = false;
+    let mut steps = Vec::with_capacity(old.len());
+    for (i, (a, b)) in old.iter().zip(new).enumerate() {
+        let side = 1 - i % 2;
+        let swing_foot = ["left", "right"][side];
+        let previous = ReturnLoad::measure(a, side);
+        let current = ReturnLoad::measure(b, side);
+        let earlier = current
+            .sustained_start_offset_ms
+            .zip(previous.sustained_start_offset_ms)
+            .is_some_and(|(now, before)| now < before);
+        let no_later = current.sustained_start_offset_ms.is_some_and(|now| {
+            previous
+                .sustained_start_offset_ms
+                .is_none_or(|before| now <= before)
+        });
+        let preserved = current.preserves(&previous) && no_later;
+        all_preserved &= preserved;
+        if i + 1 == usize::from(selected) {
+            selected_earlier = earlier;
+        }
+        steps.push(json!({
+            "step": i + 1,
+            "swing_foot": swing_foot,
+            "previous": previous,
+            "current": current,
+            "earlier_sustained_weight": earlier,
+            "no_later_sustained_weight": no_later,
+            "preserved_support_impact_and_slip": preserved,
+        }));
+    }
+    let passed = all_preserved && selected_earlier;
+    (
+        passed,
+        json!({"step":selected,"passed":passed,"selected_step_earlier":selected_earlier,
+        "all_steps_preserved_support_impact_and_slip":all_preserved,"steps":steps}),
     )
 }
 
