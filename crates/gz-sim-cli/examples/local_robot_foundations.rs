@@ -231,6 +231,20 @@ struct Recording {
     costs_ns: Vec<u64>,
 }
 impl Recording {
+    /// Refuse known writer collisions before acquiring a costly physical course.
+    /// This is admission only: final file creation/export checks still run.
+    fn admit_output(output: &Path, files: &[&str]) -> std::io::Result<()> {
+        admit_output_files(output, &["frames.json", "recording.json"])?;
+        admit_output_files(output, files)?;
+        match fs::symlink_metadata(output.join("replay")) {
+            Ok(_) => Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "choose a new replay directory",
+            )),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
     fn new(xml: &str, filename: &str, world: &str) -> Result<Self> {
         let sdf = sdformat::load_str(xml, filename, &sdformat::NoResources)?;
         let sim = load_world_with_sdf_step(
@@ -264,6 +278,7 @@ impl Recording {
         Ok(())
     }
     fn save(mut self, output: &Path) -> Result<()> {
+        Self::admit_output(output, &[])?;
         fs::create_dir_all(output)?;
         self.costs_ns.sort_unstable();
         let count = self.costs_ns.len();
@@ -281,6 +296,33 @@ impl Recording {
         gz_sim_cli::export_archive(&output.join("replay"), Default::default(), self.frames)?;
         write_json(&output.join("recording.json"), &metrics)
     }
+}
+fn admit_output_files(output: &Path, files: &[&str]) -> std::io::Result<()> {
+    match fs::metadata(output) {
+        Ok(info) if !info.is_dir() => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotADirectory,
+                "recording output is not a directory",
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    for name in files {
+        match fs::metadata(output.join(name)) {
+            Ok(info) if !info.is_file() => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::IsADirectory,
+                    format!("recording file destination is not a regular file: {name}"),
+                ));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 fn write_json(path: &Path, value: &Value) -> Result<()> {
     fs::write(path, serde_json::to_vec_pretty(value)?)?;

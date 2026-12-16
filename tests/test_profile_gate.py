@@ -120,6 +120,51 @@ class FeatureProfiles(unittest.TestCase):
                     path.write_text(json.dumps(retired))
                     with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid coverage"):
                         verify.load_profile_contract()
+                self.assertEqual(contract["test_profile"], dict(
+                    opt_level=1, debug_assertions=True, overflow_checks=True, codegen_units=16,
+                    package_opt_levels={"gz-physics-rapier:1.2.0": 2, "gz-physics-multifidelity:1.2.0": 2,
+                        "gz-physics-xpbd:1.2.0": 2,
+                        "rapier3d-f64:0.36.1": 2, "parry3d-f64:0.31.1": 2, "glamx:0.3.1": 2,
+                        "glam:0.33.12": 2, "libm:0.2.16": 2}))
+                for field, value in (("opt_level", 2), ("opt_level", 3), ("opt_level", 1.0),
+                                     ("debug_assertions", False), ("overflow_checks", False),
+                                     ("debug_assertions", 1), ("overflow_checks", 1),
+                                     ("codegen_units", 256), ("codegen_units", 128),
+                                     ("codegen_units", 16.0)):
+                    weakened = json.loads(json.dumps(contract))
+                    weakened["test_profile"][field] = value
+                    path.write_text(json.dumps(weakened))
+                    with self.subTest(test_profile=field, value=value), self.assertRaisesRegex(ValueError, "invalid coverage"):
+                        verify.load_profile_contract()
+                weakened = json.loads(json.dumps(contract))
+                del weakened["test_profile"]["codegen_units"]
+                path.write_text(json.dumps(weakened))
+                with self.assertRaisesRegex(ValueError, "invalid coverage"):
+                    verify.load_profile_contract()
+                for change in ("missing", "wrong_version", "wrong_level", "float_level",
+                               "missing_xpbd", "wrong_xpbd_version", "xpbd_opt1", "xpbd_float"):
+                    weakened = json.loads(json.dumps(contract))
+                    levels = weakened["test_profile"]["package_opt_levels"]
+                    if change == "missing_xpbd":
+                        del levels["gz-physics-xpbd:1.2.0"]
+                    elif change == "wrong_xpbd_version":
+                        levels["gz-physics-xpbd:1.2.1"] = levels.pop("gz-physics-xpbd:1.2.0")
+                    elif change in ("xpbd_opt1", "xpbd_float"):
+                        levels["gz-physics-xpbd:1.2.0"] = 1 if change == "xpbd_opt1" else 2.0
+                    elif change == "missing":
+                        del levels["glam:0.33.12"]
+                    elif change == "wrong_version":
+                        levels["glam:0.30.9"] = levels.pop("glam:0.33.12")
+                    else:
+                        levels["glam:0.33.12"] = 1 if change == "wrong_level" else 2.0
+                    path.write_text(json.dumps(weakened))
+                    with self.subTest(package_policy=change), self.assertRaisesRegex(ValueError, "invalid coverage"):
+                        verify.load_profile_contract()
+                weakened = json.loads(json.dumps(contract))
+                del weakened["test_profile"]
+                path.write_text(json.dumps(weakened))
+                with self.assertRaisesRegex(ValueError, "invalid coverage"):
+                    verify.load_profile_contract()
                 weakened = json.loads(json.dumps(contract))
                 weakened["excluded_sources"] = ["crates/gz-renderer/src/gpu.rs"]
                 path.write_text(json.dumps(weakened))
@@ -142,6 +187,79 @@ class FeatureProfiles(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "invalid coverage"):
                     verify.load_profile_contract()
 
+    def test_mixed_optimization_binds_actual_package_ids_and_exact_versions(self):
+        metadata = {"packages": [
+            {"id": "registry+fixture#glam@0.33.12", "name": "glam", "version": "0.33.12"},
+            {"id": "registry+fixture#glam@0.30.9", "name": "glam", "version": "0.30.9"},
+            {"id": "path+fixture#gz-physics-xpbd@1.2.0", "name": "gz-physics-xpbd", "version": "1.2.0"},
+            {"id": "path+fixture#gz-physics-xpbd@1.2.1", "name": "gz-physics-xpbd", "version": "1.2.1"},
+            {"id": "path+fixture#gz-sim-cli@1.2.0", "name": "gz-sim-cli", "version": "1.2.0"}]}
+        packages = verify.test_package_profiles(metadata)
+        self.assertEqual([row["opt_level"] for row in packages.values()], [2, 1, 2, 1, 1])
+        artifacts = [{"package_id": identity, "profile": {"opt_level": str(package["opt_level"]),
+                      "debug_assertions": True, "overflow_checks": True, "test": True}}
+                     for identity, package in packages.items()]
+        verify.check_test_artifact_profiles(artifacts, packages)
+        for index in range(len(artifacts)):
+            for field, value in (("opt_level", "2" if artifacts[index]["profile"]["opt_level"] == "1" else "1"),
+                                 ("debug_assertions", False), ("overflow_checks", False)):
+                wrong = json.loads(json.dumps(artifacts))
+                wrong[index]["profile"][field] = value
+                with self.subTest(index=index, field=field), self.assertRaisesRegex(ValueError, "artifact optimization or safety"):
+                    verify.check_test_artifact_profiles(wrong, packages)
+        wrong = json.loads(json.dumps(artifacts))
+        wrong[0]["package_id"] = "registry+fixture#unknown@0.33.12"
+        with self.assertRaisesRegex(ValueError, "artifact optimization or safety"):
+            verify.check_test_artifact_profiles(wrong, packages)
+        with self.assertRaisesRegex(ValueError, "duplicate Cargo package"):
+            verify.test_package_profiles({"packages": [metadata["packages"][0]] * 2})
+
+    def test_native_workspace_profile_metadata_does_not_resolve_unavailable_foreign_targets(self):
+        import os
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory(prefix="profile metadata offline ") as temporary:
+            root = Path(temporary).resolve()
+            (root/"src").mkdir(); (root/"src/lib.rs").write_text("pub fn host() {}\n")
+            (root/"Cargo.toml").write_text('[workspace]\nmembers=["physics"]\nresolver="3"\n'
+                '[package]\nname="host-metadata-fixture"\nversion="1.0.0"\nedition="2024"\n'
+                '[features]\ncamera=[]\n[target.\'cfg(target_os = "android")\'.dependencies]\n'
+                'r14-unavailable-android-only="=0.0.0"\n')
+            peer=root/"physics"; (peer/"src").mkdir(parents=True)
+            (peer/"src/lib.rs").write_text("pub fn physics() {}\n")
+            (peer/"Cargo.toml").write_text('[package]\nname="gz-physics-xpbd"\nversion="1.2.0"\nedition="2024"\n')
+            lock=root/"Cargo.lock"; lock.write_text('version = 4\n')
+            old_lock=lock.read_bytes(); home=root/"cargo-home"; home.mkdir(); output=root/"metadata"; output.mkdir()
+            environment=dict(os.environ, CARGO_HOME=str(home), CARGO_NET_OFFLINE="true", RUSTUP_TOOLCHAIN="1.97.1")
+            environment['GZ_VERIFY_DEADLINE']=str(min(float(environment.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+30))
+            with patch.object(verify,"ROOT",root), patch.dict(os.environ,environment,clear=True):
+                full=verify.profile_process.run(["cargo","metadata","--locked","--offline","--format-version=1"],
+                    cwd=root,env=environment,directory=output,label="unavailable-foreign-dependency",timeout=10)
+                self.assertNotEqual(full.returncode,0)
+                self.assertIn("r14-unavailable-android-only",full.stderr)
+                packages=verify.profile_package_metadata(output,["cargo","test","--features","host-metadata-fixture/camera","--no-default-features"])
+                metadata=json.loads((output/"cargo-metadata.json").read_text())
+                self.assertIsNone(metadata["resolve"])
+                self.assertEqual(set(packages),set(metadata["workspace_members"]))
+                self.assertEqual({value["name"]:value["opt_level"] for value in packages.values()},
+                    {"host-metadata-fixture":1,"gz-physics-xpbd":2})
+                self.assertEqual(lock.read_bytes(),old_lock)
+                self.assertFalse((root/"target").exists())
+                actual=[dict(package_id=identity,profile=dict(opt_level=str(value["opt_level"]),
+                    debug_assertions=True,overflow_checks=True)) for identity,value in packages.items()]
+                verify.check_test_artifact_profiles(actual,packages)
+                for defect in ("foreign","version","optimization","debug_assertions","overflow_checks"):
+                    invalid=json.loads(json.dumps(actual))
+                    if defect=="foreign":invalid[0]["package_id"]="registry+fixture#foreign@1.0.0"
+                    elif defect=="version":invalid[0]["package_id"]+="-different-version"
+                    elif defect=="optimization":invalid[0]["profile"]["opt_level"]="0"
+                    else:invalid[0]["profile"][defect]=False
+                    with self.subTest(defect=defect),self.assertRaisesRegex(ValueError,"optimization or safety"):
+                        verify.check_test_artifact_profiles(invalid,packages)
+                malformed=json.loads(json.dumps(metadata)); malformed["workspace_members"].append("foreign")
+                with patch.object(verify,"run",return_value=SimpleNamespace(stdout=json.dumps(malformed))),self.assertRaisesRegex(ValueError,"workspace package domain"):
+                    verify.profile_package_metadata(output,["cargo","test"])
+
     def test_profiles_cover_exact_members_and_preserve_unified_core(self):
         crates = sources()
         plan = verify.profile_plan(crates)
@@ -151,6 +269,8 @@ class FeatureProfiles(unittest.TestCase):
         self.assertEqual(set(plan["headless"][0]) | set(plan["renderer"][0]), set(crates))
         for profile in ("headless", "renderer"):
             command = plan[profile][1]
+            for config in verify.test_profile_config()[1::2]:
+                self.assertEqual(command.count(config), 1)
             self.assertEqual(command.count("--no-fail-fast"), 1)
             self.assertIn("gz-sim-cli/rgb-camera", command[command.index("--features") + 1].split(","))
             self.assertIn("gz-sim-cli", plan[profile][0])
@@ -284,7 +404,8 @@ class FeatureProfiles(unittest.TestCase):
         binary.chmod(0o700)
         return {"reason": "compiler-artifact", "package_id": "path+" + manifest.parent.as_uri() + "#0.1.0",
                 "manifest_path": str(manifest), "target": {"kind": ["bin"], "crate_types": ["bin"],
-                    "name": name, "src_path": str(source)}, "profile": {"test": False},
+                    "name": name, "src_path": str(source)}, "profile": {"test": False,
+                    "opt_level": "1", "debug_assertions": True, "overflow_checks": True},
                 "features": ["rgb-camera"] if name == "gz-sim-rs" else [],
                 "executable": str(binary), "filenames": [str(binary)], "fresh": False}
 
@@ -353,7 +474,7 @@ class FeatureProfiles(unittest.TestCase):
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", side_effect=[prepared, failed]) as run:
                 with self.assertRaises(subprocess.CalledProcessError):
                     verify.profile_coverage("renderer", crates, ["cargo", "test", "--features", "gz-sim-cli/rgb-camera"],
-                        root / "profile", {}, root / "wrapper", root, "rustc")
+                        root / "profile", {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
             self.assertEqual(run.call_count, 2)
             self.assertIn("--no-run", run.call_args_list[0].args[0])
             self.assertNotIn("--no-run", run.call_args_list[1].args[0])
@@ -363,6 +484,7 @@ class FeatureProfiles(unittest.TestCase):
             self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "1")
             self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
             self.assertEqual(env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
+            self.assertEqual(env["CARGO_PROFILE_TEST_CODEGEN_UNITS"], "16")
             self.assertEqual(json.loads(env["GZ_RENDER_EXECUTABLES_JSON"])["gz-sim-rs"]["cargo_artifact"], artifacts[0])
             self.assertTrue((root / "profile/renderer-build-output.log").is_file())
             self.assertEqual((root / "profile/test-output.log").read_text(), "actual test failure")
@@ -382,7 +504,7 @@ class FeatureProfiles(unittest.TestCase):
                         verify.profile_process, "run", side_effect=[built, failed]) as execute:
                     with self.assertRaises(subprocess.CalledProcessError) as error:
                         verify.profile_coverage("headless", {"gz-sim-cli": [source]}, command,
-                                                root / "out", {}, root / "wrapper", root, "rustc")
+                                                root / "out", {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
                 build = execute.call_args_list[0]
                 self.assertEqual(build.args[0], [*command, "--no-run", "--message-format=json"])
                 self.assertEqual(build.kwargs["label"], "headless-build")
@@ -463,7 +585,7 @@ class FeatureProfiles(unittest.TestCase):
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", return_value=failed) as run:
                 with self.assertRaises(subprocess.CalledProcessError):
                     verify.profile_coverage("renderer", {"gz-sim-cli": [Path(artifact["target"]["src_path"])]},
-                        ["cargo", "test"], root / "profile", {}, root / "wrapper", root, "rustc")
+                        ["cargo", "test"], root / "profile", {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
             self.assertEqual(run.call_count, 1)
             self.assertIn("--no-run", run.call_args.args[0])
             self.assertEqual((root / "profile/renderer-build-output.log").read_text(), "build stoppedcompiler failure")
@@ -549,7 +671,7 @@ class FeatureProfiles(unittest.TestCase):
             result = SimpleNamespace(returncode=0, stdout=json.dumps({"reason": "compiler-artifact", "executable": "/tmp/probe"}), stderr="", args=["cargo"])
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", return_value=result), patch.object(verify, "run", return_value=SimpleNamespace(stdout="rustc")):
                 with self.assertRaisesRegex(ValueError, "no raw coverage profiles"):
-                    verify.profile_coverage("headless", {"crate": [source]}, ["cargo"], output, {}, root / "wrapper", root, "rustc")
+                    verify.profile_coverage("headless", {"crate": [source]}, ["cargo"], output, {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
             self.assertTrue((output / "test-output.log").is_file())
 
     def test_profile_export_keeps_all_owned_sources_and_strict_instrumentation_checks(self):
@@ -620,7 +742,9 @@ class FeatureProfiles(unittest.TestCase):
                             return SimpleNamespace(returncode=0, stdout="", stderr="")
                         raw = Path(kwargs["env"]["LLVM_PROFILE_FILE"]).parent
                         (raw / "fixture.profraw").write_bytes(b"nonexecuted raw fixture")
-                        artifact = {"reason": "compiler-artifact", "executable": str(binary)}
+                        artifact = {"reason": "compiler-artifact", "executable": str(binary),
+                                    "package_id": "coverage-fixture", "profile": {"test": True,
+                                        "opt_level": "1", "debug_assertions": True, "overflow_checks": True}}
                         events = [artifact]
                         if scenario.startswith("proto_"):
                             events += [
@@ -628,11 +752,22 @@ class FeatureProfiles(unittest.TestCase):
                                  "target": {"src_path": str(proto_build), "kind": ["custom-build"]}},
                                 {"reason": "build-script-executed", "package_id": "proto-fixture", "out_dir": str(generated)},
                                 {"reason": "compiler-artifact", "executable": str(auditor),
+                                 "package_id": "proto-fixture", "profile": {"test": True,
+                                     "opt_level": "1", "debug_assertions": True, "overflow_checks": True},
                                  "target": {"src_path": str(auditor_source), "kind": ["test"]}},
                             ]
                         return SimpleNamespace(returncode=0, stdout="\n".join(map(json.dumps, events)), stderr="", args=["cargo"])
 
                     def llvm(command, **kwargs):
+                        if command[:2] == ["cargo", "metadata"]:
+                            self.assertEqual(command, ["cargo", "metadata", "--locked", "--offline",
+                                                       "--no-deps", "--format-version=1"])
+                            return SimpleNamespace(stdout=json.dumps({
+                                "resolve": None,
+                                "workspace_members": ["coverage-fixture", "proto-fixture"],
+                                "packages": [
+                                {"id": "coverage-fixture", "name": "owned", "version": "0.1.0"},
+                                {"id": "proto-fixture", "name": "gz-sim-proto", "version": "0.1.0"}]}))
                         if command[:2] == ["rustc", "-vV"]:
                             return SimpleNamespace(stdout="fixture rustc")
                         if command[1] == "merge":
@@ -655,13 +790,13 @@ class FeatureProfiles(unittest.TestCase):
 
                     with patch.object(verify, "ROOT", root), \
                          patch.object(verify.profile_process, "run", side_effect=cargo), \
-                         patch.object(verify.subprocess, "run", side_effect=cargo), \
+                         patch.object(verify.profile_process, "call", side_effect=cargo), \
                          patch.object(verify, "run", side_effect=llvm), \
                          patch.object(verify.proto_inputs, "generated_inputs", return_value=proto_evidence):
                         def profile():
                             return verify.profile_coverage(
                                 "headless", crates, ["cargo"], output, {"src/lib.rs": [1]},
-                                root / "wrapper", root, "fixture rustc")
+                                root / "wrapper", root, "fixture rustc", target=root / "target/coverage")
 
                         if scenario == "missing_owned":
                             with self.assertRaisesRegex(ValueError, "uninstrumented source"):
@@ -739,7 +874,7 @@ class FeatureProfiles(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout=json.dumps(item), stderr="", args=["cargo"])
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", side_effect=fake_cargo), patch.object(verify, "run", return_value=SimpleNamespace(stdout="rustc")):
                 with self.assertRaisesRegex(ValueError, "worker emitted no raw profile"):
-                    verify.profile_coverage("renderer", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc")
+                    verify.profile_coverage("renderer", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
 
     def test_renderer_requires_worker_artifact_from_its_feature_graph(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -750,7 +885,7 @@ class FeatureProfiles(unittest.TestCase):
             result = SimpleNamespace(returncode=0, stdout=json.dumps({"reason": "compiler-artifact", "executable": "/tmp/not-the-worker", "target": {"name": "other", "kind": ["bin"]}, "profile": {"test": False}}), stderr="", args=["cargo"])
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", return_value=result):
                 with self.assertRaisesRegex(ValueError, "worker binary absent"):
-                    verify.profile_coverage("renderer", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc")
+                    verify.profile_coverage("renderer", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
 
     def test_auditor_source_change_during_renderer_profile_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -773,7 +908,7 @@ class FeatureProfiles(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout=json.dumps(item), stderr="", args=["cargo"])
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", side_effect=fake_cargo), patch.object(verify, "run", return_value=SimpleNamespace(stdout="rustc")):
                 with self.assertRaisesRegex(ValueError, "auditor changed"):
-                    verify.profile_coverage("renderer", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc")
+                    verify.profile_coverage("renderer", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
 
     def test_compiler_change_during_profile_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -786,7 +921,7 @@ class FeatureProfiles(unittest.TestCase):
             result = SimpleNamespace(returncode=0, stdout=stdout, stderr="", args=["cargo"])
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", return_value=result), patch.object(verify, "run", return_value=SimpleNamespace(stdout="changed rustc")):
                 with self.assertRaisesRegex(ValueError, "compiler changed"):
-                    verify.profile_coverage("headless", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc")
+                    verify.profile_coverage("headless", {"crate": [source]}, ["cargo"], root / "profile", {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
 
     def test_source_mutation_during_profile_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -801,12 +936,19 @@ class FeatureProfiles(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout=json.dumps({"reason": "compiler-artifact", "executable": "/tmp/probe"}), stderr="", args=["cargo"])
             with patch.object(verify, "ROOT", root), patch.object(verify.profile_process, "run", side_effect=fake_cargo), patch.object(verify, "run", return_value=SimpleNamespace(stdout="rustc")):
                 with self.assertRaisesRegex(ValueError, "sources changed"):
-                    verify.profile_coverage("headless", {"crate": [source]}, ["cargo"], output, {}, root / "wrapper", root, "rustc")
+                    verify.profile_coverage("headless", {"crate": [source]}, ["cargo"], output, {}, root / "wrapper", root, "rustc", target=root / "target/coverage")
 
     def test_raw_profiles_are_retained_independently_and_missing_is_partial(self):
         with tempfile.TemporaryDirectory() as tmp:
             candidate = Path(tmp) / "candidate"
             coverage = candidate / "artifacts/coverage"
+            def next_generation():
+                # Fixture changes model a new completed export, never a writer
+                # changing the immutable source inode retained by a prior call.
+                for path in coverage.rglob("*"):
+                    if path.is_file() and not path.is_symlink() and path.stat().st_nlink > 1:
+                        body, mode = path.read_bytes(), path.stat().st_mode & 0o777
+                        path.unlink(); path.write_bytes(body); path.chmod(mode)
             output = Path(tmp) / "out"
             output.mkdir()
             coverage.mkdir(parents=True)
@@ -826,6 +968,41 @@ class FeatureProfiles(unittest.TestCase):
             self.assertEqual(missing, [])
             self.assertEqual((output / "profiles-test/headless/raw/one.profraw").read_text(), "headless")
             self.assertEqual((output / "profiles-test/renderer/raw/one.profraw").read_text(), "renderer")
+            next_generation()
+            # Legacy profiles above retain their original artifact contract.
+            # The mixed policy adds authoritative Cargo ID/version provenance.
+            planning = candidate / "planning"
+            planning.mkdir()
+            (planning / "coverage-profiles.json").write_text(json.dumps({
+                "test_profile": verify.test_profile_policy(),
+                "profiles": {"headless": {"features": []}, "renderer": {"features": []}}}))
+            for profile in ("headless", "renderer"):
+                relative = f"profiles-test/{profile}/cargo-metadata.json"
+                blob = json.dumps({"packages": [{"id": "fixture-" + profile,
+                    "name": "owned", "version": "1.2.0"}]}).encode()
+                (coverage / relative).write_bytes(blob)
+            output = Path(tmp) / "metadata-out"; output.mkdir()
+            hashes, missing = {}, []
+            verify.retain_profile_evidence(candidate, output, hashes, missing)
+            self.assertEqual(missing, [])
+            for profile in ("headless", "renderer"):
+                relative = f"profiles-test/{profile}/cargo-metadata.json"
+                blob = (coverage / relative).read_bytes()
+                self.assertEqual((output / relative).read_bytes(), blob)
+                self.assertEqual(hashes[relative], hashlib.sha256(blob).hexdigest())
+            next_generation()
+            absent_metadata = coverage / "profiles-test/headless/cargo-metadata.json"
+            metadata_blob = absent_metadata.read_bytes()
+            absent_metadata.unlink()
+            with patch.object(verify, "ROOT", Path(tmp)), self.assertRaisesRegex(
+                    ValueError, "missing retained profile evidence.*cargo-metadata.json"):
+                verify.retain_staged_evidence("c" * 40, candidate, "passed")
+            retained, = (Path(tmp) / "artifacts/staged").iterdir()
+            partial_record = json.loads((retained / "stage-result.json").read_text())
+            self.assertEqual(partial_record["evidence_state"], "partial")
+            self.assertIn("profiles-test/headless/cargo-metadata.json", partial_record["missing_artifacts"])
+            next_generation()
+            absent_metadata.write_bytes(metadata_blob)
             index_path = coverage / "profile-index.json"
             index = json.loads(index_path.read_text())
             index["headless_test_groups"] = list(verify.HEADLESS_TEST_GROUPS)
@@ -843,6 +1020,7 @@ class FeatureProfiles(unittest.TestCase):
             verify.retain_profile_evidence(candidate, partial, group_hashes, group_missing)
             self.assertEqual(group_missing, ["profiles-test/headless/tests-cli.stderr"])
             self.assertEqual((partial / "profiles-test/headless/tests-cli.stdout").read_text(), "clistdout")
+            next_generation()
             absent.write_text("clistderr")
             for profile in ("headless", "renderer"):
                 for channel in ("stdout", "stderr"):
@@ -860,18 +1038,21 @@ class FeatureProfiles(unittest.TestCase):
             verify.retain_profile_evidence(candidate, partial, partial_hashes, partial_missing)
             self.assertIn("profiles-test/headless/test-output.log", partial_missing)
             self.assertEqual((partial / "profiles-test/headless/tests.stdout").read_text(), "headlessstdout")
+            next_generation()
             final_log.write_text("headless")
             for name in ("proto-coverage.json", "coverage-unfiltered.lcov"):
                 relative = "profiles-test/headless/" + name
                 self.assertEqual((output / relative).read_bytes(), b"headless")
                 self.assertEqual(hashes[relative], hashlib.sha256(b"headless").hexdigest())
             (coverage / "profiles-test/renderer/raw/one.profraw").unlink()
+            output = Path(tmp) / "raw-missing"; output.mkdir()
             hashes, missing = {}, []
             verify.retain_profile_evidence(candidate, output, hashes, missing)
             self.assertIn("profiles-test/renderer/raw/*.profraw", missing)
             (coverage / "profiles-test/renderer/raw/one.profraw").write_text("renderer")
-            for name in ("proto-coverage.json", "coverage-unfiltered.lcov"):
+            for name in ("proto-coverage.json", "coverage-unfiltered.lcov", "cargo-metadata.json"):
                 with self.subTest(artifact=name):
+                    next_generation()
                     relative = "profiles-test/headless/" + name
                     proof = coverage / relative
                     proof.unlink()
@@ -883,6 +1064,7 @@ class FeatureProfiles(unittest.TestCase):
                     foreign = Path(tmp) / ("foreign-" + name)
                     foreign.write_text("unqualified unfiltered report")
                     proof.symlink_to(foreign)
+                    next_generation()
                     unsafe = Path(tmp) / ("linked-" + name)
                     unsafe.mkdir()
                     hashes, missing = {}, []
@@ -1000,7 +1182,9 @@ class RealInstrumentation(unittest.TestCase):
             wrapper = root / "wrapper"
             shutil.copyfile(Path(__file__).resolve().parents[1] / "scripts/rustc-coverage.py", wrapper)
             wrapper.chmod(0o700)
-            environment = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1")
+            environment = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1",
+                               CARGO_TARGET_DIR=str(root / "target/coverage"),
+                               GZ_VERIFY_BUILD_CACHE=str(root / "isolated-build-cache"))
             lock = subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root,
                                   env=environment, capture_output=True, text=True)
             self.assertEqual(lock.returncode, 0,
@@ -1013,7 +1197,7 @@ class RealInstrumentation(unittest.TestCase):
             with patch.dict(os.environ, environment, clear=True), patch.object(verify, "ROOT", root):
                 good, zero = verify.profile_coverage("headless", crates,
                     ["cargo", "test", "--locked", "--all-targets", "--features", "gpu"],
-                    root / "active", {}, wrapper, llvm, version)
+                    root / "active", {}, wrapper, llvm, version, target=root / "target/coverage")
                 self.assertFalse(zero)
                 verify.check_coverage(good, crates)
                 evidence = json.loads((root / "active/evidence.json").read_text())
@@ -1024,7 +1208,7 @@ class RealInstrumentation(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "uninstrumented"):
                     verify.profile_coverage("headless", crates,
                         ["cargo", "test", "--locked", "--all-targets"],
-                        root / "inactive", {}, wrapper, llvm, version)
+                        root / "inactive", {}, wrapper, llvm, version, target=root / "target/coverage")
             self.assertTrue(list((root / "active/raw").glob("*.profraw")))
             self.assertTrue(list((root / "inactive/raw").glob("*.profraw")))
             self.assertNotEqual((root / "active/raw").resolve(), (root / "inactive/raw").resolve())
@@ -1061,7 +1245,9 @@ fn emits_child_profile() {
             wrapper = root / "wrapper"
             shutil.copyfile(Path(__file__).resolve().parents[1] / "scripts/rustc-coverage.py", wrapper)
             wrapper.chmod(0o700)
-            environment = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1")
+            environment = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.1",
+                               CARGO_TARGET_DIR=str(root / "target/coverage"),
+                               GZ_VERIFY_BUILD_CACHE=str(root / "isolated-build-cache"))
             lock = subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root,
                                   env=environment, capture_output=True, text=True)
             self.assertEqual(lock.returncode, 0,
@@ -1072,7 +1258,7 @@ fn emits_child_profile() {
             crates = {"gz-renderer": [lib, gpu], "gz-render-worker": [main]}
             command = ["cargo", "test", "--locked", "--all-targets", "--package", "gz-renderer", "--package", "gz-render-worker", "--features", "gz-renderer/gpu"]
             with patch.dict(os.environ, environment, clear=True), patch.object(verify, "ROOT", root):
-                report_data, zero = verify.profile_coverage("renderer", crates, command, root / "profile", {}, wrapper, sysroot / "lib/rustlib" / host / "bin", version)
+                report_data, zero = verify.profile_coverage("renderer", crates, command, root / "profile", {}, wrapper, sysroot / "lib/rustlib" / host / "bin", version, target=root / "target/coverage")
                 self.assertFalse(zero)
                 verify.check_coverage(report_data, crates)
             self.assertTrue(list((root / "profile/raw").glob("worker-*.profraw")))

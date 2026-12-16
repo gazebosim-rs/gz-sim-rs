@@ -190,7 +190,6 @@ fn upstream_motor_on_a_free_base_responds_to_transport_across_reset() {
         msgs::{Double, WorldControl, WorldReset},
         prost::Message,
     };
-    use std::net::{Ipv4Addr, TcpStream};
     use zenoh::Wait;
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/worlds/upstream_joint_force.sdf");
@@ -201,15 +200,10 @@ fn upstream_motor_on_a_free_base_responds_to_transport_across_reset() {
         .declare_publisher(network.key(topic))
         .wait()
         .unwrap();
-    let scene = || {
-        let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
-        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
-        let (mut socket, _) =
-            tungstenite::client(format!("ws://127.0.0.1:{port}/"), stream).unwrap();
-        let message = socket.read().unwrap().into_text().unwrap();
-        socket.close(None).unwrap();
-        serde_json::from_str::<Value>(&message).unwrap()
-    };
+    // Reuse the maintained bounded pre-command upgrade retry. A fresh scene
+    // probe may arrive before the server has retired the previous viewer peer.
+    // Status returns the scene without issuing or replaying a control command.
+    let scene = || operator(port, &["status"], true)["scene"].clone();
     let wait_for = |epoch: u64, tick: u64| {
         let deadline = Instant::now() + TIMEOUT;
         loop {

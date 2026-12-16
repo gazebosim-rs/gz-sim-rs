@@ -272,8 +272,49 @@ struct Reading {
     reference: f64,
 }
 fn readings(server: &Server) -> BTreeMap<usize, Reading> {
-    server
-        .simulation()
+    readings_from_simulation(server.simulation())
+}
+// Poll only the real owned registration state. No simulation or sensor work
+// is admitted while the bounded readiness phase waits for asynchronous demand.
+fn wait_for_actual_demand(server: &Server, expected: &[(u64, bool)]) {
+    assert!(!expected.is_empty() && expected.len() <= 8);
+    assert!(server.simulation().is_paused());
+    let clock = (
+        server.simulation().elapsed(),
+        server.simulation().epoch(),
+        server.pending_steps(),
+    );
+    assert_eq!(clock.2, 0);
+    let before = readings(server);
+    let queued = server.counters().altimeters_queued;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        assert!(
+            Instant::now() < deadline,
+            "actual altimeter demand deadline"
+        );
+        let matched = expected.iter().all(|&(identity, active)| {
+            server.has_altimeter_subscriber(identity).unwrap() == active
+        });
+        assert_eq!(
+            (
+                server.simulation().elapsed(),
+                server.simulation().epoch(),
+                server.pending_steps(),
+            ),
+            clock
+        );
+        assert_eq!(readings(server), before);
+        assert_eq!(server.counters().altimeters_queued, queued);
+        assert!(Instant::now() < deadline, "late actual altimeter demand");
+        if matched {
+            break;
+        }
+        std::thread::yield_now();
+    }
+}
+fn readings_from_simulation(simulation: &Simulation) -> BTreeMap<usize, Reading> {
+    simulation
         .world()
         .iter_entities()
         .filter_map(|e| {
@@ -371,29 +412,153 @@ fn step(server: &mut Server, peer: &mut Peer, recording: &[bool], sequences: &mu
     }
     assert_eq!(server.counters().altimeters_queued - counter, changed);
 }
+// Demand matching is asynchronous. Count the observed active prefix exactly;
+// no sample or noise draw is required before the first actual acquisition.
+fn acquisition_count(first: Option<Duration>, target: Duration, period_ms: u64) -> u64 {
+    let first = first.expect("actual acquisition required by fixed cutoff");
+    assert!(!first.is_zero() && first <= target);
+    let first_ms = u64::try_from(first.as_millis()).unwrap();
+    let target_ms = u64::try_from(target.as_millis()).unwrap();
+    assert_eq!(first, Duration::from_millis(first_ms));
+    assert_eq!(target, Duration::from_millis(target_ms));
+    1 + target_ms / period_ms - first_ms / period_ms
+}
+fn reference_at_observed_activation(
+    text: &str,
+    activation: &BTreeMap<usize, Duration>,
+) -> BTreeMap<usize, Reading> {
+    assert!(!activation.is_empty());
+    let mut fresh = load(text);
+    let sensors = activation
+        .keys()
+        .map(|&index| {
+            let identity = id(&fresh, &format!("default::rig{index}::body::altimeter"));
+            (index, entity_by_id(fresh.world(), identity).unwrap())
+        })
+        .collect::<Vec<_>>();
+    // Only the observed activation time crosses into this independent loaded
+    // simulation. Physics, geometry, cadence, seeded noise and values are fresh.
+    // Keep the original forty 1ms steps, including the inactive prefix.
+    for millis in 1..=40 {
+        let at = Duration::from_millis(millis);
+        gz_sim_scene::set_altimeter_interest(
+            &mut fresh,
+            sensors
+                .iter()
+                .filter(|(index, _)| activation[index] <= at)
+                .map(|(_, entity)| *entity),
+        );
+        fresh.step_exact(1).unwrap();
+    }
+    assert_eq!(fresh.elapsed(), Duration::from_millis(40));
+    readings_from_simulation(&fresh)
+}
+#[test]
+fn delayed_activation_keeps_the_exact_native_cadence_prefix_count() {
+    for period in [10, 20, 40] {
+        for first in [1, 10, 11, 19, 20, 21, 40] {
+            let mut schedule = gz_sim_scene::SensorSchedule::new(1000.0 / period as f64).unwrap();
+            let acquired = (first..=40)
+                .filter(|&millis| {
+                    schedule
+                        .take_sample(Duration::from_millis(millis), false)
+                        .unwrap()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(acquired[0], first);
+            assert_eq!(acquired.last(), Some(&40));
+            assert_eq!(
+                acquired.len() as u64,
+                acquisition_count(
+                    Some(Duration::from_millis(first)),
+                    Duration::from_millis(40),
+                    period
+                )
+            );
+            if period == 10 && first == 20 {
+                assert_eq!(acquired, vec![20, 30, 40]);
+            }
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "actual acquisition required by fixed cutoff")]
+fn inactive_topic_cannot_satisfy_the_fixed_cutoff() {
+    acquisition_count(None, Duration::from_millis(40), 10);
+}
+
 fn cutoff(
     server: &mut Server,
     peer: &mut Peer,
     indices: &[usize],
     recording: &mut [bool],
     sequences: &mut [u64],
-) {
+) -> BTreeMap<usize, Duration> {
+    let demanded = indices
+        .iter()
+        .map(|&index| {
+            (
+                id(
+                    server.simulation(),
+                    &format!("default::rig{index}::body::altimeter"),
+                ),
+                true,
+            )
+        })
+        .collect::<Vec<_>>();
+    wait_for_actual_demand(server, &demanded);
     let now = server.simulation().elapsed().as_millis() as u64;
     let target = (now / 40 + 1) * 40;
+    let mut received = vec![0_u64; recording.len()];
+    let mut activation = BTreeMap::new();
     for &index in indices {
-        peer.prime(index, Duration::from_millis(target));
+        assert!(!recording[index]);
+        peer.prime_any(index);
     }
     for _ in now..target {
+        let before = readings(server);
+        // Observe each actual acquisition before another simulation step,
+        // rather than burst past unobserved packets on a Drop publisher.
         step(server, peer, recording, sequences);
+        let after = readings(server);
+        for &index in indices {
+            let Some(&r) = after.get(&index) else {
+                continue;
+            };
+            if before
+                .get(&index)
+                .is_some_and(|old| (old.epoch, old.time) == (r.epoch, r.time))
+            {
+                continue;
+            }
+            assert_eq!(r.epoch, server.simulation().epoch());
+            if !recording[index] {
+                // The first positive sample can precede the aligned cadence.
+                // Prime preserves that sample; all later packets use the
+                // unchanged strict cadence and contiguous sequence checks.
+                assert!(r.time > Duration::from_millis(now));
+                assert!(activation.insert(index, r.time).is_none());
+                peer.cutoff(index);
+                sequences[index] = receive(peer, index, r) + 1;
+                peer.arm(index);
+                recording[index] = true;
+            }
+            received[index] += 1;
+        }
     }
     for &index in indices {
-        peer.cutoff(index);
+        let expected = acquisition_count(
+            activation.get(&index).copied(),
+            Duration::from_millis(target),
+            PERIODS[index],
+        );
         let r = readings(server)[&index];
         assert_eq!(r.time, Duration::from_millis(target));
-        sequences[index] = receive(peer, index, r) + 1;
-        peer.arm(index);
-        recording[index] = true;
+        assert_eq!(received[index], expected);
+        assert!(recording[index]);
     }
+    activation
 }
 #[test]
 fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_retirement() {
@@ -423,10 +588,21 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
                 )
             })
             .collect::<Vec<_>>();
+        wait_for_actual_demand(
+            &server,
+            &identities
+                .iter()
+                .map(|&identity| (identity, false))
+                .collect::<Vec<_>>(),
+        );
+        assert!(matches!(
+            server.has_altimeter_subscriber(0),
+            Err(Error::AltimeterIdentity)
+        ));
         let mut peer = start_peer(&network, &options, count, &server);
         let mut recording = vec![false; count];
         let mut sequences = vec![0; count];
-        cutoff(
+        let _ = cutoff(
             &mut server,
             &mut peer,
             &(0..count).collect::<Vec<_>>(),
@@ -445,6 +621,7 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
         assert_eq!(server.counters().altimeters_queued, count_before);
         peer.unwatch(0);
         recording[0] = false;
+        wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], true)]);
         let deadline = Instant::now() + Duration::from_secs(5);
         while readings(&server).contains_key(&0) {
             assert!(Instant::now() < deadline);
@@ -459,11 +636,18 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
         assert!(readings(&server)[&1].time > peer_before.time);
         peer.watch(0);
         peer.ready(&server.zenoh_session());
-        cutoff(&mut server, &mut peer, &[0], &mut recording, &mut sequences);
+        let _ = cutoff(&mut server, &mut peer, &[0], &mut recording, &mut sequences);
         for (index, active) in recording.iter_mut().enumerate() {
             peer.unwatch(index);
             *active = false;
         }
+        wait_for_actual_demand(
+            &server,
+            &identities
+                .iter()
+                .map(|&identity| (identity, false))
+                .collect::<Vec<_>>(),
+        );
         let epoch = server.simulation().epoch();
         assert!(server.apply_local_control(WorldControl {
             pause: true,
@@ -490,7 +674,7 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
             peer.watch(index);
             peer.ready(&server.zenoh_session());
         }
-        cutoff(
+        let activation = cutoff(
             &mut server,
             &mut peer,
             &(0..count).collect::<Vec<_>>(),
@@ -498,17 +682,7 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
             &mut sequences,
         );
         let reset = readings(&server);
-        let mut fresh = network.server(load(&text), network.options()).unwrap();
-        fresh.set_interest_policy(InterestPolicy::Always);
-        for _ in 0..40 {
-            assert!(fresh.apply_local_control(WorldControl {
-                pause: true,
-                multi_step: 1,
-                ..Default::default()
-            }));
-            fresh.update().unwrap();
-        }
-        let expected = readings(&fresh);
+        let expected = reference_at_observed_activation(&text, &activation);
         for index in 0..count {
             let a = reset[&index];
             let b = expected[&index];
@@ -518,11 +692,14 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
                 [b.position, b.velocity, b.reference].map(f64::to_bits)
             );
         }
-        fresh.shutdown();
         peer.unwatch(0);
         recording[0] = false;
         let model = id(server.simulation(), "default::rig0");
         remove_through_canonical_service(&mut server, &network, &options, model);
+        assert!(matches!(
+            server.has_altimeter_subscriber(identities[0]),
+            Err(Error::AltimeterIdentity)
+        ));
         peer.assert_retired(0);
         let before = readings(&server)[&1];
         for _ in 0..40 {
@@ -535,6 +712,10 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
         }
         server.shutdown();
         assert!(matches!(server.update(), Err(Error::WorldClosed)));
+        assert!(matches!(
+            server.has_altimeter_subscriber(identities[1]),
+            Err(Error::WorldClosed)
+        ));
         for index in 1..count {
             peer.assert_retired(index);
         }
@@ -617,6 +798,30 @@ fn rust_wire_readiness_requires_every_real_topic_route() {
         .server(load(&xml(2, false)), options.clone())
         .unwrap();
     let sender = server.zenoh_session();
+    let identities = [0, 1].map(|index| {
+        id(
+            server.simulation(),
+            &format!("default::rig{index}::body::altimeter"),
+        )
+    });
+    wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], false)]);
+    assert_eq!(
+        (
+            server.simulation().elapsed(),
+            server.simulation().epoch(),
+            server.pending_steps()
+        ),
+        (Duration::ZERO, 0, 0)
+    );
+    assert!(readings(&server).is_empty());
+    assert_eq!(server.counters().altimeters_queued, 0);
+    assert!(matches!(
+        server.has_altimeter_subscriber(0),
+        Err(Error::AltimeterIdentity)
+    ));
+    server.set_interest_policy(InterestPolicy::Always);
+    assert!(!server.has_altimeter_subscriber(identities[0]).unwrap());
+    server.set_interest_policy(InterestPolicy::Subscribers);
     let routes = (0..2)
         .map(|index| {
             Route::message::<Altimeter>(
@@ -644,14 +849,27 @@ fn rust_wire_readiness_requires_every_real_topic_route() {
     };
     peer.watch(0);
     wait_for(&peer, [true, false]);
+    wait_for_actual_demand(&server, &[(identities[0], true), (identities[1], false)]);
     peer.watch(1);
     wait_for(&peer, [true, true]);
+    wait_for_actual_demand(&server, &[(identities[0], true), (identities[1], true)]);
     peer.ready(&sender);
     peer.unwatch(0);
     wait_for(&peer, [false, true]);
+    wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], true)]);
     peer.unwatch(1);
     wait_for(&peer, [false, false]);
+    wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], false)]);
+    sender.close().wait().unwrap();
+    assert!(matches!(
+        server.has_altimeter_subscriber(identities[0]),
+        Err(Error::WorldClosed)
+    ));
     server.shutdown();
+    assert!(matches!(
+        server.has_altimeter_subscriber(identities[1]),
+        Err(Error::WorldClosed)
+    ));
     peer.assert_all_retired();
     peer.finish();
 }

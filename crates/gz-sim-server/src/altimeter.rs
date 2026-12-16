@@ -272,6 +272,27 @@ impl Stream {
 }
 
 impl Server {
+    /// Whether this live sensor's owned publisher presently sees a subscriber.
+    ///
+    /// Reads the same registration state used by subscriber-driven acquisition,
+    /// without ticking or changing the sampling phase. A match does not prove
+    /// delivery. Unknown or retired identities return `AltimeterIdentity`;
+    /// closed worlds return `WorldClosed`, unavailable declarations `WorldNetwork`.
+    pub fn has_altimeter_subscriber(&self, sensor: u64) -> Result<bool, Error> {
+        if self.is_shutdown || self.world_io.session.is_closed() {
+            return Err(Error::WorldClosed);
+        }
+        let stream = self
+            .altimeters
+            .iter()
+            .find(|stream| stream.identity == sensor && stream.live(&self.simulation))
+            .ok_or(Error::AltimeterIdentity)?;
+        stream
+            .publisher
+            .matching()
+            .map_err(|error| Error::WorldNetwork(error.to_owned()))
+    }
+
     pub(super) fn refresh_altimeter_interest(&mut self) {
         if self.interest_policy == InterestPolicy::Always {
             gz_sim_scene::clear_altimeter_interest(&mut self.simulation);

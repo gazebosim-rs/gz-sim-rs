@@ -4,7 +4,7 @@
 use super::*;
 use crate::{arm_sheet, fold_hold, fold_mesh};
 use glam::DQuat;
-use gz_sim_scene::deformable::set_material_resolution;
+use gz_sim_scene::deformable::{MaterialResolutionError, set_material_resolution};
 use serde::Serialize;
 
 pub(super) const APPROACH: usize = 1650;
@@ -190,14 +190,37 @@ struct Outcome {
     loaded_at_fixed_target: bool,
 }
 
+fn admit_trial_output(output: &Path) -> std::io::Result<()> {
+    Recording::admit_output(output, &["world.sdf", "particle-frames.json", "trace.json"])
+}
+
+fn admit_trial_clock(sim: &Simulation, clock: (u32, u32)) -> Result<()> {
+    // These input-only refusals cannot become valid after the approach. Keep
+    // the final setter for material, shared-clock and slip-transition checks.
+    if clock.0 == 0 || clock.1 == 0 || u128::from(clock.0) > sim.step_duration().as_nanos() {
+        return Err(MaterialResolutionError::InvalidResolution.into());
+    }
+    Ok(())
+}
+
 fn trial(
     columns: usize,
     out: &Path,
     clock: (u32, u32),
     hold_after: Option<usize>,
 ) -> Result<Outcome> {
+    let suffix = if hold_after.is_some() {
+        "-fixed"
+    } else if clock == REFERENCE {
+        "-fine"
+    } else {
+        ""
+    };
+    let dir = out.join(format!("mesh-{columns}{suffix}"));
+    admit_trial_output(&dir)?;
     let scene = closing_sheet_scene::scene(columns)?;
     let mut r = Recording::new(&scene, "fold_closure.sdf", "default")?;
+    admit_trial_clock(&r.sim, clock)?;
     let ctrl = arm::Controller::new(&r.sim)?;
     let jaws = Jaws::new(&r)?;
     let mut frames = vec![];
@@ -258,14 +281,6 @@ fn trial(
     let threshold = bracket(&stages);
     let last = r.frames.len() - 1;
     let captures = json!({"approach":0,"held":APPROACH/STRIDE,"closure":last});
-    let suffix = if hold_after.is_some() {
-        "-fixed"
-    } else if clock == REFERENCE {
-        "-fine"
-    } else {
-        ""
-    };
-    let dir = out.join(format!("mesh-{columns}{suffix}"));
     r.save(&dir)?;
     fs::write(dir.join("world.sdf"), scene)?;
     write_json(
@@ -352,6 +367,14 @@ fn completed<T>(
 }
 
 fn run_comparison(out: &Path, simulate: Simulate) -> Result<()> {
+    admit_output_files(out, &["comparison.json"])?;
+    // These four destinations are unconditional. Conditional fixed-target
+    // controls are admitted when trial actually selects them.
+    for columns in [5, 7] {
+        for suffix in ["", "-fine"] {
+            admit_trial_output(&out.join(format!("mesh-{columns}{suffix}")))?;
+        }
+    }
     let jobs = std::thread::scope(|scope| {
         let jobs = [5, 7].map(|columns| {
             (

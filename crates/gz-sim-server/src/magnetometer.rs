@@ -277,6 +277,27 @@ impl Stream {
 }
 
 impl Server {
+    /// Whether this live sensor's owned publisher presently sees a subscriber.
+    ///
+    /// Reads the same registration state used by subscriber-driven acquisition,
+    /// without ticking or changing the sampling phase. A match does not prove
+    /// delivery. Unknown or retired identities return `MagnetometerIdentity`;
+    /// closed worlds return `WorldClosed`, unavailable declarations `WorldNetwork`.
+    pub fn has_magnetometer_subscriber(&self, sensor: u64) -> Result<bool, Error> {
+        if self.is_shutdown || self.world_io.session.is_closed() {
+            return Err(Error::WorldClosed);
+        }
+        let stream = self
+            .magnetometers
+            .iter()
+            .find(|stream| stream.identity == sensor && stream.live(&self.simulation))
+            .ok_or(Error::MagnetometerIdentity)?;
+        stream
+            .publisher
+            .matching()
+            .map_err(|error| Error::WorldNetwork(error.to_owned()))
+    }
+
     pub(super) fn refresh_magnetometer_interest(&mut self) {
         if self.interest_policy == InterestPolicy::Always {
             gz_sim_scene::clear_magnetometer_interest(&mut self.simulation);

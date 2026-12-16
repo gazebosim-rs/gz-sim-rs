@@ -367,7 +367,7 @@ fn drop_feedback_after_matching_callback(
     peer: &mut Peer,
     sender: &zenoh::Session,
     key: &str,
-) -> (u64, u64) {
+) -> Instant {
     let deadline = Instant::now() + Duration::from_secs(5);
     let publisher = sender.declare_publisher(key.to_owned()).wait().unwrap();
     let receipt = Arc::new((Mutex::new(MatchingReceipt::default()), Condvar::new()));
@@ -413,10 +413,10 @@ fn drop_feedback_after_matching_callback(
     // The same handle must acknowledge true before client undeclaration. A
     // negative receipt at or before this generation cannot satisfy retirement.
     peer.unwatch(0);
-    let negative = wait(false, positive);
+    wait(false, positive);
     drop(listener);
     drop(publisher);
-    (positive, negative)
+    deadline
 }
 fn drop_feedback(peer: &mut Peer) {
     peer.unwatch(0);
@@ -672,23 +672,30 @@ fn real_wire_named_imu_packets_keep_motion_channels_through_demand_pause_reset_a
                     "paused IMU holds the acquired sample"
                 );
             }
-            drop_feedback_after_matching_callback(
+            let retirement_deadline = drop_feedback_after_matching_callback(
                 &mut peer,
                 &server.zenoh_session(),
                 &options.topic_key("/m43/imu").unwrap(),
             );
-            let mut no_demand = None;
-            for _ in 0..16 {
+            let no_demand = loop {
+                assert!(
+                    Instant::now() < retirement_deadline,
+                    "an actual full due interval without acquisition is required before the demand deadline"
+                );
                 let before = sample(&server);
                 let count = server.counters().imus_queued;
                 advance(&mut server, &mut peer, 10, None, &mut history);
-                if sample(&server) == before && server.counters().imus_queued == count {
-                    no_demand = before;
-                    break;
+                if sample(&server) == before
+                    && server.counters().imus_queued == count
+                    && Instant::now() < retirement_deadline
+                {
+                    break before.expect("demand retirement preserves the acquired sample");
                 }
-            }
-            let no_demand =
-                no_demand.expect("an actual full due interval without acquisition is required");
+                // The independent publisher's callback does not fence the server's
+                // callback. Allow its executor to run within the SAME five-second
+                // deadline, then prove retirement using a complete due interval.
+                std::thread::sleep(Duration::from_millis(1));
+            };
             let queued = server.counters().imus_queued;
             advance(&mut server, &mut peer, 20, None, &mut history);
             assert_eq!(

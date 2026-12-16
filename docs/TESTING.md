@@ -33,28 +33,530 @@ fails on any test failure; coverage, assertions, thresholds and required jobs st
 unchanged. Inspect all available failures and batch their corrections before the
 next required pass.
 
+Both instrumented Cargo test profiles default to optimization level 1 with debug
+assertions and integer overflow checks explicitly enabled, plus 16 codegen units.
+Coverage commands use exact versioned Cargo package overrides at level 2 for
+`gz-physics-rapier:1.2.0`, `gz-physics-multifidelity:1.2.0`,
+`gz-physics-xpbd:1.2.0`,
+`rapier3d-f64:0.36.1`, `parry3d-f64:0.31.1`, `glamx:0.3.1`,
+`glam:0.33.12` and `libm:0.2.16`. Other locked versions, including other glam
+versions, retain the default. The same overrides reach preparation, grouped test
+execution and coverage course builds. Ordinary and release commands are unchanged.
+
+The checked-in contract, producer environment/evidence, aggregate admission and
+independent auditors bind the exact policy. Each profile retains actual locked,
+offline Cargo metadata; admitted test/program coverage objects bind their Cargo
+package ID to its name/version and one required optimization level. They cannot
+accept either level interchangeably. Cargo's host build scripts, proc macros and
+their dependencies retain their separate existing build policy. Cargo 1.97.1's
+artifact JSON has no codegen-unit field; the native two-member Cargo regression
+checks actual rustc flags for default 1/named 2 and codegen 16, runtime numerical
+safety, fresh pass/fail and RAW despite restored compiler binaries.
+Every retained workload, numeric oracle and strict coverage threshold is unchanged.
+Uniform opt2 targeted the earlier 15–16 minute pressure bottleneck, but compilation
+became dominant. The later codegen256 attempt built headless in 13m29s and renderer
+in 17m25s and still exhausted the shared budget; it established no throughput pass.
+The mixed policy targets compilation while retaining selected numerical kernels
+at opt2. Generic math may be instantiated in its caller, and CLI/core/scene/Bevy
+per-tick work remains opt1; neither pressure runtime nor complete throughput is
+proven by selecting those dependencies. The full cold-build/runtime tradeoff
+requires final measurement. Workloads and deadline limits are unchanged.
+The compiler-cache namespace retains the historical layout-2 compatibility salt
+for the coverage contract. Changing a package optimization level therefore keeps
+unaffected compiler products available; Cargo's own unit/profile fingerprints
+rebuild the affected package and dependents. This salt is not a current Source
+hash: the complete current contract is still authenticated by the profile gate,
+actual Cargo artifact profiles and all evidence readers. Compiler, platform,
+manifest, lockfile, wrapper and global flag changes retain their existing namespace
+separation. A native regression checks legacy-key compatibility, actual affected
+recompilation and unaffected reuse, numerical safety and fresh pass/fail counters.
+No Cargo fingerprints or build-product timestamps are rewritten. All rebuilds,
+cache I/O and setup/cleanup consume the same deadline. Earlier profile evidence
+cannot qualify the changed policy, and no warming or retry is excluded from timing.
+
+Scene integration targets share eight suite compiler units while the maintained
+executor selects each original module in a separate fresh process. Original test
+bodies, case names, standalone targets and numeric/coverage oracles remain inputs
+to the full Source and roster gates. This layout change has not yet demonstrated
+whole-cycle throughput.
+
+The scene manifest alone has a narrow compiler-storage compatibility projection:
+`autotests=false` and unique explicit integration-test name/path tables may change
+without discarding compatible libraries, only when every other parsed manifest
+field exactly matches the authenticated pre-suite baseline. Unknown target keys,
+foreign paths, changed dependencies/features/package/build/lib/example/profile
+semantics and other manifests retain their actual hash and namespace separation.
+The projection never substitutes a historical manifest for Cargo or Source/evidence
+authentication; Cargo fingerprints all actual test targets. No build product,
+fingerprint, source timestamp or passing test result is adopted by this projection.
+
+Build caches retain selected expensive compiler executables as well as libraries. A cache hit is
+never a test result: Cargo validates the current graph, every retained test runs,
+and each run writes fresh RAW counters and evidence. Executable selection is
+deterministic and bounded to 3 GiB per coverage role and 256 MiB for ordinary
+checks. Priority executables are selected first; eligible nonpriority executables
+fill the remaining byte budget in deterministic order. Other executables are omitted only from the archive and rebuilt by
+Cargo. No physical compiler product or evidence is deleted. This bounds additional
+cache cost; additional executable reuse begins only after a successful new cache
+save, and its timing still requires actual measurement.
+CI saves checkout timestamps
+with each tracked file's content digest and Git mode. Before verification snapshots
+are taken, only byte-and-mode-identical files in the mutable hosted checkout may
+recover their saved timestamps. Changed or new files cannot inherit old times and must be newer than the
+previous post-build context publication;
+unsafe, mismatched or incomplete records refuse restoration. Frozen qualification
+trees are never changed. The first cache miss and all cache I/O count in the budget.
+
+Local staged verification now exports fresh Git-index bytes to one stable, disposable
+path inside its admitted compiler namespace. The existing guardian must still hold
+the exclusive cache lock. An existing export is refused; no unknown leftover is
+adopted or removed. Exact Git blobs, modes and physical paths are checked before
+unchanged input timestamps can be restored, using the same internal timestamp
+logic as CI. The public CI entry point still requires its authenticated mutable
+Actions checkout. Stable paths also preserve actual absolute protobuf watches and
+compile-time manifest directories; timestamps alone did not address those inputs.
+
+After the child returns and original evidence is retained, all staged inputs are
+checked again. Only this operation's owned export is cleaned up, then completed
+compiler-input times may be published. A reaped nonzero child remains failed;
+an unreturned child leaves its export for inspection and publishes no context.
+Changed or newly tracked input must postdate the previous completed publication.
+Fresh RAW counters, tests, strict coverage and independent audits always run.
+The first stable-path adoption is cold and counts inside the original deadline;
+subsequent reuse and whole-cycle timing require actual verification.
+
+The protobuf generator also watches its whole schema directory. File-only timestamp
+restoration left that directory newer after checkout, a source-supported cause of
+unnecessary rebuilds; it is not established as the only cause. Existing schema-1
+cache records can now derive directory times from the latest authenticated prebuild
+schema-file time, only when the exact canonical schema roster, manifest, policy and
+generator remain unchanged. The current physical file/directory closure must match
+that roster with safe ownership, types and modes, before and after normalization.
+These are derived times, not observed historical directory modes or times. Changed
+or incomplete canonical inputs skip directory normalization; undeclared physical
+entries refuse it. The whole-directory watcher and fresh generated-schema audits
+remain mandatory. A native Cargo regression checks actual warm freshness and
+changed, removed and unexpected inputs. System-tool times, Cargo fingerprints and
+build outputs are not rewritten. End-to-end timing remains unproven until the final
+verification cycle completes.
+
+On Linux hosts with at least four available CPUs, coverage first prepares the
+serial-transfer pressure executable with the same package selection, features,
+compiler wrapper and profile settings as the complete build. An owned immutable
+copy runs the two unchanged pressure courses while Cargo builds the remaining
+targets. On four-CPU hosts using the default four build jobs, Cargo's existing
+GNU FIFO jobserver shares exactly four slots: one implicit Cargo slot and three
+tokens, with two tokens leased to pressure. Each token returns only after the
+maintained owner reaps that pressure child, allowing Cargo to grow from two to
+three to four jobs instead of retaining two jobs after pressure finishes. The
+owned0600 FIFO is identity-checked and removed after all jobs retire; foreign
+jobserver flags are refused. The capability reaches only the compiler command,
+not runtime/discovery contexts. Other allocations retain the existing policy.
+This uses no additional runner or watcher. The full build must reproduce
+the exact early Cargo artifact identity and executable bytes. All pressure cases,
+fresh RAW and original transcripts are required; they are not executed a second
+time later. Smaller hosts retain the existing sequential preparation path. This
+removes the complete-build barrier before long pressure execution; its net
+benefit and build-contention cost require the final timed cycle.
+
+The auxiliary Rapier/TPE and RGB tests use the same optimized test policy as the
+coverage profiles, including debug assertions and overflow checks. Their CPU and
+RGB Cargo graphs run sequentially in the admitted headless compiler lane. Each
+finishes its tests, RAW export and immutable executable copies before the next
+feature graph builds. The wire course uses the saved CPU executable and finishes
+before headless coverage starts. Local ordinary checks and renderer coverage
+start independently in their separate lanes; only headless coverage waits for
+those auxiliary checks. Stable wrapper publication is atomic and content-addressed. Standalone
+qualifiers without an admitted cache retain private disposable build directories.
+Retained cache records explicitly state that the target was not removed and bind
+locked Cargo metadata, exact package optimization levels and wrapper identity.
+
+On at most four available CPUs, the three existing CLI example families
+(`local_robot_foundations`, `terrain_walk`, `walking_robot`) expose each actual
+libtest case directly to the existing shared four-process admission budget.
+The prepared executor interleaves their case queues with the remaining CLI roots;
+no serial parent consumes a slot while hiding another child queue. Each case uses
+its original exact-case arguments, Cargo working directory, environment, provider
+bindings and fresh RAW prefix. Actual all/ignored listings and per-case rows remain
+retained for independent roster checks. Hosted matrix shards additionally expose `serial_transfer` cases, keeping local
+unsharded execution unchanged. Each within-test simulation, reset, repeat and
+concurrency oracle stays intact.
+Other original modules retain their process boundaries. Larger-host local execution remains unchanged. Explicit requests and
+original ownership, deadline and cancellation guards remain. The fixed 60-second wire course and every positive physics workload are
+unchanged. Early validation avoids running physics for already invalid inputs.
+The effect on complete cold and warm verification still requires measurement.
+
+Primary test executables also use the existing prepared Cargo-context executor.
+Runtime discovery preserves each package's working directory, environment, binary
+providers and test arguments. Every prepared root executes exactly once with fresh
+RAW counters. Measured expensive primary roots run first, within the shared process
+admission limit; this changes scheduling, not the test roster or numerical work.
+The completed prior cycle took 25m33s locally and failed during final processing;
+the new scheduling has not yet established a successful complete duration.
+
+## Hosted verification budget and build cache
+
+The simulator workflow uses fifteen physical jobs on standard `ubuntu-24.04`
+runners. `verify-ordinary` runs format, both Clippy configurations, documentation,
+Python and ordinary hardware rejection checks. Each of `verify-core-inputs`,
+`verify-core-renderer` and `verify-renderer-inputs` has four matrix shards, with
+fail-fast disabled. These are respectively the headless core, renderer core and
+independent renderer companion cohorts. `verify-core` aggregates ordinary and
+both core cohorts; `verify-renderer` separately aggregates the companion cohort.
+All fifteen jobs are required for acceptance. Local staged verification remains a
+complete unsharded run.
+
+Each coverage producer prepares the complete canonical Cargo graph. Deterministic
+partitioning assigns each execution unit to exactly one shard in its cohort.
+Discovery, ignored-case decisions, Cargo runtime context and fresh RAW ownership
+remain authenticated. A successful shard is provisional execution evidence, not a
+coverage pass. Final aggregation requires all four disjoint, complete shard rosters,
+matching Source/compiler/graph identities and successful ordinary proof where
+applicable. It merges the actual LLVM RAW counters against matching native
+objects, exports coverage, and applies unchanged strict workspace, per-crate and
+changed-line gates once. Coverage percentages and region maxima are never summed.
+Auxiliary checks have an explicit owner in the core union. The companion cannot
+borrow execution results from the core cohort.
+
+Only shard zero transports native coverage objects and saves the shared cohort's
+compiler cache; the companion restores compatible renderer products without a
+duplicate cache save. The hosted object transport is separately bounded to 1,500
+regular objects, 512 MiB per object, 16 GiB expanded and 8 GiB compressed per
+profile. Native tar and zstd level 1 avoid expensive recompression; exact numeric
+members exclude links and escaping paths. Finalizers use these authenticated
+objects without rebuilding the compiler graph. Transport originals remain in
+hosted producer artifacts with identities and provenance. Final coverage artifacts
+exclude derivative object bodies, preserving the coordinator's existing proof
+allocation. The independent final reader authenticates transport metadata and
+object digest bindings; it does not claim to independently download and rehash
+the remote object bodies. No paid runner or additional local compiler cleanup is
+introduced by this matrix. The coordinator caps the final core ZIP at 2 GiB and
+the companion ZIP at 1 GiB, plus 256 MiB Source and 16 MiB job logs: 3.266 GiB
+total within its existing 4 GiB write allocation. Each decoded ZIP remains
+bounded to 4 GiB in shared-memory scratch with live free-space guards. Exceeding
+these bounds fails; it does not discard evidence or extend the deadline.
+
+Every job's first step authenticates its workflow run before checkout, derives
+one UTC deadline from `run.created_at + 44 minutes`, and converts the remaining
+time to its local monotonic clock. Queue and setup time are already consumed;
+children cannot renew the budget. The deterministic profile directory is
+`profiles-ci-<run_id>-<attempt>` across producers and the aggregator. Job timeouts
+are 44 minutes. The coordinator cancels pending work at 43 minutes 59 seconds and
+retains a final cleanup interval inside its 44 minute 59 second bound. Static
+GitHub setup, artifact and job timeouts alone are not a workflow-wide deadline;
+external queues, provider stalls and network availability cannot be guaranteed.
+Timeout, cancellation, incomplete evidence or failed checks remain failures,
+never evidence of successful verification within the owner’s 45-minute allowance.
+
+The ordinary job uploads `ordinary-verification-<id>-<attempt>`. The twelve
+coverage producers upload `core-headless-inputs-shard<N>-<id>-<attempt>`,
+`core-renderer-inputs-shard<N>-<id>-<attempt>` and
+`renderer-companion-inputs-shard<N>-<id>-<attempt>`. The final artifacts remain
+`render-coverage-<id>-<attempt>` and
+`renderer-companion-coverage-<id>-<attempt>`. All fifteen originals are required.
+Finalizers download exact artifact names into separate shard directories with
+pinned native Actions. Producer index digests use distinct matrix output names,
+so one shard cannot overwrite another's trusted output. The ordinary guardian
+digest binds actual zero exit, return/reap, full before/after Source identity and
+its original file manifest. The core retains that proof under
+`verification/ordinary/`.
+
+The two final ZIPs remain the independent DATA download inputs. They preserve
+original shard indexes and execution provenance, with explicit deterministic RAW
+relocation to avoid process-ID collisions. Original channels are not rewritten.
+The reader authenticates current API run/attempt/job/artifact identity, trusted
+index digests and each retained original byte before accepting the complete union.
+PR API head SHA and checked-out merge Source SHA remain distinct and bound.
+
+Every branch push remains gated; same-repository PR events reuse their branch's
+push gate rather than duplicate it. Fork PRs retain the full gate and the existing
+checkout semantics. Workflow-level same-ref concurrency cancels stale runs
+without cancelling sibling jobs. Cancellation requests bounded owned-process
+cleanup; namespace restoration and partial upload are attempted, and their
+actual outcomes must be retained.
+
+Main push jobs may reuse only an earlier successful review-branch push for the
+identical commit and repository. All fifteen unique physical job roles must have actually
+executed their verifier successfully and all fifteen original attempt artifacts
+must be unexpired. Original completion must strictly predate Main creation;
+equal-second timestamps or other uncertainty run the complete graph instead.
+Review jobs cannot reuse, so proof cannot become transitive. Reuse explicitly
+names the original run and states that no checks executed in the Main job.
+Only the optional one-minute metadata lookup may fail without failing a gate;
+its missing output falls back to full verification. Aggregate input authentication
+is mandatory and fails closed. Normal hooks and exact-commit qualification remain
+required before promotion.
+
+Pinned upstream cache restore/save steps retain only Cargo registry/git downloads
+and the owned `GZ_VERIFY_BUILD_CACHE` compiler lanes. Keys bind the job role,
+OS/architecture, pinned compiler and actual native/image fingerprint, manifests,
+locks, configuration, instrumentation wrapper and profile contract. Cargo still
+checks its fingerprints; all tests, graphs and RAW are fresh. Never cache RAW,
+coverage evidence, passing status, Python environments or qualification results.
+Optional saves retain the existing v1 path lists, keys and cache version. The
+trusted completed guardian records its selected compiler namespace; admission
+binds that canonical owned direct child to the job's cache base. Save-only GNU
+`TAR_OPTIONS` names one fresh owned 0600 exclusion list under that namespace.
+The bounded list excludes other 64-hex namespaces and final ELF executables in
+current lanes' `debug/deps`, `debug/examples` and direct `debug` outputs. Compiler
+`.rlib`/`.rmeta`/`.o` (including executable-mode objects), proc-macro `.so`,
+`debug/build` scripts,
+Cargo downloads and other current compiler metadata remain cached. The list
+excludes itself and any strictly validated older owned 0600 control lists; repeated
+admission preserves those originals and never applies their contents. All
+original files remain in place with unchanged bytes/modes.
+Native compressed GNU-tar controls verify both omitted executables and retained
+compiler products, registry sources and original bytes.
+
+Admission refuses foreign tar options, unknown base entries, symlinks, unsafe
+ownership/modes and ambiguous paths. Scans are capped at 200,000 entries overall,
+50,000 per directory, 1,500 final executables and 20 seconds while retaining strictly
+more than 120 seconds for saving. Exclusion content is at most 512 KiB; the single
+`--exclude-from` option is at most 32 KiB, avoiding a large process environment.
+Only safe absolute ASCII paths without whitespace, quotes, backslashes or glob
+metacharacters are accepted. Save-only `ZSTD_CLEVEL=1`, the two-minute save cap,
+v1 path lists/keys/cache version, five-minute restore cap and original shared
+deadline remain unchanged. The companion restores compatible renderer products
+but does not upload a duplicate compiler cache. Existing full-base v1 archives
+remain restorable. Cargo validates restored executable fingerprints; all tests,
+RAW and qualification evidence remain fresh. Current executable admission uses
+6 GiB for headless, 8 GiB for renderer and 256 MiB for ordinary, retaining the
+current completed graph and existing priorities. The observed current archives
+total 5,391,636,545 compressed bytes. Larger-save compressed size, quota fit and
+whole-window improvements remain unproven until measured. The observed
+pair of 6.78 GB renderer archives exceeded the default 10 GB repository cache
+capacity and displaced headless products; the source exclusion addresses that
+concrete footprint without deleting local compiler products or evicting caches.
+
+A same-repository review ref may start a fresh `workflow_dispatch` qualification.
+Its authenticated API `created_at` anchors the same 44-minute original deadline;
+ref, head SHA, repository, attempt and all fifteen fresh gates remain required.
+Manual dispatch does not reuse a prior success or renew an expired rerun clock.
+Changed-line coverage uses the committed parent (`HEAD^`) when available; a
+missing comparison base checks all Sources. It does not depend on a mutable
+Main branch.
+A later Main push may reuse a fully successful prior review push or dispatch only
+through the existing exact-SHA, fifteen-role, original artifact, expiry and
+completion-before-Main checks. The dispatch itself always runs fresh gates.
+A failed check remains failed even when compiler products can be saved.
+
+The restore action has a five-minute maximum within the shared 44-minute
+workflow window, including download and unpacking. The 2026-12-15 R14 attempt's
+6,045,532,817-byte renderer cache exceeded the former two-minute step before
+any tests ran; that attempt remains failed. Restore time consumes the existing
+window and does not renew the work cutoff, setup budget or qualification gates.
+The exact role/recipe/commit cache key remains primary. A same-role fallback
+may restore older recipe hashes only within the identical platform, pinned
+compiler and native/image fingerprint. The independent renderer may additionally
+restore core-renderer compiler products: both select the identical renderer
+build namespace, instrumentation and flags, then execute their full tests and
+write separate fresh RAW and evidence. The inner build-cache namespace still
+binds manifests, locks, Cargo configuration, instrumentation wrapper, profile
+contract, compiler and flags; incompatible inputs select another target.
+Trusted pushes may optionally save compiler products after a fresh guardian
+records its owned child returned/reaped with typed exit 0 or 1 and exact current
+Source/command/deadline binding. Orderly inner budget failures remain failed but
+can retain compiler products. Outer timeout, signal, unknown completion, forks,
+external cancellation and reused qualification cannot admit saves. Optional
+cache admission requires more than 120 seconds remaining; cache-save failure is
+nonfatal only to that compiler-cache step and cannot change failed gate status.
+The optional cache-save action has a two-minute maximum inside the same common
+clock; a save timeout never changes an unsuccessful qualification into a pass.
+The four producer role definitions with an explicit `--ci-run-name` give their
+child a cutoff 150 seconds before the unchanged outer deadline. The extra 30
+seconds allows original evidence upload before optional cache admission. Local
+normal verification and the CI aggregate retain their 120-second child reserve;
+failed checks remain failed even when their compiler products can be retained.
+
+Official pinned action contracts: [cache 4.3.0](https://raw.githubusercontent.com/actions/cache/0057852bfaa89a56745cba8c7296529d2fc39830/action.yml)
+and [download-artifact 4.3.0](https://raw.githubusercontent.com/actions/download-artifact/d3f86a106a0bac45b974a628896c90dbdf5c8093/action.yml),
+both using Node 20. Successful verification below the shared deadline still needs
+actual measured proof; no timing success is inferred from these limits.
+
+## One delivery verification window
+
+The owner authorized a complete test run of up to45minutes on2026-12-16.
+The delivery coordinator starts one deadline below45minutes before publishing
+verification inputs. Local hooks, hosted queue/setup/work, collection, independent
+audits and cancellation consume that same window. Do not concatenate a full local
+run and another full hosted run, reset the clock for each phase, warm caches off
+the clock, or accept an unfinished check when the window expires.
+
+After independent Source review, freeze the staged tree, sole parent, exact
+message and author/committer identities and dates. An explicitly **unqualified**
+`git commit-tree` object may be pushed only to a fresh review ref to start hosted
+verification while the ordinary `git commit` runs the unchanged normal hook.
+The final porcelain commit must have exactly the tentative object's SHA. Signing,
+encoding, hook/index mutation or a moved Main base that prevents that exact match
+fails closed. The tentative object and review ref are inputs to qualification,
+not accepted commits. Main stays held until both actual normal and exact hosted
+results and independent audits pass. Reuse that exact completed review proof on
+Main instead of running it again.
+
+If the overall window expires, fail the attempt and request cancellation while
+the cleanup reserve remains. GitHub cancellation is asynchronous: an API success
+means **requested**, not stopped. Record remote completion as unknown until
+observed; do not keep waiting for hours or count a timeout as a successful speedup.
+
+## Local deadline and independent scheduling
+
+`python3 scripts/verify.py` and `--staged` start one 44-minute monotonic budget
+before cache admission or snapshot export. The staged child inherits a shorter
+work deadline, reserving the supervisor's final two minutes for owned cleanup and
+partial evidence. A staged child reserves a further 90 seconds for its parent,
+and the wire-client qualifier reserves 60 seconds for its separate-session server.
+Each parent gives its child enough TERM grace to finish that shorter budget. A phase uses the smaller of its existing timeout and the
+remaining shared budget; queued work cannot renew it. Timeout, output overflow,
+interruption, incomplete cleanup or incomplete evidence fails verification.
+This is a bounded pass/fail result, not a promise that broken code, an undersized
+runner, an unavailable service or an unresponsive kernel will produce a pass.
+No cache warming or retry is silently excluded from a run's reported duration.
+
+Compiler products use separate ordinary, headless, renderer and production-audit
+lanes below an exclusively locked, canonical, owned `GZ_VERIFY_BUILD_CACHE`
+(default `~/.cache/gz-sim-verification`). A competing invocation fails admission
+instead of waiting behind another whole suite. Compiler/toolchain, manifest/lock,
+configuration, instrumentation wrapper and feature-profile identities partition
+the cache. The wrapper path is content-stable. Cached products still go through
+Cargo's current graph checks; neither passing results nor coverage counters are
+reused. Each invocation creates a new profile run and RAW directories outside the
+build cache. Source changes, object identity and full prepared target rosters
+remain checked before acceptance.
+
+Independent ordinary checks and coverage run concurrently. The two coverage
+profiles have separate Cargo targets and RAW. Each profile compiles its existing
+standalone coverage runner before the cold Cargo preparation, so a completed
+cold build does not need a new runner-compilation permit behind another
+profile's long runtime commands. Runner Source, compiler arguments, output path
+and subsequent executable/argv/hash checks stay unchanged.
+
+After full preparation, module-ownership validation runs once before the
+independent workload callbacks. CPU pressure, GPU qualification, replay courses
+and registered cases are four siblings in the existing bounded batch; pressure
+can queue without waiting for GPU qualification to finish. The two retained
+pressure cases remain separate owned processes with their original commands,
+steps and assertions. GPU and pressure keep distinct channels, receipts and RAW
+prefixes. Ordinary test groups still overlap these workloads. FIFO admission and
+resource contention can still delay a ready callback; this changes dependency
+order, not the workloads or a guarantee of immediate admission.
+The maintained process owner derives one aggregate command limit from observed
+CPU availability: `min(16, CPUs, max(8, floor(CPUs / 2)))`. This retains limits
+4 on four CPUs and 8 on sixteen CPUs, then admits 12 on twenty-four CPUs and at
+most 16 on thirty-two or more CPUs. Four workers per batch, five scheduling
+levels and owned cleanup/reaping remain unchanged. FIFO orders arriving tickets;
+it provides no per-profile quota, reserved share or immediate-admission guarantee.
+Queued cancellation or expiry releases its place without renewing the budget.
+Compiler, libtest and software-Vulkan thread bounds remain separate and unchanged.
+The two retained pressure cases use separate processes
+concurrently; each keeps its exact case and `--test-threads=1`. Their original
+stdout/stderr channels are retained separately and joined in declared case order.
+Both case results, the complete roster and fresh counters remain required.
+Cargo, libtest and software-Vulkan thread counts are bounded separately. The
+existing runner isolates exact cases in `local_robot_foundations`, `terrain_walk`
+and `walking_robot`, preserving their ignored cases, arguments and assertions.
+All retained pressure durations, physics steps, numerical tolerances, default
+ignore policy, feature graphs and strict coverage thresholds are unchanged.
+Successful complete verification below the deadline requires actual measured
+proof; a timeout must never be described as a performance success.
+
+Before overlapping runtime qualification and coverage, the default normal,
+exported staged child, coverage-only and headless-core paths run bounded
+`cargo fetch --locked` with the inherited environment and common deadline. This
+establishes pinned workspace inputs before the offline Rapier qualifier can race
+a cold coverage fetch. It neither changes the lock nor overrides an inherited
+`CARGO_NET_OFFLINE=true`; missing pinned inputs fail closed. Ordinary-only,
+renderer-only, renderer-companion and aggregate roles add no such fetch. This
+readiness work is inside the verification window, not an off-clock warmup.
+
+The owned camera test wrapper checks the actual child's successful exit, unique
+selected test and one canonical successful single-test summary. Under
+`--nocapture`, owned diagnostics may separate the selected-test row and its
+standalone `ok` completion; the parser joins that unique completion while still
+refusing wrong, duplicate, failed or absent test evidence. Namespace/TCP
+witnesses, watchdogs and lifecycle checks remain unchanged, as do application,
+frame, geometry and wire assertions.
+
 ## Bounded coverage test groups
 
-Renderer execution uses the same prepared `primary`, `cli` and `scene` target
-grouping as headless execution. The full feature-aware Cargo preparation selects
-all retained targets first; grouping changes scheduling, not workloads, flags,
-features, dependency identity, assertions or strict coverage requirements. The
-group plan records the actual commands and prepared executable identities.
-Retain `{profile}-test-groups.json`, the six `tests-{group}.stdout`/`.stderr`
-channels and combined `tests.stdout`/`tests.stderr`; the coverage index and
-evidence bind the profile-specific group plan and its hash.
-Execution must reconcile each successful group's Cargo records with preparation
-and require complete prepared-artifact coverage before the profile can pass.
+Both profiles retain the same `primary`, `cli` and `scene` logical groups and
+full feature-aware cold Cargo preparation. Primary and Scene still execute their
+original Cargo commands and reconcile their compiler records with preparation.
+CLI uses the same full selectors, features and integration-test anchor in a
+genuine Cargo `-- --list` discovery through the maintained coverage runner. That
+invocation captures Cargo's actual per-package argv, cwd and environment and
+executes the actual harness listing, without running test bodies. Its complete
+compiler/executable graph must match the cold selection before runtime begins.
+No target, feature, test, ignored course, assertion or strict gate is removed.
 
-Each Cargo command keeps the maintained 3,600-second deadline, 64 MiB limit for
-each output channel and owned-process cleanup. A timeout, overflow or nonzero
-exit remains a failure; splitting groups does not retry failed work. Retain the
-group plan, original per-group stdout/stderr and coverage index for independent
-local and official audits, including partial evidence on failure. All groups
-contribute to one profile RAW cohort and one merge; no separately passing group
-substitutes for the complete renderer profile. The full normal operation retains
-its four-hour bound and existing initial/dynamic resource and fault guards.
-Source preparation supplies no new test, coverage or hosted passing result.
+Each immutable prepared CLI test binary then runs exactly once through the same
+runner with its captured Cargo runtime context. Known heavy EXAMPLE targets use
+a static centisecond table of retained sixth/seventh-run component observations.
+For the three existing isolated families, the priority score is the larger of
+observed maximum case time and the ceiling of observed case-time sum divided by
+the admitted case-worker count. Other known examples use observed maximum whole-
+harness time; unknown and nonexample roots score zero. Sort by descending score,
+then absolute executable path. Thus the same table adapts to the existing local
+four-case and four-CPU CI two-case policy without filtering any root. These are
+historical scheduling proxies, not runtime history loaded during a gate, a lease,
+or a future timing bound. The entire prepared roster still runs once.
+At most four CPU-bounded binary workers share the aggregate FIFO limit described
+above and the common deadline.
+The existing inner case policy remains capped at four on the local owner and
+two on four-CPU CI; it is not forced to one. Package cwd, dynamic-library paths,
+libtest arguments and the full private Cargo environment are replayed, changing
+only the internal capture flag and the runtime LLVM filename. The existing exact
+case runner retains its original isolated-course semantics and default ignored
+behavior. Neither scheduling level retries failures or renews the time budget.
+
+Private full environments stay in fresh owned 0700 temporary directories outside
+all retained artifact trees, with exclusive 0600 context records, bounded size,
+identity/hash checks before and after runtime and guarded cleanup. Non-Unicode
+contexts and inherited descriptor-backed jobserver flags are refused rather than
+silently altered or replayed after Cargo exits. Only an exact positive allowlist
+of documented Cargo/package fields, known Cargo binary keys and selected loader
+paths is public. Unknown keys and credentials are never published. Context and
+environment digests are opaque provenance; independent DATA readers cannot
+rehash private bytes that were deliberately not retained.
+
+The typed CLI plan records `execution_kind: prepared-binaries`, the original
+logical Cargo intent, the actual discovery command/channels, the retained runner
+ELF and one actual execution record per selected binary. Each record binds its
+compiler object and before/after hash, runner/argv/cwd, bounded public environment
+projection, declared LLVM override, status and original stdout/stderr hashes.
+Discovery compiler/list channels are preparation evidence, not runtime results.
+Per-binary runtime channels concatenate in deterministic execution order into
+`tests-cli.stdout`/`stderr`; the three original group channels remain the source
+of actual test counts without counting this diagnostic view again. A shared
+64 MiB stdout allowance and separate 64 MiB stderr allowance cover discovery and
+all CLI children together, including partial cleanup drains; the limit is not
+multiplied per binary or per concatenated view.
+
+Retain the bounded 8 MiB group plan and its evidence hash, cold preparation,
+original discovery and per-binary channels, the compiled runner and all original
+runtime RAW. Discovery RAW remains in the separate `cli-discovery-raw` sibling
+with its own exact manifest; it is never merged into runtime coverage. Each
+runtime owns a distinct `cli-exec-NNN-` RAW prefix. A successful invocation
+requires positive fresh counters unless its original stdout proves an empty,
+unfiltered libtest harness: exactly the `running 0 tests` header and one canonical
+successful summary with zero passed, failed, ignored, measured and filtered tests,
+with no other nonblank or test rows. Only absence of that invocation's prefix
+files is permitted in this case; present but zero-byte files remain a failure.
+The original actual-zero exit, unfiltered argv, runner/executable hashes and full
+roster remain mandatory. Every nonempty, ignored, filtered or ambiguous harness
+still requires positive fresh counters. Whole-profile RAW, complete object graphs
+and strict coverage remain mandatory; this is not a general LLVM-warning waiver.
+Preserve partial original channels on failure. Local and official DATA readers independently validate the
+typed CLI roster, exact public-key allowlist, immutable compiler/runner identity,
+every actual status/channel and combined reconstruction; Primary and Scene keep
+their existing Cargo checks. Missing, foreign, duplicate, changed or failed
+records prevent acceptance. Staged and hosted custody must retain this complete
+closure. A passing binary or component never substitutes for a full profile,
+fresh runtime RAW merge, strict coverage, hooks or hosted qualification.
+
+Every command retains bounded output, owned cleanup/reaping and the smaller of
+its maintained timeout and remaining shared budget. Timeout, overflow, nonzero
+status or incomplete evidence remains failure. Resource and fault guards remain.
+This Source scheduling change is not an executed pass or measured speedup.
 
 ## Bounded wire-test observation
 
@@ -491,3 +993,76 @@ always-run cleanup step. Ubuntu documents this restriction and its kernel switch
 in the [24.04 release notes](https://documentation.ubuntu.com/release-notes/24.04/).
 The real `unshare -Ur true` check and all process-exhaustion assertions remain
 mandatory; an unavailable namespace still fails the job.
+
+Workspace executable policy metadata uses `cargo metadata --locked --offline --no-deps`.
+Its exact nonempty workspace member IDs must equal the returned package domain.
+Every measured executable still joins by Cargo package ID and retains its named
+optimization, debug-assertion and overflow-check policy. This query does not
+resolve unrelated target-platform dependencies or use the network.
+
+CI execution ownership uses four equal stable identity buckets in each cohort:
+`owner = (int(unit_id, 16) - 1) % 4`. The unit identity and numerical workload
+are unchanged; expensive-case exceptions from the earlier two-shard schedule
+are retired. Existing measured long-first ordering remains. Every shard carries
+the complete Source/Cargo/context roster, and each assigned unit executes once
+with fresh RAW. Final aggregation rejects missing, extra, duplicate, wrong-owner
+or inconsistent inputs across all four producers. Auxiliary courses, object
+transport and eligible cache saves remain owned by shard0. Local staged
+verification remains complete and unsharded.
+
+The following observations describe earlier scheduling attempts, not the current
+four-shard policy or a successful whole-cycle timing claim.
+
+Attempt27 completed headless producer0 in20m00s and producer1 in23m10s. Both
+renderer shard1 rosters completed all279 primary and44 scene units, but26 core
+and108 companion CLI units remained unfinished at timeout. The CLI-only split
+moves100 of353 units in each renderer cohort from shard1 to shard0, leaving179
+and174 respectively. These observations justify redistribution, not a successful
+speed claim. Every test, fresh RAW counter, compiler object and strict coverage
+requirement remains mandatory; complete timing still needs the final cycle.
+
+Attempt28 reduced headless shard1's verifier interval to18m05.5s, but renderer
+shard1 still ended with one unfinished CLI case and companion shard1 with three.
+Both had completed all279 primary and44 scene units; their full builds took
+1m40s and1m36s. The remaining cases were the receiver early/late drop comparison
+and two sheet overhang/reset comparisons near the end of the foundations queue.
+The existing case-order hook now starts those three cases immediately after the
+retained fine-material priority case, so they can overlap the remaining work.
+This changes launch order only: stable unit identities, shard owners, CPU slots,
+exact commands, ignored policy, numerical workloads and fresh coverage remain
+unchanged. Core renderer shard0 completed its execution roster but its carry
+convergence and payload-shelf cases finished last, taking199.28s and145.25s.
+Those two serial-transfer cases also start first in their existing family queue.
+The later cancellation still prevents a complete timing result; moving these
+measured tails earlier is not a successful whole-cycle speed claim.
+
+Attempt29 passed the complete local normal in758.819s and the independent local
+audit in47.302s, but hosted headless1 and companion1 exhausted their execution
+budget. All nine jobs are terminal; the failed whole attempt took1682.636242s
+including evidence retention. Headless1 built in4.48s and had one late receiver
+margin case left. Companion1 built in2m06s and still had a primary/CLI backlog.
+Measured core-renderer timings support moving primary bucket3 and the four
+named cases to shard0: estimated loads become about4025.5s on0, including measured
+auxiliary work, versus3524.0s on1. These are sums of individual test wall times,
+not CPU measurements or a makespan guarantee. The margin and terrain-walk feedback
+cases also start earlier through the existing order hook. The retained feedback
+unit belongs to the canonical `terrain_walk.rs` example and previously ran on
+shard1, taking382.06s in the core cohort and607.34s in the companion cohort.
+That two-shard batch also failed hosted verification in attempt30: the complete
+local normal passed in777.843s, but core-renderer0 and companion0 timed out and
+headless1 exposed an actual publisher-readiness race. The failed whole cycle
+closed in1690.114048s. The current four-shard batch is unverified; every assertion,
+process boundary, fresh RAW counter and strict coverage gate remains required.
+M49/M52 now wait on the real publisher's matching state while paused, preserving
+all simulation counters before their unchanged fixed acquisition courses.
+
+Producer artifact uploads use lossless compression level1, matching final
+artifacts. This compresses sparse RAW counters and transcripts before transfer;
+original file bytes, hashes and complete input membership remain unchanged.
+
+After the verifier has reaped its owned processes, staged retention treats the
+completed export as immutable. On the same filesystem, it retains each profile
+file by a fresh hard link with descriptor and SHA checks. Removing the temporary
+export leaves the retained evidence name and bytes intact. Cross-filesystem
+retention falls back to a streamed copy only for `EXDEV`; that fallback still
+requires space for both copies. Other link failures fail verification.

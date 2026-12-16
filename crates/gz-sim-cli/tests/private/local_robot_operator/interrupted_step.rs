@@ -276,21 +276,23 @@ fn installed_rotor_retries_a_closed_upgrade_before_sending_one_step() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let proxy_port = listener.local_addr().unwrap().port();
     let proxy = thread::spawn(move || {
-        // Read the first HTTP upgrade and close it before accepting a WebSocket.
-        let (first, _) = listener.accept().unwrap();
-        first.set_read_timeout(Some(TIMEOUT)).unwrap();
-        let mut http = BufReader::new(first);
-        let mut line = String::new();
-        http.read_line(&mut line).unwrap();
-        assert!(line.starts_with("GET /?operator=1&recovery=1 HTTP/1.1"));
-        loop {
-            line.clear();
-            assert!(http.read_line(&mut line).unwrap() > 0);
-            if line == "\r\n" {
-                break;
+        let close_upgrade = || {
+            // Close a complete HTTP request before accepting any WebSocket.
+            let (first, _) = listener.accept().unwrap();
+            first.set_read_timeout(Some(TIMEOUT)).unwrap();
+            let mut http = BufReader::new(first);
+            let mut line = String::new();
+            http.read_line(&mut line).unwrap();
+            assert!(line.starts_with("GET /?operator=1&recovery=1 HTTP/1.1"));
+            loop {
+                line.clear();
+                assert!(http.read_line(&mut line).unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
             }
-        }
-        drop(http);
+        };
+        close_upgrade();
 
         let (next, _) = listener.accept().unwrap();
         next.set_read_timeout(Some(TIMEOUT)).unwrap();
@@ -299,12 +301,42 @@ fn installed_rotor_retries_a_closed_upgrade_before_sending_one_step() {
         let (mut server, _) =
             tungstenite::client(format!("ws://127.0.0.1:{port}/?operator=1"), connect(port))
                 .unwrap();
-        client.send(read_kind(&mut server, "scene")).unwrap();
+        let initial = read_kind(&mut server, "scene");
+        client.send(initial.clone()).unwrap();
+        // Status exits after observing the scene and sends no mutation frame.
+        match client.read() {
+            Err(tungstenite::Error::Protocol(
+                tungstenite::error::ProtocolError::ResetWithoutClosingHandshake,
+            )) => {}
+            Err(tungstenite::Error::Io(error))
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::ConnectionReset
+                        | std::io::ErrorKind::ConnectionAborted
+                        | std::io::ErrorKind::UnexpectedEof
+                ) => {}
+            other => panic!("status did not retire without a command: {other:?}"),
+        }
+        drop(client);
+        // Retain the real server peer while checking a separately refused
+        // upgrade before the original single-step command.
+        close_upgrade();
+        let (next, _) = listener.accept().unwrap();
+        next.set_read_timeout(Some(TIMEOUT)).unwrap();
+        next.set_write_timeout(Some(TIMEOUT)).unwrap();
+        let mut client = tungstenite::accept(next).unwrap();
+        client.send(initial).unwrap();
         let step = read_kind(&mut client, "operator_step");
         assert_eq!(json(&step)["tick"], 0);
         server.send(step).unwrap();
         client.send(read_kind(&mut server, "ack")).unwrap();
     });
+    let initial = run_operator(&client, proxy_port, &["status"]);
+    assert!(initial.status.success(), "{initial:?}");
+    let initial: Value = serde_json::from_slice(&initial.stdout).unwrap();
+    assert_eq!(initial["scene"]["epoch"], 0);
+    assert_eq!(initial["scene"]["nanoseconds"], 0);
+    assert_eq!(initial["scene"]["paused"], true);
     let result = run_operator(&client, proxy_port, &["step", "0", "0"]);
     assert!(result.status.success(), "{result:?}");
     let receipt: Value = serde_json::from_slice(&result.stdout).unwrap();

@@ -8,6 +8,10 @@ use gz_sim_scene::{Name, PhysicsEngine, load_world_with_sdf_step};
 use std::num::NonZeroUsize;
 use zenoh::Wait;
 
+fn no_ready_worker() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/no-ready-worker.sh")
+}
+
 fn fixture() -> (Simulation, u64) {
     let source = include_str!("../../../gz-sim-scene/tests/fixtures/camera-binding.sdf");
     let sim = load_world_with_sdf_step(
@@ -368,7 +372,7 @@ fn explicit_retirement_joins_idle_worker_before_returning() {
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
             info_key: "@/camera@/info".into(),
-            worker_path: "/bin/cat".into(),
+            worker_path: no_ready_worker(),
             max_message_bytes: limit,
         },
     )
@@ -376,11 +380,49 @@ fn explicit_retirement_joins_idle_worker_before_returning() {
     assert_eq!(output.request(&sim).unwrap(), Progress::Pending);
     let lifetime = output.client.as_ref().unwrap().diagnostic_lifetime();
     assert!(!lifetime.is_retired());
-    // A real child that never sends a protocol greeting cannot accept work.
+    // The client appends its parent PID. The holding peer accepts that argument
+    // without treating it as a filename or emitting any protocol greeting.
+    #[cfg(target_os = "linux")]
+    let worker = {
+        use rustix::fd::AsFd;
+        use rustix::process::{Pid, PidfdFlags, WaitId, WaitIdOptions, pidfd_open, waitid};
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while output.client.as_ref().unwrap().worker_pid().is_none() {
+            assert_eq!(output.pump(&sim).unwrap(), Progress::Backpressure);
+            assert!(
+                std::time::Instant::now() < deadline,
+                "holding worker did not start"
+            );
+            std::thread::yield_now();
+        }
+        let pid =
+            Pid::from_raw(output.client.as_ref().unwrap().worker_pid().unwrap() as i32).unwrap();
+        let fd = pidfd_open(pid, PidfdFlags::empty()).unwrap();
+        assert!(matches!(
+            waitid(
+                WaitId::PidFd(fd.as_fd()),
+                WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT
+            ),
+            Ok(None)
+        ));
+        fd
+    };
     assert_eq!(output.pump(&sim).unwrap(), Progress::Backpressure);
     output.retire();
     assert!(lifetime.is_retired());
     assert!(output.client.is_none());
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fd::AsFd;
+        use rustix::process::{WaitId, WaitIdOptions, waitid};
+        assert!(matches!(
+            waitid(
+                WaitId::PidFd(worker.as_fd()),
+                WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT
+            ),
+            Err(rustix::io::Errno::CHILD)
+        ));
+    }
 }
 
 #[test]
@@ -401,7 +443,7 @@ fn idle_pump_and_demand_loss_require_explicit_worker_retirement() {
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
             info_key: "@/camera@/info".into(),
-            worker_path: "/bin/cat".into(),
+            worker_path: no_ready_worker(),
             max_message_bytes: limit,
         },
     )
@@ -538,7 +580,7 @@ fn stopped_transport_is_reported_before_and_during_an_acquisition() {
             frame_id: "frame".into(),
             image_key: "@/camera@/image".into(),
             info_key: "@/camera@/info".into(),
-            worker_path: "/bin/cat".into(),
+            worker_path: no_ready_worker(),
             max_message_bytes: limit,
         },
     )
@@ -1158,7 +1200,7 @@ fn cylinder_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind(
             frame_id: "rig/body/camera".into(),
             image_key: "@/m64@/image".into(),
             info_key: "@/m64@/info".into(),
-            worker_path: "/bin/cat".into(),
+            worker_path: no_ready_worker(),
             max_message_bytes: limit,
         },
     )
@@ -1181,8 +1223,8 @@ fn cylinder_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind(
     assert!(
         matches!(&acquisition.phase,Phase::Submit(Request::CalibratedShapeSnapshot { visuals,.. }) if visuals.len()==3)
     );
-    // cat is deliberately not a renderer: no Ready means no request may enter
-    // the pipe or manufacture an image. The new snapshot stays pending RGB work.
+    // The holding peer never sends Ready, so no request may enter the pipe or
+    // manufacture an image. The new snapshot stays pending RGB work.
     for _ in 0..2 {
         assert_eq!(output.pump(&sim).unwrap(), Progress::Backpressure);
         assert!(matches!(
@@ -1455,7 +1497,7 @@ fn buffered_rgb_and_depth_failures_preserve_canonical_publication_state() {
                 frame_id: "buffered/frame".into(),
                 image_key: "@/buffered@/image".into(),
                 info_key: "@/buffered@/info".into(),
-                worker_path: "/bin/cat".into(),
+                worker_path: no_ready_worker(),
                 max_message_bytes: limit,
             },
         )
@@ -1468,7 +1510,7 @@ fn buffered_rgb_and_depth_failures_preserve_canonical_publication_state() {
             nanoseconds: 0,
         };
         // Inject at the private completed-frame boundary, not through a fake
-        // renderer reply. These negatives test publication guards; cat never
+        // renderer reply. These negatives test publication guards; the peer never
         // supplied Ready or a frame, and no worker-rendering claim is made.
         let buffered = |stamp: Stamp, data: Vec<u8>| Acquisition {
             stamp,
@@ -1639,7 +1681,7 @@ fn sphere_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind() 
             frame_id: "rig/body/camera".into(),
             image_key: "@/m66@/image".into(),
             info_key: "@/m66@/info".into(),
-            worker_path: "/bin/cat".into(),
+            worker_path: no_ready_worker(),
             max_message_bytes: limit,
         },
     )
@@ -1662,8 +1704,8 @@ fn sphere_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind() 
     assert!(
         matches!(&acquisition.phase,Phase::Submit(Request::CalibratedShapeSnapshot { visuals,.. }) if visuals.len()==3)
     );
-    // cat is deliberately not a renderer: no Ready means no request may enter
-    // the pipe or manufacture an image. The new snapshot stays pending RGB work.
+    // The holding peer never sends Ready, so no request may enter the pipe or
+    // manufacture an image. The new snapshot stays pending RGB work.
     for _ in 0..2 {
         assert_eq!(output.pump(&sim).unwrap(), Progress::Backpressure);
         assert!(matches!(
@@ -1765,7 +1807,7 @@ fn ellipsoid_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind
             frame_id: "rig/body/camera".into(),
             image_key: "@/m67@/image".into(),
             info_key: "@/m67@/info".into(),
-            worker_path: "/bin/cat".into(),
+            worker_path: no_ready_worker(),
             max_message_bytes: limit,
         },
     )
@@ -1788,8 +1830,8 @@ fn ellipsoid_rgb_info_and_pending_snapshot_keep_lazy_worker_and_rgb_capture_kind
     assert!(
         matches!(&acquisition.phase,Phase::Submit(Request::CalibratedShapeSnapshot { visuals,.. }) if visuals.len()==3)
     );
-    // cat is deliberately not a renderer: no Ready means no request may enter
-    // the pipe or manufacture an image. The new snapshot stays pending RGB work.
+    // The holding peer never sends Ready, so no request may enter the pipe or
+    // manufacture an image. The new snapshot stays pending RGB work.
     for _ in 0..2 {
         assert_eq!(output.pump(&sim).unwrap(), Progress::Backpressure);
         assert!(matches!(
@@ -1898,7 +1940,7 @@ fn depth_shape_info_and_pending_capture_keep_depth_kind_lazy_worker_and_owned_sc
             frame_id: "rig/body/camera".into(),
             image_key: "@/m68@/image".into(),
             info_key: "@/m68@/info".into(),
-            worker_path: "/bin/cat".into(),
+            worker_path: no_ready_worker(),
             max_message_bytes: limit,
         },
     )
@@ -1923,7 +1965,7 @@ fn depth_shape_info_and_pending_capture_keep_depth_kind_lazy_worker_and_owned_sc
     assert!(
         matches!(&acquisition.phase, Phase::Submit(Request::CalibratedDepthShapeSnapshot { visuals, .. }) if visuals.len() == 5)
     );
-    // cat has not supplied Ready; no depth or RGB request can be submitted.
+    // The holding peer never sends Ready; no depth or RGB request can be submitted.
     for _ in 0..2 {
         assert_eq!(output.pump(&sim).unwrap(), Progress::Backpressure);
         assert!(matches!(

@@ -81,20 +81,21 @@ class SelectedNativeGate(unittest.TestCase):
         return root, output, target, prepared, common, roots, command, env
 
     def renderer_group_run(self, fixture, mutation=None, failed_group=None):
-        root, output, _, prepared, common, roots, command, env = fixture
+        root, output, _, prepared, common, roots, expected_command, env = fixture
         calls = []
 
-        def run(args, **kwargs):
+        def run(command, **kwargs):
             group = kwargs['label'].removeprefix('tests-')
             calls.append(group)
             self.assertEqual(kwargs['cwd'], root)
-            self.assertIs(kwargs['env'], env)
+            self.assertIsNot(kwargs['env'], env)
+            self.assertEqual(kwargs['env'], env)
             self.assertEqual(kwargs['directory'], output)
             selectors = {'primary': ['--lib'],
                          'cli': ['--example', 'cli_demo', '--test', 'cli_native'],
                          'scene': ['--example', 'scene_demo', '--test', 'scene_native']}
-            base = [arg for arg in command[:-2] if arg != '--all-targets']
-            self.assertEqual(args, base + selectors[group] + ['--', '--nocapture'])
+            base = [arg for arg in expected_command[:-2] if arg != '--all-targets']
+            self.assertEqual(command, base + selectors[group] + ['--', '--nocapture'])
             rows = json.loads(json.dumps(common + roots[group]))
             for row in rows:
                 row['fresh'] = True
@@ -105,10 +106,10 @@ class SelectedNativeGate(unittest.TestCase):
             stderr = f'{group}: original stderr\n'
             for stream, text in (('stdout', stdout), ('stderr', stderr)):
                 (output / f'tests-{group}.{stream}').write_text(text)
-            return subprocess.CompletedProcess(args, status, stdout, stderr)
+            return subprocess.CompletedProcess(command, status, stdout, stderr)
 
         with patch.object(verify, 'ROOT', root), patch.object(verify.profile_process, 'run', side_effect=run):
-            result = verify.headless_test_execution(command, '\n'.join(map(json.dumps, prepared)),
+            result = verify.headless_test_execution(expected_command, '\n'.join(map(json.dumps, prepared)),
                                                   output, env, profile='renderer')
         return result, calls
 
@@ -116,7 +117,8 @@ class SelectedNativeGate(unittest.TestCase):
         fixture = self.renderer_group_fixture()
         root, output, target, prepared, _, roots, command, _ = fixture
         result, calls = self.renderer_group_run(fixture)
-        self.assertEqual(calls, ['primary', 'cli', 'scene'])
+        self.assertCountEqual(calls, ['primary', 'cli', 'scene'])
+        calls = ['primary', 'cli', 'scene']
         self.assertEqual(result.returncode, 0)
         plan = json.loads((output / 'renderer-test-groups.json').read_text())
         self.assertEqual([item['name'] for item in plan], calls)
@@ -173,7 +175,8 @@ class SelectedNativeGate(unittest.TestCase):
         fixture = self.renderer_group_fixture()
         result, calls = self.renderer_group_run(fixture, failed_group='primary')
         self.assertEqual(result.returncode, 7)
-        self.assertEqual(calls, ['primary', 'cli', 'scene'])
+        self.assertCountEqual(calls, ['primary', 'cli', 'scene'])
+        calls = ['primary', 'cli', 'scene']
         for group in calls:
             self.assertIn(f'{group}: actual libtest output', result.stdout)
             self.assertIn(f'{group}: original stderr', result.stderr)
@@ -199,19 +202,28 @@ class SelectedNativeGate(unittest.TestCase):
         (root / 'crates/gz-sim-scene/src').mkdir()
         (root / 'crates/gz-sim-scene/src/main.rs').write_text('// synthetic scene source; never compiled\n')
         base = command[:command.index('--message-format=json')]
-        with patch.object(verify, 'ROOT', root), patch.object(verify, 'run') as compile_runner, patch.object(
-                verify.profile_process, 'run', return_value=build) as owner, patch.object(
-                verify, 'headless_test_execution', return_value=failure) as grouped:
+        admissions = []
+        def compile_owned(*args, **kwargs):
+            admissions.append('runner')
+        def build_owned(*args, **kwargs):
+            admissions.append('cold-build')
+            return build
+        with patch.object(verify, 'available_processors', return_value=2), patch.object(verify, 'ROOT', root), patch.object(verify, 'run', side_effect=compile_owned) as compile_runner, patch.object(
+                verify.profile_process, 'run', side_effect=build_owned) as owner, patch.object(
+                verify, 'headless_test_execution', return_value=failure) as grouped, patch.object(
+                verify, 'qualify_profile_workloads', return_value=([], None)):
             with self.assertRaises(subprocess.CalledProcessError) as error:
                 verify.profile_coverage('renderer', crates, base, output, {}, root / 'wrapper', root,
-                                        'rustc\nhost: x86_64-unknown-linux-gnu\n')
+                                        'rustc\nhost: x86_64-unknown-linux-gnu\n', target=root / 'target/coverage')
         self.assertEqual(error.exception.returncode, 3)
+        self.assertEqual(admissions, ['runner', 'cold-build'])
         self.assertEqual(owner.call_count, 1)
         self.assertEqual(owner.call_args.kwargs['label'], 'renderer-build')
         self.assertIn('--no-run', owner.call_args.args[0])
         self.assertEqual(grouped.call_count, 1)
         args = grouped.call_args.args
-        self.assertEqual(grouped.call_args.kwargs, {'profile': 'renderer'})
+        self.assertEqual(grouped.call_args.kwargs, {'profile': 'renderer',
+                          'runner': (output / 'coverage-test-runner').resolve()})
         self.assertEqual(args[0][-2:], ['--', '--nocapture'])
         self.assertIn('--all-targets', args[0])
         runner = str((output / 'coverage-test-runner').resolve())
@@ -221,6 +233,7 @@ class SelectedNativeGate(unittest.TestCase):
         self.assertEqual(environment['CARGO_PROFILE_TEST_OPT_LEVEL'], '1')
         self.assertEqual(environment['CARGO_PROFILE_TEST_DEBUG_ASSERTIONS'], 'true')
         self.assertEqual(environment['CARGO_PROFILE_TEST_OVERFLOW_CHECKS'], 'true')
+        self.assertEqual(environment['CARGO_PROFILE_TEST_CODEGEN_UNITS'], '16')
         self.assertEqual(environment['RUSTC_WORKSPACE_WRAPPER'], str(root / 'wrapper'))
         bindings = json.loads(environment['GZ_RENDER_EXECUTABLES_JSON'])
         self.assertEqual(environment['GZ_RENDER_CLI_PATH'], bindings['gz-sim-rs']['cargo_artifact']['executable'])
@@ -232,6 +245,9 @@ class SelectedNativeGate(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name) / 'workspace'
         root.mkdir()
+        # A real admitted cache is private; do not implicitly create it via
+        # wrappers.mkdir(parents=True) using the caller's possibly group-write umask.
+        (root / 'target').mkdir(mode=0o700)
         ignore = shutil.ignore_patterns('artifacts', 'target', '__pycache__', '.git')
         worlds = sorted(str(path.relative_to(ROOT)) for path in (ROOT / 'examples').rglob('*.sdf'))
         for name in dict.fromkeys(['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo',
@@ -280,7 +296,7 @@ class SelectedNativeGate(unittest.TestCase):
             directory.mkdir(parents=True)
             for filename in ['test-output.log', 'evidence.json', 'summary.json']:
                 (directory / filename).write_text('mocked instrumentation; no coverage result\n')
-            if mutate and len(profiles) == 1:
+            if mutate and name == 'headless':
                 fixture = root / mutate
                 fixture.write_bytes(fixture.read_bytes() + b'\n// copied input changed\n')
             return {}, frozenset()
@@ -296,7 +312,7 @@ class SelectedNativeGate(unittest.TestCase):
                 stack.enter_context(patch.object(verify, 'changed_sources', return_value={}))
                 stack.enter_context(patch.object(verify, 'profile_coverage', side_effect=instrumentation))
                 stack.enter_context(patch.object(verify, 'check_profile_reports', return_value={'scope': 'mocked instrumentation'}))
-                stack.enter_context(patch.dict(verify.os.environ, {'RUSTC': '', 'CARGO_BUILD_RUSTC': '', 'RUSTC_WRAPPER': ''}))
+                stack.enter_context(patch.dict(verify.os.environ, {'RUSTC': '', 'CARGO_BUILD_RUSTC': '', 'RUSTC_WRAPPER': '', 'GZ_VERIFY_BUILD_CACHE': str(root / 'target')}))
                 stack.enter_context(redirect_stdout(io.StringIO()))
                 verify.coverage()
         return root, profiles, execute
@@ -306,7 +322,7 @@ class SelectedNativeGate(unittest.TestCase):
         # client/SDK assertions are cancelled, not transferred to Rust wire proof.
         root, profiles, execute = self.coverage_fixture()
         execute()
-        self.assertEqual(profiles, ['headless', 'renderer'])
+        self.assertCountEqual(profiles, ['headless', 'renderer'])
         index = json.loads((root / 'artifacts/coverage/profile-index.json').read_text())
         for name in ('gpu_commanded_tool_world.sdf', 'worlds/local_robot_serial_transfer.sdf',
                      'distributed_stack.sdf'):
@@ -324,27 +340,27 @@ class SelectedNativeGate(unittest.TestCase):
         _, profiles, execute = self.coverage_fixture(mutate='scripts/profile_process.py')
         with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
             execute()
-        self.assertEqual(profiles, ['headless', 'renderer'])
+        self.assertCountEqual(profiles, ['headless', 'renderer'])
 
     def test_runner_source_drift_fails_integrated_coverage(self):
         _, profiles, execute = self.coverage_fixture(mutate='scripts/coverage-test-runner.rs')
         with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
             execute()
-        self.assertEqual(profiles, ['headless', 'renderer'])
+        self.assertCountEqual(profiles, ['headless', 'renderer'])
 
     def test_wire_peer_source_drift_fails_integrated_coverage(self):
         for source in verify.WIRE_HELPER_INPUTS:
             _, profiles, execute = self.coverage_fixture(mutate=source)
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
                 execute()
-            self.assertEqual(profiles, ['headless', 'renderer'])
+            self.assertCountEqual(profiles, ['headless', 'renderer'])
 
     def test_python_wire_client_source_drift_fails_integrated_coverage(self):
         _, profiles, execute = self.coverage_fixture(
             mutate='examples/python-wire-client/client.py')
         with self.assertRaisesRegex(ValueError, 'verification inputs changed between profiles'):
             execute()
-        self.assertEqual(profiles, ['headless', 'renderer'])
+        self.assertCountEqual(profiles, ['headless', 'renderer'])
 
     def staged_fixture(self):
         temporary = tempfile.TemporaryDirectory()
@@ -376,6 +392,8 @@ class SelectedNativeGate(unittest.TestCase):
             (base / 'raw').mkdir(parents=True)
             for filename in required + (['facade-audit.json', 'renderer-build-output.log'] if profile == 'renderer' else []):
                 (base / filename).write_text('synthetic retention control, not coverage')
+            (base / 'cargo-metadata.json').write_text(json.dumps({'packages': [{
+                'id': 'synthetic-' + profile, 'name': 'retention-control', 'version': '0.1.0'}]}))
             (base / 'raw/control.profraw').write_text('not an LLVM profile')
         return root, candidate, coverage, run, index
 
@@ -420,18 +438,30 @@ class SelectedNativeGate(unittest.TestCase):
             output = next((root / 'artifacts/staged').iterdir())
             preparation = Path(run.name) / 'renderer/renderer-build-output.log'
             self.assertEqual((output / preparation).read_bytes(), (coverage / preparation).read_bytes())
+            retained = json.loads((output / 'stage-result.json').read_text())['artifacts_sha256']
+            for profile in ('headless', 'renderer'):
+                metadata = Path(run.name) / profile / 'cargo-metadata.json'
+                blob = (coverage / metadata).read_bytes()
+                self.assertEqual((output / metadata).read_bytes(), blob)
+                self.assertEqual(retained[metadata.as_posix()], digest(blob))
             self.assertEqual(json.loads((output / 'profile-index.json').read_text())['interoperability'],
                              'wire-protocol')
             self.assertFalse((output / 'zenoh-native-reference.json').exists())
-            index.pop('interoperability')
+        # Retention deliberately hard-links completed evidence on this device.
+        # Each rejection needs fresh single-owner inputs, not a second attempt
+        # to retain or mutate the already preserved successful evidence.
+        for defect, expected in (
+                ('missing', 'missing retained profile evidence'),
+                ('retired', r'retired C\+\+ interoperability')):
+            root, candidate, coverage, _, index = self.staged_fixture()
+            if defect == 'missing':
+                index.pop('interoperability')
+            else:
+                index['zenoh_reference'] = {'scope': 'retired C++ metadata; not a current input'}
             (coverage / 'profile-index.json').write_text(json.dumps(index))
-            with self.assertRaisesRegex(ValueError, 'missing retained profile evidence'):
-                verify.retain_staged_evidence('b' * 40, candidate, 'passed')
-            index['interoperability'] = 'wire-protocol'
-            index['zenoh_reference'] = {'scope': 'retired C++ metadata; not a current input'}
-            (coverage / 'profile-index.json').write_text(json.dumps(index))
-            with self.assertRaisesRegex(ValueError, r'retired C\+\+ interoperability'):
-                verify.retain_staged_evidence('c' * 40, candidate, 'passed')
+            with self.subTest(defect=defect), patch.object(verify, 'ROOT', root), redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(ValueError, expected):
+                    verify.retain_staged_evidence('b' * 40, candidate, 'passed')
 
     def test_current_rgb_stage_requires_the_renderer_build_output(self):
         root, candidate, _, run, _ = self.staged_fixture()

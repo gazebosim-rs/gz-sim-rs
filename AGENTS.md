@@ -1,3 +1,46 @@
+# Owner guidance: 45-minute complete verification (2026-12-16)
+
+The owner directed: “A complete test run can take 45 min”. This supersedes the
+previous below-30-minute requirement for future R14 verification. Use one total
+window of at most 45 minutes, including setup, queueing, builds, tests, audits,
+evidence retention and owned cleanup. Existing 44-minute work/hosted deadlines
+leave final retention time inside the complete window; nested phases cannot renew
+it. Retain caching, four-way hosted execution, all tests and quality gates, short
+fault/cleanup watchdogs, resource guards and protected data. No historical failed
+run becomes a pass, no active deadline is extended, and this is not a gate waiver.
+
+# Current selected work: R14 installed RGBD workflow
+
+The owner authorized R14 implementation through completion on 2026-12-15.
+Use docs/R14_INSTALLED_RGBD.md for the selected CLI, installed camera package
+and repeatable acquisition/control/shutdown scope. Finish implementation,
+regression Source, documentation and independent Source review before the one
+consolidated final verification cycle. Report its full measured duration and
+bottlenecks; the shared end-to-end deadline is at most45minutes and a timeout
+remains a failure. R13 is closed by its owner exception at c999f332; the
+verification snapshot2d208c6 remains unverified until the combined R14 gates pass.
+Keep required hooks, coverage and hosted checks, frozen evidence, Fuel and the
+persistent demo. No continuation automation is selected.
+
+## Historical verification-only authorization (superseded by R14 authorization)
+
+# Current selected work: verification below 30 minutes
+
+The owner resumed only the testing/verification redesign after closing R13 on
+Main c999f332. Keep R13's owner exception and original evidence unchanged.
+The new requirement is a total verification duration below 30 minutes, including
+setup and cleanup, without renewing the budget per phase. Complete this bounded
+implementation, meaningful regressions, documentation and independent Source
+review before one consolidated check cycle. Preserve all required tests and
+strict coverage unless the owner explicitly changes their cadence. A timeout or
+incomplete run is a failure, never a passing speedup. Keep the normal hook and
+hosted gates, fresh RAW and Source identity checks. Cache build products only;
+use owned, exclusive cache lanes and bounded independent scheduling. No new
+product phase or continuation automation is authorized. Preserve Fuel, frozen
+qualification trees, compiler targets and the persistent demo.
+
+## Historical Source checkpoint
+
 # Current selected delivery: R12 accepted; R13 XYZ+RGB observed fixture failures; isolated Source corrections
 
 R12 organized 64 by 64 XYZ-only cloud is accepted on Main

@@ -8,6 +8,8 @@ finite load/step controls are separate from Rust test counts and canonical wire
 or statistical/native-model evidence; clean installed runs remain separate.
 """
 import argparse
+from contextlib import ExitStack, contextmanager
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -16,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -294,6 +297,11 @@ RGB_TESTS = [
     "camera_listener_port_selection_preserves_inclusive_bounds_and_distinctness",
     "camera_listener_port_selection_refuses_malformed_and_insufficient_ranges",
     "camera_listener_reservations_exclude_automatic_sources_and_release_exact_addresses",
+    "synchronized_rgbd_cli_runs_both_modes_lazily_and_rejects_invalid_families_before_io",
+    # The included isolation module contributes these real libtest cases too.
+    "isolation::tests::actual_nocapture_child_diagnostics_preserve_exact_single_test_proof",
+    "isolation::tests::child_protocol_rejects_other_missing_failed_or_duplicate_results",
+    "isolation::tests::selected_success_allows_owned_diagnostics_before_the_completion",
 ]
 # The retained directory and feature names stay RGB for compatibility. This
 # CPU-only proof also covers loaded depth admission without demand or GPU images.
@@ -312,10 +320,97 @@ GPU_PACKAGES = {"gz-renderer", "gz-render-worker", "bevy_render", "bevy_window",
 GPU_LIBRARIES = ("libvulkan", "libEGL", "libGL.so", "libGLX", "libOpenGL", "libwgpu")
 
 
+CACHE_POLICY = "retained-exclusive-cache-v1"
+
+
+@contextmanager
+def runtime_targets():
+    """Only build products persist; each invocation owns fresh proof directories."""
+    if not os.environ.get("GZ_VERIFY_BUILD_CACHE"):
+        yield None  # Preserve the standalone private-target interface.
+        return
+    if not re.fullmatch(r"[0-9a-f]{64}", Path(os.environ["GZ_VERIFY_BUILD_CACHE"]).name):
+        raise ValueError("runtime compiler cache must use an admitted namespace")
+    with ExitStack() as stack:
+        targets = {}
+        for lane in ("coverage-headless",):
+            target = verify.build_target(lane)
+            descriptor = os.open(target / ".qualification-lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+            stack.callback(os.close, descriptor)
+            info = os.fstat(descriptor)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_nlink != 1 or info.st_mode & 0o022):
+                raise ValueError("unsafe runtime compiler lane lock")
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise ValueError("runtime compiler lane is busy") from error
+            targets[lane] = target
+        yield {"rapier-runtime": targets["coverage-headless"], "rapier-rgb": targets["coverage-headless"]}
+
+
+def target_policy(target, cached):
+    if not cached:
+        return {"private_target_removed": True}
+    return {"private_target_removed": False, "build_target_policy": CACHE_POLICY,
+            "build_cache_namespace": str(target.parent), "test_profile": verify.test_profile_policy(),
+            "instrumentation_wrapper": {"path": str(target.parent / "wrappers" /
+                ("rustc-coverage-" + digest(ROOT / "scripts/rustc-coverage.py"))),
+                "sha256": digest(ROOT / "scripts/rustc-coverage.py")}}
+
+
+def validate_target_policy(report, source, lane, wrapper_sha):
+    """Validate attribution, never consume mutable compiler products as evidence."""
+    text = report.get("target_root", "")
+    target = Path(text)
+    if not target.is_absolute() or ".." in target.parts or str(target) != text:
+        raise ValueError("unsafe original runtime target attribution")
+    if "build_target_policy" not in report:
+        if (report.get("private_target_removed") is not True or target.parent != source / "target"
+                or not target.name.startswith(lane + "-")):
+            raise ValueError("unsafe private runtime target attribution")
+    elif (report.get("build_target_policy") != CACHE_POLICY
+          or report.get("private_target_removed") is not False
+          or report.get("build_cache_namespace") != str(target.parent)
+          or not re.fullmatch(r"[0-9a-f]{64}", target.parent.name)
+          or target.name != "coverage-headless" or report.get("test_profile") != verify.test_profile_policy()
+          or report.get("instrumentation_wrapper") != {"path": str(target.parent / "wrappers" /
+              ("rustc-coverage-" + wrapper_sha)), "sha256": wrapper_sha}):
+        raise ValueError("unsafe retained runtime compiler policy")
+    return target
+
+
+def runtime_environment(target, wrapper, raw):
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_INCREMENTAL="0",
+               CARGO_PROFILE_DEV_DEBUG="0", CARGO_PROFILE_TEST_DEBUG="0", RUSTFLAGS="",
+               CARGO_PROFILE_TEST_OPT_LEVEL="1", CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="true",
+               CARGO_PROFILE_TEST_OVERFLOW_CHECKS="true",
+               CARGO_PROFILE_TEST_CODEGEN_UNITS=str(verify.TEST_CODEGEN_UNITS),
+               RUSTC_WORKSPACE_WRAPPER=str(wrapper), LLVM_PROFILE_FILE=str(raw / "%p-%m.profraw"))
+    env.pop("CARGO_ENCODED_RUSTFLAGS", None)
+    verify.cpu_environment_defaults(env)
+    return env
+
+
+def check_runtime_profiles(events, metadata):
+    packages = verify.test_package_profiles(metadata)
+    manifests = {row["id"]: row["manifest_path"] for row in metadata["packages"]}
+    artifacts = [row for row in events if row.get("reason") == "compiler-artifact"
+                 and row.get("executable") and "custom-build" not in row.get("target", {}).get("kind", [])]
+    verify.check_test_artifact_profiles(artifacts, packages)
+    if any(row.get("manifest_path") != manifests[row["package_id"]] for row in artifacts):
+        raise ValueError("runtime artifact manifest differs from locked Cargo metadata")
+
+
+def runtime_metadata(directory, command):
+    verify.profile_package_metadata(directory, command)
+    return json.loads((directory / "cargo-metadata.json").read_text())
+
+
 def rgb_command():
     return ["cargo", "test", "--locked", "--offline", "-p", "gz-sim-cli",
             "--no-default-features", "--features", "rgb-camera", "--test", "rgb_camera",
-            "--message-format=json", "--", "--nocapture", "--test-threads=1"]
+            "--message-format=json", *verify.test_profile_config(), "--", "--nocapture", "--test-threads=1"]
 
 
 def require_rgb_tests(stdout):
@@ -374,13 +469,9 @@ def validate_rgb_closure(root, closure, binary):
 
 def validate_rgb_evidence(root, directory, report, observed_root, hashes):
     if (not isinstance(report, dict) or report.get("state") != "passed"
-            or report.get("features") != ["rgb-camera"] or report.get("private_target_removed") is not True):
+            or report.get("features") != ["rgb-camera"]):
         raise ValueError("missing or incomplete native-free RGB evidence")
-    target_text = report.get("target_root", "")
-    target = Path(target_text)
-    if (not target.is_absolute() or ".." in target.parts or str(target) != target_text
-            or target.parent != observed_root / "target" or not target.name.startswith("rapier-rgb-")):
-        raise ValueError("unsafe original RGB target attribution")
+    target = validate_target_policy(report, observed_root, "rapier-rgb", inputs(root)["scripts/rustc-coverage.py"])
     rgb = directory / "rgb-camera"
     if (rgb / "target").exists():
         raise ValueError("RGB compilation cache was not retired")
@@ -402,6 +493,10 @@ def validate_rgb_evidence(root, directory, report, observed_root, hashes):
         if name not in names or f"SF:{name}\n" not in lcov:
             raise ValueError("native-free RGB reports lack their actual CLI source")
     events = json.loads((rgb / "cargo-events.json").read_text())
+    if "build_target_policy" in report:
+        if "rgb-camera/cargo-metadata.json" not in hashes:
+            raise ValueError("missing RGB locked Cargo metadata")
+        check_runtime_profiles(events, json.loads((rgb / "cargo-metadata.json").read_text()))
     objects = rgb_artifacts(events, observed_root, target)
     bindings = report.get("objects_bound_after_execution")
     if not bindings or json.loads((rgb / "objects.json").read_text()) != bindings:
@@ -597,19 +692,16 @@ def validate_evidence(root, directory, report=None):
     if any(path.is_symlink() or not path.resolve().is_relative_to(directory.resolve()) for path in entries):
         raise ValueError("unsafe native-off evidence path")
     report = report if report is not None else json.loads((directory / "result.json").read_text())
-    if report.get("state") != "passed" or report.get("private_target_removed") is not True:
+    if report.get("state") != "passed":
         raise ValueError("incomplete native-off evidence")
     if (directory / "target").exists():
         raise ValueError("private compilation cache was not retired")
     if report.get("sources_and_inputs") != inputs(root):
         raise ValueError("native-off source/input binding differs")
     observed_root = Path(report.get("source_root", ""))
-    target_root = Path(report.get("target_root", ""))
-    if (not observed_root.is_absolute() or ".." in observed_root.parts
-            or not target_root.is_absolute() or ".." in target_root.parts
-            or target_root.parent != observed_root / "target"
-            or not target_root.name.startswith("rapier-runtime-")):
-        raise ValueError("missing original native-off source/target attribution")
+    if not observed_root.is_absolute() or ".." in observed_root.parts:
+        raise ValueError("missing original native-off source attribution")
+    target_root = validate_target_policy(report, observed_root, "rapier-runtime", inputs(root)["scripts/rustc-coverage.py"])
     hashes = report.get("artifacts_sha256")
     if not isinstance(hashes, dict) or not hashes:
         raise ValueError("missing native-off artifact bindings")
@@ -633,6 +725,10 @@ def validate_evidence(root, directory, report=None):
     if not objects or json.loads((directory / "objects.json").read_text()) != objects:
         raise ValueError("missing native-off retained objects")
     events = json.loads((directory / "cargo-events.json").read_text())
+    if "build_target_policy" in report:
+        if "cargo-metadata.json" not in hashes:
+            raise ValueError("missing runtime locked Cargo metadata")
+        check_runtime_profiles(events, json.loads((directory / "cargo-metadata.json").read_text()))
     native_off_companions(events, observed_root, target_root)
     object_names, retained_names = set(), set()
     for item in objects:
@@ -716,18 +812,19 @@ def checked_artifacts(events, target):
     return executables
 
 
-def qualify_rgb(out, environment, version, source_hashes, llvm):
+def qualify_rgb(out, environment, version, source_hashes, llvm, targets=None):
     rgb = out / "rgb-camera"
     rgb.mkdir()
     raw = rgb / "raw"
     raw.mkdir()
     cache_root = ROOT / "target"
-    target = Path(tempfile.mkdtemp(prefix="rapier-rgb-", dir=cache_root))
+    target = targets["rapier-rgb"] if targets else Path(tempfile.mkdtemp(prefix="rapier-rgb-", dir=cache_root))
     env = dict(environment, CARGO_TARGET_DIR=str(target), LLVM_PROFILE_FILE=str(raw / "%p-%m.profraw"))
     wrapper = Path(env["RUSTC_WORKSPACE_WRAPPER"])
     if digest(wrapper) != source_hashes["scripts/rustc-coverage.py"]:
         raise ValueError("native-free RGB instrumentation wrapper differs")
     command = rgb_command()
+    metadata = runtime_metadata(rgb, command)
     (rgb / "command.json").write_text(json.dumps(command, indent=2) + "\n")
     (rgb / "inputs.json").write_text(json.dumps(source_hashes, indent=2) + "\n")
     result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True)
@@ -738,6 +835,7 @@ def qualify_rgb(out, environment, version, source_hashes, llvm):
     require_rgb_tests(result.stdout)
     events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
     (rgb / "cargo-events.json").write_text(json.dumps(events, indent=2) + "\n")
+    check_runtime_profiles(events, metadata)
     objects = rgb_artifacts(events, ROOT, target)
     binary = objects["gz-sim-rs"]["executable"]
     closure = subprocess.run([sys.executable, str(ROOT / "scripts/check-rapier-runtime.py"),
@@ -776,19 +874,25 @@ def qualify_rgb(out, environment, version, source_hashes, llvm):
         bindings.append({"original_path": str(original), "retained_path": str(saved.relative_to(out)),
                          "sha256": expected, "cargo_artifact": event})
     (rgb / "objects.json").write_text(json.dumps(bindings, indent=2) + "\n")
-    if (target.is_symlink() or not target.is_dir() or target.parent != cache_root
-            or not target.name.startswith("rapier-rgb-")):
-        raise ValueError("refuse cleanup outside the private native-free RGB target")
-    shutil.rmtree(target)
+    if not targets:
+        if (target.is_symlink() or not target.is_dir() or target.parent != cache_root
+                or not target.name.startswith("rapier-rgb-")):
+            raise ValueError("refuse cleanup outside the private native-free RGB target")
+        shutil.rmtree(target)
     return {"state": "passed", "features": ["rgb-camera"], "target_root": str(target),
-            "private_target_removed": True, "objects_bound_after_execution": bindings}
+            **target_policy(target, targets is not None), "objects_bound_after_execution": bindings}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts/coverage/rapier-runtime")
     args = parser.parse_args()
-    out = args.output.resolve()
+    with runtime_targets() as targets:
+        qualify(args.output, targets)
+
+
+def qualify(output, targets):
+    out = output.resolve()
     if not out.is_relative_to(ROOT / "artifacts"):
         raise ValueError("native-off output must stay under this source tree's artifacts")
     out.mkdir(parents=True, exist_ok=False)
@@ -798,22 +902,20 @@ def main():
     (out / "inputs.json").write_text(json.dumps(source_hashes, indent=2) + "\n")
     cache_root = ROOT / "target"
     cache_root.mkdir(exist_ok=True)
-    target = Path(tempfile.mkdtemp(prefix="rapier-runtime-", dir=cache_root))
+    target = targets["rapier-runtime"] if targets else Path(tempfile.mkdtemp(prefix="rapier-runtime-", dir=cache_root))
     raw = out / "raw"
     raw.mkdir()
     wrapper = out / "rustc-coverage.py"
     wrapper.write_bytes((ROOT / "scripts/rustc-coverage.py").read_bytes())
     wrapper.chmod(0o755)
-    env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_INCREMENTAL="0",
-               CARGO_BUILD_JOBS=os.environ.get("CARGO_BUILD_JOBS", "2"),
-               CARGO_PROFILE_DEV_DEBUG="0", CARGO_PROFILE_TEST_DEBUG="0", RUSTFLAGS="",
-               RUSTC_WORKSPACE_WRAPPER=str(wrapper), LLVM_PROFILE_FILE=str(raw / "%p-%m.profraw"))
-    env.pop("CARGO_ENCODED_RUSTFLAGS", None)
+    build_wrapper = verify.coverage_wrapper() if targets else wrapper
+    env = runtime_environment(target, build_wrapper, raw)
+    metadata = runtime_metadata(out, ["cargo", "test", "--no-default-features"])
     events, commands = [], []
     for package, (test, names) in TARGETS.items():
         command = ["cargo", "test", "--locked", "--offline", "-p", package,
                    "--no-default-features", "--test", test, "--message-format=json",
-                   "--", "--nocapture", "--test-threads=1"]
+                   *verify.test_profile_config(), "--", "--nocapture", "--test-threads=1"]
         commands.append(command)
         (out / "commands.json").write_text(json.dumps(commands, indent=2) + "\n")
         result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True)
@@ -828,6 +930,7 @@ def main():
             raise ValueError("targeted no-native case missing")
         events += [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
     (out / "cargo-events.json").write_text(json.dumps(events, indent=2) + "\n")
+    check_runtime_profiles(events, metadata)
     objects = checked_artifacts(events, target)
     binary = [path for path, item in objects.items()
               if item["target"]["name"] == "gz-sim-rs" and not item["profile"]["test"]]
@@ -871,15 +974,14 @@ def main():
         raise ValueError("no-native sources/inputs changed during qualification")
     if subprocess.check_output(["rustc", "-vV"], cwd=ROOT, text=True) != version:
         raise ValueError("compiler changed during no-native qualification")
-    # Only this invocation's fresh compilation cache is disposable. Copies,
-    # sources, raw counters and reports live outside it and remain available.
-    if (target.is_symlink() or not target.is_dir() or target.parent != cache_root
-            or not target.name.startswith("rapier-runtime-")):
-        raise ValueError("refuse cleanup outside the private native-off target")
-    shutil.rmtree(target)
-    # The original feature-off objects/raw/export are already preserved. A
-    # separate target and raw stream prevent feature unification or overwrites.
-    rgb = qualify_rgb(out, env, version, source_hashes, llvm)
+    if not targets:
+        if (target.is_symlink() or not target.is_dir() or target.parent != cache_root
+                or not target.name.startswith("rapier-runtime-")):
+            raise ValueError("refuse cleanup outside the private native-off target")
+        shutil.rmtree(target)
+    # The complete CPU proof is copied before the independently selected RGB
+    # graph builds. Cargo revalidates features; no mutable ELF is reused as proof.
+    rgb = qualify_rgb(out, env, version, source_hashes, llvm, targets)
     report = {"state": "passed", "scope": "Additional Rapier/TPE runtime and retired-engine refusal evidence only",
               "source_root": str(ROOT),
               "target_root": str(target),
@@ -890,7 +992,7 @@ def main():
               "coverage_json_sha256": digest(out / "coverage.json"),
               "coverage_lcov_sha256": digest(out / "coverage.lcov"),
               "closure_sha256": digest(out / "closure.stdout"),
-              "private_target_removed": True,
+              **target_policy(target, targets is not None),
               "rgb_camera": rgb,
               "limits": "Unfiltered report retained. No whole-native-off >95% claim or report union; unchanged full headless/renderer gates remain mandatory."}
     report["artifacts_sha256"] = {str(path.relative_to(out)): digest(path)

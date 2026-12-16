@@ -1,3 +1,1094 @@
+# Current R14 verification allowance: 45 minutes
+
+On 2026-12-16 the owner allowed a complete test run to take 45 minutes, superseding
+the earlier 30-minute requirement for future runs. One original 2699-second
+end-to-end window covers setup, local/hosted work, audits, package/application
+proof and cleanup. Existing local and hosted work budgets become 44 minutes,
+leaving a final retention interval. Queue time is charged from run creation;
+short operation/fault/cleanup watchdogs and resource floors remain unchanged.
+
+The editable successor is `gz-sim-r14-budget45-20261216`. It retains the reviewed
+four-shard/readiness batch from tree 36e10ff3; the previous candidate and all
+failed evidence remain unchanged. Complete the small budget/documentation/test
+Source review before the final consolidated cycle. No check is currently active
+or retroactively passed. Storage still blocks release: the existing fresh-build
+procedure requires 38 GiB free. The owner’s duration allowance does not waive it.
+
+## Previous checkpoint preserved
+
+# Current R14 work: deterministic readiness and four hosted shards
+
+R14 remains unaccepted. Attempt30 at `36a60d2a` passed the complete local normal
+and strict coverage in **777.843s (12m58s)**. Its original local audit failed
+immediately on a controller MESSAGE parser incompatibility; the corrected,
+independently reviewed reader passed in **47.854s**. Original failure evidence
+is retained. Hosted run `49813633212` failed: headless1 saw no magnetometer
+acquisition before the fixed cutoff, and core-renderer0 and companion0 exhausted
+their budgets. All nine jobs are terminal. The failed whole cycle, including
+evidence retention, took **1690.114048s (28m10s)**. No acceptance or Main push.
+
+The current batch observes each real sensor publisher's subscriber registration
+before advancing the unchanged 40ms acquisition course. Waiting is read-only,
+bounded to five wall-clock seconds, and asserts unchanged simulation time, epoch,
+pending steps, readings and queued packets. Per-sensor queries expose actual
+registration state; they do not promise delivery or force sampling.
+
+Hosted execution now uses four equal identity buckets per cohort, with auxiliary
+work only on shard0. All four complete source/Cargo/context rosters must agree;
+the final gate requires an exactly-once union and fresh RAW counters. Existing
+long-first scheduling, compiler caches, safety checks and strict coverage remain.
+There are twelve coverage producers, ordinary verification and two finalizers:
+fifteen required jobs. Queueing, setup, compilation, execution, audits and cleanup
+remain charged to the original deadline below30minutes. This is unverified work,
+not a guaranteed successful duration.
+
+The editable successor is `gz-sim-r14-readiness-parallelism-20261216`, based on
+`36a60d2a`. Independent Source review precedes the consolidated final cycle.
+Because the readiness query changes Server library source, the next package and
+installed application proof must use freshly built current binaries; previous
+package evidence cannot qualify that change. Additional storage is needed before
+launch, with no eligible obsolete cache large enough to cover the current gap.
+Fuel, the persistent demo, frozen/pending trees and evidence remain protected.
+
+## Previous checkpoint preserved
+
+# Current R14 work: balance the measured hosted execution tail
+
+R14 remains unaccepted. Attempt29 at `5b6fdcd3` passed the complete local normal
+and strict coverage in **758.819s (12m39s)**. The independent local audit was
+CLEAR in **47.302s**. Hosted run `49804606322` failed: headless1 and companion1
+exhausted their execution budget. Ordinary, headless0, both core-renderer
+producers and companion0 passed. All nine jobs are terminal; the final aggregate
+gates did not qualify the run. Including evidence retention, the whole failed
+attempt took **1682.636242s (28m03s)**.
+
+Build reuse worked: headless1 built in4.48s and companion1 in2m06s. Headless1
+had one late receiver-margin case left; companion1 had a larger primary/CLI
+backlog. The next bounded batch splits primary identities equally, leaves scene
+ownership at25/75, and assigns four exact heavy CLI cases to shard0: foundations
+fine-material, resettable-recording and receiver-margin cases, plus the terrain-walk
+feedback comparison. The margin and feedback cases also start earlier through
+the existing order hook. Commands, process isolation, workloads, fresh counters
+and strict gates remain unchanged.
+
+The measured core-renderer estimate is about4025.5s on shard0 including auxiliary
+work, versus3524.0s on shard1. These sums of individual test wall times are neither
+CPU measurements nor a whole-cycle timing guarantee. No tests have run for this
+new batch. Complete independent Source review before one affected verification
+cycle; reuse prior evidence only where the existing gates admit it.
+
+The editable successor is `gz-sim-r14-hosted-tail-20261216`, based on `5b6fdcd3`.
+Frozen attempt29 evidence, earlier failures, Fuel, the persistent demo, pending
+trees and compiler artifacts remain preserved. Main remains `eb756a08`.
+
+## Previous checkpoint preserved
+
+# Current R14 work: finish demand timing and verification corrections
+
+R14 remains unaccepted. Attempt28 at `a86c9da0` passed the full normal staged
+hook, including strict coverage, in **18m34s**:4374 headless and3785 renderer
+passes, plus590 Python checks. The independent local audit failed before RAW
+comparison because its extracted verifier namespace omitted `threading`.
+The same dependency is needed by the official reader; failed outputs are retained.
+
+Hosted run `49796360515` ended cancelled. Ordinary and headless1 passed;
+companion0 failed the altimeter acquisition-count assertion (3 observed versus5
+assumed). Headless0 completed its upload before cancellation during cache save.
+The other three renderer producers remained unfinished after about21–23minutes
+of execution. Setup took about2–4minutes. All eight actual jobs are terminal.
+The complete attempt, including setup, shutdown and evidence retention, took
+**29m56s and FAILED**. This is not a passing end-to-end speed result.
+
+Temporary peer matching does not prove activation of the real sensor publisher's
+asynchronous demand flag. The correction records the first actual acquisition,
+keeps the fixed40ms cutoff and all per-sample wire/cadence/sequence checks, and
+uses that activation time in an independent loaded simulation for the unchanged
+reset/noise comparison. M49 andM52 share the correction. No product behavior,
+wire helper, timeout or quality gate is relaxed.
+
+The existing CLI case-order hook now starts five measured expensive cases early,
+including the late199.28s carry and145.25s payload cases. Original case identity,
+shard ownership, parallelism limits and per-case execution remain unchanged.
+Finish this bounded implementation, regression and documentation batch and
+independent Source review before affected verification. Reuse only
+evidence admitted by existing gates. The editable successor is
+`gz-sim-r14-demand-timing-corrections-20261216`, based on `a86c9da0`.
+Fuel, the persistent demo, frozen/pending trees, compiler artifacts and evidence
+remain preserved. Main remains `eb756a08`.
+
+## Previous checkpoint preserved
+
+# Current R14 work: repair cache reuse and hosted workload balance
+
+R14 remains unaccepted. Attempt27 at `acbf5334` completed locally in
+**18m34s** and hosted in **26m57s**, with failures. Both headless shards and
+renderer companion shard0 passed; ordinary verification had six fixture
+failures, core renderer0 had an M52 magnetometer cutoff failure, and both
+renderer shard1 jobs exhausted their execution budget. The final coverage jobs
+refused their failed prerequisites. All nine hosted jobs are terminal.
+
+The current batch corrects the three Python fixture files and observes every
+M52 acquisition through its unchanged cutoff. Independent Source review is clear.
+The local cache fix replaces random staged source paths and fresh timestamps with
+an exact-index export at a stable path under the existing exclusive cache lock.
+Only identical content and modes inherit timestamps; changed inputs still rebuild.
+A real Cargo regression covers cold/warm builds, absolute schema watches, fresh
+execution and counters, input changes, missing outputs and unsafe reuse refusal.
+Implementation and regression Source are independently reviewed, not yet tested.
+
+Actual local main builds took **4m28s headless** and **3m20s renderer**.
+Hosted headless producers took **20m00s** and **23m10s**. Both timed-out renderer
+shards had completed primary and scene execution; their CLI groups were incomplete
+(26 and108 assigned units respectively). The current25/75 allocation overloads
+shard1. CLI cases now split equally while primary/scene ownership remains unchanged.
+The four core and two companion artifacts download in native parallel batches,
+with exact membership checks before placement. No successful whole-cycle speedup
+is claimed before the consolidated final cycle.
+
+The editable successor is `gz-sim-r14-verification-fixture-corrections-20261216`,
+based on `acbf5334`. Finish the complete implementation, regression and documentation
+batch and independent review before running tests. The original sub-30-minute
+cycle deadline includes setup, cleanup and evidence retention. Frozen failures,
+Fuel, the live persistent demo, pending worktrees, compiler targets and original
+evidence remain preserved. Main is unchanged at `eb756a08`.
+
+## Previous checkpoint preserved
+
+# Current R14 work: finish the verification failure corrections
+
+R14 remains unaccepted. Attempt26 at `0f469583` stopped locally after
+**124.60s**, before the staged hook or tests started. The reuse checker read a
+historical qualification executable from its mutable compiler-cache path; a
+later build had replaced it. The exact original executable remains preserved
+in the archive. The correction authenticates that archived member without
+restoring files or touching the compiler target.
+
+Hosted run `49782798144` is terminal. Its ordinary job failed formatting before
+unit tests; headless1 and companion1 failed concurrent progress serialization;
+companion0 failed an exact altimeter cutoff. Headless0 passed. The two core
+renderer jobs were cancelled for the original deadline. Including setup, the
+attempt ended after **29m31s**, without acceptance.
+
+The successor corrects formatting and publishes detached progress snapshots under
+a short lock; commands remain parallel. The altimeter regression now validates
+every actual acquisition through the unchanged40ms cutoff, including exact
+payload, epoch, sequence, cadence, noise and sample-count assertions. It no longer
+bursts past unobserved prefix packets. No timeout or quality gate is relaxed.
+
+The editable successor is `gz-sim-r14-final-verification-corrections-20261216`,
+based on `0f469583`. Finish implementation, regression Source, documentation and
+independent review, then run one affected final verification cycle. No successor tests have run. Each cycle retains its original
+sub-30-minute deadline; failed attempts remain failed, with setup included.
+
+Measured attempt26 producer times were **19m57s headless0** and
+**19m43s renderer0**, including executable packing; their uploads added77s
+and110s. Renderer1 remained incomplete after22m09s. Packing alone is not
+separately timed. The next cycle avoids repeating the consumed4m27s setup/cleanup
+while retaining the same end-to-end deadline. Successful whole-cycle throughput
+is still unproven.
+
+Two separately reviewed obsolete Docker cache scopes removed64 records.
+The first31-record cleanup failed its final space floor; the33-record supplement
+passed, leaving **22.93GiB** free. Both scopes are consumed. Fuel, all images and
+containers, the live demo, pending worktrees, compiler targets and original
+verification evidence remain protected. Main remains `eb756a08`.
+
+## Previous checkpoint preserved
+
+# Current R14 work: correct the measured verification failures
+
+R14 remains unaccepted. Attempt25 at `97ce797e` uses shared build caches and
+two standard-runner shards per coverage cohort. Headless shard1 completed its
+verification in **10m44s** (**12m44s** including setup). This partial result is
+not a successful end-to-end run. Hosted verification ended failed after **27m27s**;
+headless0 and companion0 exhausted their execution budgets.
+
+The completed failures identify these corrections in this batch:
+
+- Pair the native continuous-counter fixture with the same LLVM relocation flag
+  used in production. Ordinary verification found two errors in581 tests.
+- Read workspace-only Cargo metadata for executable policy checks. Full offline
+  metadata requested an unrelated Android dependency after Linux tests finished.
+  Exact workspace identities and every actual executable's safety policy remain
+  checked; no dependency download or network fallback is needed.
+- Require immediate joined client ownership, then observe zero named kernel
+  tasks within the thread-exhaustion probe's original deadline. The client joins
+  its threads; the previous instantaneous `/proc` assertion failed once.
+
+The main headless build took **0.54s**, confirming cache reuse. Renderer builds
+took **2m42s** and **3m57s**. The remaining bottleneck is execution on the shard
+that also owns pressure and other qualification workloads. Deterministic routing
+now gives that shard one of four identity buckets and the other shard the
+remaining three. Every execution still occurs exactly once. This changes the
+current headless allocation from401 to196 units and renderer from381 to176;
+it is not a measured end-to-end speedup yet.
+
+The local controller stopped after **20m28s** on its disk-growth guard. A second
+**5.16GB** executable archive contributed to exceeding the12GiB allocation.
+The correction authenticates the existing archive in place and avoids duplicate
+staged evidence bodies on the same filesystem. Fresh storage admission and
+independent Source review remain required before the next cycle. No protected archive, evidence or compiler target may be
+removed. Current package/application DATA authenticates unchanged original
+components; it does not pass the failed normal or hosted checks.
+
+The editable successor is `gz-sim-r14-workspace-metadata-20261216`, based on
+`97ce797e`. Implementation and regression corrections have independent Source
+review. Finish the whole documentation/failure batch before one affected final
+cycle. Keep the original sub-30-minute deadline, fresh execution and strict
+coverage. Main remains `eb756a08`; Fuel and the persistent demo are unchanged.
+
+## Previous checkpoint preserved
+
+# Current R14 work: distribute hosted coverage across standard runners
+
+R14 remains unaccepted. Hosted attempt24 at `ae9a6c24` ran from
+2026-12-16T09:02:16Z to09:29:51Z (**27m35s**) and failed. All three Rust
+coverage producers exhausted their work budgets. Builds took **5m45s headless,
+7m48s core renderer and10m16s companion**. Completed diagnostic transcripts
+contain no failed Rust test result. Long physics cases occupied the four runner
+slots: one exact case took232.06s/290.64s on the renderer hosts, while coarse
+multi-case harnesses were still running at the deadline. Preparation/listing timestamps are consistent with queueing behind long work;
+individual admission wait times were not recorded. The larger executable caches
+were saved; their next-run effect has not been measured.
+
+Ordinary verification ran573 Python tests in70.345s and found three errors from
+one new cache test placed in the wrong class. The unchanged test now belongs to
+the class that provides its fixture helper. Local verification stopped before
+tests after125.100s: its retained-image reader expected PNG, but the six pinned
+screenshots contain JPEG data despite their `.png` names. The corrected reader
+validates the actual JPEG image and dimensions. Original files and failures are
+preserved; neither correction is a successful qualification result.
+
+The current implementation extends the existing CI producer/aggregation path to
+two standard-runner shards per coverage cohort. Every execution unit must belong
+to exactly one shard. The final aggregate must authenticate the full union,
+matching compiler objects and fresh RAW data before applying the unchanged
+workspace, per-crate and changed-line coverage gates. The companion cohort
+remains independently produced and checked. The original deadline includes queue
+and setup time, object transfer, aggregation, cleanup and evidence retention;
+incomplete or late results fail. No speedup is claimed before measurement.
+
+Finish the whole implementation, meaningful regressions, documentation and
+independent Source review before the next consolidated cycle. The successor is
+editable; no new verification or cleanup has started. Main remains `eb756a08`.
+Preserve Fuel, the persistent demo, pending/frozen trees and existing evidence.
+
+## Previous checkpoint preserved
+
+# Current R14 work: share case capacity and retain useful executables
+
+R14 is not accepted. Exact `3482b961` passed the normal staged hook in
+**19m56.742s**: headless 4,374 tests, renderer 3,785 and Python 569, with strict
+coverage. Package preparation took **268.641s** in parallel and independent
+package DATA passed. Clean installation and application qualification returned
+zero in **333.191s**, including the installed RGBD/XYZRGB wire test in **3.59s**,
+41 finite examples and actual browser Resume, Pause, Reset and owned shutdown.
+The independent application review record missed the common deadline; it is not
+recorded as an accepted DATA closeout. The persistent owner demo was untouched.
+
+Hosted run [49750112684](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49750112684)
+failed in **27m27s**. All three coverage roles exhausted their work budgets;
+ordinary passed. Completed diagnostic archives show no failed libtest result.
+Full builds took **5m56s headless, 7m15s core renderer and 10m47s companion**.
+Headless reused 584 libraries and 311 executables but rebuilt 83 executables;
+each renderer reused 710 libraries and 270 executables but rebuilt 137. Those
+are measured component results, not a successful full-cycle speedup.
+
+The independent local evidence reader also failed twice: stale commit-message
+assertions, then a missing `tomllib` binding in its extracted validator namespace.
+Both failures and original readers remain retained. Separately named corrections
+have Source review; no local DATA pass or official hosted audit is claimed.
+The original attempt23 deadline is closed and is not renewed.
+
+The bounded correction in `gz-sim-r14-shared-case-budget-20261216`, over exact
+`3482b961`, makes the three already isolated CLI example families share the
+existing four-process admission budget directly on hosts with at most four CPUs.
+Each actual libtest case keeps its own subprocess, exact arguments, original
+working directory and environment, and fresh RAW counters. Other original modules
+retain their process boundaries. Larger-host execution is unchanged. This removes
+the two serial parent queues without increasing the shared concurrency ceiling.
+
+Build-cache admission retains up to 6 GiB of headless executables and 8 GiB of
+renderer executables; ordinary remains capped at 256 MiB. The current graph and
+priority filters, upstream cache actions, keys, resource guards, save deadline and
+fresh execution requirements remain. No compiler product or evidence is deleted.
+The current saved caches total 5,391,636,545 compressed bytes. The larger saves'
+compressed size, quota fit and runtime benefit remain unmeasured until the final
+cycle; no paid capacity or manual cache eviction is selected.
+
+Finish the implementation, regression code, documentation and independent Source
+review before one affected verification cycle. Batch real failures before reruns;
+reuse unchanged component evidence only when the existing gates authenticate its
+complete input closure. Main remains `eb756a08`; preserve Fuel, pending/frozen
+trees, compiler products, archives, receipts and the live demo.
+
+## Previous checkpoint preserved
+
+# Current R14 work: share scene integration-test compiler units
+
+R14 remains unaccepted. Exact `4d357b34` passed its full local normal in
+**21m18.828s**: headless 4,374 tests, renderer 3,785 and Python 565. Its independent
+local DATA audit and all four package components passed. The original attempt21
+browser proof failed at its finite deadline before any browser interaction;
+that failure remains preserved.
+
+Affected attempt22 reused only those authenticated, unchanged local/package
+results and ran a fresh app and hosted workflow under a new common deadline.
+The app passed in **235.158s**, including the installed wire test in **3.57s**,
+41 finite examples, Resume/Pause/Reset acknowledgements and owned launcher exit0.
+Its browser proves world controls and shutdown; RGBD/XYZRGB publication is proved
+by the wire test. The first reuse admission refused the original audit report's
+mode0664 before creating a container; the corrected attempt used a byte-exact0600
+copy and retained the refusal. Hosted run
+[49742041161](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49742041161)
+finished failed at **2026-12-16T07:42:23Z**: all three coverage jobs exhausted
+their budgets. Core-renderer also exposed an IMU no-acquisition retirement fixture
+with a 16-iteration poll; the correction uses its original five-second deadline,
+including listener setup, with unchanged acquisition/hold oracles. Full hosted
+builds improved to **8m27s headless, 9m08s core-renderer and 10m01s companion**;
+this cache improvement is insufficient for acceptance. No unchanged retry is selected.
+
+The bounded correction in `gz-sim-r14-shared-test-suites-20261216`, over `4d357b34`,
+consolidates scene integration targets into eight suite binaries while retaining
+standalone targets and every original module body. The executor must still run
+each original module in a fresh subprocess with the same cases, numeric oracles,
+coverage and deadline guards. This targets redundant compiler/linker work, without
+claiming a measured speedup before final verification.
+
+Compiler-storage identity projects only the scene manifest's integration-target
+layout onto its authenticated pre-suite baseline. All remaining manifest semantics
+must exactly match that baseline; dependency, feature, package, build, library,
+example and profile changes still select a different namespace. Cargo receives the
+full current manifest and fingerprints the actual suite units. Full Source,
+metadata and evidence authentication also retain the current manifest bytes.
+No compiler fingerprints, product timestamps or cached test results are rewritten.
+Complete implementation, regression Source, documentation and independent review
+before one consolidated required cycle. No checks have run on this correction.
+Main remains `eb756a08`; Fuel, the persistent demo, compiler products, original
+failures and pending/frozen worktrees remain preserved.
+
+## Previous checkpoint preserved
+
+# Current R14 work: reclaim compiler capacity after pressure tests
+
+R14 remains unaccepted. Exact candidate `12da2b4f` passed the complete local
+staged hook in **21m21.500s**; its controller and parallel package chain finished
+in **21m24.333s**. Headless passed 4,374 tests, renderer 3,785 and Python 561;
+strict coverage, pressure courses and auxiliary wire checks passed. Package
+DATA review also passed. These component results remain valid recorded outcomes.
+
+Hosted run [49727642897](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49727642897)
+finished failed in **27m34s**. Ordinary checks passed, but all three coverage
+jobs exhausted their budgets. The completed renderer diagnostics identify a
+regression: Cargo retained a two-worker limit after pressure tests finished.
+Full builds took 14m15s and 14m20s, with 534 executable rebuilds and only 45 fresh
+executables. All four hosted renderer pressure courses passed, but too little
+time remained for the primary and CLI test targets. No Rust assertion failure
+appeared in these two complete ZIPs; the headless ZIP is incomplete.
+
+The bounded correction in `gz-sim-r14-adaptive-compiler-allocation-20261216`, over
+`12da2b4f`, returns each pressure worker's CPU slot to Cargo after its process is
+reaped. Use Cargo's existing jobserver protocol on four-CPU hosts; preserve the
+larger-host path, exact test rosters, compiler safety settings and resource guards.
+The same executable-cache budget and priorities now select outputs from the
+current completed Cargo graph before older variants. In the measured cache,
+unreferenced variants consumed 46% of the budget; filtering them would retain
+100 more current executables. This changes archive admission only and deletes
+no compiler products. Its restore benefit begins after a corrected cache save;
+the first verification cycle must include its actual cache state and timing.
+Complete implementation, regression code, documentation and independent Source
+review before affected verification. No tests have run on this correction.
+
+Two final-proof failures also remain: the independent local auditor reached its
+16 GiB read allocation during its final custody check, after all four RAW
+comparisons passed; and the finite browser showed an event-queue closure before
+control/shutdown proof completed. Original failures, outputs and the stopped
+qualification container remain preserved. The audit correction must authenticate
+existing results without replaying passed workloads. No successful whole-cycle
+throughput is claimed. Main remains `eb756a08`; Fuel, the persistent demo,
+compiler caches, evidence and pending/frozen worktrees remain protected.
+
+## Previous checkpoint preserved
+
+# Current R14 work: cache invalidation and deterministic test fixtures
+
+R14 remains unaccepted. Exact candidate `b08de465` completed its local normal
+with failure in **21m50s**, without a budget or resource-guard fault. Hosted run
+[49714470576](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49714470576)
+finished failed in **27m24s**: all three coverage jobs exhausted their work
+budgets. All eighteen failed or incomplete attempts remain failed. Main remains
+`eb756a08`; no exception from an earlier phase applies here.
+
+The complete failure batch contains three test issues: a stale coverage callback
+mock, non-atomic destructor-marker publication, and an IMU fixture that fenced
+an auxiliary listener without fencing the server's actual demand state. Their
+isolated corrections retain mandatory runtime calls, process/reaping oracles,
+the existing five-second demand deadline and full acquisition/lifecycle checks.
+
+Hosted compiler caches restored 4,519 authenticated unchanged file timestamps,
+but coverage builds still took 11m56s headless, 9m36s Core renderer and 13m34s
+companion renderer. The companion rebuilt 578 executables while reusing 706
+non-executable artifacts. The correction fills unused executable-cache capacity after priority binaries
+and authenticates unchanged canonical schema directories before normalizing
+their timestamps. Existing cache records can use this narrow directory path;
+additional executable reuse requires a new cache save. The precise contribution
+of directory invalidation and successful whole-cycle timing remain unmeasured.
+
+Work continues only in `gz-sim-r14-callback-correction-20261216`, over `b08de465`.
+Complete implementation, meaningful regression code and independent Source
+review before one consolidated final cycle. Reuse compiler products, execute
+fresh checks and retain strict coverage, exact hosted CI, audits and installed
+application proof under the original common deadline. No successful throughput
+or acceptance is claimed. Fuel, the persistent demo, frozen trees and original
+evidence remain protected; no unchanged retry or paid capacity is selected.
+
+## Earlier checkpoint
+
+# Current R14 work: parallel verification scheduling
+
+R14 remains unaccepted. The latest exact candidate, `f6108bad`, failed its
+local verification budget after 25m33s. Hosted run `49708310208` finished failed
+in 27m12s: ordinary checks passed and all three coverage jobs exhausted their
+budgets. These are failures, not successful sub-30-minute qualifications.
+All seventeen failed or incomplete attempts remain preserved; Main is unchanged
+at `eb756a08`. No finite application or success reader ran for this attempt.
+
+Completed local diagnostics found no Rust assertion failure; 555 Python tests
+passed in 104.379s. Builds took 5m07s headless and 5m21s renderer. The half-ms
+pressure matrices took about ten minutes each. Early invalid-input admission
+reduced the renderer fold negative case from 96.28s to 0.05s. The first hosted
+cache restore had no new timestamp context, so warm reuse remains unmeasured.
+
+The isolated correction removes the renderer's unnecessary wait for auxiliary
+headless qualification and extends the existing prepared-test executor to run
+independent primary roots in parallel, longest first, within the shared process
+budget. Every test root, Cargo runtime context, numerical course, strict coverage
+gate and fresh RAW requirement remains. Finish this implementation, regression
+code and independent review before the next consolidated affected verification.
+Do not extend the failed deadline or modify its frozen Source and evidence.
+
+## Previous checkpoint preserved
+
+# R14 handoff: installed RGBD and colored point clouds
+
+The latest completed qualification, attempt 15, failed. Local normal returned
+and reaped 1 in 1,351.641588 seconds (22m32s). Its 545 Python tests passed in
+152.346 seconds and the Rust profiles completed, but Root stopped the finite
+application during the Python wire-client qualification's listener guard. The
+owner's listeners stayed unchanged. Future application start/stop must be
+scheduled outside that guard; no listener check is relaxed.
+
+Hosted run 49691264996/1 at unqualified `f806ef2949e8ffa3a5f3bcca9d0ca885d44e815d`
+finished failed at 2026-12-16T01:43:55Z. Ordinary passed; all three coverage jobs
+exhausted their shared budget despite restored build caches. Primary preparation
+took 16m29s headless, 11m41s Core renderer and 10m45s companion renderer. One
+companion camera fixture failed because `/bin/cat` receives the parent's PID as
+a filename and may exit before capture is pumped. Completed channels found no
+other failed test rows; incomplete profiles remain failed.
+
+The current bounded correction replaces actual no-Ready acquisition fixtures
+with a holding peer and rejects known output-directory collisions before costly
+cloth and fold simulations. One cloth output-error test alone took 475.63 seconds;
+the analogous fold case has four collisions. Physical courses, numeric oracles,
+final atomic publication checks and strict coverage remain required. The complete
+Source, regression and documentation batch is independently reviewed before one
+consolidated verification cycle. No successful throughput result is inferred.
+
+Attempt 15's package build completed in 365.337457 seconds. Its installed wire
+case, all 41 examples, actual browser Resume/Pause/Reset and owned shutdown passed
+as components; the finite caller returned/reaped zero in 302.915509 seconds.
+These do not qualify a changed Source or the failed whole window. No success
+collectors ran on a failed qualification. All fifteen original attempts remain
+preserved, and R14 remains unaccepted.
+
+The next nine independently reviewed obsolete private Docker build-cache records
+were removed in 2.546686 seconds. Actual free SSD increased from 68,854,992,896 to
+92,681,453,568 bytes. Fuel, images, containers, the persistent demo, pending trees,
+compiler targets and evidence remained unchanged. A later launch still requires
+fresh resource admission; cleanup receipts and consumed IDs are retained.
+
+## Previous checkpoint preserved
+
+Attempt 14 is fully failed and retired. Local Root returned 1 in
+1,327.2306357 seconds (22m07s), without faults; its normal controller returned
+and reaped 1 in 1,324.0787264 seconds. The 545 Python tests took 157.595 seconds
+and found the same eight role/event failures from one stale path expectation.
+One headless wire test also timed out waiting for its first 1 ms Clock after
+revision 0; no Clock was observed. The retained stage has 4,320 members and
+21 missing items. No success readers ran; whole-profile strict results remain
+unknown. Hosted run 49684860651/1 finished failed at 2026-12-16T01:02:52Z:
+ordinary found the same fixture class in 58.802 seconds, all three coverage jobs
+exhausted their 1,740-second shared budget, and aggregation failed. Completed
+companion evidence also found one worker-fixture failure (33 other cases passed):
+a queued BrokenPipe diagnostic was returned where the test expected immediate
+Closed after shutdown. Captured headless and Core-renderer channels contained no
+failed test rows; this does not qualify their incomplete whole profiles. Hosted
+primary builds took 21m09s headless and 17m48s companion renderer.
+
+The next isolated Source batch fixes that expected member with `os.path.relpath`
+and adds the optional Clock route to the existing same-sender temporary-publisher
+matching guard. The original five-second deadline, first-1-ms oracle and canonical
+Clock validation remain unchanged; no product behavior or test workload changes.
+Source review proves the missing readiness guard, while the original timeout's
+cause remains unknown. The third fixture correction
+allows at most one specific queued Shutdown BrokenPipe before requiring immediate
+Closed, and adds actual PIDfd reap and diagnostic-join assertions. The existing
+invalid-MAX, ZERO timeout, five-second later reap and closed-input checks remain
+unchanged. This follows the Source contract for retained diagnostics; the exact
+worker scheduling interleaving remains unknown. All three corrections are
+independently Source-reviewed and unreleased; they do not upgrade any failed result.
+
+The package, pressure and finite application components described below remain
+completed components, not phase acceptance. Cache uploads now retain 733,112,981
+headless bytes and 860,852,692 renderer bytes: approximately 1.594 GB together,
+compared with the previous 11.296 GB. This measures a footprint improvement,
+not a passing whole-window speedup. Reviewed cleanup of 13 obsolete private
+Deb/APT/config build-cache records returned zero in 5.232263619 seconds,
+restoring free SSD space from 69,871,525,888 to 88,626,442,240 bytes. Images,
+containers, Fuel, the demo, pending trees and evidence remained protected. The
+80 GiB initial floor was restored at that observation; a new launch still requires
+fresh admission. All fourteen failed or incomplete attempts remain preserved.
+R14 is unaccepted. Finish the whole Source batch and independent review before
+one affected final verification cycle.
+
+## Earlier checkpoint within attempt 14
+
+Attempt 14 is active on reviewed tree
+`cb706755628170557b713643ee02537d483ef903`, draft
+`ae08f60f5ad2aee2b0593025e267457f347da9ca`, started at
+2026-12-16T00:35:35.858693Z. Its original deadline is 01:05:34.792440Z.
+Local normal qualification is still pending. Hosted run 49684860651/1 has an
+ordinary-job failure: 545 Python tests took 58.802 seconds and reported eight
+role/event subcase failures from one stale absolute-path assertion. The helper
+correctly writes workspace-relative archive members. The next isolated Source
+correction changes only that expected self-member to `os.path.relpath`; it is
+independently reviewed but unreleased. Remaining coverage jobs and the complete
+attempt outcome are unknown. Root will batch any other actual failures before
+rerunning affected checks.
+
+The fresh package's build, assembly, extraction and relocation components all
+returned zero. Build time was 354.5995 seconds: cache copy 46.9548, control 128.766,
+helpers 140.982, simulator 19.018 and worker 16.348 seconds. The installed manifest
+contains 1,673 files. Fresh Source closure accounts for 4,526 files and
+180,450,137 bytes; native harness builds finished in 5m55s headless and 6m12s
+renderer. All four pressure cases passed: headless 632.79/283.44 seconds and
+renderer 632.67/289.34 seconds. These component results do not establish a normal
+or strict-coverage pass. A later launch still requires fresh 80 GiB initial SSD
+admission; approximately 70 GB is currently free, below that floor. A further
+cleanup plan is Source-only; no deletion or new launch is implied.
+
+The finite application caller returned and reaped zero in 417.4831967 seconds
+without faults and with its final guards passing. The installed wire case passed
+in 5.53 seconds and all 41 retained examples completed. Browser tab 33 displayed
+the world and acknowledged Resume (epoch 0, 1,000,000 ns, unpaused), Pause (epoch 0,
+68,464,000,000 ns, paused), and Reset (epoch 1, 0 ns, paused). The owned launcher
+exited zero. The stopped qualification container reported exit 137 for its idle sleep PID 1;
+this is separate from the successful application exit.
+The first stop guard incorrectly expected a writable control mount and refused
+before writing; the corrected read-only identity guard then stopped the container.
+The refusal remains a refused method, not qualification. The temporary tab closed
+and the owner's persistent demo remained running.
+
+R14 remains unaccepted. No whole-window speedup or passing final qualification
+is claimed, and all thirteen previous failed or incomplete attempts remain
+preserved. The frozen active tree is unchanged.
+
+## Earlier checkpoint: attempt 13
+
+The thirteenth attempt is failed at unqualified commit
+`89bf7d6858a702d38bfd543faee1ee7c9829643d`. Its local controller stopped before
+starting the Git hook or normal tests: preservation of the 1,145 referenced
+executables exceeded the archive's 8 GiB reservation. The incomplete archive and
+original executables remain preserved. Package build, assembly, extraction and
+relocation completed; the application did not run in this attempt.
+
+Hosted run 49678335507/1 finished failed at 2026-12-16T00:22:15Z. Ordinary passed;
+all three coverage jobs exhausted the shared deadline and aggregation failed.
+Successful cache uploads still held 6,778,800,395 renderer bytes and
+4,517,801,909 headless bytes. The later inventory retained only headless.
+Source review found why the exclusion fix missed: the pinned cache action emits
+workspace-relative archive members, while the helper emitted absolute exclusions.
+The corrected regression models the action's relative manifest, including paths
+outside the workspace. Physical file custody remains checked with absolute paths.
+No physical compiler products or evidence are deleted by cache-save filtering.
+
+The next bounded correction binds exclusions to the trusted workspace. The local
+preservation procedure reserves up to 33 GiB for at most 32 GiB of executable
+inputs and requires 80 GiB free SSD space initially, within the same overall
+29 minute 59 second deadline. Reviewed cleanup of five obsolete Docker build-cache
+leaves recovered 27,601,960,960 bytes without changing Fuel, images, containers,
+pending trees, evidence or the persistent demo. All thirteen failed/incomplete
+attempts remain failed. R14 is unaccepted; throughput is unproven. Finish the
+whole correction and independent review before the affected final checks.
+
+## Earlier checkpoint
+
+The twelfth cycle is FAILED at exact311a5071527496b583fa1cc2c08b8a4f6415edd0.
+Hosted49664849050/1 was fully terminal23:04:19Z: ordinary passed; three coverage
+jobs exhausted their budgets and aggregation failed. All three compiler-only
+saves completed in45–82s, but later cache inventory retained only two renderer
+archives of6,778,841,535 and6,778,879,333 bytes; the saved headless cache was absent.
+A new sibling branch cannot restore those caches. Local Root returned1 after
+953.740s after actualSIGTERM, senderUNKNOWN and no resource faults. Its normal
+result is missing/UNKNOWN; partial stage has3,302members/520missing. Successful
+normal readers and local/official DATA were not run. Historical pressure cases
+passed287.04/288.49s; bothhalf-ms cases were interrupted. Builds6m28/6m46.
+
+The installed package and application component passed separately: all five
+release ELFs, assembly/extraction/relocation,41examples, installed wire5.49s,
+browserworld/Resume/Pause/Reset acknowledgements and ownedlauncher/container
+shutdown. Finitecaller returned0/reaped in370.293s without faults. ExactPNG and
+completed build provenance remain in the main-integration candidate. The owner
+demo remains running; temporarytab32 closed. These facts do not accept R14.
+
+Current correction bounds compiler-only cache footprint, preserves libraries,
+metadata/proc macros/build scripts/dependency sources, and omits final executable
+ELFs from future archives without deleting local products. The companion reuses
+the existing Core-renderer fallback instead of saving another duplicate archive.
+A standard authenticated workflow_dispatch trigger on the existing review branch
+runs all five fresh gates with a new API-created workflow deadline; it does not
+renew a failed run or reuse status/evidence. Source, regression code and whole
+independent review precede one consolidated cycle. Mandatory hooks, strict
+coverage, actual package/application proof and all guards remain required.
+The runtime Rust/Zenoh/schema/RGBD scope is unchanged. No new version is selected.
+
+The candidate is based on unqualified311a5071, which already includes current
+Main eb756a08e759ea049397f28b0507f05151903734. Previous candidates, all twelve
+failed/incomplete windows, Fuel and all original evidence remain preserved.
+A prepared continuation never forked: group-writable generated procedure code
+was correctly refused, then permissions corrected; no new test job started.
+Its reviewed native-session launcher and bounded executable-preservation steps
+will be rebound to this complete correction. Their effectiveness remains unproven.
+
+## Previous checkpoints
+
+The eleventh consolidated window failed. At reviewed tree62366a0de69d4d2b1664a2651c144c789e282df4
+and draftac7e8caf30d1a7a602c8a939294d67cb52689eed, the normal hook returned and
+reaped1 in1,399.207 seconds (23m19s), without guard faults. Its539 Python tests
+finished in115.177 seconds with exactly two fixture errors: the new miniature
+retention contract lacked profile fields, and a positive staged fixture lacked
+both required Cargo metadata files. The hosted ordinary job found the same two
+errors in83.112 seconds. No additional failing assertion was found in retained
+normal evidence. The separately reviewed next patch completes those fixtures;
+production admission and every negative control remain unchanged.
+
+Both local native profiles completed reports and metadata. Builds took7m45s
+and9m55s, versus13m29s/17m25s in the preceding CGU256 attempt. Pressure cases passed:
+headless630.24/254.77 seconds, renderer577.85/271.54 seconds. These component gains
+do not establish a successful whole cycle. The staged packet remains
+checks_failed/partial, with4,334 members and two missing downstream ordinary
+components (Rapier-runtime evidence and Python-wire result). LLVM warnings for
+4,781 and6,182 mismatched functions remain unresolved and unwaived. No success
+summary or independent local/official DATA ran.
+
+Exact hosted CI49653127249 was fully terminal FAILED at22:03:58Z. Ordinary failed
+on the two fixtures; all three coverage producers exhausted their shared budgets,
+and aggregation failed. Original job logs and failed artifacts remain diagnostic
+evidence. Successful collection and Main publication were not performed.
+
+The installed package, finite Ubuntu controls and installed wire test completed.
+The actual browser rendered the red-cube world and displayed explicit Resume,
+Pause and Reset acknowledgements; Reset reached epoch1, zero clock and pausedtrue.
+Screenshots are retained. Initial visible-page creation timed out, then the same
+loaded tab was bound and lower screenshot capture succeeded; no cause is inferred.
+The owned launcher printed its exit0 marker. Both outer execution sessions ended
+143 with empty signal traces, and the finite caller did not retain its final
+result; cause remains UNKNOWN. Whole application qualification is therefore
+INCOMPLETE. A separately reviewed exact-CID retirement completed0 within the
+original deadline, preserving the owner demo. Temporary tab31 closed.
+
+The next candidate completes the two incomplete test fixtures and corrects
+compiler-only CI cache saves. Save-only filtering excludes other incompatible
+namespace directories from the archive while retaining them on disk. Existing
+v1 restore/save paths remain compatible; compression uses zstd level1. The
+selected namespace is bound to the completed guardian; foreign options, unsafe
+paths and unknown entries are refused. Runtime tests, coverage evidence and
+acceptance results are never reused from compiler caches. Performance remains
+unproven until the complete cycle finishes.
+The seven-package mixed optimization policy, scheduler fix, safety checks,
+workloads, numerical oracles, strict coverage and all cleanup reserves stay.
+The diagnostic tracer is no longer selected for the next Root release; maintained
+Root/caller procedures run directly, with all resource/PID/deadline guards intact.
+The old interrupted traces remain preserved; this is not a proved signal fix.
+Root alone watches the original invocation and active locator.
+
+The candidate is based on unqualifiedac7e8caf30d1a7a602c8a939294d67cb52689eed.
+The held two-fixture correction has independent Source clearance. No checks ran
+during correction; final Source/procedure readback and fresh capacity/API
+admission precede one consolidated affected rerun. Separately reviewed cleanup
+50ce5bdf removed exactly18 obsolete private immutable BuildKit records in8.010s.
+Available space increased29,871,587,328 to82,060,431,360 bytes (76.4GiB). All78
+Fuel ancestry records, images and containers were excluded and preserved. Fuel, demo, pending/frozen trees, ELF/RAW/archive evidence
+and every failed attempt remain protected. R14 is unaccepted; Mainc999f332.
+
+Current integration: Main advanced to `eb756a08e759ea049397f28b0507f05151903734`
+with the qualified humanoid return-impact change. A conflict-free unqualified
+merge parent `6fb2456d12833405a99d1db0255c77032b030d00` includes both exact Main and the
+prior R14 draft. The reviewed cache/fixture correction is adopted unchanged.
+Integration Source review is clear; final verification remains pending. This record
+does not upgrade the eleven prior failed attempts.
+
+## Earlier qualification checkpoints
+
+The tenth consolidated attempt failed at reviewed tree
+2c5343f796c6af4145b143a6804de877af0ecca3, draft90d2d3f8920a872f87df6c9e1360deee451e98c2.
+The normal hook returned and reaped exit1 in1,531.224 seconds (25m31s), with no
+guard faults. Its actual failure was budget exhaustion and profile cancellation;
+no non-budget failed-test marker was found in the retained logs. All535 Python
+tests passed in99.500 seconds. Headless compilation took13m29s, renderer17m25s.
+Headless pressure passed587.36/218.69 seconds; renderer historical passed269.82
+seconds, while renderer half-ms remained incomplete. The staged packet is
+checks_failed/partial, with4,334 retained members and267 missing artifacts.
+The8,061 function-mismatch warning remains unresolved and unwaived.
+
+Exact hosted CI49640092093 was fully terminal FAILED by20:58:08Z: ordinary passed,
+all three coverage producers failed with budget exhaustion, and aggregation failed.
+No normal success summary, local/official DATA or hosted success collector ran.
+GitHub REST returned quota403 with a reset23 seconds beyond the original shared
+deadline. Access returned only after that window, for diagnostic failed-log reads;
+this does not renew qualification or make the attempt successful.
+
+Package components passed. Clean Ubuntu41 controls, the finite R14 control and
+installed RGBD/XYZRGB lifecycle test passed; the latter took5.62 seconds. The
+finite caller returned and reaped0 in330.302 seconds, with no guard faults, an
+actual launcher exit0 and the owned qualification container stopped. Browser proof
+remains INCOMPLETE: webgl2/Waiting was observed, but screenshot and state/log calls
+timed out. No visible world or control proof was captured. Temporary tab30 closed;
+the persistent owner demo remains running by actual readback.
+
+The next bounded correction retires the unsuccessful CGU256 policy. It prepares
+default test optimization1, explicit CGU16 and optimization2 overrides for seven
+named numerical packages using maintained Cargo configuration. All assertion and
+overflow checks, numerical/reset/contact oracles, workloads, rosters and strict
+coverage gates remain. CLI controller/capture and other packages remain atopt1;
+there is no claim that pressure runtime is unchanged. Actual package/profile
+admission and a real mixed-package Cargo regression must bind the policy.
+Performance, including the cold rebuild, remains UNPROVEN until final measurement.
+
+A separate scheduler correction isolates a successful command's shorter deadline
+from unrelated sibling jobs while retaining the common deadline, admission cap,
+cancellation and each command's cleanup guard. This API defect was identified by
+Source review; the observed25m31 cutoff alone does not prove it fired. That cutoff
+matches the29-minute verifier cap minus120-second supervision and90-second staged
+retention reserves. Those reserves remain required.
+
+The candidate is based on unqualified90d2d3f8920a872f87df6c9e1360deee451e98c2.
+Implementation, meaningful regressions, documentation and independent Source
+review precede the next single verification cycle. No checks ran during this
+correction. The tenth window ended with23,747,559,424 bytes free. A further independently
+reviewed native cleanup of20 obsolete private immutable BuildKit records completed
+in7.750 seconds, restoring76,596,797,440 bytes (71.34GiB). Its scope was eight old
+package-install layers, eight repository-configuration layers and four cached
+Debian-package COPY layers. All selected records are gone; Fuel's78 protected
+records, images, all containers and the running demo are unchanged. Host archives,
+RAW, referenced ELFs and pending/frozen trees were not removed. Fresh64GiB/API
+admission remains required before launch.
+Fuel, pending/frozen trees, the live demo, original logs/RAW and referenced ELFs
+remain protected. R14 is unaccepted; Main remainsc999f332.
+
+## Earlier qualification checkpoints
+
+The ninth consolidated window failed. The normal hook returned and reaped exit 1
+in 1,471.025 seconds (24m31s), with no guard faults. Its only native failure was
+the motor/reset fixture's one-shot WebSocket upgrade: HandshakeIncomplete at
+local_robot_operator.rs:208; that harness had 23 passes and one failure in 3.60
+seconds. All 535 Python tests passed in 104.084 seconds. All four pressure cases
+passed: headless 575.35/251.88 seconds and renderer 558.74/270.46 seconds. Local
+headless compilation took 10m13s and renderer 11m39s. The Root signal trace ended
+with exit 1 and observed no SIGTERM; the eighth window's signal cause remains
+UNKNOWN. Original failures and diagnostics are preserved.
+
+Hosted CI49629000628 was fully terminal by 20:04:03Z: ordinary succeeded, all three
+coverage producers exhausted their shared budget, and aggregation failed. The
+retained hosted coverage logs had no completed test-build footer before the
+22m25s work cutoff; compilation was the blocking component. No success collector,
+independent local/official DATA or Main promotion occurred. Passing local pressure
+components do not qualify the failed hosted run or prove whole-run throughput.
+
+Package components returned 0. The first finite application caller failed in
+46.019 seconds because the diagnostic umask 077 denied control-file traversal.
+The independently reviewed correction restored the normal umask 022 under the
+same original deadline: its wrapper returned and reaped 0 in 528.614 seconds,
+with no guard faults or SIGTERM, a launcher exit-0 marker and the owned container
+stopped. Browser proof remains INCOMPLETE: Waiting, screenshot/focus timeouts and
+canvas-only accessibility observations supplied no visible world/control proof.
+Wrapper success does not complete that browser gate, and no waiver applies.
+
+The next bounded batch combines the reviewed test-only peer-readiness correction
+with explicit test codegen-units 256 and restored diagnostic permissions. Scene
+observations reuse the maintained bounded read-only status connector; regression
+Source forces closed upgrades before status and the original single step, with
+all motor/reset/numeric/wire assertions retained. Codegen partitioning targets the
+observed compile bottleneck while retaining opt2, debug assertions, overflow
+checks, all workloads and strict gates. Compile and runtime effects are UNPROVEN;
+the changed profile contract selects a cold namespace inside the same deadline.
+The candidate is based on unqualified a2068197a9a05b73965afc29f8f7d0880d448e7c;
+whole Source review and new verification remain required. No checks ran during
+this correction batch.
+
+The retained storage checkpoint after the corrected caller was 74,639,597,568
+bytes, above the 64 GiB initial floor; fresh admission remains required. The
+completed native cleanup checkpoint was 85,083,987,968 bytes. Preserve current
+end-to-end products, old7f products, the third release-cache origin, original
+archives/logs/RAW, Fuel, the persistent demo and pending/frozen trees.
+
+## Earlier qualification checkpoints
+
+The eighth consolidated window failed. Exact hosted CI49616855449 was fully
+terminal by 19:04:37Z, about 28m39s after the window started. The ordinary
+Python batch ran 535 tests in 70.961 seconds
+and failed exactly three profile-rejection subcases because earlier intentional
+failures left aggregate outputs behind. All three coverage producers exhausted
+the shared 1,740-second budget; their compiler-only caches were saved. Root
+returned 1 after 1,450.346 seconds, interrupted by signal 15 with no guard faults.
+No final normal result exists, so the actual normal outcome remains UNKNOWN.
+
+Cold test-profile compilation took 11m18s for headless and 14m45s for renderer.
+The fresh package build took 288.363 seconds (4m48s), and installed wire checks
+passed in 5.67 seconds. Package components returned 0. The clean wrapper was
+interrupted by signal 15
+after 391.401 seconds with no guard faults. The browser rendered the world and
+acknowledged Play, Pause and Reset, but shutdown remains UNVERIFIED: no launcher
+exit-0 marker exists, and the stopped qualification container exited 137. Source
+cross-kill analysis has not established the signal sender or cause. These partial
+observations are not application acceptance; original failures and warnings stay
+preserved. No local or official DATA or Main promotion occurred.
+
+Observed opt2 headless pressure components took 581.37 seconds (half-ms) and
+219.00 seconds (historical), compared with retained opt1 times of 960.75 and
+434.18 seconds. Renderer historical time was 267.05 seconds versus 457.23 seconds;
+its half-ms result is UNKNOWN. These lower component times do not establish a
+successful whole verification run or isolate optimization as their sole cause.
+
+The reviewed fixture-only correction restores original producer input, confirms
+that no completed aggregate index exists, and retires only its temporary coverage
+and ordinary output directories between intentional refusals. Original ci-inputs
+and all production freshness guards remain intact. The candidate is based on
+unqualified 2c963cbd77b6b540b66ee99bde57e90474699c26. Its checks and acceptance
+remain pending; no tests or lint ran during correction.
+
+The storage blocker is resolved. Reviewed native BuildKit cleanup completed with
+exit 0 in 8.653 seconds; all 29 selected obsolete private immutable cache records
+are gone (four earlier leaf seeds plus 25 remaining records). Free space is now
+85,083,987,968 bytes (79.24 GiB), above the required 64 GiB initial floor. Earlier
+zero-byte parent removal, four-leaf removal and failed metadata-continuation
+records remain preserved. Fuel and ancestor metadata, images, containers and the
+owner's running demo are unchanged; no ELF, archive, RAW, Source or pending tree
+was deleted. This resolves capacity and establishes no passing verification.
+A finite signal trace is prepared to investigate the unknown SIGTERM within the
+original deadline, with all existing cancellation and resource guards retained.
+
+## Earlier qualification checkpoints
+
+The seventh consolidated window remains failed and unaccepted despite its first
+successful full normal hook: exit0 in1,444.387seconds (24m04s). Package components
+also returned0. The affected clean application correction returned/reaped0 in
+332.875seconds; installed RGBD/XYZRGB acquisition/pause/reset/worker retirement
+passed in3.65seconds, and the rendered viewer produced explicit server Play,
+Pause and Reset acknowledgments before owned launcher shutdown returned0.
+
+Exact hosted CI49603814848 failed all three coverage producers at their shared
+budget; all jobs were terminal by18:01:21Z. Local DATA did not execute: its late
+launch was refused before child dispatch by the original deadline guard. No
+hosted success collector or official DATA ran, and Main remainsc999f332. The
+normal and application components do not complete the phase or transfer proof
+to changed Source. Original failures, the first clean SIGTERM with unknown cause,
+queue-overflow observations and unknown/unwaived coverage warnings stay preserved.
+
+The independently reviewed next candidate selects instrumented test optimization
+level2 with debug assertions and overflow checks explicitly enabled. Its strict
+profile contract, evidence admission and auditor bindings agree; every workload,
+numeric oracle, roster and coverage threshold remains required. Effectiveness
+is UNPROVEN. The changed hashed contract deliberately selects a cold compiler
+namespace; rebuild time and additional disk use remain inside the same deadline
+and resource guards. No warming or retry is hidden outside reported durations.
+This candidate is based on unqualified369ba8502219fc21422a6034b8d1a8e63777af1d;
+new normal/hosted/audit gates remain pending. No checks ran during correction.
+
+## Earlier qualification checkpoints
+
+The sixth consolidated attempt failed before hosted companion tests: exact
+CI49599207841 companion152737516256 exceeded its4minute dependency setup cap
+while fetching28.2MB through the Azure Ubuntu mirror at about50KB/s. Root retired
+the irrecoverably failed window; all hosted jobs were terminal by17:22:42Z.
+The local Root batch returned1 after732.428seconds (12m12s), interrupted by
+owned SIGTERM, with no final normal result. All original partial/failed evidence
+remains preserved; there is no normal, hosted or phase acceptance.
+
+The reviewed correction copies only the native signed Ubuntu source to a private
+owned file, changes its exact known main/security mirror URI fields to official
+HTTPS endpoints, and preserves suites, components, Signed-By, package upgrades
+and authentication. Unknown URI fields fail closed; unrelated image repositories
+stay excluded. Four-minute setup and shared29minute deadlines are unchanged.
+This candidate is based on unqualified39b25cb776cb3efa0c85d6f177810d03b428f8c4;
+new complete-tree verification is pending. No checks ran during this correction.
+
+The sixth package build/assembly/extraction/manifest components returned0. Clean
+installed wire acquisition/pause/reset/worker retirement passed in5.79seconds.
+The clean wrapper returned/reaped0 in342.500seconds without guard faults, but
+browser/application/control/shutdown proof is INCOMPLETE, NOT PASSED: no rendered
+world or controls were observed before browser timeouts. Wrapper0 and the owned
+launcher exit0 marker do not establish browser success. R14 remains unaccepted
+and unpublished on Main; the persistent owner demo is unchanged.
+
+Owner-authorized obsolete compiler cleanup completed with exit0:329 rebuildable
+files,6,449,446,912allocated bytes reclaimed in4.687seconds. The fresh free-space
+checkpoint is70,554,062,848bytes; original evidence and retained work remain.
+
+## Earlier qualification checkpoints
+
+The fifth consolidated attempt failed and is not accepted. Its normal hook
+returned/reaped with exit1 after1,434.263seconds (23m54s). The native-free RGB
+harness actually passed all28 cases in26.79seconds; its closed qualifier roster
+expected25 and omitted three tests compiled from the included isolation helper.
+Both local strict coverage summaries exceeded95% line/region thresholds, but the
+enclosing operation timed out. Exact hosted CI49591322567 also failed: all three
+coverage jobs failed and every job was terminal by17:04:53Z. All original failed
+and partial results and unknown/unwaived coverage warnings remain preserved.
+
+The independently reviewed correction retains all25 prior RGB names and requires
+the three included helper cases too. Its Source census now follows that exact
+included file, with omission/failure/skip/replacement refusal controls. No Rust,
+workload, parser tolerance, command, deadline or gate changes are included.
+This candidate is based on unqualified9405c1d85391a04103e088944b58a59dc3dff385;
+new complete-tree verification remains pending. No checks ran during correction.
+
+The fifth attempt's corrected package build/assembly/extraction/manifest components
+passed in413.932seconds; the original wrong-Root adapter failure remains failed.
+Clean Ubuntu installed wire and real browser/control/shutdown components passed,
+with its wrapper returned/reaped0 in211.372seconds and no guard faults. These
+components do not qualify the failed normal or hosted run. R14 remains unaccepted
+and unpublished on Main; fresh normal/hosted/audit gates remain required.
+
+## Earlier qualification checkpoints
+
+The fourth attempt is failed/cancelled, not accepted. Two hosted renderer jobs
+stopped before testing because downloading/unpacking a6,045,532,817byte compiler
+cache exceeded the2minute restore step. Root cancelled the irrecoverably failed
+attempt to avoid redundant long tests; all actual outcomes/partial evidence remain
+retained. CI49587429269 fully retired16:28:02Z (586.645s afterstart); the local
+Root batch retired659.361s afterstart. Normal completion was interrupted and its
+wrapper produced no final normal result; no normal pass or success audit exists.
+
+The independently reviewed correction changes the four restore caps to5minutes
+inside the unchanged29minute shared hosted deadline. Existing remaining-budget
+checks, work cutoffs, keys, ABI boundaries, fresh tests/RAW, strict coverage and
+2minute optional save cap remain unchanged. No checks were run during correction.
+The new candidate is based on unqualified2cf8ddf1c2991e33ee0f0cec0c5b3f15fcad10ee,
+which includes the reviewed APT/cache corrections and all R14 product Source.
+Full normal/hosted/audit/package/application gates remain pending on this tree.
+
+## Earlier qualification checkpoints
+
+The third consolidated attempt remains failed: normal hook1,408.773seconds
+(23m29s), exact hosted CI49578008765 failed27m56s. Both local coverage profiles
+completed above95% line/region thresholds; the533-case Python batch failed only
+the new APT simulation fixture (134.030s locally,46.909s hosted). The corrected
+fixture uses native apt-cache policy to observe candidate selection without a
+package archive. No failing result is relabeled passing.
+
+The source-bound installed package passed assembly, safe extraction and inventory
+verification. Genuine clean Ubuntu checks passed41finite examples, the R14 finite
+scene, and actual RGBD/XYZRGB acquisition/pause/reset/worker retirement in5.64s.
+The real viewer rendered the world and acknowledged Play, Pause and Reset tozero;
+owned launcher shutdown returned0. Clean wrapper369.598s, returned/reaped, no guard
+faults. Initial browser snapshot/screenshot timeouts and queue-full warning remain
+recorded alongside the later successful controls; no warning waiver is invented.
+
+Hosted coverage exhausted cold-build budgets. Headless and core-renderer compiler
+products were saved; companion cache saving itself exceeded its1minute limit.
+The bounded cache-throughput correction has passed independent source review. All actual
+checks and fresh RAW remain required. Superseded compiler-only cleanup reclaimed
+another5,900,275,712bytes in11.723s; current cache, test/program executables, Source,
+Fuel, live demo, pending worktrees and verification evidence are preserved.
+
+The isolated correction candidate is based on the unqualified third draft
+b8f2e74603b01c0f8039f067ca91a30646f9e73f, itself over2d208c6/Mainc999.
+Its new complete-tree normal/hosted/audit/package/application gates are pending.
+R14 is not accepted or published on Main.
+
+## Earlier qualification checkpoints
+
+The owner authorized obsolete build-artifact cleanup on2026-12-15. Root removed
+4,551 unused dependency archives/compiler metadata files from an older cache lane,
+freeing6,951,899,136bytes in8.904seconds. Free space rose to65.41GiB, above the
+retained64GiB admission floor. Test executables, coverage data, reports, logs,
+Fuel, the live demo, current R14 cache and pending worktrees were preserved.
+The capacity blocker is resolved; final corrected verification is pending.
+
+R14 remains unaccepted after two failed consolidated attempts. The corrected
+normal hook returned/reaped with exit1 after1,331.39seconds (22m11s); exact hosted
+CI49567552527 ended failed after28m02s. Ordinary CI passed, two coverage producers
+exhausted their budgets, and the companion failed before tests because an unrelated
+Microsoft APT repository returned403. Both timed-out producers saved compiler
+products under the unchanged cache-admission guard; failed evidence stays failed.
+
+The final source correction batch defers camera capture when an accepted remote
+reset requires IO preparation, adds phase-specific external-test diagnostics, fixes
+a group-writable cache-admission test fixture while retaining its refusal control,
+and selects the runner's existing signed Ubuntu sources for dependency setup.
+The original failed sources, targets, archives and evidence are preserved.
+No passing corrected verification, package/browser proof or Main promotion exists.
+
+Measured bottlenecks in the second local attempt: pressure cases900.93/887.74seconds
+(15m01s/14m48s) and415.09/437.07seconds (6m55s/7m17s), running in parallel;
+instrumented builds5m28s/6m08s;530 Python tests132.454seconds with four fixture-mode
+failures. Release compilation including a35.10second cache copy took279.59seconds
+(4m40s), versus873.45seconds (14m33s) cold. Provisional package assembly took47.21seconds;
+canonical producer umask022 assembly took35.38seconds after safe extraction exposed
+the original notice-mode mismatch. These component results are not acceptance.
+
+Another full local run currently lacks the required64GiB free-space admission
+floor; about59GiB is free. Additional storage or an isolated runner is requested.
+No preserved data is deleted, capacity purchased, guard weakened or demo restarted.
+
+## Earlier R14 checkpoints
+
+The failed hosted run also exposed a stale24-case runtime roster. The correction
+retains all24 cases and requires the new25th RGBD admission case, with missing,
+failed, skipped and substituted-case controls. Hosted CI49558713485 ended failed;
+all three coverage jobs exhausted their budgets on the standard runners.
+
+R14 implementation, regression Source and documentation are complete with
+independent Source review. The first final normal failed at exact staged tree
+`9ea5155a7b9766162f09f430b50048aba552817e` after 1,364.38 seconds;
+its actual Git exit was1 and owned cleanup completed. The independently reviewed
+correction batch adds direct CLI mode conflicts, uses the authored standard
+field-of-view constant and observes workers across all CLI threads. This corrected
+candidate is unverified. The original failed worktree and all evidence remain
+unchanged; no failing result is relabeled passing.
+
+The separate 148 packaging/launcher tests passed in33.866seconds. Five fresh
+release ELFs built in873.455seconds; provisional assembly took36.786seconds and
+installed inventory verification0.877seconds. Those component results do not
+establish phase acceptance. The longest completed headless pressure case took
+934.78seconds; profile builds took334 and390seconds concurrently. Exact hosted
+CI and all remaining acceptance gates still require actual current-source proof.
+
+R14 is authorized for implementation through completion: expose the existing
+synchronized64x64 RGBD and optional organized XYZ+RGB cloud through the explicit
+camera CLI mode and a source-bound installed camera package. See
+[R14_INSTALLED_RGBD.md](R14_INSTALLED_RGBD.md). The default CPU package and existing
+camera modes remain unchanged. Dependencies are shipped R11–R13; candidate parent
+is the independently Source-reviewed, unverified verification snapshot
+`2d208c6c67946064a73ec968d1bf5fa37038eea6` over Main
+`c999f33216051101fd2351418010115cecae60ad`.
+
+R13 is closed by its explicit owner incomplete-test exception at that exact Main;
+its remaining hosted/official gates are waived and unverified for R13 only.
+Older R13-in-progress text below is historical. No R14 qualification, successful
+sub30minute result, acceptance, Main promotion or new release is claimed.
+
+Complete implementation, meaningful regression Source, documentation and
+independent Source review, then run one consolidated final cycle. Preserve normal
+hooks, strict coverage, exact hosted CI, independent audits and applicable
+package/clean-install/application proof under one end-to-end deadline below
+30minutes including setup and cleanup. Report actual duration and bottlenecks;
+timeout or incomplete work is failure. No per-edit checks or demo restart.
+Root owns operations and publication. Preserve Fuel and all original evidence.
+
+## Historical checkpoints before R14 selection
+
 # R13 handoff: observed fixture failures; isolated Source corrections
 
 R12 organized 64 by 64 XYZ-only cloud is accepted on Main

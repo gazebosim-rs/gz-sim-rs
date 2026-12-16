@@ -1,45 +1,231 @@
 name: simulator
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GZ_VERIFY_WORK_SECONDS: '2640'
+  GZ_CI_RUN_NAME: profiles-ci-${{ github.run_id }}-${{ github.run_attempt }}
+  # API run.head_sha may be the PR head while checkout remains its merge Source.
+  GZ_CI_RUN_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  GZ_CI_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
 jobs:
-  verify-core:
-    name: ${{ matrix.check }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - check: verify-core
-            artifact: render-coverage
-          - check: verify-renderer
-            artifact: renderer-companion-coverage
+  verify-ordinary:
+    name: verify-ordinary
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name &&
+       github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-24.04
+    timeout-minutes: 44
+    env:
+      CHECK_NAME: verify-ordinary
+      COVERAGE_ARTIFACT: ordinary-verification
+    outputs:
+      guardian-sha256: ${{ steps.index.outputs.sha256 }}
     steps:
+      - name: Start shared verification deadline
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          import re
+          import time
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise ValueError('deadline API redirect refused')
+          repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
+          if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
+              raise ValueError('invalid CI identity')
+          request = Request(f'https://api.github.com/repos/{repo}/actions/runs/{run_id}', headers={
+              'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+          with build_opener(NoRedirect()).open(request, timeout=10) as response:
+              payload = response.read(1024 * 1024 + 1)
+          if len(payload) > 1024 * 1024:
+              raise ValueError('deadline API response exceeds bound')
+          run = json.loads(payload)
+          if (run.get('id') != int(run_id) or run.get('run_attempt') != int(os.environ['GITHUB_RUN_ATTEMPT'])
+                  or run.get('repository', {}).get('full_name') != repo
+                  or run.get('head_sha') != os.environ['GZ_CI_RUN_HEAD_SHA']
+                  or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
+                  or run.get('event') != os.environ['GITHUB_EVENT_NAME']
+                  or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
+                  or run.get('path') != '.github/workflows/ci.yml'):
+              raise ValueError('deadline API identity differs')
+          created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+          if created.tzinfo is None:
+              raise ValueError('CI creation timestamp has no timezone')
+          utc_deadline = created + timedelta(minutes=44)
+          remaining = min(2640, utc_deadline.timestamp() - time.time())
+          if remaining <= 0:
+              raise ValueError('shared workflow deadline already exhausted in queue/setup')
+          deadline = time.monotonic() + remaining
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
+              output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
+          PYTHON
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
         with:
           fetch-depth: 0
-      - run: rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
-      - name: Install Rust, Python and Vulkan build dependencies
+      - name: Find prior exact review qualification for Main
+        id: qualification
+        # Only this optional metadata lookup may fail; all actual gates stay strict.
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_qualification_reuse.py
+      - name: Install pinned Rust toolchain
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Install Rust, Python and Vulkan build dependencies
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 4
+        run: |
+          apt_source="$(python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import sys
+          import tempfile
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          # Preserve the native Ubuntu suites, components and Signed-By. Bypass
+          # only the known Azure mirror indirection; never edit the image source.
+          source = Path('/etc/apt/sources.list.d/ubuntu.sources').read_text()
+          mirrors = {
+              'URIs: mirror+file:/etc/apt/apt-mirrors.txt': 'URIs: https://archive.ubuntu.com/ubuntu',
+              'URIs: mirror+file:/etc/apt/apt-security-mirrors.txt': 'URIs: https://security.ubuntu.com/ubuntu',
+          }
+          uri_lines = [line for line in source.splitlines() if line.startswith('URIs:')]
+          if not uri_lines or any(line not in mirrors for line in uri_lines):
+              raise SystemExit('unexpected native Ubuntu mirror source')
+          for mirror, official in mirrors.items():
+              source = ''.join(line.replace(mirror, official, 1)
+                               if line.rstrip('\r\n') == mirror else line
+                               for line in source.splitlines(keepends=True))
+          descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
+          with os.fdopen(descriptor, 'w') as stream:
+              stream.write(source)
+          print(filename)
+          PYTHON
+          )"
+          trap '/bin/rm -f -- "$apt_source"' EXIT
+          # Ignore unrelated image repositories while retaining native APT authentication.
+          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" --error-on=any update
           # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+      - name: Fingerprint compiler and native build environment
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_inputs
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          import subprocess
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          native = subprocess.check_output(['dpkg-query', '-W', '-f=${binary:Package}=${Version}\n', *packages])
+          compiler = subprocess.check_output(['rustc', '-vV'])
+          image = (os.environ.get('ImageOS', '') + '\n' + os.environ.get('ImageVersion', '')).encode()
+          fingerprint = hashlib.sha256(compiler + b'\0' + native + b'\0' + image).hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + fingerprint + '\n')
+          PYTHON
+      - name: Restore build-only cache
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: |
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+      - name: Restore authenticated compiler source timestamps
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --restore-source-times
       - name: Enable isolated process-limit controls on the hosted runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
         id: userns
         shell: bash
         run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
           policy=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)
           case "$policy" in 0|1) ;; *) exit 1 ;; esac
           echo "policy=$policy" >> "$GITHUB_OUTPUT"
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           unshare -Ur true
       - name: Select the software Vulkan adapter
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
         shell: bash
         run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
           shopt -s nullglob
           icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
           test "${#icds[@]}" -eq 1
           echo "VK_ICD_FILENAMES=${icds[0]}" >> "$GITHUB_ENV"
           echo "GZ_RENDER_REQUIRE_LLVMPIPE=1" >> "$GITHUB_ENV"
       - name: Run python3 scripts/verify.py
+        if: steps.qualification.outputs.reused != 'true'
         shell: bash
         run: |
           # Match the qualified local debug-info profile without changing coverage.
@@ -58,22 +244,38 @@ jobs:
           mkdir -p artifacts/coverage
           snapshot before 2>&1 | head -c 65536 | tee artifacts/coverage/ci-resources.log || echo "Initial resource diagnostics incomplete"
           status=0
-          if [[ "$CHECK_NAME" == verify-renderer ]]; then
-            python3 scripts/verify.py --renderer-companion || status=$?
-          else
-            python3 scripts/verify.py || status=$?
-          fi
+          python3 scripts/verify.py --ci-ordinary-core --ci-run-name "$GZ_CI_RUN_NAME" || status=$?
           snapshot after 2>&1 | head -c 65536 | tee -a artifacts/coverage/ci-resources.log || echo "Final resource diagnostics incomplete"
           exit "$status"
         env:
-          CHECK_NAME: ${{ matrix.check }}
-          # The full verifier still checks both profiles on the same machine.
+          # Each shard retains its full selected gate; final core rechecks their union.
+          # All jobs share one run-created UTC deadline and fresh RAW.
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
           GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Bind completed ordinary guardian
+        id: index
+        if: success() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          from pathlib import Path
+          records = list(Path('artifacts/verification').glob('run-*/result.json'))
+          if len(records) != 1:
+              raise ValueError('one completed ordinary guardian is required')
+          path = records[0]
+          if path.is_symlink() or not path.is_file():
+              raise ValueError('completed ordinary guardian is absent or unsafe')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('sha256=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
+          PYTHON
       - name: Restore the hosted runner user-namespace policy
-        if: always()
+        id: userns_restore
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
         env:
           ORIGINAL_USERNS_POLICY: ${{ steps.userns.outputs.policy }}
         shell: bash
@@ -82,17 +284,1458 @@ jobs:
             sudo sysctl -w "kernel.apparmor_restrict_unprivileged_userns=$ORIGINAL_USERNS_POLICY"
           fi
       - name: Retain separate coverage profiles
-        if: always()
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ env.COVERAGE_ARTIFACT }}-${{ github.run_id }}-${{ github.run_attempt }}
           # The R9 qualifier retains the complete environment as an ordinary
           # archive and closed DATA snapshot, not a portable live venv.
           path: |
             artifacts/coverage/
+            artifacts/verification/
             !artifacts/coverage/python-wire-client/prefix/**
             !artifacts/coverage/python-wire-client/prepare-work/**
             !artifacts/coverage/python-wire-client/cwd/**
             !artifacts/coverage/python-wire-client/tmp/**
             !artifacts/coverage/python-wire-client/cache/**
+          compression-level: 1
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Admit optional build-only cache
+        id: cache_admission
+        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
+      - name: Save completed build-only cache
+        # A failed check stays failed; only a returned/reaped child admits products.
+        if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
+          ZSTD_CLEVEL: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: ${{ steps.cache_restore.outputs.cache-primary-key }}
+  verify-core-inputs:
+    name: verify-core-inputs (${{ matrix.shard }})
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name &&
+       github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 44
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      CHECK_NAME: verify-core-inputs
+      COVERAGE_ARTIFACT: core-headless-inputs-shard${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_INDEX: ${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_COUNT: '4'
+      CARGO_BUILD_JOBS: '4'
+    outputs:
+      index-sha256-0: ${{ steps.index.outputs['sha256-0'] }}
+      index-sha256-1: ${{ steps.index.outputs['sha256-1'] }}
+      index-sha256-2: ${{ steps.index.outputs['sha256-2'] }}
+      index-sha256-3: ${{ steps.index.outputs['sha256-3'] }}
+    steps:
+      - name: Start shared verification deadline
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          import re
+          import time
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise ValueError('deadline API redirect refused')
+          repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
+          if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
+              raise ValueError('invalid CI identity')
+          request = Request(f'https://api.github.com/repos/{repo}/actions/runs/{run_id}', headers={
+              'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+          with build_opener(NoRedirect()).open(request, timeout=10) as response:
+              payload = response.read(1024 * 1024 + 1)
+          if len(payload) > 1024 * 1024:
+              raise ValueError('deadline API response exceeds bound')
+          run = json.loads(payload)
+          if (run.get('id') != int(run_id) or run.get('run_attempt') != int(os.environ['GITHUB_RUN_ATTEMPT'])
+                  or run.get('repository', {}).get('full_name') != repo
+                  or run.get('head_sha') != os.environ['GZ_CI_RUN_HEAD_SHA']
+                  or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
+                  or run.get('event') != os.environ['GITHUB_EVENT_NAME']
+                  or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
+                  or run.get('path') != '.github/workflows/ci.yml'):
+              raise ValueError('deadline API identity differs')
+          created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+          if created.tzinfo is None:
+              raise ValueError('CI creation timestamp has no timezone')
+          utc_deadline = created + timedelta(minutes=44)
+          remaining = min(2640, utc_deadline.timestamp() - time.time())
+          if remaining <= 0:
+              raise ValueError('shared workflow deadline already exhausted in queue/setup')
+          deadline = time.monotonic() + remaining
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
+              output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
+          PYTHON
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+      - name: Find prior exact review qualification for Main
+        id: qualification
+        # Only this optional metadata lookup may fail; all actual gates stay strict.
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_qualification_reuse.py
+      - name: Install pinned Rust toolchain
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 5
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Install Rust, Python and Vulkan build dependencies
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 4
+        run: |
+          apt_source="$(python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import sys
+          import tempfile
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          # Preserve the native Ubuntu suites, components and Signed-By. Bypass
+          # only the known Azure mirror indirection; never edit the image source.
+          source = Path('/etc/apt/sources.list.d/ubuntu.sources').read_text()
+          mirrors = {
+              'URIs: mirror+file:/etc/apt/apt-mirrors.txt': 'URIs: https://archive.ubuntu.com/ubuntu',
+              'URIs: mirror+file:/etc/apt/apt-security-mirrors.txt': 'URIs: https://security.ubuntu.com/ubuntu',
+          }
+          uri_lines = [line for line in source.splitlines() if line.startswith('URIs:')]
+          if not uri_lines or any(line not in mirrors for line in uri_lines):
+              raise SystemExit('unexpected native Ubuntu mirror source')
+          for mirror, official in mirrors.items():
+              source = ''.join(line.replace(mirror, official, 1)
+                               if line.rstrip('\r\n') == mirror else line
+                               for line in source.splitlines(keepends=True))
+          descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
+          with os.fdopen(descriptor, 'w') as stream:
+              stream.write(source)
+          print(filename)
+          PYTHON
+          )"
+          trap '/bin/rm -f -- "$apt_source"' EXIT
+          # Ignore unrelated image repositories while retaining native APT authentication.
+          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" --error-on=any update
+          # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
+          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+      - name: Fingerprint compiler and native build environment
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_inputs
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          import subprocess
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          native = subprocess.check_output(['dpkg-query', '-W', '-f=${binary:Package}=${Version}\n', *packages])
+          compiler = subprocess.check_output(['rustc', '-vV'])
+          image = (os.environ.get('ImageOS', '') + '\n' + os.environ.get('ImageVersion', '')).encode()
+          fingerprint = hashlib.sha256(compiler + b'\0' + native + b'\0' + image).hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + fingerprint + '\n')
+          PYTHON
+      - name: Restore build-only cache
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: |
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+      - name: Restore authenticated compiler source timestamps
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --restore-source-times
+      - name: Enable isolated process-limit controls on the hosted runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        id: userns
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          policy=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)
+          case "$policy" in 0|1) ;; *) exit 1 ;; esac
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -Ur true
+      - name: Select the software Vulkan adapter
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          shopt -s nullglob
+          icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test "${#icds[@]}" -eq 1
+          echo "VK_ICD_FILENAMES=${icds[0]}" >> "$GITHUB_ENV"
+          echo "GZ_RENDER_REQUIRE_LLVMPIPE=1" >> "$GITHUB_ENV"
+      - name: Run python3 scripts/verify.py
+        if: steps.qualification.outputs.reused != 'true'
+        shell: bash
+        run: |
+          # Match the qualified local debug-info profile without changing coverage.
+          snapshot() {
+            echo "CI resource snapshot: $1 $(date -u +%FT%TZ)"
+            df -Pk . /tmp /dev/shm
+            df -Pi . /tmp /dev/shm
+            awk '/^(MemAvailable|SwapTotal|SwapFree):/' /proc/meminfo
+            for name in memory.current memory.max memory.peak; do
+              path="/sys/fs/cgroup/$name"
+              if [ -r "$path" ]; then printf '%s=' "$name"; cat "$path"; fi
+            done
+            printf 'Cargo dev/test debug=%s/%s\n' "$CARGO_PROFILE_DEV_DEBUG" "$CARGO_PROFILE_TEST_DEBUG"
+            if [ -d target ]; then timeout 10s du -sk target; fi
+          }
+          mkdir -p artifacts/coverage
+          snapshot before 2>&1 | head -c 65536 | tee artifacts/coverage/ci-resources.log || echo "Initial resource diagnostics incomplete"
+          status=0
+          python3 scripts/verify.py --ci-headless-core --ci-run-name "$GZ_CI_RUN_NAME" --ci-shard-index "$GZ_VERIFY_CI_SHARD_INDEX" --ci-shard-count "$GZ_VERIFY_CI_SHARD_COUNT" || status=$?
+          snapshot after 2>&1 | head -c 65536 | tee -a artifacts/coverage/ci-resources.log || echo "Final resource diagnostics incomplete"
+          exit "$status"
+        env:
+          # Provisional execution shard only; the final cohort validates its complete union.
+          # All jobs share one run-created UTC deadline and fresh RAW.
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Bind completed producer index
+        id: index
+        if: success() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          from pathlib import Path
+          path = Path('artifacts/coverage/profile-index.json')
+          if path.is_symlink() or not path.is_file():
+              raise ValueError('completed producer index is absent or unsafe')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              shard = os.environ['GZ_VERIFY_CI_SHARD_INDEX']
+              if shard not in ('0', '1', '2', '3') or os.environ['GZ_VERIFY_CI_SHARD_COUNT'] != '4':
+                  raise ValueError('invalid producer matrix identity')
+              output.write('sha256-' + shard + '=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
+          PYTHON
+      - name: Restore the hosted runner user-namespace policy
+        id: userns_restore
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          ORIGINAL_USERNS_POLICY: ${{ steps.userns.outputs.policy }}
+        shell: bash
+        run: |
+          if [ -n "$ORIGINAL_USERNS_POLICY" ]; then
+            sudo sysctl -w "kernel.apparmor_restrict_unprivileged_userns=$ORIGINAL_USERNS_POLICY"
+          fi
+      - name: Retain separate coverage profiles
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.COVERAGE_ARTIFACT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # The R9 qualifier retains the complete environment as an ordinary
+          # archive and closed DATA snapshot, not a portable live venv.
+          path: |
+            artifacts/coverage/
+            artifacts/verification/
+            !artifacts/coverage/python-wire-client/prefix/**
+            !artifacts/coverage/python-wire-client/prepare-work/**
+            !artifacts/coverage/python-wire-client/cwd/**
+            !artifacts/coverage/python-wire-client/tmp/**
+            !artifacts/coverage/python-wire-client/cache/**
+          compression-level: 1
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Admit optional build-only cache
+        id: cache_admission
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
+      - name: Save completed build-only cache
+        # A failed check stays failed; only a returned/reaped child admits products.
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
+          ZSTD_CLEVEL: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: ${{ steps.cache_restore.outputs.cache-primary-key }}
+  verify-core-renderer:
+    name: verify-core-renderer (${{ matrix.shard }})
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name &&
+       github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 44
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      CHECK_NAME: verify-core-renderer
+      COVERAGE_ARTIFACT: core-renderer-inputs-shard${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_INDEX: ${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_COUNT: '4'
+      CARGO_BUILD_JOBS: '4'
+    outputs:
+      index-sha256-0: ${{ steps.index.outputs['sha256-0'] }}
+      index-sha256-1: ${{ steps.index.outputs['sha256-1'] }}
+      index-sha256-2: ${{ steps.index.outputs['sha256-2'] }}
+      index-sha256-3: ${{ steps.index.outputs['sha256-3'] }}
+    steps:
+      - name: Start shared verification deadline
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          import re
+          import time
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise ValueError('deadline API redirect refused')
+          repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
+          if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
+              raise ValueError('invalid CI identity')
+          request = Request(f'https://api.github.com/repos/{repo}/actions/runs/{run_id}', headers={
+              'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+          with build_opener(NoRedirect()).open(request, timeout=10) as response:
+              payload = response.read(1024 * 1024 + 1)
+          if len(payload) > 1024 * 1024:
+              raise ValueError('deadline API response exceeds bound')
+          run = json.loads(payload)
+          if (run.get('id') != int(run_id) or run.get('run_attempt') != int(os.environ['GITHUB_RUN_ATTEMPT'])
+                  or run.get('repository', {}).get('full_name') != repo
+                  or run.get('head_sha') != os.environ['GZ_CI_RUN_HEAD_SHA']
+                  or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
+                  or run.get('event') != os.environ['GITHUB_EVENT_NAME']
+                  or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
+                  or run.get('path') != '.github/workflows/ci.yml'):
+              raise ValueError('deadline API identity differs')
+          created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+          if created.tzinfo is None:
+              raise ValueError('CI creation timestamp has no timezone')
+          utc_deadline = created + timedelta(minutes=44)
+          remaining = min(2640, utc_deadline.timestamp() - time.time())
+          if remaining <= 0:
+              raise ValueError('shared workflow deadline already exhausted in queue/setup')
+          deadline = time.monotonic() + remaining
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
+              output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
+          PYTHON
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+      - name: Find prior exact review qualification for Main
+        id: qualification
+        # Only this optional metadata lookup may fail; all actual gates stay strict.
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_qualification_reuse.py
+      - name: Install pinned Rust toolchain
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 5
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Install Rust, Python and Vulkan build dependencies
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 4
+        run: |
+          apt_source="$(python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import sys
+          import tempfile
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          # Preserve the native Ubuntu suites, components and Signed-By. Bypass
+          # only the known Azure mirror indirection; never edit the image source.
+          source = Path('/etc/apt/sources.list.d/ubuntu.sources').read_text()
+          mirrors = {
+              'URIs: mirror+file:/etc/apt/apt-mirrors.txt': 'URIs: https://archive.ubuntu.com/ubuntu',
+              'URIs: mirror+file:/etc/apt/apt-security-mirrors.txt': 'URIs: https://security.ubuntu.com/ubuntu',
+          }
+          uri_lines = [line for line in source.splitlines() if line.startswith('URIs:')]
+          if not uri_lines or any(line not in mirrors for line in uri_lines):
+              raise SystemExit('unexpected native Ubuntu mirror source')
+          for mirror, official in mirrors.items():
+              source = ''.join(line.replace(mirror, official, 1)
+                               if line.rstrip('\r\n') == mirror else line
+                               for line in source.splitlines(keepends=True))
+          descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
+          with os.fdopen(descriptor, 'w') as stream:
+              stream.write(source)
+          print(filename)
+          PYTHON
+          )"
+          trap '/bin/rm -f -- "$apt_source"' EXIT
+          # Ignore unrelated image repositories while retaining native APT authentication.
+          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" --error-on=any update
+          # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
+          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+      - name: Fingerprint compiler and native build environment
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_inputs
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          import subprocess
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          native = subprocess.check_output(['dpkg-query', '-W', '-f=${binary:Package}=${Version}\n', *packages])
+          compiler = subprocess.check_output(['rustc', '-vV'])
+          image = (os.environ.get('ImageOS', '') + '\n' + os.environ.get('ImageVersion', '')).encode()
+          fingerprint = hashlib.sha256(compiler + b'\0' + native + b'\0' + image).hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + fingerprint + '\n')
+          PYTHON
+      - name: Restore build-only cache
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: |
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+      - name: Restore authenticated compiler source timestamps
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --restore-source-times
+      - name: Enable isolated process-limit controls on the hosted runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        id: userns
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          policy=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)
+          case "$policy" in 0|1) ;; *) exit 1 ;; esac
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -Ur true
+      - name: Select the software Vulkan adapter
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          shopt -s nullglob
+          icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test "${#icds[@]}" -eq 1
+          echo "VK_ICD_FILENAMES=${icds[0]}" >> "$GITHUB_ENV"
+          echo "GZ_RENDER_REQUIRE_LLVMPIPE=1" >> "$GITHUB_ENV"
+      - name: Run python3 scripts/verify.py
+        if: steps.qualification.outputs.reused != 'true'
+        shell: bash
+        run: |
+          # Match the qualified local debug-info profile without changing coverage.
+          snapshot() {
+            echo "CI resource snapshot: $1 $(date -u +%FT%TZ)"
+            df -Pk . /tmp /dev/shm
+            df -Pi . /tmp /dev/shm
+            awk '/^(MemAvailable|SwapTotal|SwapFree):/' /proc/meminfo
+            for name in memory.current memory.max memory.peak; do
+              path="/sys/fs/cgroup/$name"
+              if [ -r "$path" ]; then printf '%s=' "$name"; cat "$path"; fi
+            done
+            printf 'Cargo dev/test debug=%s/%s\n' "$CARGO_PROFILE_DEV_DEBUG" "$CARGO_PROFILE_TEST_DEBUG"
+            if [ -d target ]; then timeout 10s du -sk target; fi
+          }
+          mkdir -p artifacts/coverage
+          snapshot before 2>&1 | head -c 65536 | tee artifacts/coverage/ci-resources.log || echo "Initial resource diagnostics incomplete"
+          status=0
+          python3 scripts/verify.py --ci-renderer-core --ci-run-name "$GZ_CI_RUN_NAME" --ci-shard-index "$GZ_VERIFY_CI_SHARD_INDEX" --ci-shard-count "$GZ_VERIFY_CI_SHARD_COUNT" || status=$?
+          snapshot after 2>&1 | head -c 65536 | tee -a artifacts/coverage/ci-resources.log || echo "Final resource diagnostics incomplete"
+          exit "$status"
+        env:
+          # Provisional execution shard only; the final cohort validates its complete union.
+          # All jobs share one run-created UTC deadline and fresh RAW.
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Bind completed producer index
+        id: index
+        if: success() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          from pathlib import Path
+          path = Path('artifacts/coverage/profile-index.json')
+          if path.is_symlink() or not path.is_file():
+              raise ValueError('completed producer index is absent or unsafe')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              shard = os.environ['GZ_VERIFY_CI_SHARD_INDEX']
+              if shard not in ('0', '1', '2', '3') or os.environ['GZ_VERIFY_CI_SHARD_COUNT'] != '4':
+                  raise ValueError('invalid producer matrix identity')
+              output.write('sha256-' + shard + '=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
+          PYTHON
+      - name: Restore the hosted runner user-namespace policy
+        id: userns_restore
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          ORIGINAL_USERNS_POLICY: ${{ steps.userns.outputs.policy }}
+        shell: bash
+        run: |
+          if [ -n "$ORIGINAL_USERNS_POLICY" ]; then
+            sudo sysctl -w "kernel.apparmor_restrict_unprivileged_userns=$ORIGINAL_USERNS_POLICY"
+          fi
+      - name: Retain separate coverage profiles
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.COVERAGE_ARTIFACT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # The R9 qualifier retains the complete environment as an ordinary
+          # archive and closed DATA snapshot, not a portable live venv.
+          path: |
+            artifacts/coverage/
+            artifacts/verification/
+            !artifacts/coverage/python-wire-client/prefix/**
+            !artifacts/coverage/python-wire-client/prepare-work/**
+            !artifacts/coverage/python-wire-client/cwd/**
+            !artifacts/coverage/python-wire-client/tmp/**
+            !artifacts/coverage/python-wire-client/cache/**
+          compression-level: 1
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Admit optional build-only cache
+        id: cache_admission
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
+      - name: Save completed build-only cache
+        # A failed check stays failed; only a returned/reaped child admits products.
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
+          ZSTD_CLEVEL: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: ${{ steps.cache_restore.outputs.cache-primary-key }}
+  verify-renderer-inputs:
+    name: verify-renderer-inputs (${{ matrix.shard }})
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name &&
+       github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 44
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      CHECK_NAME: verify-renderer
+      COVERAGE_ARTIFACT: renderer-companion-inputs-shard${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_INDEX: ${{ matrix.shard }}
+      GZ_VERIFY_CI_SHARD_COUNT: '4'
+      CARGO_BUILD_JOBS: '4'
+    outputs:
+      index-sha256-0: ${{ steps.index.outputs['sha256-0'] }}
+      index-sha256-1: ${{ steps.index.outputs['sha256-1'] }}
+      index-sha256-2: ${{ steps.index.outputs['sha256-2'] }}
+      index-sha256-3: ${{ steps.index.outputs['sha256-3'] }}
+    steps:
+      - name: Start shared verification deadline
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          import re
+          import time
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise ValueError('deadline API redirect refused')
+          repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
+          if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
+              raise ValueError('invalid CI identity')
+          request = Request(f'https://api.github.com/repos/{repo}/actions/runs/{run_id}', headers={
+              'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+          with build_opener(NoRedirect()).open(request, timeout=10) as response:
+              payload = response.read(1024 * 1024 + 1)
+          if len(payload) > 1024 * 1024:
+              raise ValueError('deadline API response exceeds bound')
+          run = json.loads(payload)
+          if (run.get('id') != int(run_id) or run.get('run_attempt') != int(os.environ['GITHUB_RUN_ATTEMPT'])
+                  or run.get('repository', {}).get('full_name') != repo
+                  or run.get('head_sha') != os.environ['GZ_CI_RUN_HEAD_SHA']
+                  or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
+                  or run.get('event') != os.environ['GITHUB_EVENT_NAME']
+                  or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
+                  or run.get('path') != '.github/workflows/ci.yml'):
+              raise ValueError('deadline API identity differs')
+          created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+          if created.tzinfo is None:
+              raise ValueError('CI creation timestamp has no timezone')
+          utc_deadline = created + timedelta(minutes=44)
+          remaining = min(2640, utc_deadline.timestamp() - time.time())
+          if remaining <= 0:
+              raise ValueError('shared workflow deadline already exhausted in queue/setup')
+          deadline = time.monotonic() + remaining
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
+              output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
+          PYTHON
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+      - name: Find prior exact review qualification for Main
+        id: qualification
+        # Only this optional metadata lookup may fail; all actual gates stay strict.
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_qualification_reuse.py
+      - name: Install pinned Rust toolchain
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 5
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Install Rust, Python and Vulkan build dependencies
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 4
+        run: |
+          apt_source="$(python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import sys
+          import tempfile
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          # Preserve the native Ubuntu suites, components and Signed-By. Bypass
+          # only the known Azure mirror indirection; never edit the image source.
+          source = Path('/etc/apt/sources.list.d/ubuntu.sources').read_text()
+          mirrors = {
+              'URIs: mirror+file:/etc/apt/apt-mirrors.txt': 'URIs: https://archive.ubuntu.com/ubuntu',
+              'URIs: mirror+file:/etc/apt/apt-security-mirrors.txt': 'URIs: https://security.ubuntu.com/ubuntu',
+          }
+          uri_lines = [line for line in source.splitlines() if line.startswith('URIs:')]
+          if not uri_lines or any(line not in mirrors for line in uri_lines):
+              raise SystemExit('unexpected native Ubuntu mirror source')
+          for mirror, official in mirrors.items():
+              source = ''.join(line.replace(mirror, official, 1)
+                               if line.rstrip('\r\n') == mirror else line
+                               for line in source.splitlines(keepends=True))
+          descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
+          with os.fdopen(descriptor, 'w') as stream:
+              stream.write(source)
+          print(filename)
+          PYTHON
+          )"
+          trap '/bin/rm -f -- "$apt_source"' EXIT
+          # Ignore unrelated image repositories while retaining native APT authentication.
+          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" --error-on=any update
+          # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
+          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+      - name: Fingerprint compiler and native build environment
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_inputs
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          import subprocess
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          native = subprocess.check_output(['dpkg-query', '-W', '-f=${binary:Package}=${Version}\n', *packages])
+          compiler = subprocess.check_output(['rustc', '-vV'])
+          image = (os.environ.get('ImageOS', '') + '\n' + os.environ.get('ImageVersion', '')).encode()
+          fingerprint = hashlib.sha256(compiler + b'\0' + native + b'\0' + image).hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('fingerprint=' + fingerprint + '\n')
+          PYTHON
+      - name: Restore build-only cache
+        if: steps.qualification.outputs.reused != 'true'
+        id: cache_restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: |
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+            gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-verify-core-renderer-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+      - name: Restore authenticated compiler source timestamps
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --restore-source-times
+      - name: Enable isolated process-limit controls on the hosted runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        id: userns
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          policy=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)
+          case "$policy" in 0|1) ;; *) exit 1 ;; esac
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -Ur true
+      - name: Select the software Vulkan adapter
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          shopt -s nullglob
+          icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test "${#icds[@]}" -eq 1
+          echo "VK_ICD_FILENAMES=${icds[0]}" >> "$GITHUB_ENV"
+          echo "GZ_RENDER_REQUIRE_LLVMPIPE=1" >> "$GITHUB_ENV"
+      - name: Run python3 scripts/verify.py
+        if: steps.qualification.outputs.reused != 'true'
+        shell: bash
+        run: |
+          # Match the qualified local debug-info profile without changing coverage.
+          snapshot() {
+            echo "CI resource snapshot: $1 $(date -u +%FT%TZ)"
+            df -Pk . /tmp /dev/shm
+            df -Pi . /tmp /dev/shm
+            awk '/^(MemAvailable|SwapTotal|SwapFree):/' /proc/meminfo
+            for name in memory.current memory.max memory.peak; do
+              path="/sys/fs/cgroup/$name"
+              if [ -r "$path" ]; then printf '%s=' "$name"; cat "$path"; fi
+            done
+            printf 'Cargo dev/test debug=%s/%s\n' "$CARGO_PROFILE_DEV_DEBUG" "$CARGO_PROFILE_TEST_DEBUG"
+            if [ -d target ]; then timeout 10s du -sk target; fi
+          }
+          mkdir -p artifacts/coverage
+          snapshot before 2>&1 | head -c 65536 | tee artifacts/coverage/ci-resources.log || echo "Initial resource diagnostics incomplete"
+          status=0
+          python3 scripts/verify.py --renderer-companion --ci-run-name "$GZ_CI_RUN_NAME" --ci-shard-index "$GZ_VERIFY_CI_SHARD_INDEX" --ci-shard-count "$GZ_VERIFY_CI_SHARD_COUNT" || status=$?
+          snapshot after 2>&1 | head -c 65536 | tee -a artifacts/coverage/ci-resources.log || echo "Final resource diagnostics incomplete"
+          exit "$status"
+        env:
+          # Provisional execution shard only; the final cohort validates its complete union.
+          # All jobs share one run-created UTC deadline and fresh RAW.
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Bind completed producer index
+        id: index
+        if: success() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          from pathlib import Path
+          path = Path('artifacts/coverage/profile-index.json')
+          if path.is_symlink() or not path.is_file():
+              raise ValueError('completed producer index is absent or unsafe')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              shard = os.environ['GZ_VERIFY_CI_SHARD_INDEX']
+              if shard not in ('0', '1', '2', '3') or os.environ['GZ_VERIFY_CI_SHARD_COUNT'] != '4':
+                  raise ValueError('invalid producer matrix identity')
+              output.write('sha256-' + shard + '=' + hashlib.sha256(path.read_bytes()).hexdigest() + '\n')
+          PYTHON
+      - name: Restore the hosted runner user-namespace policy
+        id: userns_restore
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          ORIGINAL_USERNS_POLICY: ${{ steps.userns.outputs.policy }}
+        shell: bash
+        run: |
+          if [ -n "$ORIGINAL_USERNS_POLICY" ]; then
+            sudo sysctl -w "kernel.apparmor_restrict_unprivileged_userns=$ORIGINAL_USERNS_POLICY"
+          fi
+      - name: Retain separate coverage profiles
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.COVERAGE_ARTIFACT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # The R9 qualifier retains the complete environment as an ordinary
+          # archive and closed DATA snapshot, not a portable live venv.
+          path: |
+            artifacts/coverage/
+            artifacts/verification/
+            !artifacts/coverage/python-wire-client/prefix/**
+            !artifacts/coverage/python-wire-client/prepare-work/**
+            !artifacts/coverage/python-wire-client/cwd/**
+            !artifacts/coverage/python-wire-client/tmp/**
+            !artifacts/coverage/python-wire-client/cache/**
+          compression-level: 1
+          include-hidden-files: true
+          if-no-files-found: error
+  verify-core:
+    name: verify-core
+    needs: [verify-ordinary, verify-core-inputs, verify-core-renderer]
+    if: >-
+      always() && (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name &&
+       github.event.pull_request.head.repo.full_name != github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 44
+    env:
+      CHECK_NAME: verify-core
+      COVERAGE_ARTIFACT: render-coverage
+      GZ_CI_ORDINARY_RESULT_SHA: ${{ needs['verify-ordinary'].outputs['guardian-sha256'] }}
+      GZ_CI_HEADLESS_INDEX_SHA_0: ${{ needs['verify-core-inputs'].outputs['index-sha256-0'] }}
+      GZ_CI_HEADLESS_INDEX_SHA_1: ${{ needs['verify-core-inputs'].outputs['index-sha256-1'] }}
+      GZ_CI_HEADLESS_INDEX_SHA_2: ${{ needs['verify-core-inputs'].outputs['index-sha256-2'] }}
+      GZ_CI_HEADLESS_INDEX_SHA_3: ${{ needs['verify-core-inputs'].outputs['index-sha256-3'] }}
+      GZ_CI_RENDERER_INDEX_SHA_0: ${{ needs['verify-core-renderer'].outputs['index-sha256-0'] }}
+      GZ_CI_RENDERER_INDEX_SHA_1: ${{ needs['verify-core-renderer'].outputs['index-sha256-1'] }}
+      GZ_CI_RENDERER_INDEX_SHA_2: ${{ needs['verify-core-renderer'].outputs['index-sha256-2'] }}
+      GZ_CI_RENDERER_INDEX_SHA_3: ${{ needs['verify-core-renderer'].outputs['index-sha256-3'] }}
+    steps:
+      - name: Start shared verification deadline
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          import re
+          import time
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise ValueError('deadline API redirect refused')
+          repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
+          if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
+              raise ValueError('invalid CI identity')
+          request = Request(f'https://api.github.com/repos/{repo}/actions/runs/{run_id}', headers={
+              'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+          with build_opener(NoRedirect()).open(request, timeout=10) as response:
+              payload = response.read(1024 * 1024 + 1)
+          if len(payload) > 1024 * 1024:
+              raise ValueError('deadline API response exceeds bound')
+          run = json.loads(payload)
+          if (run.get('id') != int(run_id) or run.get('run_attempt') != int(os.environ['GITHUB_RUN_ATTEMPT'])
+                  or run.get('repository', {}).get('full_name') != repo
+                  or run.get('head_sha') != os.environ['GZ_CI_RUN_HEAD_SHA']
+                  or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
+                  or run.get('event') != os.environ['GITHUB_EVENT_NAME']
+                  or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
+                  or run.get('path') != '.github/workflows/ci.yml'):
+              raise ValueError('deadline API identity differs')
+          created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+          if created.tzinfo is None:
+              raise ValueError('CI creation timestamp has no timezone')
+          utc_deadline = created + timedelta(minutes=44)
+          remaining = min(2640, utc_deadline.timestamp() - time.time())
+          if remaining <= 0:
+              raise ValueError('shared workflow deadline already exhausted in queue/setup')
+          deadline = time.monotonic() + remaining
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
+              output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
+          PYTHON
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+      - name: Find prior exact review qualification for Main
+        id: qualification
+        # Only this optional metadata lookup may fail; all actual gates stay strict.
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_qualification_reuse.py
+      - name: Require all nine upstream shard job conclusions
+        env:
+          ORDINARY: ${{ needs['verify-ordinary'].result }}
+          HEADLESS: ${{ needs['verify-core-inputs'].result }}
+          RENDERER: ${{ needs['verify-core-renderer'].result }}
+        run: test "$ORDINARY/$HEADLESS/$RENDERER" = success/success/success
+      - name: Install pinned Rust toolchain
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 5
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Admit original window for ordinary core inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # Native download timeout120s plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          PYTHON
+      - name: Download ordinary core inputs
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ordinary-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-inputs/ordinary
+      - name: Admit original window for core shard batch
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # One native120s parallel batch plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          base=Path.cwd()/'artifacts/ci-inputs'
+          base.mkdir(parents=True, exist_ok=True)
+          if base.resolve()!=base or base.stat().st_uid!=os.getuid() or base.stat().st_mode&0o022:
+              raise ValueError('unsafe native batch parent')
+          (base/'.core-shard-downloads').mkdir(mode=0o700)
+          PYTHON
+      - name: Download core shard batch
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: core-*-inputs-shard[0-3]-${{ github.run_id }}-${{ github.run_attempt }}
+          merge-multiple: false
+          path: artifacts/ci-inputs/.core-shard-downloads
+      - name: Place exact core shard batch
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import stat
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          
+          def place_downloads(base, bucket, expected):
+              remaining_budget(os.environ, reserve=120)
+              for directory in (base, bucket):
+                  info = directory.lstat()
+                  if (directory.resolve() != directory or not stat.S_ISDIR(info.st_mode)
+                          or info.st_uid != os.getuid() or info.st_mode & 0o022):
+                      raise ValueError('unsafe native artifact batch directory')
+              if bucket.parent != base or {entry.name for entry in bucket.iterdir()} != set(expected):
+                  raise ValueError('native artifact batch has missing or extra names')
+              count = total = 0
+              def inspect(path):
+                  nonlocal count, total
+                  remaining_budget(os.environ, reserve=120)
+                  info = path.lstat(); count += 1
+                  if (count > 100000 or path.resolve() != path or info.st_uid != os.getuid()
+                          or info.st_mode & 0o022):
+                      raise ValueError('unsafe or oversized native artifact tree')
+                  if stat.S_ISDIR(info.st_mode):
+                      for entry in path.iterdir(): inspect(entry)
+                  elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                      total += info.st_size
+                      if info.st_size > 8*1024**3 or total > 64*1024**3:
+                          raise ValueError('native artifact batch exceeds payload bounds')
+                  else:
+                      raise ValueError('native artifact batch contains a link or special file')
+              destinations = []
+              for name, relative in expected.items():
+                  source = bucket/name; destination = base/relative
+                  if (not source.is_dir() or source.is_symlink()
+                          or not {entry.name for entry in source.iterdir()} <= {'coverage', 'verification'}
+                          or not (source/'coverage/profile-index.json').is_file()
+                          or os.path.lexists(destination) or destination.resolve() != destination
+                          or destination.parent.parent != base):
+                      raise ValueError('native artifact layout or destination differs')
+                  inspect(source)
+                  parent = destination.parent
+                  if parent.exists():
+                      info = parent.lstat()
+                      if parent.resolve() != parent or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                          raise ValueError('unsafe native artifact destination parent')
+                  destinations.append((source, destination))
+              # All inputs and all absent destinations are admitted before the first move.
+              for source, destination in destinations:
+                  remaining_budget(os.environ, reserve=120)
+                  destination.parent.mkdir(mode=0o700, exist_ok=True)
+                  if os.path.lexists(destination):
+                      raise ValueError('native artifact destination appeared')
+                  source.rename(destination)
+              bucket.rmdir()
+              remaining_budget(os.environ, reserve=120)
+          
+          run_id=os.environ['GITHUB_RUN_ID'];attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          if not run_id.isdecimal() or not attempt.isdecimal():
+              raise ValueError('invalid native artifact run identity')
+          expected={name.format(run_id=run_id, attempt=attempt):relative for name,relative in {'core-headless-inputs-shard0-{run_id}-{attempt}': 'headless/shard0', 'core-headless-inputs-shard1-{run_id}-{attempt}': 'headless/shard1', 'core-headless-inputs-shard2-{run_id}-{attempt}': 'headless/shard2', 'core-headless-inputs-shard3-{run_id}-{attempt}': 'headless/shard3', 'core-renderer-inputs-shard0-{run_id}-{attempt}': 'renderer/shard0', 'core-renderer-inputs-shard1-{run_id}-{attempt}': 'renderer/shard1', 'core-renderer-inputs-shard2-{run_id}-{attempt}': 'renderer/shard2', 'core-renderer-inputs-shard3-{run_id}-{attempt}': 'renderer/shard3'}.items()}
+          base=Path.cwd()/'artifacts/ci-inputs'
+          place_downloads(base,base/'.core-shard-downloads',expected)
+          PYTHON
+      - name: Run python3 scripts/verify.py
+        if: steps.qualification.outputs.reused != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/verify.py --ci-aggregate-core --ci-run-name "$GZ_CI_RUN_NAME" --ci-inputs artifacts/ci-inputs
+      - name: Retain separate coverage profiles
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.COVERAGE_ARTIFACT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # The R9 qualifier retains the complete environment as an ordinary
+          # archive and closed DATA snapshot, not a portable live venv.
+          path: |
+            artifacts/coverage/
+            artifacts/verification/
+            !artifacts/coverage/python-wire-client/prefix/**
+            !artifacts/coverage/python-wire-client/prepare-work/**
+            !artifacts/coverage/python-wire-client/cwd/**
+            !artifacts/coverage/python-wire-client/tmp/**
+            !artifacts/coverage/python-wire-client/cache/**
+          compression-level: 1
+          include-hidden-files: true
+          if-no-files-found: error
+  verify-renderer:
+    name: verify-renderer
+    needs: [verify-renderer-inputs]
+    if: >-
+      always() && (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name &&
+       github.event.pull_request.head.repo.full_name != github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 44
+    env:
+      CHECK_NAME: verify-renderer
+      COVERAGE_ARTIFACT: renderer-companion-coverage
+      GZ_CI_COMPANION_INDEX_SHA_0: ${{ needs['verify-renderer-inputs'].outputs['index-sha256-0'] }}
+      GZ_CI_COMPANION_INDEX_SHA_1: ${{ needs['verify-renderer-inputs'].outputs['index-sha256-1'] }}
+      GZ_CI_COMPANION_INDEX_SHA_2: ${{ needs['verify-renderer-inputs'].outputs['index-sha256-2'] }}
+      GZ_CI_COMPANION_INDEX_SHA_3: ${{ needs['verify-renderer-inputs'].outputs['index-sha256-3'] }}
+    steps:
+      - name: Start shared verification deadline
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          import re
+          import time
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise ValueError('deadline API redirect refused')
+          repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
+          if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
+              raise ValueError('invalid CI identity')
+          request = Request(f'https://api.github.com/repos/{repo}/actions/runs/{run_id}', headers={
+              'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+          with build_opener(NoRedirect()).open(request, timeout=10) as response:
+              payload = response.read(1024 * 1024 + 1)
+          if len(payload) > 1024 * 1024:
+              raise ValueError('deadline API response exceeds bound')
+          run = json.loads(payload)
+          if (run.get('id') != int(run_id) or run.get('run_attempt') != int(os.environ['GITHUB_RUN_ATTEMPT'])
+                  or run.get('repository', {}).get('full_name') != repo
+                  or run.get('head_sha') != os.environ['GZ_CI_RUN_HEAD_SHA']
+                  or run.get('head_repository', {}).get('full_name') != os.environ['GZ_CI_HEAD_REPOSITORY']
+                  or run.get('event') != os.environ['GITHUB_EVENT_NAME']
+                  or not re.fullmatch(r'[0-9a-f]{40}', os.environ['GITHUB_SHA'])
+                  or os.environ['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+                  or (os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch') and (
+                      os.environ['GITHUB_SHA'] != run.get('head_sha')
+                      or run.get('head_repository', {}).get('full_name') != repo
+                      or (os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and (
+                          not os.environ.get('GITHUB_REF', '').startswith('refs/heads/')
+                          or run.get('head_branch') != os.environ['GITHUB_REF'].removeprefix('refs/heads/')))))
+                  or run.get('path') != '.github/workflows/ci.yml'):
+              raise ValueError('deadline API identity differs')
+          created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+          if created.tzinfo is None:
+              raise ValueError('CI creation timestamp has no timezone')
+          utc_deadline = created + timedelta(minutes=44)
+          remaining = min(2640, utc_deadline.timestamp() - time.time())
+          if remaining <= 0:
+              raise ValueError('shared workflow deadline already exhausted in queue/setup')
+          deadline = time.monotonic() + remaining
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
+              output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
+          PYTHON
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+      - name: Find prior exact review qualification for Main
+        id: qualification
+        # Only this optional metadata lookup may fail; all actual gates stay strict.
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_qualification_reuse.py
+      - name: Require all four companion shard job conclusions
+        env:
+          COMPANION: ${{ needs['verify-renderer-inputs'].result }}
+        run: test "$COMPANION" = success
+      - name: Install pinned Rust toolchain
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 5
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          remaining_budget(os.environ, reserve=120)
+          PYTHON
+          rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Admit original window for companion shard batch
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          # One native120s parallel batch plus the unchanged120s final reserve.
+          remaining_budget(os.environ, reserve=240)
+          base=Path.cwd()/'artifacts/ci-inputs'
+          base.mkdir(parents=True, exist_ok=True)
+          if base.resolve()!=base or base.stat().st_uid!=os.getuid() or base.stat().st_mode&0o022:
+              raise ValueError('unsafe native batch parent')
+          (base/'.companion-shard-downloads').mkdir(mode=0o700)
+          PYTHON
+      - name: Download companion shard batch
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: renderer-companion-inputs-shard[0-3]-${{ github.run_id }}-${{ github.run_attempt }}
+          merge-multiple: false
+          path: artifacts/ci-inputs/.companion-shard-downloads
+      - name: Place exact companion shard batch
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import stat
+          import sys
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget
+          
+          def place_downloads(base, bucket, expected):
+              remaining_budget(os.environ, reserve=120)
+              for directory in (base, bucket):
+                  info = directory.lstat()
+                  if (directory.resolve() != directory or not stat.S_ISDIR(info.st_mode)
+                          or info.st_uid != os.getuid() or info.st_mode & 0o022):
+                      raise ValueError('unsafe native artifact batch directory')
+              if bucket.parent != base or {entry.name for entry in bucket.iterdir()} != set(expected):
+                  raise ValueError('native artifact batch has missing or extra names')
+              count = total = 0
+              def inspect(path):
+                  nonlocal count, total
+                  remaining_budget(os.environ, reserve=120)
+                  info = path.lstat(); count += 1
+                  if (count > 100000 or path.resolve() != path or info.st_uid != os.getuid()
+                          or info.st_mode & 0o022):
+                      raise ValueError('unsafe or oversized native artifact tree')
+                  if stat.S_ISDIR(info.st_mode):
+                      for entry in path.iterdir(): inspect(entry)
+                  elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                      total += info.st_size
+                      if info.st_size > 8*1024**3 or total > 64*1024**3:
+                          raise ValueError('native artifact batch exceeds payload bounds')
+                  else:
+                      raise ValueError('native artifact batch contains a link or special file')
+              destinations = []
+              for name, relative in expected.items():
+                  source = bucket/name; destination = base/relative
+                  if (not source.is_dir() or source.is_symlink()
+                          or not {entry.name for entry in source.iterdir()} <= {'coverage', 'verification'}
+                          or not (source/'coverage/profile-index.json').is_file()
+                          or os.path.lexists(destination) or destination.resolve() != destination
+                          or destination.parent.parent != base):
+                      raise ValueError('native artifact layout or destination differs')
+                  inspect(source)
+                  parent = destination.parent
+                  if parent.exists():
+                      info = parent.lstat()
+                      if parent.resolve() != parent or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                          raise ValueError('unsafe native artifact destination parent')
+                  destinations.append((source, destination))
+              # All inputs and all absent destinations are admitted before the first move.
+              for source, destination in destinations:
+                  remaining_budget(os.environ, reserve=120)
+                  destination.parent.mkdir(mode=0o700, exist_ok=True)
+                  if os.path.lexists(destination):
+                      raise ValueError('native artifact destination appeared')
+                  source.rename(destination)
+              bucket.rmdir()
+              remaining_budget(os.environ, reserve=120)
+          
+          run_id=os.environ['GITHUB_RUN_ID'];attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          if not run_id.isdecimal() or not attempt.isdecimal():
+              raise ValueError('invalid native artifact run identity')
+          expected={name.format(run_id=run_id, attempt=attempt):relative for name,relative in {'renderer-companion-inputs-shard0-{run_id}-{attempt}': 'renderer/shard0', 'renderer-companion-inputs-shard1-{run_id}-{attempt}': 'renderer/shard1', 'renderer-companion-inputs-shard2-{run_id}-{attempt}': 'renderer/shard2', 'renderer-companion-inputs-shard3-{run_id}-{attempt}': 'renderer/shard3'}.items()}
+          base=Path.cwd()/'artifacts/ci-inputs'
+          place_downloads(base,base/'.companion-shard-downloads',expected)
+          PYTHON
+      - name: Run python3 scripts/verify.py
+        if: steps.qualification.outputs.reused != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/verify.py --ci-aggregate-renderer --ci-run-name "$GZ_CI_RUN_NAME" --ci-inputs artifacts/ci-inputs
+      - name: Retain separate coverage profiles
+        if: always() && steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.COVERAGE_ARTIFACT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # The R9 qualifier retains the complete environment as an ordinary
+          # archive and closed DATA snapshot, not a portable live venv.
+          path: |
+            artifacts/coverage/
+            artifacts/verification/
+            !artifacts/coverage/python-wire-client/prefix/**
+            !artifacts/coverage/python-wire-client/prepare-work/**
+            !artifacts/coverage/python-wire-client/cwd/**
+            !artifacts/coverage/python-wire-client/tmp/**
+            !artifacts/coverage/python-wire-client/cache/**
+          compression-level: 1
+          include-hidden-files: true
           if-no-files-found: error
