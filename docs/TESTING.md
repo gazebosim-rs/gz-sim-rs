@@ -974,3 +974,26 @@ always-run cleanup step. Ubuntu documents this restriction and its kernel switch
 in the [24.04 release notes](https://documentation.ubuntu.com/release-notes/24.04/).
 The real `unshare -Ur true` check and all process-exhaustion assertions remain
 mandatory; an unavailable namespace still fails the job.
+
+Workspace executable policy metadata uses `cargo metadata --locked --offline --no-deps`.
+Its exact nonempty workspace member IDs must equal the returned package domain.
+Every measured executable still joins by Cargo package ID and retains its named
+optimization, debug-assertion and overflow-check policy. This query does not
+resolve unrelated target-platform dependencies or use the network.
+
+CI execution ownership reserves capacity for auxiliary qualification: shard0 owns
+units whose stable identity digest modulo4 equals1; shard1 owns the other three
+buckets. Both use the same complete unit roster, and the final merge rejects
+missing or duplicate executions. This deterministic workload split does not
+relax any test, RAW counter, compiler-object or coverage requirement.
+
+Producer artifact uploads use lossless compression level1, matching final
+artifacts. This compresses sparse RAW counters and transcripts before transfer;
+original file bytes, hashes and complete input membership remain unchanged.
+
+After the verifier has reaped its owned processes, staged retention treats the
+completed export as immutable. On the same filesystem, it retains each profile
+file by a fresh hard link with descriptor and SHA checks. Removing the temporary
+export leaves the retained evidence name and bytes intact. Cross-filesystem
+retention falls back to a streamed copy only for `EXDEV`; that fallback still
+requires space for both copies. Other link failures fail verification.

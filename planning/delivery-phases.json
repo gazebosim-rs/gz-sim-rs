@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-16T10:13:03.708248+00:00",
+  "as_of": "2026-12-16T10:56:32.208296+00:00",
   "execution_state": "active",
   "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Attempt24 exactae9a failed in27m35s: three Rust coverage budgets exhausted (builds5m45/7m48/10m16); no failed Rust stdout result found. Ordinary573/70.345s exposed one misplaced fixture test; local reader assumed PNG for pinned JPEG screenshots before tests. Both tooling fixes are Source reviewed. Implementing two standard-runner shards per coverage cohort with complete unit/RAW/object union and unchanged strict final gates; no new cycle, speedup or acceptance yet."
+      "verification_status": "Attempt25 failed in27m27s hosted and20m28s local disk-growth guard. Headless cached build0.54s; shard1 completed12m44s including setup. Correcting three failure categories, two shard0 execution timeouts and duplicate storage before one reviewed affected cycle. No acceptance."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23782,12 +23782,12 @@
   "current_delivery_group": "R14 installed RGBD and colored point clouds; cache invalidation and test fixture correction.",
   "current_development_phase": "R14",
   "board": {
-    "updated_at": "2026-12-16T06:02:46Z",
+    "updated_at": "2026-12-16T10:41:29.108462+00:00",
     "current": {
-      "title": "R14: reclaiming idle compiler capacity",
+      "title": "R14: correcting measured verification failures",
       "items": [
-        "Local normal and packaging passed in21m24s; hosted coverage failed in27m34s. R14 remains unaccepted.",
-        "The correction returns pressure-test CPU slots to Cargo as processes finish, preserving test and coverage requirements."
+        "Cached headless shard1 completed in12m44s including setup; full verification remains failed.",
+        "Batching metadata, native fixture and task-retirement corrections; local storage admission remains required."
       ]
     },
     "done": [
@@ -23800,8 +23800,8 @@
       "Report measured full duration and remaining bottlenecks before R14 acceptance."
     ],
     "blocker": {
-      "text": "Hosted builds kept a two-worker limit after pressure finished. Audit read allocation and browser proof also need correction.",
-      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49727642897"
+      "text": "Attempt25 failed. Correcting metadata/fixture/retirement errors, uneven execution load and duplicate storage before the next bounded cycle.",
+      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49773173565"
     },
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
@@ -71811,12 +71811,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "shared_case_capacity_and_executable_retention_source_batch",
+    "state": "workspace_metadata_and_fixture_correction_source_batch",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-shared-case-budget-20261216",
-    "parent_commit": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-workspace-metadata-20261216",
+    "parent_commit": "97ce797e07c2fe01597832735cd9f1c01049aa91",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Attempt23 normal and package passed; application returned0 but independent closeout missed common deadline. Hosted23 coverage failed budget; local DATA reader failed twice. New scheduling/cache correction unchecked.",
+    "verification_snapshot_status": "Attempt25 failed: local disk-growth guard, three hosted test/tooling failure categories and two execution timeouts. Successor correction batch unchecked.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,7 +71841,7 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "Four-CPU exact-case shared admission and role-specific executable retention; compressed size and complete-cycle effect remain UNMEASURED.",
+    "performance_effectiveness": "Headless shard1 verification644s, including hosted setup764s; partial result only.",
     "obsolete_cleanup": {
       "records": 221,
       "elapsed_seconds": 30.8770314080175,
@@ -71851,39 +71851,34 @@
     }
   },
   "current_R14_verification": {
-    "state": "failed_attempt23_bounded_correction_in_progress",
+    "state": "attempt25_failed_correction_source_batch",
     "accepted": false,
-    "revision": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
-    "tree": "047f691e356efbcb4dbb9fce0a5a203b4a7ad69a",
-    "run_id": 49750112684,
+    "revision": "97ce797e07c2fe01597832735cd9f1c01049aa91",
+    "tree": "f481acbb11af85be10b45803e38a4afba6ab456e",
+    "run_id": 49773173565,
+    "normal_actual_exit": null,
+    "local_controller_state": "FAILED",
+    "local_elapsed_seconds": 1228.0826743189245,
+    "failure": "Disk growth exceeded12GiB allocation; no normal completion result.",
     "hosted_state": "failure",
-    "hosted_completed_at": "2026-12-16T08:34:55Z",
+    "completed_failures": [
+      "Native continuous-counter fixture omitted relocation compiler flag (two ordinary errors).",
+      "Full offline metadata requested Android dependency for Linux execution.",
+      "Thread-exhaustion probe observed one named /proc task immediately after joined shutdown.",
+      "Headless0 and companion0 execution budgets exhausted."
+    ],
+    "headless_shard1_verification_seconds": 644,
+    "headless_shard1_workflow_elapsed_seconds": 764,
+    "package_application_DATA": "Current unchanged-input review clear; original component identities retained.",
+    "new_correction_checks_run": false,
+    "next": "Finish reviewed correction batch, including auxiliary-capacity balancing and archive/evidence storage efficiency; then fresh admission and one affected cycle.",
+    "hosted_completed_at": "2026-12-16T10:44:46Z",
     "hosted_elapsed_seconds": 1647,
     "hosted_build_seconds": {
-      "headless": 356,
-      "core_renderer": 435,
-      "companion": 647
-    },
-    "normal_actual_exit": 0,
-    "normal_elapsed_seconds": 1196.7418593529146,
-    "normal_counts": {
-      "headless": 4374,
-      "renderer": 3785,
-      "python": 569
-    },
-    "package_DATA": "CLEAR",
-    "package_elapsed_seconds": 268.641,
-    "app_actual_exit": 0,
-    "app_elapsed_seconds": 333.19066262990236,
-    "wire_test_seconds": 3.59,
-    "app_DATA_closeout": "INCOMPLETE: independent record missed original deadline",
-    "local_DATA": "FAILED: stale commit-message assertion; corrected reader failed missing extracted tomllib binding. Both originals preserved. Further correction Source reviewed, unexecuted.",
-    "official_DATA": "NOT_RUN_ON_FAILED_HOSTED",
-    "hosted_failure": "All three coverage jobs exhausted work budgets; complete retained archives show no FAILED libtest result.",
-    "new_correction_checks_run": false,
-    "new_correction_normal": null,
-    "new_correction_hosted": null,
-    "next": "Complete shared-case/cache implementation, regression code, documentation and independent Source review before one affected verification cycle; preserve original deadline and outcomes."
+      "headless0": 0.54,
+      "core_renderer0": 162,
+      "companion0": 237
+    }
   },
   "R14_previous_cache_capacity_selection": {
     "state": "cache_capacity_and_fresh_trigger_source_implementation",
@@ -72876,10 +72871,10 @@
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
   "R14_verification_efficiency": {
-    "state": "shared_case_capacity_and_executable_retention_after_failed_attempt23",
+    "state": "matrix_shards_measured_partial_failure_corrections",
     "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
-    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-shared-case-budget-20261216",
-    "base": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
+    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-workspace-metadata-20261216",
+    "base": "97ce797e07c2fe01597832735cd9f1c01049aa91",
     "accepted": false,
     "qualified": false,
     "checks_run": false,
@@ -72904,9 +72899,14 @@
       "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
       "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state.",
       "Four-CPU exact-case admission reuses the existing shared command budget; larger hosts unchanged.",
-      "Role-specific raw executable retention: headless6GiB, renderer8GiB, ordinary256MiB; no new paid capacity or manual cache eviction."
+      "Role-specific raw executable retention: headless6GiB, renderer8GiB, ordinary256MiB; no new paid capacity or manual cache eviction.",
+      "Two disjoint standard-runner execution shards per coverage cohort with strict complete RAW/object aggregation.",
+      "Dependency-free workspace metadata for exact executable profile checks.",
+      "Production-equivalent continuous-counter fixture and bounded kernel task-retirement observation.",
+      "One of four stable execution identity buckets on auxiliary0; remaining three on1, complete exactly-once closure unchanged.",
+      "Stream-authenticate preserved compiler archive in place; avoid duplicate staged evidence bodies where the filesystem permits."
     ],
-    "next_action": "Complete shared-case/cache implementation, regression code, documentation and independent Source review before one affected verification cycle; preserve original deadline and outcomes."
+    "next_action": "Finish reviewed correction batch, including auxiliary-capacity balancing and archive/evidence storage efficiency; then fresh admission and one affected cycle."
   },
   "R14_previous_attempt17_checkpoint": {
     "current_R14_selection": {
@@ -73359,5 +73359,115 @@
     "browser_failure": "Finite deadline before any HTTP GET or browser interaction; original failure preserved.",
     "hosted_run_id": 49736065811,
     "hosted_state": "failure"
+  },
+  "R14_previous_attempt23_current_fields": {
+    "current_R14_selection": {
+      "state": "shared_case_capacity_and_executable_retention_source_batch",
+      "owner_authorized": "2026-12-15",
+      "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-shared-case-budget-20261216",
+      "parent_commit": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
+      "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
+      "verification_snapshot_status": "Attempt23 normal and package passed; application returned0 but independent closeout missed common deadline. Hosted23 coverage failed budget; local DATA reader failed twice. New scheduling/cache correction unchecked.",
+      "contract": "docs/R14_INSTALLED_RGBD.md",
+      "checks_run": false,
+      "accepted": false,
+      "qualified": false,
+      "normal_result": null,
+      "hosted_result": null,
+      "timing_seconds": null,
+      "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results.",
+      "test_profile": {
+        "opt_level": 1,
+        "debug_assertions": true,
+        "overflow_checks": true,
+        "codegen_units": 16,
+        "package_opt_levels": {
+          "gz-physics-rapier:1.2.0": 2,
+          "gz-physics-multifidelity:1.2.0": 2,
+          "gz-physics-xpbd:1.2.0": 2,
+          "rapier3d-f64:0.36.1": 2,
+          "parry3d-f64:0.31.1": 2,
+          "glamx:0.3.1": 2,
+          "glam:0.33.12": 2,
+          "libm:0.2.16": 2
+        }
+      },
+      "performance_effectiveness": "Four-CPU exact-case shared admission and role-specific executable retention; compressed size and complete-cycle effect remain UNMEASURED.",
+      "obsolete_cleanup": {
+        "records": 221,
+        "elapsed_seconds": 30.8770314080175,
+        "free_before": 20133982208,
+        "free_after": 46319808512,
+        "actual_exit": 0
+      }
+    },
+    "current_R14_verification": {
+      "state": "failed_attempt23_bounded_correction_in_progress",
+      "accepted": false,
+      "revision": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
+      "tree": "047f691e356efbcb4dbb9fce0a5a203b4a7ad69a",
+      "run_id": 49750112684,
+      "hosted_state": "failure",
+      "hosted_completed_at": "2026-12-16T08:34:55Z",
+      "hosted_elapsed_seconds": 1647,
+      "hosted_build_seconds": {
+        "headless": 356,
+        "core_renderer": 435,
+        "companion": 647
+      },
+      "normal_actual_exit": 0,
+      "normal_elapsed_seconds": 1196.7418593529146,
+      "normal_counts": {
+        "headless": 4374,
+        "renderer": 3785,
+        "python": 569
+      },
+      "package_DATA": "CLEAR",
+      "package_elapsed_seconds": 268.641,
+      "app_actual_exit": 0,
+      "app_elapsed_seconds": 333.19066262990236,
+      "wire_test_seconds": 3.59,
+      "app_DATA_closeout": "INCOMPLETE: independent record missed original deadline",
+      "local_DATA": "FAILED: stale commit-message assertion; corrected reader failed missing extracted tomllib binding. Both originals preserved. Further correction Source reviewed, unexecuted.",
+      "official_DATA": "NOT_RUN_ON_FAILED_HOSTED",
+      "hosted_failure": "All three coverage jobs exhausted work budgets; complete retained archives show no FAILED libtest result.",
+      "new_correction_checks_run": false,
+      "new_correction_normal": null,
+      "new_correction_hosted": null,
+      "next": "Complete shared-case/cache implementation, regression code, documentation and independent Source review before one affected verification cycle; preserve original deadline and outcomes."
+    },
+    "R14_verification_efficiency": {
+      "state": "shared_case_capacity_and_executable_retention_after_failed_attempt23",
+      "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-shared-case-budget-20261216",
+      "base": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
+      "accepted": false,
+      "qualified": false,
+      "checks_run": false,
+      "previous_normal_seconds": 1196.7418593529146,
+      "previous_installed_seconds": 333.19066262990236,
+      "previous_hosted_run": 49750112684,
+      "previous_hosted_conclusion": "failure",
+      "changes": [
+        "content-authenticated checkout timestamps and executable build cache",
+        "shared sequential auxiliary/headless compiler lane with fresh execution and evidence",
+        "optimized wire-server profile with retained safety checks",
+        "bounded nested CLI parallelism",
+        "early invalid fold-clock and cable output admission",
+        "start renderer independently of auxiliary headless qualification",
+        "prepare and execute independent primary test roots longest first under shared admission",
+        "Authenticate complete unchanged watched schema directory closure before restoring its timestamps.",
+        "Fill remaining bounded executable cache space after priority roots.",
+        "Correct the three test fixtures without weakening their oracles.",
+        "Correct the 49/50-byte boundary fixture.",
+        "Optimize the actual XPBD solver kernel with numerical safety checks retained.",
+        "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts.",
+        "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
+        "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state.",
+        "Four-CPU exact-case admission reuses the existing shared command budget; larger hosts unchanged.",
+        "Role-specific raw executable retention: headless6GiB, renderer8GiB, ordinary256MiB; no new paid capacity or manual cache eviction."
+      ],
+      "next_action": "Complete shared-case/cache implementation, regression code, documentation and independent Source review before one affected verification cycle; preserve original deadline and outcomes."
+    }
   }
 }

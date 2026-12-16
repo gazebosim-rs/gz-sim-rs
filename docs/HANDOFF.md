@@ -1,3 +1,47 @@
+# Current R14 work: correct the measured verification failures
+
+R14 remains unaccepted. Attempt25 at `97ce797e` uses shared build caches and
+two standard-runner shards per coverage cohort. Headless shard1 completed its
+verification in **10m44s** (**12m44s** including setup). This partial result is
+not a successful end-to-end run. Hosted verification ended failed after **27m27s**;
+headless0 and companion0 exhausted their execution budgets.
+
+The completed failures identify these corrections in this batch:
+
+- Pair the native continuous-counter fixture with the same LLVM relocation flag
+  used in production. Ordinary verification found two errors in581 tests.
+- Read workspace-only Cargo metadata for executable policy checks. Full offline
+  metadata requested an unrelated Android dependency after Linux tests finished.
+  Exact workspace identities and every actual executable's safety policy remain
+  checked; no dependency download or network fallback is needed.
+- Require immediate joined client ownership, then observe zero named kernel
+  tasks within the thread-exhaustion probe's original deadline. The client joins
+  its threads; the previous instantaneous `/proc` assertion failed once.
+
+The main headless build took **0.54s**, confirming cache reuse. Renderer builds
+took **2m42s** and **3m57s**. The remaining bottleneck is execution on the shard
+that also owns pressure and other qualification workloads. Deterministic routing
+now gives that shard one of four identity buckets and the other shard the
+remaining three. Every execution still occurs exactly once. This changes the
+current headless allocation from401 to196 units and renderer from381 to176;
+it is not a measured end-to-end speedup yet.
+
+The local controller stopped after **20m28s** on its disk-growth guard. A second
+**5.16GB** executable archive contributed to exceeding the12GiB allocation.
+The correction authenticates the existing archive in place and avoids duplicate
+staged evidence bodies on the same filesystem. Fresh storage admission and
+independent Source review remain required before the next cycle. No protected archive, evidence or compiler target may be
+removed. Current package/application DATA authenticates unchanged original
+components; it does not pass the failed normal or hosted checks.
+
+The editable successor is `gz-sim-r14-workspace-metadata-20261216`, based on
+`97ce797e`. Implementation and regression corrections have independent Source
+review. Finish the whole documentation/failure batch before one affected final
+cycle. Keep the original sub-30-minute deadline, fresh execution and strict
+coverage. Main remains `eb756a08`; Fuel and the persistent demo are unchanged.
+
+## Previous checkpoint preserved
+
 # Current R14 work: distribute hosted coverage across standard runners
 
 R14 remains unaccepted. Hosted attempt24 at `ae9a6c24` ran from

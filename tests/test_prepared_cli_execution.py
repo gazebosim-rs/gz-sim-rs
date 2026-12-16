@@ -352,7 +352,7 @@ fn actual_body() {
                 self.assertEqual(list(markers.iterdir()), [])
                 self.assertEqual(list(private.iterdir()), [])
 
-    def scene_suite_fixture(self, *, failing=False, empty=False):
+    def scene_suite_fixture(self, *, failing=False, empty=False, continuous=False):
         import time
         scratch = tempfile.TemporaryDirectory(prefix="scene module contexts ")
         self.addCleanup(scratch.cleanup)
@@ -410,6 +410,8 @@ fn value()->usize{0}
             RUSTUP_TOOLCHAIN='1.97.1',LLVM_PROFILE_FILE=str(output/'raw/run-%p-%m.profraw'),
             TMPDIR=str(private),MARKERS=str(markers),FAIL_MODULE='module_00_b' if failing else '',RUST_TEST_THREADS='1',
             GZ_VERIFY_DEADLINE=str(min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+120)))
+        if continuous:
+            env['RUSTFLAGS'] += ' -C llvm-args=-runtime-counter-relocation'
         runner=output/'coverage-test-runner'
         subprocess.run(['rustc','--edition=2024','-Dwarnings',str(ROOT/'scripts/coverage-test-runner.rs'),'-o',str(runner)],
             check=True,env=env,timeout=20)
@@ -488,7 +490,7 @@ fn value()->usize{0}
             with self.subTest(wrong=wrong),self.assertRaisesRegex(ValueError,'omitted or added'):
                 verify.check_scene_module_result(subprocess.CompletedProcess([],0,wrong,''),card,4)
 
-    def shared_case_fixture(self, *, failing=False, empty=False, matrix=False):
+    def shared_case_fixture(self, *, failing=False, empty=False, matrix=False, continuous=False):
         import time
         scratch = tempfile.TemporaryDirectory(prefix='shared case command slots ')
         self.addCleanup(scratch.cleanup)
@@ -548,6 +550,8 @@ pub fn actual(family:&str,case:&str){
             LLVM_PROFILE_FILE=str(output/'raw/run-%p-%m.profraw'),TMPDIR=str(private),MARKERS=str(markers),
             FAIL_CASE='terrain_walk.b'if failing else'',MATRIX='1'if matrix else'0',RUST_TEST_THREADS='99',GZ_COVERAGE_CASE_WORKERS='99',
             GZ_VERIFY_DEADLINE=str(min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+90)))
+        if continuous:
+            env['RUSTFLAGS'] += ' -C llvm-args=-runtime-counter-relocation'
         runner=output/'coverage-test-runner'
         subprocess.run(['rustc','--edition=2024','-Dwarnings',str(ROOT/'scripts/coverage-test-runner.rs'),'-o',str(runner)],check=True,env=env,timeout=20)
         host=next(line[6:]for line in subprocess.check_output(['rustc','-vV'],text=True,env=env,timeout=10).splitlines()if line.startswith('host: '))
@@ -631,9 +635,9 @@ pub fn actual(family:&str,case:&str){
         for family in ('cases','modules'):
             with self.subTest(family=family):
                 if family=='cases':
-                    root,package,output,private,markers,env,runner,rows,initial,_=self.shared_case_fixture(matrix=True)
+                    root,package,output,private,markers,env,runner,rows,initial,_=self.shared_case_fixture(matrix=True, continuous=True)
                 else:
-                    root,package,output,private,markers,env,runner,rows,initial,_,_=self.scene_suite_fixture()
+                    root,package,output,private,markers,env,runner,rows,initial,_,_=self.scene_suite_fixture(continuous=True)
                 retained=[];plans=[];runner_bytes=runner.read_bytes();group=initial['name']
                 build_bytes=(output/'headless-build.stdout').read_bytes()
                 env['LLVM_PROFILE_FILE']=str(output/'raw/%p-%m%c.profraw')
@@ -647,6 +651,7 @@ pub fn actual(family:&str,case:&str){
                         with patch.object(verify,'ACTIVE_CI_SHARD',(shard,2)):
                             result=verify.prepared_cli_execution(item,rows,output,env,runner,[item],output/'headless-test-groups.json')
                         self.assertEqual(result.returncode,0,result.stderr)
+                        self.assertTrue(item['executions'], 'both native fixture shards must execute real units')
                         self.assertEqual({r['unit_id']for r in item['executions']},{u['id']for u in item['unit_roster']if u['owner']==shard})
                         self.assertTrue(all(r['returncode']==0 and r['shard_owner']==shard for r in item['executions']))
                         for row in item['executions']:
@@ -690,6 +695,25 @@ pub fn actual(family:&str,case:&str){
                             verify.ci_join_execution_groups('headless',retained,rejected,hashes)
                         (retained[0]/'headless-test-groups.json').write_bytes(originals[0])
                 self.assertEqual(list(private.iterdir()),[])
+
+    def test_auxiliary_owner_keeps_one_of_four_stable_identity_buckets(self):
+        with tempfile.TemporaryDirectory(prefix="auxiliary unit policy ") as temporary:
+            root=Path(temporary).resolve(); manifest=root/"Cargo.toml"; source=root/"case.rs"
+            manifest.write_text('[package]\nname="unit-policy"\nversion="1.0.0"\n')
+            source.write_text('#[test] fn actual() {}\n')
+            buckets={}
+            with patch.object(verify,"ROOT",root):
+                for index in range(4096):
+                    artifact=dict(manifest_path=str(manifest),package_id="path+"+root.as_uri()+"#unit-policy@1.0.0",
+                        target=dict(src_path=str(source),name=f"actual_{index}",kind=["test"]),features=[])
+                    unit=verify.execution_unit("primary",artifact)
+                    bucket=int(unit["id"],16)%4
+                    self.assertIs(type(unit["owner"]),int)
+                    self.assertEqual(unit["owner"],0 if bucket==1 else 1)
+                    self.assertEqual(unit,verify.execution_unit("primary",artifact))
+                    buckets.setdefault(bucket,unit["owner"])
+                    if len(buckets)==4:break
+            self.assertEqual(buckets,{0:1,1:0,2:1,3:1})
 
     def test_ci_unit_partition_rejects_ambient_activation_boolean_parameters_and_wrong_cohort(self):
         with patch.object(verify,'ACTIVE_CI_SHARD',None),patch.dict(os.environ,{'GZ_VERIFY_CI_SHARD_INDEX':'1','GZ_VERIFY_CI_SHARD_COUNT':'2'}):

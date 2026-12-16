@@ -356,7 +356,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             self.assertIn('COVERAGE_ARTIFACT: ' + expected[role], job)
             block = named_step(job, 'Retain separate coverage profiles')
             self.assertIn('if: always()', block)
-            self.assertIn('compression-level: ' + ('0' if role in PROFILE_INPUTS else '1'), block)
+            self.assertIn('compression-level: 1', block)
             self.assertIn('include-hidden-files: true', block)
             self.assertIn('if-no-files-found: error', block)
             self.assertIn('artifacts/coverage/', block)

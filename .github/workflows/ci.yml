@@ -619,7 +619,7 @@ jobs:
             !artifacts/coverage/python-wire-client/cwd/**
             !artifacts/coverage/python-wire-client/tmp/**
             !artifacts/coverage/python-wire-client/cache/**
-          compression-level: 0
+          compression-level: 1
           include-hidden-files: true
           if-no-files-found: error
       - name: Admit optional build-only cache
@@ -939,7 +939,7 @@ jobs:
             !artifacts/coverage/python-wire-client/cwd/**
             !artifacts/coverage/python-wire-client/tmp/**
             !artifacts/coverage/python-wire-client/cache/**
-          compression-level: 0
+          compression-level: 1
           include-hidden-files: true
           if-no-files-found: error
       - name: Admit optional build-only cache
@@ -1260,7 +1260,7 @@ jobs:
             !artifacts/coverage/python-wire-client/cwd/**
             !artifacts/coverage/python-wire-client/tmp/**
             !artifacts/coverage/python-wire-client/cache/**
-          compression-level: 0
+          compression-level: 1
           include-hidden-files: true
           if-no-files-found: error
   verify-core:

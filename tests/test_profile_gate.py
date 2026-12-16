@@ -214,6 +214,52 @@ class FeatureProfiles(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate Cargo package"):
             verify.test_package_profiles({"packages": [metadata["packages"][0]] * 2})
 
+    def test_native_workspace_profile_metadata_does_not_resolve_unavailable_foreign_targets(self):
+        import os
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory(prefix="profile metadata offline ") as temporary:
+            root = Path(temporary).resolve()
+            (root/"src").mkdir(); (root/"src/lib.rs").write_text("pub fn host() {}\n")
+            (root/"Cargo.toml").write_text('[workspace]\nmembers=["physics"]\nresolver="3"\n'
+                '[package]\nname="host-metadata-fixture"\nversion="1.0.0"\nedition="2024"\n'
+                '[features]\ncamera=[]\n[target.\'cfg(target_os = "android")\'.dependencies]\n'
+                'r14-unavailable-android-only="=0.0.0"\n')
+            peer=root/"physics"; (peer/"src").mkdir(parents=True)
+            (peer/"src/lib.rs").write_text("pub fn physics() {}\n")
+            (peer/"Cargo.toml").write_text('[package]\nname="gz-physics-xpbd"\nversion="1.2.0"\nedition="2024"\n')
+            lock=root/"Cargo.lock"; lock.write_text('version = 4\n')
+            old_lock=lock.read_bytes(); home=root/"cargo-home"; home.mkdir(); output=root/"metadata"; output.mkdir()
+            environment=dict(os.environ, CARGO_HOME=str(home), CARGO_NET_OFFLINE="true", RUSTUP_TOOLCHAIN="1.97.1")
+            environment['GZ_VERIFY_DEADLINE']=str(min(float(environment.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+30))
+            with patch.object(verify,"ROOT",root), patch.dict(os.environ,environment,clear=True):
+                full=verify.profile_process.run(["cargo","metadata","--locked","--offline","--format-version=1"],
+                    cwd=root,env=environment,directory=output,label="unavailable-foreign-dependency",timeout=10)
+                self.assertNotEqual(full.returncode,0)
+                self.assertIn("r14-unavailable-android-only",full.stderr)
+                packages=verify.profile_package_metadata(output,["cargo","test","--features","host-metadata-fixture/camera","--no-default-features"])
+                metadata=json.loads((output/"cargo-metadata.json").read_text())
+                self.assertIsNone(metadata["resolve"])
+                self.assertEqual(set(packages),set(metadata["workspace_members"]))
+                self.assertEqual({value["name"]:value["opt_level"] for value in packages.values()},
+                    {"host-metadata-fixture":1,"gz-physics-xpbd":2})
+                self.assertEqual(lock.read_bytes(),old_lock)
+                self.assertFalse((root/"target").exists())
+                actual=[dict(package_id=identity,profile=dict(opt_level=str(value["opt_level"]),
+                    debug_assertions=True,overflow_checks=True)) for identity,value in packages.items()]
+                verify.check_test_artifact_profiles(actual,packages)
+                for defect in ("foreign","version","optimization","debug_assertions","overflow_checks"):
+                    invalid=json.loads(json.dumps(actual))
+                    if defect=="foreign":invalid[0]["package_id"]="registry+fixture#foreign@1.0.0"
+                    elif defect=="version":invalid[0]["package_id"]+="-different-version"
+                    elif defect=="optimization":invalid[0]["profile"]["opt_level"]="0"
+                    else:invalid[0]["profile"][defect]=False
+                    with self.subTest(defect=defect),self.assertRaisesRegex(ValueError,"optimization or safety"):
+                        verify.check_test_artifact_profiles(invalid,packages)
+                malformed=json.loads(json.dumps(metadata)); malformed["workspace_members"].append("foreign")
+                with patch.object(verify,"run",return_value=SimpleNamespace(stdout=json.dumps(malformed))),self.assertRaisesRegex(ValueError,"workspace package domain"):
+                    verify.profile_package_metadata(output,["cargo","test"])
+
     def test_profiles_cover_exact_members_and_preserve_unified_core(self):
         crates = sources()
         plan = verify.profile_plan(crates)
@@ -891,6 +937,13 @@ class FeatureProfiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             candidate = Path(tmp) / "candidate"
             coverage = candidate / "artifacts/coverage"
+            def next_generation():
+                # Fixture changes model a new completed export, never a writer
+                # changing the immutable source inode retained by a prior call.
+                for path in coverage.rglob("*"):
+                    if path.is_file() and not path.is_symlink() and path.stat().st_nlink > 1:
+                        body, mode = path.read_bytes(), path.stat().st_mode & 0o777
+                        path.unlink(); path.write_bytes(body); path.chmod(mode)
             output = Path(tmp) / "out"
             output.mkdir()
             coverage.mkdir(parents=True)
@@ -910,6 +963,7 @@ class FeatureProfiles(unittest.TestCase):
             self.assertEqual(missing, [])
             self.assertEqual((output / "profiles-test/headless/raw/one.profraw").read_text(), "headless")
             self.assertEqual((output / "profiles-test/renderer/raw/one.profraw").read_text(), "renderer")
+            next_generation()
             # Legacy profiles above retain their original artifact contract.
             # The mixed policy adds authoritative Cargo ID/version provenance.
             planning = candidate / "planning"
@@ -922,6 +976,7 @@ class FeatureProfiles(unittest.TestCase):
                 blob = json.dumps({"packages": [{"id": "fixture-" + profile,
                     "name": "owned", "version": "1.2.0"}]}).encode()
                 (coverage / relative).write_bytes(blob)
+            output = Path(tmp) / "metadata-out"; output.mkdir()
             hashes, missing = {}, []
             verify.retain_profile_evidence(candidate, output, hashes, missing)
             self.assertEqual(missing, [])
@@ -930,6 +985,7 @@ class FeatureProfiles(unittest.TestCase):
                 blob = (coverage / relative).read_bytes()
                 self.assertEqual((output / relative).read_bytes(), blob)
                 self.assertEqual(hashes[relative], hashlib.sha256(blob).hexdigest())
+            next_generation()
             absent_metadata = coverage / "profiles-test/headless/cargo-metadata.json"
             metadata_blob = absent_metadata.read_bytes()
             absent_metadata.unlink()
@@ -940,6 +996,7 @@ class FeatureProfiles(unittest.TestCase):
             partial_record = json.loads((retained / "stage-result.json").read_text())
             self.assertEqual(partial_record["evidence_state"], "partial")
             self.assertIn("profiles-test/headless/cargo-metadata.json", partial_record["missing_artifacts"])
+            next_generation()
             absent_metadata.write_bytes(metadata_blob)
             index_path = coverage / "profile-index.json"
             index = json.loads(index_path.read_text())
@@ -958,6 +1015,7 @@ class FeatureProfiles(unittest.TestCase):
             verify.retain_profile_evidence(candidate, partial, group_hashes, group_missing)
             self.assertEqual(group_missing, ["profiles-test/headless/tests-cli.stderr"])
             self.assertEqual((partial / "profiles-test/headless/tests-cli.stdout").read_text(), "clistdout")
+            next_generation()
             absent.write_text("clistderr")
             for profile in ("headless", "renderer"):
                 for channel in ("stdout", "stderr"):
@@ -975,18 +1033,21 @@ class FeatureProfiles(unittest.TestCase):
             verify.retain_profile_evidence(candidate, partial, partial_hashes, partial_missing)
             self.assertIn("profiles-test/headless/test-output.log", partial_missing)
             self.assertEqual((partial / "profiles-test/headless/tests.stdout").read_text(), "headlessstdout")
+            next_generation()
             final_log.write_text("headless")
             for name in ("proto-coverage.json", "coverage-unfiltered.lcov"):
                 relative = "profiles-test/headless/" + name
                 self.assertEqual((output / relative).read_bytes(), b"headless")
                 self.assertEqual(hashes[relative], hashlib.sha256(b"headless").hexdigest())
             (coverage / "profiles-test/renderer/raw/one.profraw").unlink()
+            output = Path(tmp) / "raw-missing"; output.mkdir()
             hashes, missing = {}, []
             verify.retain_profile_evidence(candidate, output, hashes, missing)
             self.assertIn("profiles-test/renderer/raw/*.profraw", missing)
             (coverage / "profiles-test/renderer/raw/one.profraw").write_text("renderer")
             for name in ("proto-coverage.json", "coverage-unfiltered.lcov", "cargo-metadata.json"):
                 with self.subTest(artifact=name):
+                    next_generation()
                     relative = "profiles-test/headless/" + name
                     proof = coverage / relative
                     proof.unlink()
@@ -998,6 +1059,7 @@ class FeatureProfiles(unittest.TestCase):
                     foreign = Path(tmp) / ("foreign-" + name)
                     foreign.write_text("unqualified unfiltered report")
                     proof.symlink_to(foreign)
+                    next_generation()
                     unsafe = Path(tmp) / ("linked-" + name)
                     unsafe.mkdir()
                     hashes, missing = {}, []

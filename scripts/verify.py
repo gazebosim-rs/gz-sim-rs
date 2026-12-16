@@ -553,10 +553,20 @@ def profile_package_metadata(directory, command):
             options += [arg, command[index + 1]]
         elif arg in ("--all-features", "--no-default-features"):
             options.append(arg)
-    result = run(["cargo", "metadata", "--locked", "--offline", "--format-version=1", *options],
+    # All measured executable/test targets are workspace members. Asking Cargo
+    # for unrelated target-platform dependency manifests can fetch Android
+    # packages even after every actual Linux target has successfully run.
+    result = run(["cargo", "metadata", "--locked", "--offline", "--no-deps", "--format-version=1", *options],
                  capture_output=True, text=True)
+    metadata = json.loads(result.stdout)
+    packages = test_package_profiles(metadata)
+    members = metadata.get("workspace_members")
+    if (metadata.get("resolve") is not None or not isinstance(members, list) or not members
+            or not all(isinstance(member, str) for member in members)
+            or len(set(members)) != len(members) or set(packages) != set(members)):
+        raise ValueError("profile metadata does not describe exactly the workspace package domain")
     (directory / "cargo-metadata.json").write_text(result.stdout)
-    return test_package_profiles(json.loads(result.stdout))
+    return packages
 
 
 def load_profile_contract():
@@ -878,7 +888,9 @@ def execution_unit(group, artifact, module=None, case=None):
         kind=artifact["target"]["kind"], features=artifact.get("features", []), module=module, case=case)
     key = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return dict(id=key, identity=identity, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-                owner=int(key, 16) % 2)
+                # Shard0 also owns pressure, registered cases and real courses.
+                # Leave it one quarter of ordinary units; shard1 owns the rest.
+                owner=0 if int(key, 16) % 4 == 1 else 1)
 
 
 CLI_CASE_FAMILIES = frozenset(("local_robot_foundations", "terrain_walk", "walking_robot"))
@@ -3169,8 +3181,81 @@ def export_snapshot(tree, candidate):
     validate_snapshot(tree, candidate)
 
 
+def retain_profile_file(source, target):
+    """Retain completed bytes without duplicating their same-filesystem storage."""
+    import errno
+    source, target = Path(source), Path(target)
+    profile_process.remaining_budget(os.environ)
+    if source.resolve() != source or target.parent.resolve() != target.parent or os.path.lexists(target):
+        raise ValueError("unsafe or nonfresh retained profile path")
+    before = source.lstat()
+    if not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid() or before.st_nlink != 1:
+        raise ValueError("unsafe retained profile source")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.parent.resolve() != target.parent or not target.parent.is_dir():
+        raise ValueError("unsafe retained profile directory")
+    def digest(stream, writer=None):
+        result = hashlib.sha256(); count = 0
+        for block in iter(lambda: stream.read(1024**2), b""):
+            profile_process.remaining_budget(os.environ)
+            count += len(block)
+            if count > before.st_size:
+                raise ValueError("retained profile source grew")
+            result.update(block)
+            if writer is not None and writer.write(block) != len(block):
+                raise ValueError("short retained profile copy")
+        if count != before.st_size:
+            raise ValueError("retained profile source shrank")
+        return result.hexdigest()
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+        if ci_file_identity(os.fstat(stream.fileno())) != ci_file_identity(before):
+            raise ValueError("retained profile descriptor changed")
+        expected = digest(stream)
+        if (ci_file_identity(os.fstat(stream.fileno())) != ci_file_identity(before)
+                or ci_file_identity(source.lstat()) != ci_file_identity(before)):
+            raise ValueError("retained profile source changed")
+        try:
+            os.link(source, target, follow_symlinks=False)
+        except OSError as error:
+            if error.errno != errno.EXDEV:
+                raise  # Permissions, collisions and unsupported operations fail closed.
+            with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                   stat.S_IMODE(before.st_mode)), "wb") as writer:
+                stream.seek(0)
+                copied = digest(stream, writer)
+                writer.flush()
+                os.fchmod(writer.fileno(), stat.S_IMODE(before.st_mode))
+                written = os.fstat(writer.fileno())
+            if (copied != expected or ci_file_identity(source.lstat()) != ci_file_identity(before)
+                    or ci_file_identity(os.fstat(stream.fileno())) != ci_file_identity(before)):
+                raise ValueError("retained profile source changed during cross-device copy")
+            final = target.lstat()
+            if (ci_file_identity(final) != ci_file_identity(written)
+                    or not stat.S_ISREG(final.st_mode) or final.st_uid != os.getuid() or final.st_nlink != 1
+                    or final.st_size != before.st_size or stat.S_IMODE(final.st_mode) != stat.S_IMODE(before.st_mode)):
+                raise ValueError("retained profile copy changed")
+        else:
+            linked = os.fstat(stream.fileno())
+            # This operation changes only the original inode's link count/ctime.
+            unchanged = lambda value: (value.st_dev, value.st_ino, value.st_mode, value.st_uid,
+                                       value.st_gid, value.st_size, value.st_mtime_ns)
+            if (unchanged(linked) != unchanged(before) or linked.st_nlink != 2
+                    or ci_file_identity(source.lstat()) != ci_file_identity(linked)
+                    or ci_file_identity(target.lstat()) != ci_file_identity(linked)):
+                raise ValueError("retained profile hard-link identity changed")
+            # Rehash the linked inode: same-size writes with restored mtime during
+            # link creation must not be confused with this operation's ctime change.
+            stream.seek(0)
+            if (digest(stream) != expected or ci_file_identity(os.fstat(stream.fileno())) != ci_file_identity(linked)
+                    or ci_file_identity(source.lstat()) != ci_file_identity(linked)
+                    or ci_file_identity(target.lstat()) != ci_file_identity(linked)):
+                raise ValueError("retained profile hard-link bytes changed")
+    profile_process.remaining_budget(os.environ)
+    return expected
+
+
 def retain_profile_evidence(candidate, output, hashes, missing):
-    """Copy separate raw evidence, rejecting symlinks and incomplete profiles."""
+    """Retain separate completed raw evidence, rejecting aliases and missing files."""
     coverage = candidate / "artifacts/coverage"
     index = coverage / "profile-index.json"
     if index.is_symlink():
@@ -3179,12 +3264,14 @@ def retain_profile_evidence(candidate, output, hashes, missing):
         return  # Older staged callers can still retain their legacy evidence.
     if not index.resolve().is_relative_to(candidate.resolve()):
         raise ValueError("unsafe profile index")
-    data = json.loads(index.read_text())
+    index_bytes = index.read_bytes()
+    data = json.loads(index_bytes)
     run_name = data.get("run", "")
     if not (re.fullmatch(r"profiles-[a-z0-9_]+", run_name) or re.fullmatch(r"profiles-ci-[1-9][0-9]*-[1-9][0-9]*", run_name)) or data.get("profiles") != ["headless", "renderer"]:
         raise ValueError("invalid staged profile index")
-    (output / "profile-index.json").write_bytes(index.read_bytes())
-    hashes["profile-index.json"] = hashlib.sha256(index.read_bytes()).hexdigest()
+    hashes["profile-index.json"] = retain_profile_file(index, output / "profile-index.json")
+    if hashes["profile-index.json"] != hashlib.sha256(index_bytes).hexdigest():
+        raise ValueError("staged profile index changed during retention")
     contract_path = candidate / "planning/coverage-profiles.json"
     if contract_path.is_file():
         if contract_path.is_symlink() or not contract_path.resolve().is_relative_to(candidate.resolve()):
@@ -3316,21 +3403,18 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             if not raw_files:
                 missing.append(f"{run_name}/{profile}/raw/*.profraw")
         entries = [base / name for name in required] + raw_files
-        for source in entries:
+        for source in dict.fromkeys(entries):
             name = str(source.relative_to(coverage))
             if (not source.is_file() or source.is_symlink()
                     or not source.resolve().is_relative_to(candidate.resolve())):
                 missing.append(name)
                 continue
             target = output / name
-            target.parent.mkdir(parents=True, exist_ok=True)
             if source.name == "pressure-prepared" and source.stat().st_size > 512*1024**2:
                 raise ValueError("retained early pressure copy exceeds bound")
-            blob = source.read_bytes()
-            target.write_bytes(blob)
-            if source.name == "pressure-prepared":
-                target.chmod(0o500)
-            hashes[name] = hashlib.sha256(blob).hexdigest()
+            if source.name == "pressure-prepared" and stat.S_IMODE(source.stat().st_mode) != 0o500:
+                raise ValueError("retained early pressure mode differs")
+            hashes[name] = retain_profile_file(source, target)
         if require_groups and group_key in data:
             plan_name = f"{run_name}/{profile}/{profile}-test-groups.json"
             evidence_name = f"{run_name}/{profile}/evidence.json"

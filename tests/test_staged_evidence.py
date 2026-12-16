@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
+import errno
 import hashlib
 import io
 from contextlib import nullcontext, redirect_stderr
@@ -7,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -16,6 +18,15 @@ VERIFIER = Path(__file__).resolve().parents[1] / 'scripts/verify.py'
 
 
 class StagedEvidence(unittest.TestCase):
+    @staticmethod
+    def next_evidence_generation(candidate):
+        # A completed export is immutable until removed. Intentional fixture
+        # corrections create new source inodes instead of changing retained links.
+        for path in (candidate / 'artifacts/coverage').rglob('*'):
+            if path.is_file() and not path.is_symlink() and path.stat().st_nlink > 1:
+                body, mode = path.read_bytes(), path.stat().st_mode & 0o777
+                path.unlink(); path.write_bytes(body); path.chmod(mode)
+
     def grouped_profile_fixture(self):
         temporary = tempfile.TemporaryDirectory(prefix='gz-renderer-group-retention-')
         self.addCleanup(temporary.cleanup)
@@ -75,6 +86,80 @@ class StagedEvidence(unittest.TestCase):
                 blob = (run / profile / name).read_bytes()
                 self.assertEqual((output / relative).read_bytes(), blob)
                 self.assertEqual(hashes[relative], hashlib.sha256(blob).hexdigest())
+
+    def test_native_profile_links_survive_export_cleanup_with_one_independent_name(self):
+        verify, root, candidate, coverage, run, _ = self.grouped_profile_fixture()
+        output = root / 'linked'; output.mkdir()
+        hashes, missing = {}, []
+        verify.retain_profile_evidence(candidate, output, hashes, missing)
+        self.assertEqual(missing, [])
+        for relative in hashes:
+            original, retained = coverage / relative, output / relative
+            self.assertEqual((original.stat().st_dev, original.stat().st_ino),
+                             (retained.stat().st_dev, retained.stat().st_ino))
+            self.assertEqual(original.stat().st_nlink, 2)
+            self.assertEqual(original.stat().st_mode, retained.stat().st_mode)
+        shutil.rmtree(candidate)
+        for relative, digest in hashes.items():
+            retained = output / relative
+            self.assertEqual(hashlib.sha256(retained.read_bytes()).hexdigest(), digest)
+            self.assertEqual(retained.stat().st_nlink, 1)
+
+    def test_native_cross_device_retention_copies_only_when_link_reports_exdev(self):
+        verify, root, _, _, _, _ = self.grouped_profile_fixture()
+        if not Path('/dev/shm').is_dir():
+            self.skipTest('native cross-device fixture requires /dev/shm')
+        with tempfile.TemporaryDirectory(prefix='gz-retention-exdev-', dir='/dev/shm') as temporary:
+            destination = Path(temporary).resolve()
+            if destination.stat().st_dev == root.stat().st_dev:
+                self.skipTest('native fixture requires separate filesystems')
+            source = root / 'completed'; body = b'actual completed raw counters\0' * 4096
+            source.write_bytes(body); source.chmod(0o500)
+            retained = destination / 'actual'
+            digest = verify.retain_profile_file(source, retained)
+            self.assertEqual(digest, hashlib.sha256(body).hexdigest())
+            self.assertEqual(retained.read_bytes(), body)
+            self.assertEqual(retained.stat().st_mode & 0o777, 0o500)
+            self.assertEqual(source.stat().st_nlink, 1)
+            self.assertEqual(retained.stat().st_nlink, 1)
+            source.unlink()
+            self.assertEqual(retained.read_bytes(), body)
+        for code in (errno.EACCES, errno.ENOSPC):
+            source = root / ('refused-' + str(code)); source.write_bytes(b'preserved')
+            retained = root / ('not-created-' + str(code))
+            with patch.object(verify.os, 'link', side_effect=OSError(code, 'actual link refusal')):
+                with self.assertRaises(OSError) as error:
+                    verify.retain_profile_file(source, retained)
+            self.assertEqual(error.exception.errno, code)
+            self.assertFalse(retained.exists())
+            self.assertEqual(source.read_bytes(), b'preserved')
+
+    def test_retention_refuses_aliases_overwrites_and_same_size_mutation_during_link(self):
+        verify, root, _, _, _, _ = self.grouped_profile_fixture()
+        source = root / 'completed'; source.write_bytes(b'original')
+        destination = root / 'existing'; destination.write_bytes(b'keep')
+        with self.assertRaisesRegex(ValueError, 'nonfresh'):
+            verify.retain_profile_file(source, destination)
+        self.assertEqual(destination.read_bytes(), b'keep')
+        alias = root / 'source-alias'; alias.symlink_to(source)
+        with self.assertRaisesRegex(ValueError, 'unsafe'):
+            verify.retain_profile_file(alias, root / 'not-linked')
+        target_alias = root / 'target-alias'; target_alias.symlink_to(destination)
+        with self.assertRaisesRegex(ValueError, 'nonfresh'):
+            verify.retain_profile_file(source, target_alias)
+        self.assertEqual(destination.read_bytes(), b'keep')
+        extra = root / 'extra-source-name'; os.link(source, extra)
+        with self.assertRaisesRegex(ValueError, 'unsafe retained profile source'):
+            verify.retain_profile_file(source, root / 'not-aliased')
+        extra.unlink()
+        stamp = source.stat(); actual_link = os.link
+        def changed_during_link(original, retained, **kwargs):
+            actual_link(original, retained, **kwargs)
+            Path(original).write_bytes(b'mutated!')
+            os.utime(original, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        with patch.object(verify.os, 'link', side_effect=changed_during_link):
+            with self.assertRaisesRegex(ValueError, 'hard-link bytes changed'):
+                verify.retain_profile_file(source, root / 'rejected-mutation')
 
     def test_grouped_renderer_requires_each_original_member_and_keeps_other_partial_channels(self):
         names = ['renderer-test-groups.json', 'tests.stdout', 'tests.stderr']
@@ -362,6 +447,7 @@ sys.exit(7 if mode == 'failure' else 0)
                     self.assertIn(prefix + filename, hashes)
 
         plan_file = run / 'headless/headless-test-groups.json'
+        self.next_evidence_generation(candidate)
         original = plan_file.read_text()
         incomplete = json.loads(original)
         next(row for row in incomplete if row['name'] == 'cli').pop('case_discovery')
@@ -374,25 +460,31 @@ sys.exit(7 if mode == 'failure' else 0)
             name = run.name + '/headless/' + f'tests-{family}-000-all.stdout'
             self.assertIn(name, early_hashes)
             self.assertEqual((early / name).read_bytes(), (run / 'headless' / Path(name).name).read_bytes())
+        self.next_evidence_generation(candidate)
         plan_file.write_text(original)
         for number, unsafe in enumerate(('../foreign.stdout', 'tests-primary-suite-1000-all.stdout')):
+            self.next_evidence_generation(candidate)
             plan = json.loads(original)
             next(row for row in plan if row['name'] == 'primary')['suite_discovery']['physical-suite']['all_stdout'] = unsafe
             plan_file.write_text(json.dumps(plan))
             rejected = root / ('invalid-suite-' + str(number)); rejected.mkdir()
             with self.assertRaisesRegex(ValueError, 'unsafe scene suite discovery channel'):
                 verify.retain_profile_evidence(candidate, rejected, {}, [])
+        self.next_evidence_generation(candidate)
         plan_file.write_text(original)
         for number, unsafe in enumerate(('../foreign.stdout', 'tests-cli-cases-1000-all.stdout')):
+            self.next_evidence_generation(candidate)
             plan = json.loads(original)
             next(row for row in plan if row['name'] == 'cli')['case_discovery']['physical-example']['all_stdout'] = unsafe
             plan_file.write_text(json.dumps(plan))
             rejected = root / ('invalid-cases-' + str(number)); rejected.mkdir()
             with self.assertRaisesRegex(ValueError, 'unsafe CLI case discovery channel'):
                 verify.retain_profile_evidence(candidate, rejected, {}, [])
+        self.next_evidence_generation(candidate)
         plan_file.write_text(original)
         for group in ('cli', 'primary'):
             for number, invalid in enumerate((f'tests-{group}-1024.stdout', f'tests-{group}-01000.stdout', '../foreign.stdout')):
+                self.next_evidence_generation(candidate)
                 plan = json.loads(original)
                 next(row for row in plan if row['name'] == group)['executions'][0]['stdout'] = invalid
                 plan_file.write_text(json.dumps(plan))
