@@ -1606,3 +1606,12 @@ Do not resume paused SDFormat mass-override or metric-depth-worker qualification
 as a competing priority. Preserve their trees, evidence and accepted Main pins.
 Adopt or finish them only when a weekly delivery actually depends on them. Never
 edit the independent Fuel owner's work.
+
+## Local physics delivery — Gazebo Rust 1.3.0
+
+The local Linux CPU package adds the matched landing probe and the
+foot-placement verifier. A bundled reference lets an installed user run
+the previous and revised controller comparison and display it in gz-web-rs.
+The local release checks include previously reserved terrain, native normal
+and friction impulses, an independent momentum balance, repeatable reset,
+step cost and the extracted simulator. [Run and inspect the landing](measurements/local-manipulation/terrain-return-load.md)

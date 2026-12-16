@@ -26,6 +26,8 @@ mod continuity;
 #[allow(dead_code)]
 #[path = "terrain_walk/course.rs"]
 mod course;
+#[path = "walking_robot/ground_reactions.rs"]
+mod ground_reactions;
 #[path = "soft_touchdown_probe/peak.rs"]
 mod peak;
 #[path = "terrain_walk/physics.rs"]
@@ -40,6 +42,8 @@ mod recording;
 mod sensors;
 #[path = "verify_footholds/soft/transfer.rs"]
 mod transfer;
+#[path = "soft_touchdown_probe/vectors.rs"]
+mod vectors;
 use contact::{Observation, Window};
 use course::*;
 use sensors::{Robot, Sample};
@@ -60,11 +64,15 @@ struct Args {
     #[arg(long)]
     planted_transfer: bool,
     /// Keep planted transfer through first loss of load, then change this step only.
-    #[arg(long, conflicts_with = "planted_transfer")]
+    #[arg(long, group = "return_cases", conflicts_with = "planted_transfer")]
     return_impact: bool,
-    /// Record course 1559, step eight, including the exact return-impact millisecond.
-    #[arg(long, conflicts_with_all = ["return_impact", "planted_transfer"])]
-    return_peak: bool,
+    /// Record a matched return (1559 step eight by default, or 1061 step seven).
+    #[arg(long, value_enum, num_args = 0..=1, require_equals = true,
+        group = "return_cases", default_missing_value = "1559", conflicts_with_all = ["return_impact", "planted_transfer"])]
+    return_peak: Option<peak::CaseId>,
+    /// Record world-space normal and friction impulses and compare with body momentum.
+    #[arg(long, requires = "return_cases")]
+    ground_reactions: bool,
     /// Check the incoming state and compare with an earlier --return-peak result.json.
     #[arg(long, requires = "return_peak")]
     reference: Option<PathBuf>,
@@ -103,13 +111,14 @@ impl Trial {
     }
 }
 
+#[cfg(test)]
 fn simulate(
     path: &Path,
     course: Course,
     step: usize,
     reference: Option<(Change, &Trial)>,
 ) -> Result<Trial> {
-    record_trial(path, course, step, reference, None)
+    record_trial(path, course, step, reference, None, false)
 }
 
 fn record_trial(
@@ -118,11 +127,15 @@ fn record_trial(
     step: usize,
     reference: Option<(Change, &Trial)>,
     mut peak: Option<&mut peak::Capture>,
+    ground_reactions: bool,
 ) -> Result<Trial> {
     let xml = course.world();
     let sdf = sdformat::load_str(&xml, "soft_touchdown_probe.sdf", &sdformat::NoResources)?;
     let mut sim = physics::load(&xml)?;
     let (robot, _) = physics::bind(&mut sim, course)?;
+    if ground_reactions {
+        vectors::enable(&mut sim)?;
+    }
     let side = 1 - (step - 1) % 2;
     let split = reference
         .map(|(change, trial)| -> Result<_> {
@@ -150,8 +163,8 @@ fn record_trial(
             sim.step_exact(1)?;
         }
         let period = if tick < start { 50 } else { 5 };
-        let capture = if peak.is_some() {
-            (peak::CLIP_START..=peak::CLIP_END).contains(&tick)
+        let capture = if let Some(capture) = &peak {
+            capture.clip().contains(&tick)
         } else {
             tick % period == 0
         };
@@ -176,6 +189,9 @@ fn record_trial(
         let mut row = Observation::read(&sim, &robot, &sample)?;
         if course.planted() {
             row.support_points = Some(recontact::support_points(&sim, &robot)?);
+        }
+        if ground_reactions {
+            row.ground_reactions = Some(vectors::read(&sim, &robot, sample.floor_impulse_ns)?);
         }
         rows.push(row);
         if let Some((split_tick, change, reference)) = split
@@ -208,12 +224,12 @@ fn record_trial(
         native.push(sample);
     }
     let (liftoff, landing) = contact::flight(&rows, side)?;
-    if peak.is_some() {
+    if let Some(capture) = peak {
         recording::save_at(
             path,
             &rows,
             frames,
-            Duration::from_millis(peak::CLIP_START as u64),
+            Duration::from_millis(*capture.clip().start() as u64),
         )?;
     } else {
         recording::save(path, &rows, frames)?;
@@ -303,7 +319,7 @@ fn compare_approaches(tracked: &Trial, soft: &Trial) -> Result<(usize, usize)> {
     Ok((first_change, first_soft))
 }
 
-fn probe(output: &Path, case: &Case) -> Result<serde_json::Value> {
+fn probe(output: &Path, case: &Case, ground_reactions: bool) -> Result<serde_json::Value> {
     let step = case.step;
     let course = case.course;
     let (seed, change, candidate) = match course {
@@ -319,7 +335,14 @@ fn probe(output: &Path, case: &Case) -> Result<serde_json::Value> {
     let dir = output.join(format!("{label}-step-{step}"));
     fs::create_dir(&dir)?;
     let baseline = course.name();
-    let original = simulate(&dir.join(baseline), course, step, None)?;
+    let original = record_trial(
+        &dir.join(baseline),
+        course,
+        step,
+        None,
+        None,
+        ground_reactions,
+    )?;
     let i = original.landing - original.first();
     let side = 1 - (step - 1) % 2;
     case.verify_baseline(
@@ -327,11 +350,13 @@ fn probe(output: &Path, case: &Case) -> Result<serde_json::Value> {
         original.rows[i].vertical_ground_impulses_ns[side],
         Window::measure(&original.rows, i, 20, side)?.impulses_ns[side],
     )?;
-    let altered = simulate(
+    let altered = record_trial(
         &dir.join(candidate),
         course,
         step,
         Some((change, &original)),
+        None,
+        ground_reactions,
     )?;
     let report = match change {
         Change::Approach => {
@@ -367,11 +392,12 @@ fn main() -> Result<()> {
         planted_transfer,
         return_impact,
         return_peak,
+        ground_reactions,
         reference,
     } = Args::parse();
     ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
-    if return_peak {
-        return peak::run(&output, reference.as_deref());
+    if let Some(case) = return_peak {
+        return peak::run(&output, case, reference.as_deref(), ground_reactions);
     }
     let selection = if return_impact {
         &recontact::CASES
@@ -383,7 +409,7 @@ fn main() -> Result<()> {
     fs::create_dir(&output)?;
     let mut cases = Vec::new();
     for case in selection {
-        cases.push(probe(&output, case)?);
+        cases.push(probe(&output, case, ground_reactions)?);
     }
     fs::write(
         output.join("results.json"),

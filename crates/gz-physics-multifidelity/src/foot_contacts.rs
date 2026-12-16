@@ -40,6 +40,7 @@ pub(super) enum FootContacts {
         ground: Ground,
         calls: u32,
         last: u32,
+        reactions: Option<Vec<FootGroundImpulse>>,
     },
     Isolated {
         joint: JointId,
@@ -51,7 +52,17 @@ pub(super) enum FootContacts {
 impl FootContacts {
     pub(super) fn reset(&mut self) {
         match self {
-            Self::Robot { last, .. } => *last = 0,
+            Self::Robot {
+                last, reactions, ..
+            } => {
+                *last = 0;
+                if let Some(rows) = reactions {
+                    for row in rows {
+                        row.normal_ns = [0.; 3];
+                        row.friction_ns = [0.; 3];
+                    }
+                }
+            }
             Self::Isolated { last, .. } => **last = None,
         }
     }
@@ -77,18 +88,21 @@ impl FootContacts {
                 ground,
                 calls,
                 last,
+                reactions,
             } => {
                 let mut approaching = false;
                 for &foot in feet.iter() {
                     approaching |= ground.approaching(solver, foot, dt)?;
                 }
-                if approaching {
-                    solver.step_landing_interval(dt, *calls)?;
-                    *last = *calls;
+                let grid = if approaching { *calls } else { 1 };
+                if let Some(rows) = reactions {
+                    solver.step_recording_foot_reactions(dt, grid, rows)?;
+                } else if approaching {
+                    solver.step_landing_interval(dt, grid)?;
                 } else {
                     solver.step(dt)?;
-                    *last = 1;
                 }
+                *last = grid;
             }
         }
         Ok(())
@@ -162,8 +176,54 @@ impl MultiFidelityBackend {
             ground,
             calls,
             last: 0,
+            reactions: None,
         }));
         Ok(())
+    }
+
+    /// Enable per-support impulse measurements for the registered robot landing
+    /// policy. Recording starts with the next solve. Reset clears the readings;
+    /// replacing or removing the policy drops the recorder.
+    pub fn set_record_foot_reactions(&mut self, enabled: bool) -> Result<(), PhysicsError> {
+        let Some(FootContacts::Robot {
+            feet,
+            ground,
+            reactions,
+            ..
+        }) = self.feet.as_deref_mut()
+        else {
+            return Err(PhysicsError::InvalidValue);
+        };
+        if !enabled {
+            *reactions = None;
+        } else if reactions.is_none() {
+            let supports = match ground {
+                Ground::Plane(id) => std::slice::from_ref(id),
+                Ground::Terrain(decks) => decks.as_slice(),
+            };
+            *reactions = Some(
+                feet.iter()
+                    .flat_map(|&foot| {
+                        supports.iter().map(move |&support| FootGroundImpulse {
+                            foot,
+                            support,
+                            normal_ns: [0.; 3],
+                            friction_ns: [0.; 3],
+                        })
+                    })
+                    .collect(),
+            );
+        }
+        Ok(())
+    }
+
+    /// World-space linear impulses on the feet for the latest public tick.
+    /// Rows follow the registered foot and support order, including zero-load pairs.
+    pub fn foot_reactions(&self) -> Option<&[FootGroundImpulse]> {
+        match self.feet.as_deref()? {
+            FootContacts::Robot { reactions, .. } => reactions.as_deref(),
+            FootContacts::Isolated { .. } => None,
+        }
     }
 
     /// Native calls in the last advancing ordinary robot tick, zero before

@@ -23,6 +23,8 @@ pub(super) struct Observation {
     pub recontact_cushion: Option<gz_sim_scene::joint_posture::footsteps::RecontactCushion>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub support_points: Option<Vec<recontact::Witness>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ground_reactions: Option<Vec<vectors::ContactImpulse>>,
 }
 impl Observation {
     pub fn read(sim: &Simulation, robot: &Robot, s: &Sample) -> Result<Self> {
@@ -55,6 +57,7 @@ impl Observation {
             planted_transfer: ctl.planted_transfer().copied(),
             recontact_cushion: ctl.recontact_cushion().copied(),
             support_points: None,
+            ground_reactions: None,
         })
     }
 }

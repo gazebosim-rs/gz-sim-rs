@@ -291,6 +291,10 @@ impl ContactSubstep<'_> {
         self.solver.landing_solver_points(foot, pad)
     }
 
+    pub(super) fn record_ground_reactions(&self, rows: &mut [FootGroundImpulse]) {
+        self.solver.add_native_ground_reactions(rows);
+    }
+
     pub fn contact_patches(&self) -> Vec<RigidContactPatch> {
         self.solver.rigid_contact_patches()
     }

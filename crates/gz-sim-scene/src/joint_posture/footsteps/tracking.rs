@@ -67,6 +67,9 @@ pub struct RecontactCushion {
     /// Upward motor-reference contribution from braking the descending foot (m),
     /// before limiting the combined height adjustment to `MAX_HEIGHT_M`.
     pub descent_braking_m: f64,
+    /// Downward search stroke withheld after the observed approach accelerates (m).
+    /// Positive raises the requested motor reference before the combined height limit.
+    pub withheld_seek_m: f64,
     /// Signed change to the minimum inverse dynamics weight fraction.
     pub minimum_share_adjustment: f64,
 }
@@ -87,6 +90,7 @@ pub(super) struct StepTracking {
     // First contact interruption and downward COM speed at that instant (m/s).
     first_unloaded: Option<(u64, f64)>,
     filtered_excess_ns: f64,
+    search_stopped: bool,
     plant: Option<PlantedTransfer>,
     first_load: Option<u64>,
     approach_reach_m: Option<f64>,
@@ -144,7 +148,18 @@ impl StepTracking {
         let engagement = ((excess_travel_mm - stroke_mm) / stroke_mm).clamp(0., 1.);
         let braking_mm =
             (RESPONSE_MS as f64 * closing_speed * excess_fraction).min(SEEK_MM) * engagement;
-        let yield_mm = braking_mm - SEEK_MM
+        // A foot that accelerates toward the tread can close the gap under its
+        // own motion. Stop driving it down if that extra approach over this
+        // response would consume a planting stroke at the active gain. Latch
+        // through rebound so a rise in foot velocity cannot restart the search.
+        let extra_approach_mm = RESPONSE_MS as f64 * (closing_speed - loss_speed) * engagement;
+        self.search_stopped |= extra_approach_mm > stroke_mm;
+        let withheld_mm = if self.search_stopped {
+            SEEK_MM * engagement
+        } else {
+            0.
+        };
+        let yield_mm = (withheld_mm + braking_mm) - SEEK_MM
             + 10. * self.filtered_excess_ns
             + 6. * plant.previous_impulse_ns.min(1.);
         let bound_m = RecontactCushion::MAX_HEIGHT_M;
@@ -162,6 +177,7 @@ impl StepTracking {
             horizontal_adjustment_m: 0.,
             height_adjustment_m: (0.001 * yield_mm).clamp(-bound_m, bound_m) * envelope,
             descent_braking_m: 0.001 * braking_mm * envelope,
+            withheld_seek_m: 0.001 * withheld_mm * envelope,
             minimum_share_adjustment: 0.,
         }))
     }
@@ -573,6 +589,39 @@ mod tests {
         let loaded = evaluate(0.230, 1., 10.);
         assert_eq!(loaded.descent_braking_m, 0.008);
         assert_eq!(loaded.height_adjustment_m, RecontactCushion::MAX_HEIGHT_M);
+    }
+
+    #[test]
+    fn accelerating_descent_cancels_search_until_the_end_of_that_response() {
+        let plant = PlantedTransfer {
+            step_index: 1,
+            swing_foot: 0,
+            touchdown_tick: 999,
+            previous_impulse_ns: 0.,
+            horizontal_adjustment_m: 0.,
+            extension_m: 0.,
+            minimum_share: 0.,
+        };
+        let loss_speed = 0.145;
+        let mut step = StepTracking {
+            cushion_enabled: true,
+            ..Default::default()
+        };
+        let mut command = |tick, speed: f64, release| {
+            step.return_command(plant, tick, -speed, release, || Ok(0.))
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(command(1000, loss_speed, 1.).withheld_seek_m, 0.);
+        // Over the 150 ms horizon these increments represent 1.20 and 1.35 mm.
+        assert_eq!(command(1025, loss_speed + 0.008, 1.).withheld_seek_m, 0.);
+        let faster = command(1026, loss_speed + 0.009, 1.);
+        assert_eq!(faster.withheld_seek_m, 0.008);
+        assert_eq!(faster.height_adjustment_m, faster.descent_braking_m);
+        let rebound = command(1027, -0.04, 0.5);
+        assert_eq!(rebound.descent_braking_m, 0.);
+        assert_eq!(rebound.withheld_seek_m, 0.004);
+        assert_eq!(rebound.height_adjustment_m, 0.);
     }
 
     #[test]

@@ -22,6 +22,8 @@ pub(super) struct Frame {
     pub(super) planted_transfer: Option<PlantedTransfer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) recontact_cushion: Option<RecontactCushion>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ground_reactions: Option<Vec<ground_reactions::ContactImpulse>>,
     pub(super) foot_com_velocity_m_s: [[f64; 3]; 2],
     pub(super) deck_impulse_ns: Vec<[f64; 2]>,
     pub(super) witness_slip_m_s: Vec<[f64; 2]>,
@@ -37,6 +39,10 @@ impl Frame {
             .ok_or("missing local physics")?;
         sample.sole_clearance_m = [f64::INFINITY; 2];
         let posture = sim.world().resource::<JointPostures>().get(robot.id);
+        let ground_reactions = native
+            .foot_reactions()
+            .map(|rows| ground_reactions::read(rows, robot, sample.floor_impulse_ns))
+            .transpose()?;
         let mut frame = Self {
             robot: sample,
             foothold: posture.and_then(|p| p.foothold_decision()).copied(),
@@ -45,6 +51,7 @@ impl Frame {
             soft_touchdown: posture.and_then(|p| p.soft_touchdown()).copied(),
             planted_transfer: posture.and_then(|p| p.planted_transfer()).copied(),
             recontact_cushion: posture.and_then(|p| p.recontact_cushion()).copied(),
+            ground_reactions,
             foot_com_velocity_m_s: [[0.; 3]; 2],
             deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
             witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
@@ -583,6 +590,10 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
         loaded_slip_m_s: Option<[f64; 2]>,
         #[serde(skip_serializing_if = "Option::is_none")]
         recontact_cushion: Option<RecontactCushion>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ground_reactions: Option<&'a [ground_reactions::ContactImpulse]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        com_velocity_m_s: Option<[f64; 3]>,
         com_z_m: f64,
         com_vz_m_s: f64,
         upward_impulse_ns: [f64; 2],
@@ -601,6 +612,8 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
             planted_transfer: f.planted_transfer,
             loaded_slip_m_s: (pair == Pair::Cushioned).then(|| f.loaded_slip_m_s()),
             recontact_cushion: f.recontact_cushion,
+            ground_reactions: f.ground_reactions.as_deref(),
+            com_velocity_m_s: f.ground_reactions.as_ref().map(|_| f.robot.velocity_m_s),
             com_z_m: f.robot.com_m[2],
             com_vz_m_s: f.robot.velocity_m_s[2],
             upward_impulse_ns: f.robot.floor_impulse_ns,

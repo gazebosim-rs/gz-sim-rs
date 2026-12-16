@@ -280,3 +280,13 @@ checks. Historical reference data, provenance and original outcomes are preserve
 Earlier delivery documents retain historical source and qualification checkpoints.
 Use this matrix for the 1.2 boundary, their detailed contracts for exact admission,
 and the release's actual qualification evidence for pass/fail claims.
+
+## Gazebo Rust 1.3 local terrain walking
+
+The Linux x86-64 local CPU package extends the 1.2 robot examples with a
+matched landing probe, a foot-placement verifier and a reference recording
+for the right foot on course 1061. The optional recorder reports the native
+normal and linear friction impulses on either foot by support, in world
+coordinates, over each millisecond. The walking result covers this humanoid
+and the measured courses. The revised controller takes longer to bear weight
+on the matched landing. [Scope, results and reproduction](measurements/local-manipulation/terrain-return-load.md)

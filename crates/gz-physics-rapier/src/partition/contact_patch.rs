@@ -228,11 +228,15 @@ impl RapierBackend {
                     .into_iter()
                     .flatten()
                     .any(|h| self.world.multibody_joints.rigid_body_link(h).is_some());
-        per_point.then(|| {
-            let n = -manifold.data.normal;
-            let tangent = n.orthonormal_vector();
-            (tangent, n.cross(tangent))
-        })
+        per_point.then(|| Self::tangent_axes(manifold))
+    }
+
+    pub(crate) fn tangent_axes(
+        manifold: &rapier3d_f64::geometry::ContactManifold,
+    ) -> (Vector, Vector) {
+        let n = -manifold.data.normal;
+        let tangent = n.orthonormal_vector();
+        (tangent, n.cross(tangent))
     }
 
     /// Whether any solved contact point on this link received more than the

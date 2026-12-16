@@ -780,7 +780,12 @@ impl ContactWithTwistFriction<SimdReal> {
         bodies.scatter_vels(self.solver_vel2, solver_vel2);
     }
 
-    pub fn writeback_impulses(&self, manifolds_all: &ManifoldStore) {
+    pub fn writeback_impulses(&self, manifolds_all: &ManifoldStore, record_grouped: bool) {
+        let applied_tangent = record_grouped.then(|| {
+            utils::canonicalize_zero(
+                self.tangent_part.impulse_accumulator + self.tangent_part.impulse,
+            )
+        });
         // The stored impulses are serialized state: canonicalize signed zeros (see
         // `utils::canonicalize_zero`) so snapshots stay cross-platform deterministic.
         let warmstart_tangent_impulses = utils::canonicalize_zero(self.tangent_part.impulse);
@@ -814,6 +819,15 @@ impl ContactWithTwistFriction<SimdReal> {
                     let active_contact = &mut manifold.points[contact_id as usize];
                     active_contact.data.warmstart_impulse = warmstart_impulses[ii];
                     active_contact.data.impulse = impulses[ii];
+                    if let Some(tangent) = &applied_tangent {
+                        // A rigid patch solves one linear friction constraint per chunk.
+                        // Report its resultant once. Warm-start seeds below remain per slot.
+                        active_contact.data.tangent_impulse = if k == 0 {
+                            tangent.extract(ii)
+                        } else {
+                            Default::default()
+                        };
+                    }
                     active_contact.data.warmstart_tangent_impulse =
                         warmstart_tangent_impulses.extract(ii);
                     {
