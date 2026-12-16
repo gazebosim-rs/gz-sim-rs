@@ -1,5 +1,17 @@
 name: simulator
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      recovery_run:
+        description: 'Prior failed run with all thirteen producer jobs completed successfully'
+        required: false
+        type: string
+      recovery_attempt:
+        description: 'Exact producer attempt; required together with recovery_run'
+        required: false
+        type: string
 permissions:
   contents: read
   actions: read
@@ -16,11 +28,13 @@ jobs:
   verify-ordinary:
     name: verify-ordinary
     if: >-
+      (!(github.event_name == 'workflow_dispatch' &&
+      (inputs.recovery_run != '' || inputs.recovery_attempt != '')) && (
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
-       github.event.pull_request.head.repo.full_name != github.repository)
+       github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
     timeout-minutes: 44
     env:
@@ -519,13 +533,15 @@ jobs:
             ${{ env.GZ_VERIFY_BUILD_CACHE }}
           key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-core-inputs:
-    name: verify-core-inputs (${{ matrix.shard }})
+    name: ${{ github.event_name == 'workflow_dispatch' && (inputs.recovery_run != '' || inputs.recovery_attempt != '') && 'verify-core-inputs (reused)' || format('verify-core-inputs ({0})', matrix.shard) }}
     if: >-
+      (!(github.event_name == 'workflow_dispatch' &&
+      (inputs.recovery_run != '' || inputs.recovery_attempt != '')) && (
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
-       github.event.pull_request.head.repo.full_name != github.repository)
+       github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
     timeout-minutes: 44
     strategy:
@@ -1034,13 +1050,15 @@ jobs:
             ${{ env.GZ_VERIFY_BUILD_CACHE }}
           key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-core-renderer:
-    name: verify-core-renderer (${{ matrix.shard }})
+    name: ${{ github.event_name == 'workflow_dispatch' && (inputs.recovery_run != '' || inputs.recovery_attempt != '') && 'verify-core-renderer (reused)' || format('verify-core-renderer ({0})', matrix.shard) }}
     if: >-
+      (!(github.event_name == 'workflow_dispatch' &&
+      (inputs.recovery_run != '' || inputs.recovery_attempt != '')) && (
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
-       github.event.pull_request.head.repo.full_name != github.repository)
+       github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
     timeout-minutes: 44
     strategy:
@@ -1549,13 +1567,15 @@ jobs:
             ${{ env.GZ_VERIFY_BUILD_CACHE }}
           key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-renderer-inputs:
-    name: verify-renderer-inputs (${{ matrix.shard }})
+    name: ${{ github.event_name == 'workflow_dispatch' && (inputs.recovery_run != '' || inputs.recovery_attempt != '') && 'verify-renderer-inputs (reused)' || format('verify-renderer-inputs ({0})', matrix.shard) }}
     if: >-
+      (!(github.event_name == 'workflow_dispatch' &&
+      (inputs.recovery_run != '' || inputs.recovery_attempt != '')) && (
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
-       github.event.pull_request.head.repo.full_name != github.repository)
+       github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
     timeout-minutes: 44
     strategy:
@@ -2154,7 +2174,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
+      - name: Authenticate completed producer inputs for recovery
+        id: recovery
+        if: steps.qualification.outputs.reused != 'true' && github.event_name == 'workflow_dispatch' && (inputs.recovery_run != '' || inputs.recovery_attempt != '')
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GZ_CI_PRIOR_RUN_ID: ${{ inputs.recovery_run }}
+          GZ_CI_PRIOR_RUN_ATTEMPT: ${{ inputs.recovery_attempt }}
+        run: python3 scripts/ci_qualification_reuse.py --prepare-recovery
       - name: Require all nine upstream shard job conclusions
+        if: steps.recovery.outcome == 'skipped'
         env:
           ORDINARY: ${{ needs['verify-ordinary'].result }}
           HEADLESS: ${{ needs['verify-core-inputs'].result }}
@@ -2189,7 +2219,9 @@ jobs:
         timeout-minutes: 2
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ordinary-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.recovery.outputs.producer-run-id || github.run_id }}
+          name: ordinary-verification-${{ steps.recovery.outputs.producer-run-id || github.run_id }}-${{ steps.recovery.outputs.producer-attempt || github.run_attempt }}
           path: artifacts/ci-inputs/ordinary
       - name: Admit original window for core shard batch
         if: steps.qualification.outputs.reused != 'true'
@@ -2201,8 +2233,8 @@ jobs:
           import sys
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
-          # One native300s parallel batch plus the unchanged120s final reserve.
-          available = remaining_budget(os.environ, reserve=420)
+          # One native600s parallel batch plus the unchanged120s final reserve.
+          available = remaining_budget(os.environ, reserve=720)
           if available is None or available <= 0:
               raise SystemExit('original deadline required for artifact batch')
           base=Path.cwd()/'artifacts/ci-inputs'
@@ -2213,10 +2245,12 @@ jobs:
           PYTHON
       - name: Download core shard batch
         if: steps.qualification.outputs.reused != 'true'
-        timeout-minutes: 5
+        timeout-minutes: 10
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: core-*-inputs-shard[0-3]-${{ github.run_id }}-${{ github.run_attempt }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.recovery.outputs.producer-run-id || github.run_id }}
+          pattern: core-*-inputs-shard[0-3]-${{ steps.recovery.outputs.producer-run-id || github.run_id }}-${{ steps.recovery.outputs.producer-attempt || github.run_attempt }}
           merge-multiple: false
           path: artifacts/ci-inputs/.core-shard-downloads
       - name: Place exact core shard batch
@@ -2282,7 +2316,7 @@ jobs:
               bucket.rmdir()
               remaining_budget(os.environ, reserve=120)
           
-          run_id=os.environ['GITHUB_RUN_ID'];attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          run_id=os.environ.get('GZ_CI_INPUT_RUN_ID',os.environ['GITHUB_RUN_ID']);attempt=os.environ.get('GZ_CI_INPUT_RUN_ATTEMPT',os.environ['GITHUB_RUN_ATTEMPT'])
           if not run_id.isdecimal() or not attempt.isdecimal():
               raise ValueError('invalid native artifact run identity')
           expected={name.format(run_id=run_id, attempt=attempt):relative for name,relative in {'core-headless-inputs-shard0-{run_id}-{attempt}': 'headless/shard0', 'core-headless-inputs-shard1-{run_id}-{attempt}': 'headless/shard1', 'core-headless-inputs-shard2-{run_id}-{attempt}': 'headless/shard2', 'core-headless-inputs-shard3-{run_id}-{attempt}': 'headless/shard3', 'core-renderer-inputs-shard0-{run_id}-{attempt}': 'renderer/shard0', 'core-renderer-inputs-shard1-{run_id}-{attempt}': 'renderer/shard1', 'core-renderer-inputs-shard2-{run_id}-{attempt}': 'renderer/shard2', 'core-renderer-inputs-shard3-{run_id}-{attempt}': 'renderer/shard3'}.items()}
@@ -2293,6 +2327,8 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GZ_CI_PRIOR_RUN_ID: ${{ inputs.recovery_run }}
+          GZ_CI_PRIOR_RUN_ATTEMPT: ${{ inputs.recovery_attempt }}
           GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/verify.py --ci-aggregate-core --ci-run-name "$GZ_CI_RUN_NAME" --ci-inputs artifacts/ci-inputs
       - name: Admit original window for coverage retention
@@ -2413,7 +2449,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_qualification_reuse.py
+      - name: Authenticate completed producer inputs for recovery
+        id: recovery
+        if: steps.qualification.outputs.reused != 'true' && github.event_name == 'workflow_dispatch' && (inputs.recovery_run != '' || inputs.recovery_attempt != '')
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GZ_CI_PRIOR_RUN_ID: ${{ inputs.recovery_run }}
+          GZ_CI_PRIOR_RUN_ATTEMPT: ${{ inputs.recovery_attempt }}
+        run: python3 scripts/ci_qualification_reuse.py --prepare-recovery
       - name: Require all four companion shard job conclusions
+        if: steps.recovery.outcome == 'skipped'
         env:
           COMPANION: ${{ needs['verify-renderer-inputs'].result }}
         run: test "$COMPANION" = success
@@ -2439,8 +2485,8 @@ jobs:
           import sys
           sys.path.insert(0, 'scripts')
           from profile_process import remaining_budget
-          # One native300s parallel batch plus the unchanged120s final reserve.
-          available = remaining_budget(os.environ, reserve=420)
+          # One native600s parallel batch plus the unchanged120s final reserve.
+          available = remaining_budget(os.environ, reserve=720)
           if available is None or available <= 0:
               raise SystemExit('original deadline required for artifact batch')
           base=Path.cwd()/'artifacts/ci-inputs'
@@ -2451,10 +2497,12 @@ jobs:
           PYTHON
       - name: Download companion shard batch
         if: steps.qualification.outputs.reused != 'true'
-        timeout-minutes: 5
+        timeout-minutes: 10
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: renderer-companion-inputs-shard[0-3]-${{ github.run_id }}-${{ github.run_attempt }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.recovery.outputs.producer-run-id || github.run_id }}
+          pattern: renderer-companion-inputs-shard[0-3]-${{ steps.recovery.outputs.producer-run-id || github.run_id }}-${{ steps.recovery.outputs.producer-attempt || github.run_attempt }}
           merge-multiple: false
           path: artifacts/ci-inputs/.companion-shard-downloads
       - name: Place exact companion shard batch
@@ -2520,7 +2568,7 @@ jobs:
               bucket.rmdir()
               remaining_budget(os.environ, reserve=120)
           
-          run_id=os.environ['GITHUB_RUN_ID'];attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          run_id=os.environ.get('GZ_CI_INPUT_RUN_ID',os.environ['GITHUB_RUN_ID']);attempt=os.environ.get('GZ_CI_INPUT_RUN_ATTEMPT',os.environ['GITHUB_RUN_ATTEMPT'])
           if not run_id.isdecimal() or not attempt.isdecimal():
               raise ValueError('invalid native artifact run identity')
           expected={name.format(run_id=run_id, attempt=attempt):relative for name,relative in {'renderer-companion-inputs-shard0-{run_id}-{attempt}': 'renderer/shard0', 'renderer-companion-inputs-shard1-{run_id}-{attempt}': 'renderer/shard1', 'renderer-companion-inputs-shard2-{run_id}-{attempt}': 'renderer/shard2', 'renderer-companion-inputs-shard3-{run_id}-{attempt}': 'renderer/shard3'}.items()}
@@ -2531,6 +2579,8 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GZ_CI_PRIOR_RUN_ID: ${{ inputs.recovery_run }}
+          GZ_CI_PRIOR_RUN_ATTEMPT: ${{ inputs.recovery_attempt }}
           GZ_COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/verify.py --ci-aggregate-renderer --ci-run-name "$GZ_CI_RUN_NAME" --ci-inputs artifacts/ci-inputs
       - name: Admit original window for coverage retention
