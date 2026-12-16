@@ -1087,3 +1087,29 @@ Its test-only trusted repository does not establish production signatures or
 hosted success. The original 595-test run failed only because its missing-object
 control incorrectly prohibited APT's observed stable-name request; that failure
 remains retained.
+
+## Bounded signed-metadata refresh
+
+The later 0208 hosted run again encountered the same Ubuntu index size mismatch
+with By-Hash force enabled. The exact server/proxy cause remains unknown.
+Provisioning now permits at most two complete updates, each in a new owned list
+directory. Only exit 100 with an actual hash/size error and no signature error
+qualifies for the second update; it reacquires Release metadata and indexes
+together. A blank failed-fetch companion line is allowed only alongside that
+actual integrity error, matching the retained log. Other nonempty unknown errors
+and signature failures stop immediately. `No-Cache` and zero `Max-Age` request
+fresh HTTP/HTTPS responses; they are mitigation, not proof of a proxy defect.
+Installation uses only the complete successful attempt's indexes. Source signing,
+hashes, `--error-on=any`, selected packages and upgrades remain mandatory. The
+existing four-minute step is tightened to 225 seconds including owned captures
+and cleanup, with 75 seconds maximum per update and the same inherited deadline
+minus 120 seconds reserve; no retry renews it. Captures remain bounded at 1 MiB per
+channel. Cleanup first requires reaped owners and absent owned process groups,
+then uses a bounded privileged removal of only the authenticated fresh list/cache
+directory, including root-owned install entries. Capture files are removed last.
+A failed identity, retirement or cleanup check fails and retains remaining proof.
+The shell regressions cover bounded retry/refusal, successful-state installation
+and budget exhaustion. A loopback actual-APT control changes the Release/index
+set after an integrity failure and proves fresh metadata acquisition before one
+recorded install; its trusted unsigned repository is test-only and establishes
+neither production signatures nor hosted success. Frozen failures are preserved.

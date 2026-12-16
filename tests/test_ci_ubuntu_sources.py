@@ -9,6 +9,7 @@ package installation or hosted qualification.
 """
 import json
 import hashlib
+from email.utils import formatdate
 import http.server
 import threading
 import time
@@ -80,32 +81,67 @@ class UbuntuBootstrapSources(unittest.TestCase):
                         '    return read(pathlib.Path(os.environ["APT_NATIVE_SOURCE"]) if str(path) == '
                         + repr(NATIVE_SOURCE) + ' else path, *args, **kwargs)\n'
                         'with patch.object(pathlib.Path, "read_text", selected):\n'
+                        '    sys.argv = sys.argv[1:]\n'
                         '    exec(compile(sys.stdin.read(), "<actual-bootstrap>", "exec"))\n'),
-            'sudo': '#!/bin/sh\ntest "$1" = apt-get || exit 89\nexec "$@"\n',
-            'apt-get': ('#!/usr/bin/python3\nimport json,os,sys\n'
+            'sudo': '#!/bin/sh\ncase "$1" in apt-get) exec "$@";; /bin/rm) test "${APT_CLEANUP_EXIT:-0}" = 0 || exit "$APT_CLEANUP_EXIT"; exec "$@";; *) exit 89;; esac\n',
+            'apt-get': ('#!/usr/bin/python3\nimport json,os,sys,pathlib,subprocess\n'
                         'source = sys.argv[sys.argv.index("-o")+1].split("=",1)[1]\n'
                         'with open(source) as f: selected = f.read()\n'
+                        'record = pathlib.Path(os.environ["APT_RECORD"])\n'
+                        'previous = [json.loads(x) for x in record.read_text().splitlines()] if record.exists() else []\n'
                         'row = {"argv":sys.argv[1:],"source":selected,"mode":os.stat(source).st_mode & 0o777}\n'
-                        'with open(os.environ["APT_RECORD"],"a") as f: f.write(json.dumps(row)+chr(10))\n'
-                        'raise SystemExit(int(os.environ["APT_UPDATE_EXIT"]) if "update" in sys.argv[1:] else 0)\n'),
+                        'with record.open("a") as f: f.write(json.dumps(row)+chr(10))\n'
+                        'if "update" not in sys.argv:\n'
+                        '    if os.environ.get("APT_REPLACE_STATE") == "1":\n'
+                        '        option=next(x for x in sys.argv if x.startswith("Dir::State::lists="))\n'
+                        '        state=pathlib.Path(option.split("=",1)[1]).parent\n'
+                        '        state.rename(state.with_name(state.name+"-retained"));state.mkdir(mode=0o755)\n'
+                        '    raise SystemExit(0)\n'
+                        'if os.environ.get("APT_REAL_UPDATE") == "1":\n'
+                        '    p=subprocess.run(["/usr/bin/apt-get",*sys.argv[1:]],capture_output=True,text=True,timeout=10)\n'
+                        '    print(p.stdout,end="");print(p.stderr,end="",file=sys.stderr);raise SystemExit(p.returncode)\n'
+                        'index=sum("update" in r["argv"] for r in previous)\n'
+                        'exits=os.environ["APT_UPDATE_EXIT"].split(",")\n'
+                        'status=int(exits[min(index,len(exits)-1)])\n'
+                        'if status: print(os.environ.get("APT_UPDATE_MESSAGE", ""),file=sys.stderr)\n'
+                        'raise SystemExit(status)\n'),
         }
         for name, source in fixtures.items():
             path = commands / name
             path.write_text(source)
             path.chmod(0o755)
         (commands / 'profile_process.py').write_text(
-            'def remaining_budget(environment, reserve):\n    assert reserve == 120\n')
+            'import os,time,subprocess\ncalls=0\n'
+            'def remaining_budget(environment, reserve):\n'
+            '    global calls\n    calls+=1\n    assert reserve == 120\n'
+            '    if calls>int(environment.get("APT_BUDGET_CALLS","99")): raise RuntimeError("expired budget")\n'
+            '    value=float(environment.get("GZ_VERIFY_DEADLINE", "inf"))-time.monotonic()-reserve\n'
+            '    if value<=0: raise RuntimeError("expired inherited budget")\n'
+            '    return min(60,value)\n'
+            'def run(command,**kw):\n'
+            '    assert kw["output_limit"]==1024**2 and kw["termination_grace"]==5\n'
+            '    timeout=min(kw["timeout"],float(kw["env"]["GZ_VERIFY_DEADLINE"])-time.monotonic()-10)\n'
+            '    if timeout<=0: raise RuntimeError("expired child budget")\n'
+            '    p=subprocess.Popen(command,cwd=kw["cwd"],env=kw["env"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)\n'
+            '    if kw.get("on_start"): kw["on_start"](p)\n'
+            '    try: out,err=p.communicate(timeout=timeout)\n'
+            '    except BaseException:\n        p.kill();p.wait();raise\n'
+            '    assert len(out.encode())<=kw["output_limit"] and len(err.encode())<=kw["output_limit"]\n'
+            '    return subprocess.CompletedProcess(command,p.returncode,out,err)\n')
         self.command_path = commands
 
-    def capture(self, block, update_exit=0):
+    def capture(self, block, update_exit=0, message="", extra=None):
         record = self.directory / 'apt-argv.jsonl'
         record.unlink(missing_ok=True)
+        environment = {'PATH': str(self.command_path), 'APT_RECORD': str(record),
+                       'APT_UPDATE_EXIT': str(update_exit), 'APT_UPDATE_MESSAGE': message,
+                       'LC_ALL': 'C', 'APT_NATIVE_SOURCE': str(self.native),
+                       'RUNNER_TEMP': str(self.directory), 'PYTHONPATH': str(self.command_path)}
+        if 'GZ_VERIFY_DEADLINE' in os.environ:
+            environment['GZ_VERIFY_DEADLINE'] = os.environ['GZ_VERIFY_DEADLINE']
+        environment.update(extra or {})
         result = subprocess.run(['/usr/bin/bash', '-e', '-o', 'pipefail', '-c', block],
-            env={'PATH': str(self.command_path), 'APT_RECORD': str(record),
-                 'APT_UPDATE_EXIT': str(update_exit), 'LC_ALL': 'C',
-                 'APT_NATIVE_SOURCE': str(self.native), 'RUNNER_TEMP': str(self.directory),
-                 'PYTHONPATH': str(self.command_path)}, cwd=self.directory,
-            capture_output=True, text=True, timeout=5)
+            env=environment, cwd=self.directory, capture_output=True, text=True, timeout=30)
         rows = [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
         self.captured_sources = rows
         return result.returncode, [row['argv'] for row in rows]
@@ -120,9 +156,19 @@ class UbuntuBootstrapSources(unittest.TestCase):
                     options, _ = apt_arguments(row)
                     # An exact external APT interface leaves all authentication,
                     # signed-key and configuration defaults with the runner/APT.
-                    self.assertEqual(options, {
-                        'Dir::Etc::sourcelist': options['Dir::Etc::sourcelist'],
-                        'Dir::Etc::sourceparts': '-'})
+                    expected = {key: options[key] for key in (
+                        'Dir::Etc::sourcelist', 'Dir::State::lists',
+                        'Dir::Cache::pkgcache', 'Dir::Cache::srcpkgcache')}
+                    expected['Dir::Etc::sourceparts'] = '-'
+                    if '--error-on=any' in row:
+                        expected.update({'Acquire::http::No-Cache': 'true',
+                                         'Acquire::https::No-Cache': 'true',
+                                         'Acquire::http::Max-Age': '0',
+                                         'Acquire::https::Max-Age': '0', 'Acquire::Retries': '0'})
+                    self.assertEqual(options, expected)
+                self.assertEqual(apt_arguments(records[0])[0]['Dir::State::lists'],
+                                 apt_arguments(records[1])[0]['Dir::State::lists'])
+                self.assertFalse(Path(apt_arguments(records[0])[0]['Dir::State::lists']).exists())
                 selected = Path(apt_arguments(records[0])[0]['Dir::Etc::sourcelist'])
                 self.assertEqual(selected.parent, self.directory)
                 self.assertTrue(selected.name.startswith('gz-ubuntu-'))
@@ -160,6 +206,47 @@ class UbuntuBootstrapSources(unittest.TestCase):
                 self.assertEqual(records, [])
                 self.assertEqual(list(self.directory.glob('gz-ubuntu-*.sources')), [])
 
+    def test_whole_metadata_refresh_is_bounded_and_only_follows_integrity_failure(self):
+        integrity = ('E: Failed to fetch https://archive.ubuntu.com/ubuntu/Packages.xz '
+                     'File has unexpected size (1 != 2)\nE: Some index files failed to download.')
+        # Real logs can have one blank E: fetch companion alongside a detailed
+        # integrity failure. It is not a standalone reason to retry.
+        blank = '\nE: Failed to fetch https://archive.ubuntu.com/ubuntu/other.xz'
+        for block in self.blocks:
+            status, rows = self.capture(block, '100,0', integrity + blank)
+            self.assertEqual(status, 0)
+            self.assertEqual([apt_arguments(row)[1][0] for row in rows],
+                             ['--error-on=any', '--error-on=any', 'install'])
+            paths = [apt_arguments(row)[0]['Dir::State::lists'] for row in rows]
+            self.assertNotEqual(paths[0], paths[1])
+            self.assertEqual(paths[1], paths[2])
+            self.assertTrue(all(not Path(path).exists() for path in paths))
+            for message, expected_updates in ((integrity, 2), (blank.lstrip(), 1), ('E: network failed', 1),
+                    (integrity + '\nE: The repository is not signed. NO_PUBKEY', 1),
+                    (integrity + '\nE: Failed to fetch https://archive.ubuntu.com/other Could not resolve host', 1)):
+                with self.subTest(message=message):
+                    status, rows = self.capture(block, 100, message)
+                    self.assertNotEqual(status, 0)
+                    self.assertEqual(len(rows), expected_updates)
+                    self.assertTrue(all('install' not in row for row in rows))
+            status, rows = self.capture(block, '100,0', integrity,
+                                        extra={'APT_BUDGET_CALLS': '2'})
+            self.assertNotEqual(status, 0)
+            self.assertEqual(len(rows), 1, 'expired common budget must prevent a second update')
+            self.assertEqual(list(self.directory.glob('gz-apt-*')), [])
+
+    def test_owned_cleanup_failures_preserve_state_and_refuse_replacement(self):
+        for extra in ({'APT_CLEANUP_EXIT': '19'}, {'APT_REPLACE_STATE': '1'}):
+            with self.subTest(extra=extra):
+                status, rows = self.capture(self.blocks[0], extra=extra)
+                self.assertNotEqual(status, 0)
+                self.assertEqual(len(rows), 2)
+                state = Path(apt_arguments(rows[-1])[0]['Dir::State::lists']).parent
+                self.assertTrue(state.exists(), 'failed cleanup must retain remaining state')
+                self.assertTrue(list(self.directory.glob('gz-apt-capture-*')))
+                if 'APT_REPLACE_STATE' in extra:
+                    self.assertTrue(state.with_name(state.name + '-retained').exists())
+
     def test_native_by_hash_override_is_exact_and_malformed_fields_refuse(self):
         for value in ('yes', 'no', 'force'):
             self.native.write_text(NATIVE_TEXT.replace('Types: deb\n',
@@ -179,6 +266,85 @@ class UbuntuBootstrapSources(unittest.TestCase):
                 self.assertNotEqual(status, 0)
                 self.assertEqual(rows, [])
                 self.assertEqual(list(self.directory.glob('gz-ubuntu-*.sources')), [])
+
+    def test_actual_bootstrap_reacquires_release_and_indexes_in_new_state(self):
+        # Run the actual bootstrap orchestration with real unprivileged APT
+        # update and a recorded, never-executed install. Trusted is fixture-only.
+        repo = self.directory / 'refresh-repository'
+        index = repo / 'dists/fixture/main/binary-amd64/Packages'
+        index.parent.mkdir(parents=True)
+        release = repo / 'dists/fixture/Release'
+        first = b'Package: refresh-control\nVersion: 1\nArchitecture: amd64\nDescription: fixture\n\n'
+        second = first.replace(b'Version: 1', b'Version: 2')
+        def publish(payload):
+            digest = hashlib.sha256(payload).hexdigest()
+            pending = release.with_suffix('.pending')
+            pending.write_text('Origin: Private fixture\nLabel: Private fixture\nSuite: fixture\n'
+                               'Codename: fixture\nDate: ' + formatdate(usegmt=True)
+                               + '\nArchitectures: amd64\nComponents: main\nSHA256:\n '
+                               + digest + ' ' + str(len(payload))
+                               + ' main/binary-amd64/Packages\n')
+            pending.replace(release)
+            return digest
+        publish(first)
+        index.write_bytes(b'wrong initial stable bytes\n')
+        requests = []
+        switched = []
+        transition = threading.Lock()
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, directory=str(repo), **kwargs)
+            def do_GET(self):
+                with transition:
+                    requests.append(self.path)
+                    super().do_GET()
+                    if self.path == '/dists/fixture/main/binary-amd64/Packages' and not switched:
+                        digest = hashlib.sha256(second).hexdigest()
+                        immutable = index.parent / 'by-hash/SHA256' / digest
+                        immutable.parent.mkdir(parents=True)
+                        immutable.write_bytes(second)
+                        index.write_bytes(second)
+                        publish(second)
+                        switched.append(True)
+            def log_message(self, *args):
+                pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        deadline = min(float(os.environ.get('GZ_VERIFY_DEADLINE', 'inf')),
+                       time.monotonic() + 30)
+        try:
+            private = self.directory / 'native-update-config'
+            private.mkdir()
+            config = self.directory / 'apt-private.conf'
+            config.write_text('Dir::Etc::main "/dev/null";\nDir::Etc::parts "' + str(private)
+                              + '";\nDir::Log "' + str(private) + '";\n'
+                              'Acquire::http::Proxy "DIRECT";\nAcquire::https::Proxy "DIRECT";\n'
+                              'Acquire::Languages "none";\nAPT::Architecture "amd64";\n'
+                              'APT::Sandbox::User "' + pwd.getpwuid(os.getuid()).pw_name + '";\n')
+            self.native.write_text('Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\n'
+                                   'Suites: fixture\nComponents: main\nArchitectures: amd64\nTrusted: yes\n')
+            block = self.blocks[0].replace('https://archive.ubuntu.com/ubuntu',
+                                           'http://127.0.0.1:' + str(server.server_port))
+            status, rows = self.capture(block, extra={'APT_REAL_UPDATE': '1', 'APT_CONFIG': str(config)})
+            self.assertEqual(status, 0)
+            self.assertEqual([apt_arguments(row)[1][0] for row in rows],
+                             ['--error-on=any', '--error-on=any', 'install'])
+            lists = [apt_arguments(row)[0]['Dir::State::lists'] for row in rows]
+            self.assertNotEqual(lists[0], lists[1])
+            self.assertEqual(lists[1], lists[2])
+            self.assertEqual(requests.count('/dists/fixture/Release'), 2)
+            self.assertEqual(switched, [True])
+            self.assertIn('/dists/fixture/main/binary-amd64/by-hash/SHA256/'
+                          + hashlib.sha256(second).hexdigest(), requests)
+            self.assertEqual(list(self.directory.glob('gz-apt-*')), [])
+            self.assertLess(time.monotonic(), deadline)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+            self.assertFalse(thread.is_alive())
+            self.assertLess(time.monotonic(), deadline)
 
     def test_actual_apt_immutable_index_avoids_mutable_mismatch_and_fails_closed(self):
         # This loopback-only trusted fixture proves actual APT index addressing
@@ -325,7 +491,7 @@ class UbuntuBootstrapSources(unittest.TestCase):
         # Consume the actual production sourceparts value; the source filename is
         # remapped to the private fixture instead of touching host configuration.
         production, _ = apt_arguments(records[0])
-        self.assertEqual(set(production), {'Dir::Etc::sourcelist', 'Dir::Etc::sourceparts'})
+        self.assertTrue({'Dir::Etc::sourcelist', 'Dir::Etc::sourceparts'} <= set(production))
         original = {p: p.read_bytes() for p in (main, extra, self.directory / 'status', self.directory / 'extended_states')}
         environment = dict(os.environ, LC_ALL='C')
         environment.pop('APT_CONFIG', None)

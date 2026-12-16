@@ -163,11 +163,113 @@ jobs:
           PYTHON
           )"
           trap '/bin/rm -f -- "$apt_source"' EXIT
-          # Ignore unrelated image repositories while retaining native APT authentication.
-          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${apt_sources[@]}" --error-on=any update
-          # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          python3 - "$apt_source" <<'PYTHON'
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import stat
+          import sys
+          import tempfile
+          import time
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget, run
+          available = remaining_budget(os.environ, reserve=120)
+          if available is None:
+              raise SystemExit('original provisioning deadline is required')
+          # Tighten the existing four-minute step; reserve capture/cleanup time.
+          deadline = time.monotonic() + min(225, available)
+          environment = dict(os.environ, LC_ALL='C', GZ_VERIFY_DEADLINE=str(deadline-25))
+          cleanup_environment = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          parent = Path(os.environ['RUNNER_TEMP']).resolve()
+          directory = Path(tempfile.mkdtemp(prefix='gz-apt-capture-', dir=parent))
+          state = Path(tempfile.mkdtemp(prefix='gz-apt-state-', dir=parent))
+          state.chmod(0o755)
+          identity = lambda path: (path.lstat().st_dev, path.lstat().st_ino, path.lstat().st_uid)
+          state_identity, capture_identity = identity(state), identity(directory)
+          owners = []
+          try:
+              for attempt in (1, 2):
+                  remaining_budget(os.environ, reserve=120)
+                  lists = state / ('lists-' + str(attempt))
+                  lists.mkdir(mode=0o755)
+                  # Update needs no privilege with private writable state. Never
+                  # reuse a failed attempt's Release or partially updated lists.
+                  options = ['-o', 'Dir::Etc::sourcelist=' + sys.argv[1],
+                             '-o', 'Dir::Etc::sourceparts=-',
+                             '-o', 'Dir::State::lists=' + str(lists),
+                             '-o', 'Dir::Cache::pkgcache=' + str(state / ('cache-' + str(attempt))),
+                             '-o', 'Dir::Cache::srcpkgcache=' + str(state / ('source-cache-' + str(attempt)))]
+                  refresh = ['-o', 'Acquire::http::No-Cache=true', '-o', 'Acquire::https::No-Cache=true',
+                             '-o', 'Acquire::http::Max-Age=0', '-o', 'Acquire::https::Max-Age=0',
+                             '-o', 'Acquire::Retries=0']
+                  result = run(['apt-get', *options, *refresh, '--error-on=any', 'update'],
+                               cwd=Path.cwd(), env=environment, directory=directory,
+                               label='update-' + str(attempt), timeout=75,
+                               output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  print(result.stdout, end='', flush=True)
+                  print(result.stderr, end='', file=sys.stderr, flush=True)
+                  if result.returncode == 0:
+                      break
+                  text = result.stdout + result.stderr
+                  errors = [line for line in text.splitlines() if line.startswith('E:')]
+                  integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
+                  safe_errors = True
+                  for line in errors:
+                      if line.startswith('E: Some index files failed'):
+                          continue
+                      if not line.startswith('E: Failed to fetch '):
+                          safe_errors = False
+                          break
+                      detail = line[len('E: Failed to fetch '):].split(None, 1)
+                      if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
+                          safe_errors = False
+                          break
+                  signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
+                  if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                      raise SystemExit(result.returncode)
+              remaining_budget(os.environ, reserve=120)
+              # Install only from this complete successful signed index set.
+              result = run(['sudo', 'apt-get', *options, 'install', '-y', *packages],
+                           cwd=Path.cwd(), env=environment, directory=directory,
+                           label='install', timeout=max(1, deadline-time.monotonic()-35),
+                           output_limit=1024**2, termination_grace=5, on_start=owners.append)
+              print(result.stdout, end='', flush=True)
+              print(result.stderr, end='', file=sys.stderr, flush=True)
+              status = result.returncode
+          finally:
+              # A failed retirement preserves state; never delete under a live owner.
+              if any(owner.returncode is None for owner in owners):
+                  raise RuntimeError('unreaped provisioning owner; private state retained')
+              for owner in owners:
+                  try:
+                      os.killpg(owner.pid, 0)
+                  except ProcessLookupError:
+                      continue
+                  raise RuntimeError('live provisioning group; private state retained')
+              if (state.parent != parent or state.resolve() != state or identity(state) != state_identity
+                      or not stat.S_ISDIR(state.lstat().st_mode) or state.lstat().st_uid != os.getuid()
+                      or state.lstat().st_mode & 0o022):
+                  raise RuntimeError('private APT state identity changed; retained')
+              # Root installation may create root/_apt-owned entries. Retire only
+              # this authenticated fresh state, bounded by the same deadline.
+              removed = run(['sudo', '/bin/rm', '--one-file-system', '-rf', '--', str(state)],
+                            cwd=Path.cwd(), env=cleanup_environment, directory=directory,
+                            label='cleanup', timeout=10, output_limit=1024**2, termination_grace=5)
+              print(removed.stdout, end='', flush=True)
+              print(removed.stderr, end='', file=sys.stderr, flush=True)
+              if removed.returncode != 0 or os.path.lexists(state):
+                  raise RuntimeError('owned APT cleanup failed; captures retained')
+              if directory.resolve() != directory or identity(directory) != capture_identity:
+                  raise RuntimeError('APT capture identity changed; retained')
+              shutil.rmtree(directory)
+          remaining_budget(os.environ, reserve=120)
+          if time.monotonic() >= deadline:
+              raise SystemExit('provisioning cleanup exhausted its original deadline')
+          raise SystemExit(status)
+          PYTHON
       - name: Fingerprint compiler and native build environment
         if: steps.qualification.outputs.reused != 'true'
         id: cache_inputs
@@ -508,11 +610,113 @@ jobs:
           PYTHON
           )"
           trap '/bin/rm -f -- "$apt_source"' EXIT
-          # Ignore unrelated image repositories while retaining native APT authentication.
-          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${apt_sources[@]}" --error-on=any update
-          # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          python3 - "$apt_source" <<'PYTHON'
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import stat
+          import sys
+          import tempfile
+          import time
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget, run
+          available = remaining_budget(os.environ, reserve=120)
+          if available is None:
+              raise SystemExit('original provisioning deadline is required')
+          # Tighten the existing four-minute step; reserve capture/cleanup time.
+          deadline = time.monotonic() + min(225, available)
+          environment = dict(os.environ, LC_ALL='C', GZ_VERIFY_DEADLINE=str(deadline-25))
+          cleanup_environment = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          parent = Path(os.environ['RUNNER_TEMP']).resolve()
+          directory = Path(tempfile.mkdtemp(prefix='gz-apt-capture-', dir=parent))
+          state = Path(tempfile.mkdtemp(prefix='gz-apt-state-', dir=parent))
+          state.chmod(0o755)
+          identity = lambda path: (path.lstat().st_dev, path.lstat().st_ino, path.lstat().st_uid)
+          state_identity, capture_identity = identity(state), identity(directory)
+          owners = []
+          try:
+              for attempt in (1, 2):
+                  remaining_budget(os.environ, reserve=120)
+                  lists = state / ('lists-' + str(attempt))
+                  lists.mkdir(mode=0o755)
+                  # Update needs no privilege with private writable state. Never
+                  # reuse a failed attempt's Release or partially updated lists.
+                  options = ['-o', 'Dir::Etc::sourcelist=' + sys.argv[1],
+                             '-o', 'Dir::Etc::sourceparts=-',
+                             '-o', 'Dir::State::lists=' + str(lists),
+                             '-o', 'Dir::Cache::pkgcache=' + str(state / ('cache-' + str(attempt))),
+                             '-o', 'Dir::Cache::srcpkgcache=' + str(state / ('source-cache-' + str(attempt)))]
+                  refresh = ['-o', 'Acquire::http::No-Cache=true', '-o', 'Acquire::https::No-Cache=true',
+                             '-o', 'Acquire::http::Max-Age=0', '-o', 'Acquire::https::Max-Age=0',
+                             '-o', 'Acquire::Retries=0']
+                  result = run(['apt-get', *options, *refresh, '--error-on=any', 'update'],
+                               cwd=Path.cwd(), env=environment, directory=directory,
+                               label='update-' + str(attempt), timeout=75,
+                               output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  print(result.stdout, end='', flush=True)
+                  print(result.stderr, end='', file=sys.stderr, flush=True)
+                  if result.returncode == 0:
+                      break
+                  text = result.stdout + result.stderr
+                  errors = [line for line in text.splitlines() if line.startswith('E:')]
+                  integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
+                  safe_errors = True
+                  for line in errors:
+                      if line.startswith('E: Some index files failed'):
+                          continue
+                      if not line.startswith('E: Failed to fetch '):
+                          safe_errors = False
+                          break
+                      detail = line[len('E: Failed to fetch '):].split(None, 1)
+                      if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
+                          safe_errors = False
+                          break
+                  signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
+                  if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                      raise SystemExit(result.returncode)
+              remaining_budget(os.environ, reserve=120)
+              # Install only from this complete successful signed index set.
+              result = run(['sudo', 'apt-get', *options, 'install', '-y', *packages],
+                           cwd=Path.cwd(), env=environment, directory=directory,
+                           label='install', timeout=max(1, deadline-time.monotonic()-35),
+                           output_limit=1024**2, termination_grace=5, on_start=owners.append)
+              print(result.stdout, end='', flush=True)
+              print(result.stderr, end='', file=sys.stderr, flush=True)
+              status = result.returncode
+          finally:
+              # A failed retirement preserves state; never delete under a live owner.
+              if any(owner.returncode is None for owner in owners):
+                  raise RuntimeError('unreaped provisioning owner; private state retained')
+              for owner in owners:
+                  try:
+                      os.killpg(owner.pid, 0)
+                  except ProcessLookupError:
+                      continue
+                  raise RuntimeError('live provisioning group; private state retained')
+              if (state.parent != parent or state.resolve() != state or identity(state) != state_identity
+                      or not stat.S_ISDIR(state.lstat().st_mode) or state.lstat().st_uid != os.getuid()
+                      or state.lstat().st_mode & 0o022):
+                  raise RuntimeError('private APT state identity changed; retained')
+              # Root installation may create root/_apt-owned entries. Retire only
+              # this authenticated fresh state, bounded by the same deadline.
+              removed = run(['sudo', '/bin/rm', '--one-file-system', '-rf', '--', str(state)],
+                            cwd=Path.cwd(), env=cleanup_environment, directory=directory,
+                            label='cleanup', timeout=10, output_limit=1024**2, termination_grace=5)
+              print(removed.stdout, end='', flush=True)
+              print(removed.stderr, end='', file=sys.stderr, flush=True)
+              if removed.returncode != 0 or os.path.lexists(state):
+                  raise RuntimeError('owned APT cleanup failed; captures retained')
+              if directory.resolve() != directory or identity(directory) != capture_identity:
+                  raise RuntimeError('APT capture identity changed; retained')
+              shutil.rmtree(directory)
+          remaining_budget(os.environ, reserve=120)
+          if time.monotonic() >= deadline:
+              raise SystemExit('provisioning cleanup exhausted its original deadline')
+          raise SystemExit(status)
+          PYTHON
       - name: Fingerprint compiler and native build environment
         if: steps.qualification.outputs.reused != 'true'
         id: cache_inputs
@@ -853,11 +1057,113 @@ jobs:
           PYTHON
           )"
           trap '/bin/rm -f -- "$apt_source"' EXIT
-          # Ignore unrelated image repositories while retaining native APT authentication.
-          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${apt_sources[@]}" --error-on=any update
-          # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          python3 - "$apt_source" <<'PYTHON'
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import stat
+          import sys
+          import tempfile
+          import time
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget, run
+          available = remaining_budget(os.environ, reserve=120)
+          if available is None:
+              raise SystemExit('original provisioning deadline is required')
+          # Tighten the existing four-minute step; reserve capture/cleanup time.
+          deadline = time.monotonic() + min(225, available)
+          environment = dict(os.environ, LC_ALL='C', GZ_VERIFY_DEADLINE=str(deadline-25))
+          cleanup_environment = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          parent = Path(os.environ['RUNNER_TEMP']).resolve()
+          directory = Path(tempfile.mkdtemp(prefix='gz-apt-capture-', dir=parent))
+          state = Path(tempfile.mkdtemp(prefix='gz-apt-state-', dir=parent))
+          state.chmod(0o755)
+          identity = lambda path: (path.lstat().st_dev, path.lstat().st_ino, path.lstat().st_uid)
+          state_identity, capture_identity = identity(state), identity(directory)
+          owners = []
+          try:
+              for attempt in (1, 2):
+                  remaining_budget(os.environ, reserve=120)
+                  lists = state / ('lists-' + str(attempt))
+                  lists.mkdir(mode=0o755)
+                  # Update needs no privilege with private writable state. Never
+                  # reuse a failed attempt's Release or partially updated lists.
+                  options = ['-o', 'Dir::Etc::sourcelist=' + sys.argv[1],
+                             '-o', 'Dir::Etc::sourceparts=-',
+                             '-o', 'Dir::State::lists=' + str(lists),
+                             '-o', 'Dir::Cache::pkgcache=' + str(state / ('cache-' + str(attempt))),
+                             '-o', 'Dir::Cache::srcpkgcache=' + str(state / ('source-cache-' + str(attempt)))]
+                  refresh = ['-o', 'Acquire::http::No-Cache=true', '-o', 'Acquire::https::No-Cache=true',
+                             '-o', 'Acquire::http::Max-Age=0', '-o', 'Acquire::https::Max-Age=0',
+                             '-o', 'Acquire::Retries=0']
+                  result = run(['apt-get', *options, *refresh, '--error-on=any', 'update'],
+                               cwd=Path.cwd(), env=environment, directory=directory,
+                               label='update-' + str(attempt), timeout=75,
+                               output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  print(result.stdout, end='', flush=True)
+                  print(result.stderr, end='', file=sys.stderr, flush=True)
+                  if result.returncode == 0:
+                      break
+                  text = result.stdout + result.stderr
+                  errors = [line for line in text.splitlines() if line.startswith('E:')]
+                  integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
+                  safe_errors = True
+                  for line in errors:
+                      if line.startswith('E: Some index files failed'):
+                          continue
+                      if not line.startswith('E: Failed to fetch '):
+                          safe_errors = False
+                          break
+                      detail = line[len('E: Failed to fetch '):].split(None, 1)
+                      if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
+                          safe_errors = False
+                          break
+                  signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
+                  if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                      raise SystemExit(result.returncode)
+              remaining_budget(os.environ, reserve=120)
+              # Install only from this complete successful signed index set.
+              result = run(['sudo', 'apt-get', *options, 'install', '-y', *packages],
+                           cwd=Path.cwd(), env=environment, directory=directory,
+                           label='install', timeout=max(1, deadline-time.monotonic()-35),
+                           output_limit=1024**2, termination_grace=5, on_start=owners.append)
+              print(result.stdout, end='', flush=True)
+              print(result.stderr, end='', file=sys.stderr, flush=True)
+              status = result.returncode
+          finally:
+              # A failed retirement preserves state; never delete under a live owner.
+              if any(owner.returncode is None for owner in owners):
+                  raise RuntimeError('unreaped provisioning owner; private state retained')
+              for owner in owners:
+                  try:
+                      os.killpg(owner.pid, 0)
+                  except ProcessLookupError:
+                      continue
+                  raise RuntimeError('live provisioning group; private state retained')
+              if (state.parent != parent or state.resolve() != state or identity(state) != state_identity
+                      or not stat.S_ISDIR(state.lstat().st_mode) or state.lstat().st_uid != os.getuid()
+                      or state.lstat().st_mode & 0o022):
+                  raise RuntimeError('private APT state identity changed; retained')
+              # Root installation may create root/_apt-owned entries. Retire only
+              # this authenticated fresh state, bounded by the same deadline.
+              removed = run(['sudo', '/bin/rm', '--one-file-system', '-rf', '--', str(state)],
+                            cwd=Path.cwd(), env=cleanup_environment, directory=directory,
+                            label='cleanup', timeout=10, output_limit=1024**2, termination_grace=5)
+              print(removed.stdout, end='', flush=True)
+              print(removed.stderr, end='', file=sys.stderr, flush=True)
+              if removed.returncode != 0 or os.path.lexists(state):
+                  raise RuntimeError('owned APT cleanup failed; captures retained')
+              if directory.resolve() != directory or identity(directory) != capture_identity:
+                  raise RuntimeError('APT capture identity changed; retained')
+              shutil.rmtree(directory)
+          remaining_budget(os.environ, reserve=120)
+          if time.monotonic() >= deadline:
+              raise SystemExit('provisioning cleanup exhausted its original deadline')
+          raise SystemExit(status)
+          PYTHON
       - name: Fingerprint compiler and native build environment
         if: steps.qualification.outputs.reused != 'true'
         id: cache_inputs
@@ -1198,11 +1504,113 @@ jobs:
           PYTHON
           )"
           trap '/bin/rm -f -- "$apt_source"' EXIT
-          # Ignore unrelated image repositories while retaining native APT authentication.
-          apt_sources=(-o "Dir::Etc::sourcelist=$apt_source" -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${apt_sources[@]}" --error-on=any update
-          # protoc and any.proto are canonical wire-generation inputs, not a Gazebo C++ SDK.
-          sudo apt-get "${apt_sources[@]}" install -y build-essential libssl-dev pkg-config protobuf-compiler libprotobuf-dev gpgv mesa-vulkan-drivers libvulkan1 python3-venv
+          python3 - "$apt_source" <<'PYTHON'
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import stat
+          import sys
+          import tempfile
+          import time
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget, run
+          available = remaining_budget(os.environ, reserve=120)
+          if available is None:
+              raise SystemExit('original provisioning deadline is required')
+          # Tighten the existing four-minute step; reserve capture/cleanup time.
+          deadline = time.monotonic() + min(225, available)
+          environment = dict(os.environ, LC_ALL='C', GZ_VERIFY_DEADLINE=str(deadline-25))
+          cleanup_environment = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
+          packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                      'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          parent = Path(os.environ['RUNNER_TEMP']).resolve()
+          directory = Path(tempfile.mkdtemp(prefix='gz-apt-capture-', dir=parent))
+          state = Path(tempfile.mkdtemp(prefix='gz-apt-state-', dir=parent))
+          state.chmod(0o755)
+          identity = lambda path: (path.lstat().st_dev, path.lstat().st_ino, path.lstat().st_uid)
+          state_identity, capture_identity = identity(state), identity(directory)
+          owners = []
+          try:
+              for attempt in (1, 2):
+                  remaining_budget(os.environ, reserve=120)
+                  lists = state / ('lists-' + str(attempt))
+                  lists.mkdir(mode=0o755)
+                  # Update needs no privilege with private writable state. Never
+                  # reuse a failed attempt's Release or partially updated lists.
+                  options = ['-o', 'Dir::Etc::sourcelist=' + sys.argv[1],
+                             '-o', 'Dir::Etc::sourceparts=-',
+                             '-o', 'Dir::State::lists=' + str(lists),
+                             '-o', 'Dir::Cache::pkgcache=' + str(state / ('cache-' + str(attempt))),
+                             '-o', 'Dir::Cache::srcpkgcache=' + str(state / ('source-cache-' + str(attempt)))]
+                  refresh = ['-o', 'Acquire::http::No-Cache=true', '-o', 'Acquire::https::No-Cache=true',
+                             '-o', 'Acquire::http::Max-Age=0', '-o', 'Acquire::https::Max-Age=0',
+                             '-o', 'Acquire::Retries=0']
+                  result = run(['apt-get', *options, *refresh, '--error-on=any', 'update'],
+                               cwd=Path.cwd(), env=environment, directory=directory,
+                               label='update-' + str(attempt), timeout=75,
+                               output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  print(result.stdout, end='', flush=True)
+                  print(result.stderr, end='', file=sys.stderr, flush=True)
+                  if result.returncode == 0:
+                      break
+                  text = result.stdout + result.stderr
+                  errors = [line for line in text.splitlines() if line.startswith('E:')]
+                  integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
+                  safe_errors = True
+                  for line in errors:
+                      if line.startswith('E: Some index files failed'):
+                          continue
+                      if not line.startswith('E: Failed to fetch '):
+                          safe_errors = False
+                          break
+                      detail = line[len('E: Failed to fetch '):].split(None, 1)
+                      if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
+                          safe_errors = False
+                          break
+                  signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
+                  if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                      raise SystemExit(result.returncode)
+              remaining_budget(os.environ, reserve=120)
+              # Install only from this complete successful signed index set.
+              result = run(['sudo', 'apt-get', *options, 'install', '-y', *packages],
+                           cwd=Path.cwd(), env=environment, directory=directory,
+                           label='install', timeout=max(1, deadline-time.monotonic()-35),
+                           output_limit=1024**2, termination_grace=5, on_start=owners.append)
+              print(result.stdout, end='', flush=True)
+              print(result.stderr, end='', file=sys.stderr, flush=True)
+              status = result.returncode
+          finally:
+              # A failed retirement preserves state; never delete under a live owner.
+              if any(owner.returncode is None for owner in owners):
+                  raise RuntimeError('unreaped provisioning owner; private state retained')
+              for owner in owners:
+                  try:
+                      os.killpg(owner.pid, 0)
+                  except ProcessLookupError:
+                      continue
+                  raise RuntimeError('live provisioning group; private state retained')
+              if (state.parent != parent or state.resolve() != state or identity(state) != state_identity
+                      or not stat.S_ISDIR(state.lstat().st_mode) or state.lstat().st_uid != os.getuid()
+                      or state.lstat().st_mode & 0o022):
+                  raise RuntimeError('private APT state identity changed; retained')
+              # Root installation may create root/_apt-owned entries. Retire only
+              # this authenticated fresh state, bounded by the same deadline.
+              removed = run(['sudo', '/bin/rm', '--one-file-system', '-rf', '--', str(state)],
+                            cwd=Path.cwd(), env=cleanup_environment, directory=directory,
+                            label='cleanup', timeout=10, output_limit=1024**2, termination_grace=5)
+              print(removed.stdout, end='', flush=True)
+              print(removed.stderr, end='', file=sys.stderr, flush=True)
+              if removed.returncode != 0 or os.path.lexists(state):
+                  raise RuntimeError('owned APT cleanup failed; captures retained')
+              if directory.resolve() != directory or identity(directory) != capture_identity:
+                  raise RuntimeError('APT capture identity changed; retained')
+              shutil.rmtree(directory)
+          remaining_budget(os.environ, reserve=120)
+          if time.monotonic() >= deadline:
+              raise SystemExit('provisioning cleanup exhausted its original deadline')
+          raise SystemExit(status)
+          PYTHON
       - name: Fingerprint compiler and native build environment
         if: steps.qualification.outputs.reused != 'true'
         id: cache_inputs
