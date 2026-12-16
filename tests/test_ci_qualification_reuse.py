@@ -968,6 +968,58 @@ fn main() {
             context.unlink(); context.symlink_to(root / '.git' / reuse.SOURCE_PENDING)
             with self.assertRaises(ValueError): reuse.source_time_read(context)
 
+    def test_role_specific_executable_caps_apply_to_current_graph_without_mutation(self):
+        self.assertEqual(reuse.CACHE_ELF_BYTES, 8*1024**3)
+        self.assertEqual(reuse.CACHE_HEADLESS_ELF_BYTES, 6*1024**3)
+        # Scale only the two raw ceilings. Exercise the real Source/run-bound
+        # Cargo admission and actual archive exclusion list for every role.
+        for role, profile in (("verify-core-inputs", "headless"),
+                              ("verify-core-renderer", "renderer"),
+                              ("verify-renderer", "renderer")):
+            with self.subTest(role=role), tempfile.TemporaryDirectory(prefix='gz-role-cap-') as directory:
+                root = Path(directory).resolve(); base = root / 'cache'
+                selected = base / ('a' * 64); deps = selected / ('coverage-' + profile) / 'debug/deps'
+                deps.mkdir(parents=True, mode=0o700)
+                for parent in (base, selected, deps.parent.parent, deps.parent): parent.chmod(0o700)
+                (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
+                outputs = []
+                for index in range(4):
+                    path = deps / ('serial_transfer_'+str(index))
+                    path.write_bytes(b'\x7fELF'+b'x'*16); path.chmod(0o700); outputs.append(path)
+                env, report, _, _ = self.current_cargo_graph(root, selected, outputs, profile=profile)
+                env.update(CHECK_NAME=role, GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
+                if role == 'verify-renderer':
+                    report['command'][2] = '--renderer-companion'
+                before = {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode) for p in outputs}
+                with patch.object(reuse, 'CACHE_ELF_BYTES', 80), \
+                        patch.object(reuse, 'CACHE_HEADLESS_ELF_BYTES', 60):
+                    options = reuse.build_cache_tar_options(env, report, root=root)
+                excluded = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
+                retained = [p for p in outputs if os.path.relpath(p, root) not in excluded]
+                self.assertEqual(len(retained), 3 if profile == 'headless' else 4)
+                self.assertEqual(before, {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode) for p in outputs})
+        # Ordinary remains256MiB even though renderer admission now allows8GiB.
+        # Sparse files test the actual boundary without allocating/reading it.
+        with tempfile.TemporaryDirectory(prefix='gz-ordinary-cap-') as directory:
+            root = Path(directory).resolve(); base = root / 'cache'
+            selected = base / ('a' * 64); deps = selected / 'ordinary/debug/deps'
+            deps.mkdir(parents=True, mode=0o700)
+            for parent in (base, selected, deps.parent.parent, deps.parent): parent.chmod(0o700)
+            (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
+            exact = deps / 'serial_transfer'; extra = deps / 'other_test'
+            with exact.open('wb') as stream:
+                stream.write(b'\x7fELF'); stream.truncate(256*1024**2)
+            extra.write_bytes(b'\x7fELFmore'); exact.chmod(0o700); extra.chmod(0o700)
+            before = {p: (p.stat().st_ino, p.stat().st_size, p.stat().st_mode) for p in (exact, extra)}
+            options = reuse.build_cache_tar_options(
+                dict(CHECK_NAME='verify-ordinary', GZ_VERIFY_BUILD_CACHE=str(base),
+                     GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
+                dict(build_cache_namespace=str(selected)), root=root)
+            excluded = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
+            self.assertNotIn(os.path.relpath(exact, root), excluded)
+            self.assertIn(os.path.relpath(extra, root), excluded)
+            self.assertEqual(before, {p: (p.stat().st_ino, p.stat().st_size, p.stat().st_mode) for p in before})
+
     def test_elf_cache_priorities_fit_a_byte_budget_without_removing_other_outputs(self):
         with tempfile.TemporaryDirectory(prefix='gz-selected-elf-cache-') as directory:
             root = Path(directory).resolve(); base = root / 'cache'

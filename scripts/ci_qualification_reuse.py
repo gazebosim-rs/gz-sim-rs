@@ -150,7 +150,10 @@ def completed_build_report(report, deadline):
 
 
 MAX_CACHE_EXECUTABLE_BYTES = 32*1024**3
-CACHE_ELF_BYTES = 3*1024**3
+# Raw archive-selection ceilings, not compressed repository quota guarantees.
+# Current suite graphs fit H6GiB; R8GiB retains more current roots than the old3GiB.
+CACHE_ELF_BYTES = 8*1024**3
+CACHE_HEADLESS_ELF_BYTES = 6*1024**3
 CACHE_ELF_PRIORITY = (r'local_robot_foundations', r'terrain_walk', r'serial.*',
                       r'gz_physics.*', r'gz_sim_cli', r'gz-sim-rs', r'gz-render-worker',
                       r'no_native_backends', r'rgb_camera')
@@ -723,7 +726,11 @@ def build_cache_tar_options(environment, report, root=Path('.')):
                     executables.append((priority, info.st_size, str(path), path))
 
     retained_bytes = 0
-    budget = min(CACHE_ELF_BYTES, 256*1024**2) if environment.get('CHECK_NAME') == 'verify-ordinary' else CACHE_ELF_BYTES
+    budget = CACHE_ELF_BYTES
+    if environment.get('CHECK_NAME') == 'verify-ordinary':
+        budget = min(budget, 256*1024**2)
+    elif environment.get('CHECK_NAME') == 'verify-core-inputs':
+        budget = min(budget, CACHE_HEADLESS_ELF_BYTES)
     for priority, size, _, path in sorted(executables, key=lambda row: (row[0] is None, row[0] or 0, row[1], row[2])):
         if retained_bytes + size > budget:
             excluded.append(member(path))

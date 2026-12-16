@@ -153,11 +153,16 @@ qualifiers without an admitted cache retain private disposable build directories
 Retained cache records explicitly state that the target was not removed and bind
 locked Cargo metadata, exact package optimization levels and wrapper identity.
 
-On at most four available CPUs, default CLI execution uses at most two binary
-roots with one case worker each. This avoids multiplying process-level parallelism
-inside already parallel physics/scene/primary groups. Larger hosts keep bounded
-scaling; explicit requests and original ownership, deadline and cancellation guards
-remain. The fixed 60-second wire course and every positive physics workload are
+On at most four available CPUs, the three already isolated CLI example families
+(`local_robot_foundations`, `terrain_walk`, `walking_robot`) expose each actual
+libtest case directly to the existing shared four-process admission budget.
+The prepared executor interleaves their case queues with the remaining CLI roots;
+no serial parent consumes a slot while hiding another child queue. Each case uses
+its original exact-case arguments, Cargo working directory, environment, provider
+bindings and fresh RAW prefix. Actual all/ignored listings and per-case rows remain
+retained for independent roster checks. Every other original module retains its
+process boundary. Larger-host execution remains unchanged. Explicit requests and
+original ownership, deadline and cancellation guards remain. The fixed 60-second wire course and every positive physics workload are
 unchanged. Early validation avoids running physics for already invalid inputs.
 The effect on complete cold and warm verification still requires measurement.
 
@@ -275,9 +280,12 @@ metacharacters are accepted. Save-only `ZSTD_CLEVEL=1`, the two-minute save cap,
 v1 path lists/keys/cache version, five-minute restore cap and original shared
 deadline remain unchanged. The companion restores compatible renderer products
 but does not upload a duplicate compiler cache. Existing full-base v1 archives
-remain restorable. Final executables must be freshly linked for verification;
-all tests, RAW and qualification evidence remain fresh. Cache size, relink cost
-and whole-window improvements remain unproven until measured. The observed
+remain restorable. Cargo validates restored executable fingerprints; all tests,
+RAW and qualification evidence remain fresh. Current executable admission uses
+6 GiB for headless, 8 GiB for renderer and 256 MiB for ordinary, retaining the
+current completed graph and existing priorities. The observed current archives
+total 5,391,636,545 compressed bytes. Larger-save compressed size, quota fit and
+whole-window improvements remain unproven until measured. The observed
 pair of 6.78 GB renderer archives exceeded the default 10 GB repository cache
 capacity and displaced headless products; the source exclusion addresses that
 concrete footprint without deleting local compiler products or evicting caches.

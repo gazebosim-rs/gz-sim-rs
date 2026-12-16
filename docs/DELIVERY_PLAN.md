@@ -1,3 +1,52 @@
+# Current R14 work: share case capacity and retain useful executables
+
+R14 is not accepted. Exact `3482b961` passed the normal staged hook in
+**19m56.742s**: headless 4,374 tests, renderer 3,785 and Python 569, with strict
+coverage. Package preparation took **268.641s** in parallel and independent
+package DATA passed. Clean installation and application qualification returned
+zero in **333.191s**, including the installed RGBD/XYZRGB wire test in **3.59s**,
+41 finite examples and actual browser Resume, Pause, Reset and owned shutdown.
+The independent application review record missed the common deadline; it is not
+recorded as an accepted DATA closeout. The persistent owner demo was untouched.
+
+Hosted run [49750112684](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49750112684)
+failed in **27m27s**. All three coverage roles exhausted their work budgets;
+ordinary passed. Completed diagnostic archives show no failed libtest result.
+Full builds took **5m56s headless, 7m15s core renderer and 10m47s companion**.
+Headless reused 584 libraries and 311 executables but rebuilt 83 executables;
+each renderer reused 710 libraries and 270 executables but rebuilt 137. Those
+are measured component results, not a successful full-cycle speedup.
+
+The independent local evidence reader also failed twice: stale commit-message
+assertions, then a missing `tomllib` binding in its extracted validator namespace.
+Both failures and original readers remain retained. Separately named corrections
+have Source review; no local DATA pass or official hosted audit is claimed.
+The original attempt23 deadline is closed and is not renewed.
+
+The bounded correction in `gz-sim-r14-shared-case-budget-20261216`, over exact
+`3482b961`, makes the three already isolated CLI example families share the
+existing four-process admission budget directly on hosts with at most four CPUs.
+Each actual libtest case keeps its own subprocess, exact arguments, original
+working directory and environment, and fresh RAW counters. Other original modules
+retain their process boundaries. Larger-host execution is unchanged. This removes
+the two serial parent queues without increasing the shared concurrency ceiling.
+
+Build-cache admission retains up to 6 GiB of headless executables and 8 GiB of
+renderer executables; ordinary remains capped at 256 MiB. The current graph and
+priority filters, upstream cache actions, keys, resource guards, save deadline and
+fresh execution requirements remain. No compiler product or evidence is deleted.
+The current saved caches total 5,391,636,545 compressed bytes. The larger saves'
+compressed size, quota fit and runtime benefit remain unmeasured until the final
+cycle; no paid capacity or manual cache eviction is selected.
+
+Finish the implementation, regression code, documentation and independent Source
+review before one affected verification cycle. Batch real failures before reruns;
+reuse unchanged component evidence only when the existing gates authenticate its
+complete input closure. Main remains `eb756a08`; preserve Fuel, pending/frozen
+trees, compiler products, archives, receipts and the live demo.
+
+## Previous checkpoint preserved
+
 # Current R14 work: share scene integration-test compiler units
 
 R14 remains unaccepted. Exact `4d357b34` passed its full local normal in

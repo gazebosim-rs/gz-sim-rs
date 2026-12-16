@@ -308,6 +308,13 @@ sys.exit(7 if mode == 'failure' else 0)
                 selected.update(execution_kind='prepared-binaries', executions=[{
                     'stdout': f'tests-{group}-{number:03d}.stdout', 'stderr': f'tests-{group}-{number:03d}.stderr',
                     'returncode': None} for number in (0, 1000, 1023)])
+                if group == 'cli':
+                    selected['case_discovery'] = {'physical-example': {
+                        variant + '_' + channel: f'tests-cli-cases-000-{variant}.{channel}'
+                        for variant in ('all', 'ignored') for channel in ('stdout', 'stderr')}}
+                    for variant in ('all', 'ignored'):
+                        for channel in ('stdout', 'stderr'):
+                            (base / f'tests-cli-cases-000-{variant}.{channel}').write_bytes(b'actual partial exact-case listing')
                 if group == 'primary':
                     selected['suite_discovery'] = {'physical-suite': {
                         variant + '_' + channel: f'tests-primary-suite-000-{variant}.{channel}'
@@ -342,6 +349,9 @@ sys.exit(7 if mode == 'failure' else 0)
                 self.assertIn(prefix + 'early-pressure.json', hashes)
             for variant in ('all', 'ignored'):
                 for channel in ('stdout', 'stderr'):
+                    case_name = f'tests-cli-cases-000-{variant}.{channel}'
+                    self.assertEqual((output / prefix / case_name).read_bytes(), b'actual partial exact-case listing')
+                    self.assertIn(prefix + case_name, hashes)
                     name = f'tests-primary-suite-000-{variant}.{channel}'
                     self.assertEqual((output / prefix / name).read_bytes(), b'actual partial listing channel')
                     self.assertIn(prefix + name, hashes)
@@ -353,12 +363,32 @@ sys.exit(7 if mode == 'failure' else 0)
 
         plan_file = run / 'headless/headless-test-groups.json'
         original = plan_file.read_text()
+        incomplete = json.loads(original)
+        next(row for row in incomplete if row['name'] == 'cli').pop('case_discovery')
+        next(row for row in incomplete if row['name'] == 'primary').pop('suite_discovery')
+        plan_file.write_text(json.dumps(incomplete))
+        early = root / 'listing-admission-failed'; early.mkdir()
+        early_hashes = {}
+        verify.retain_profile_evidence(candidate, early, early_hashes, [])
+        for family in ('cli-cases', 'primary-suite'):
+            name = run.name + '/headless/' + f'tests-{family}-000-all.stdout'
+            self.assertIn(name, early_hashes)
+            self.assertEqual((early / name).read_bytes(), (run / 'headless' / Path(name).name).read_bytes())
+        plan_file.write_text(original)
         for number, unsafe in enumerate(('../foreign.stdout', 'tests-primary-suite-1000-all.stdout')):
             plan = json.loads(original)
             next(row for row in plan if row['name'] == 'primary')['suite_discovery']['physical-suite']['all_stdout'] = unsafe
             plan_file.write_text(json.dumps(plan))
             rejected = root / ('invalid-suite-' + str(number)); rejected.mkdir()
             with self.assertRaisesRegex(ValueError, 'unsafe scene suite discovery channel'):
+                verify.retain_profile_evidence(candidate, rejected, {}, [])
+        plan_file.write_text(original)
+        for number, unsafe in enumerate(('../foreign.stdout', 'tests-cli-cases-1000-all.stdout')):
+            plan = json.loads(original)
+            next(row for row in plan if row['name'] == 'cli')['case_discovery']['physical-example']['all_stdout'] = unsafe
+            plan_file.write_text(json.dumps(plan))
+            rejected = root / ('invalid-cases-' + str(number)); rejected.mkdir()
+            with self.assertRaisesRegex(ValueError, 'unsafe CLI case discovery channel'):
                 verify.retain_profile_evidence(candidate, rejected, {}, [])
         plan_file.write_text(original)
         for group in ('cli', 'primary'):

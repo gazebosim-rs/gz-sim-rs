@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-16T05:13:05Z",
+  "as_of": "2026-12-16T08:45:58.232944+00:00",
   "execution_state": "active",
   "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Attempt20 (12da2b4f, hosted49727642897) passed local normal and package components in21m24s; hosted coverage failed in27m34s. Current compiler-slot reclamation and current-executable cache corrections are independently reviewed but unchecked. Local audit and browser/control/shutdown proof remain incomplete; R14 is unaccepted."
+      "verification_status": "Attempt23 exact3482 passed normal19m56.742 and package; application returned0 in333.191s but independent closeout missed common deadline. Hosted49750112684 failed coverage budget in27m27s; local DATA reader failures preserved. Shared-case/cache correction unchecked; R14 unaccepted."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -71811,12 +71811,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "scene_integration_suite_source_implementation_after_failed_attempt22",
+    "state": "shared_case_capacity_and_executable_retention_source_batch",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-shared-test-suites-20261216",
-    "parent_commit": "4d357b3430626c74af50e28c60824b2dbcaa35c8",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-shared-case-budget-20261216",
+    "parent_commit": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Attempt21 full local normal, independent local audit and package passed. Fresh affected22 app passed; hosted22 all three coverage roles failed budget. Current suite correction unchecked.",
+    "verification_snapshot_status": "Attempt23 normal and package passed; application returned0 but independent closeout missed common deadline. Hosted23 coverage failed budget; local DATA reader failed twice. New scheduling/cache correction unchecked.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,52 +71841,49 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "Eight scene suite compiler units retain original module subprocess isolation; narrowly authenticated layout-only manifest projection retains compatible libraries. Whole-cycle effect UNMEASURED.",
+    "performance_effectiveness": "Four-CPU exact-case shared admission and role-specific executable retention; compressed size and complete-cycle effect remain UNMEASURED.",
     "obsolete_cleanup": {
-      "records": 162,
-      "elapsed_seconds": 26.789423149079084,
-      "free_before": 69049372672,
-      "free_after": 90868256768,
+      "records": 221,
+      "elapsed_seconds": 30.8770314080175,
+      "free_before": 20133982208,
+      "free_after": 46319808512,
       "actual_exit": 0
     }
   },
   "current_R14_verification": {
-    "state": "failed_attempt22_suite_correction_in_progress",
+    "state": "failed_attempt23_bounded_correction_in_progress",
     "accepted": false,
-    "revision": "4d357b3430626c74af50e28c60824b2dbcaa35c8",
-    "tree": "27f7bda1f8ed3ad4ddc95581eca0fccc5f95fea3",
-    "run_id": 49742041161,
+    "revision": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
+    "tree": "047f691e356efbcb4dbb9fce0a5a203b4a7ad69a",
+    "run_id": 49750112684,
     "hosted_state": "failure",
-    "hosted_completed_at": "2026-12-16T07:42:23Z",
-    "hosted_failure": "All three coverage roles exhausted work budgets.",
-    "reused_components": "Exact authenticated attempt21 local normal, independent local audit and package; original outcomes unchanged.",
-    "first_clean_admission": "Refused original mode0664 local audit before container creation; preserved failure; byte-exact0600 copy admitted by corrected affected caller.",
+    "hosted_completed_at": "2026-12-16T08:34:55Z",
+    "hosted_elapsed_seconds": 1647,
+    "hosted_build_seconds": {
+      "headless": 356,
+      "core_renderer": 435,
+      "companion": 647
+    },
+    "normal_actual_exit": 0,
+    "normal_elapsed_seconds": 1196.7418593529146,
+    "normal_counts": {
+      "headless": 4374,
+      "renderer": 3785,
+      "python": 569
+    },
+    "package_DATA": "CLEAR",
+    "package_elapsed_seconds": 268.641,
     "app_actual_exit": 0,
-    "app_elapsed_seconds": 235.15811215806752,
-    "wire_test_seconds": 3.57,
-    "finite_examples": 41,
-    "browser_controls": [
-      "Resume epoch0 time1000000ns pausedfalse",
-      "Pause epoch0 time14197000000ns pausedtrue",
-      "Reset epoch1 time0 pausedtrue",
-      "Owned launcher exit0 and expected connection loss after owned shutdown"
-    ],
-    "app_scope": "World controls/shutdown plus installed wire RGBD/XYZRGB; no image/cloud visualization claim.",
-    "correction_scope": [
-      "Share scene test compiler units in eight suites while preserving every original module body and fresh module subprocess.",
-      "Preserve compatible scene library cache namespace only for authenticated integration-target-layout changes; Cargo and Source gates use actual full manifest.",
-      "Bind IMU no-acquisition readiness/retirement to its original five-second deadline, including listener setup; preserve numerical and hold assertions."
-    ],
+    "app_elapsed_seconds": 333.19066262990236,
+    "wire_test_seconds": 3.59,
+    "app_DATA_closeout": "INCOMPLETE: independent record missed original deadline",
+    "local_DATA": "FAILED: stale commit-message assertion; corrected reader failed missing extracted tomllib binding. Both originals preserved. Further correction Source reviewed, unexecuted.",
+    "official_DATA": "NOT_RUN_ON_FAILED_HOSTED",
+    "hosted_failure": "All three coverage jobs exhausted work budgets; complete retained archives show no FAILED libtest result.",
     "new_correction_checks_run": false,
     "new_correction_normal": null,
     "new_correction_hosted": null,
-    "next": "Complete and independently review the bounded Source batch, then one consolidated required verification cycle; no unchanged retry or phase acceptance.",
-    "actual_additional_failure": "Core-renderer IMU reference-frame no-acquisition retirement used a 16-iteration poll; correction retains original five-second deadline including listener setup and unchanged acquisition/hold oracles.",
-    "hosted_build_seconds": {
-      "headless": 507,
-      "core_renderer": 548,
-      "companion": 601
-    }
+    "next": "Complete shared-case/cache implementation, regression code, documentation and independent Source review before one affected verification cycle; preserve original deadline and outcomes."
   },
   "R14_previous_cache_capacity_selection": {
     "state": "cache_capacity_and_fresh_trigger_source_implementation",
@@ -72879,16 +72876,16 @@
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
   "R14_verification_efficiency": {
-    "state": "adaptive_compiler_allocation_after_failed_attempt20",
+    "state": "shared_case_capacity_and_executable_retention_after_failed_attempt23",
     "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
-    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-adaptive-compiler-allocation-20261216",
-    "base": "12da2b4f7821ab8876980f06c8e600d0f40776ab",
+    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-shared-case-budget-20261216",
+    "base": "3482b9613f9e23a36e7eb39b7cbd2fb36b7cae35",
     "accepted": false,
     "qualified": false,
     "checks_run": false,
-    "previous_normal_seconds": 1281.5001877269242,
-    "previous_installed_seconds": 182.68059463216923,
-    "previous_hosted_run": 49727642897,
+    "previous_normal_seconds": 1196.7418593529146,
+    "previous_installed_seconds": 333.19066262990236,
+    "previous_hosted_run": 49750112684,
     "previous_hosted_conclusion": "failure",
     "changes": [
       "content-authenticated checkout timestamps and executable build cache",
@@ -72905,9 +72902,11 @@
       "Optimize the actual XPBD solver kernel with numerical safety checks retained.",
       "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts.",
       "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
-      "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state."
+      "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state.",
+      "Four-CPU exact-case admission reuses the existing shared command budget; larger hosts unchanged.",
+      "Role-specific raw executable retention: headless6GiB, renderer8GiB, ordinary256MiB; no new paid capacity or manual cache eviction."
     ],
-    "next_action": "Finish the bounded implementation and independent Source review before affected verification; never renew the expired attempt20 deadline."
+    "next_action": "Complete shared-case/cache implementation, regression code, documentation and independent Source review before one affected verification cycle; preserve original deadline and outcomes."
   },
   "R14_previous_attempt17_checkpoint": {
     "current_R14_selection": {

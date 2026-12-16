@@ -255,9 +255,13 @@ fn actual_body() {
     def test_measured_priority_runs_every_genuine_root_once_in_canonical_longest_first_order(self):
         root, output, private, markers, env, runner, rows, item = self.fixture(priority=True)
         env["GZ_COVERAGE_CASE_WORKERS"] = "4"
-        with patch.object(verify, "ROOT", root), patch.dict(os.environ, {"TMPDIR": str(root)}):
+        with patch.object(verify, "ROOT", root), patch.dict(os.environ, {"TMPDIR": str(root)}), \
+                patch.object(verify.os, "cpu_count", return_value=32), \
+                patch.object(verify.os, "sched_getaffinity", return_value=set(range(32))):
             result = verify.prepared_cli_execution(item, rows, output, env, runner, [item], output / "plan.json")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("case_execution_policy", item)
+        self.assertNotIn("case_discovery", item)
         names = [Path(row["executable"]).name.rsplit('-', 1)[0] for row in item["executions"]]
         first = (["terrain_walk", "local_robot_foundations"] if item["case_workers_per_binary"] >= 3
                  else ["local_robot_foundations", "terrain_walk"])
@@ -479,3 +483,140 @@ fn value()->usize{0}
                       good.replace('2 filtered out','0 filtered out'),good.replace('test module::second ... ignored, reason\n','')):
             with self.subTest(wrong=wrong),self.assertRaisesRegex(ValueError,'omitted or added'):
                 verify.check_scene_module_result(subprocess.CompletedProcess([],0,wrong,''),card,4)
+
+    def shared_case_fixture(self, *, failing=False, empty=False):
+        import time
+        scratch = tempfile.TemporaryDirectory(prefix='shared case command slots ')
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name).resolve(); package = root/'crates/gz-sim-cli'
+        (package/'src').mkdir(parents=True); (package/'examples').mkdir(); (package/'tests').mkdir()
+        (root/'Cargo.toml').write_text('[workspace]\nmembers=["crates/gz-sim-cli"]\nresolver="3"\n')
+        names=sorted(verify.CLI_CASE_FAMILIES)
+        (package/'Cargo.toml').write_text('[package]\nname="gz-sim-cli"\nversion="1.2.3"\nedition="2024"\n'+
+            ''.join('[[example]]\nname="'+name+'"\ntest=true\n' for name in names))
+        (package/'src/lib.rs').write_text(r'''
+use std::{env,fs,path::{Path,PathBuf},sync::atomic::{AtomicUsize,Ordering},thread,time::{Duration,Instant}};
+static OWN_CASE:AtomicUsize=AtomicUsize::new(0);
+fn alter(delta:i32){
+ let base=PathBuf::from(env::var("MARKERS").unwrap());let lock=base.join(".lock");let until=Instant::now()+Duration::from_secs(5);
+ let held=loop{match fs::OpenOptions::new().write(true).create_new(true).open(&lock){Ok(f)=>break f,Err(e)if e.kind()==std::io::ErrorKind::AlreadyExists=>{assert!(Instant::now()<until);thread::sleep(Duration::from_millis(2));},Err(e)=>panic!("{e}")}};
+ let active=fs::read_to_string(base.join("active")).unwrap().parse::<i32>().unwrap()+delta;
+ let peak=fs::read_to_string(base.join("peak")).unwrap().parse::<i32>().unwrap().max(active);
+ fs::write(base.join("active"),active.to_string()).unwrap();fs::write(base.join("peak"),peak.to_string()).unwrap();
+ drop(held);fs::remove_file(lock).unwrap();assert!((0..=4).contains(&active),"more than four actual runnable children");
+}
+struct Active;impl Drop for Active{fn drop(&mut self){alter(-1);}}
+pub fn actual(family:&str,case:&str){
+ alter(1);let _owned=Active;assert_eq!(OWN_CASE.fetch_add(1,Ordering::SeqCst),0,"two exact cases shared one process");
+ assert_eq!(env::var("RUST_TEST_THREADS").unwrap(),"1");assert!(env::var_os("GZ_COVERAGE_CONTEXT_DIR").is_none());
+ if family!="peer"{
+  assert_eq!(env::current_dir().unwrap(),Path::new(env!("CARGO_MANIFEST_DIR")));
+  assert_eq!(env::var("CARGO_MANIFEST_DIR").unwrap(),env!("CARGO_MANIFEST_DIR"));
+  assert_eq!(env::var("CARGO_MANIFEST_PATH").unwrap(),Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml").to_str().unwrap());
+  assert_eq!(env::var("CARGO_PKG_VERSION").unwrap(),"1.2.3");
+ }
+ let base=PathBuf::from(env::var("MARKERS").unwrap());let name=format!("{family}.{case}");
+ let mut marker=fs::OpenOptions::new().write(true).create_new(true).open(base.join(&name)).unwrap();
+ use std::io::Write;write!(marker,"{}",std::process::id()).unwrap();drop(marker);
+ if case=="a"||family=="peer"{
+  let until=Instant::now()+Duration::from_secs(5);
+  while ["local_robot_foundations.a","terrain_walk.a","walking_robot.a","peer.only"].iter().any(|s|!base.join(s).exists()){
+   assert!(Instant::now()<until,"four cross-group actual children were not admitted");thread::sleep(Duration::from_millis(2));
+  }
+ }
+ assert_ne!(env::var("FAIL_CASE").unwrap(),name,"controlled exact-case failure");
+}
+''')
+        (package/'src/main.rs').write_text('fn main(){gz_sim_cli::actual("peer","only");}\n')
+        for name in names:
+            (package/f'examples/{name}.rs').write_text(
+                f'#[test] fn a(){{gz_sim_cli::actual("{name}","a");}}\n'+
+                f'#[test] fn b(){{gz_sim_cli::actual("{name}","b");}}\n'+
+                '#[test] #[ignore="preserved"] fn c_ignored(){panic!("ignored case executed");}\nfn main(){}\n')
+        if empty:
+            (package/'examples/local_robot_foundations.rs').write_text('fn main(){}\n')
+        (package/'tests/cli.rs').write_text('#[test] fn regular(){assert_eq!(std::env::var("CARGO_BIN_EXE_gz-sim-cli").unwrap(),env!("CARGO_BIN_EXE_gz-sim-cli"));gz_sim_cli::actual("regular","only");}\n')
+        output=root/'profile';output.mkdir();(output/'raw').mkdir();private=root/'private';private.mkdir(mode=0o700)
+        markers=root/'markers';markers.mkdir();(markers/'active').write_text('0');(markers/'peak').write_text('0')
+        target=root/'target';target.mkdir()
+        env={k:v for k,v in os.environ.items()if k not in(verify.CLI_CONTEXT_ENV,'RUSTC_WORKSPACE_WRAPPER')}
+        env.update(CARGO_TARGET_DIR=str(target),RUSTC_WRAPPER='',RUSTFLAGS='-C instrument-coverage',RUSTUP_TOOLCHAIN='1.97.1',
+            LLVM_PROFILE_FILE=str(output/'raw/run-%p-%m.profraw'),TMPDIR=str(private),MARKERS=str(markers),
+            FAIL_CASE='terrain_walk.b'if failing else'',RUST_TEST_THREADS='99',GZ_COVERAGE_CASE_WORKERS='99',
+            GZ_VERIFY_DEADLINE=str(min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+90)))
+        runner=output/'coverage-test-runner'
+        subprocess.run(['rustc','--edition=2024','-Dwarnings',str(ROOT/'scripts/coverage-test-runner.rs'),'-o',str(runner)],check=True,env=env,timeout=20)
+        host=next(line[6:]for line in subprocess.check_output(['rustc','-vV'],text=True,env=env,timeout=10).splitlines()if line.startswith('host: '))
+        command=['cargo','test','--offline','-p','gz-sim-cli',*sum((['--example',n]for n in names),[]),'--test','cli',
+            '--message-format=json','--config',f'target.{host}.runner='+json.dumps([str(runner)])]
+        built=subprocess.run([*command,'--no-run'],cwd=root,env=env,capture_output=True,text=True,check=True,timeout=45)
+        rows=verify.cargo_build_rows(built.stdout);roots=sorted(r['executable']for r in rows if r['profile']['test']and r.get('executable'))
+        peer,=[r['executable']for r in rows if r['target']['kind']==['bin']and r['profile']['test']is False]
+        return root,package,output,private,markers,env,runner,rows,dict(name='cli',command=command,test_executables=roots),peer
+
+    def test_four_cpu_exact_cases_reclaim_shared_slots_without_nested_workers_or_losing_results(self):
+        for failing in (False,True):
+            with self.subTest(failing=failing):
+                root,package,output,private,markers,env,runner,rows,item,peer=self.shared_case_fixture(failing=failing)
+                def runtime():return verify.prepared_cli_execution(item,rows,output,env,runner,[item],output/'plan.json')
+                peer_job=dict(command=[peer],cwd=package,env=dict(env,RUST_TEST_THREADS='1',LLVM_PROFILE_FILE=str(output/'raw/peer-%p-%m.profraw')),
+                              directory=output,label='independent-peer')
+                with patch.object(verify,'ROOT',root),patch.dict(os.environ,{'TMPDIR':str(private)}), \
+                        patch.object(verify.os,'cpu_count',return_value=4),patch.object(verify.os,'sched_getaffinity',return_value=set(range(4))):
+                    result,other=verify.profile_process.run_many([runtime,peer_job],workers=2)
+                self.assertEqual(result.returncode==0,not failing,result.stderr);self.assertEqual(other.returncode,0,other.stderr)
+                self.assertEqual((item['binary_workers'],item['case_workers_per_binary']),(4,1))
+                self.assertEqual(item['case_execution_policy'],'shared-command-budget')
+                self.assertEqual(len(item['case_discovery']),3);self.assertEqual(len(item['executions']),10)
+                self.assertEqual((markers/'active').read_text(),'0');self.assertEqual((markers/'peak').read_text(),'4')
+                actual={p.name:p.read_text()for p in markers.iterdir()if p.name not in('active','peak')}
+                self.assertEqual(set(actual),{n+'.'+case for n in verify.CLI_CASE_FAMILIES for case in('a','b')}|{'peer.only','regular.only'})
+                self.assertEqual(len(set(actual.values())),8,'actual cases and sibling must each own one process')
+                self.assertEqual(sum(row['returncode']!=0 for row in item['executions']),int(failing))
+                self.assertEqual(result.stdout,''.join((output/r['stdout']).read_text()for r in item['executions']))
+                for row in item['executions']:
+                    self.assertEqual(row['cwd'],str(package));self.assertEqual(row['environment_overrides']['RUST_TEST_THREADS'],'1')
+                    self.assertEqual(row['executable_sha256_before'],row['executable_sha256_after'])
+                    self.assertTrue(any((output/'raw').glob(row['raw_prefix']+'*.profraw')))
+                    if 'logical_case'in row:
+                        case=row['logical_case'];proof=item['case_discovery'][row['executable']]
+                        self.assertEqual(row['argv'],[row['executable'],'--exact',case['name'],'--test-threads=1'])
+                        self.assertEqual(case['ignored'],case['name']in proof['ignored']);self.assertEqual(case['total_cases'],3)
+                        self.assertEqual(proof['cases'],['a','b','c_ignored']);self.assertEqual(proof['ignored'],['c_ignored'])
+                self.assertEqual(list(private.iterdir()),[])
+
+    def test_shared_exact_case_guards_preserve_family_identity_ignore_policy_and_one_case_summary(self):
+        good='test selected ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.01s\n'
+        card=dict(name='selected',ignored=False,total_cases=3)
+        verify.check_cli_case_result(subprocess.CompletedProcess([],0,good,''),card)
+        ignored=good.replace('... ok','... ignored, retained').replace('1 passed','0 passed').replace('0 ignored','1 ignored')
+        verify.check_cli_case_result(subprocess.CompletedProcess([],0,ignored,''),dict(card,ignored=True))
+        for wrong in (good.replace('selected','foreign'),good.replace('2 filtered out','0 filtered out'),good+good,ignored):
+            with self.subTest(wrong=wrong),self.assertRaisesRegex(ValueError,'exact case'):
+                verify.check_cli_case_result(subprocess.CompletedProcess([],0,wrong,''),card)
+        self.assertEqual(verify.cli_case_order(['a',verify.CLI_FIRST_CASE,'z']),[verify.CLI_FIRST_CASE,'a','z'])
+        with tempfile.TemporaryDirectory()as tmp:
+            root=Path(tmp).resolve();source=root/'crates/gz-sim-cli/examples/terrain_walk.rs';source.parent.mkdir(parents=True);source.write_text('// Source\n')
+            exe=root/'target/debug/examples/terrain_walk-0123456789abcdef';exe.parent.mkdir(parents=True);exe.write_bytes(b'ELF')
+            row=dict(target=dict(name='terrain_walk',kind=['example'],src_path=str(source)))
+            with patch.object(verify,'ROOT',root):
+                self.assertTrue(verify.cli_case_family(str(exe),row,root/'target'))
+                for defect in ('hash','directory','source'):
+                    other=str(exe)if defect=='source'else str(exe).replace('0123456789abcdef','foreign')if defect=='hash'else str(exe).replace('/debug/examples/','/debug/deps/')
+                    record=json.loads(json.dumps(row))
+                    if defect=='source':record['target']['src_path']=str(root/'foreign.rs')
+                    with self.subTest(defect=defect),self.assertRaisesRegex(ValueError,'canonical Cargo target'):
+                        verify.cli_case_family(other,record,root/'target')
+                row['target']['kind']=['test'];self.assertFalse(verify.cli_case_family(str(exe),row,root/'target'))
+
+
+    def test_shared_exact_case_zero_real_harness_refuses_before_any_body(self):
+        root,package,output,private,markers,env,runner,rows,item,_=self.shared_case_fixture(empty=True)
+        with patch.object(verify,'ROOT',root),patch.dict(os.environ,{'TMPDIR':str(private)}), \
+                patch.object(verify.os,'cpu_count',return_value=4),patch.object(verify.os,'sched_getaffinity',return_value=set(range(4))):
+            with self.assertRaisesRegex(ValueError,'case roster is empty'):
+                verify.prepared_cli_execution(item,rows,output,env,runner,[item],output/'plan.json')
+        self.assertEqual({p.name for p in markers.iterdir()},{'active','peak'})
+        self.assertEqual((markers/'active').read_text(),'0');self.assertEqual((markers/'peak').read_text(),'0')
+        self.assertEqual(list(private.iterdir()),[])
+        self.assertTrue(list(output.glob('tests-cli-cases-*-all.stdout')))

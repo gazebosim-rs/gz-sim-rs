@@ -853,6 +853,64 @@ def check_scene_module_result(result, module, suite_cases):
         raise ValueError("scene logical module runtime omitted or added listed cases")
 
 
+CLI_CASE_FAMILIES = frozenset(("local_robot_foundations", "terrain_walk", "walking_robot"))
+CLI_FIRST_CASE = "sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison"
+
+
+def cli_case_family(executable, artifact, target):
+    """Match only the existing runner's exact, canonical isolated examples."""
+    record = artifact["target"]; name = record["name"]
+    if record["kind"] != ["example"] or name not in CLI_CASE_FAMILIES:
+        return False
+    source = ROOT / "crates/gz-sim-cli/examples" / (name + ".rs")
+    path = Path(executable)
+    if (record["src_path"] != str(source) or source.resolve() != source or not source.is_file()
+            or path.parent != target / "debug/examples"
+            or re.fullmatch(re.escape(name) + r"-[0-9a-fA-F]{16}", path.name) is None):
+        raise ValueError("isolated CLI case family differs from its canonical Cargo target")
+    return True
+
+
+def discover_cli_cases(executable, artifact, context, directory, index, channel_budget):
+    """Retain real listings without a parent runner occupying a CPU slot."""
+    source = artifact["target"]["src_path"]
+    proof = dict(source=source, source_sha256=hashlib.sha256(Path(source).read_bytes()).hexdigest())
+    listings = {}
+    for label, flags in (("all", []), ("ignored", ["--ignored"])):
+        stem = f"tests-cli-cases-{index:03d}-{label}"
+        selected = dict(context["env"]); selected.pop(CLI_CONTEXT_ENV)
+        selected["LLVM_PROFILE_FILE"] = str(directory / "cli-discovery-raw" / (stem + "-%p-%m.profraw"))
+        result = profile_process.run([executable, *flags, "--list", "--format", "terse"],
+            cwd=Path(context["cwd"]), env=selected, directory=directory, label=stem, channel_budget=channel_budget)
+        result.check_returncode(); listings[label] = scene_suite_listing(result.stdout)
+        for channel in ("stdout", "stderr"):
+            proof[label + "_" + channel] = stem + "." + channel
+            proof[label + "_" + channel + "_sha256"] = hashlib.sha256((directory / (stem + "." + channel)).read_bytes()).hexdigest()
+    if not listings["all"] or not set(listings["ignored"]) <= set(listings["all"]):
+        raise ValueError("isolated CLI case roster is empty or has an unknown ignored case")
+    return dict(proof, cases=listings["all"], ignored=listings["ignored"])
+
+
+def cli_case_order(names):
+    # Preserve the maintained runner's sole explicit case-ordering choice.
+    names = list(names)
+    if CLI_FIRST_CASE in names:
+        index = names.index(CLI_FIRST_CASE)
+        names[0], names[index] = names[index], names[0]
+    return names
+
+
+def check_cli_case_result(result, case):
+    if result.returncode:
+        return  # Retain actual failures; they can never qualify.
+    ignored = int(case["ignored"])
+    summaries = re.findall(r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; 0 measured; (\d+) filtered out; finished in [0-9.]+s", result.stdout)
+    observed = re.findall(r"(?m)^test ([A-Za-z0-9_:]+) \.\.\. ", result.stdout)
+    if (len(summaries) != 1 or tuple(map(int, summaries[0])) != (1-ignored, 0, ignored, case["total_cases"]-1)
+            or observed != [case["name"]]):
+        raise ValueError("isolated CLI runtime omitted, added or changed its exact case")
+
+
 HEADLESS_TEST_GROUPS = ("primary", "cli", "scene")
 
 
@@ -1074,7 +1132,9 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
     request = int(env.get("GZ_COVERAGE_CASE_WORKERS", env.get("RUST_TEST_THREADS", str(max(1, available // 2)))))
     if request <= 0:
         raise ValueError("invalid CLI case-worker request")
-    cases = min(request, 4, max(1, available // 2)) if group == "cli" else 1
+    shared_cases = (group == "cli" and available <= 4
+                    and any(cli_case_family(executable, record, target) for executable, record in roots.items()))
+    cases = 1 if shared_cases or group == "primary" else min(request, 4, max(1, available // 2))
     if cases <= 0:
         raise ValueError("invalid primary libtest worker request")
     # A CLI parent may itself own several case processes. Leave capacity for
@@ -1161,7 +1221,7 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
             contexts[argv[0]] = context; stamps[path] = stamp; context_hashes[argv[0]] = stamp[0]
         if set(contexts) != set(roots):
             raise ValueError("Cargo discovery omitted a selected CLI executable")
-        jobs = []; before_hashes = {}; units = []
+        jobs = []; before_hashes = {}; units = []; case_lanes = []
         layout = scene_suite_layout(ROOT) if group == "primary" else {}
         for suite_index, executable in enumerate(ordered):
             suite_source = roots[executable]["target"]["src_path"]
@@ -1171,25 +1231,43 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                 proof["source"] = suite_source
                 item.setdefault("suite_discovery", {})[executable] = proof
                 count = sum(len(card["cases"]) for card in proof["modules"].values())
-                units.extend((executable, module, card, count) for module, card in sorted(proof["modules"].items()))
+                units.extend((executable, module, card, count, None) for module, card in sorted(proof["modules"].items()))
+            elif shared_cases and cli_case_family(executable, roots[executable], target):
+                proof = discover_cli_cases(executable, roots[executable], contexts[executable], directory,
+                                           suite_index, channel_budget)
+                item.setdefault("case_discovery", {})[executable] = proof
+                case_lanes.append([(executable, None, None, None, dict(name=name,
+                    ignored=name in proof["ignored"], total_cases=len(proof["cases"])))
+                    for name in cli_case_order(proof["cases"])])
             else:
-                units.append((executable, None, None, None))
+                units.append((executable, None, None, None, None))
+        if case_lanes:
+            # Original families already used one process per exact case. Admit
+            # those actual children directly, so an idle sibling group lends its
+            # capacity rather than leaving an opaque parent with one serial lane.
+            lanes = [*case_lanes, units]
+            units = [lane[index] for index in range(max(map(len, lanes))) for lane in lanes if index < len(lane)]
+            cases = 1; workers = min(4, available, len(units))
+            item.update(case_execution_policy="shared-command-budget", case_workers_per_binary=cases, binary_workers=workers)
         if len(units) > 1024:
-            raise ValueError("scene logical execution roster exceeds bound")
-        for index, (executable, module, module_card, suite_cases) in enumerate(units):
+            raise ValueError("prepared logical execution roster exceeds bound")
+        for index, (executable, module, module_card, suite_cases, exact_case) in enumerate(units):
             context = contexts[executable]; label = f"tests-{group}-{index:03d}"; prefix = f"{group}-exec-{index:03d}-"
             runtime_env = dict(context["env"]); runtime_env.pop(CLI_CONTEXT_ENV)
             runtime_env["LLVM_PROFILE_FILE"] = str(raw.with_name(prefix + raw.name))
             overrides = dict(LLVM_PROFILE_FILE=runtime_env["LLVM_PROFILE_FILE"])
-            if group == "primary":
+            if group == "primary" or case_lanes:
                 runtime_env["RUST_TEST_THREADS"] = str(cases)
                 overrides["RUST_TEST_THREADS"] = str(cases)
             binary_paths = binaries[roots[executable]["package_id"]]
             argv = context["argv"][:-1]
             if module is not None:
                 argv = [*argv, module + "::", "--test-threads=1"]
+            elif exact_case is not None:
+                argv = [executable, "--exact", exact_case["name"], "--test-threads=1", *args]
             invocation = [str(runner), *argv]
-            before_hashes[executable] = hashlib.sha256(Path(executable).read_bytes()).hexdigest()
+            if executable not in before_hashes:
+                before_hashes[executable] = hashlib.sha256(Path(executable).read_bytes()).hexdigest()
             item["executions"].append(dict(index=index, label=label, executable=executable,
                 package_id=roots[executable]["package_id"], manifest_path=roots[executable]["manifest_path"], cwd=context["cwd"],
                 command=invocation, argv=argv, executable_sha256_before=before_hashes[executable],
@@ -1201,6 +1279,8 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                 stdout=label+".stdout", stderr=label+".stderr", returncode=None, stdout_sha256=None, stderr_sha256=None))
             if module is not None:
                 item["executions"][-1]["logical_module"] = dict(name=module, **module_card, suite_cases=suite_cases)
+            elif exact_case is not None:
+                item["executions"][-1]["logical_case"] = exact_case
             jobs.append(dict(command=invocation, cwd=Path(context["cwd"]), env=runtime_env,
                              directory=directory, label=label, channel_budget=channel_budget))
         write_test_group_plan(plan_path, plan)
@@ -1220,6 +1300,8 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
             cli_check_runtime_counters(result, raw.parent, row["raw_prefix"])
             if "logical_module" in row:
                 check_scene_module_result(result, row["logical_module"], row["logical_module"]["suite_cases"])
+            if "logical_case" in row:
+                check_cli_case_result(result, row["logical_case"])
             return result
         results = profile_process.run_many([lambda index=index: execute(index) for index in range(len(jobs))], workers=workers)
         for path, stamp in stamps.items():
@@ -2567,6 +2649,13 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                             if (not isinstance(filename, str) or re.fullmatch(r"tests-primary-suite-[0-9]{3}-(all|ignored)\.(stdout|stderr)", filename) is None):
                                 raise ValueError("unsafe scene suite discovery channel")
                             required.append(filename)
+                for proof in group.get("case_discovery", {}).values():
+                    for variant in ("all", "ignored"):
+                        for channel in ("stdout", "stderr"):
+                            filename = proof.get(variant + "_" + channel)
+                            if (not isinstance(filename, str) or re.fullmatch(r"tests-cli-cases-[0-9]{3}-(all|ignored)\.(stdout|stderr)", filename) is None):
+                                raise ValueError("unsafe CLI case discovery channel")
+                            required.append(filename)
                 for row in group.get("executions", []):
                     for channel in ("stdout", "stderr"):
                         name = row.get(channel)
@@ -2575,6 +2664,15 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                                 or name != f"tests-{group_name}-{int(match[1]):03d}.{channel}"):
                             raise ValueError("unsafe prepared CLI channel")
                         required.append(name)
+                # Failed listing/roster admission can stop before a proof enters
+                # the plan. Keep those original diagnostic channels as well.
+                listing_paths = [*base.glob("tests-cli-cases-*"), *base.glob("tests-primary-suite-*")]
+                if len(listing_paths) > 4096:
+                    raise ValueError("partial runtime listing channel bound exceeded")
+                for path in sorted(listing_paths):
+                    if re.fullmatch(r"tests-(cli-cases|primary-suite)-[0-9]{3}-(all|ignored)\.(stdout|stderr)", path.name) is None:
+                        raise ValueError("unsafe partial runtime listing channel")
+                    required.append(path.name)
                 for raw_file in sorted((base / f"{group_name}-discovery-raw").glob("*.profraw")):
                     required.append(str(raw_file.relative_to(base)))
         for diagnostic in ("tests.stdout", "tests.stderr", f"{profile}-build.stdout", f"{profile}-build.stderr"):
