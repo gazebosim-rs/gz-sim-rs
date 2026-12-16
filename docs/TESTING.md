@@ -74,6 +74,22 @@ No Cargo fingerprints or build-product timestamps are rewritten. All rebuilds,
 cache I/O and setup/cleanup consume the same deadline. Earlier profile evidence
 cannot qualify the changed policy, and no warming or retry is excluded from timing.
 
+Scene integration targets share eight suite compiler units while the maintained
+executor selects each original module in a separate fresh process. Original test
+bodies, case names, standalone targets and numeric/coverage oracles remain inputs
+to the full Source and roster gates. This layout change has not yet demonstrated
+whole-cycle throughput.
+
+The scene manifest alone has a narrow compiler-storage compatibility projection:
+`autotests=false` and unique explicit integration-test name/path tables may change
+without discarding compatible libraries, only when every other parsed manifest
+field exactly matches the authenticated pre-suite baseline. Unknown target keys,
+foreign paths, changed dependencies/features/package/build/lib/example/profile
+semantics and other manifests retain their actual hash and namespace separation.
+The projection never substitutes a historical manifest for Cargo or Source/evidence
+authentication; Cargo fingerprints all actual test targets. No build product,
+fingerprint, source timestamp or passing test result is adopted by this projection.
+
 Build caches retain selected expensive compiler executables as well as libraries. A cache hit is
 never a test result: Cargo validates the current graph, every retained test runs,
 and each run writes fresh RAW counters and evidence. Executable selection is

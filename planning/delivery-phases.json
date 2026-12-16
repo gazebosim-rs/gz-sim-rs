@@ -71811,12 +71811,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "adaptive_compiler_allocation_after_failed_attempt20",
+    "state": "scene_integration_suite_source_implementation_after_failed_attempt22",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-adaptive-compiler-allocation-20261216",
-    "parent_commit": "12da2b4f7821ab8876980f06c8e600d0f40776ab",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-shared-test-suites-20261216",
+    "parent_commit": "4d357b3430626c74af50e28c60824b2dbcaa35c8",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Attempt20 passed the local normal in21m21.500s and package chain; hosted coverage failed its budgets in27m34s. Local audit read allocation and browser proof also failed. Current correction is unchecked.",
+    "verification_snapshot_status": "Attempt21 full local normal, independent local audit and package passed. Fresh affected22 app passed; hosted22 all three coverage roles failed budget. Current suite correction unchecked.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,7 +71841,7 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "Early pressure builds took about one minute, but a static two-worker compiler cap stretched hosted full builds to14m15/14m20. Both complete renderer graphs rebuilt534 executables and reused45. Whole-cycle success remains unproven.",
+    "performance_effectiveness": "Eight scene suite compiler units retain original module subprocess isolation; narrowly authenticated layout-only manifest projection retains compatible libraries. Whole-cycle effect UNMEASURED.",
     "obsolete_cleanup": {
       "records": 162,
       "elapsed_seconds": 26.789423149079084,
@@ -71851,29 +71851,42 @@
     }
   },
   "current_R14_verification": {
-    "state": "failed_attempt20_correction_in_progress",
+    "state": "failed_attempt22_suite_correction_in_progress",
     "accepted": false,
-    "revision": "12da2b4f7821ab8876980f06c8e600d0f40776ab",
-    "run_id": 49727642897,
-    "attempt": 1,
-    "normal_actual_exit": 0,
-    "normal_elapsed_seconds": 1281.5001877269242,
-    "local_controller_elapsed_seconds": 1284.333435201086,
-    "Python_tests": 561,
-    "hosted_Python_elapsed_seconds": 68.594,
+    "revision": "4d357b3430626c74af50e28c60824b2dbcaa35c8",
+    "tree": "27f7bda1f8ed3ad4ddc95581eca0fccc5f95fea3",
+    "run_id": 49742041161,
     "hosted_state": "failure",
-    "hosted_elapsed_seconds": 1654,
-    "actual_failures": [
-      "All three hosted coverage jobs exhausted work budgets; a static two-worker Cargo cap left capacity unused after pressure ended.",
-      "Local independent audit reached its read allocation during final custody rehash, after four byte-exact RAW comparisons.",
-      "Finite browser event queue closed with4002; later caller received unattributed SIGTERM and control/shutdown proof remained incomplete."
+    "hosted_completed_at": "2026-12-16T07:42:23Z",
+    "hosted_failure": "All three coverage roles exhausted work budgets.",
+    "reused_components": "Exact authenticated attempt21 local normal, independent local audit and package; original outcomes unchanged.",
+    "first_clean_admission": "Refused original mode0664 local audit before container creation; preserved failure; byte-exact0600 copy admitted by corrected affected caller.",
+    "app_actual_exit": 0,
+    "app_elapsed_seconds": 235.15811215806752,
+    "wire_test_seconds": 3.57,
+    "finite_examples": 41,
+    "browser_controls": [
+      "Resume epoch0 time1000000ns pausedfalse",
+      "Pause epoch0 time14197000000ns pausedtrue",
+      "Reset epoch1 time0 pausedtrue",
+      "Owned launcher exit0 and expected connection loss after owned shutdown"
     ],
+    "app_scope": "World controls/shutdown plus installed wire RGBD/XYZRGB; no image/cloud visualization claim.",
     "correction_scope": [
-      "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
-      "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state.",
-      "Correct audit read allocation with preserved originals and authenticated completed-result reuse; complete finite browser proof."
+      "Share scene test compiler units in eight suites while preserving every original module body and fresh module subprocess.",
+      "Preserve compatible scene library cache namespace only for authenticated integration-target-layout changes; Cargo and Source gates use actual full manifest.",
+      "Bind IMU no-acquisition readiness/retirement to its original five-second deadline, including listener setup; preserve numerical and hold assertions."
     ],
-    "next": "Finish the bounded implementation and independent Source review before affected verification; never renew the expired attempt20 deadline."
+    "new_correction_checks_run": false,
+    "new_correction_normal": null,
+    "new_correction_hosted": null,
+    "next": "Complete and independently review the bounded Source batch, then one consolidated required verification cycle; no unchanged retry or phase acceptance.",
+    "actual_additional_failure": "Core-renderer IMU reference-frame no-acquisition retirement used a 16-iteration poll; correction retains original five-second deadline including listener setup and unchanged acquisition/hold oracles.",
+    "hosted_build_seconds": {
+      "headless": 507,
+      "core_renderer": 548,
+      "companion": 601
+    }
   },
   "R14_previous_cache_capacity_selection": {
     "state": "cache_capacity_and_fresh_trigger_source_implementation",
@@ -73257,5 +73270,95 @@
       },
       "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
     }
+  },
+  "R14_previous_attempt20_checkpoint": {
+    "current_R14_selection": {
+      "state": "adaptive_compiler_allocation_after_failed_attempt20",
+      "owner_authorized": "2026-12-15",
+      "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-adaptive-compiler-allocation-20261216",
+      "parent_commit": "12da2b4f7821ab8876980f06c8e600d0f40776ab",
+      "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
+      "verification_snapshot_status": "Attempt20 passed the local normal in21m21.500s and package chain; hosted coverage failed its budgets in27m34s. Local audit read allocation and browser proof also failed. Current correction is unchecked.",
+      "contract": "docs/R14_INSTALLED_RGBD.md",
+      "checks_run": false,
+      "accepted": false,
+      "qualified": false,
+      "normal_result": null,
+      "hosted_result": null,
+      "timing_seconds": null,
+      "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results.",
+      "test_profile": {
+        "opt_level": 1,
+        "debug_assertions": true,
+        "overflow_checks": true,
+        "codegen_units": 16,
+        "package_opt_levels": {
+          "gz-physics-rapier:1.2.0": 2,
+          "gz-physics-multifidelity:1.2.0": 2,
+          "gz-physics-xpbd:1.2.0": 2,
+          "rapier3d-f64:0.36.1": 2,
+          "parry3d-f64:0.31.1": 2,
+          "glamx:0.3.1": 2,
+          "glam:0.33.12": 2,
+          "libm:0.2.16": 2
+        }
+      },
+      "performance_effectiveness": "Early pressure builds took about one minute, but a static two-worker compiler cap stretched hosted full builds to14m15/14m20. Both complete renderer graphs rebuilt534 executables and reused45. Whole-cycle success remains unproven.",
+      "obsolete_cleanup": {
+        "records": 162,
+        "elapsed_seconds": 26.789423149079084,
+        "free_before": 69049372672,
+        "free_after": 90868256768,
+        "actual_exit": 0
+      }
+    },
+    "current_R14_verification": {
+      "state": "failed_attempt20_correction_in_progress",
+      "accepted": false,
+      "revision": "12da2b4f7821ab8876980f06c8e600d0f40776ab",
+      "run_id": 49727642897,
+      "attempt": 1,
+      "normal_actual_exit": 0,
+      "normal_elapsed_seconds": 1281.5001877269242,
+      "local_controller_elapsed_seconds": 1284.333435201086,
+      "Python_tests": 561,
+      "hosted_Python_elapsed_seconds": 68.594,
+      "hosted_state": "failure",
+      "hosted_elapsed_seconds": 1654,
+      "actual_failures": [
+        "All three hosted coverage jobs exhausted work budgets; a static two-worker Cargo cap left capacity unused after pressure ended.",
+        "Local independent audit reached its read allocation during final custody rehash, after four byte-exact RAW comparisons.",
+        "Finite browser event queue closed with4002; later caller received unattributed SIGTERM and control/shutdown proof remained incomplete."
+      ],
+      "correction_scope": [
+        "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
+        "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state.",
+        "Correct audit read allocation with preserved originals and authenticated completed-result reuse; complete finite browser proof."
+      ],
+      "next": "Finish the bounded implementation and independent Source review before affected verification; never renew the expired attempt20 deadline."
+    }
+  },
+  "R14_previous_attempt21_checkpoint": {
+    "revision": "4d357b3430626c74af50e28c60824b2dbcaa35c8",
+    "tree": "27f7bda1f8ed3ad4ddc95581eca0fccc5f95fea3",
+    "accepted": false,
+    "normal_actual_exit": 0,
+    "normal_elapsed_seconds": 1278.8277924589347,
+    "headless_passed": 4374,
+    "renderer_passed": 3785,
+    "Python_tests": 565,
+    "local_audit_state": "NEXT_MAJOR_INTEGRATED_PRODUCTION_RETAINED_AUDIT_CLEAR",
+    "local_audit_sha256": "4231b7d25d2025f5993faa9b400d6b45c647c8c0884e24ae1f1503724a3a196c",
+    "package_components_actual_exit": {
+      "package_build": 0,
+      "assembly": 0,
+      "safe_extract": 0,
+      "relocated_manifest": 0
+    },
+    "browser_actual_exit": 1,
+    "browser_elapsed_seconds": 168.76036339695565,
+    "browser_failure": "Finite deadline before any HTTP GET or browser interaction; original failure preserved.",
+    "hosted_run_id": 49736065811,
+    "hosted_state": "failure"
   }
 }

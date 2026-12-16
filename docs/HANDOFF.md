@@ -1,3 +1,48 @@
+# Current R14 work: share scene integration-test compiler units
+
+R14 remains unaccepted. Exact `4d357b34` passed its full local normal in
+**21m18.828s**: headless 4,374 tests, renderer 3,785 and Python 565. Its independent
+local DATA audit and all four package components passed. The original attempt21
+browser proof failed at its finite deadline before any browser interaction;
+that failure remains preserved.
+
+Affected attempt22 reused only those authenticated, unchanged local/package
+results and ran a fresh app and hosted workflow under a new common deadline.
+The app passed in **235.158s**, including the installed wire test in **3.57s**,
+41 finite examples, Resume/Pause/Reset acknowledgements and owned launcher exit0.
+Its browser proves world controls and shutdown; RGBD/XYZRGB publication is proved
+by the wire test. The first reuse admission refused the original audit report's
+mode0664 before creating a container; the corrected attempt used a byte-exact0600
+copy and retained the refusal. Hosted run
+[49742041161](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49742041161)
+finished failed at **2026-12-16T07:42:23Z**: all three coverage jobs exhausted
+their budgets. Core-renderer also exposed an IMU no-acquisition retirement fixture
+with a 16-iteration poll; the correction uses its original five-second deadline,
+including listener setup, with unchanged acquisition/hold oracles. Full hosted
+builds improved to **8m27s headless, 9m08s core-renderer and 10m01s companion**;
+this cache improvement is insufficient for acceptance. No unchanged retry is selected.
+
+The bounded correction in `gz-sim-r14-shared-test-suites-20261216`, over `4d357b34`,
+consolidates scene integration targets into eight suite binaries while retaining
+standalone targets and every original module body. The executor must still run
+each original module in a fresh subprocess with the same cases, numeric oracles,
+coverage and deadline guards. This targets redundant compiler/linker work, without
+claiming a measured speedup before final verification.
+
+Compiler-storage identity projects only the scene manifest's integration-target
+layout onto its authenticated pre-suite baseline. All remaining manifest semantics
+must exactly match that baseline; dependency, feature, package, build, library,
+example and profile changes still select a different namespace. Cargo receives the
+full current manifest and fingerprints the actual suite units. Full Source,
+metadata and evidence authentication also retain the current manifest bytes.
+No compiler fingerprints, product timestamps or cached test results are rewritten.
+Complete implementation, regression Source, documentation and independent review
+before one consolidated required cycle. No checks have run on this correction.
+Main remains `eb756a08`; Fuel, the persistent demo, compiler products, original
+failures and pending/frozen worktrees remain preserved.
+
+## Previous checkpoint preserved
+
 # Current R14 work: reclaim compiler capacity after pressure tests
 
 R14 remains unaccepted. Exact candidate `12da2b4f` passed the complete local

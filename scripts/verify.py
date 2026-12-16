@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import tomllib
 import time
 
 # Keep the source-bound proto proof independent of renderer test support.
@@ -33,6 +34,10 @@ TEST_CODEGEN_UNITS = 16
 # Cargo fingerprints actual profile changes; the current contract and every
 # artifact's optimization/safety policy remain independently authenticated.
 COVERAGE_CACHE_ABI_SHA256 = "e554e37867b039328742bba54f612ef77a52425ae86335b46f5d823346ce594e"
+# Storage compatibility for the pre-suite scene manifest only. These are not
+# current Source hashes: full manifests remain inputs to Cargo and evidence.
+SCENE_MANIFEST_BASELINE_SHA256 = "71a8182a477d0ed567927b05cc45277752291d6d7cb0dc8eebb868c7a142cb34"
+SCENE_MANIFEST_SEMANTICS_SHA256 = "164fa8cb6cee2959121c1c23e54e748848d76ff4726c918b8c173e057f95c885"
 TEST_PACKAGE_OPT_LEVELS = {
     "gz-physics-rapier:1.2.0": 2,
     "gz-physics-multifidelity:1.2.0": 2,
@@ -102,6 +107,43 @@ def build_target(lane):
     return target
 
 
+def compiler_input_digest(path):
+    """Project only a compatible scene integration-target layout for storage."""
+    raw = path.read_bytes()
+    actual = hashlib.sha256(raw).hexdigest()
+    if (path != ROOT / "crates/gz-sim-scene/Cargo.toml"
+            or actual == SCENE_MANIFEST_BASELINE_SHA256 or len(raw) > 128 * 1024):
+        return actual
+    try:
+        manifest = tomllib.loads(raw.decode("utf-8"))
+        package = manifest.get("package")
+        targets = manifest.get("test")
+        if (not isinstance(package, dict) or package.get("autotests") is not False
+                or not isinstance(targets, list) or not 1 <= len(targets) <= 256):
+            return actual
+        names, paths = set(), set()
+        for target in targets:
+            if not isinstance(target, dict) or set(target) != {"name", "path"}:
+                return actual
+            name, source = target["name"], target["path"]
+            if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", name)
+                    or not isinstance(source, str)
+                    or not re.fullmatch(r"tests/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.rs", source)
+                    or name in names or source in paths):
+                return actual
+            names.add(name)
+            paths.add(source)
+        del package["autotests"]
+        del manifest["test"]
+        semantic = hashlib.sha256(json.dumps(
+            manifest, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+        if semantic == SCENE_MANIFEST_SEMANTICS_SHA256:
+            return SCENE_MANIFEST_BASELINE_SHA256
+    except (UnicodeError, tomllib.TOMLDecodeError, TypeError, ValueError):
+        pass
+    return actual  # All other changes retain a distinct compiler namespace.
+
+
 @contextmanager
 def build_cache():
     """Cache compiler products only; every invocation still runs fresh checks."""
@@ -132,7 +174,7 @@ def build_cache():
                     "inputs": {str(p.relative_to(ROOT)): (
                                    COVERAGE_CACHE_ABI_SHA256
                                    if p == ROOT / "planning/coverage-profiles.json"
-                                   else hashlib.sha256(p.read_bytes()).hexdigest())
+                                   else compiler_input_digest(p))
                                for p in inputs},
                     "flags": {k: v for k, v in os.environ.items()
                               if k.startswith(("CARGO_PROFILE_", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"))
@@ -703,12 +745,121 @@ def cargo_build_rows(output):
     return rows
 
 
+SCENE_SUITE_MANIFEST = "planning/scene-integration-suites.json"
+
+
+def scene_suite_layout(root):
+    """Close Cargo's explicit targets over every original integration module."""
+    package = root / "crates/gz-sim-scene"
+    manifest = package / "Cargo.toml"
+    if not manifest.is_file():
+        return {}
+    cargo = tomllib.loads(manifest.read_text())
+    if cargo.get("package", {}).get("autotests") is not False:
+        return {}  # Retained older/native fixtures still use ordinary Cargo roots.
+    data = json.loads((root / SCENE_SUITE_MANIFEST).read_text())
+    if (set(data) != {"version", "package", "suites", "standalone"} or data["version"] != 1
+            or data["package"] != "gz-sim-scene" or not isinstance(data["suites"], dict)
+            or not 8 <= len(data["suites"]) <= 12 or not isinstance(data["standalone"], list)):
+        raise ValueError("invalid scene integration suite manifest")
+    all_sources = set(); targets = []; suites = {}
+    def admit(name):
+        if (not isinstance(name, str) or not re.fullmatch(r"crates/gz-sim-scene/tests/[a-z][a-z0-9_]*\.rs", name)
+                or name in all_sources):
+            raise ValueError("duplicate or unsafe scene integration module")
+        path = root / name
+        if path.resolve() != path or not path.is_file():
+            raise ValueError("scene integration module escaped Source")
+        all_sources.add(name)
+        return path
+    for name in data["standalone"]:
+        path = admit(name); targets.append({"name": path.stem, "path": "tests/" + path.name})
+    for name, sources in data["suites"].items():
+        if (not re.fullmatch(r"scene_suite_[0-9]{2}", name) or not isinstance(sources, list)
+                or not sources or len(sources) > 64 or sources != sorted(sources)):
+            raise ValueError("invalid scene suite/module roster")
+        paths = [admit(source) for source in sources]
+        wrapper = package / "tests/suites" / (name + ".rs")
+        body = ("// Copyright (C) 2026 Open Source Robotics Foundation\n"
+                "// SPDX-License-Identifier: Apache-2.0\n"
+                "// Original integration modules retain their source paths and run in separate processes.\n")
+        body += "".join(f'#[path = "../{path.name}"]\nmod {path.stem};\n' for path in paths)
+        if wrapper.resolve() != wrapper or wrapper.read_text() != body:
+            raise ValueError("scene suite wrapper differs from its complete module roster")
+        suites[str(wrapper)] = {path.stem: str(path.relative_to(root)) for path in paths}
+        targets.append({"name": name, "path": "tests/suites/" + name + ".rs"})
+    physical = {str(path.relative_to(root)) for path in (package / "tests").glob("*.rs")}
+    if all_sources != physical or len(all_sources) > 1024:
+        raise ValueError("scene suite partition omits or adds an original integration module")
+    if sorted(cargo.get("test", []), key=lambda row: row.get("name", "")) != sorted(targets, key=lambda row: row["name"]):
+        raise ValueError("Cargo scene test targets differ from suite/standalone closure")
+    if {str(path) for path in (package / "tests/suites").glob("*.rs")} != set(suites):
+        raise ValueError("undeclared scene suite Source")
+    return suites
+
+
+def scene_suite_inputs(root):
+    layout = scene_suite_layout(root)
+    return ([root / SCENE_SUITE_MANIFEST, *(Path(path) for path in layout),
+             *(root / name for modules in layout.values() for name in modules.values())] if layout else [])
+
+
+def scene_suite_listing(text):
+    lines = [line for line in text.splitlines() if line]
+    names = []
+    for line in lines:
+        match = re.fullmatch(r"([A-Za-z0-9_:]+): test", line)
+        if match is None or match[1] in names or len(names) >= 10000:
+            raise ValueError("invalid or duplicate scene suite test listing")
+        names.append(match[1])
+    return sorted(names)
+
+
+def discover_scene_modules(executable, modules, context, directory, index, channel_budget):
+    """Retain actual full/ignored listings; each module is a separate runtime."""
+    raw = directory / "primary-discovery-raw"
+    proof = {"modules": {}}
+    lists = {}
+    for label, flags in (("all", []), ("ignored", ["--ignored"])):
+        stem = f"tests-primary-suite-{index:03d}-{label}"
+        selected = dict(context["env"]); selected.pop(CLI_CONTEXT_ENV)
+        selected["LLVM_PROFILE_FILE"] = str(raw / (stem + "-%p-%m.profraw"))
+        result = profile_process.run([executable, *flags, "--list", "--format", "terse"], cwd=Path(context["cwd"]),
+            env=selected, directory=directory, label=stem, channel_budget=channel_budget)
+        result.check_returncode(); lists[label] = scene_suite_listing(result.stdout)
+        for channel in ("stdout", "stderr"):
+            proof[label + "_" + channel] = stem + "." + channel
+            proof[label + "_" + channel + "_sha256"] = hashlib.sha256((directory / (stem + "." + channel)).read_bytes()).hexdigest()
+    if (not lists["all"] or not set(lists["ignored"]) <= set(lists["all"])
+            or any(name.split("::", 1)[0] not in modules for name in lists["all"])):
+        raise ValueError("scene suite listed cases escape the declared module roster")
+    for module, source in modules.items():
+        names = [name for name in lists["all"] if name.startswith(module + "::")]
+        if not names:
+            raise ValueError("scene logical module has no listed tests")
+        proof["modules"][module] = {"source": source, "source_sha256": hashlib.sha256((ROOT / source).read_bytes()).hexdigest(),
+                                   "cases": names, "ignored": [name for name in lists["ignored"] if name in names]}
+    return proof
+
+
+def check_scene_module_result(result, module, suite_cases):
+    if result.returncode:
+        return  # Original failing channels remain failed; never turn them into a pass.
+    expected = module["cases"]; ignored = module["ignored"]
+    summaries = re.findall(r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; 0 measured; (\d+) filtered out; finished in [0-9.]+s", result.stdout)
+    observed = re.findall(r"(?m)^test ([A-Za-z0-9_:]+) \.\.\. ", result.stdout)
+    if (len(summaries) != 1 or tuple(map(int, summaries[0])) != (len(expected)-len(ignored), 0, len(ignored), suite_cases-len(expected))
+            or sorted(observed) != expected):
+        raise ValueError("scene logical module runtime omitted or added listed cases")
+
+
 HEADLESS_TEST_GROUPS = ("primary", "cli", "scene")
 
 
 def headless_test_groups(prepared):
     """Split only Cargo targets that the full feature-aware cold build selected."""
     roots = [row for row in prepared if row["profile"]["test"] and row.get("executable")]
+    suite_layout = scene_suite_layout(ROOT)
     groups = {name: [] for name in HEADLESS_TEST_GROUPS}
     flags = {name: set() for name in groups}
     # Cargo selects a target name across packages. Keep collisions in one
@@ -723,7 +874,8 @@ def headless_test_groups(prepared):
     anchors = {}
     for group, package in families.items():
         candidates = sorted(name for (kind, name), packages in owners.items()
-                            if kind == "test" and packages == {package})
+                            if kind == "test" and packages == {package}
+                            and not any(row["target"]["name"] == name and row["target"]["src_path"] in suite_layout for row in roots))
         if not candidates:
             raise ValueError(f"no integration companion for headless {package} examples")
         anchors[candidates[0]] = group
@@ -1009,8 +1161,22 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
             contexts[argv[0]] = context; stamps[path] = stamp; context_hashes[argv[0]] = stamp[0]
         if set(contexts) != set(roots):
             raise ValueError("Cargo discovery omitted a selected CLI executable")
-        jobs = []; before_hashes = {}
-        for index, executable in enumerate(ordered):
+        jobs = []; before_hashes = {}; units = []
+        layout = scene_suite_layout(ROOT) if group == "primary" else {}
+        for suite_index, executable in enumerate(ordered):
+            suite_source = roots[executable]["target"]["src_path"]
+            if suite_source in layout:
+                proof = discover_scene_modules(executable, layout[suite_source], contexts[executable], directory,
+                                               suite_index, channel_budget)
+                proof["source"] = suite_source
+                item.setdefault("suite_discovery", {})[executable] = proof
+                count = sum(len(card["cases"]) for card in proof["modules"].values())
+                units.extend((executable, module, card, count) for module, card in sorted(proof["modules"].items()))
+            else:
+                units.append((executable, None, None, None))
+        if len(units) > 1024:
+            raise ValueError("scene logical execution roster exceeds bound")
+        for index, (executable, module, module_card, suite_cases) in enumerate(units):
             context = contexts[executable]; label = f"tests-{group}-{index:03d}"; prefix = f"{group}-exec-{index:03d}-"
             runtime_env = dict(context["env"]); runtime_env.pop(CLI_CONTEXT_ENV)
             runtime_env["LLVM_PROFILE_FILE"] = str(raw.with_name(prefix + raw.name))
@@ -1019,7 +1185,10 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                 runtime_env["RUST_TEST_THREADS"] = str(cases)
                 overrides["RUST_TEST_THREADS"] = str(cases)
             binary_paths = binaries[roots[executable]["package_id"]]
-            argv = context["argv"][:-1]; invocation = [str(runner), *argv]
+            argv = context["argv"][:-1]
+            if module is not None:
+                argv = [*argv, module + "::", "--test-threads=1"]
+            invocation = [str(runner), *argv]
             before_hashes[executable] = hashlib.sha256(Path(executable).read_bytes()).hexdigest()
             item["executions"].append(dict(index=index, label=label, executable=executable,
                 package_id=roots[executable]["package_id"], manifest_path=roots[executable]["manifest_path"], cwd=context["cwd"],
@@ -1030,6 +1199,8 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                 environment_overrides=overrides,
                 removed_internal_environment=[CLI_CONTEXT_ENV], raw_prefix=prefix,
                 stdout=label+".stdout", stderr=label+".stderr", returncode=None, stdout_sha256=None, stderr_sha256=None))
+            if module is not None:
+                item["executions"][-1]["logical_module"] = dict(name=module, **module_card, suite_cases=suite_cases)
             jobs.append(dict(command=invocation, cwd=Path(context["cwd"]), env=runtime_env,
                              directory=directory, label=label, channel_budget=channel_budget))
         write_test_group_plan(plan_path, plan)
@@ -1047,6 +1218,8 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                 row["executable_sha256_after"] = hashlib.sha256(Path(row["executable"]).read_bytes()).hexdigest()
                 write_test_group_plan(plan_path, plan)
             cli_check_runtime_counters(result, raw.parent, row["raw_prefix"])
+            if "logical_module" in row:
+                check_scene_module_result(result, row["logical_module"], row["logical_module"]["suite_cases"])
             return result
         results = profile_process.run_many([lambda index=index: execute(index) for index in range(len(jobs))], workers=workers)
         for path, stamp in stamps.items():
@@ -2112,7 +2285,7 @@ def coverage_inputs(metadata):
                                  ROOT / "crates/gz-sim-server/tests/private/gpu_control.rs",
                                  ROOT / "examples/gpu_commanded_tool_world.sdf",
                                  *local_release_scope.inputs(ROOT),
-                                 ROOT / "planning/coverage-profiles.json", ROOT / "scripts/proto_inputs.py",
+                                 ROOT / "planning/coverage-profiles.json", *scene_suite_inputs(ROOT), ROOT / "scripts/proto_inputs.py",
                                  ROOT / proto_inputs.AUDITOR,
                                  ROOT / "crates/gz-sim-proto/schema-source.json",
                                  ROOT / "crates/gz-sim-proto/schemas/manifest.json",
@@ -2387,6 +2560,13 @@ def retain_profile_evidence(candidate, output, hashes, missing):
                     raise ValueError("unsupported prepared binary execution group")
                 group_name = group["name"]
                 required.extend(["coverage-test-runner", f"tests-{group_name}-discovery.stdout", f"tests-{group_name}-discovery.stderr"])
+                for proof in group.get("suite_discovery", {}).values():
+                    for variant in ("all", "ignored"):
+                        for channel in ("stdout", "stderr"):
+                            filename = proof.get(variant + "_" + channel)
+                            if (not isinstance(filename, str) or re.fullmatch(r"tests-primary-suite-[0-9]{3}-(all|ignored)\.(stdout|stderr)", filename) is None):
+                                raise ValueError("unsafe scene suite discovery channel")
+                            required.append(filename)
                 for row in group.get("executions", []):
                     for channel in ("stdout", "stderr"):
                         name = row.get(channel)

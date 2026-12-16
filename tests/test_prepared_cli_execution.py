@@ -344,3 +344,138 @@ fn actual_body() {
                         verify.prepared_cli_execution(item, rows, output, env, runner, [item], output / "plan.json")
                 self.assertEqual(list(markers.iterdir()), [])
                 self.assertEqual(list(private.iterdir()), [])
+
+    def scene_suite_fixture(self, *, failing=False, empty=False):
+        import time
+        scratch = tempfile.TemporaryDirectory(prefix="scene module contexts ")
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name).resolve(); package = root / "crates/gz-sim-scene"
+        (package / "tests/suites").mkdir(parents=True); (package / "tests/support").mkdir()
+        (package / "tests/fixtures").mkdir(); (package / "src").mkdir(); (root / "planning").mkdir()
+        (root / "Cargo.toml").write_text('[workspace]\nmembers=["crates/gz-sim-scene"]\nresolver="3"\n')
+        cargo='[package]\nname="gz-sim-scene"\nversion="1.2.0"\nedition="2024"\nautotests=false\n[[bin]]\nname="scene-peer"\npath="src/main.rs"\n'
+        (package / "src/main.rs").write_text('fn main() {}\n')
+        (package / "src/lib.rs").write_text('use std::sync::atomic::{AtomicUsize,Ordering};\nstatic GLOBAL:AtomicUsize=AtomicUsize::new(0);\npub fn bump()->usize{GLOBAL.fetch_add(1,Ordering::SeqCst)}\n')
+        (package / "tests/support/values.rs").write_text('#[test] fn helper_keeps_parent_scope(){assert_eq!(super::value(),0);}\n')
+        (package / "tests/fixtures/value.txt").write_text('unchanged include path\n')
+        keeper=package/'tests/no_native_backends.rs';keeper.write_text('#[test] fn named_qualifier_stays_available() {}\n')
+        data=dict(version=1,package='gz-sim-scene',suites={},standalone=[str(keeper.relative_to(root))])
+        modules=[]
+        for index in range(8):
+            suite=f'scene_suite_{index:02d}'; names=[f'module_{index:02d}_a',f'module_{index:02d}_b']
+            data['suites'][suite]=[f'crates/gz-sim-scene/tests/{name}.rs' for name in names]
+            body=('// Copyright (C) 2026 Open Source Robotics Foundation\n'
+                  '// SPDX-License-Identifier: Apache-2.0\n'
+                  '// Original integration modules retain their source paths and run in separate processes.\n')
+            for name in names:
+                modules.append(name);body+=f'#[path = "../{name}.rs"]\nmod {name};\n'
+                source=r'''
+use std::{env,fs,path::Path};
+#[path="support/values.rs"] mod support;
+fn value()->usize{0}
+#[test] fn a_first() {
+ assert_eq!(gz_sim_scene::bump(),0,"another original module ran in this process");
+ assert_eq!(env::current_dir().unwrap(),Path::new(env!("CARGO_MANIFEST_DIR")));
+ assert_eq!(env::var("CARGO_MANIFEST_DIR").unwrap(),env!("CARGO_MANIFEST_DIR"));
+ assert_eq!(env::var("CARGO_BIN_EXE_scene-peer").unwrap(),env!("CARGO_BIN_EXE_scene-peer"));
+ assert_eq!(include_str!("fixtures/value.txt"),"unchanged include path\n");
+ assert!(env::var_os("GZ_COVERAGE_CONTEXT_DIR").is_none());
+ fs::write(Path::new(&env::var("MARKERS").unwrap()).join("__MODULE_NAME__.pid"),std::process::id().to_string()).unwrap();
+}
+#[test] fn b_second() {
+ assert_eq!(gz_sim_scene::bump(),1,"original module cases lost their shared process");
+ assert_eq!(fs::read_to_string(Path::new(&env::var("MARKERS").unwrap()).join("__MODULE_NAME__.pid")).unwrap(),std::process::id().to_string());
+ assert_ne!(env::var("FAIL_MODULE").unwrap(),"__MODULE_NAME__","controlled genuine failure");
+}
+#[test] #[ignore="retained ignore policy"] fn c_ignored(){panic!("ignored body executed");}
+'''.replace('__MODULE_NAME__',name)
+                if empty and name=='module_00_a':source='// An invalid logical module with zero actual cases.\n'
+                (package/f'tests/{name}.rs').write_text(source)
+            (package/f'tests/suites/{suite}.rs').write_text(body)
+            cargo+=f'[[test]]\nname="{suite}"\npath="tests/suites/{suite}.rs"\n'
+        cargo+='[[test]]\nname="no_native_backends"\npath="tests/no_native_backends.rs"\n'
+        (package/'Cargo.toml').write_text(cargo)
+        (root/verify.SCENE_SUITE_MANIFEST).write_text(json.dumps(data,indent=2)+'\n')
+        output=root/'profile';output.mkdir();(output/'raw').mkdir();private=root/'private';private.mkdir(mode=0o700)
+        markers=root/'markers';markers.mkdir();target=root/'target';target.mkdir()
+        env={k:v for k,v in os.environ.items() if k not in (verify.CLI_CONTEXT_ENV,'RUSTC_WORKSPACE_WRAPPER','GZ_COVERAGE_CASE_WORKERS')}
+        env.update(CARGO_TARGET_DIR=str(target),RUSTC_WRAPPER='',RUSTFLAGS='-C instrument-coverage',
+            RUSTUP_TOOLCHAIN='1.97.1',LLVM_PROFILE_FILE=str(output/'raw/run-%p-%m.profraw'),
+            TMPDIR=str(private),MARKERS=str(markers),FAIL_MODULE='module_00_b' if failing else '',RUST_TEST_THREADS='1',
+            GZ_VERIFY_DEADLINE=str(min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+120)))
+        runner=output/'coverage-test-runner'
+        subprocess.run(['rustc','--edition=2024','-Dwarnings',str(ROOT/'scripts/coverage-test-runner.rs'),'-o',str(runner)],
+            check=True,env=env,timeout=20)
+        host=next(line[6:] for line in subprocess.check_output(['rustc','-vV'],text=True,env=env,timeout=10).splitlines() if line.startswith('host: '))
+        command=['cargo','test','--offline','-p','gz-sim-scene',*sum((['--test',name] for name in data['suites']),[]),
+            '--message-format=json','--config',f'target.{host}.runner='+json.dumps([str(runner)])]
+        prepared=subprocess.run([*command,'--no-run'],cwd=root,env=env,capture_output=True,text=True,check=True,timeout=45)
+        rows=verify.cargo_build_rows(prepared.stdout)
+        roots=sorted(row['executable'] for row in rows if row['profile']['test'] and row.get('executable'))
+        item=dict(name='primary',command=command,test_executables=roots)
+        return root,package,output,private,markers,env,runner,rows,item,modules,data
+
+    def test_scene_suite_shares_links_but_retains_each_original_module_process_and_ignore_policy(self):
+        for failing in (False,True):
+            with self.subTest(failing=failing):
+                root,package,output,private,markers,env,runner,rows,item,modules,_=self.scene_suite_fixture(failing=failing)
+                with patch.object(verify,'ROOT',root),patch.dict(os.environ,{'TMPDIR':str(private)}):
+                    result=verify.prepared_cli_execution(item,rows,output,env,runner,[item],output/'plan.json')
+                self.assertEqual(result.returncode==0,not failing,result.stderr)
+                self.assertEqual(len(item['test_executables']),8)
+                self.assertEqual(len(item['executions']),16)
+                self.assertEqual({r['logical_module']['name'] for r in item['executions']},set(modules))
+                pids={(markers/(name+'.pid')).read_text() for name in modules}
+                self.assertEqual(len(pids),16,'original modules must have distinct actual processes')
+                self.assertEqual(list(private.iterdir()),[])
+                self.assertEqual(result.stdout,''.join((output/r['stdout']).read_text() for r in item['executions']))
+                self.assertEqual(len(item['suite_discovery']),8)
+                self.assertEqual(sum(r['returncode']!=0 for r in item['executions']),int(failing))
+                for row in item['executions']:
+                    card=row['logical_module']
+                    self.assertEqual(row['argv'][1:],[card['name']+'::','--test-threads=1'])
+                    self.assertEqual((len(card['cases']),len(card['ignored']),card['suite_cases']),(4,1,8))
+                    self.assertTrue(all(name.startswith(card['name']+'::') for name in card['cases']))
+                    self.assertEqual(row['cwd'],str(package))
+                    self.assertEqual(row['environment_overrides']['RUST_TEST_THREADS'],'1')
+                    self.assertTrue(any((output/'raw').glob(row['raw_prefix']+'*.profraw')))
+                    self.assertEqual(row['executable_sha256_before'],row['executable_sha256_after'])
+                if not failing:
+                    # A single unfiltered process is demonstrably NOT equivalent:
+                    # the dependency-global state crosses original module boundaries.
+                    negative=root/'negative';negative.mkdir()
+                    actual=subprocess.run([item['test_executables'][0],'--test-threads=1'],cwd=package,
+                        env=dict(env,MARKERS=str(negative),LLVM_PROFILE_FILE=str(negative/'%p-%m.profraw')),
+                        capture_output=True,text=True,timeout=10)
+                    self.assertNotEqual(actual.returncode,0)
+                    self.assertIn('another original module ran in this process',actual.stdout)
+
+    def test_scene_suite_census_rejects_missing_extra_duplicate_and_zero_case_modules(self):
+        root,package,output,private,markers,env,runner,rows,item,_,data=self.scene_suite_fixture(empty=True)
+        path=root/verify.SCENE_SUITE_MANIFEST;original=path.read_text()
+        with patch.object(verify,'ROOT',root):
+            for defect in ('missing','duplicate','extra'):
+                altered=json.loads(original)
+                if defect=='missing':altered['suites']['scene_suite_00'].pop()
+                elif defect=='duplicate':altered['suites']['scene_suite_00'].append(altered['suites']['scene_suite_00'][0])
+                else:altered['suites']['scene_suite_00'].append('crates/gz-sim-scene/tests/foreign.rs')
+                path.write_text(json.dumps(altered))
+                with self.subTest(defect=defect),self.assertRaises(ValueError):verify.scene_suite_layout(root)
+            path.write_text(original)
+            with patch.dict(os.environ,{'TMPDIR':str(private)}),self.assertRaisesRegex(ValueError,'no listed tests'):
+                verify.prepared_cli_execution(item,rows,output,env,runner,[item],output/'plan.json')
+        self.assertEqual(list(markers.iterdir()),[])
+        self.assertEqual(list(private.iterdir()),[])
+
+    def test_scene_module_listings_and_success_transcripts_cannot_hide_cases_or_change_ignore_policy(self):
+        valid='module::first: test\nmodule::second: test\n'
+        self.assertEqual(verify.scene_suite_listing(valid),['module::first','module::second'])
+        for malformed in ('module::first: benchmark\n',valid+valid,'module::first: test\nnot a listing\n'):
+            with self.subTest(malformed=malformed),self.assertRaises(ValueError):verify.scene_suite_listing(malformed)
+        card=dict(cases=['module::first','module::second'],ignored=['module::second'])
+        good='test module::first ... ok\ntest module::second ... ignored, reason\ntest result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 2 filtered out; finished in 0.01s\n'
+        verify.check_scene_module_result(subprocess.CompletedProcess([],0,good,''),card,4)
+        for wrong in (good.replace('module::first','other::first'),good.replace('1 ignored','0 ignored'),
+                      good.replace('2 filtered out','0 filtered out'),good.replace('test module::second ... ignored, reason\n','')):
+            with self.subTest(wrong=wrong),self.assertRaisesRegex(ValueError,'omitted or added'):
+                verify.check_scene_module_result(subprocess.CompletedProcess([],0,wrong,''),card,4)

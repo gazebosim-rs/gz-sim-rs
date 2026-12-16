@@ -158,6 +158,9 @@ finally:
             self.assertIsNone(report["actual_exit_code"])
 
 
+SCENE_BASELINE_MANIFEST = '[package]\nname = "gz-sim-scene"\nversion.workspace = true\nedition.workspace = true\nrust-version.workspace = true\nlicense.workspace = true\n\n[features]\ngpu-batch = ["dep:gz-physics-gpu", "gz-physics-gpu/native-handoff"]\n\n[dependencies]\nserde = { version = "=1.0.229", features = ["derive"] }\nsha2 = "=0.10.9"\ngz-physics-gpu = { path = "../gz-physics-gpu", optional = true }\ngz-physics-xpbd = { path = "../gz-physics-xpbd", features = ["prescribed-translation"] }\nroxmltree = "=0.20.0"\nquick-xml = "=0.38.3"\npetgraph.workspace = true\nbevy_ecs.workspace = true\nbevy_tasks = { version = "=0.20.0", default-features = false, features = ["multi_threaded"] }\nglam.workspace = true\nparry3d-f64 = "=0.31.1"\nthiserror.workspace = true\nsdformat.workspace = true\ngz-sim-core = { path = "../gz-sim-core" }\ngz-physics = { path = "../gz-physics" }\ngz-physics-multifidelity = { path = "../gz-physics-multifidelity" }\ngz-physics-rapier = { path = "../gz-physics-rapier" }\ngz-physics-tpe = { path = "../gz-physics-tpe" }\ngz-sensors = { path = "../gz-sensors" }\ngz-assets = { path = "../gz-assets" }\n\n[dev-dependencies]\n# Walking regressions compare full native snapshots and ground impulses after reset.\ngz-physics-multifidelity = { path = "../gz-physics-multifidelity", features = ["partition-checkpoint"] }\nrapier3d-f64.workspace = true\ngz-fuel-tools.workspace = true\ntempfile = "=3.25.0"\nserde_json = "=1.0.149"\n\n[target.\'cfg(target_os = "linux")\'.dev-dependencies]\nrustix = { version = "=1.1.5", features = ["time"] }\n\n[lints]\nworkspace = true\n\n[[example]]\nname = "gpu_sdf_batch"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_placement_cost"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_placement_crossover"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_automatic_placement"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "native_gpu_handoff"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "native_support_handoff"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "native_staging_scene"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_sdf_tool"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_gripper_population"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_shelf_transfer"\nrequired-features = ["gpu-batch"]\n\n[[example]]\nname = "gpu_box_flight"\nrequired-features = ["gpu-batch"]\n'
+
+
 class VerificationCacheTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -199,6 +202,56 @@ class VerificationCacheTests(unittest.TestCase):
         self.assertFalse(list(self.cache.rglob("*.profraw")))
         self.assertFalse(list(self.cache.rglob("result.json")))
         self.assertEqual(os.environ["GZ_VERIFY_BUILD_CACHE"], str(self.cache))
+
+    def test_scene_target_layout_preserves_only_authenticated_compiler_compatibility(self):
+        import hashlib
+        manifest = self.root / "crates/gz-sim-scene/Cargo.toml"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(SCENE_BASELINE_MANIFEST)
+        self.assertEqual(hashlib.sha256(manifest.read_bytes()).hexdigest(),
+                         verify.SCENE_MANIFEST_BASELINE_SHA256)
+        with verify.build_cache() as original:
+            pass
+        layout = SCENE_BASELINE_MANIFEST.replace(
+            "[package]\n", "[package]\nautotests = false\n", 1) + (
+                '\n[[test]]\nname = "standalone"\npath = "tests/standalone.rs"\n'
+                '\n[[test]]\nname = "scene_suite_00"\npath = "tests/suites/scene_suite_00.rs"\n')
+        for compatible in (layout, "# formatting does not change Cargo semantics\n" + layout):
+            manifest.write_text(compatible)
+            with verify.build_cache() as current:
+                self.assertEqual(current, original)
+        incompatible = {
+            "dependency": layout.replace('sha2 = "=0.10.9"', 'sha2 = "=0.10.8"'),
+            "features": layout.replace('gpu-batch = [', 'gpu-batch = ["another", '),
+            "package": layout.replace('name = "gz-sim-scene"', 'name = "different-scene"'),
+            "build": layout.replace('[package]\n', '[package]\nbuild = "build.rs"\n'),
+            "lib": layout + '\n[lib]\npath = "different.rs"\n',
+            "profile": layout + '\n[profile.test]\nopt-level = 2\n',
+            "example": layout.replace('name = "gpu_sdf_batch"', 'name = "different_example"'),
+            "dev-dependency": layout.replace('tempfile = "=3.25.0"', 'tempfile = "=3.24.0"'),
+            "target-dependency": layout.replace('features = ["time"]', 'features = ["process"]'),
+            "automatic": layout.replace('autotests = false', 'autotests = true'),
+            "missing-automatic": layout.replace('autotests = false\n', ''),
+            "harness": layout + 'harness = false\n',
+            "required-features": layout + 'required-features = ["gpu-batch"]\n',
+            "foreign-path": layout.replace('tests/standalone.rs', '../standalone.rs'),
+            "absolute-path": layout.replace('tests/standalone.rs', '/tests/standalone.rs'),
+            "duplicate-name": layout.replace('name = "scene_suite_00"', 'name = "standalone"'),
+            "duplicate-path": layout.replace('tests/suites/scene_suite_00.rs', 'tests/standalone.rs'),
+            "malformed": layout + '\n[broken',
+        }
+        for label, value in incompatible.items():
+            with self.subTest(label=label):
+                manifest.write_text(value)
+                with verify.build_cache() as current:
+                    self.assertNotEqual(current, original)
+        manifest.write_text(layout)
+        other = self.root / "crates/other/Cargo.toml"
+        other.parent.mkdir()
+        other.write_text('[package]\nname = "other"\n')
+        with verify.build_cache() as current:
+            self.assertNotEqual(current, original)
+        self.assertEqual(manifest.read_text(), layout)  # No Cargo/Source rewrite.
 
     def test_restored_compiler_binary_still_runs_fresh_native_checks_and_isolates_incompatible_inputs(self):
         import hashlib
