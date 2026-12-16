@@ -1,3 +1,38 @@
+# Current R14 work: finish demand timing and verification corrections
+
+R14 remains unaccepted. Attempt28 at `a86c9da0` passed the full normal staged
+hook, including strict coverage, in **18m34s**:4374 headless and3785 renderer
+passes, plus590 Python checks. The independent local audit failed before RAW
+comparison because its extracted verifier namespace omitted `threading`.
+The same dependency is needed by the official reader; failed outputs are retained.
+
+Hosted run `49796360515` ended cancelled. Ordinary and headless1 passed;
+companion0 failed the altimeter acquisition-count assertion (3 observed versus5
+assumed). Headless0 completed its upload before cancellation during cache save.
+The other three renderer producers remained unfinished after about21–23minutes
+of execution. Setup took about2–4minutes. All eight actual jobs are terminal.
+The complete attempt, including setup, shutdown and evidence retention, took
+**29m56s and FAILED**. This is not a passing end-to-end speed result.
+
+Temporary peer matching does not prove activation of the real sensor publisher's
+asynchronous demand flag. The correction records the first actual acquisition,
+keeps the fixed40ms cutoff and all per-sample wire/cadence/sequence checks, and
+uses that activation time in an independent loaded simulation for the unchanged
+reset/noise comparison. M49 andM52 share the correction. No product behavior,
+wire helper, timeout or quality gate is relaxed.
+
+The existing CLI case-order hook now starts five measured expensive cases early,
+including the late199.28s carry and145.25s payload cases. Original case identity,
+shard ownership, parallelism limits and per-case execution remain unchanged.
+Finish this bounded implementation, regression and documentation batch and
+independent Source review before affected verification. Reuse only
+evidence admitted by existing gates. The editable successor is
+`gz-sim-r14-demand-timing-corrections-20261216`, based on `a86c9da0`.
+Fuel, the persistent demo, frozen/pending trees, compiler artifacts and evidence
+remain preserved. Main remains `eb756a08`.
+
+## Previous checkpoint preserved
+
 # Current R14 work: repair cache reuse and hosted workload balance
 
 R14 remains unaccepted. Attempt27 at `acbf5334` completed locally in

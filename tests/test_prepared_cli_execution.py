@@ -539,6 +539,43 @@ pub fn actual(family:&str,case:&str){
                 f'#[test] fn a(){{gz_sim_cli::actual("{name}","a");}}\n'+
                 f'#[test] fn b(){{gz_sim_cli::actual("{name}","b");}}\n'+
                 '#[test] #[ignore="preserved"] fn c_ignored(){panic!("ignored case executed");}\nfn main(){}\n')
+        if matrix:
+            source=package/'examples/local_robot_foundations.rs'
+            source.write_text(source.read_text()+r'''
+mod sheet_setdown {
+ mod tests {
+  #[test] fn the_same_receiver_can_drop_before_or_after_the_fingers_unload(){
+   gz_sim_cli::actual("local_robot_foundations","sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload");
+  }
+ }
+ mod edge { mod tests {
+  #[test] fn an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls(){
+   gz_sim_cli::actual("local_robot_foundations","sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls");
+  }
+  #[test] fn resettable_native_recordings_compare_only_at_compatible_public_ticks(){
+   gz_sim_cli::actual("local_robot_foundations","sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks");
+  }
+ } }
+ mod impact_clock { mod tests {
+  #[test] fn fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison(){
+   gz_sim_cli::actual("local_robot_foundations","sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison");
+  }
+ } }
+}
+''')
+            source=package/'examples/serial_transfer.rs'
+            source.write_text(source.read_text()+r'''
+mod carry { mod tests { mod convergence_tests {
+ #[test] fn a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset(){
+  gz_sim_cli::actual("serial_transfer","carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset");
+ }
+} } }
+mod payload { mod tests {
+ #[test] fn light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports(){
+  gz_sim_cli::actual("serial_transfer","payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports");
+ }
+} }
+''')
         if empty:
             (package/'examples/local_robot_foundations.rs').write_text('fn main(){}\n')
         (package/'tests/cli.rs').write_text('#[test] fn regular(){assert_eq!(std::env::var("CARGO_BIN_EXE_gz-sim-cli").unwrap(),env!("CARGO_BIN_EXE_gz-sim-cli"));gz_sim_cli::actual("regular","only");}\n')
@@ -604,6 +641,17 @@ pub fn actual(family:&str,case:&str){
             with self.subTest(wrong=wrong),self.assertRaisesRegex(ValueError,'exact case'):
                 verify.check_cli_case_result(subprocess.CompletedProcess([],0,wrong,''),card)
         self.assertEqual(verify.cli_case_order(['a',verify.CLI_FIRST_CASE,'z']),[verify.CLI_FIRST_CASE,'a','z'])
+        tail=[
+            'sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload',
+            'sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls',
+            'sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks',
+            'carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset',
+            'payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports']
+        original=['a',tail[2],verify.CLI_FIRST_CASE,'b',tail[0],tail[4],tail[3],tail[1],'z']
+        self.assertEqual(verify.cli_case_order(original),[verify.CLI_FIRST_CASE,*tail,'a','b','z'])
+        self.assertEqual(original,['a',tail[2],verify.CLI_FIRST_CASE,'b',tail[0],tail[4],tail[3],tail[1],'z'])
+        self.assertEqual(verify.cli_case_order(['a',tail[2],'b',tail[0]]),[tail[0],tail[2],'a','b'])
+        self.assertEqual(verify.cli_case_order(['a','b']),['a','b'])
         with tempfile.TemporaryDirectory()as tmp:
             root=Path(tmp).resolve();source=root/'crates/gz-sim-cli/examples/terrain_walk.rs';source.parent.mkdir(parents=True);source.write_text('// Source\n')
             exe=root/'target/debug/examples/terrain_walk-0123456789abcdef';exe.parent.mkdir(parents=True);exe.write_bytes(b'ELF')
@@ -665,10 +713,32 @@ pub fn actual(family:&str,case:&str){
                     self.assertFalse(left&right);self.assertEqual(left|right,{u['id']for u in plans[0]['unit_roster']})
                     if family=='cases':
                         selected=[r for plan in plans for r in plan['executions']if 'logical_case'in r]
-                        self.assertEqual(len(selected),12);self.assertEqual(sum(r['logical_case']['ignored']for r in selected),4)
+                        self.assertEqual(len(selected),18);self.assertEqual(sum(r['logical_case']['ignored']for r in selected),4)
                         self.assertEqual(len({r['executable']for r in selected}),4)
+                        for family_name,priority in [('local_robot_foundations',[verify.CLI_FIRST_CASE,
+                            'sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload',
+                            'sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls',
+                            'sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks']),
+                            ('serial_transfer',[
+                            'carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset',
+                            'payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports'])]:
+                            artifact=next(r for r in rows if r['target']['name']==family_name and r['profile']['test'])
+                            listing=plans[0]['case_discovery'][artifact['executable']]['cases']
+                            expected=verify.cli_case_order(listing)
+                            self.assertEqual(len(expected),len(priority)+3)
+                            self.assertEqual(expected[:len(priority)],priority)
+                            original_units={name:verify.execution_unit('cli',artifact,case=name)for name in listing}
+                            actual_units=[u for u in plans[0]['unit_roster']if u['executable']==artifact['executable']]
+                            self.assertEqual([u['logical_case']['name']for u in actual_units],expected)
+                            for unit in actual_units:
+                                name=unit['logical_case']['name']
+                                self.assertEqual({k:unit[k]for k in original_units[name]},original_units[name])
+                            for plan in plans:
+                                physical=[r for r in plan['executions']if r['executable']==artifact['executable']]
+                                self.assertEqual([r['logical_case']['name']for r in physical],
+                                    [name for name in expected if original_units[name]['owner']==plan['ci_shard']['index']])
                         actual={p.name:p.read_text()for p in markers.iterdir()if p.name not in('active','peak')}
-                        self.assertEqual(len(actual),9);self.assertEqual(len(set(actual.values())),9)
+                        self.assertEqual(len(actual),15);self.assertEqual(len(set(actual.values())),15)
                     else:
                         self.assertEqual(len(left|right),16)
                         self.assertEqual(len({p.read_text()for p in markers.iterdir()}),16)

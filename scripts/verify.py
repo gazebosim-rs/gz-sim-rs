@@ -939,12 +939,19 @@ def discover_cli_cases(executable, artifact, context, directory, index, channel_
 
 
 def cli_case_order(names):
-    # Preserve the maintained runner's sole explicit case-ordering choice.
+    # Start the measured long tail while other independent cases can overlap it.
     names = list(names)
     if CLI_FIRST_CASE in names:
         index = names.index(CLI_FIRST_CASE)
         names[0], names[index] = names[index], names[0]
-    return names
+    priority = (CLI_FIRST_CASE,
+        "sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload",
+        "sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls",
+        "sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks",
+        "carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset",
+        "payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports")
+    first = [name for name in priority if name in names]
+    return first + [name for name in names if name not in first]
 
 
 def check_cli_case_result(result, case):

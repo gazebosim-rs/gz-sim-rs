@@ -1014,6 +1014,21 @@ and174 respectively. These observations justify redistribution, not a successful
 speed claim. Every test, fresh RAW counter, compiler object and strict coverage
 requirement remains mandatory; complete timing still needs the final cycle.
 
+Attempt28 reduced headless shard1's verifier interval to18m05.5s, but renderer
+shard1 still ended with one unfinished CLI case and companion shard1 with three.
+Both had completed all279 primary and44 scene units; their full builds took
+1m40s and1m36s. The remaining cases were the receiver early/late drop comparison
+and two sheet overhang/reset comparisons near the end of the foundations queue.
+The existing case-order hook now starts those three cases immediately after the
+retained fine-material priority case, so they can overlap the remaining work.
+This changes launch order only: stable unit identities, shard owners, CPU slots,
+exact commands, ignored policy, numerical workloads and fresh coverage remain
+unchanged. Core renderer shard0 completed its execution roster but its carry
+convergence and payload-shelf cases finished last, taking199.28s and145.25s.
+Those two serial-transfer cases also start first in their existing family queue.
+The later cancellation still prevents a complete timing result; moving these
+measured tails earlier is not a successful whole-cycle speed claim.
+
 Producer artifact uploads use lossless compression level1, matching final
 artifacts. This compresses sparse RAW counters and transcripts before transfer;
 original file bytes, hashes and complete input membership remain unchanged.

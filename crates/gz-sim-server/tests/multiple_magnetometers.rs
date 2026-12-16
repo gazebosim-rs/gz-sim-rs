@@ -287,8 +287,10 @@ struct Reading {
     field_tesla: [f64; 3],
 }
 fn readings(server: &Server) -> BTreeMap<usize, Reading> {
-    server
-        .simulation()
+    readings_from_simulation(server.simulation())
+}
+fn readings_from_simulation(simulation: &Simulation) -> BTreeMap<usize, Reading> {
+    simulation
         .world()
         .iter_entities()
         .filter_map(|e| {
@@ -383,16 +385,93 @@ fn step(server: &mut Server, peer: &mut Peer, recording: &[bool], sequences: &mu
     }
     assert_eq!(server.counters().magnetometers_queued - counter, changed);
 }
+// Demand matching is asynchronous. Count the observed active prefix exactly;
+// no sample or noise draw is required before the first actual acquisition.
+fn acquisition_count(first: Option<Duration>, target: Duration, period_ms: u64) -> u64 {
+    let first = first.expect("actual acquisition required by fixed cutoff");
+    assert!(!first.is_zero() && first <= target);
+    let first_ms = u64::try_from(first.as_millis()).unwrap();
+    let target_ms = u64::try_from(target.as_millis()).unwrap();
+    assert_eq!(first, Duration::from_millis(first_ms));
+    assert_eq!(target, Duration::from_millis(target_ms));
+    1 + target_ms / period_ms - first_ms / period_ms
+}
+fn reference_at_observed_activation(
+    text: &str,
+    activation: &BTreeMap<usize, Duration>,
+) -> BTreeMap<usize, Reading> {
+    assert!(!activation.is_empty());
+    let mut fresh = load(text);
+    let sensors = activation
+        .keys()
+        .map(|&index| {
+            let identity = id(&fresh, &format!("default::rig{index}::body::magnetometer"));
+            (index, entity_by_id(fresh.world(), identity).unwrap())
+        })
+        .collect::<Vec<_>>();
+    // Only the observed activation time crosses into this independent loaded
+    // simulation. Physics, geometry, cadence, seeded noise and values are fresh.
+    // Keep the original forty 1ms steps, including the inactive prefix.
+    for millis in 1..=40 {
+        let at = Duration::from_millis(millis);
+        gz_sim_scene::set_magnetometer_interest(
+            &mut fresh,
+            sensors
+                .iter()
+                .filter(|(index, _)| activation[index] <= at)
+                .map(|(_, entity)| *entity),
+        );
+        fresh.step_exact(1).unwrap();
+    }
+    assert_eq!(fresh.elapsed(), Duration::from_millis(40));
+    readings_from_simulation(&fresh)
+}
+#[test]
+fn delayed_activation_keeps_the_exact_native_cadence_prefix_count() {
+    for period in [10, 20, 40] {
+        for first in [1, 10, 11, 19, 20, 21, 40] {
+            let mut schedule = gz_sim_scene::SensorSchedule::new(1000.0 / period as f64).unwrap();
+            let acquired = (first..=40)
+                .filter(|&millis| {
+                    schedule
+                        .take_sample(Duration::from_millis(millis), false)
+                        .unwrap()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(acquired[0], first);
+            assert_eq!(acquired.last(), Some(&40));
+            assert_eq!(
+                acquired.len() as u64,
+                acquisition_count(
+                    Some(Duration::from_millis(first)),
+                    Duration::from_millis(40),
+                    period
+                )
+            );
+            if period == 10 && first == 20 {
+                assert_eq!(acquired, vec![20, 30, 40]);
+            }
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "actual acquisition required by fixed cutoff")]
+fn inactive_topic_cannot_satisfy_the_fixed_cutoff() {
+    acquisition_count(None, Duration::from_millis(40), 10);
+}
+
 fn cutoff(
     server: &mut Server,
     peer: &mut Peer,
     indices: &[usize],
     recording: &mut [bool],
     sequences: &mut [u64],
-) {
+) -> BTreeMap<usize, Duration> {
     let now = server.simulation().elapsed().as_millis() as u64;
     let target = (now / 40 + 1) * 40;
     let mut received = vec![0_u64; recording.len()];
+    let mut activation = BTreeMap::new();
     for &index in indices {
         assert!(!recording[index]);
         peer.prime_any(index);
@@ -419,6 +498,7 @@ fn cutoff(
                 // Prime preserves that sample; all later packets use the
                 // unchanged strict cadence and contiguous sequence checks.
                 assert!(r.time > Duration::from_millis(now));
+                assert!(activation.insert(index, r.time).is_none());
                 peer.cutoff(index);
                 sequences[index] = receive(peer, index, r) + 1;
                 peer.arm(index);
@@ -428,11 +508,17 @@ fn cutoff(
         }
     }
     for &index in indices {
+        let expected = acquisition_count(
+            activation.get(&index).copied(),
+            Duration::from_millis(target),
+            PERIODS[index],
+        );
         let r = readings(server)[&index];
         assert_eq!(r.time, Duration::from_millis(target));
-        assert_eq!(received[index], 1 + (target - now) / PERIODS[index]);
+        assert_eq!(received[index], expected);
         assert!(recording[index]);
     }
+    activation
 }
 fn geometry_at_actual_acquisition(server: &Server, noise: u8, expected: usize) {
     let mut seen = 0;
@@ -506,7 +592,7 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
         let mut peer = start_peer(&network, &options, count, &server);
         let mut recording = vec![false; count];
         let mut sequences = vec![0; count];
-        cutoff(
+        let _ = cutoff(
             &mut server,
             &mut peer,
             &(0..count).collect::<Vec<_>>(),
@@ -558,7 +644,7 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
         assert!(readings(&server)[&1].time > peer_before.time);
         peer.watch(0);
         peer.ready(&server.zenoh_session());
-        cutoff(&mut server, &mut peer, &[0], &mut recording, &mut sequences);
+        let _ = cutoff(&mut server, &mut peer, &[0], &mut recording, &mut sequences);
         for (index, active) in recording.iter_mut().enumerate() {
             peer.unwatch(index);
             *active = false;
@@ -589,7 +675,7 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
             peer.watch(index);
             peer.ready(&server.zenoh_session());
         }
-        cutoff(
+        let activation = cutoff(
             &mut server,
             &mut peer,
             &(0..count).collect::<Vec<_>>(),
@@ -597,17 +683,7 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
             &mut sequences,
         );
         let reset = readings(&server);
-        let mut fresh = network.server(load(&text), network.options()).unwrap();
-        fresh.set_interest_policy(InterestPolicy::Always);
-        for _ in 0..40 {
-            assert!(fresh.apply_local_control(WorldControl {
-                pause: true,
-                multi_step: 1,
-                ..Default::default()
-            }));
-            fresh.update().unwrap();
-        }
-        let expected = readings(&fresh);
+        let expected = reference_at_observed_activation(&text, &activation);
         for index in 0..count {
             let a = reset[&index];
             let b = expected[&index];
@@ -617,7 +693,6 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
                 b.field_tesla.map(f64::to_bits)
             );
         }
-        fresh.shutdown();
         peer.unwatch(0);
         recording[0] = false;
         let model = id(server.simulation(), "default::rig0");
