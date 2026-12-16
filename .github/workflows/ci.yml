@@ -133,6 +133,29 @@ jobs:
               source = ''.join(line.replace(mirror, official, 1)
                                if line.rstrip('\r\n') == mirror else line
                                for line in source.splitlines(keepends=True))
+          # Immutable indexes must match the authenticated Release hashes;
+          # never fall back to a mutable Packages filename during mirror sync.
+          rewritten = []
+          seen_by_hash = False
+          after_by_hash = False
+          for line in source.splitlines(keepends=True):
+              if after_by_hash and line.startswith((' ', '\t')):
+                  raise SystemExit('unexpected continued native By-Hash field')
+              after_by_hash = False
+              if not line.strip():
+                  seen_by_hash = False
+              key, separator, value = line.partition(':')
+              if separator and key.lower() == 'by-hash':
+                  if seen_by_hash or value.strip() not in ('yes', 'no', 'force'):
+                      raise SystemExit('unexpected native By-Hash field')
+                  seen_by_hash = after_by_hash = True
+                  continue
+              rewritten.append(line)
+              if line.startswith('URIs:'):
+                  if not line.endswith(('\n', '\r')):
+                      rewritten.append('\n')
+                  rewritten.append('By-Hash: force\n')
+          source = ''.join(rewritten)
           descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
           with os.fdopen(descriptor, 'w') as stream:
               stream.write(source)
@@ -455,6 +478,29 @@ jobs:
               source = ''.join(line.replace(mirror, official, 1)
                                if line.rstrip('\r\n') == mirror else line
                                for line in source.splitlines(keepends=True))
+          # Immutable indexes must match the authenticated Release hashes;
+          # never fall back to a mutable Packages filename during mirror sync.
+          rewritten = []
+          seen_by_hash = False
+          after_by_hash = False
+          for line in source.splitlines(keepends=True):
+              if after_by_hash and line.startswith((' ', '\t')):
+                  raise SystemExit('unexpected continued native By-Hash field')
+              after_by_hash = False
+              if not line.strip():
+                  seen_by_hash = False
+              key, separator, value = line.partition(':')
+              if separator and key.lower() == 'by-hash':
+                  if seen_by_hash or value.strip() not in ('yes', 'no', 'force'):
+                      raise SystemExit('unexpected native By-Hash field')
+                  seen_by_hash = after_by_hash = True
+                  continue
+              rewritten.append(line)
+              if line.startswith('URIs:'):
+                  if not line.endswith(('\n', '\r')):
+                      rewritten.append('\n')
+                  rewritten.append('By-Hash: force\n')
+          source = ''.join(rewritten)
           descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
           with os.fdopen(descriptor, 'w') as stream:
               stream.write(source)
@@ -777,6 +823,29 @@ jobs:
               source = ''.join(line.replace(mirror, official, 1)
                                if line.rstrip('\r\n') == mirror else line
                                for line in source.splitlines(keepends=True))
+          # Immutable indexes must match the authenticated Release hashes;
+          # never fall back to a mutable Packages filename during mirror sync.
+          rewritten = []
+          seen_by_hash = False
+          after_by_hash = False
+          for line in source.splitlines(keepends=True):
+              if after_by_hash and line.startswith((' ', '\t')):
+                  raise SystemExit('unexpected continued native By-Hash field')
+              after_by_hash = False
+              if not line.strip():
+                  seen_by_hash = False
+              key, separator, value = line.partition(':')
+              if separator and key.lower() == 'by-hash':
+                  if seen_by_hash or value.strip() not in ('yes', 'no', 'force'):
+                      raise SystemExit('unexpected native By-Hash field')
+                  seen_by_hash = after_by_hash = True
+                  continue
+              rewritten.append(line)
+              if line.startswith('URIs:'):
+                  if not line.endswith(('\n', '\r')):
+                      rewritten.append('\n')
+                  rewritten.append('By-Hash: force\n')
+          source = ''.join(rewritten)
           descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
           with os.fdopen(descriptor, 'w') as stream:
               stream.write(source)
@@ -1099,6 +1168,29 @@ jobs:
               source = ''.join(line.replace(mirror, official, 1)
                                if line.rstrip('\r\n') == mirror else line
                                for line in source.splitlines(keepends=True))
+          # Immutable indexes must match the authenticated Release hashes;
+          # never fall back to a mutable Packages filename during mirror sync.
+          rewritten = []
+          seen_by_hash = False
+          after_by_hash = False
+          for line in source.splitlines(keepends=True):
+              if after_by_hash and line.startswith((' ', '\t')):
+                  raise SystemExit('unexpected continued native By-Hash field')
+              after_by_hash = False
+              if not line.strip():
+                  seen_by_hash = False
+              key, separator, value = line.partition(':')
+              if separator and key.lower() == 'by-hash':
+                  if seen_by_hash or value.strip() not in ('yes', 'no', 'force'):
+                      raise SystemExit('unexpected native By-Hash field')
+                  seen_by_hash = after_by_hash = True
+                  continue
+              rewritten.append(line)
+              if line.startswith('URIs:'):
+                  if not line.endswith(('\n', '\r')):
+                      rewritten.append('\n')
+                  rewritten.append('By-Hash: force\n')
+          source = ''.join(rewritten)
           descriptor, filename = tempfile.mkstemp(prefix='gz-ubuntu-', suffix='.sources', dir=os.environ['RUNNER_TEMP'])
           with os.fdopen(descriptor, 'w') as stream:
               stream.write(source)

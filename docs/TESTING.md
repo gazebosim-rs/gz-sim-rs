@@ -1066,3 +1066,18 @@ file by a fresh hard link with descriptor and SHA checks. Removing the temporary
 export leaves the retained evidence name and bytes intact. Cross-filesystem
 retention falls back to a streamed copy only for `EXDEV`; that fallback still
 requires space for both copies. Other link failures fail verification.
+
+## Immutable Ubuntu indexes
+
+The original final run and its hosted-only recovery both encountered Ubuntu
+`Packages.xz` size/hash mismatches before tests. The temporary official Ubuntu
+source now forces per-stanza `By-Hash: force`, so APT requests indexes by the
+authenticated Release hash instead of falling back to mutable index filenames.
+The exact reason the affected runners used the stable filename is not retained;
+APT normally enables by-hash only when supported, and source/index settings can
+override that default. Missing or inconsistent immutable indexes fail closed.
+Signed-By, suites, components, package upgrades, four-minute provisioning caps and
+the original shared deadline remain unchanged. No insecure fallback or retry is
+added. The private loopback regression exercises the actual APT fetch boundary
+with a conflicting stable index and missing/tampered hash objects; its test-only
+trusted repository does not establish production signature or hosted success.

@@ -3,11 +3,17 @@
 """Exercise bootstrap shell argv and private APT selection without host actions.
 
 Shell tests substitute command recorders for sudo/APT. The real apt-cache query uses
-only synthetic cached indexes; none of these controls establishes signatures,
+only synthetic cached indexes; a loopback APT update checks immutable addressing
+and byte rejection. None of these controls establishes signatures,
 package installation or hosted qualification.
 """
 import json
+import hashlib
+import http.server
+import threading
+import time
 import os
+import pwd
 from pathlib import Path
 import subprocess
 import tempfile
@@ -17,7 +23,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE_SOURCE = '/etc/apt/sources.list.d/ubuntu.sources'
 KEYRING = '/usr/share/keyrings/ubuntu-archive-keyring.gpg'
-NATIVE_TEXT = ('# Native runner source retained verbatim apart from its URI.\n'
+NATIVE_TEXT = ('# Native runner source retained apart from URI and immutable-index policy.\n'
                'Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\n'
                'Suites: noble noble-updates noble-backports\n'
                'Components: main restricted universe multiverse\n'
@@ -126,6 +132,10 @@ class UbuntuBootstrapSources(unittest.TestCase):
                                              'https://archive.ubuntu.com/ubuntu').replace(
                                                  'mirror+file:/etc/apt/apt-security-mirrors.txt',
                                                  'https://security.ubuntu.com/ubuntu')
+                expected = expected.replace('URIs: https://archive.ubuntu.com/ubuntu\n',
+                                            'URIs: https://archive.ubuntu.com/ubuntu\nBy-Hash: force\n').replace(
+                                                'URIs: https://security.ubuntu.com/ubuntu\n',
+                                                'URIs: https://security.ubuntu.com/ubuntu\nBy-Hash: force\n')
                 self.assertEqual([row['source'] for row in self.captured_sources], [expected, expected])
                 self.assertEqual([row['mode'] for row in self.captured_sources], [0o600, 0o600])
                 self.assertEqual(self.native.read_text(), NATIVE_TEXT)
@@ -149,6 +159,120 @@ class UbuntuBootstrapSources(unittest.TestCase):
                 self.assertNotEqual(status, 0)
                 self.assertEqual(records, [])
                 self.assertEqual(list(self.directory.glob('gz-ubuntu-*.sources')), [])
+
+    def test_native_by_hash_override_is_exact_and_malformed_fields_refuse(self):
+        for value in ('yes', 'no', 'force'):
+            self.native.write_text(NATIVE_TEXT.replace('Types: deb\n',
+                                                       'Types: deb\nBy-Hash: ' + value + '\n'))
+            for block in self.blocks:
+                status, _ = self.capture(block)
+                self.assertEqual(status, 0)
+                for row in self.captured_sources:
+                    self.assertEqual(row['source'].count('By-Hash: force\n'), 2)
+                    if value != 'force':
+                        self.assertNotIn('By-Hash: ' + value + '\n', row['source'])
+        for field in ('By-Hash: maybe\n', 'By-Hash: no\nBy-Hash: yes\n',
+                      'By-Hash: no\n continued\n'):
+            self.native.write_text(NATIVE_TEXT.replace('Types: deb\n', 'Types: deb\n' + field, 1))
+            for block in self.blocks:
+                status, rows = self.capture(block)
+                self.assertNotEqual(status, 0)
+                self.assertEqual(rows, [])
+                self.assertEqual(list(self.directory.glob('gz-ubuntu-*.sources')), [])
+
+    def test_actual_apt_immutable_index_avoids_mutable_mismatch_and_fails_closed(self):
+        # This loopback-only trusted fixture proves actual APT index addressing
+        # and hash validation, not Release signature authentication. Production
+        # Signed-By and all authentication defaults remain covered above.
+        repo = self.directory / 'repository'
+        index = repo / 'dists/fixture/main/binary-amd64/Packages'
+        index.parent.mkdir(parents=True)
+        packages = (b'Package: immutable-index-control\nVersion: 1\nArchitecture: amd64\n'
+                    b'Maintainer: Test <test@example.invalid>\nDescription: never installed\n\n')
+        digest = hashlib.sha256(packages).hexdigest()
+        immutable = index.parent / 'by-hash/SHA256' / digest
+        immutable.parent.mkdir(parents=True)
+        immutable.write_bytes(packages)
+        index.write_bytes(b'intentionally inconsistent stable index\n')
+        release = repo / 'dists/fixture/Release'
+        release.write_text('Origin: Private test\nLabel: Private test\nSuite: fixture\n'
+                           'Codename: fixture\nArchitectures: amd64\nComponents: main\n'
+                           'SHA256:\n ' + digest + ' ' + str(len(packages))
+                           + ' main/binary-amd64/Packages\n')
+        requests = []
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, directory=str(repo), **kwargs)
+            def do_GET(self):
+                requests.append(self.path)
+                super().do_GET()
+            def log_message(self, *args):
+                pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        deadline = min(float(os.environ.get('GZ_VERIFY_DEADLINE', 'inf')),
+                       time.monotonic() + 30)
+        try:
+            status, _ = self.capture(self.blocks[0])
+            self.assertEqual(status, 0)
+            # Use actual production bootstrap output, narrowed to this private
+            # single suite. Trusted is test-only; no package download/install.
+            source = self.captured_sources[0]['source'].split('\n\n')[0]
+            source = source.replace('https://archive.ubuntu.com/ubuntu',
+                                    'http://127.0.0.1:' + str(server.server_port))
+            source = source.replace('Suites: noble noble-updates noble-backports', 'Suites: fixture')
+            source = source.replace('Components: main restricted universe multiverse', 'Components: main')
+            source = source.replace('Signed-By: ' + KEYRING, 'Trusted: yes')
+            for case in ('valid', 'missing_hash', 'tampered_hash'):
+                with self.subTest(case=case):
+                    if case == 'missing_hash':
+                        immutable.unlink()
+                    elif case == 'tampered_hash':
+                        immutable.write_bytes(b'wrong immutable bytes\n')
+                    state = self.directory / ('apt-' + case)
+                    for name in ('lists/partial', 'archives/partial', 'config.d', 'preferences.d'):
+                        (state / name).mkdir(parents=True, exist_ok=True)
+                    selected = state / 'selected.sources'
+                    selected.write_text(source)
+                    (state / 'status').write_bytes(b'')
+                    options = {'Dir::Etc::main': '/dev/null', 'Dir::Etc::parts': str(state / 'config.d'),
+                               'Dir::Etc::sourcelist': str(selected), 'Dir::Etc::sourceparts': '-',
+                               'Dir::Etc::preferences': '/dev/null',
+                               'Dir::Etc::preferencesparts': str(state / 'preferences.d'),
+                               'Dir::State::status': str(state / 'status'),
+                               'Dir::State::lists': str(state / 'lists'),
+                               'Dir::Cache::archives': str(state / 'archives'),
+                               'Dir::Cache::pkgcache': str(state / 'pkgcache.bin'),
+                               'Dir::Cache::srcpkgcache': str(state / 'srcpkgcache.bin'),
+                               'Debug::NoLocking': '1', 'APT::Architecture': 'amd64',
+                               'Dir::Log': str(state),
+                               'APT::Sandbox::User': pwd.getpwuid(os.getuid()).pw_name,
+                               'Acquire::Languages': 'none',
+                               'Acquire::http::Proxy::127.0.0.1': 'DIRECT',
+                               'Acquire::http::Timeout': '5', 'Acquire::Retries': '0'}
+                    command = ['/usr/bin/apt-get']
+                    for key, value in options.items():
+                        command.extend(['-o', key + '=' + value])
+                    command.extend(['--error-on=any', 'update'])
+                    environment = {key: value for key, value in os.environ.items()
+                                   if key != 'APT_CONFIG' and not key.lower().endswith('_proxy')}
+                    environment['LC_ALL'] = 'C'
+                    requests.clear()
+                    remaining = deadline - time.monotonic()
+                    self.assertGreater(remaining, 0)
+                    result = subprocess.run(command, env=environment, capture_output=True,
+                                            text=True, timeout=min(10, remaining))
+                    self.assertEqual(result.returncode == 0, case == 'valid', result.stdout + result.stderr)
+                    self.assertIn('/dists/fixture/main/binary-amd64/by-hash/SHA256/' + digest, requests)
+                    self.assertNotIn('/dists/fixture/main/binary-amd64/Packages', requests)
+                    self.assertEqual(index.read_bytes(), b'intentionally inconsistent stable index\n')
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+            self.assertFalse(thread.is_alive())
+            self.assertLess(time.monotonic(), deadline)
 
     def test_actual_private_apt_resolver_ignores_cached_unselected_repository(self):
         # Query actual APT candidate selection with private status/index/cache
