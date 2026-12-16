@@ -197,9 +197,15 @@ impl Sample {
     }
 }
 
-fn check_braking_format(recorded: &mut Option<bool>, command: Option<&Cushion>) -> Result<()> {
+fn check_braking_format(
+    recorded: &mut Option<(bool, bool)>,
+    command: Option<&Cushion>,
+) -> Result<()> {
     if let Some(command) = command {
-        let present = command.descent_braking_m.is_some();
+        let present = (
+            command.descent_braking_m.is_some(),
+            command.withheld_seek_m.is_some(),
+        );
         if *recorded.get_or_insert(present) != present {
             return Err("recontact braking field changes format within one recording".into());
         }

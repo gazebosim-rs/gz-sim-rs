@@ -48,6 +48,11 @@ struct Args {
     /// Compare against the cushioned recordings from a previous build on the same courses.
     #[arg(long, value_name = "ROOT", requires = "cushion_recontact")]
     previous_cushion: Option<PathBuf>,
+    /// Score the specified landing on each selected course against the previous cushion.
+    /// Require a lower 20 ms peak, no harder 1 ms impact, no extra landing-foot slide,
+    /// and sustained support. The report also retains the original cohort score.
+    #[arg(long, requires_all = ["previous_cushion", "unseen_seed"], value_parser = clap::value_parser!(u8).range(1..=8))]
+    return_load_step: Option<u8>,
     /// Select an explicit set of generated recontact courses, once per seed.
     #[arg(
         long,

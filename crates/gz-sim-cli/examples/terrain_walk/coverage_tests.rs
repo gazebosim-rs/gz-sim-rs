@@ -241,7 +241,7 @@ fn softened_walk_rejects_a_stale_or_loaded_surface_reading() -> Result<()> {
     let course = Course::ChangingSoft { change };
     let mut sim = load(&course.world())?;
     let mut trace = Vec::new();
-    walk(&mut sim, course, 1500, false, |_, f| {
+    walk(&mut sim, course, 1500, WalkOptions::default(), |_, f| {
         trace.push(f);
         Ok(())
     })?;

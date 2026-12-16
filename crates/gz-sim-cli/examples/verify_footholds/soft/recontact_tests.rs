@@ -128,6 +128,7 @@ fn command_ownership_uses_the_preceding_interval_and_first_loss() {
             horizontal_adjustment_m: 0.,
             minimum_share_adjustment: 0.,
             descent_braking_m: None,
+            withheld_seek_m: None,
             height_adjustment_m: 0.001
                 * (-8. + 10. * filtered + 6. * impulse_ns.min(1.))
                 * ramp(age / 22.)
@@ -242,6 +243,7 @@ fn two_unloaded_feet_can_command_downward_reach_during_plant_release() {
             horizontal_adjustment_m: 0.,
             height_adjustment_m: dz,
             descent_braking_m: None,
+            withheld_seek_m: None,
             minimum_share_adjustment: 0.,
         };
         seen.observe(t, &plant, &Some(command), &prior).unwrap();
@@ -294,6 +296,7 @@ fn recorded_braking_matches_measured_speeds_and_cannot_disappear_mid_response() 
             minimum_share_adjustment: 0.,
             height_adjustment_m: (-0.008 + retreat) * envelope,
             descent_braking_m: Some(retreat * envelope),
+            withheld_seek_m: None,
         }
     };
     let first = command(1., 0.008);
@@ -310,8 +313,113 @@ fn recorded_braking_matches_measured_speeds_and_cannot_disappear_mid_response() 
     let rising = command(3., 0.);
     let legacy = Cushion {
         descent_braking_m: None,
+        withheld_seek_m: None,
         ..rising
     };
     assert!(seen.observe(104, &plant, &Some(legacy), &prior).is_err());
     seen.observe(104, &plant, &Some(rising), &prior).unwrap();
+}
+
+#[test]
+fn return_step_scores_the_selected_swing_foot_and_both_peak_horizons() {
+    let make = |one, twenty, slip, start| {
+        let mut row = Landing::default();
+        let mut w = FirstSecond::default();
+        w.peak_1ms.both_ns = one;
+        w.peak_20ms.both_ns = twenty;
+        w.left_right_loaded_slip_m = slip;
+        row.transfer.sustained_start_offset_ms = start;
+        row.first_second = Some(w);
+        row
+    };
+    let old = make(5., 22., [0.010, 0.020], Some(40));
+    let improved = make(5., 20., [0.012, 0.019], Some(45));
+    let (passed, r) = compare_return_step(&old, &improved, 7);
+    assert!(passed);
+    assert_eq!(r["swing_foot"], "right");
+    assert_eq!(r["current"]["loaded_slip_m"], 0.019);
+    assert!(!compare_return_step(&old, &improved, 8).0);
+    for worse in [
+        make(5.1, 20., [0.; 2], Some(40)),
+        make(4., 22., [0.; 2], Some(40)),
+        make(4., 20., [0.; 2], None),
+    ] {
+        assert!(!compare_return_step(&old, &worse, 7).0);
+    }
+}
+
+#[test]
+fn trace_confirms_search_stops_after_extra_descent_and_stays_stopped() {
+    let plant: Response = serde_json::from_value(json!({
+        "step_index":1, "swing_foot":0, "touchdown_tick":100, "previous_impulse_ns":0.,
+        "extension_m":0., "horizontal_adjustment_m":0., "minimum_share":0.
+    }))
+    .unwrap();
+    let mut seen = CushionCommands::default();
+    let mut prior = Load::default();
+    prior.upward_impulse_ns[1] = MASS * GRAVITY * DT;
+    let command = |age: f64, retreat: f64, withheld: f64| {
+        let gain = ((age / 22.) * std::f64::consts::FRAC_PI_2).sin().powi(2);
+        Cushion {
+            step_index: 1,
+            swing_foot: 0,
+            touchdown_tick: 100,
+            unloaded_tick: 101,
+            previous_impulse_ns: 0.,
+            horizontal_adjustment_m: 0.,
+            minimum_share_adjustment: 0.,
+            descent_braking_m: Some(retreat * gain),
+            withheld_seek_m: Some(withheld * gain),
+            height_adjustment_m: (-0.008 + retreat + withheld) * gain,
+        }
+    };
+    prior.foot_vz_m_s[0] = -0.230;
+    seen.observe(102, &plant, &Some(command(1., 0.008, 0.)), &prior)
+        .unwrap();
+    prior.foot_vz_m_s[0] = -0.250;
+    assert!(
+        seen.observe(103, &plant, &Some(command(2., 0.008, 0.)), &prior)
+            .is_err()
+    );
+    seen.observe(103, &plant, &Some(command(2., 0.008, 0.008)), &prior)
+        .unwrap();
+    prior.foot_vz_m_s[0] = 0.;
+    assert!(
+        seen.observe(104, &plant, &Some(command(3., 0., 0.)), &prior)
+            .is_err()
+    );
+    seen.observe(104, &plant, &Some(command(3., 0., 0.008)), &prior)
+        .unwrap();
+}
+
+#[test]
+fn partial_engagement_keeps_searching_at_a_rounding_sensitive_boundary() {
+    let plant: Response = serde_json::from_value(json!({
+        "step_index":1, "swing_foot":0, "touchdown_tick":100, "previous_impulse_ns":0.,
+        "extension_m":0., "horizontal_adjustment_m":0., "minimum_share":0.
+    }))
+    .unwrap();
+    let mut seen = CushionCommands {
+        gap: Some((100, 0.1194)),
+        ..Default::default()
+    };
+    let mut prior = Load::default();
+    prior.foot_vz_m_s[0] = -0.3474436376971121;
+    prior.upward_impulse_ns[1] = MASS * GRAVITY * DT;
+    let retreat =
+        0.15 * 0.3474436376971121 * (1. - (0.115_f64 / 0.1194).powi(2)) * 0.03654271356783774;
+    let cmd = Cushion {
+        step_index: 1,
+        swing_foot: 0,
+        touchdown_tick: 100,
+        unloaded_tick: 100,
+        previous_impulse_ns: 0.,
+        horizontal_adjustment_m: 0.,
+        minimum_share_adjustment: 0.,
+        height_adjustment_m: -0.008 + retreat,
+        descent_braking_m: Some(retreat),
+        withheld_seek_m: Some(0.),
+    };
+    seen.observe(130, &plant, &Some(cmd), &prior).unwrap();
+    assert!(!seen.stop_seeking);
 }

@@ -111,6 +111,7 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
         horizontal_adjustment_m: 0.,
         height_adjustment_m: 0.001,
         descent_braking_m: 0.,
+        withheld_seek_m: 0.,
         minimum_share_adjustment: 0.,
     };
     assert!(comparison("test", 6, 0, &a, &b).is_err());
@@ -183,7 +184,7 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
         course: Course::Level,
         ..CASES[0]
     };
-    assert!(probe(tempfile::tempdir().unwrap().path(), &bad).is_err());
+    assert!(probe(tempfile::tempdir().unwrap().path(), &bad, false).is_err());
 }
 
 #[test]

@@ -81,7 +81,9 @@ the timing difference depends on the course and run order.
 
 ## Run the matched strike and see it in gz-web-rs
 
-Run these commands from the root of gz-sim-rs. Use a new output directory.
+Run these commands from the root of gz-sim-rs in a new output directory.
+The detached checkout selects the controller and recorder used for these
+measurements, including when running from a later release.
 The first run generates a native replay and compares the incoming state
 and the two peak impulses with the archived shipping measurements.
 
@@ -89,6 +91,8 @@ and the two peak impulses with the archived shipping measurements.
 export RUSTC_WRAPPER=
 run_dir="$PWD/artifacts/return-peak-demo"
 mkdir -p "$run_dir"
+git worktree add --detach "$run_dir/revised-source" fc80bd59a9a44e820bf9e5424aa3f692f4c09fc7
+cd "$run_dir/revised-source"
 cargo run --locked --release -p gz-sim-cli --example soft_touchdown_probe -- \
   "$run_dir/revised" --return-peak \
   --reference docs/measurements/local-manipulation/return-peak-shipping.json

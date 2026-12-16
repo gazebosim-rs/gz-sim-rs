@@ -7,12 +7,12 @@ fn all_courses_reproduce_initial_contact_after_reset() -> Result<()> {
     for course in ALL {
         let mut sim = load(&course.world())?;
         let mut reference = Vec::new();
-        walk(&mut sim, course, 64, false, |_, s| {
+        walk(&mut sim, course, 64, WalkOptions::default(), |_, s| {
             reference.push(s);
             Ok(())
         })?;
         reset_loaded_world(&mut sim, |_| ())?;
-        walk(&mut sim, course, 64, false, |_, s| {
+        walk(&mut sim, course, 64, WalkOptions::default(), |_, s| {
             let r = &reference[s.robot.tick];
             assert_eq!(r, &s, "{course:?}");
             r.verify_repeat(&s)
@@ -164,6 +164,7 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
             cushion_recontact: false,
             baseline_first: false,
             track_touchdown: false,
+            ground_reactions: false,
             benchmark: false
         })
         .is_err()
@@ -172,12 +173,25 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
     let mut empty = load(
         r#"<sdf version="1.12"><world name="default"><physics name="tick" type="ignored"><max_step_size>0.001</max_step_size></physics></world></sdf>"#,
     )?;
-    assert!(walk(&mut empty, Course::Level, 1, false, |_, _| Ok(())).is_err());
+    assert!(
+        walk(
+            &mut empty,
+            Course::Level,
+            1,
+            WalkOptions::default(),
+            |_, _| Ok(())
+        )
+        .is_err()
+    );
     let mut sim = load(&Course::Level.world())?;
     assert!(
-        walk(&mut sim, Course::Level, 1, false, |_, _| Err(
-            "capture stopped".into()
-        ))
+        walk(
+            &mut sim,
+            Course::Level,
+            1,
+            WalkOptions::default(),
+            |_, _| Err("capture stopped".into())
+        )
         .is_err()
     );
     let (_, floor) = bind(&mut sim, Course::Level)?;
@@ -185,10 +199,16 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
     st.translation[2] -= 0.3;
     gz_sim_scene::set_model_state(&mut sim, floor, st)?;
     assert!(
-        walk(&mut sim, Course::Level, 1, false, |_, _| Ok(()))
-            .unwrap_err()
-            .to_string()
-            .contains("foot left")
+        walk(
+            &mut sim,
+            Course::Level,
+            1,
+            WalkOptions::default(),
+            |_, _| Ok(())
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("foot left")
     );
     // A round extra support loads as a valid SDF body, but cannot enter
     // the box-only refinement policy.
@@ -273,6 +293,7 @@ fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()>
             cushion_recontact: false,
             baseline_first: false,
             track_touchdown: false,
+            ground_reactions: false,
             benchmark: false
         })
         .is_err()
@@ -318,7 +339,7 @@ fn generated_walk_rejects_stale_or_invalid_landing_decisions() -> Result<()> {
     };
     let mut sim = load(&course.world())?;
     let mut frames = Vec::new();
-    walk(&mut sim, course, 1, false, |_, f| {
+    walk(&mut sim, course, 1, WalkOptions::default(), |_, f| {
         frames.push(f);
         Ok(())
     })?;
@@ -400,7 +421,7 @@ fn moving_a_tread_while_paused_changes_the_next_sensed_placement() -> Result<()>
 fn incomplete_walks_retain_both_recordings_and_report_each_failure() -> Result<()> {
     let dir = tempfile::tempdir()?;
     // A strong lateral push takes the robot outside its valid walking envelope.
-    let err=compare_seeds(dir.path(),&[73],false,Pair::Fixed,false,|course|{
+    let err=compare_seeds(dir.path(),&[73],WalkOptions::default(),Pair::Fixed,false,|course|{
         let impulse=r#"<plugin filename="gz-sim-scheduled-link-force-system" name="gz::sim::systems::ScheduledLinkForce"><force link="default::humanoid::chest" begin_tick="10" end_tick="210" xyz="0 4000 0"/></plugin>"#;
         course.world().replace("</world>",&format!("{impulse}</world>"))
     }).unwrap_err();
@@ -415,7 +436,17 @@ fn incomplete_walks_retain_both_recordings_and_report_each_failure() -> Result<(
         assert!(!path.join("result.json").exists());
     }
     assert!(!dir.path().join("seed-73/comparison.json").exists());
-    assert!(compare_seeds(dir.path(), &[73], false, Pair::Fixed, false, Course::world).is_err());
+    assert!(
+        compare_seeds(
+            dir.path(),
+            &[73],
+            WalkOptions::default(),
+            Pair::Fixed,
+            false,
+            Course::world
+        )
+        .is_err()
+    );
     Ok(())
 }
 
@@ -489,6 +520,7 @@ fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() ->
         output: out.clone(),
         course: None,
         unseen_seed: vec![73],
+        ground_reactions: false,
         benchmark: true,
         tread_change: None,
         tracked_first: true,
@@ -585,7 +617,7 @@ fn native_contact_history_retains_both_feet_and_every_deck_even_below_threshold(
     let course = Course::Tracked { seed: 73 };
     let mut sim = load(&course.world())?;
     let mut frames = vec![];
-    walk(&mut sim, course, 32, false, |_, f| {
+    walk(&mut sim, course, 32, WalkOptions::default(), |_, f| {
         frames.push(f);
         Ok(())
     })?;
@@ -652,10 +684,16 @@ fn transfer_uses_the_previous_ticks_measured_impulse() -> Result<()> {
     let course = Course::Planted { seed: 73 };
     let mut sim = load(&course.world())?;
     let mut cycle = Vec::new();
-    walk(&mut sim, course, 2300, false, |_, frame| {
-        cycle.push(frame);
-        Ok(())
-    })?;
+    walk(
+        &mut sim,
+        course,
+        2300,
+        WalkOptions::default(),
+        |_, frame| {
+            cycle.push(frame);
+            Ok(())
+        },
+    )?;
     let touchdown = (1500..2300).find(|&i| cycle[i].robot.loaded[1]).unwrap();
     assert!(measure::transfer_ticks(course, &cycle, 0, touchdown)?.unwrap() > 0);
     assert!(measure::transfer_ticks(course, &cycle[..=touchdown], 0, touchdown).is_err());
@@ -688,24 +726,30 @@ fn raised_tread_keeps_the_second_foothold_through_the_third_landing() -> Result<
     let mut sim = load(&course.world())?;
     let mut second = None;
     let mut third = false;
-    walk(&mut sim, course, 3 * CYCLE, false, |_, f| {
-        let s = &f.robot;
-        if let Some(command) = f.planted_transfer {
-            if command.step_index == 1 {
-                second.get_or_insert((s.tick, s.foot_centers_m[0][0]));
+    walk(
+        &mut sim,
+        course,
+        3 * CYCLE,
+        WalkOptions::default(),
+        |_, f| {
+            let s = &f.robot;
+            if let Some(command) = f.planted_transfer {
+                if command.step_index == 1 {
+                    second.get_or_insert((s.tick, s.foot_centers_m[0][0]));
+                }
+                third |= command.step_index == 2;
             }
-            third |= command.step_index == 2;
-        }
-        // An early handoff let the left foot retreat by more than 30 mm
-        // after the first 400 ms. The robot then fell during the next step.
-        if let Some((start, x)) = second
-            && s.tick - start < 1000
-        {
-            assert!(x - s.foot_centers_m[0][0] < 0.025);
-        }
-        assert!(s.tilt_rad < 0.30 && s.com_m[2] > 0.80);
-        Ok(())
-    })?;
+            // An early handoff let the left foot retreat by more than 30 mm
+            // after the first 400 ms. The robot then fell during the next step.
+            if let Some((start, x)) = second
+                && s.tick - start < 1000
+            {
+                assert!(x - s.foot_centers_m[0][0] < 0.025);
+            }
+            assert!(s.tilt_rad < 0.30 && s.com_m[2] > 0.80);
+            Ok(())
+        },
+    )?;
     assert!(second.is_some() && third);
     Ok(())
 }
@@ -782,5 +826,63 @@ fn full_rate_history_keeps_a_tracking_command_between_display_frames() -> Result
             assert!(row.get("tracking").is_none());
         }
     }
+    Ok(())
+}
+
+#[test]
+fn ground_reaction_recording_reconciles_each_support_and_reset() -> Result<()> {
+    let course = Course::Cushioned { seed: 1061 };
+    let options = WalkOptions {
+        ground_reactions: true,
+        benchmark: false,
+    };
+    let mut sim = load(&course.world())?;
+    let collect = |sim: &mut Simulation, options| -> Result<Vec<Frame>> {
+        let mut frames = Vec::new();
+        walk(sim, course, 30, options, |_, f| {
+            frames.push(f);
+            Ok(())
+        })?;
+        Ok(frames)
+    };
+    let first = collect(&mut sim, options)?;
+    reset_loaded_world(&mut sim, |_| ())?;
+    let again = collect(&mut sim, options)?;
+    assert_eq!(first, again);
+    reset_loaded_world(&mut sim, |_| ())?;
+    let ordinary = collect(&mut sim, WalkOptions::default())?;
+    let mut encoded = vec![];
+    measure::write_loads(&mut encoded, &first, Pair::Cushioned)?;
+    let mut saw_contact = false;
+    for (tick, line) in std::str::from_utf8(&encoded)?.lines().enumerate() {
+        let r: serde_json::Value = serde_json::from_str(line)?;
+        assert_eq!(first[tick].robot, ordinary[tick].robot);
+        for (actual, expected) in r["com_velocity_m_s"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(ordinary[tick].robot.velocity_m_s)
+        {
+            assert!((actual.as_f64().unwrap() - expected).abs() < 1e-14);
+        }
+        let supports = r["ground_reactions"].as_array().unwrap();
+        if tick == 0 {
+            assert!(supports.is_empty());
+        }
+        saw_contact |= !supports.is_empty();
+        let mut per_deck = vec![[0.; 2]; 4];
+        for entry in supports {
+            let foot = entry["foot"].as_u64().unwrap() as usize;
+            let deck = entry["deck"].as_u64().unwrap() as usize;
+            per_deck[deck][foot] += entry["normal_ns"][2].as_f64().unwrap();
+        }
+        for (actual, expected) in per_deck.iter().zip(&ordinary[tick].deck_impulse_ns) {
+            for (a, b) in actual.iter().zip(expected) {
+                assert!((a - b).abs() < 1e-12);
+            }
+        }
+    }
+    assert!(saw_contact);
+    assert!(Args::try_parse_from(["terrain_walk", "out", "--ground-reactions"]).is_err());
     Ok(())
 }

@@ -11,7 +11,9 @@ use std::{
 };
 
 mod analytic_coast;
+mod foot_reactions;
 mod plane_impact;
+pub use foot_reactions::FootGroundImpulse;
 pub use plane_impact::TerrainContact;
 pub use plane_impact::{
     AnchoredAnkleStep, AnkleSupport, AnkleTail, BoxPlaneImpact, BoxPlaneStep, BrakedAnkleStep,

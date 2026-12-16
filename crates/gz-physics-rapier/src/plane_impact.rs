@@ -376,27 +376,35 @@ impl RapierBackend {
     pub fn step_landing_interval(&mut self, dt: Duration, calls: u32) -> Result<(), PhysicsError> {
         let receipt = self.step_contact_interval(dt, calls, self.ordinary_contact_iterations())?;
         if !dt.is_zero() {
-            let mut rows = BTreeMap::new();
-            for pair in receipt.pairs {
-                let (a, b) = (pair.a, pair.b);
-                let loaded_at_end = self
-                    .normal_reaction_on(a, b)?
-                    .is_some_and(|n| n.loaded_at_end);
-                let scalar = RigidContactObservation {
-                    a,
-                    b,
-                    active: pair.active_at_end || pair.first_positive_end.is_some(),
-                    normal_impulse: pair.normal_impulse,
-                };
-                let vector = NormalReaction {
-                    impulse: pair.normal_impulse_on_a,
-                    magnitude: pair.normal_impulse,
-                    loaded_at_end,
-                };
-                rows.insert((a, b), (scalar, vector));
-            }
-            self.exchange_reactions = Some(rows);
+            self.publish_landing_contacts(&receipt.pairs)?;
         }
+        Ok(())
+    }
+
+    pub(super) fn publish_landing_contacts(
+        &mut self,
+        pairs: &[ContactIntervalPair],
+    ) -> Result<(), PhysicsError> {
+        let mut rows = BTreeMap::new();
+        for pair in pairs {
+            let (a, b) = (pair.a, pair.b);
+            let loaded_at_end = self
+                .normal_reaction_on(a, b)?
+                .is_some_and(|n| n.loaded_at_end);
+            let scalar = RigidContactObservation {
+                a,
+                b,
+                active: pair.active_at_end || pair.first_positive_end.is_some(),
+                normal_impulse: pair.normal_impulse,
+            };
+            let vector = NormalReaction {
+                impulse: pair.normal_impulse_on_a,
+                magnitude: pair.normal_impulse,
+                loaded_at_end,
+            };
+            rows.insert((a, b), (scalar, vector));
+        }
+        self.exchange_reactions = Some(rows);
         Ok(())
     }
 

@@ -133,6 +133,36 @@ fn a_foot_spanning_two_decks_reads_the_integrated_public_reaction() -> Result {
 }
 
 #[test]
+fn recording_started_under_load_attributes_friction_to_each_deck() -> Result {
+    let mut w = World::new([0., 0., -G])?;
+    let deck = |w: &mut World, x, mu| add(w, block([x, 0., -0.02], None), Default::default(), mu);
+    let left = deck(&mut w, -1., 0.05)?;
+    let right = deck(&mut w, 1., 0.8)?;
+    let mut body = block([0., 0., 0.02], Some(2.));
+    body.velocity = [0., 1., -0.1];
+    let foot = add(&mut w, body, Default::default(), 0.6)?;
+    w.refine_terrain_landings(&[foot], &[right, left], 4)?;
+    w.step(DT)?;
+    w.set_record_foot_reactions(true)?;
+    let before = w.state(foot).unwrap().velocity;
+    w.step(DT)?;
+    let after = w.state(foot).unwrap().velocity;
+    let rows = w.foot_reactions().unwrap();
+    assert_eq!([rows[0].support, rows[1].support], [right, left]);
+    for row in rows {
+        let normal = w.normal_reaction_on(foot, row.support)?.unwrap().impulse;
+        assert!((row.normal_ns[2] - normal[2]).abs() < 1e-12);
+        assert!(row.normal_ns[2] > 0. && row.friction_ns[1] < 0.);
+    }
+    for k in 0..3 {
+        let delivered: f64 = rows.iter().map(|r| r.normal_ns[k] + r.friction_ns[k]).sum();
+        let gravity = if k == 2 { -G * DT.as_secs_f64() } else { 0. };
+        assert!((delivered - 2. * (after[k] - before[k] - gravity)).abs() < 1e-9);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_ceiling_strike_and_a_dynamic_support_are_excluded_from_fixed_ground_load() -> Result {
     let mut w = World::new([0.; 3])?;
     let ceiling = add(&mut w, block([0., 0., 0.04], None), Default::default(), 0.)?;
@@ -332,5 +362,101 @@ fn terrain_height_at_validates_the_entire_finite_segment() -> Result {
         );
     }
     assert_eq!(world.terrain_height_at(0., 0., -1., 0.001)?, None);
+    Ok(())
+}
+
+#[test]
+fn plane_policy_reports_the_loaded_foot_and_replacement_clears_the_receipt() -> Result {
+    let mut w = World::new([0., 0., -G])?;
+    let ground = w.spawn_static_plane(gz_physics::PlaneSpec {
+        position: [0.; 3],
+        orientation: [0., 0., 0., 1.],
+        size: [5.; 2],
+    })?;
+    let airborne = w.spawn_link(block([0.3, 0., 1.], Some(1.)), Default::default(), None)?;
+    let mut sole = block([0., 0., 0.0201], Some(2.));
+    sole.velocity = [0.6, -0.2, -0.7];
+    let foot = w.spawn_link(sole, Default::default(), None)?;
+    w.refine_foot_landings(&[airborne, foot], ground, 4)?;
+    w.set_record_foot_reactions(true)?;
+    w.step(DT)?;
+    let rows = w.foot_reactions().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!((rows[0].foot, rows[0].support), (airborne, ground));
+    assert_eq!(rows[0].normal_ns, [0.; 3]);
+    assert_eq!(rows[0].friction_ns, [0.; 3]);
+    assert_eq!((rows[1].foot, rows[1].support), (foot, ground));
+    assert!(rows[1].normal_ns[2] > 0.);
+    assert!(rows[1].friction_ns[0] < 0. && rows[1].friction_ns[1] > 0.);
+    w.refine_foot_landings(&[foot], ground, 8)?;
+    assert!(w.foot_reactions().is_none());
+    Ok(())
+}
+
+#[test]
+fn recorded_ground_impulses_balance_diagonal_motion_over_native_substeps_and_reset() -> Result {
+    let angle = 0.2_f64;
+    let (mut world, foot, deck) = pair(0.35, angle, 1.2, 0.0002)?;
+    let remote = add(
+        &mut world,
+        block([3., 0., -0.02], None),
+        Default::default(),
+        0.5,
+    )?;
+    world.refine_terrain_landings(&[foot], &[deck, remote], 4)?;
+    assert!(world.foot_reactions().is_none());
+    world.set_record_foot_reactions(true)?;
+    let mut s = world.state(foot).unwrap();
+    s.velocity[1] = -0.65;
+    s.velocity[2] -= 0.6;
+    world.set_body_state(foot, s)?;
+    let mut saw = [false; 2];
+    let mut delivered = false;
+    for _ in 0..60 {
+        let before = world.state(foot).unwrap().velocity;
+        world.step(DT)?;
+        let after = world.state(foot).unwrap().velocity;
+        let rows = world.foot_reactions().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].foot, rows[0].support), (foot, deck));
+        assert_eq!((rows[1].foot, rows[1].support), (foot, remote));
+        assert_eq!(rows[1].normal_ns, [0.; 3]);
+        assert_eq!(rows[1].friction_ns, [0.; 3]);
+        let r = rows[0];
+        let n = [angle.sin(), 0., angle.cos()];
+        let dot = |v: [f64; 3]| (0..3).map(|k| v[k] * n[k]).sum::<f64>();
+        let magnitude = dot(r.normal_ns);
+        assert!(dot(r.friction_ns).abs() < 1e-10);
+        for k in 0..3 {
+            assert!((r.normal_ns[k] - magnitude * n[k]).abs() < 1e-8);
+            let gravity = if k == 2 { -G * DT.as_secs_f64() } else { 0. };
+            let motion = 2. * (after[k] - before[k] - gravity);
+            assert!(
+                (r.normal_ns[k] + r.friction_ns[k] - motion).abs() < 1e-8,
+                "axis {k} expected {motion}, observed {r:?}"
+            );
+        }
+        delivered |= r.friction_ns[0] < -0.1 && r.friction_ns[1] > 0.05;
+        saw[usize::from(world.last_landing_substeps() == 4)] = true;
+    }
+    assert!(delivered && saw == [true, true]);
+    let last = world.foot_reactions().unwrap().to_vec();
+    world.step(Duration::ZERO)?;
+    world.set_record_foot_reactions(true)?;
+    assert_eq!(world.foot_reactions(), Some(last.as_slice()));
+    world.reset()?;
+    assert!(
+        world
+            .foot_reactions()
+            .unwrap()
+            .iter()
+            .all(|r| r.normal_ns == [0.; 3] && r.friction_ns == [0.; 3])
+    );
+    world.set_record_foot_reactions(false)?;
+    assert!(world.foot_reactions().is_none());
+    world.set_record_foot_reactions(true)?;
+    assert!(world.remove(deck));
+    assert!(world.foot_reactions().is_none());
+    assert!(world.set_record_foot_reactions(true).is_err());
     Ok(())
 }

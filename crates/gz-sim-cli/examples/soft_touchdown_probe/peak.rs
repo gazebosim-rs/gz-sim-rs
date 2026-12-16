@@ -1,17 +1,45 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Record the sharp return on course 1559 and compare identical incoming trajectories.
+//! Compare the two measured return fixtures from identical incoming trajectories.
 use super::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-pub(super) const CLIP_START: usize = 22_880;
-pub(super) const CLIP_END: usize = 23_020;
-const LANDING: usize = 22_912;
-const LOSS: usize = LANDING + 1;
-const STEP: usize = 8;
-const SIDE: usize = 0;
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub(super) enum CaseId {
+    #[value(name = "1559")]
+    LeftReturn,
+    #[value(name = "1061")]
+    RightReturn,
+}
+
+#[derive(Clone, Copy)]
+struct Fixture {
+    seed: u64,
+    step: usize,
+    landing: usize,
+    loss: usize,
+}
+
+impl CaseId {
+    fn fixture(self) -> Fixture {
+        match self {
+            Self::LeftReturn => Fixture {
+                seed: 1559,
+                step: 8,
+                landing: 22_912,
+                loss: 22_913,
+            },
+            Self::RightReturn => Fixture {
+                seed: 1061,
+                step: 7,
+                landing: 19_906,
+                loss: 19_907,
+            },
+        }
+    }
+}
 
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 struct Incoming {
@@ -24,16 +52,19 @@ struct Incoming {
     contact_history_sha256: String,
 }
 
-#[derive(Default)]
 pub(super) struct Capture {
+    fixture: Fixture,
     states: Sha256,
     count: usize,
     split_contacts: Option<(usize, String)>,
 }
 
 impl Capture {
+    pub(super) fn clip(&self) -> std::ops::RangeInclusive<usize> {
+        self.fixture.landing - 32..=self.fixture.landing + 108
+    }
     pub(super) fn observe(&mut self, sim: &Simulation, sample: &Sample) -> Result<()> {
-        if sample.tick > LOSS {
+        if sample.tick > self.fixture.loss {
             return Ok(());
         }
         if sample.tick != self.count || sample.time_ns != sample.tick as u64 * 1_000_000 {
@@ -48,7 +79,7 @@ impl Capture {
             self.states.update(load.to_le_bytes());
         }
         self.count += 1;
-        if sample.tick == LOSS {
+        if sample.tick == self.fixture.loss {
             let physics = sim.world().resource::<PhysicsBackend>();
             let native = physics
                 .downcast_ref::<MultiFidelityBackend>()
@@ -81,10 +112,17 @@ impl Capture {
         Ok(())
     }
 
-    fn finish(self, trial: &Trial, xml: &[u8]) -> Result<Incoming> {
-        let loss_ms = recontact::first_unload(trial, SIDE)?;
-        if trial.landing != LANDING || loss_ms != LOSS || self.count != LOSS + 1 {
-            return Err("course 1559 did not reproduce the measured landing and loss".into());
+    fn finish(self, trial: &Trial, xml: &[u8], side: usize) -> Result<Incoming> {
+        let loss_ms = recontact::first_unload(trial, side)?;
+        if trial.landing != self.fixture.landing
+            || loss_ms != self.fixture.loss
+            || self.count != loss_ms + 1
+        {
+            return Err(format!(
+                "course {} did not reproduce the measured landing and loss",
+                self.fixture.seed
+            )
+            .into());
         }
         let (stored_contact_points, contact_history_sha256) = self
             .split_contacts
@@ -122,13 +160,33 @@ fn compare(incoming: &Incoming, actual: &Value, reference: &Value) -> Result<Val
     )
 }
 
-pub(super) fn run(output: &Path, reference: Option<&Path>) -> Result<()> {
-    let course = Course::Cushioned { seed: 1559 };
-    let mut capture = Capture::default();
-    let trial = record_trial(output, course, STEP, None, Some(&mut capture))?;
+pub(super) fn run(
+    output: &Path,
+    id: CaseId,
+    reference: Option<&Path>,
+    ground_reactions: bool,
+) -> Result<()> {
+    let fixture = id.fixture();
+    let step = fixture.step;
+    let side = step % 2;
+    let course = Course::Cushioned { seed: fixture.seed };
+    let mut capture = Capture {
+        fixture,
+        states: Sha256::new(),
+        count: 0,
+        split_contacts: None,
+    };
+    let trial = record_trial(
+        output,
+        course,
+        step,
+        None,
+        Some(&mut capture),
+        ground_reactions,
+    )?;
     let xml = fs::read_to_string(output.join("world.sdf"))?;
-    let incoming = capture.finish(&trial, xml.as_bytes())?;
-    let response = recontact::describe(&trial, SIDE)?;
+    let incoming = capture.finish(&trial, xml.as_bytes(), side)?;
+    let response = recontact::describe(&trial, side)?;
     let sdf = sdformat::load_str(&xml, "soft_touchdown_probe.sdf", &sdformat::NoResources)?;
     let robot = sdf.worlds[0]
         .models
@@ -145,7 +203,7 @@ pub(super) fn run(output: &Path, reference: Option<&Path>) -> Result<()> {
             .mass)
     };
     let masses = [foot_mass("left_foot")?, foot_mass("right_foot")?];
-    let (first, last, count) = recontact::command_window(&trial, SIDE, STEP, LOSS)?;
+    let (first, last, count) = recontact::command_window(&trial, side, step, fixture.loss)?;
     let mut momentum = serde_json::Map::new();
     for key in ["peak_1ms", "peak_20ms"] {
         let pulse = &response[key];
@@ -165,7 +223,7 @@ pub(super) fn run(output: &Path, reference: Option<&Path>) -> Result<()> {
         });
         momentum.insert(key.into(), json!(changes));
     }
-    let mut result = json!({"case":"seed-1559","step":STEP,"swing_foot":SIDE,"mass_kg":trial.native[0].mass_kg,
+    let mut result = json!({"case":format!("seed-{}", fixture.seed),"step":step,"swing_foot":side,"mass_kg":trial.native[0].mass_kg,
         "foot_mass_kg":masses,"foot_momentum_change_ns":momentum,"landing_ms":trial.landing,
         "command_count":count,"first_command_ms":first,"last_command_ms":last,
         "incoming":incoming,"response":response});
@@ -185,11 +243,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn peak_cli_retains_the_default_and_supports_the_right_foot() {
+        for (option, seed, step) in [("--return-peak", 1559, 8), ("--return-peak=1061", 1061, 7)] {
+            let case = Args::try_parse_from(["probe", "out", option])
+                .unwrap()
+                .return_peak
+                .unwrap()
+                .fixture();
+            assert_eq!((case.seed, case.step), (seed, step));
+        }
+        assert!(Args::try_parse_from(["probe", "out", "--return-peak=7"]).is_err());
+    }
+
+    #[test]
     fn comparison_requires_matching_history_and_counts_short_and_long_hits_separately() {
         let prefix = Incoming {
-            landing_ms: LANDING,
-            loss_ms: LOSS,
-            native_samples: LOSS + 1,
+            landing_ms: 10,
+            loss_ms: 11,
+            native_samples: 12,
             world_sha256: "world".into(),
             state_sha256: "state".into(),
             stored_contact_points: 2,

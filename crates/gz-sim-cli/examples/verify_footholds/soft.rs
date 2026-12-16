@@ -138,6 +138,7 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
     let mut after = Vec::new();
     let mut cost = Vec::new();
     let mut previous_landings = Vec::new();
+    let mut return_steps_passed = 0;
     for &seed in seeds {
         let dir = args.root.join(format!("seed-{seed}"));
         let a = Trial::read(&dir.join(baseline), seed, base_lane, new_lane);
@@ -163,6 +164,16 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                         if let (Some(x), Some(y)) = (&old.run.timing, &b.run.timing) {
                             course["cushion_revision_p95_change_ns"] =
                                 json!(i128::from(y.p95_ns) - i128::from(x.p95_ns));
+                        }
+                        if let Some(step) = args.return_load_step {
+                            let i = usize::from(step - 1);
+                            let (passed, evidence) = recontact::compare_return_step(
+                                &old.landings[i],
+                                &b.landings[i],
+                                step,
+                            );
+                            course["return_load_step"] = evidence;
+                            return_steps_passed += usize::from(passed);
                         }
                         previous_landings.extend(old.landings);
                     }
@@ -194,8 +205,13 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
     let comparison = complete.then(|| compare(&before, &after));
     let revision = (complete && args.previous_cushion.is_some())
         .then(|| recontact::compare_peaks(&previous_landings, &after));
-    let qualified = comparison.as_ref().is_some_and(|(p, _)| *p)
+    let cohort_qualified = comparison.as_ref().is_some_and(|(p, _)| *p)
         && revision.as_ref().is_none_or(|(lower, _)| *lower);
+    let qualified = if args.return_load_step.is_some() {
+        complete && return_steps_passed == seeds.len()
+    } else {
+        cohort_qualified
+    };
     let cohort = if args.unseen_seed.is_empty() {
         json!(args.cohort)
     } else {
@@ -205,6 +221,10 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         "expected_paired_placements":seeds.len()*STEPS,"verified_paired_placements":before.len(),
         "comparison":comparison.map(|(_,s)|s),"courses":courses,
         "mean_of_paired_p95_tick_changes_ns":(cost.len()==seeds.len()).then(|| cost.iter().sum::<i128>() as f64 / cost.len() as f64)});
+    if let Some(step) = args.return_load_step {
+        report["selected_return_step"] = json!(step);
+        report["cohort_qualified"] = json!(cohort_qualified);
+    }
     if args.previous_cushion.is_some() {
         report["revision"] = revision.map(|(_, r)| r).into();
     }

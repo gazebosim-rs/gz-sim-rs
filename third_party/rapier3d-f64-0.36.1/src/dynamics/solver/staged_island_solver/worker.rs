@@ -851,7 +851,10 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
                 }
                 #[cfg(feature = "dim3")]
                 if ctx.use_twist {
-                    unsafe { (*ctx.twist_constraints.add(chunk_id)).writeback_impulses(ctx.store) };
+                    unsafe {
+                        (*ctx.twist_constraints.add(chunk_id))
+                            .writeback_impulses(ctx.store, ctx.base_params.record_grouped_friction)
+                    };
                 }
                 if !ctx.use_twist {
                     unsafe {

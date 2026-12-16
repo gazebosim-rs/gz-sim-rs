@@ -26,6 +26,8 @@ mod changed;
 mod comparison_view;
 #[path = "terrain_walk/course.rs"]
 mod course;
+#[path = "walking_robot/ground_reactions.rs"]
+mod ground_reactions;
 #[path = "terrain_walk/measure.rs"]
 mod measure;
 #[path = "walking_robot/sensors.rs"]
@@ -84,6 +86,9 @@ struct Args {
     /// Compare weight transfer with motor cushioning when a foot loses contact and lands again.
     #[arg(long, group = "landing_pair", requires = "landing_course")]
     cushion_recontact: bool,
+    /// Record full-rate world-space normal and friction impulses per foot/support pair.
+    #[arg(long, requires = "cushion_recontact")]
+    ground_reactions: bool,
     /// Run the tracked walker first, or the softened walker for planted-transfer trials.
     #[arg(long, requires = "landing_pair")]
     tracked_first: bool,
@@ -101,14 +106,27 @@ struct Args {
 mod physics;
 use physics::{bind, load};
 
+#[derive(Clone, Copy, Default)]
+struct WalkOptions {
+    benchmark: bool,
+    ground_reactions: bool,
+}
+
 fn walk(
     sim: &mut Simulation,
     course: Course,
     ticks: usize,
-    benchmark: bool,
+    options: WalkOptions,
     mut record: impl FnMut(&Simulation, Frame) -> Result<()>,
 ) -> Result<Option<StepTiming>> {
     let (robot, floor) = bind(sim, course)?;
+    if options.ground_reactions {
+        sim.world_mut()
+            .resource_mut::<PhysicsBackend>()
+            .downcast_mut::<MultiFidelityBackend>()
+            .ok_or("missing local physics")?
+            .set_record_foot_reactions(true)?;
+    }
     let mut costs = Vec::new();
     for tick in 0..=ticks {
         if tick == changed::EDIT_MS + 1
@@ -122,7 +140,7 @@ fn walk(
             gz_sim_scene::set_model_state(sim, floor, state)?;
         }
         if tick > 0 {
-            let start = benchmark.then(Instant::now);
+            let start = options.benchmark.then(Instant::now);
             sim.step_exact(1)?;
             if let Some(start) = start {
                 costs.push(start.elapsed().as_nanos());
@@ -180,7 +198,10 @@ fn simulate(
     simulate_capturing(
         output,
         course,
-        benchmark,
+        WalkOptions {
+            benchmark,
+            ..Default::default()
+        },
         xml,
         Pair::Fixed,
         |_, _, _| Ok(()),
@@ -190,7 +211,7 @@ fn simulate(
 fn simulate_capturing(
     output: &Path,
     course: Course,
-    benchmark: bool,
+    options: WalkOptions,
     xml: String,
     comparison: Pair,
     capture: impl FnOnce(&Report, &[Frame], &[(String, String)]) -> Result<()>,
@@ -205,7 +226,7 @@ fn simulate_capturing(
     let mut sim = load(&xml)?;
     let mut trace = Vec::with_capacity(course.ticks() + 1);
     let mut frames = Vec::new();
-    let walked = walk(&mut sim, course, course.ticks(), benchmark, |sim, s| {
+    let walked = walk(&mut sim, course, course.ticks(), options, |sim, s| {
         if s.robot.tick.is_multiple_of(FRAME_PERIOD) {
             frames.push(gz_sim_cli::primitive_frame(
                 sim,
@@ -228,9 +249,16 @@ fn simulate_capturing(
         }
         let mut report = Report::measure(course, &trace)?;
         reset_loaded_world(&mut sim, |_| ())?;
-        walk(&mut sim, course, course.ticks(), false, |_, sample| {
-            trace[sample.robot.tick].verify_repeat(&sample)
-        })?;
+        walk(
+            &mut sim,
+            course,
+            course.ticks(),
+            WalkOptions {
+                benchmark: false,
+                ..options
+            },
+            |_, sample| trace[sample.robot.tick].verify_repeat(&sample),
+        )?;
         report.reset_verified = true;
         Ok(report)
     });
@@ -310,6 +338,10 @@ fn execute(args: Args) -> Result<()> {
         Pair::Fixed
     };
     fs::create_dir(&args.output)?;
+    let options = WalkOptions {
+        benchmark: args.benchmark,
+        ground_reactions: args.ground_reactions,
+    };
     if let Some(change) = args.tread_change {
         let soft = Course::ChangingSoft { change };
         let courses = match comparison {
@@ -332,7 +364,7 @@ fn execute(args: Args) -> Result<()> {
             courses,
             comparison,
             args.tracked_first || args.baseline_first,
-            args.benchmark,
+            options,
             Course::world,
         );
     }
@@ -340,7 +372,7 @@ fn execute(args: Args) -> Result<()> {
         return compare_seeds(
             &args.output,
             &args.unseen_seed,
-            args.benchmark,
+            options,
             comparison,
             args.tracked_first || args.baseline_first,
             Course::world,
@@ -365,7 +397,7 @@ enum Pair {
 fn compare_seeds(
     output: &Path,
     seeds: &[u64],
-    benchmark: bool,
+    options: WalkOptions,
     pair: Pair,
     tracked_first: bool,
     world: fn(Course) -> String,
@@ -388,7 +420,7 @@ fn compare_seeds(
             Pair::Cushioned => [Course::Planted { seed }, Course::Cushioned { seed }],
             Pair::Planted => [Course::Softened { seed }, Course::Planted { seed }],
         };
-        if let Err(e) = compare_pair(&path, courses, pair, tracked_first, benchmark, world) {
+        if let Err(e) = compare_pair(&path, courses, pair, tracked_first, options, world) {
             failures.extend(
                 e.to_string()
                     .lines()
@@ -408,7 +440,7 @@ fn compare_pair(
     mut courses: [Course; 2],
     pair: Pair,
     tracked_first: bool,
-    benchmark: bool,
+    options: WalkOptions,
     world: fn(Course) -> String,
 ) -> Result<()> {
     let mut outcomes = Vec::new();
@@ -426,7 +458,7 @@ fn compare_pair(
         let trial = simulate_capturing(
             path,
             course,
-            benchmark,
+            options,
             world(course),
             pair,
             |report, trace, frames| {
