@@ -157,7 +157,14 @@ fn partial_world_recording_and_invalid_clocks_do_not_publish_a_study() -> Result
     assert!(trial(3, &dest, (0, 24), Some(0)).is_err());
     assert!(!dest.exists());
     assert!(primary_and_control(4, &dest, trial).is_err());
-    for obstacle in ["replay", "world.sdf", "particle-frames.json", "trace.json"] {
+    for obstacle in [
+        "replay",
+        "world.sdf",
+        "particle-frames.json",
+        "trace.json",
+        "frames.json",
+        "recording.json",
+    ] {
         let err = write_new(&dest, |stage| {
             let case = stage.join("mesh-3-fixed");
             fs::create_dir(&case)?;
@@ -166,9 +173,27 @@ fn partial_world_recording_and_invalid_clocks_do_not_publish_a_study() -> Result
             } else {
                 fs::create_dir(case.join(obstacle))?;
             }
+            // Even an invalid clock must not start physical acquisition when
+            // the selected recording destination is already impossible.
+            let early = trial(3, stage, (0, 24), Some(0)).err().unwrap();
+            assert!(early.is::<std::io::Error>(), "{obstacle}: {early}");
             trial(3, stage, (8, 24), Some(0)).map(|_| ())
         });
-        assert!(err.is_err(), "{obstacle}");
+        assert!(err.unwrap_err().is::<std::io::Error>(), "{obstacle}");
+        assert!(!dest.exists());
+        assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+    }
+    // All unconditional recording paths and the final report are admitted
+    // before spawning any comparison workers, not just before their final save.
+    for obstacle in ["comparison.json", "mesh-5/replay", "mesh-7-fine/world.sdf"] {
+        let err = write_new(&dest, |stage| {
+            fs::create_dir_all(stage.join(obstacle))?;
+            run_comparison(stage, |_, _, _, _| {
+                panic!("an impossible destination must not acquire a physical comparison")
+            })
+        })
+        .unwrap_err();
+        assert!(err.is::<std::io::Error>(), "{obstacle}: {err}");
         assert!(!dest.exists());
         assert_eq!(fs::read_dir(dir.path())?.count(), 0);
     }

@@ -1,5 +1,43 @@
 # R14 handoff: installed RGBD and colored point clouds
 
+The latest completed qualification, attempt 15, failed. Local normal returned
+and reaped 1 in 1,351.641588 seconds (22m32s). Its 545 Python tests passed in
+152.346 seconds and the Rust profiles completed, but Root stopped the finite
+application during the Python wire-client qualification's listener guard. The
+owner's listeners stayed unchanged. Future application start/stop must be
+scheduled outside that guard; no listener check is relaxed.
+
+Hosted run 49691264996/1 at unqualified `f806ef2949e8ffa3a5f3bcca9d0ca885d44e815d`
+finished failed at 2026-12-16T01:43:55Z. Ordinary passed; all three coverage jobs
+exhausted their shared budget despite restored build caches. Primary preparation
+took 16m29s headless, 11m41s Core renderer and 10m45s companion renderer. One
+companion camera fixture failed because `/bin/cat` receives the parent's PID as
+a filename and may exit before capture is pumped. Completed channels found no
+other failed test rows; incomplete profiles remain failed.
+
+The current bounded correction replaces actual no-Ready acquisition fixtures
+with a holding peer and rejects known output-directory collisions before costly
+cloth and fold simulations. One cloth output-error test alone took 475.63 seconds;
+the analogous fold case has four collisions. Physical courses, numeric oracles,
+final atomic publication checks and strict coverage remain required. The complete
+Source, regression and documentation batch is independently reviewed before one
+consolidated verification cycle. No successful throughput result is inferred.
+
+Attempt 15's package build completed in 365.337457 seconds. Its installed wire
+case, all 41 examples, actual browser Resume/Pause/Reset and owned shutdown passed
+as components; the finite caller returned/reaped zero in 302.915509 seconds.
+These do not qualify a changed Source or the failed whole window. No success
+collectors ran on a failed qualification. All fifteen original attempts remain
+preserved, and R14 remains unaccepted.
+
+The next nine independently reviewed obsolete private Docker build-cache records
+were removed in 2.546686 seconds. Actual free SSD increased from 68,854,992,896 to
+92,681,453,568 bytes. Fuel, images, containers, the persistent demo, pending trees,
+compiler targets and evidence remained unchanged. A later launch still requires
+fresh resource admission; cleanup receipts and consumed IDs are retained.
+
+## Previous checkpoint preserved
+
 Attempt 14 is fully failed and retired. Local Root returned 1 in
 1,327.2306357 seconds (22m07s), without faults; its normal controller returned
 and reaped 1 in 1,324.0787264 seconds. The 545 Python tests took 157.595 seconds

@@ -190,12 +190,25 @@ struct Outcome {
     loaded_at_fixed_target: bool,
 }
 
+fn admit_trial_output(output: &Path) -> std::io::Result<()> {
+    Recording::admit_output(output, &["world.sdf", "particle-frames.json", "trace.json"])
+}
+
 fn trial(
     columns: usize,
     out: &Path,
     clock: (u32, u32),
     hold_after: Option<usize>,
 ) -> Result<Outcome> {
+    let suffix = if hold_after.is_some() {
+        "-fixed"
+    } else if clock == REFERENCE {
+        "-fine"
+    } else {
+        ""
+    };
+    let dir = out.join(format!("mesh-{columns}{suffix}"));
+    admit_trial_output(&dir)?;
     let scene = closing_sheet_scene::scene(columns)?;
     let mut r = Recording::new(&scene, "fold_closure.sdf", "default")?;
     let ctrl = arm::Controller::new(&r.sim)?;
@@ -258,14 +271,6 @@ fn trial(
     let threshold = bracket(&stages);
     let last = r.frames.len() - 1;
     let captures = json!({"approach":0,"held":APPROACH/STRIDE,"closure":last});
-    let suffix = if hold_after.is_some() {
-        "-fixed"
-    } else if clock == REFERENCE {
-        "-fine"
-    } else {
-        ""
-    };
-    let dir = out.join(format!("mesh-{columns}{suffix}"));
     r.save(&dir)?;
     fs::write(dir.join("world.sdf"), scene)?;
     write_json(
@@ -352,6 +357,14 @@ fn completed<T>(
 }
 
 fn run_comparison(out: &Path, simulate: Simulate) -> Result<()> {
+    admit_output_files(out, &["comparison.json"])?;
+    // These four destinations are unconditional. Conditional fixed-target
+    // controls are admitted when trial actually selects them.
+    for columns in [5, 7] {
+        for suffix in ["", "-fine"] {
+            admit_trial_output(&out.join(format!("mesh-{columns}{suffix}")))?;
+        }
+    }
     let jobs = std::thread::scope(|scope| {
         let jobs = [5, 7].map(|columns| {
             (
