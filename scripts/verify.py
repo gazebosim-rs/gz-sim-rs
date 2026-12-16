@@ -4,6 +4,7 @@
 """Verify the current tree or an isolated copy of the Git index."""
 
 import argparse
+import copy
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -999,13 +1000,22 @@ def headless_test_groups(prepared):
 
 CLI_CONTEXT_ENV = "GZ_COVERAGE_CONTEXT_DIR"
 TEST_GROUP_PLAN_LIMIT = 8 * 1024**2
+TEST_GROUP_PLAN_LOCK = threading.RLock()
 
 
-def write_test_group_plan(path, plan):
-    data = (json.dumps(plan, indent=2) + "\n").encode()
-    if len(data) > TEST_GROUP_PLAN_LIMIT:
-        raise ValueError("prepared test-group plan exceeds 8 MiB")
-    path.write_bytes(data)
+def write_test_group_plan(path, plan, *, item=None):
+    # Published groups are detached snapshots. Another group may keep preparing
+    # discovery or completing children while this complete plan is serialized.
+    with TEST_GROUP_PLAN_LOCK:
+        if item is not None:
+            matches = [index for index, row in enumerate(plan) if row["name"] == item["name"]]
+            if len(matches) != 1:
+                raise ValueError("prepared test-group publication has no unique owner")
+            plan[matches[0]] = copy.deepcopy(item)
+        data = (json.dumps(plan, indent=2) + "\n").encode()
+        if len(data) > TEST_GROUP_PLAN_LIMIT:
+            raise ValueError("prepared test-group plan exceeds 8 MiB")
+        path.write_bytes(data)
 
 
 def cli_safe_environment(environment, binary_paths):
@@ -1135,6 +1145,13 @@ def cli_check_runtime_counters(result, raw, prefix):
 def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_path):
     """Discover Cargo's actual context, then execute each immutable root once."""
     group = item["name"]
+    with TEST_GROUP_PLAN_LOCK:
+        # Keep the caller's live item for its owning group and worker lock, but
+        # never expose it to a sibling's progress serializer.
+        matches = [index for index, row in enumerate(plan) if row is item]
+        if len(matches) != 1:
+            raise ValueError("prepared test-group has no unique live owner")
+        plan[matches[0]] = copy.deepcopy(item)
     shard = ci_execution_shard()
     if group not in ("cli", "primary") and not (group == "scene" and shard is not None):
         raise ValueError("unsupported prepared execution group")
@@ -1227,7 +1244,7 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
             stdout=f"tests-{group}-discovery.stdout", stderr=f"tests-{group}-discovery.stderr",
             stdout_sha256=hashlib.sha256((directory / f"tests-{group}-discovery.stdout").read_bytes()).hexdigest(),
             stderr_sha256=hashlib.sha256((directory / f"tests-{group}-discovery.stderr").read_bytes()).hexdigest())
-        write_test_group_plan(plan_path, plan)
+        write_test_group_plan(plan_path, plan, item=item)
         if preparation.returncode:
             return subprocess.CompletedProcess(logical, preparation.returncode, "", "")
         discovered = cargo_build_rows(preparation.stdout)
@@ -1350,7 +1367,7 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                 item["executions"][-1]["logical_case"] = exact_case
             jobs.append(dict(command=invocation, cwd=Path(context["cwd"]), env=runtime_env,
                              directory=directory, label=label, channel_budget=channel_budget))
-        write_test_group_plan(plan_path, plan)
+        write_test_group_plan(plan_path, plan, item=item)
         item["discovery_raw"] = {str(path.relative_to(directory)): dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest(), bytes=path.stat().st_size)
                                  for path in sorted(discovery.glob("*.profraw"))}
         lock = threading.Lock()
@@ -1363,7 +1380,7 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                     row[channel+"_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 row["returncode"] = result.returncode
                 row["executable_sha256_after"] = hashlib.sha256(Path(row["executable"]).read_bytes()).hexdigest()
-                write_test_group_plan(plan_path, plan)
+                write_test_group_plan(plan_path, plan, item=item)
             cli_check_runtime_counters(result, raw.parent, row["raw_prefix"])
             if "logical_module" in row:
                 check_scene_module_result(result, row["logical_module"], row["logical_module"]["suite_cases"])
@@ -1378,7 +1395,7 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
         if (hashlib.sha256(runner.read_bytes()).hexdigest() != runner_sha
                 or any(row["executable_sha256_after"] != row["executable_sha256_before"] for row in item["executions"])):
             raise ValueError("prepared CLI runner or executable changed")
-        write_test_group_plan(plan_path, plan)
+        write_test_group_plan(plan_path, plan, item=item)
         result = subprocess.CompletedProcess(logical, next((r.returncode for r in results if r.returncode), 0),
                                              "".join(r.stdout for r in results), "".join(r.stderr for r in results))
         result.cargo_preparation_stdout = preparation.stdout

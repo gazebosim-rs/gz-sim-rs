@@ -380,19 +380,46 @@ fn cutoff(
 ) {
     let now = server.simulation().elapsed().as_millis() as u64;
     let target = (now / 40 + 1) * 40;
+    let mut received = vec![0_u64; recording.len()];
     for &index in indices {
-        peer.prime(index, Duration::from_millis(target));
+        assert!(!recording[index]);
+        peer.prime_any(index);
     }
     for _ in now..target {
+        let before = readings(server);
+        // Observe each actual acquisition before another simulation step,
+        // rather than burst past unobserved packets on a Drop publisher.
         step(server, peer, recording, sequences);
+        let after = readings(server);
+        for &index in indices {
+            let Some(&r) = after.get(&index) else {
+                continue;
+            };
+            if before
+                .get(&index)
+                .is_some_and(|old| (old.epoch, old.time) == (r.epoch, r.time))
+            {
+                continue;
+            }
+            assert_eq!(r.epoch, server.simulation().epoch());
+            if !recording[index] {
+                // The first positive sample can precede the aligned cadence.
+                // Prime preserves that sample; all later packets use the
+                // unchanged strict cadence and contiguous sequence checks.
+                assert!(r.time > Duration::from_millis(now));
+                peer.cutoff(index);
+                sequences[index] = receive(peer, index, r) + 1;
+                peer.arm(index);
+                recording[index] = true;
+            }
+            received[index] += 1;
+        }
     }
     for &index in indices {
-        peer.cutoff(index);
         let r = readings(server)[&index];
         assert_eq!(r.time, Duration::from_millis(target));
-        sequences[index] = receive(peer, index, r) + 1;
-        peer.arm(index);
-        recording[index] = true;
+        assert_eq!(received[index], 1 + (target - now) / PERIODS[index]);
+        assert!(recording[index]);
     }
 }
 #[test]

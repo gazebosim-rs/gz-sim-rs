@@ -791,3 +791,72 @@ pub fn actual(family:&str,case:&str){
                         verify.ci_unpack_objects(directory, modified, work)
                     self.assertFalse((root/'outside').exists())
             self.assertEqual({name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in before}, before)
+
+    def test_progress_snapshot_survives_a_sibling_mutating_during_serialization_and_keeps_actual_outcomes(self):
+        import sys
+        import threading
+        import time
+        root, output, private, markers, env, runner, rows, item = self.fixture()
+        deadline = min(float(os.environ.get('GZ_VERIFY_DEADLINE', 'inf')), time.monotonic()+20)
+        env['GZ_VERIFY_DEADLINE'] = str(deadline)
+        peer = {'name': 'peer', 'executions': []}
+        plan = [item, peer]; path = output/'headless-test-groups.json'
+        verify.write_test_group_plan(path, plan, item=peer)
+        serializing = threading.Event(); mutated = threading.Event(); failures = []; snapshots = []
+        original_dumps = json.dumps
+
+        def timeout():
+            remaining = deadline-time.monotonic()
+            self.assertGreater(remaining, 0, 'original concurrent snapshot deadline expired')
+            return remaining
+
+        def encode(value, *args, **kwargs):
+            if (value is plan and not serializing.is_set()
+                    and any(row.get('returncode') == 0 for row in value[0].get('executions', []))):
+                # Retain a live dictionary iterator exactly where JSON's encoder
+                # iterates it. A sibling must be able to mutate its PRIVATE item
+                # now, while its published dictionary remains unchanged.
+                iterator = iter(value[1]); next(iterator)
+                serializing.set()
+                self.assertTrue(mutated.wait(timeout()))
+                list(iterator)
+                snapshots.append(original_dumps(value, *args, **kwargs))
+            return original_dumps(value, *args, **kwargs)
+
+        def complete_peer():
+            try:
+                self.assertTrue(serializing.wait(timeout()))
+                result = verify.profile_process.run([sys.executable, '-c', 'print("actual peer completion")'],
+                    cwd=root, env=env, directory=output, label='concurrent-peer', timeout=min(5, timeout()))
+                result.check_returncode()
+                peer['discovery_after_child'] = {'completed': True}
+                peer['executions'].append(dict(returncode=result.returncode, stdout=result.stdout))
+                mutated.set()
+                verify.write_test_group_plan(path, plan, item=peer)
+            except BaseException as error:
+                failures.append(error); mutated.set()
+
+        thread = threading.Thread(target=complete_peer)
+        with patch.object(verify, 'ROOT', root), patch.dict(os.environ, {'TMPDIR': str(private)}), \
+                patch.object(verify.json, 'dumps', side_effect=encode):
+            thread.start()
+            try:
+                result = verify.prepared_cli_execution(item, rows, output, env, runner, plan, path)
+            finally:
+                serializing.set()
+                thread.join(timeout=max(.1, deadline-time.monotonic()))
+        self.assertFalse(thread.is_alive())
+        if failures:
+            raise failures[0]
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(snapshots), 1)
+        self.assertNotIn('discovery_after_child', json.loads(snapshots[0])[1])
+        retained = json.loads(path.read_text())
+        self.assertEqual(retained[0], item)
+        self.assertEqual(len(retained[0]['executions']), 3)
+        self.assertTrue(all(row['returncode'] == 0 for row in retained[0]['executions']))
+        self.assertEqual(retained[1], peer)
+        self.assertEqual(retained[1]['executions'], [{'returncode': 0, 'stdout': 'actual peer completion\n'}])
+        self.assertTrue(retained[1]['discovery_after_child']['completed'])
+        self.assertEqual({path.name for path in markers.iterdir()}, {'serial_transfer', 'quick', 'cli'})
+        self.assertEqual(list(private.iterdir()), [])

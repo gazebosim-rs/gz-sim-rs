@@ -1,3 +1,44 @@
+# Current R14 work: finish the verification failure corrections
+
+R14 remains unaccepted. Attempt26 at `0f469583` stopped locally after
+**124.60s**, before the staged hook or tests started. The reuse checker read a
+historical qualification executable from its mutable compiler-cache path; a
+later build had replaced it. The exact original executable remains preserved
+in the archive. The correction authenticates that archived member without
+restoring files or touching the compiler target.
+
+Hosted run `49782798144` is terminal. Its ordinary job failed formatting before
+unit tests; headless1 and companion1 failed concurrent progress serialization;
+companion0 failed an exact altimeter cutoff. Headless0 passed. The two core
+renderer jobs were cancelled for the original deadline. Including setup, the
+attempt ended after **29m31s**, without acceptance.
+
+The successor corrects formatting and publishes detached progress snapshots under
+a short lock; commands remain parallel. The altimeter regression now validates
+every actual acquisition through the unchanged40ms cutoff, including exact
+payload, epoch, sequence, cadence, noise and sample-count assertions. It no longer
+bursts past unobserved prefix packets. No timeout or quality gate is relaxed.
+
+The editable successor is `gz-sim-r14-final-verification-corrections-20261216`,
+based on `0f469583`. Finish implementation, regression Source, documentation and
+independent review, then run one affected final verification cycle. No successor tests have run. Each cycle retains its original
+sub-30-minute deadline; failed attempts remain failed, with setup included.
+
+Measured attempt26 producer times were **19m57s headless0** and
+**19m43s renderer0**, including executable packing; their uploads added77s
+and110s. Renderer1 remained incomplete after22m09s. Packing alone is not
+separately timed. The next cycle avoids repeating the consumed4m27s setup/cleanup
+while retaining the same end-to-end deadline. Successful whole-cycle throughput
+is still unproven.
+
+Two separately reviewed obsolete Docker cache scopes removed64 records.
+The first31-record cleanup failed its final space floor; the33-record supplement
+passed, leaving **22.93GiB** free. Both scopes are consumed. Fuel, all images and
+containers, the live demo, pending worktrees, compiler targets and original
+verification evidence remain protected. Main remains `eb756a08`.
+
+## Previous checkpoint preserved
+
 # Current R14 work: correct the measured verification failures
 
 R14 remains unaccepted. Attempt25 at `97ce797e` uses shared build caches and

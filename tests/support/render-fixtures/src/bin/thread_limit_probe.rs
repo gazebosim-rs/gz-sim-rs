@@ -31,7 +31,10 @@ fn main() {
             .filter_map(|entry| std::fs::read_to_string(entry.path().join("comm")).ok())
             .filter(|name| name.starts_with(&prefix))
             .count();
-        assert!(Instant::now() < deadline, "remaining named tasks: {remaining}");
+        assert!(
+            Instant::now() < deadline,
+            "remaining named tasks: {remaining}"
+        );
         if remaining == 0 {
             break;
         }
