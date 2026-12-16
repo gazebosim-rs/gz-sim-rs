@@ -555,6 +555,10 @@ mod sheet_setdown {
   #[test] fn resettable_native_recordings_compare_only_at_compatible_public_ticks(){
    gz_sim_cli::actual("local_robot_foundations","sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks");
   }
+ } mod margin_tests {
+  #[test] fn a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks(){
+   gz_sim_cli::actual("local_robot_foundations","sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks");
+  }
  } }
  mod impact_clock { mod tests {
   #[test] fn fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison(){
@@ -575,6 +579,14 @@ mod payload { mod tests {
   gz_sim_cli::actual("serial_transfer","payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports");
  }
 } }
+''')
+            source=package/'examples/terrain_walk.rs'
+            source.write_text(source.read_text()+r'''
+mod tests {
+ #[test] fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals(){
+  gz_sim_cli::actual("terrain_walk","tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals");
+ }
+}
 ''')
         if empty:
             (package/'examples/local_robot_foundations.rs').write_text('fn main(){}\n')
@@ -645,11 +657,13 @@ mod payload { mod tests {
             'sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload',
             'sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls',
             'sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks',
+            'sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks',
             'carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset',
-            'payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports']
-        original=['a',tail[2],verify.CLI_FIRST_CASE,'b',tail[0],tail[4],tail[3],tail[1],'z']
+            'payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports',
+            'tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals']
+        original=['a',tail[2],verify.CLI_FIRST_CASE,'b',tail[0],tail[4],tail[3],tail[1],tail[5],tail[6],'z']
         self.assertEqual(verify.cli_case_order(original),[verify.CLI_FIRST_CASE,*tail,'a','b','z'])
-        self.assertEqual(original,['a',tail[2],verify.CLI_FIRST_CASE,'b',tail[0],tail[4],tail[3],tail[1],'z'])
+        self.assertEqual(original,['a',tail[2],verify.CLI_FIRST_CASE,'b',tail[0],tail[4],tail[3],tail[1],tail[5],tail[6],'z'])
         self.assertEqual(verify.cli_case_order(['a',tail[2],'b',tail[0]]),[tail[0],tail[2],'a','b'])
         self.assertEqual(verify.cli_case_order(['a','b']),['a','b'])
         with tempfile.TemporaryDirectory()as tmp:
@@ -707,18 +721,25 @@ mod payload { mod tests {
                         archive=root/f'retained-{shard}';output.rename(archive);retained.append(archive);plans.append(item)
                     self.assertEqual(plans[0]['unit_roster'],plans[1]['unit_roster'])
                     for unit in plans[0]['unit_roster']:
-                        divisor=2 if group=='cli' else 4
-                        self.assertEqual(unit['owner'],0 if int(unit['id'],16)%divisor==1 else 1)
+                        divisor=2 if group in ('cli','primary') else 4
+                        moved=unit['identity']['target']=='local_robot_foundations' and unit['identity']['case'] in (
+                            verify.CLI_FIRST_CASE,
+                            'sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks',
+                            'sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks')
+                        moved |= unit['identity']['target']=='terrain_walk' and unit['identity']['case']=='tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals'
+                        self.assertEqual(unit['owner'],0 if moved or int(unit['id'],16)%divisor==1 else 1)
                     left={r['unit_id']for r in plans[0]['executions']};right={r['unit_id']for r in plans[1]['executions']}
                     self.assertFalse(left&right);self.assertEqual(left|right,{u['id']for u in plans[0]['unit_roster']})
                     if family=='cases':
                         selected=[r for plan in plans for r in plan['executions']if 'logical_case'in r]
-                        self.assertEqual(len(selected),18);self.assertEqual(sum(r['logical_case']['ignored']for r in selected),4)
+                        self.assertEqual(len(selected),20);self.assertEqual(sum(r['logical_case']['ignored']for r in selected),4)
                         self.assertEqual(len({r['executable']for r in selected}),4)
                         for family_name,priority in [('local_robot_foundations',[verify.CLI_FIRST_CASE,
                             'sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload',
                             'sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls',
-                            'sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks']),
+                            'sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks',
+                            'sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks']),
+                            ('terrain_walk',['tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals']),
                             ('serial_transfer',[
                             'carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset',
                             'payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports'])]:
@@ -738,7 +759,7 @@ mod payload { mod tests {
                                 self.assertEqual([r['logical_case']['name']for r in physical],
                                     [name for name in expected if original_units[name]['owner']==plan['ci_shard']['index']])
                         actual={p.name:p.read_text()for p in markers.iterdir()if p.name not in('active','peak')}
-                        self.assertEqual(len(actual),15);self.assertEqual(len(set(actual.values())),15)
+                        self.assertEqual(len(actual),17);self.assertEqual(len(set(actual.values())),17)
                     else:
                         self.assertEqual(len(left|right),16)
                         self.assertEqual(len({p.read_text()for p in markers.iterdir()}),16)
@@ -769,7 +790,7 @@ mod payload { mod tests {
                         (retained[0]/'headless-test-groups.json').write_bytes(originals[0])
                 self.assertEqual(list(private.iterdir()),[])
 
-    def test_cli_balances_buckets_while_primary_and_scene_keep_the_auxiliary_reserve(self):
+    def test_primary_and_cli_balance_buckets_while_scene_keeps_the_auxiliary_reserve(self):
         with tempfile.TemporaryDirectory(prefix="auxiliary unit policy ") as temporary:
             root=Path(temporary).resolve(); manifest=root/"Cargo.toml"; source=root/"case.rs"
             manifest.write_text('[package]\nname="unit-policy"\nversion="1.0.0"\n')
@@ -782,13 +803,53 @@ mod payload { mod tests {
                             target=dict(src_path=str(source),name=f"actual_{index}",kind=["test"]),features=[])
                         unit=verify.execution_unit(group,artifact)
                         bucket=int(unit["id"],16)%4
-                        expected=0 if bucket in ((1,3) if group=="cli" else (1,)) else 1
+                        expected=0 if bucket in ((1,3) if group in ("cli","primary") else (1,)) else 1
                         self.assertIs(type(unit["owner"]),int)
                         self.assertEqual(unit["owner"],expected)
                         self.assertEqual(unit,verify.execution_unit(group,artifact))
                         buckets.setdefault(bucket,unit["owner"])
                         if len(buckets)==4:break
-                    self.assertEqual(buckets,{0:1,1:0,2:1,3:0 if group=="cli" else 1})
+                    self.assertEqual(buckets,{0:1,1:0,2:1,3:0 if group in ("cli","primary") else 1})
+
+    def test_measured_case_placement_requires_the_complete_canonical_identity(self):
+        cases = {
+            'local_robot_foundations': (
+                'sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison',
+                'sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks',
+                'sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks'),
+            'terrain_walk': ('tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals',),
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            package = root/'crates/gz-sim-cli'; (package/'examples').mkdir(parents=True)
+            for path in (package/'Cargo.toml', root/'Cargo.toml', root/'foreign.rs'):
+                path.write_text('fixture')
+            with patch.object(verify, 'ROOT', root):
+                for target, names in cases.items():
+                    source = package/'examples'/f'{target}.rs'; source.write_text('fixture')
+                    for case in names:
+                        for defect in (None, 'manifest', 'source', 'target', 'kind', 'group', 'module', 'case'):
+                            artifact = dict(manifest_path=str(package/'Cargo.toml'), features=[],
+                                target=dict(src_path=str(source), name=target, kind=['example']))
+                            group='cli'; module=None; selected=case
+                            if defect=='manifest': artifact['manifest_path']=str(root/'Cargo.toml')
+                            if defect=='source': artifact['target']['src_path']=str(root/'foreign.rs')
+                            if defect=='target': artifact['target']['name']='foreign'
+                            if defect=='kind': artifact['target']['kind']=['test']
+                            if defect=='group': group='primary'
+                            if defect=='module': module='foreign'
+                            if defect=='case': selected='foreign::'+case
+                            # Select a genuine hash bucket whose default owner is 1,
+                            # so the positive and refusal controls cannot pass by chance.
+                            for nonce in range(256):
+                                artifact['package_id']=f'path+{root.as_uri()}#fixture-{nonce}@1.0.0'
+                                unit=verify.execution_unit(group, artifact, module, selected)
+                                if int(unit['id'],16)%2==0: break
+                            else: self.fail('fixture did not find an owner-1 hash bucket')
+                            with self.subTest(target=target, case=case, defect=defect):
+                                self.assertEqual(unit['owner'], 0 if defect is None else 1)
+                                encoded=json.dumps(unit['identity'],sort_keys=True,separators=(',',':')).encode()
+                                self.assertEqual(unit['id'],hashlib.sha256(encoded).hexdigest())
 
     def test_ci_unit_partition_rejects_ambient_activation_boolean_parameters_and_wrong_cohort(self):
         with patch.object(verify,'ACTIVE_CI_SHARD',None),patch.dict(os.environ,{'GZ_VERIFY_CI_SHARD_INDEX':'1','GZ_VERIFY_CI_SHARD_COUNT':'2'}):

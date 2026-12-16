@@ -1,3 +1,34 @@
+# Current R14 work: balance the measured hosted execution tail
+
+R14 remains unaccepted. Attempt29 at `5b6fdcd3` passed the complete local normal
+and strict coverage in **758.819s (12m39s)**. The independent local audit was
+CLEAR in **47.302s**. Hosted run `49804606322` failed: headless1 and companion1
+exhausted their execution budget. Ordinary, headless0, both core-renderer
+producers and companion0 passed. All nine jobs are terminal; the final aggregate
+gates did not qualify the run. Including evidence retention, the whole failed
+attempt took **1682.636242s (28m03s)**.
+
+Build reuse worked: headless1 built in4.48s and companion1 in2m06s. Headless1
+had one late receiver-margin case left; companion1 had a larger primary/CLI
+backlog. The next bounded batch splits primary identities equally, leaves scene
+ownership at25/75, and assigns four exact heavy CLI cases to shard0: foundations
+fine-material, resettable-recording and receiver-margin cases, plus the terrain-walk
+feedback comparison. The margin and feedback cases also start earlier through
+the existing order hook. Commands, process isolation, workloads, fresh counters
+and strict gates remain unchanged.
+
+The measured core-renderer estimate is about4025.5s on shard0 including auxiliary
+work, versus3524.0s on shard1. These sums of individual test wall times are neither
+CPU measurements nor a whole-cycle timing guarantee. No tests have run for this
+new batch. Complete independent Source review before one affected verification
+cycle; reuse prior evidence only where the existing gates admit it.
+
+The editable successor is `gz-sim-r14-hosted-tail-20261216`, based on `5b6fdcd3`.
+Frozen attempt29 evidence, earlier failures, Fuel, the persistent demo, pending
+trees and compiler artifacts remain preserved. Main remains `eb756a08`.
+
+## Previous checkpoint preserved
+
 # Current R14 work: finish demand timing and verification corrections
 
 R14 remains unaccepted. Attempt28 at `a86c9da0` passed the full normal staged

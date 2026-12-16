@@ -893,10 +893,23 @@ def execution_unit(group, artifact, module=None, case=None):
         source=source.relative_to(ROOT).as_posix(), target=artifact["target"]["name"],
         kind=artifact["target"]["kind"], features=artifact.get("features", []), module=module, case=case)
     key = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    # Completed hosted timings put 1184 seconds of these CLI cases on shard 1.
+    # Move them to the lighter shard without changing their identity.
+    front_shard_cases = {
+        "local_robot_foundations": (
+            "sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison",
+            "sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks",
+            "sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks"),
+        "terrain_walk": ("tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals",),
+    }
+    front_shard_case = (group == "cli" and module is None
+        and identity["manifest"] == "crates/gz-sim-cli/Cargo.toml"
+        and identity["source"] == f"crates/gz-sim-cli/examples/{identity['target']}.rs"
+        and identity["kind"] == ["example"]
+        and case in front_shard_cases.get(identity["target"], ()))
     return dict(id=key, identity=identity, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-                # CLI cases were the measured tail after primary/scene finished.
-                # Balance CLI equally; keep the auxiliary reserve for other roots.
-                owner=0 if int(key, 16) % (2 if group == "cli" else 4) == 1 else 1)
+                # Balance primary roots too; scene keeps the auxiliary reserve.
+                owner=0 if front_shard_case or int(key, 16) % (2 if group in ("cli", "primary") else 4) == 1 else 1)
 
 
 CLI_CASE_FAMILIES = frozenset(("local_robot_foundations", "terrain_walk", "walking_robot"))
@@ -948,8 +961,10 @@ def cli_case_order(names):
         "sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload",
         "sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls",
         "sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks",
+        "sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks",
         "carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset",
-        "payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports")
+        "payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports",
+        "tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals")
     first = [name for name in priority if name in names]
     return first + [name for name in names if name not in first]
 

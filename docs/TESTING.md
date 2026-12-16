@@ -999,12 +999,23 @@ Every measured executable still joins by Cargo package ID and retains its named
 optimization, debug-assertion and overflow-check policy. This query does not
 resolve unrelated target-platform dependencies or use the network.
 
-CI execution ownership reserves capacity for auxiliary qualification. For primary
-and scene roots, shard0 owns stable identity digests modulo4 equal to1; shard1
-owns the other three buckets. CLI units instead split equally: odd digests go to
-shard0 and even digests to shard1. Both use the same complete roster, and the final
-merge rejects missing, duplicate or wrong-owner executions. Auxiliary courses
-remain on shard0; local unsharded execution is unchanged.
+CI execution ownership reserves capacity for auxiliary qualification. Primary
+and CLI units split stable identity digests equally: odd digests go to shard0
+and even digests to shard1. Scene roots retain the quarter allocation: shard0
+owns digests modulo4 equal to1. Four measured CLI cases override the ordinary
+digest allocation and belong to shard0 only when their canonical example target,
+source and package match:
+
+| Example target | Exact case |
+| --- | --- |
+| `local_robot_foundations` | `sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison` |
+| `local_robot_foundations` | `sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks` |
+| `local_robot_foundations` | `sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks` |
+| `terrain_walk` | `tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals` |
+
+Both shards retain the same complete roster; the final merge rejects missing,
+duplicate or wrong-owner executions. Auxiliary courses remain on shard0, and
+local unsharded execution is unchanged.
 
 Attempt27 completed headless producer0 in20m00s and producer1 in23m10s. Both
 renderer shard1 rosters completed all279 primary and44 scene units, but26 core
@@ -1028,6 +1039,21 @@ convergence and payload-shelf cases finished last, taking199.28s and145.25s.
 Those two serial-transfer cases also start first in their existing family queue.
 The later cancellation still prevents a complete timing result; moving these
 measured tails earlier is not a successful whole-cycle speed claim.
+
+Attempt29 passed the complete local normal in758.819s and the independent local
+audit in47.302s, but hosted headless1 and companion1 exhausted their execution
+budget. All nine jobs are terminal; the failed whole attempt took1682.636242s
+including evidence retention. Headless1 built in4.48s and had one late receiver
+margin case left. Companion1 built in2m06s and still had a primary/CLI backlog.
+Measured core-renderer timings support moving primary bucket3 and the four
+named cases to shard0: estimated loads become about4025.5s on0, including measured
+auxiliary work, versus3524.0s on1. These are sums of individual test wall times,
+not CPU measurements or a makespan guarantee. The margin and terrain-walk feedback
+cases also start earlier through the existing order hook. The retained feedback
+unit belongs to the canonical `terrain_walk.rs` example and previously ran on
+shard1, taking382.06s in the core cohort and607.34s in the companion cohort.
+The new batch is unverified; every assertion, process boundary, fresh RAW counter
+and strict coverage gate remains required.
 
 Producer artifact uploads use lossless compression level1, matching final
 artifacts. This compresses sparse RAW counters and transcripts before transfer;

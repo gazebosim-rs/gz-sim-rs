@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-16T12:57:34.236578+00:00",
+  "as_of": "2026-12-16T13:54:42+00:00",
   "execution_state": "active",
   "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Attempt28 full normal hook and strict coverage passed18m34s; local independent reader failed before RAW. Hosted M49 acquisition-count failure and unfinished renderer jobs; all8actualjobs terminal after cancellation. Whole cycle29m56s FAILED, noacceptance. Demand timing, reader imports and measured long-first ordering are implemented; final Source review precedes affected checks."
+      "verification_status": "Attempt29 normal and strict coverage passed758.819s; independent local audit CLEAR47.302s. Hosted49804606322 failed headless1/companion1 execution budgets, all9jobs terminal; whole failed attempt1682.636242s including retention. New primary parity/four exact CLI owner0/long-first batch is unverified; independent review precedes affected checks. No acceptance."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23957,7 +23957,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Complete and independently review observed-demand sensor oracles, measured long-first CLI ordering and retained-reader namespace/order corrections before one affected final verification cycle.",
+  "current_development_task": "Complete and independently review measured hosted ownership and long-first corrections before one affected final verification cycle; preserve attempt29 local passes and hosted failures.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71811,12 +71811,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "demand_timing_and_execution_tail_corrections",
+    "state": "measured_hosted_tail_corrections",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-demand-timing-corrections-20261216",
-    "parent_commit": "a86c9da05decb3d212fe38700ec6d4ae42fd1449",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-hosted-tail-20261216",
+    "parent_commit": "5b6fdcd36aa151564b8a42000f5d01ac71fc4261",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Attempt28 normal hook and strict coverage passed18m34s; independent local reader failed missing threading. Hosted companion0 M49 acquisition-count failure; remaining renderer jobs incomplete and cancelled. Whole cycle29m56s FAILED, all8actualjobs terminal.",
+    "verification_snapshot_status": "Attempt29 normal and strict coverage CLEAR758.819s; independent local audit CLEAR47.302s. Hosted49804606322 failed headless1/companion1 execution budgets, all9jobs terminal. Whole failed attempt1682.636242s including retention; no acceptance.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,7 +71841,7 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "Local full hook18m34s passed. Hosted H0/H1 verifier19m49s/18m06s. Renderer tails were one/three late sheet_setdown cases; builds1m40s/1m36s. Scheduling correction remains untested; successful whole-cycle speed remains unproven.",
+    "performance_effectiveness": "Build reuse worked (headless1 4.48s, companion1 2m06s); execution ownership remained imbalanced. Current primary parity plus four exact CLI shard0 cases estimates core loads4025.5/3524.0 individual test-wall seconds, not CPU or makespan. New batch unverified.",
     "obsolete_cleanup": {
       "scopes": [
         {
@@ -71862,77 +71862,69 @@
     }
   },
   "current_R14_verification": {
-    "attempt": 28,
-    "revision": "a86c9da05decb3d212fe38700ec6d4ae42fd1449",
-    "source_tree": "963132f098fde1fa00c10484dd354dfcbde745ac",
+    "attempt": 29,
+    "revision": "5b6fdcd36aa151564b8a42000f5d01ac71fc4261",
+    "source_tree": "fac43e356f18fea87724a9ab48795f1847550004",
     "state": "failed_incomplete_terminal",
     "accepted": false,
     "source_review": "clear",
-    "hosted_run": 49796360515,
+    "hosted_run": 49804606322,
     "hosted_attempt": 1,
-    "hosted_state": "cancelled",
-    "hosted_created_at": "2026-12-16T12:26:58Z",
+    "hosted_state": "failure",
+    "terminal": true,
     "normal_state": "passed",
-    "setup_seconds": 186.79690452991053,
-    "setup_charged_to_original_deadline": true,
+    "normal_actual_exit": 0,
+    "normal_elapsed_seconds": 758.819,
+    "strict_coverage_state": "passed_normal_hook",
+    "local_DATA_state": "clear",
+    "local_DATA_elapsed_seconds": 47.302,
+    "official_DATA_state": "not_qualified",
+    "whole_cycle_pass": false,
     "budget_seconds": 1799,
     "deadline_renewed": false,
-    "terminal": true,
-    "normal_actual_exit": 0,
-    "normal_elapsed_seconds": 1113.8515721391886,
-    "strict_coverage_state": "passed_normal_hook",
-    "local_DATA_state": "failed_missing_threading_namespace",
-    "official_DATA_state": "not_run",
-    "package_application_DATA": "independently_clear_component_only",
-    "whole_cycle_pass": false,
-    "cleanup": {
-      "state": "failed_guard_preserved",
-      "elapsed_seconds": 10.248621309176087,
-      "selected_records_removed": 149,
-      "unselected_records_removed": 0,
-      "fuel_records_preserved": 78,
-      "post_failure_resource_admission": "independently_clear",
-      "replayed": false
-    },
-    "elapsed_including_retention_seconds": 1796.281326325843,
+    "elapsed_including_retention_seconds": 1682.636242,
     "hosted_jobs": [
-      {
-        "name": "verify-renderer-inputs (1)",
-        "conclusion": "cancelled"
-      },
       {
         "name": "verify-ordinary",
         "conclusion": "success"
       },
       {
-        "name": "verify-core-inputs (1)",
+        "name": "verify-core-inputs (0)",
         "conclusion": "success"
       },
       {
-        "name": "verify-core-renderer (0)",
-        "conclusion": "cancelled"
-      },
-      {
-        "name": "verify-core-inputs (0)",
-        "conclusion": "cancelled"
-      },
-      {
-        "name": "verify-renderer-inputs (0)",
+        "name": "verify-core-inputs (1)",
         "conclusion": "failure"
       },
       {
+        "name": "verify-core-renderer (0)",
+        "conclusion": "success"
+      },
+      {
         "name": "verify-core-renderer (1)",
-        "conclusion": "cancelled"
+        "conclusion": "success"
+      },
+      {
+        "name": "verify-renderer-inputs (0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "verify-renderer-inputs (1)",
+        "conclusion": "failure"
       },
       {
         "name": "verify-core",
-        "conclusion": "cancelled"
+        "conclusion": "failure"
+      },
+      {
+        "name": "verify-renderer",
+        "conclusion": "failure"
       }
     ],
     "failures": [
-      "M49 acquisition count3 versus5 at multiple_altimeters.rs421",
-      "Local audit NameError threading before RAW",
-      "Unfinished jobs cancelled at original deadline shutdown reserve"
+      "Headless1 execution budget exhausted with one receiver-margin case unfinished.",
+      "Companion1 execution budget exhausted with a primary/CLI backlog.",
+      "Final aggregate gates refused incomplete producer cohorts."
     ]
   },
   "R14_previous_cache_capacity_selection": {
@@ -72926,17 +72918,17 @@
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
   "R14_verification_efficiency": {
-    "state": "demand_timing_and_measured_tail_corrections",
+    "state": "measured_hosted_tail_corrections",
     "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
-    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-demand-timing-corrections-20261216",
-    "base": "a86c9da05decb3d212fe38700ec6d4ae42fd1449",
+    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-hosted-tail-20261216",
+    "base": "5b6fdcd36aa151564b8a42000f5d01ac71fc4261",
     "accepted": false,
     "qualified": false,
     "checks_run": false,
-    "previous_normal_seconds": 1113.8515721391886,
+    "previous_normal_seconds": 758.819,
     "previous_installed_seconds": 333.19066262990236,
-    "previous_hosted_run": 49796360515,
-    "previous_hosted_conclusion": "cancelled",
+    "previous_hosted_run": 49804606322,
+    "previous_hosted_conclusion": "failure",
     "changes": [
       "content-authenticated checkout timestamps and executable build cache",
       "shared sequential auxiliary/headless compiler lane with fresh execution and evidence",
@@ -72969,9 +72961,19 @@
       "Parallel native downloads for the four core and two companion artifacts with exact folder membership and unchanged deadline/coverage admission.",
       "Count exact M49/M52 acquisition prefixes from observed demand activation; independent fresh reset/noise references use only activation timestamps.",
       "Start five measured expensive CLI cases earlier in the existing order hook; identities, owners, workloads and parallelism limits remain unchanged.",
-      "Correct retained local/official reader threading namespace and reconstruct the measured six-name priority order."
+      "Correct retained local/official reader threading namespace and reconstruct the measured six-name priority order.",
+      "Balance primary identities odd/even while preserving scene quarter ownership and all auxiliary work on shard0.",
+      "Assign four exact canonical CLI cases (foundations fine-material/resettable/margin and terrain_walk feedback) to shard0; retain unchanged stable IDs and complete union.",
+      "Start the measured receiver-margin and terrain_walk feedback cases earlier in the existing case-order hook."
     ],
-    "next_action": "Finish independent whole-batch Source review, then one affected final verification cycle with fresh original deadline and resource admission. No cleanup replay."
+    "next_action": "Finish independent whole-batch Source review, then fresh resource admission and one affected verification cycle. No tests have run for this batch; preserve original deadline and all gates.",
+    "measured_core_load_estimate": {
+      "shard0_individual_test_wall_seconds_including_auxiliary": 4025.5,
+      "shard1_individual_test_wall_seconds": 3524.0,
+      "cpu_measurement": false,
+      "makespan_guarantee": false,
+      "new_batch_verified": false
+    }
   },
   "R14_previous_attempt17_checkpoint": {
     "current_R14_selection": {
@@ -73907,5 +73909,248 @@
       "Parallel native downloads for the four core and two companion artifacts with exact folder membership and unchanged deadline/coverage admission."
     ],
     "next_action": "Complete and review stable local cache, CLI-only balanced ownership and parallel native artifact downloads; admit reviewed obsolete-cache cleanup and run one consolidated affected cycle."
+  },
+  "R14_attempt29_previous_current_fields": {
+    "current_development_task": "Complete and independently review observed-demand sensor oracles, measured long-first CLI ordering and retained-reader namespace/order corrections before one affected final verification cycle.",
+    "current_R14_selection": {
+      "state": "demand_timing_and_execution_tail_corrections",
+      "owner_authorized": "2026-12-15",
+      "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-demand-timing-corrections-20261216",
+      "parent_commit": "a86c9da05decb3d212fe38700ec6d4ae42fd1449",
+      "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
+      "verification_snapshot_status": "Attempt28 normal hook and strict coverage passed18m34s; independent local reader failed missing threading. Hosted companion0 M49 acquisition-count failure; remaining renderer jobs incomplete and cancelled. Whole cycle29m56s FAILED, all8actualjobs terminal.",
+      "contract": "docs/R14_INSTALLED_RGBD.md",
+      "checks_run": false,
+      "accepted": false,
+      "qualified": false,
+      "normal_result": null,
+      "hosted_result": null,
+      "timing_seconds": null,
+      "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results.",
+      "test_profile": {
+        "opt_level": 1,
+        "debug_assertions": true,
+        "overflow_checks": true,
+        "codegen_units": 16,
+        "package_opt_levels": {
+          "gz-physics-rapier:1.2.0": 2,
+          "gz-physics-multifidelity:1.2.0": 2,
+          "gz-physics-xpbd:1.2.0": 2,
+          "rapier3d-f64:0.36.1": 2,
+          "parry3d-f64:0.31.1": 2,
+          "glamx:0.3.1": 2,
+          "glam:0.33.12": 2,
+          "libm:0.2.16": 2
+        }
+      },
+      "performance_effectiveness": "Local full hook18m34s passed. Hosted H0/H1 verifier19m49s/18m06s. Renderer tails were one/three late sheet_setdown cases; builds1m40s/1m36s. Scheduling correction remains untested; successful whole-cycle speed remains unproven.",
+      "obsolete_cleanup": {
+        "scopes": [
+          {
+            "records": 31,
+            "elapsed_seconds": 5.699105493025854,
+            "state": "failed_final_floor",
+            "all_selected_removed": true
+          },
+          {
+            "records": 33,
+            "elapsed_seconds": 4.110598125960678,
+            "state": "complete",
+            "all_selected_removed": true
+          }
+        ],
+        "free_after": 24616497152,
+        "consumed": true
+      }
+    },
+    "current_R14_verification": {
+      "attempt": 28,
+      "revision": "a86c9da05decb3d212fe38700ec6d4ae42fd1449",
+      "source_tree": "963132f098fde1fa00c10484dd354dfcbde745ac",
+      "state": "failed_incomplete_terminal",
+      "accepted": false,
+      "source_review": "clear",
+      "hosted_run": 49796360515,
+      "hosted_attempt": 1,
+      "hosted_state": "cancelled",
+      "hosted_created_at": "2026-12-16T12:26:58Z",
+      "normal_state": "passed",
+      "setup_seconds": 186.79690452991053,
+      "setup_charged_to_original_deadline": true,
+      "budget_seconds": 1799,
+      "deadline_renewed": false,
+      "terminal": true,
+      "normal_actual_exit": 0,
+      "normal_elapsed_seconds": 1113.8515721391886,
+      "strict_coverage_state": "passed_normal_hook",
+      "local_DATA_state": "failed_missing_threading_namespace",
+      "official_DATA_state": "not_run",
+      "package_application_DATA": "independently_clear_component_only",
+      "whole_cycle_pass": false,
+      "cleanup": {
+        "state": "failed_guard_preserved",
+        "elapsed_seconds": 10.248621309176087,
+        "selected_records_removed": 149,
+        "unselected_records_removed": 0,
+        "fuel_records_preserved": 78,
+        "post_failure_resource_admission": "independently_clear",
+        "replayed": false
+      },
+      "elapsed_including_retention_seconds": 1796.281326325843,
+      "hosted_jobs": [
+        {
+          "name": "verify-renderer-inputs (1)",
+          "conclusion": "cancelled"
+        },
+        {
+          "name": "verify-ordinary",
+          "conclusion": "success"
+        },
+        {
+          "name": "verify-core-inputs (1)",
+          "conclusion": "success"
+        },
+        {
+          "name": "verify-core-renderer (0)",
+          "conclusion": "cancelled"
+        },
+        {
+          "name": "verify-core-inputs (0)",
+          "conclusion": "cancelled"
+        },
+        {
+          "name": "verify-renderer-inputs (0)",
+          "conclusion": "failure"
+        },
+        {
+          "name": "verify-core-renderer (1)",
+          "conclusion": "cancelled"
+        },
+        {
+          "name": "verify-core",
+          "conclusion": "cancelled"
+        }
+      ],
+      "failures": [
+        "M49 acquisition count3 versus5 at multiple_altimeters.rs421",
+        "Local audit NameError threading before RAW",
+        "Unfinished jobs cancelled at original deadline shutdown reserve"
+      ]
+    },
+    "R14_verification_efficiency": {
+      "state": "demand_timing_and_measured_tail_corrections",
+      "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-demand-timing-corrections-20261216",
+      "base": "a86c9da05decb3d212fe38700ec6d4ae42fd1449",
+      "accepted": false,
+      "qualified": false,
+      "checks_run": false,
+      "previous_normal_seconds": 1113.8515721391886,
+      "previous_installed_seconds": 333.19066262990236,
+      "previous_hosted_run": 49796360515,
+      "previous_hosted_conclusion": "cancelled",
+      "changes": [
+        "content-authenticated checkout timestamps and executable build cache",
+        "shared sequential auxiliary/headless compiler lane with fresh execution and evidence",
+        "optimized wire-server profile with retained safety checks",
+        "bounded nested CLI parallelism",
+        "early invalid fold-clock and cable output admission",
+        "start renderer independently of auxiliary headless qualification",
+        "prepare and execute independent primary test roots longest first under shared admission",
+        "Authenticate complete unchanged watched schema directory closure before restoring its timestamps.",
+        "Fill remaining bounded executable cache space after priority roots.",
+        "Correct the three test fixtures without weakening their oracles.",
+        "Correct the 49/50-byte boundary fixture.",
+        "Optimize the actual XPBD solver kernel with numerical safety checks retained.",
+        "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts.",
+        "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
+        "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state.",
+        "Four-CPU exact-case admission reuses the existing shared command budget; larger hosts unchanged.",
+        "Role-specific raw executable retention: headless6GiB, renderer8GiB, ordinary256MiB; no new paid capacity or manual cache eviction.",
+        "Two disjoint standard-runner execution shards per coverage cohort with strict complete RAW/object aggregation.",
+        "Dependency-free workspace metadata for exact executable profile checks.",
+        "Production-equivalent continuous-counter fixture and bounded kernel task-retirement observation.",
+        "One of four stable execution identity buckets on auxiliary0; remaining three on1, complete exactly-once closure unchanged.",
+        "Stream-authenticate preserved compiler archive in place; avoid duplicate staged evidence bodies where the filesystem permits.",
+        "Authenticate archived historical harness bytes rather than a mutable compiler-cache pathname.",
+        "Publish detached per-group progress snapshots under the shared lock; keep commands parallel.",
+        "Validate every M49 acquisition through the unchanged cutoff instead of bursting past unobserved prefix packets.",
+        "Stable exclusively locked local staged path and authenticated exact-index equal-content timestamps; real native cache invalidation and fresh-execution regression.",
+        "Correct signal-owner, workspace metadata and retained-evidence negative fixtures; per-acquisition M52 prefix validation.",
+        "Balance CLI identity buckets equally while retaining primary/scene auxiliary reserve and exact complete union.",
+        "Parallel native downloads for the four core and two companion artifacts with exact folder membership and unchanged deadline/coverage admission.",
+        "Count exact M49/M52 acquisition prefixes from observed demand activation; independent fresh reset/noise references use only activation timestamps.",
+        "Start five measured expensive CLI cases earlier in the existing order hook; identities, owners, workloads and parallelism limits remain unchanged.",
+        "Correct retained local/official reader threading namespace and reconstruct the measured six-name priority order."
+      ],
+      "next_action": "Finish independent whole-batch Source review, then one affected final verification cycle with fresh original deadline and resource admission. No cleanup replay."
+    },
+    "phase_verification_status": "Attempt28 full normal hook and strict coverage passed18m34s; local independent reader failed before RAW. Hosted M49 acquisition-count failure and unfinished renderer jobs; all8actualjobs terminal after cancellation. Whole cycle29m56s FAILED, noacceptance. Demand timing, reader imports and measured long-first ordering are implemented; final Source review precedes affected checks."
+  },
+  "R14_attempt29_checkpoint": {
+    "attempt": 29,
+    "revision": "5b6fdcd36aa151564b8a42000f5d01ac71fc4261",
+    "source_tree": "fac43e356f18fea87724a9ab48795f1847550004",
+    "state": "failed_incomplete_terminal",
+    "accepted": false,
+    "source_review": "clear",
+    "hosted_run": 49804606322,
+    "hosted_attempt": 1,
+    "hosted_state": "failure",
+    "terminal": true,
+    "normal_state": "passed",
+    "normal_actual_exit": 0,
+    "normal_elapsed_seconds": 758.819,
+    "strict_coverage_state": "passed_normal_hook",
+    "local_DATA_state": "clear",
+    "local_DATA_elapsed_seconds": 47.302,
+    "official_DATA_state": "not_qualified",
+    "whole_cycle_pass": false,
+    "budget_seconds": 1799,
+    "deadline_renewed": false,
+    "elapsed_including_retention_seconds": 1682.636242,
+    "hosted_jobs": [
+      {
+        "name": "verify-ordinary",
+        "conclusion": "success"
+      },
+      {
+        "name": "verify-core-inputs (0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "verify-core-inputs (1)",
+        "conclusion": "failure"
+      },
+      {
+        "name": "verify-core-renderer (0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "verify-core-renderer (1)",
+        "conclusion": "success"
+      },
+      {
+        "name": "verify-renderer-inputs (0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "verify-renderer-inputs (1)",
+        "conclusion": "failure"
+      },
+      {
+        "name": "verify-core",
+        "conclusion": "failure"
+      },
+      {
+        "name": "verify-renderer",
+        "conclusion": "failure"
+      }
+    ],
+    "failures": [
+      "Headless1 execution budget exhausted with one receiver-margin case unfinished.",
+      "Companion1 execution budget exhausted with a primary/CLI backlog.",
+      "Final aggregate gates refused incomplete producer cohorts."
+    ]
   }
 }
