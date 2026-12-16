@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-16T14:42:47.738906+00:00",
+  "as_of": "2026-12-16T20:53:54+00:00",
   "execution_state": "active",
   "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
@@ -74415,5 +74415,15 @@
     ],
     "nested_deadline_renewal": false,
     "historical_results_unchanged": true
+  },
+  "current_checkpoint": {
+    "phase": "R14",
+    "state": "implementation_and_source_review",
+    "candidate": "gz-sim-r14-apt-bounded-downloads-20261216",
+    "baseline": "07108c056accfde9ec581961d2e60be1153a24b2",
+    "scope": "Bound signed APT downloads and retain timeout diagnostics; authenticate unchanged passed local/coverage/package/application evidence through the normal staged hook.",
+    "acceptance": "Fresh affected verification, complete hosted CI and independent official DATA within one below45-minute window; exact unchanged product inputs for inherited checks.",
+    "failed_hosted_run": "49886821184/1",
+    "accepted": false
   }
 }

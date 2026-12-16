@@ -4,6 +4,7 @@
 """Verify the current tree or an isolated copy of the Git index."""
 
 import argparse
+import ast
 import copy
 from contextlib import contextmanager
 import fcntl
@@ -3787,7 +3788,303 @@ def staged_workspace(tree):
             timestamps.source_time_write(cached, publication, exclusive=False)
 
 
+def staged_reuse_read(path, *, expected=None, limit=32*1024**2):
+    """Read one Root-selected original; preserve its actual mode and custody."""
+    profile_process.remaining_budget(os.environ, 10)
+    path = Path(path)
+    if (not path.is_absolute() or path.resolve() != path
+            or any(p.is_symlink() for p in path.parents)):
+        raise ValueError('unsafe staged reuse original path')
+    before = path.lstat()
+    identity = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_gid, s.st_mode,
+                          s.st_nlink, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+    if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid()
+            or not 0 < before.st_size <= limit):
+        raise ValueError('unsafe staged reuse original')
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as source:
+        if identity(os.fstat(source.fileno())) != identity(before):
+            raise ValueError('staged reuse original replaced')
+        body = source.read(limit + 1)
+        if len(body) != before.st_size or identity(os.fstat(source.fileno())) != identity(before):
+            raise ValueError('staged reuse original changed')
+    card = dict(path=str(path), sha256=hashlib.sha256(body).hexdigest(),
+                bytes=len(body), mode=stat.S_IMODE(before.st_mode))
+    if identity(path.lstat()) != identity(before) or (expected is not None and card != expected):
+        raise ValueError('staged reuse original card differs')
+    return body, card, identity(before)
+
+
+def staged_reuse_tree(tree):
+    rows = {}
+    for entry in run(['git', 'ls-tree', '-rz', tree], capture_output=True).stdout.split(b'\0'):
+        if not entry:
+            continue
+        metadata, name = entry.split(b'\t', 1)
+        mode, kind, blob = metadata.decode().split()
+        name = name.decode()
+        if (kind != 'blob' or mode not in ('100644', '100755')
+                or name in rows or Path(name).is_absolute() or '..' in Path(name).parts):
+            raise ValueError('unsupported staged reuse Git input')
+        rows[name] = [mode, blob]
+    return rows
+
+
+def staged_reuse_policy(baseline, current):
+    """New admission cannot replace any existing gate, cache or coverage code."""
+    helpers = {'staged_reuse_read', 'staged_reuse_tree', 'staged_reuse_policy',
+               'validate_staged_reuse', 'retain_staged_reuse', 'staged_reuse'}
+    old = ast.parse(baseline)
+    new = ast.parse(current)
+    prefix = ast.parse("if ('GZ_VERIFY_STAGED_REUSE_PROOF' in os.environ or "
+                       "'GZ_VERIFY_STAGED_REUSE_SHA256' in os.environ):\n"
+                       "    return staged_reuse(wire_inputs)\n").body[0]
+    stripped, found, ast_imports = [], [], 0
+    for node in new.body:
+        if isinstance(node, ast.Import) and ast.dump(node) == ast.dump(ast.Import(names=[ast.alias(name='ast')])):
+            ast_imports += 1
+            continue
+        if isinstance(node, ast.FunctionDef) and node.name in helpers:
+            found.append(node.name)
+            continue
+        if isinstance(node, ast.FunctionDef) and node.name == 'staged':
+            node = copy.deepcopy(node)
+            if not node.body or ast.dump(node.body[0]) != ast.dump(prefix):
+                raise ValueError('staged reuse dispatch differs')
+            node.body = node.body[1:]
+        stripped.append(node)
+    if (ast_imports != 1 or len(found) != len(helpers) or set(found) != helpers
+            or ast.dump(ast.Module(body=stripped, type_ignores=[])) != ast.dump(old)):
+        raise ValueError('existing verification gates changed outside reuse admission')
+
+
+def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
+    """Authenticate an explicit Root admission, never a generic skip flag."""
+    if (os.environ.get('GITHUB_ACTIONS') == 'true'
+            or not isinstance(expected_sha256, str)
+            or re.fullmatch('[0-9a-f]{64}', expected_sha256) is None):
+        raise ValueError('staged reuse requires a local Root-selected SHA-bound proof')
+    raw, proof_card, stamp = staged_reuse_read(proof_path, limit=2*1024**2)
+    if proof_card['sha256'] != expected_sha256:
+        raise ValueError('staged reuse proof SHA differs')
+    proof = json.loads(raw)
+    keys = {'schema_version', 'candidate_tree', 'baseline_commit', 'baseline_tree',
+            'baseline_root', 'baseline_stage', 'changes', 'artifacts'}
+    if (set(proof) != keys or type(proof['schema_version']) is not int
+            or proof['schema_version'] != 1 or proof['candidate_tree'] != tree
+            or re.fullmatch('[0-9a-f]{40}', tree) is None):
+        raise ValueError('staged reuse proof schema/tree differs')
+    head = run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+    head_tree = run(['git', 'rev-parse', 'HEAD^{tree}'], capture_output=True, text=True).stdout.strip()
+    if head_tree == tree:
+        lineage = run(['git', 'rev-list', '--parents', '-n', '1', 'HEAD'], capture_output=True, text=True).stdout.split()
+        if len(lineage) != 2:
+            raise ValueError('staged reuse requires one direct parent')
+        direct = lineage[1]
+    else:
+        direct = head
+    if (proof['baseline_commit'] != direct or (parent is not None and parent != direct)
+            or run(['git', 'rev-parse', direct+'^{tree}'], capture_output=True, text=True).stdout.strip() != proof['baseline_tree']
+            or tree == proof['baseline_tree']):
+        raise ValueError('staged reuse direct parent differs')
+    allowed = {'.github/workflows/ci.yml', 'tests/test_ci_ubuntu_sources.py',
+               'docs/TESTING.md', 'scripts/verify.py', 'tests/test_staged_reuse.py',
+               'docs/DELIVERY_PLAN.md', 'docs/HANDOFF.md', 'planning/delivery-phases.json'}
+    before, after = staged_reuse_tree(proof['baseline_tree']), staged_reuse_tree(tree)
+    changes = {name: dict(before=before.get(name), after=after.get(name))
+               for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+    if (not changes or set(changes) - allowed or changes != proof['changes']
+            or any(value['after'] is None for value in changes.values())):
+        raise ValueError('staged reuse changed product/build/runtime or unreviewed inputs')
+    old_source = run(['git', 'show', direct+':scripts/verify.py'], capture_output=True).stdout
+    new_source = run(['git', 'show', tree+':scripts/verify.py'], capture_output=True).stdout
+    if Path(__file__).read_bytes() != new_source:
+        raise ValueError('executing verifier differs from the selected index')
+    staged_reuse_policy(old_source, new_source)
+    baseline_root, baseline_stage = Path(proof['baseline_root']), Path(proof['baseline_stage'])
+    if (not baseline_root.is_absolute() or baseline_root.resolve() != baseline_root
+            or baseline_root == ROOT or not baseline_stage.is_relative_to(baseline_root/'artifacts/staged')
+            or baseline_stage.resolve() != baseline_stage):
+        raise ValueError('unsafe staged reuse baseline boundary')
+    labels = {'normal', 'stage', 'local_data', 'package_data', 'application_data',
+              'package_spec', 'manifest', 'application_result'}
+    if set(proof['artifacts']) != labels:
+        raise ValueError('staged reuse original proof set differs')
+    originals, cards = {}, {}
+    custody = {str(proof_path): stamp}
+    for label, card in proof['artifacts'].items():
+        if (set(card) != {'path', 'sha256', 'bytes', 'mode'}
+                or type(card['bytes']) is not int or type(card['mode']) is not int
+                or not Path(card['path']).is_relative_to(baseline_root)):
+            raise ValueError('staged reuse original escapes baseline')
+        body, actual, saved = staged_reuse_read(card['path'], expected=card)
+        originals[label], cards[label] = json.loads(body), actual
+        custody[card['path']] = saved
+    normal, stage, local = (originals[k] for k in ('normal', 'stage', 'local_data'))
+    zero = lambda value: type(value) is int and value == 0
+    if (normal.get('passed') is not True or not zero(normal.get('actual_exit_code'))
+            or normal.get('invocation_returned') is not True or normal.get('child_reaped') is not True
+            or normal.get('faults') != [] or normal.get('commit') != direct
+            or normal.get('tree') != proof['baseline_tree'] or 'error' in normal):
+        raise ValueError('baseline normal did not actually pass/reap')
+    if (cards['stage']['path'] != str(baseline_stage/'stage-result.json')
+            or stage.get('tree') != proof['baseline_tree'] or stage.get('checks_state') != 'passed'
+            or stage.get('evidence_state') != 'complete' or stage.get('missing_artifacts') != []):
+        raise ValueError('baseline staged evidence is incomplete')
+    baseline_lineage = run(['git', 'rev-list', '--parents', '-n', '1', direct], capture_output=True, text=True).stdout.split()
+    if len(baseline_lineage) != 2:
+        raise ValueError('baseline qualification requires one Git parent')
+    if (local.get('state') != 'NEXT_MAJOR_INTEGRATED_PRODUCTION_RETAINED_AUDIT_CLEAR'
+            or local.get('errors') != [] or local.get('signal') is not None
+            or local.get('post_RAW_Source_index_evidence_target_resource_closure') is not True
+            or local.get('Source_state', {}).get('tree') != proof['baseline_tree']
+            or local.get('normal', {}).get('result') != cards['normal']
+            or local.get('parent') != baseline_lineage[1]
+            or local.get('normal', {}).get('parent') != baseline_lineage[1]
+            or local.get('normal', {}).get('commit') != direct
+            or local.get('normal', {}).get('tree') != proof['baseline_tree']
+            or local.get('commit') != direct or local.get('tree') != proof['baseline_tree']
+            or local.get('packet') != str(baseline_stage)
+            or len(local.get('RAW_comparisons', [])) != 4
+            or not all(row.get('byte_exact') is True for row in local['RAW_comparisons'])
+            or len(local.get('commands', [])) != 32
+            or not all(row.get('invocation_returned') is True and row.get('reaped') is True
+                       and zero(row.get('actual_exit_code')) for row in local['commands'])):
+        raise ValueError('baseline independent DATA did not clear exact normal')
+    marker = Path(cards['local_data']['path']).with_suffix('.stopped.json')
+    if os.path.lexists(marker):
+        raise ValueError('baseline DATA has a late stop marker')
+    package, app, app_result = (originals[k] for k in ('package_data', 'application_data', 'application_result'))
+    for value, state in ((package, 'CURRENT_PACKAGE_COMPONENT_DATA_CLEAR'),
+                         (app, 'CURRENT_APPLICATION_COMPONENT_DATA_CLEAR')):
+        if value.get('state') != state or value.get('commit') != direct or value.get('tree') != proof['baseline_tree']:
+            raise ValueError('baseline product component DATA differs')
+    if (set(package.get('actual_component_exits', {})) != {'package', 'assembly', 'safe_extract', 'relocated_manifest'}
+            or not all(zero(v) for v in package['actual_component_exits'].values())
+            or package.get('spec', {}).get('sha256') != cards['package_spec']['sha256']
+            or package.get('manifest', {}).get('sha256') != cards['manifest']['sha256']
+            or originals['package_spec'].get('repositories', {}).get('gz-sim-rs') != direct
+            or originals['manifest'].get('repositories', {}).get('gz-sim-rs') != direct
+            or not zero(app.get('actual_exit')) or app.get('returned_reaped') is not True
+            or app.get('caller_guards_passed') is not True or app.get('faults') != []
+            or app.get('cards', {}).get(cards['application_result']['path'], {}).get('sha256') != cards['application_result']['sha256']
+            or app_result.get('commit') != direct or not zero(app_result.get('actual_exit'))
+            or app_result.get('invocation_returned') is not True or app_result.get('child_reaped') is not True
+            or app_result.get('caller_guards_passed') is not True or app_result.get('faults') != []):
+        raise ValueError('baseline package/application proof failed or has different bindings')
+    # Original RAW remains in its original packet. Check its bounded catalogue's
+    # availability/type only; do not repeat hashing, merge/export or audit.
+    catalogue = stage.get('artifacts_sha256', {})
+    if not catalogue or len(catalogue) > 200000:
+        raise ValueError('baseline staged catalogue is absent or excessive')
+    for name, digest in catalogue.items():
+        profile_process.remaining_budget(os.environ, 10)
+        relative = Path(name)
+        if (relative.is_absolute() or '..' in relative.parts or not isinstance(digest, str)
+                or re.fullmatch('[0-9a-f]{64}', digest) is None):
+            raise ValueError('unsafe baseline staged catalogue')
+        path = baseline_stage/relative
+        if path.resolve() != path or not path.is_file() or path.is_symlink():
+            raise ValueError('original staged evidence is no longer available')
+    return dict(proof=proof, proof_card=proof_card, artifact_cards=cards,
+                original_results=originals, custody=custody,
+                source_equivalence=dict(baseline_commit=direct, baseline_tree=proof['baseline_tree'],
+                    candidate_tree=tree, changes=changes, unchanged_git_entries=len(after)-len(changes),
+                    verifier_ast_unchanged=True))
+
+
+def retain_staged_reuse(tree, candidate, admission, state, commands):
+    directory = ROOT/'artifacts/staged'
+    directory.mkdir(parents=True, exist_ok=True)
+    output = Path(tempfile.mkdtemp(prefix=tree+'-', dir=directory))
+    hashes = {}
+    fresh = candidate/'artifacts/staged-reuse'
+    for path in sorted(fresh.glob('*')):
+        if not path.is_file() or path.is_symlink():
+            raise ValueError('unsafe fresh staged reuse channel')
+        target = output/'staged-reuse'/path.name
+        hashes['staged-reuse/'+path.name] = retain_profile_file(path, target)
+    proof = admission['proof']
+    receipt = dict(schema_version=1, state=state, tree=tree,
+        current_direct_parent=proof['baseline_commit'], proof_sha256=admission['proof_card']['sha256'],
+        baseline=dict(commit=proof['baseline_commit'], tree=proof['baseline_tree'],
+                      stage=proof['baseline_stage'], artifact_cards=admission['artifact_cards']),
+        source_equivalence=admission['source_equivalence'], fresh_commands=commands,
+        inherited_checks='Only the unchanged checks of the explicitly identified baseline normal/packet/DATA.',
+        fresh_Python_scope='Actual current APT/workflow/reuse regressions and static syntax; old Python counts are not new executions.',
+        hosted_reused=False, Rust_or_RAW_replayed=False)
+    for name, body in (('staged-reuse.json', json.dumps(receipt, indent=2).encode()+b'\n'),
+                       ('staged-reuse-proof.json', Path(admission['proof_card']['path']).read_bytes())):
+        (output/name).write_bytes(body)
+        hashes[name] = hashlib.sha256(body).hexdigest()
+    (output/'stage-result.json').write_text(json.dumps(dict(tree=tree, checks_state=state,
+        evidence_state='complete' if state == 'passed' else 'partial', artifacts_sha256=hashes,
+        missing_artifacts=[], qualification_mode='authenticated-check-reuse',
+        derived_from=receipt['baseline']), indent=2)+'\n')
+    print('Staged evidence:', output, flush=True)
+
+
+def staged_reuse(wire_inputs=None):
+    path = os.environ.get('GZ_VERIFY_STAGED_REUSE_PROOF')
+    digest = os.environ.get('GZ_VERIFY_STAGED_REUSE_SHA256')
+    if path is None or digest is None:
+        raise ValueError('staged reuse requires both explicit Root proof inputs')
+    if wire_inputs is not None:
+        python_wire_input_directory(wire_inputs)
+    tree = run(['git', 'write-tree'], capture_output=True, text=True).stdout.strip()
+    admission = validate_staged_reuse(path, digest, tree)
+    with staged_workspace(tree) as (candidate, directory, lifecycle):
+        state, commands = 'checks_failed', []
+        fresh = candidate/'artifacts/staged-reuse'
+        fresh.mkdir(parents=True)
+        env = os.environ.copy()
+        for key in run(['git', 'rev-parse', '--local-env-vars'], capture_output=True, text=True).stdout.splitlines():
+            env.pop(key, None)
+        env.pop('GZ_VERIFY_STAGED_REUSE_PROOF', None)
+        env.pop('GZ_VERIFY_STAGED_REUSE_SHA256', None)
+        deadline = float(env[profile_process.DEADLINE_ENV])
+        env[profile_process.DEADLINE_ENV] = str(deadline-90)
+        try:
+            selected = [('python-apt', 'test_ci_ubuntu_sources.py'),
+                        ('python-workflow', 'test_verification_workflow.py'),
+                        ('python-reuse', 'test_staged_reuse.py')]
+            planned = [(label, [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', name])
+                       for label, name in selected]
+            planned.append(('python-syntax', [sys.executable, '-c',
+                "import ast,pathlib; [ast.parse(pathlib.Path(p).read_bytes(),filename=p) for p in "
+                "['scripts/verify.py','tests/test_ci_ubuntu_sources.py','tests/test_verification_workflow.py','tests/test_staged_reuse.py']]"]))
+            for label, command in planned:
+                profile_process.remaining_budget(env, 30)
+                lifecycle['child_started'] = True
+                lifecycle['child_returned'] = False
+                result = profile_process.run(command, cwd=candidate, env=env, directory=fresh,
+                    label=label, timeout=min(300, profile_process.remaining_budget(env, 30)),
+                    termination_grace=15, output_limit=16*1024**2)
+                lifecycle['child_returned'] = True
+                commands.append(dict(argv=command, cwd=str(candidate), actual_exit_code=result.returncode,
+                    invocation_returned=True, child_reaped=True,
+                    stdout='staged-reuse/'+label+'.stdout', stderr='staged-reuse/'+label+'.stderr',
+                    stdout_sha256=hashlib.sha256((fresh/(label+'.stdout')).read_bytes()).hexdigest(),
+                    stderr_sha256=hashlib.sha256((fresh/(label+'.stderr')).read_bytes()).hexdigest()))
+            failed = [row for row in commands if type(row['actual_exit_code']) is not int or row['actual_exit_code'] != 0]
+            if failed:
+                raise ValueError('fresh staged reuse checks failed: '+repr([row['argv'] for row in failed]))
+            validate_snapshot(tree, candidate, outputs=True)
+            if run(['git', 'write-tree'], capture_output=True, text=True).stdout.strip() != tree:
+                raise ValueError('index changed during staged reuse')
+            for original, saved in admission['custody'].items():
+                s = Path(original).lstat()
+                if (s.st_dev, s.st_ino, s.st_uid, s.st_gid, s.st_mode, s.st_nlink,
+                        s.st_size, s.st_mtime_ns, s.st_ctime_ns) != saved:
+                    raise ValueError('staged reuse original changed during fresh checks')
+            state = 'passed'
+        finally:
+            retain_staged_reuse(tree, candidate, admission, state, commands)
+            lifecycle['retained'] = True
+
+
 def staged(wire_inputs=None):
+    if ('GZ_VERIFY_STAGED_REUSE_PROOF' in os.environ or 'GZ_VERIFY_STAGED_REUSE_SHA256' in os.environ):
+        return staged_reuse(wire_inputs)
     if wire_inputs is not None:
         wire_inputs = python_wire_input_directory(wire_inputs)
     tree = run(["git", "write-tree"], capture_output=True, text=True).stdout.strip()

@@ -1140,3 +1140,52 @@ This changes shipped server-library Source. Prior package/application binaries
 cannot be relabeled as the new product: fresh package, installed application,
 wire, browser/control/shutdown and required normal/coverage/hosted/DATA gates
 remain required. No pass is claimed until the completed reviewed batch runs.
+
+## Bounded package-index provisioning
+
+The 07108c hosted headless producer timed out in its first 75-second APT update,
+before tests; temporary cleanup previously discarded the captured fetch output.
+The exact network cause is unknown. Each preserved Ubuntu source stanza now
+selects `Targets: Packages`, and update disables translations. This avoids
+unneeded translations, command suggestions and application metadata while
+retaining the original suites, components, architecture, Signed-By, package
+requirements and compiler/native ABI fingerprint.
+
+HTTP and HTTPS use a 20-second connection/data-inactivity timeout and one retry
+per file for update and install. These remain inside the unchanged 75-second
+update cap, 225-second provisioning budget, four-minute step and original shared
+deadline/reserve. The existing second whole metadata update is still allowed
+only after a proven hash/size error, never after a timeout or signature failure.
+Signing, Release hashes, By-Hash policy and `--error-on=any` are unchanged.
+
+After owned children are reaped, a failed update/install retains its actual
+bounded stdout/stderr as exclusive 0600 files under
+`artifacts/verification/ubuntu-provisioning` and prints them before guarded
+private-state cleanup. Unknown/live owners still prevent cleanup. Regressions
+cover the actual timed-out child and retained channels, exact all-four shell
+options, malformed target fields, and loopback APT package-only selection with a
+transient disconnected index fetch and full metadata refresh. The loopback
+repository remains explicitly unsigned/test-only; no hosted speedup or outage
+immunity is claimed. Existing passed product/package/application evidence keeps
+its original Source identity; affected provisioning regressions and hosted gates
+still require actual qualification.
+
+Local `--staged` reuse is an explicit paired input:
+`GZ_VERIFY_STAGED_REUSE_PROOF` selects the Root-authenticated original manifest,
+and `GZ_VERIFY_STAGED_REUSE_SHA256` pins its bytes. Admission requires the exact
+candidate tree/direct parent and all Git blobs/executable modes unchanged except
+`.github/workflows/ci.yml`, `tests/test_ci_ubuntu_sources.py`, `docs/TESTING.md`,
+`scripts/verify.py`, `tests/test_staged_reuse.py`, `docs/DELIVERY_PLAN.md`,
+`docs/HANDOFF.md` and `planning/delivery-phases.json`. Verifier AST admission
+also limits its executable change to the named reuse path; invalid or incomplete
+proof fails closed. Without this explicit pair, the full normal hook is unchanged.
+
+The hook exports exact current index bytes and runs the affected APT, workflow
+and reuse regression modules plus Python AST syntax checks under the original
+deadline. `artifacts/staged/.../staged-reuse.json` distinguishes these fresh
+commands from the original 07108c normal, Rust/strict coverage, package, installed
+application and independent DATA identities. Original Python totals are not
+reported as execution of the changed candidate. Reused evidence keeps its original attribution; all 15 hosted roles remain
+mandatory and fresh. Independent
+post-hook readers can repeat `validate_staged_reuse(proofpath, sha256, tree,
+parent=...)`; a reuse receipt alone does not grant acceptance.

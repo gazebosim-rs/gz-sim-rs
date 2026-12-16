@@ -1,3 +1,33 @@
+# R14 final provisioning correction and retained-check reuse
+
+The owner requested on 2026-12-16: fix the CI provisioning timeout and finish
+R14, reusing checks that already passed. The candidate is
+`gz-sim-r14-apt-bounded-downloads-20261216`, directly based on
+`07108c056accfde9ec581961d2e60be1153a24b2`. R14 remains unaccepted.
+
+At that baseline the complete local hook and strict coverage passed in 982.256s,
+independent local DATA passed in 47.828s, package preparation passed in 318.133s,
+and the installed application/browser/shutdown course passed in 371.907s.
+Independent package and application DATA are clear. Original evidence retains
+its baseline Source identity. Hosted run 49886821184/1 failed during signed APT
+index acquisition before tests started; its failed and cancelled jobs stay failed.
+
+This batch restricts APT index downloads to Packages, disables translations,
+bounds per-file network waits/retries inside the existing total deadline, and
+retains partial failure diagnostics. It also adds an explicit authenticated
+staged-hook reuse admission for this narrow provisioning-only delta. Product,
+Rust, dependency, wire, runtime and coverage-contract inputs must remain exactly
+the same. The normal hook executes fresh affected verification code and records
+which original checks it reuses. Default verification still runs the full suite.
+
+Independent Source review precedes one consolidated verification window below
+45 minutes, including queueing and evidence retention. Fresh complete hosted CI
+and independent official DATA remain required. No package/application replay is
+needed for unchanged product inputs. Preserve all failures, frozen/pending trees,
+Fuel and the persistent demo. No successor phase is selected until R14 closes.
+
+## Previous checkpoint preserved
+
 # Current R14 verification allowance: 45 minutes
 
 On 2026-12-16 the owner allowed a complete test run to take 45 minutes, superseding

@@ -84,7 +84,7 @@ class UbuntuBootstrapSources(unittest.TestCase):
                         '    sys.argv = sys.argv[1:]\n'
                         '    exec(compile(sys.stdin.read(), "<actual-bootstrap>", "exec"))\n'),
             'sudo': '#!/bin/sh\ncase "$1" in apt-get) exec "$@";; /bin/rm) test "${APT_CLEANUP_EXIT:-0}" = 0 || exit "$APT_CLEANUP_EXIT"; exec "$@";; *) exit 89;; esac\n',
-            'apt-get': ('#!/usr/bin/python3\nimport json,os,sys,pathlib,subprocess\n'
+            'apt-get': ('#!/usr/bin/python3\nimport json,os,sys,pathlib,subprocess,time\n'
                         'source = sys.argv[sys.argv.index("-o")+1].split("=",1)[1]\n'
                         'with open(source) as f: selected = f.read()\n'
                         'record = pathlib.Path(os.environ["APT_RECORD"])\n'
@@ -97,6 +97,8 @@ class UbuntuBootstrapSources(unittest.TestCase):
                         '        state=pathlib.Path(option.split("=",1)[1]).parent\n'
                         '        state.rename(state.with_name(state.name+"-retained"));state.mkdir(mode=0o755)\n'
                         '    raise SystemExit(0)\n'
+                        'if os.environ.get("APT_STALL") == "1":\n'
+                        '    print("partial actual APT stdout",flush=True);print("partial actual APT stderr",file=sys.stderr,flush=True);time.sleep(2)\n'
                         'if os.environ.get("APT_REAL_UPDATE") == "1":\n'
                         '    p=subprocess.run(["/usr/bin/apt-get",*sys.argv[1:]],capture_output=True,text=True,timeout=10)\n'
                         '    print(p.stdout,end="");print(p.stderr,end="",file=sys.stderr);raise SystemExit(p.returncode)\n'
@@ -111,7 +113,7 @@ class UbuntuBootstrapSources(unittest.TestCase):
             path.write_text(source)
             path.chmod(0o755)
         (commands / 'profile_process.py').write_text(
-            'import os,time,subprocess\ncalls=0\n'
+            'import os,time,subprocess\nfrom pathlib import Path\ncalls=0\n'
             'def remaining_budget(environment, reserve):\n'
             '    global calls\n    calls+=1\n    assert reserve == 120\n'
             '    if calls>int(environment.get("APT_BUDGET_CALLS","99")): raise RuntimeError("expired budget")\n'
@@ -121,12 +123,19 @@ class UbuntuBootstrapSources(unittest.TestCase):
             'def run(command,**kw):\n'
             '    assert kw["output_limit"]==1024**2 and kw["termination_grace"]==5\n'
             '    timeout=min(kw["timeout"],float(kw["env"]["GZ_VERIFY_DEADLINE"])-time.monotonic()-10)\n'
+            '    if kw["label"].startswith("update") and kw["env"].get("APT_STALL")=="1": timeout=min(timeout,0.1)\n'
             '    if timeout<=0: raise RuntimeError("expired child budget")\n'
             '    p=subprocess.Popen(command,cwd=kw["cwd"],env=kw["env"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)\n'
             '    if kw.get("on_start"): kw["on_start"](p)\n'
             '    try: out,err=p.communicate(timeout=timeout)\n'
-            '    except BaseException:\n        p.kill();p.wait();raise\n'
+            '    except BaseException:\n'
+            '        p.kill();out,err=p.communicate()\n'
+            '        for channel,data in (("stdout",out),("stderr",err)):\n'
+            '            path=Path(kw["directory"])/(kw["label"]+"."+channel);path.write_text(data);path.chmod(0o600)\n'
+            '        raise\n'
             '    assert len(out.encode())<=kw["output_limit"] and len(err.encode())<=kw["output_limit"]\n'
+            '    for channel,data in (("stdout",out),("stderr",err)):\n'
+            '        path=Path(kw["directory"])/(kw["label"]+"."+channel);path.write_text(data);path.chmod(0o600)\n'
             '    return subprocess.CompletedProcess(command,p.returncode,out,err)\n')
         self.command_path = commands
 
@@ -140,8 +149,10 @@ class UbuntuBootstrapSources(unittest.TestCase):
         if 'GZ_VERIFY_DEADLINE' in os.environ:
             environment['GZ_VERIFY_DEADLINE'] = os.environ['GZ_VERIFY_DEADLINE']
         environment.update(extra or {})
+        self.last_cwd = Path(tempfile.mkdtemp(prefix='bootstrap-cwd-', dir=self.directory))
         result = subprocess.run(['/usr/bin/bash', '-e', '-o', 'pipefail', '-c', block],
-            env=environment, cwd=self.directory, capture_output=True, text=True, timeout=30)
+            env=environment, cwd=self.last_cwd, capture_output=True, text=True, timeout=30)
+        self.last_result = result
         rows = [json.loads(line) for line in record.read_text().splitlines()] if record.exists() else []
         self.captured_sources = rows
         return result.returncode, [row['argv'] for row in rows]
@@ -160,11 +171,13 @@ class UbuntuBootstrapSources(unittest.TestCase):
                         'Dir::Etc::sourcelist', 'Dir::State::lists',
                         'Dir::Cache::pkgcache', 'Dir::Cache::srcpkgcache')}
                     expected['Dir::Etc::sourceparts'] = '-'
+                    expected.update({'Acquire::http::Timeout': '20', 'Acquire::https::Timeout': '20',
+                                     'Acquire::Retries': '1'})
                     if '--error-on=any' in row:
                         expected.update({'Acquire::http::No-Cache': 'true',
                                          'Acquire::https::No-Cache': 'true',
                                          'Acquire::http::Max-Age': '0',
-                                         'Acquire::https::Max-Age': '0', 'Acquire::Retries': '0'})
+                                         'Acquire::https::Max-Age': '0', 'Acquire::Languages': 'none'})
                     self.assertEqual(options, expected)
                 self.assertEqual(apt_arguments(records[0])[0]['Dir::State::lists'],
                                  apt_arguments(records[1])[0]['Dir::State::lists'])
@@ -179,9 +192,9 @@ class UbuntuBootstrapSources(unittest.TestCase):
                                                  'mirror+file:/etc/apt/apt-security-mirrors.txt',
                                                  'https://security.ubuntu.com/ubuntu')
                 expected = expected.replace('URIs: https://archive.ubuntu.com/ubuntu\n',
-                                            'URIs: https://archive.ubuntu.com/ubuntu\nBy-Hash: force\n').replace(
+                                            'URIs: https://archive.ubuntu.com/ubuntu\nBy-Hash: force\nTargets: Packages\n').replace(
                                                 'URIs: https://security.ubuntu.com/ubuntu\n',
-                                                'URIs: https://security.ubuntu.com/ubuntu\nBy-Hash: force\n')
+                                                'URIs: https://security.ubuntu.com/ubuntu\nBy-Hash: force\nTargets: Packages\n')
                 self.assertEqual([row['source'] for row in self.captured_sources], [expected, expected])
                 self.assertEqual([row['mode'] for row in self.captured_sources], [0o600, 0o600])
                 self.assertEqual(self.native.read_text(), NATIVE_TEXT)
@@ -235,6 +248,43 @@ class UbuntuBootstrapSources(unittest.TestCase):
             self.assertEqual(len(rows), 1, 'expired common budget must prevent a second update')
             self.assertEqual(list(self.directory.glob('gz-apt-*')), [])
 
+    def test_timeout_keeps_actual_channels_after_reap_without_install_or_retry(self):
+        for index, block in enumerate(self.blocks):
+            with self.subTest(block=index):
+                status, rows = self.capture(block, extra={'APT_STALL': '1'})
+                self.assertNotEqual(status, 0)
+                self.assertEqual(len(rows), 1, 'timeout must not trigger integrity-only refresh')
+                self.assertIn('TimeoutExpired', self.last_result.stderr)
+                self.assertIn('partial actual APT stdout', self.last_result.stdout)
+                self.assertIn('partial actual APT stderr', self.last_result.stderr)
+                retained = self.last_cwd / 'artifacts/verification/ubuntu-provisioning'
+                self.assertEqual(sorted(path.name for path in retained.iterdir()),
+                                 ['update-1.stderr', 'update-1.stdout'])
+                for channel in ('stdout', 'stderr'):
+                    path = retained / ('update-1.' + channel)
+                    self.assertEqual(path.read_text(), 'partial actual APT ' + channel + '\n')
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(list(self.directory.glob('gz-apt-*')), [])
+                self.assertFalse(Path(apt_arguments(rows[0])[0]['Dir::State::lists']).exists())
+
+    def test_package_only_target_selection_normalizes_native_defaults_and_refuses_malformed_fields(self):
+        for value in ('Packages', 'Packages Translations DEP-11 CNF'):
+            self.native.write_text(NATIVE_TEXT.replace('Types: deb\n',
+                                                       'Types: deb\nTargets: ' + value + '\n'))
+            for block in self.blocks:
+                status, _ = self.capture(block)
+                self.assertEqual(status, 0)
+                self.assertEqual(self.captured_sources[0]['source'].count('Targets: Packages\n'), 2)
+                self.assertNotIn('Targets: Packages Translations', self.captured_sources[0]['source'])
+        for field in ('Targets: \n', 'Targets: Packages\nTargets: CNF\n',
+                      'Targets: Packages\n continued\n', 'Targets: Packages/path\n',
+                      'Targets: Päckages\n', 'Targets-Add: Extra\n',
+                      'Targets-Remove: Packages\n'):
+            self.native.write_text(NATIVE_TEXT.replace('Types: deb\n', 'Types: deb\n' + field, 1))
+            status, rows = self.capture(self.blocks[0])
+            self.assertNotEqual(status, 0)
+            self.assertEqual(rows, [])
+
     def test_owned_cleanup_failures_preserve_state_and_refuse_replacement(self):
         for extra in ({'APT_CLEANUP_EXIT': '19'}, {'APT_REPLACE_STATE': '1'}):
             with self.subTest(extra=extra):
@@ -276,6 +326,9 @@ class UbuntuBootstrapSources(unittest.TestCase):
         release = repo / 'dists/fixture/Release'
         first = b'Package: refresh-control\nVersion: 1\nArchitecture: amd64\nDescription: fixture\n\n'
         second = first.replace(b'Version: 1', b'Version: 2')
+        extra = b'unneeded default index must never be fetched\n'
+        extra_index = repo / 'dists/fixture/main/extra-index'
+        extra_index.write_bytes(extra)
         def publish(payload):
             digest = hashlib.sha256(payload).hexdigest()
             pending = release.with_suffix('.pending')
@@ -283,13 +336,16 @@ class UbuntuBootstrapSources(unittest.TestCase):
                                'Codename: fixture\nDate: ' + formatdate(usegmt=True)
                                + '\nArchitectures: amd64\nComponents: main\nSHA256:\n '
                                + digest + ' ' + str(len(payload))
-                               + ' main/binary-amd64/Packages\n')
+                               + ' main/binary-amd64/Packages\n '
+                               + hashlib.sha256(extra).hexdigest() + ' ' + str(len(extra))
+                               + ' main/extra-index\n')
             pending.replace(release)
             return digest
         publish(first)
         index.write_bytes(b'wrong initial stable bytes\n')
         requests = []
         switched = []
+        retried = []
         transition = threading.Lock()
         class Handler(http.server.SimpleHTTPRequestHandler):
             def __init__(self, *args, **kwargs):
@@ -297,6 +353,12 @@ class UbuntuBootstrapSources(unittest.TestCase):
             def do_GET(self):
                 with transition:
                     requests.append(self.path)
+                    if self.path.endswith('/' + hashlib.sha256(second).hexdigest()) and not retried:
+                        retried.append(True)
+                        self.close_connection = True
+                        self.connection.shutdown(2)
+                        self.connection.close()
+                        return
                     super().do_GET()
                     if self.path == '/dists/fixture/main/binary-amd64/Packages' and not switched:
                         digest = hashlib.sha256(second).hexdigest()
@@ -321,6 +383,9 @@ class UbuntuBootstrapSources(unittest.TestCase):
                               + '";\nDir::Log "' + str(private) + '";\n'
                               'Acquire::http::Proxy "DIRECT";\nAcquire::https::Proxy "DIRECT";\n'
                               'Acquire::Languages "none";\nAPT::Architecture "amd64";\n'
+                              'Acquire::IndexTargets::deb::Extra { MetaKey "$(COMPONENT)/extra-index"; '
+                              'ShortDescription "Extra"; Description "Unneeded fixture index"; '
+                              'DefaultEnabled "true"; Optional "false"; };\n'
                               'APT::Sandbox::User "' + pwd.getpwuid(os.getuid()).pw_name + '";\n')
             self.native.write_text('Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\n'
                                    'Suites: fixture\nComponents: main\nArchitectures: amd64\nTrusted: yes\n')
@@ -335,6 +400,12 @@ class UbuntuBootstrapSources(unittest.TestCase):
             self.assertEqual(lists[1], lists[2])
             self.assertEqual(requests.count('/dists/fixture/Release'), 2)
             self.assertEqual(switched, [True])
+            self.assertEqual(retried, [True], 'actual APT must retry the disconnected file')
+            expected_path = '/dists/fixture/main/binary-amd64/by-hash/SHA256/' + hashlib.sha256(second).hexdigest()
+            self.assertGreaterEqual(requests.count(expected_path), 2)
+            self.assertTrue(all('extra-index' not in path
+                                and hashlib.sha256(extra).hexdigest() not in path for path in requests),
+                            'Targets: Packages must exclude even configured default non-package indexes')
             self.assertIn('/dists/fixture/main/binary-amd64/by-hash/SHA256/'
                           + hashlib.sha256(second).hexdigest(), requests)
             self.assertEqual(list(self.directory.glob('gz-apt-*')), [])
