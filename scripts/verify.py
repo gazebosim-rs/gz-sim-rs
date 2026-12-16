@@ -835,6 +835,25 @@ def cli_execution_order(roots, case_workers):
     return sorted(roots, key=key)
 
 
+# Completed local 80e84188 primary-root timings, in centiseconds. Source paths
+# distinguish identically named tests in different packages; these only order work.
+PRIMARY_ROOT_WEIGHTS = {
+    "crates/gz-sim-scene/tests/force_aware.rs": 12006,
+    "crates/gz-sim-scene/tests/walk_heading.rs": 9689,
+    "crates/gz-sim-scene/tests/two_finger_load.rs": 6055,
+    "crates/gz-sim-scene/tests/oblique_support.rs": 3570,
+}
+
+
+def primary_execution_order(roots):
+    def key(path):
+        source = Path(roots[path]["target"]["src_path"])
+        if not source.is_relative_to(ROOT):
+            raise ValueError("primary runtime Source escaped the checkout")
+        return -PRIMARY_ROOT_WEIGHTS.get(source.relative_to(ROOT).as_posix(), 0), path
+    return sorted(roots, key=key)
+
+
 def cli_zero_test_harness(stdout):
     """Only the complete canonical unfiltered zero-test runtime may lack RAW."""
     lines = [line for line in stdout.splitlines() if line.strip()]
@@ -856,13 +875,26 @@ def cli_check_runtime_counters(result, raw, prefix):
 
 def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_path):
     """Discover Cargo's actual context, then execute each immutable root once."""
+    group = item["name"]
+    if group not in ("cli", "primary"):
+        raise ValueError("unsupported prepared execution group")
     manifest = ROOT / "crates/gz-sim-cli/Cargo.toml"
     roots = {row["executable"]: row for row in prepared if row["profile"]["test"] and row.get("executable")
              and row["executable"] in item["test_executables"]}
-    if (set(roots) != set(item["test_executables"]) or not roots or len(roots) > 1024
-            or len({row["package_id"] for row in roots.values()}) != 1
-            or any(row["manifest_path"] != str(manifest) or row["target"]["kind"] not in (["example"], ["test"])
-                   for row in roots.values())):
+    if (set(roots) != set(item["test_executables"]) or len(roots) != len(item["test_executables"]) or not roots or len(roots) > 1024
+            or (group == "cli" and (len({row["package_id"] for row in roots.values()}) != 1
+                or any(row["manifest_path"] != str(manifest) or row["target"]["kind"] not in (["example"], ["test"])
+                       for row in roots.values())))):
+        raise ValueError("prepared CLI roots have missing, mixed or unsupported owners")
+    owners = {}
+    for row in roots.values():
+        owner = Path(row["manifest_path"])
+        if (not owner.is_absolute() or owner.resolve() != owner or not owner.is_relative_to(ROOT)
+                or not owner.is_file() or owner.name != "Cargo.toml"
+                or row["target"]["kind"] not in (["lib"], ["proc-macro"], ["bin"], ["example"], ["test"], ["bench"])
+                or owners.setdefault(row["package_id"], str(owner)) != str(owner)):
+            raise ValueError("prepared runtime package identity or manifest differs")
+    if len(owners) > 1024:
         raise ValueError("prepared CLI roots have missing, mixed or unsupported owners")
     runner = Path(runner)
     if (runner != directory / "coverage-test-runner" or runner.resolve() != runner
@@ -882,7 +914,9 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
     request = int(env.get("GZ_COVERAGE_CASE_WORKERS", env.get("RUST_TEST_THREADS", str(max(1, available // 2)))))
     if request <= 0:
         raise ValueError("invalid CLI case-worker request")
-    cases = min(request, 4, max(1, available // 2))
+    cases = min(request, 4, max(1, available // 2)) if group == "cli" else 1
+    if cases <= 0:
+        raise ValueError("invalid primary libtest worker request")
     # A CLI parent may itself own several case processes. Leave capacity for
     # pressure, primary and scene groups instead of multiplying four CPU slots
     # into four parents each with multiple runnable children.
@@ -901,14 +935,14 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
             or any(part in {"artifacts", "coverage", "verification"} for part in parent.parts)
             or any(parent.is_relative_to(path.resolve()) for path in protected)):
         raise ValueError("private Cargo contexts require TMPDIR outside retained output and compiler caches")
-    ordered = cli_execution_order(roots, cases)
+    ordered = cli_execution_order(roots, cases) if group == "cli" else primary_execution_order(roots)
     runner_sha = hashlib.sha256(runner.read_bytes()).hexdigest()
     item.update(execution_kind="prepared-binaries", logical_command=list(logical), command=command,
                 runner=dict(path=str(runner), sha256=runner_sha), binary_workers=workers,
                 case_workers_per_binary=cases, executions=[], discovery_raw={},
                 private_context_bytes_retained=False, private_environment_independently_rehashed=False)
-    discovery = directory / "cli-discovery-raw"; discovery.mkdir()
-    private = Path(tempfile.mkdtemp(prefix="gz-cli-context-", dir=parent))
+    discovery = directory / f"{group}-discovery-raw"; discovery.mkdir()
+    private = Path(tempfile.mkdtemp(prefix=f"gz-{group}-context-", dir=parent))
     original_directory = private.lstat()
     directory_identity = (original_directory.st_dev, original_directory.st_ino, original_directory.st_uid, original_directory.st_mode)
     if (original_directory.st_uid != os.getuid() or stat.S_IMODE(original_directory.st_mode) != 0o700
@@ -924,11 +958,11 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
             return allowed
     try:
         selected = dict(env, **{CLI_CONTEXT_ENV: str(private)}, LLVM_PROFILE_FILE=str(discovery / raw.name))
-        preparation = profile_process.run(command, cwd=ROOT, env=selected, directory=directory, label="tests-cli-discovery", channel_budget=channel_budget)
+        preparation = profile_process.run(command, cwd=ROOT, env=selected, directory=directory, label=f"tests-{group}-discovery", channel_budget=channel_budget)
         item["preparation"] = dict(purpose="cargo-runtime-context-and-test-list-only", returncode=preparation.returncode,
-            stdout="tests-cli-discovery.stdout", stderr="tests-cli-discovery.stderr",
-            stdout_sha256=hashlib.sha256((directory / "tests-cli-discovery.stdout").read_bytes()).hexdigest(),
-            stderr_sha256=hashlib.sha256((directory / "tests-cli-discovery.stderr").read_bytes()).hexdigest())
+            stdout=f"tests-{group}-discovery.stdout", stderr=f"tests-{group}-discovery.stderr",
+            stdout_sha256=hashlib.sha256((directory / f"tests-{group}-discovery.stdout").read_bytes()).hexdigest(),
+            stderr_sha256=hashlib.sha256((directory / f"tests-{group}-discovery.stderr").read_bytes()).hexdigest())
         write_test_group_plan(plan_path, plan)
         if preparation.returncode:
             return subprocess.CompletedProcess(logical, preparation.returncode, "", "")
@@ -940,11 +974,11 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                                 if row["profile"]["test"] and row.get("executable"))
         if (selected_roots != sorted(roots) or len(actual) != len(discovered) or not actual <= expected):
             raise ValueError("CLI discovery changed the prepared Cargo graph before runtime")
-        package_id = next(iter(roots.values()))["package_id"]
-        binary_paths = {}
+        binaries = {identity: {} for identity in owners}
         for row in discovered:
-            if (row["target"]["kind"] == ["bin"] and row["manifest_path"] == str(manifest)
-                    and row["package_id"] == package_id):
+            if (row["target"]["kind"] == ["bin"] and row["profile"]["test"] is False and row["package_id"] in owners
+                    and row["manifest_path"] == owners[row["package_id"]]):
+                binary_paths = binaries[row["package_id"]]
                 name = row["target"]["name"]
                 if name in binary_paths or not isinstance(row.get("executable"), str):
                     raise ValueError("duplicate or missing CLI package binary artifact")
@@ -957,10 +991,11 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
         for path in records:
             context, stamp = cli_private_record(path, private)
             argv = context["argv"]
+            owner = Path(roots[argv[0]]["manifest_path"]) if argv and argv[0] in roots else None
             if (not argv or argv[0] not in roots or argv[0] in contexts or argv[1:] != [*args, "--list"]
-                    or context["cwd"] != str(manifest.parent)
-                    or context["env"].get("CARGO_MANIFEST_DIR") != str(manifest.parent)
-                    or context["env"].get("CARGO_MANIFEST_PATH") != str(manifest)
+                    or context["cwd"] != str(owner.parent)
+                    or context["env"].get("CARGO_MANIFEST_DIR") != str(owner.parent)
+                    or context["env"].get("CARGO_MANIFEST_PATH") != str(owner)
                     or context["env"].get(CLI_CONTEXT_ENV) != str(private)):
                 raise ValueError("Cargo discovery runtime owner, cwd or argument binding differs")
             contexts[argv[0]] = context; stamps[path] = stamp; context_hashes[argv[0]] = stamp[0]
@@ -968,18 +1003,23 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
             raise ValueError("Cargo discovery omitted a selected CLI executable")
         jobs = []; before_hashes = {}
         for index, executable in enumerate(ordered):
-            context = contexts[executable]; label = f"tests-cli-{index:03d}"; prefix = f"cli-exec-{index:03d}-"
+            context = contexts[executable]; label = f"tests-{group}-{index:03d}"; prefix = f"{group}-exec-{index:03d}-"
             runtime_env = dict(context["env"]); runtime_env.pop(CLI_CONTEXT_ENV)
             runtime_env["LLVM_PROFILE_FILE"] = str(raw.with_name(prefix + raw.name))
+            overrides = dict(LLVM_PROFILE_FILE=runtime_env["LLVM_PROFILE_FILE"])
+            if group == "primary":
+                runtime_env["RUST_TEST_THREADS"] = str(cases)
+                overrides["RUST_TEST_THREADS"] = str(cases)
+            binary_paths = binaries[roots[executable]["package_id"]]
             argv = context["argv"][:-1]; invocation = [str(runner), *argv]
             before_hashes[executable] = hashlib.sha256(Path(executable).read_bytes()).hexdigest()
             item["executions"].append(dict(index=index, label=label, executable=executable,
-                package_id=roots[executable]["package_id"], manifest_path=str(manifest), cwd=context["cwd"],
+                package_id=roots[executable]["package_id"], manifest_path=roots[executable]["manifest_path"], cwd=context["cwd"],
                 command=invocation, argv=argv, executable_sha256_before=before_hashes[executable],
                 executable_sha256_after=None, captured_context_sha256=context_hashes[executable],
                 captured_environment_sha256=cli_environment_digest(context["env"]),
                 runtime_environment_sha256=cli_environment_digest(runtime_env), cargo_environment=cli_safe_environment(runtime_env, binary_paths),
-                environment_overrides=dict(LLVM_PROFILE_FILE=runtime_env["LLVM_PROFILE_FILE"]),
+                environment_overrides=overrides,
                 removed_internal_environment=[CLI_CONTEXT_ENV], raw_prefix=prefix,
                 stdout=label+".stdout", stderr=label+".stderr", returncode=None, stdout_sha256=None, stderr_sha256=None))
             jobs.append(dict(command=invocation, cwd=Path(context["cwd"]), env=runtime_env,
@@ -1064,14 +1104,14 @@ def headless_test_execution(command, prepared_output, directory, env, *, profile
     plan_path = directory / f"{profile}-test-groups.json"
     write_test_group_plan(plan_path, plan)
     def execute(item):
-        if item["name"] == "cli" and runner is not None:
+        if item["name"] in ("cli", "primary") and runner is not None:
             try:
                 return prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_path)
             finally:
                 # Preserve original runtime bytes even when a guard interrupts a
                 # partially completed batch. Discovery is never a test result.
                 for channel in ("stdout", "stderr"):
-                    with (directory / ("tests-cli." + channel)).open("wb") as output:
+                    with (directory / ("tests-" + item["name"] + "." + channel)).open("wb") as output:
                         for row in item.get("executions", []):
                             source = directory / row[channel]
                             if source.is_file() and not source.is_symlink():
@@ -1897,12 +1937,24 @@ def coverage_wrapper():
     return executable
 
 
-def coverage(changed_file=None, *, renderer_companion=False, ci_profile=None, ci_run_name=None):
+def execute_coverage_profiles(selected, execute, before_headless=None):
+    def ordered(name, crates, command):
+        if name == "headless" and before_headless is not None:
+            before_headless()
+        return execute(name, crates, command)
+    return profile_process.run_many([
+        lambda name=name, crates=crates, command=command: ordered(name, crates, command)
+        for name, (crates, command) in selected.items()], workers=2)
+
+
+def coverage(changed_file=None, *, renderer_companion=False, ci_profile=None, ci_run_name=None, before_headless=None):
     if (ci_profile not in (None, "headless", "renderer")
             or (ci_profile is not None and (renderer_companion or ci_run_name is None))):
         raise ValueError("invalid CI coverage profile selection")
     if ci_run_name is not None:
         ci_profile_run_name(ci_run_name)
+    if before_headless is not None and (not callable(before_headless) or renderer_companion or ci_profile is not None):
+        raise ValueError("headless prerequisite is only an internal complete-profile dependency")
     out = ROOT / "artifacts/coverage"
     out.mkdir(parents=True, exist_ok=True)
     load_profile_contract()
@@ -1952,13 +2004,12 @@ def coverage(changed_file=None, *, renderer_companion=False, ci_profile=None, ci
     run(["cargo", "build", *audit_args])
     auditor = audit_target / "release/gz-production-coverage-audit"
     reports, zero_sources = {}, {}
-    jobs = [lambda name=name, crates=crates, command=command: profile_coverage(
-                name, crates, command, run_dir / name, changed, executable, llvm, version,
-                production_auditor=auditor)
-            for name, (crates, command) in selected.items()]
+    def execute_profile(name, crates, command):
+        return profile_coverage(name, crates, command, run_dir / name, changed, executable, llvm, version,
+                                production_auditor=auditor)
     # Profiles have separate Cargo targets, fresh RAW directories and evidence.
     # Their feature graphs never compete for the same Cargo build lock.
-    results = profile_process.run_many(jobs, workers=2)
+    results = execute_coverage_profiles(selected, execute_profile, before_headless)
     for name, (report, proof) in zip(selected, results):
         reports[name] = report
         if proof:
@@ -2110,18 +2161,19 @@ def retain_profile_evidence(candidate, output, hashes, missing):
             for group in groups:
                 if group.get("execution_kind") != "prepared-binaries":
                     continue
-                if group.get("name") != "cli":
-                    raise ValueError("prepared binary execution is only admitted for CLI")
-                required.extend(["coverage-test-runner", "tests-cli-discovery.stdout", "tests-cli-discovery.stderr"])
+                if group.get("name") not in ("cli", "primary"):
+                    raise ValueError("unsupported prepared binary execution group")
+                group_name = group["name"]
+                required.extend(["coverage-test-runner", f"tests-{group_name}-discovery.stdout", f"tests-{group_name}-discovery.stderr"])
                 for row in group.get("executions", []):
                     for channel in ("stdout", "stderr"):
                         name = row.get(channel)
-                        match = re.fullmatch(r"tests-cli-([0-9]{3,4})\." + channel, name) if isinstance(name, str) else None
+                        match = re.fullmatch(rf"tests-{group_name}-([0-9]{{3,4}})\." + channel, name) if isinstance(name, str) else None
                         if (match is None or not 0 <= int(match[1]) < 1024
-                                or name != f"tests-cli-{int(match[1]):03d}.{channel}"):
+                                or name != f"tests-{group_name}-{int(match[1]):03d}.{channel}"):
                             raise ValueError("unsafe prepared CLI channel")
                         required.append(name)
-                for raw_file in sorted((base / "cli-discovery-raw").glob("*.profraw")):
+                for raw_file in sorted((base / f"{group_name}-discovery-raw").glob("*.profraw")):
                     required.append(str(raw_file.relative_to(base)))
         for diagnostic in ("tests.stdout", "tests.stderr", f"{profile}-build.stdout", f"{profile}-build.stderr"):
             if diagnostic not in required and (base / diagnostic).is_file():
@@ -2468,7 +2520,8 @@ def main():
     else:
         # Runtime qualifiers and headless share compiler products, so ALL their
         # build/execution/copy phases are ordered. Ordinary owns a separate lane.
-        profile_process.run_many([ordinary_checks, runtime_and_coverage], workers=2)
+        profile_process.run_many([ordinary_checks, lambda: coverage(
+            args.changed_lines, before_headless=runtime_checks)], workers=2)
     if args.ci_headless_core:
         finalize_ci_artifact_index(args.ci_run_name)
 

@@ -293,47 +293,50 @@ sys.exit(7 if mode == 'failure' else 0)
             with self.assertRaisesRegex(ValueError, 'unsafe Python wire-client artifact'):
                 verify.retain_python_wire_evidence(candidate, root / 'unsafe', {}, [])
 
-    def test_prepared_cli_retains_discovery_runner_each_runtime_and_partial_channels(self):
+    def test_prepared_groups_retain_discovery_runner_each_runtime_and_partial_channels(self):
         verify, root, candidate, coverage, run, _ = self.grouped_profile_fixture()
+        def channels(group):
+            return ('coverage-test-runner', f'tests-{group}-discovery.stdout', f'tests-{group}-discovery.stderr',
+                    f'tests-{group}-000.stdout', f'tests-{group}-1000.stdout', f'tests-{group}-1000.stderr',
+                    f'tests-{group}-1023.stdout', f'tests-{group}-1023.stderr', f'{group}-discovery-raw/list.profraw')
         for profile in ("headless", "renderer"):
             base = run / profile
             plan_file = base / (profile + '-test-groups.json')
             plan = json.loads(plan_file.read_text())
-            cli = next(row for row in plan if row['name'] == 'cli')
-            cli.update(execution_kind='prepared-binaries', executions=[{
-                'stdout': f'tests-cli-{number:03d}.stdout', 'stderr': f'tests-cli-{number:03d}.stderr',
-                'returncode': None} for number in (0, 1000, 1023)])
+            for group in ('cli', 'primary'):
+                selected = next(row for row in plan if row['name'] == group)
+                selected.update(execution_kind='prepared-binaries', executions=[{
+                    'stdout': f'tests-{group}-{number:03d}.stdout', 'stderr': f'tests-{group}-{number:03d}.stderr',
+                    'returncode': None} for number in (0, 1000, 1023)])
+                (base / f'{group}-discovery-raw').mkdir()
+                for filename in channels(group):
+                    (base / filename).write_bytes(('original partial ' + filename).encode())
             plan_file.write_text(json.dumps(plan))
             (base / 'evidence.json').write_text(json.dumps({profile + '_test_groups_sha256':
                 hashlib.sha256(plan_file.read_bytes()).hexdigest()}))
-            (base / 'cli-discovery-raw').mkdir()
-            for filename in ('coverage-test-runner', 'tests-cli-discovery.stdout', 'tests-cli-discovery.stderr',
-                             'tests-cli-000.stdout', 'tests-cli-1000.stdout', 'tests-cli-1000.stderr',
-                             'tests-cli-1023.stdout', 'tests-cli-1023.stderr', 'cli-discovery-raw/list.profraw'):
-                (base / filename).write_bytes(('original partial ' + filename).encode())
         output = root / 'retained-partial'
         output.mkdir()
         hashes, missing = {}, []
         verify.retain_profile_evidence(candidate, output, hashes, missing)
         for profile in ('headless', 'renderer'):
             prefix = run.name + '/' + profile + '/'
-            self.assertIn(prefix + 'tests-cli-000.stderr', missing)
-            for filename in ('coverage-test-runner', 'tests-cli-discovery.stdout', 'tests-cli-discovery.stderr',
-                             'tests-cli-000.stdout', 'tests-cli-1000.stdout', 'tests-cli-1000.stderr',
-                             'tests-cli-1023.stdout', 'tests-cli-1023.stderr', 'cli-discovery-raw/list.profraw'):
-                self.assertEqual((output / prefix / filename).read_bytes(), (run / profile / filename).read_bytes())
-                self.assertIn(prefix + filename, hashes)
+            for group in ('cli', 'primary'):
+                self.assertIn(prefix + f'tests-{group}-000.stderr', missing)
+                for filename in channels(group):
+                    self.assertEqual((output / prefix / filename).read_bytes(), (run / profile / filename).read_bytes())
+                    self.assertIn(prefix + filename, hashes)
 
         plan_file = run / 'headless/headless-test-groups.json'
         original = plan_file.read_text()
-        for number, invalid in enumerate(('tests-cli-1024.stdout', 'tests-cli-01000.stdout', '../foreign.stdout')):
-            plan = json.loads(original)
-            next(row for row in plan if row['name'] == 'cli')['executions'][0]['stdout'] = invalid
-            plan_file.write_text(json.dumps(plan))
-            rejected = root / ('invalid-' + str(number))
-            rejected.mkdir()
-            with self.assertRaisesRegex(ValueError, 'unsafe prepared CLI channel'):
-                verify.retain_profile_evidence(candidate, rejected, {}, [])
+        for group in ('cli', 'primary'):
+            for number, invalid in enumerate((f'tests-{group}-1024.stdout', f'tests-{group}-01000.stdout', '../foreign.stdout')):
+                plan = json.loads(original)
+                next(row for row in plan if row['name'] == group)['executions'][0]['stdout'] = invalid
+                plan_file.write_text(json.dumps(plan))
+                rejected = root / (group + '-invalid-' + str(number))
+                rejected.mkdir()
+                with self.assertRaisesRegex(ValueError, 'unsafe prepared CLI channel'):
+                    verify.retain_profile_evidence(candidate, rejected, {}, [])
 
 
 if __name__ == '__main__':

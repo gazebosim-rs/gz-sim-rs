@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Attempt 15 failed. Local normal took 22m32s; all 545 Python tests passed, but finite application shutdown changed the active wire guard baseline. Hosted ordinary passed; all three coverage jobs exhausted the budget and one companion camera fixture raced. The next Source batch corrects the fixture and admits known cloth/fold output collisions before simulation. Nine obsolete cache records freed 23.826 GB in 2.547 seconds. All originals remain preserved; R14 is unaccepted."
+      "verification_status": "Attempt 17 failed its local budget after 25m33s and hosted coverage budgets after 27m12s. Ordinary hosted checks and all 555 local Python tests passed. The isolated scheduling correction preserves every test and strict gate; no new timing result exists."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23779,15 +23779,15 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R14 installed RGBD and colored point clouds; implementation complete, qualification pending.",
+  "current_delivery_group": "R14 installed RGBD and colored point clouds; verification scheduling correction in progress.",
   "current_development_phase": "R14",
   "board": {
-    "updated_at": "2026-12-16T01:59:05.563199+00:00",
+    "updated_at": "2026-12-16T03:41:40Z",
     "current": {
-      "title": "R14 installed RGBD: final failure batch in review",
+      "title": "R14: correcting serial verification scheduling",
       "items": [
-        "Implementation is complete. Review covers the camera holding peer and early cloth/fold output admission before one consolidated final check cycle.",
-        "Reviewed obsolete build-cache cleanup restored 92.68 GB free at completion; Fuel, the persistent demo, pending trees and evidence are preserved."
+        "The latest local and hosted qualification failed their budgets. R14 remains unaccepted.",
+        "The correction starts renderer work independently and runs primary test roots in parallel through the existing bounded executor."
       ]
     },
     "done": [
@@ -23796,12 +23796,12 @@
       "R13 is shipped under its separate owner closeout exception; no incomplete tests are upgraded."
     ],
     "next": [
-      "Complete exact-revision normal, strict coverage, hosted CI, independent local/official audits and applicable fresh installed application proof.",
-      "Report actual end-to-end test time and bottlenecks before R14 acceptance and Main publication."
+      "Complete implementation and regression code, then independent Source review and one consolidated affected verification cycle.",
+      "Report full measured duration and remaining bottlenecks before R14 acceptance."
     ],
     "blocker": {
-      "text": "Attempt 15 failed: warm hosted coverage exhausted its budget, one camera fixture raced, and local wire qualification conflicted with finite application shutdown. The corrections are batched for review.",
-      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49691264996"
+      "text": "Local verification exhausted its budget after 25m33s; all three hosted coverage jobs also timed out. Serial primary roots and the renderer setup dependency are being corrected.",
+      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49708310208"
     },
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
@@ -23957,7 +23957,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Finish camera fixture and early output-admission regression Source, documentation and independent review, then one consolidated final cycle. Schedule finite application changes outside the wire guard. Preserve all fifteen failed originals; R14 is unaccepted.",
+  "current_development_task": "Remove the unnecessary renderer dependency and parallelize prepared primary test roots. Complete regression code and independent review before one consolidated affected cycle; R14 remains unaccepted.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71811,12 +71811,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "batched_fixture_and_output_admission_corrections_in_review_after_failed_attempt15",
+    "state": "parallel_verification_scheduling_implementation",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-batched-throughput-20261216",
-    "parent_commit": "f806ef2949e8ffa3a5f3bcca9d0ca885d44e815d",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-parallel-roots-20261216",
+    "parent_commit": "f6108bad9de484fdb47e58d6b65c6e4fcb02814d",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Runtime complete. Attempt 15 failed. The bounded batch replaces no-Ready acquisition peers and admits known cloth/fold output collisions before physics; independent review and one consolidated verification remain.",
+    "verification_snapshot_status": "Attempt 17 failed its local budget after 25m33s and hosted coverage budgets after 27m12s. Ordinary hosted checks and all 555 local Python tests passed. The isolated scheduling correction preserves every test and strict gate; no new timing result exists.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71840,7 +71840,7 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "Cache footprint improved, but warm hosted builds still took 10m45s–16m29s. One known output-error course spent 475.63 seconds simulating before rejecting a path collision. No whole-window speedup is yet proven.",
+    "performance_effectiveness": "Fold invalid-input regression fell from 96.28s to 0.05s in renderer; full qualification still fails its budget. Cache timestamp reuse was unavailable in the first migrated hosted cache.",
     "obsolete_cleanup": {
       "records": 9,
       "elapsed_seconds": 2.546685793902725,
@@ -71849,25 +71849,23 @@
     }
   },
   "current_R14_verification": {
-    "state": "failed_previous_attempt_source_corrections_in_progress",
+    "state": "failed_attempt17_scheduling_correction_in_progress",
     "accepted": false,
-    "revision": "f806ef2949e8ffa3a5f3bcca9d0ca885d44e815d",
-    "run_id": 49691264996,
+    "revision": "f6108bad9de484fdb47e58d6b65c6e4fcb02814d",
+    "run_id": 49708310208,
     "attempt": 1,
     "normal_actual_exit": 1,
-    "normal_elapsed_seconds": 1351.641588213155,
-    "Python_tests": 545,
-    "Python_elapsed_seconds": 152.346,
+    "normal_elapsed_seconds": 1532.7526491719764,
+    "Python_tests": 555,
+    "Python_elapsed_seconds": 104.379,
     "hosted_state": "failure",
     "actual_failures": [
-      "Companion no-Ready camera fixture used cat with parent PID filename.",
-      "Root finite application shutdown changed the active wire qualification listener baseline.",
-      "All three hosted coverage jobs exhausted the shared deadline with real warm caches."
+      "Local verification exhausted its internal work budget during final renderer processing.",
+      "All three hosted coverage jobs exhausted their shared work budgets."
     ],
     "correction_scope": [
-      "Replace actual no-Ready acquisition peers with a holding fixture.",
-      "Admit known cloth/fold output collisions before simulation while retaining final publication checks.",
-      "Schedule finite application listener changes outside wire qualification guards."
+      "Start renderer coverage independently of auxiliary headless qualification.",
+      "Reuse prepared Cargo-context execution to parallelize primary roots, with long roots first and bounded shared admission."
     ],
     "cleanup": {
       "records": 9,
@@ -71875,7 +71873,8 @@
       "free_before": 68854992896,
       "free_after": 92681453568
     },
-    "next": "Finish regression Source and independent review, then one consolidated final cycle."
+    "next": "Finish implementation, regression code and independent Source review before one consolidated affected cycle.",
+    "hosted_elapsed_seconds": 1632
   },
   "R14_previous_cache_capacity_selection": {
     "state": "cache_capacity_and_fresh_trigger_source_implementation",
@@ -72868,24 +72867,26 @@
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
   "R14_verification_efficiency": {
-    "state": "implementation_and_independent_source_review",
+    "state": "parallel_scheduling_implementation_after_failed_cycle",
     "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
-    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-efficient-verification-20261216",
-    "base": "9f25cc091774d89fcd25b121ce40bc2ead3935e6",
+    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-parallel-roots-20261216",
+    "base": "f6108bad9de484fdb47e58d6b65c6e4fcb02814d",
     "accepted": false,
     "qualified": false,
     "checks_run": false,
-    "previous_normal_seconds": 1357.7752137680072,
+    "previous_normal_seconds": 1532.7526491719764,
     "previous_installed_seconds": 182.68059463216923,
-    "previous_hosted_run": 49698034379,
+    "previous_hosted_run": 49708310208,
     "previous_hosted_conclusion": "failure",
     "changes": [
       "content-authenticated checkout timestamps and executable build cache",
       "shared sequential auxiliary/headless compiler lane with fresh execution and evidence",
       "optimized wire-server profile with retained safety checks",
       "bounded nested CLI parallelism",
-      "early invalid fold-clock and cable output admission"
+      "early invalid fold-clock and cable output admission",
+      "start renderer independently of auxiliary headless qualification",
+      "prepare and execute independent primary test roots longest first under shared admission"
     ],
-    "next_action": "Complete Source review then one consolidated timed verification cycle; no renewed old deadline, paid capacity or acceptance claim"
+    "next_action": "Complete the scheduling correction and independent review before one consolidated affected cycle; preserve all original failures and the shared deadline."
   }
 }

@@ -19,7 +19,7 @@ spec.loader.exec_module(verify)
 
 
 class PreparedCliExecution(unittest.TestCase):
-    def fixture(self, failing=False, *, priority=False):
+    def fixture(self, failing=False, *, priority=False, primary=False, wide=False):
         scratch = tempfile.TemporaryDirectory(prefix="prepared CLI ")
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name).resolve()
@@ -67,6 +67,31 @@ fn actual_body() {
         for name in [*examples, "cli"]:
             path = package / ("tests/cli.rs" if name == "cli" else f"examples/{name}.rs")
             path.write_text(body.replace("FIXTURE_NAME", name))
+        if primary:
+            peer = root / "crates/gz-sim-scene"
+            (peer / "src").mkdir(parents=True)
+            (peer / "tests").mkdir()
+            (root / "Cargo.toml").write_text('[workspace]\nmembers=["crates/gz-sim-cli","crates/gz-sim-scene"]\nresolver="3"\n')
+            (peer / "Cargo.toml").write_text('[package]\nname="gz-sim-scene"\nversion="1.2.3"\nedition="2024"\n[[bin]]\nname="scene-peer"\npath="src/main.rs"\n')
+            (peer / "src/lib.rs").write_text('pub fn peer() -> u32 { 8 }\n')
+            (peer / "src/main.rs").write_text('fn main() {}\n')
+            (peer / "build.rs").write_bytes((package / "build.rs").read_bytes())
+            peer_names = ["quick", "walk_heading"] + (["peer_a", "peer_b"] if wide else [])
+            for name in peer_names:
+                source = body.replace("FIXTURE_NAME", name).replace(
+                    'let other=if name=="quick" {"serial_transfer"} else {"quick"};',
+                    'let other=if name=="quick" {"walk_heading"} else {"quick"};')
+                source = source.replace('println!("actual runtime {name}");',
+                    'assert_eq!(env::var("CARGO_BIN_EXE_scene-peer").unwrap(),env!("CARGO_BIN_EXE_scene-peer"));\n    assert_eq!(env::var("RUST_TEST_THREADS").unwrap(),"1");\n    println!("actual runtime {name}");')
+                if wide:
+                    source = source.replace('let other=if name=="quick" {"walk_heading"} else {"quick"};',
+                        'let peers=["quick","walk_heading","peer_a","peer_b"];').replace(
+                        'while !Path::new(&markers).join(other).exists()',
+                        'while peers.iter().any(|peer| !Path::new(&markers).join(peer).exists())')
+                (peer / f"tests/{name}.rs").write_text(source)
+            cli = package / "tests/cli.rs"
+            cli.write_text(cli.read_text().replace('println!("actual runtime {name}");',
+                'assert_eq!(env::var("CARGO_BIN_EXE_gz-sim-cli").unwrap(),env!("CARGO_BIN_EXE_gz-sim-cli"));\n    println!("actual runtime {name}");'))
         output = root / "profile"
         output.mkdir()
         (output / "raw").mkdir()
@@ -90,10 +115,14 @@ fn actual_body() {
         command = ["cargo", "test", "--offline", "-p", "gz-sim-cli", *sum((["--example", name] for name in examples), []),
                    "--test", "cli", "--message-format=json", "--config",
                    f"target.{host}.runner=" + json.dumps([str(runner)])]
+        if primary:
+            command = ["cargo", "test", "--offline", "-p", "gz-sim-cli", "-p", "gz-sim-scene",
+                       "--lib", "--bins", *sum((["--test", name] for name in ["cli", *peer_names]), []),
+                       "--message-format=json", "--config", f"target.{host}.runner=" + json.dumps([str(runner)])]
         prepared = subprocess.run([*command, "--no-run"], cwd=root, env=env, capture_output=True, text=True, check=True)
         rows = verify.cargo_build_rows(prepared.stdout)
         executables = sorted(row["executable"] for row in rows if row["profile"]["test"] and row.get("executable"))
-        item = dict(name="cli", command=command, test_executables=executables)
+        item = dict(name="primary" if primary else "cli", command=command, test_executables=executables)
         return root, output, private, markers, env, runner, rows, item
 
     def exercise(self, failing=False):
@@ -247,3 +276,71 @@ fn actual_body() {
         for invalid in (0, 5, True):
             with self.assertRaisesRegex(ValueError, "case-worker bound"):
                 verify.cli_execution_order(roots, invalid)
+
+    def test_primary_real_multi_package_roots_keep_context_raw_and_bounded_overlap(self):
+        for failing, cpus in ((False, 4), (True, 4), (False, 32)):
+            with self.subTest(failing=failing, cpus=cpus):
+                root, output, private, markers, env, runner, rows, item = self.fixture(failing, primary=True, wide=cpus==32)
+                env["OVERLAP"] = "1"
+                env["RUST_TEST_THREADS"] = "99"
+                with patch.object(verify, "ROOT", root), patch.dict(os.environ, {"TMPDIR": str(private)}), \
+                        patch.object(verify.os, "cpu_count", return_value=cpus), \
+                        patch.object(verify.os, "sched_getaffinity", return_value=set(range(cpus))), \
+                        patch.object(verify.profile_process, "_parallel_process_limit", return_value=2 if cpus==4 else 4):
+                    result = verify.prepared_cli_execution(item, rows, output, env, runner, [item], output / "plan.json")
+                self.assertEqual(result.returncode == 0, not failing, result.stderr)
+                self.assertEqual(item["binary_workers"], 2 if cpus==4 else 4)
+                self.assertEqual(item["case_workers_per_binary"], 1)
+                self.assertEqual({p.name for p in markers.iterdir()}, {"walk_heading", "quick", "cli"} | ({"peer_a", "peer_b"} if cpus==32 else set()))
+                self.assertEqual(set(item["test_executables"]), {r["executable"] for r in item["executions"]})
+                self.assertEqual(len(item["executions"]), 9 if cpus==32 else 7)
+                self.assertIn("walk_heading", Path(item["executions"][0]["executable"]).name)
+                self.assertEqual({tuple(r["target"]["kind"]) for r in rows if r["profile"]["test"]}, {("lib",), ("bin",), ("test",)})
+                for package in ("gz-sim-cli", "scene-peer"):
+                    bins = [r for r in rows if r["target"]["kind"]==["bin"] and r["target"]["name"]==package]
+                    self.assertEqual({r["profile"]["test"] for r in bins}, {False, True})
+                self.assertEqual(result.stdout, "".join((output / r["stdout"]).read_text() for r in item["executions"]))
+                for row in item["executions"]:
+                    self.assertEqual(row["executable_sha256_before"], row["executable_sha256_after"])
+                    self.assertEqual(row["argv"][1:], [])
+                    self.assertEqual(row["cwd"], str(Path(row["manifest_path"]).parent))
+                    self.assertEqual(set(row["environment_overrides"]), {"LLVM_PROFILE_FILE", "RUST_TEST_THREADS"})
+                    self.assertEqual(row["cargo_environment"]["CARGO_MANIFEST_PATH"], row["manifest_path"])
+                    self.assertTrue(row["raw_prefix"].startswith("primary-exec-"))
+                    if row["returncode"] == 0 and not verify.cli_zero_test_harness((output / row["stdout"]).read_text()):
+                        self.assertTrue(any((output / "raw").glob(row["raw_prefix"] + "*.profraw")))
+                self.assertTrue(all(n.startswith("primary-discovery-raw/") for n in item["discovery_raw"]))
+                self.assertEqual(list(private.iterdir()), [])
+
+    def test_primary_missing_context_provider_or_duplicate_owner_refuses_before_body(self):
+        for defect in ("missing", "extra", "provider", "duplicate", "owner"):
+            with self.subTest(defect=defect):
+                root, output, private, markers, env, runner, rows, item = self.fixture(primary=True)
+                if defect == "duplicate":
+                    item["test_executables"].append(item["test_executables"][0])
+                if defect == "owner":
+                    roots = [r for r in rows if r["profile"]["test"] and r.get("executable")]
+                    roots[0]["manifest_path"] = str(root / "foreign/Cargo.toml")
+                actual = verify.profile_process.run
+                def corrupt(*args, **kwargs):
+                    result = actual(*args, **kwargs)
+                    if kwargs.get("label") == "tests-primary-discovery":
+                        contexts = sorted(Path(kwargs["env"][verify.CLI_CONTEXT_ENV]).glob("*.json"))
+                        if defect == "missing": contexts[0].unlink()
+                        if defect == "extra":
+                            extra = contexts[0].with_name("context-999999999.json")
+                            extra.write_bytes(contexts[0].read_bytes()); extra.chmod(0o600)
+                        if defect == "provider":
+                            for path in contexts:
+                                value = json.loads(path.read_text())
+                                key = next((k for k in value["env"] if k.startswith("CARGO_BIN_EXE_")), None)
+                                if key:
+                                    value["env"][key] = "/wrong/provider"
+                                    path.write_text(json.dumps(value)); break
+                    return result
+                with patch.object(verify, "ROOT", root), patch.dict(os.environ, {"TMPDIR": str(private)}), \
+                        patch.object(verify.profile_process, "run", side_effect=corrupt):
+                    with self.assertRaises(ValueError):
+                        verify.prepared_cli_execution(item, rows, output, env, runner, [item], output / "plan.json")
+                self.assertEqual(list(markers.iterdir()), [])
+                self.assertEqual(list(private.iterdir()), [])

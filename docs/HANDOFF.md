@@ -1,24 +1,25 @@
-# Current R14 work: verification efficiency correction
+# Current R14 work: parallel verification scheduling
 
-The owner requested concrete cache, build, scheduling and test-runtime fixes on
-existing runners. This supersedes the pending capacity choice as the active work;
-no paid runner, subscription or billing change is selected.
+R14 remains unaccepted. The latest exact candidate, `f6108bad`, failed its
+local verification budget after 25m33s. Hosted run `49708310208` finished failed
+in 27m12s: ordinary checks passed and all three coverage jobs exhausted their
+budgets. These are failures, not successful sub-30-minute qualifications.
+All seventeen failed or incomplete attempts remain preserved; Main is unchanged
+at `eb756a08`. No finite application or success reader ran for this attempt.
 
-The prior exact 9f25cc0 local normal passed in 22m38s and fresh installed proof
-passed in 3m03s. Hosted run 49698034379/1 failed; all sixteen original incomplete
-or failed attempts stay failed. Main remains eb756a08. R14 is not accepted.
+Completed local diagnostics found no Rust assertion failure; 555 Python tests
+passed in 104.379s. Builds took 5m07s headless and 5m21s renderer. The half-ms
+pressure matrices took about ten minutes each. Early invalid-input admission
+reduced the renderer fold negative case from 96.28s to 0.05s. The first hosted
+cache restore had no new timestamp context, so warm reuse remains unmeasured.
 
-The isolated correction retains compiler executables and authenticates unchanged
-checkout bytes before restoring their original build timestamps. Auxiliary CPU,
-RGB and wire checks now precede headless coverage and share its compiler cache;
-each Cargo invocation still validates its complete feature graph, executes fresh
-tests and saves fresh counters and immutable evidence before the next build.
-The wire server uses the existing optimized test policy with safety checks.
-Four-core hosts limit CLI nesting to two roots with one case worker by default.
-Invalid fold clocks and cable output collisions reject before unnecessary physics.
-All positive simulations, numerical oracles, strict coverage and required jobs
-remain. Complete independent Source review precedes one timed final cycle;
-no new timing, successful throughput or acceptance is claimed yet.
+The isolated correction removes the renderer's unnecessary wait for auxiliary
+headless qualification and extends the existing prepared-test executor to run
+independent primary roots in parallel, longest first, within the shared process
+budget. Every test root, Cargo runtime context, numerical course, strict coverage
+gate and fresh RAW requirement remains. Finish this implementation, regression
+code and independent review before the next consolidated affected verification.
+Do not extend the failed deadline or modify its frozen Source and evidence.
 
 ## Previous checkpoint preserved
 

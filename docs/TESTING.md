@@ -86,9 +86,9 @@ coverage profiles, including debug assertions and overflow checks. Their CPU and
 RGB Cargo graphs run sequentially in the admitted headless compiler lane. Each
 finishes its tests, RAW export and immutable executable copies before the next
 feature graph builds. The wire course uses the saved CPU executable and finishes
-before headless coverage starts. Local ordinary checks remain parallel in their
-separate lane; both coverage profiles still run in parallel after the auxiliary
-checks. Stable wrapper publication is atomic and content-addressed. Standalone
+before headless coverage starts. Local ordinary checks and renderer coverage
+start independently in their separate lanes; only headless coverage waits for
+those auxiliary checks. Stable wrapper publication is atomic and content-addressed. Standalone
 qualifiers without an admitted cache retain private disposable build directories.
 Retained cache records explicitly state that the target was not removed and bind
 locked Cargo metadata, exact package optimization levels and wrapper identity.
@@ -100,6 +100,14 @@ scaling; explicit requests and original ownership, deadline and cancellation gua
 remain. The fixed 60-second wire course and every positive physics workload are
 unchanged. Early validation avoids running physics for already invalid inputs.
 The effect on complete cold and warm verification still requires measurement.
+
+Primary test executables also use the existing prepared Cargo-context executor.
+Runtime discovery preserves each package's working directory, environment, binary
+providers and test arguments. Every prepared root executes exactly once with fresh
+RAW counters. Measured expensive primary roots run first, within the shared process
+admission limit; this changes scheduling, not the test roster or numerical work.
+The completed prior cycle took 25m33s locally and failed during final processing;
+the new scheduling has not yet established a successful complete duration.
 
 ## Hosted verification budget and build cache
 

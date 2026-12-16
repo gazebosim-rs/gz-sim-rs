@@ -32,6 +32,7 @@ class CiProfileCli(unittest.TestCase):
         stack.enter_context(patch.object(sys, "argv", ["verify.py", *arguments]))
         history = stack.enter_context(patch.object(verify.local_release_scope, "check_upstream_port_history"))
         coverage = stack.enter_context(patch.object(verify, "coverage"))
+        coverage.side_effect = lambda *args, **kwargs: kwargs.get("before_headless", lambda: None)()
         aggregate = stack.enter_context(patch.object(verify, "aggregate_ci_profiles"))
         finalize = stack.enter_context(patch.object(verify, "finalize_ci_artifact_index"))
         commands = []
@@ -43,7 +44,9 @@ class CiProfileCli(unittest.TestCase):
     def test_default_verification_still_runs_all_ordinary_checks_and_both_profiles(self):
         _, coverage, aggregate, finalize, commands = self.invoke([])
         verify.main()
-        coverage.assert_called_once_with(None, ci_profile=None, ci_run_name=None)
+        self.assertEqual(coverage.call_args.args, (None,))
+        self.assertEqual(set(coverage.call_args.kwargs), {"before_headless"})
+        self.assertTrue(callable(coverage.call_args.kwargs["before_headless"]))
         aggregate.assert_not_called(); finalize.assert_not_called()
         self.assertIn(["cargo", "fmt", "--all", "--", "--check"], commands)
         self.assertEqual(commands[0], ["cargo", "fetch", "--locked"])
@@ -88,6 +91,35 @@ class CiProfileCli(unittest.TestCase):
         verify.main()
         coverage.assert_called_once()
         finalize.assert_called_once()
+
+    def test_renderer_runs_while_auxiliary_waits_and_headless_stays_behind_it(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            script = root / "ordered.py"
+            script.write_text("""import os,sys,time
+from pathlib import Path
+root=Path(sys.argv[1]); role=sys.argv[2]
+(root/(role+'-start')).write_text(os.environ['GZ_VERIFY_DEADLINE'])
+if role=='aux':
+ until=time.monotonic()+5
+ while not (root/'renderer-start').exists():
+  assert time.monotonic()<until
+  time.sleep(.01)
+ (root/'aux-done').write_text('done')
+if role=='headless': assert (root/'aux-done').read_text()=='done'
+""")
+            deadline = str(min(float(os.environ.get("GZ_VERIFY_DEADLINE", "inf")), time.monotonic()+15))
+            env = dict(os.environ, GZ_VERIFY_DEADLINE=deadline)
+            def run(role):
+                return verify.profile_process.run([sys.executable, str(script), str(root), role],
+                    cwd=root, env=env, directory=root, label=role, termination_grace=.1)
+            with patch.dict(os.environ, {"GZ_VERIFY_DEADLINE": deadline}), \
+                    patch.object(verify.profile_process, "_parallel_process_limit", return_value=2):
+                results = verify.execute_coverage_profiles(
+                    {"headless": ({}, []), "renderer": ({}, [])}, lambda name, *_: run(name), lambda: run("aux").check_returncode())
+            self.assertTrue(all(row.returncode==0 for row in results))
+            self.assertEqual((root/'headless-start').read_text(), deadline)
+            self.assertEqual((root/'renderer-start').read_text(), deadline)
 
     def test_ordinary_producer_runs_every_heavy_check_without_coverage_or_runtime_qualifiers(self):
         _, coverage, aggregate, finalize, commands = self.invoke([
