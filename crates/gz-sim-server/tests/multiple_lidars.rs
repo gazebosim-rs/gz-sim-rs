@@ -275,6 +275,43 @@ struct Reading {
     ranges: Vec<f64>,
     metadata: LidarPublication,
 }
+// Poll the actual output registration while paused; never simulate readiness.
+fn wait_for_actual_demand(server: &Server, expected: &[(u64, bool)]) {
+    assert!(!expected.is_empty() && expected.len() <= 8);
+    assert!(server.simulation().is_paused());
+    let clock = (
+        server.simulation().elapsed(),
+        server.simulation().epoch(),
+        server.pending_steps(),
+    );
+    assert_eq!(clock.2, 0);
+    let before = readings(server);
+    let counters = format!("{:?}", server.counters());
+    let queued = server.counters().lidars_queued;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        assert!(Instant::now() < deadline, "actual lidar demand deadline");
+        let matched = expected
+            .iter()
+            .all(|&(identity, active)| server.has_lidar_subscriber(identity).unwrap() == active);
+        assert_eq!(
+            (
+                server.simulation().elapsed(),
+                server.simulation().epoch(),
+                server.pending_steps()
+            ),
+            clock
+        );
+        assert_eq!(readings(server), before);
+        assert_eq!(format!("{:?}", server.counters()), counters);
+        assert_eq!(server.counters().lidars_queued, queued);
+        assert!(Instant::now() < deadline, "late actual lidar demand");
+        if matched {
+            break;
+        }
+        std::thread::yield_now();
+    }
+}
 fn readings(server: &Server) -> BTreeMap<usize, Reading> {
     server
         .simulation()
@@ -419,6 +456,19 @@ fn cutoff(
     recording: &mut [bool],
     sequences: &mut [u64],
 ) {
+    let expected: Vec<_> = indices
+        .iter()
+        .map(|&index| {
+            (
+                id(
+                    server.simulation(),
+                    &format!("default::rig{index}::body::lidar"),
+                ),
+                true,
+            )
+        })
+        .collect();
+    wait_for_actual_demand(server, &expected);
     let now = server.simulation().elapsed().as_millis() as u64;
     let target = (now / 40 + 1) * 40;
     for &index in indices {
@@ -568,6 +618,7 @@ fn real_wire_pair_and_eight_keep_independent_scans_motion_noise_demand_reset_and
         assert_eq!(server.counters().lidars_queued, queued);
         peer.unwatch(0);
         recording[0] = false;
+        wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], true)]);
         let deadline = Instant::now() + Duration::from_secs(5);
         while readings(&server).contains_key(&0) {
             assert!(Instant::now() < deadline);
@@ -593,6 +644,13 @@ fn real_wire_pair_and_eight_keep_independent_scans_motion_noise_demand_reset_and
             peer.unwatch(index);
             *active = false;
         }
+        wait_for_actual_demand(
+            &server,
+            &identities
+                .iter()
+                .map(|&identity| (identity, false))
+                .collect::<Vec<_>>(),
+        );
         let epoch = server.simulation().epoch();
         assert!(server.apply_local_control(WorldControl {
             pause: true,
@@ -664,6 +722,10 @@ fn real_wire_pair_and_eight_keep_independent_scans_motion_noise_demand_reset_and
         let owner = id(server.simulation(), "default::rig0");
         remove_through_canonical_service(&mut server, &network, &options, owner);
         peer.assert_retired(0);
+        assert!(matches!(
+            server.has_lidar_subscriber(identities[0]),
+            Err(Error::LidarIdentity)
+        ));
         let peer_time = readings(&server)[&1].time;
         for _ in 0..40 {
             step(&mut server, &mut peer, &recording, &mut sequences);
@@ -744,4 +806,87 @@ fn resolved_aliases_ninth_owner_and_terminal_reset_preserve_loaded_lidar_state()
     );
     assert_eq!(server.counters().lidars_queued, queued);
     server.shutdown();
+}
+
+#[test]
+fn actual_publisher_matching_is_per_id_read_only_and_lifecycle_bound() {
+    let network = Network::new();
+    let options = network.options();
+    let mut server = network.server(load(&xml(2, 0)), options.clone()).unwrap();
+    let sender = server.zenoh_session();
+    let identities = [0, 1].map(|index| {
+        id(
+            server.simulation(),
+            &format!("default::rig{index}::body::lidar"),
+        )
+    });
+    wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], false)]);
+    assert_eq!(
+        (
+            server.simulation().elapsed(),
+            server.simulation().epoch(),
+            server.pending_steps()
+        ),
+        (Duration::ZERO, 0, 0)
+    );
+    assert!(readings(&server).is_empty());
+    assert!(matches!(
+        server.has_lidar_subscriber(u64::MAX),
+        Err(Error::LidarIdentity)
+    ));
+    server.set_interest_policy(InterestPolicy::Always);
+    assert!(!server.has_lidar_subscriber(identities[0]).unwrap());
+    server.set_interest_policy(InterestPolicy::Subscribers);
+    server.set_lidar_viewer_interest(true);
+    assert!(!server.has_lidar_subscriber(identities[0]).unwrap());
+    server.set_lidar_viewer_interest(false);
+    let routes = (0..2)
+        .map(|index| {
+            Route::message::<LaserScan>(
+                options.topic_key(&format!("/m54/scan{index}")).unwrap(),
+                "gz.msgs.LaserScan",
+                None,
+                8192,
+                |message| message.header.as_ref(),
+            )
+        })
+        .collect();
+    let mut peer = Peer::new_unwatched(network.clients.clone(), routes);
+    peer.watch(0);
+    wait_for_actual_demand(&server, &[(identities[0], true), (identities[1], false)]);
+    peer.watch(1);
+    wait_for_actual_demand(&server, &[(identities[0], true), (identities[1], true)]);
+    peer.ready(&sender);
+    peer.unwatch(0);
+    wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], true)]);
+    let owner = id(server.simulation(), "default::rig0");
+    remove_through_canonical_service(&mut server, &network, &options, owner);
+    assert!(matches!(
+        server.has_lidar_subscriber(identities[0]),
+        Err(Error::LidarIdentity)
+    ));
+    peer.assert_retired(0);
+    wait_for_actual_demand(&server, &[(identities[1], true)]);
+    peer.unwatch(1);
+    wait_for_actual_demand(&server, &[(identities[1], false)]);
+    assert_eq!(
+        (
+            server.simulation().elapsed(),
+            server.simulation().epoch(),
+            server.pending_steps()
+        ),
+        (Duration::ZERO, 0, 0)
+    );
+    sender.close().wait().unwrap();
+    assert!(matches!(
+        server.has_lidar_subscriber(identities[1]),
+        Err(Error::WorldClosed)
+    ));
+    server.shutdown();
+    assert!(matches!(
+        server.has_lidar_subscriber(identities[1]),
+        Err(Error::WorldClosed)
+    ));
+    peer.assert_all_retired();
+    peer.finish();
 }

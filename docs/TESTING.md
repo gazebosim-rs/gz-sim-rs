@@ -1113,3 +1113,30 @@ and budget exhaustion. A loopback actual-APT control changes the Release/index
 set after an integrity failure and proves fresh metadata acquisition before one
 recorded install; its trusted unsigned repository is test-only and establishes
 neither production signatures nor hosted success. Frozen failures are preserved.
+
+## Actual publisher readiness for fixed sensor courses
+
+The fdb2 hosted lidar course failed when its exact 40ms cutoff had no reading.
+The underlying callback interleaving remains unknown. Source demonstrated that
+`Peer::ready` observes temporary probe publishers, while subscriber-gated lidar,
+air-speed and logical-camera acquisition reads the actual owned publishers.
+These three fixed-cutoff fixtures now wait read-only for the latter state while
+paused, before initial, rewatch and reset courses. The existing 5-second wall
+bound, 40ms window, steps, canonical payloads, geometry, noise, seed/reset and
+retirement oracles are unchanged. Withdrawals also fence actual demand.
+
+The public read-only `has_lidar_subscriber` and `has_air_speed_subscriber` queries
+report the live sensor's publisher match; `logical_camera_subscriber_matches`
+reports the actual `(image, frustum)` pair, whose union drives acquisition. A
+match does not prove delivery, and Always/viewer policy is not a network match.
+Unknown/retired identities and closed worlds remain errors. New real-route
+controls cover absent demand, per-ID/route transitions, withdrawal and lifecycle,
+while snapshots prove unchanged elapsed time, epoch, pending steps, samples and
+counters. Logical-camera image-only/frustum-only acquisition remains covered by
+the original exact courses. Pose, odometry and joint-state publishers are
+unconditional and are outside this demonstrated demand-gate correction.
+
+This changes shipped server-library Source. Prior package/application binaries
+cannot be relabeled as the new product: fresh package, installed application,
+wire, browser/control/shutdown and required normal/coverage/hosted/DATA gates
+remain required. No pass is claimed until the completed reviewed batch runs.

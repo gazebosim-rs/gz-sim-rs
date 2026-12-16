@@ -274,6 +274,28 @@ impl Stream {
 }
 
 impl Server {
+    /// Whether this live sensor's owned publisher presently sees a subscriber.
+    ///
+    /// Reads the registration used by subscriber-driven acquisition without
+    /// ticking, sampling or changing counters. A match does not prove delivery
+    /// and is independent of viewer demand or `InterestPolicy::Always`.
+    /// Unknown or retired identities return `AirSpeedIdentity`; closed worlds return
+    /// `WorldClosed`, unavailable declarations `WorldNetwork`.
+    pub fn has_air_speed_subscriber(&self, sensor: u64) -> Result<bool, Error> {
+        if self.is_shutdown || self.world_io.session.is_closed() {
+            return Err(Error::WorldClosed);
+        }
+        let stream = self
+            .air_speeds
+            .iter()
+            .find(|stream| stream.identity == sensor && stream.live(&self.simulation))
+            .ok_or(Error::AirSpeedIdentity)?;
+        stream
+            .publisher
+            .matching()
+            .map_err(|error| Error::WorldNetwork(error.to_owned()))
+    }
+
     pub(super) fn refresh_air_speed_interest(&mut self) {
         if self.interest_policy == InterestPolicy::Always {
             gz_sim_scene::clear_air_speed_interest(&mut self.simulation);

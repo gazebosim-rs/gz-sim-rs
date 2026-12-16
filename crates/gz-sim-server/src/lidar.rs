@@ -398,6 +398,28 @@ impl Stream {
 }
 
 impl Server {
+    /// Whether this live sensor's owned publisher presently sees a subscriber.
+    ///
+    /// Reads the registration used by subscriber-driven acquisition without
+    /// ticking, sampling or changing counters. A match does not prove delivery
+    /// and is independent of viewer demand or `InterestPolicy::Always`.
+    /// Unknown or retired identities return `LidarIdentity`; closed worlds return
+    /// `WorldClosed`, unavailable declarations `WorldNetwork`.
+    pub fn has_lidar_subscriber(&self, sensor: u64) -> Result<bool, Error> {
+        if self.is_shutdown || self.world_io.session.is_closed() {
+            return Err(Error::WorldClosed);
+        }
+        let stream = self
+            .lidars
+            .iter()
+            .find(|stream| stream.identity == sensor && stream.live(&self.simulation))
+            .ok_or(Error::LidarIdentity)?;
+        stream
+            .publisher
+            .matching()
+            .map_err(|error| Error::WorldNetwork(error.to_owned()))
+    }
+
     /// Advisory local viewer demand, unioned with canonical Zenoh interest.
     /// False selects no acquisition when neither consumer is present. Explicit
     /// `InterestPolicy::Always` still forces local acquisition as documented.

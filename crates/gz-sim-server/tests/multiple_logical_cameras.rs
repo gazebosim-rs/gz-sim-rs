@@ -291,6 +291,58 @@ struct Reading {
     metadata: LogicalCameraPublication,
     value: LogicalCameraReading,
 }
+// Require the actual image/frustum output matches without advancing the world.
+fn wait_for_actual_demand(server: &Server, expected: &[(u64, (bool, bool))]) {
+    assert!(!expected.is_empty() && expected.len() <= 8);
+    assert!(server.simulation().is_paused());
+    let clock = (
+        server.simulation().elapsed(),
+        server.simulation().epoch(),
+        server.pending_steps(),
+    );
+    assert_eq!(clock.2, 0);
+    let before = readings(server);
+    let counters = format!("{:?}", server.counters());
+    let queued = (
+        server.counters().logical_camera_images_queued,
+        server.counters().logical_camera_frustums_queued,
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        assert!(
+            Instant::now() < deadline,
+            "actual logical camera demand deadline"
+        );
+        let matched = expected.iter().all(|&(identity, active)| {
+            server.logical_camera_subscriber_matches(identity).unwrap() == active
+        });
+        assert_eq!(
+            (
+                server.simulation().elapsed(),
+                server.simulation().epoch(),
+                server.pending_steps()
+            ),
+            clock
+        );
+        assert_eq!(readings(server), before);
+        assert_eq!(format!("{:?}", server.counters()), counters);
+        assert_eq!(
+            (
+                server.counters().logical_camera_images_queued,
+                server.counters().logical_camera_frustums_queued
+            ),
+            queued
+        );
+        assert!(
+            Instant::now() < deadline,
+            "late actual logical camera demand"
+        );
+        if matched {
+            break;
+        }
+        std::thread::yield_now();
+    }
+}
 fn readings(server: &Server) -> BTreeMap<usize, Reading> {
     server
         .simulation()
@@ -490,6 +542,31 @@ fn cutoff(
     recording: &mut [bool],
     sequences: &mut [u64],
 ) {
+    let mut demanded = BTreeMap::new();
+    for &slot in slots {
+        let index = slot / 2;
+        let channels = demanded
+            .entry(index)
+            .or_insert((recording[index * 2], recording[index * 2 + 1]));
+        if slot % 2 == 0 {
+            channels.0 = true;
+        } else {
+            channels.1 = true;
+        }
+    }
+    let expected: Vec<_> = demanded
+        .into_iter()
+        .map(|(index, channels)| {
+            (
+                id(
+                    server.simulation(),
+                    &format!("default::rig{index}::body::camera"),
+                ),
+                channels,
+            )
+        })
+        .collect();
+    wait_for_actual_demand(server, &expected);
     let now = server.simulation().elapsed().as_millis() as u64;
     let target = (now / 40 + 1) * 40;
     for &slot in slots {
@@ -590,6 +667,7 @@ fn real_wire_pair_and_eight_keep_independent_paired_packets_or_demand_resets_and
         );
         // Frustum-only demand still drives the same owner's image production.
         drop_channel(&mut peer, 0, &mut recording);
+        wait_for_actual_demand(&server, &[(identities[0], (false, true))]);
         let before = readings(&server)[&0].time;
         for _ in 0..40 {
             step(&mut server, &mut peer, &recording, &mut sequences);
@@ -600,10 +678,18 @@ fn real_wire_pair_and_eight_keep_independent_paired_packets_or_demand_resets_and
         cutoff(&mut server, &mut peer, &[0], &mut recording, &mut sequences);
         // Image-only demand has the symmetric effect, with no frustum sequence.
         drop_channel(&mut peer, 1, &mut recording);
+        wait_for_actual_demand(&server, &[(identities[0], (true, false))]);
         for _ in 0..40 {
             step(&mut server, &mut peer, &recording, &mut sequences);
         }
         drop_channel(&mut peer, 0, &mut recording);
+        wait_for_actual_demand(
+            &server,
+            &[
+                (identities[0], (false, false)),
+                (identities[1], (true, true)),
+            ],
+        );
         let deadline = Instant::now() + Duration::from_secs(5);
         while readings(&server).contains_key(&0) {
             assert!(Instant::now() < deadline);
@@ -630,6 +716,13 @@ fn real_wire_pair_and_eight_keep_independent_paired_packets_or_demand_resets_and
         for slot in &all {
             drop_channel(&mut peer, *slot, &mut recording);
         }
+        wait_for_actual_demand(
+            &server,
+            &identities
+                .iter()
+                .map(|&identity| (identity, (false, false)))
+                .collect::<Vec<_>>(),
+        );
         let epoch = server.simulation().epoch();
         assert!(server.apply_local_control(WorldControl {
             pause: true,
@@ -1022,4 +1115,146 @@ fn a_reset_hook_removing_a_loaded_camera_stops_both_publication_channels() {
             counters.logical_camera_frustums_queued
         );
     }
+}
+
+#[test]
+fn actual_paired_publisher_matches_are_independent_read_only_and_lifecycle_bound() {
+    let network = Network::new();
+    let options = network.options();
+    let mut server = network.server(load(&xml(2)), options.clone()).unwrap();
+    let sender = server.zenoh_session();
+    let identities = [0, 1].map(|index| {
+        id(
+            server.simulation(),
+            &format!("default::rig{index}::body::camera"),
+        )
+    });
+    wait_for_actual_demand(
+        &server,
+        &[
+            (identities[0], (false, false)),
+            (identities[1], (false, false)),
+        ],
+    );
+    assert_eq!(
+        (
+            server.simulation().elapsed(),
+            server.simulation().epoch(),
+            server.pending_steps()
+        ),
+        (Duration::ZERO, 0, 0)
+    );
+    assert!(readings(&server).is_empty());
+    assert!(matches!(
+        server.logical_camera_subscriber_matches(u64::MAX),
+        Err(Error::LogicalCameraIdentity)
+    ));
+    server.set_interest_policy(InterestPolicy::Always);
+    assert_eq!(
+        server
+            .logical_camera_subscriber_matches(identities[0])
+            .unwrap(),
+        (false, false)
+    );
+    server.set_interest_policy(InterestPolicy::Subscribers);
+    let routes = (0..4)
+        .map(|slot| {
+            let key = options
+                .topic_key(&format!(
+                    "/m53/camera{}{}",
+                    slot / 2,
+                    if slot % 2 == 0 { "" } else { "/frustum" }
+                ))
+                .unwrap();
+            if slot % 2 == 0 {
+                Route::message::<LogicalCameraImage>(
+                    key,
+                    "gz.msgs.LogicalCameraImage",
+                    None,
+                    65536,
+                    |message| message.header.as_ref(),
+                )
+            } else {
+                Route::message::<LogicalCameraSensor>(
+                    key,
+                    "gz.msgs.LogicalCameraSensor",
+                    None,
+                    65536,
+                    |message| message.header.as_ref(),
+                )
+            }
+        })
+        .collect();
+    let mut peer = Peer::new_unwatched(network.clients.clone(), routes);
+    peer.watch(0);
+    wait_for_actual_demand(
+        &server,
+        &[
+            (identities[0], (true, false)),
+            (identities[1], (false, false)),
+        ],
+    );
+    peer.watch(3);
+    wait_for_actual_demand(
+        &server,
+        &[
+            (identities[0], (true, false)),
+            (identities[1], (false, true)),
+        ],
+    );
+    peer.watch(1);
+    wait_for_actual_demand(
+        &server,
+        &[
+            (identities[0], (true, true)),
+            (identities[1], (false, true)),
+        ],
+    );
+    peer.unwatch(0);
+    wait_for_actual_demand(
+        &server,
+        &[
+            (identities[0], (false, true)),
+            (identities[1], (false, true)),
+        ],
+    );
+    peer.unwatch(1);
+    wait_for_actual_demand(
+        &server,
+        &[
+            (identities[0], (false, false)),
+            (identities[1], (false, true)),
+        ],
+    );
+    let owner = id(server.simulation(), "default::rig0");
+    remove_through_canonical_service(&mut server, &network, &options, owner);
+    assert!(matches!(
+        server.logical_camera_subscriber_matches(identities[0]),
+        Err(Error::LogicalCameraIdentity)
+    ));
+    peer.assert_retired(0);
+    peer.assert_retired(1);
+    wait_for_actual_demand(&server, &[(identities[1], (false, true))]);
+    peer.unwatch(3);
+    wait_for_actual_demand(&server, &[(identities[1], (false, false))]);
+    assert_eq!(
+        (
+            server.simulation().elapsed(),
+            server.simulation().epoch(),
+            server.pending_steps()
+        ),
+        (Duration::ZERO, 0, 0)
+    );
+    sender.close().wait().unwrap();
+    assert!(matches!(
+        server.logical_camera_subscriber_matches(identities[1]),
+        Err(Error::WorldClosed)
+    ));
+    server.shutdown();
+    assert!(matches!(
+        server.logical_camera_subscriber_matches(identities[1]),
+        Err(Error::WorldClosed)
+    ));
+    peer.assert_all_retired();
+    peer.finish();
 }
