@@ -70,9 +70,11 @@ Build caches retain selected expensive compiler executables as well as libraries
 never a test result: Cargo validates the current graph, every retained test runs,
 and each run writes fresh RAW counters and evidence. Executable selection is
 deterministic and bounded to 3 GiB per coverage role and 256 MiB for ordinary
-checks; remaining executables are omitted only from the archive and rebuilt by
+checks. Priority executables are selected first; eligible nonpriority executables
+fill the remaining byte budget in deterministic order. Other executables are omitted only from the archive and rebuilt by
 Cargo. No physical compiler product or evidence is deleted. This bounds additional
-cache cost; successful cache retention and timing still require actual measurement.
+cache cost; additional executable reuse begins only after a successful new cache
+save, and its timing still requires actual measurement.
 CI saves checkout timestamps
 with each tracked file's content digest and Git mode. Before verification snapshots
 are taken, only byte-and-mode-identical files in the mutable hosted checkout may
@@ -80,6 +82,21 @@ recover their saved timestamps. Changed or new files cannot inherit old times an
 previous post-build context publication;
 unsafe, mismatched or incomplete records refuse restoration. Frozen qualification
 trees are never changed. The first cache miss and all cache I/O count in the budget.
+
+The protobuf generator also watches its whole schema directory. File-only timestamp
+restoration left that directory newer after checkout, a source-supported cause of
+unnecessary rebuilds; it is not established as the only cause. Existing schema-1
+cache records can now derive directory times from the latest authenticated prebuild
+schema-file time, only when the exact canonical schema roster, manifest, policy and
+generator remain unchanged. The current physical file/directory closure must match
+that roster with safe ownership, types and modes, before and after normalization.
+These are derived times, not observed historical directory modes or times. Changed
+or incomplete canonical inputs skip directory normalization; undeclared physical
+entries refuse it. The whole-directory watcher and fresh generated-schema audits
+remain mandatory. A native Cargo regression checks actual warm freshness and
+changed, removed and unexpected inputs. System-tool times, Cargo fingerprints and
+build outputs are not rewritten. End-to-end timing remains unproven until the final
+verification cycle completes.
 
 The auxiliary Rapier/TPE and RGB tests use the same optimized test policy as the
 coverage profiles, including debug assertions and overflow checks. Their CPU and

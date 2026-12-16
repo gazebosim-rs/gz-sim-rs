@@ -120,9 +120,9 @@ class StagedEnvironment(unittest.TestCase):
                      (['--python-wire-inputs', str(inputs)], {'GZ_PYTHON_WIRE_INPUTS': 'bad-default'}, inputs)]
             for arguments, environment, expected in cases:
                 calls = []
-                def full_coverage(changed, *, ci_profile=None, ci_run_name=None):
-                    self.assertIsNone(ci_profile)
-                    self.assertIsNone(ci_run_name)
+                def full_coverage(changed, *, before_headless):
+                    self.assertTrue(callable(before_headless))
+                    before_headless()
                     calls.append(('coverage', changed))
                 with self.subTest(arguments=arguments, environment=environment), \
                         patch.dict(os.environ, environment, clear=True), \
@@ -135,10 +135,11 @@ class StagedEnvironment(unittest.TestCase):
                 if expected is not None:
                     client_command += ['--offline-inputs', str(expected)]
                 runtime = [sys.executable, 'scripts/qualify-rapier-runtime.py']
-                self.assertIn(runtime, calls)
-                self.assertIn(client_command, calls)
+                self.assertEqual(calls.count(runtime), 1)
+                self.assertEqual(calls.count(client_command), 1)
                 self.assertEqual(calls.count(('coverage', None)), 1)
                 self.assertLess(calls.index(runtime), calls.index(client_command))
+                self.assertLess(calls.index(client_command), calls.index(('coverage', None)))
                 fetch = ['cargo', 'fetch', '--locked']
                 self.assertEqual(calls.count(fetch), 1)
                 self.assertLess(calls.index(fetch), calls.index(runtime))

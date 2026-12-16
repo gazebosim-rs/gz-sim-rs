@@ -323,7 +323,11 @@ fn reply_failure_bypasses_a_controlled_rust_destructor() {
     struct StalledDrop(PathBuf);
     impl Drop for StalledDrop {
         fn drop(&mut self) {
-            std::fs::write(&self.0, b"rust_cleanup_entered\n").unwrap();
+            // Publish complete bytes atomically: existence must imply readable
+            // content, rather than exposing write()'s initially empty file.
+            let pending = self.0.with_extension("pending");
+            std::fs::write(&pending, b"rust_cleanup_entered\n").unwrap();
+            std::fs::rename(pending, &self.0).unwrap();
             loop {
                 std::thread::park();
             }
@@ -404,6 +408,10 @@ fn reply_failure_bypasses_a_controlled_rust_destructor() {
             };
             assert_eq!(status.code(), Some(1));
             assert!(!marker.exists(), "fatal path entered Rust cleanup");
+            assert!(
+                !marker.with_extension("pending").exists(),
+                "fatal path began Rust cleanup before marker publication"
+            );
         }
     }
 }

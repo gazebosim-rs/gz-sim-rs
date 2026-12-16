@@ -1,3 +1,37 @@
+# Current R14 work: cache invalidation and deterministic test fixtures
+
+R14 remains unaccepted. Exact candidate `b08de465` completed its local normal
+with failure in **21m50s**, without a budget or resource-guard fault. Hosted run
+[49714470576](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49714470576)
+finished failed in **27m24s**: all three coverage jobs exhausted their work
+budgets. All eighteen failed or incomplete attempts remain failed. Main remains
+`eb756a08`; no exception from an earlier phase applies here.
+
+The complete failure batch contains three test issues: a stale coverage callback
+mock, non-atomic destructor-marker publication, and an IMU fixture that fenced
+an auxiliary listener without fencing the server's actual demand state. Their
+isolated corrections retain mandatory runtime calls, process/reaping oracles,
+the existing five-second demand deadline and full acquisition/lifecycle checks.
+
+Hosted compiler caches restored 4,519 authenticated unchanged file timestamps,
+but coverage builds still took 11m56s headless, 9m36s Core renderer and 13m34s
+companion renderer. The companion rebuilt 578 executables while reusing 706
+non-executable artifacts. The correction fills unused executable-cache capacity after priority binaries
+and authenticates unchanged canonical schema directories before normalizing
+their timestamps. Existing cache records can use this narrow directory path;
+additional executable reuse requires a new cache save. The precise contribution
+of directory invalidation and successful whole-cycle timing remain unmeasured.
+
+Work continues only in `gz-sim-r14-callback-correction-20261216`, over `b08de465`.
+Complete implementation, meaningful regression code and independent Source
+review before one consolidated final cycle. Reuse compiler products, execute
+fresh checks and retain strict coverage, exact hosted CI, audits and installed
+application proof under the original common deadline. No successful throughput
+or acceptance is claimed. Fuel, the persistent demo, frozen trees and original
+evidence remain protected; no unchanged retry or paid capacity is selected.
+
+## Earlier checkpoint
+
 # Current R14 work: parallel verification scheduling
 
 R14 remains unaccepted. The latest exact candidate, `f6108bad`, failed its

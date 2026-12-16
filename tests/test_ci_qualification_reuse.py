@@ -296,6 +296,8 @@ class ExactReviewQualification(unittest.TestCase):
                         omitted.append(path)
             chosen = current / 'ordinary/debug/deps/local_robot_foundations-0123456789abcdef'
             chosen.write_bytes(b'\x7fELFexpensive-root'); kept.append(chosen)
+            fallback = current / 'coverage-headless/debug/gz-preview'
+            omitted.remove(fallback); kept.append(fallback)
             alias = current / 'ordinary/debug/hardlinked-test'
             os.link(current / 'ordinary/debug/deps/simulation-test', alias)
             omitted.append(alias)
@@ -308,13 +310,14 @@ class ExactReviewQualification(unittest.TestCase):
             for tree in (base, downloads):
                 for path in [tree, *tree.rglob('*')]:
                     path.chmod(0o700 if path.is_dir() else 0o600)
-            for path in omitted + [chosen] + [p for p in kept if p.suffix in ('.so', '.o') or p.name == 'build-script-build']:
+            for path in omitted + [chosen, fallback] + [p for p in kept if p.suffix in ('.so', '.o') or p.name == 'build-script-build']:
                 path.chmod(0o700)
             inputs = [path for tree in (base, downloads) for path in tree.rglob('*') if path.is_file()]
             original = {path: (path.read_bytes(), path.stat().st_mode) for path in inputs}
-            options = reuse.build_cache_tar_options(
-                dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS=''),
-                dict(build_cache_namespace=str(current)), root=workspace)
+            with patch.object(reuse, 'CACHE_ELF_BYTES', chosen.stat().st_size + fallback.stat().st_size):
+                options = reuse.build_cache_tar_options(
+                    dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS=''),
+                    dict(build_cache_namespace=str(current)), root=workspace)
             exclusion_file = Path(options.removeprefix('--exclude-from='))
             self.assertLess(len(options), 1024)
             self.assertEqual(exclusion_file.stat().st_mode & 0o777, 0o600)
@@ -326,9 +329,10 @@ class ExactReviewQualification(unittest.TestCase):
             absolute_control_bytes = absolute_control.read_bytes()
             first_control = exclusion_file
             first_control_bytes = first_control.read_bytes()
-            options = reuse.build_cache_tar_options(
-                dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS=''),
-                dict(build_cache_namespace=str(current)), root=workspace)
+            with patch.object(reuse, 'CACHE_ELF_BYTES', chosen.stat().st_size + fallback.stat().st_size):
+                options = reuse.build_cache_tar_options(
+                    dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS=''),
+                    dict(build_cache_namespace=str(current)), root=workspace)
             exclusion_file = Path(options.removeprefix('--exclude-from='))
             self.assertNotEqual(first_control, exclusion_file)
             self.assertIn(member(first_control), exclusion_file.read_text().splitlines())
@@ -722,6 +726,122 @@ fn compiler_cache_does_not_cache_a_test_result() {
             self.assertFalse(build()['fresh'])
             execute(binary, 'changed', expected='8')
 
+    def test_actual_watched_schema_directory_build_is_fresh_only_for_identical_closed_inputs(self):
+        import hashlib
+        import json
+        import shutil
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory(prefix='gz-watched-schema-times-') as directory:
+            root, base, environment = self.checkout(directory)
+            environment['GZ_VERIFY_DEADLINE'] = str(min(float(os.environ.get('GZ_VERIFY_DEADLINE', 'inf')), time.monotonic()+180))
+            proto = root / 'crates/gz-sim-proto'
+            proto.mkdir(parents=True)
+            shutil.copytree(ROOT / reuse.SCHEMA_ROOT, proto / 'schemas')
+            for name in ('schema-source.json', 'build.rs'):
+                shutil.copy2(ROOT / 'crates/gz-sim-proto' / name, proto / name)
+            for path in [proto, *proto.rglob('*')]:
+                path.chmod(0o755 if path.is_dir() else 0o644)
+            (root / 'build.rs').write_text(r'''use std::{env,fs,io::Write,path::PathBuf};
+fn main() {
+ let root=PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+ let schemas=root.join("crates/gz-sim-proto/schemas");
+ println!("cargo:rerun-if-changed={}",schemas.display());
+ assert!(schemas.join("gz/msgs/double.proto").is_file());
+ assert!(!schemas.join("surprise.proto").exists());
+ let out=PathBuf::from(env::var_os("OUT_DIR").unwrap());
+ writeln!(fs::OpenOptions::new().create(true).append(true).open(out.join("actual-runs")).unwrap(),"run").unwrap();
+ let generated=out.join("schema-value.rs");
+ let bytes=b"pub fn answer() -> u32 { 7 }\n";
+ if fs::read(&generated).ok().as_deref()!=Some(bytes.as_slice()) {fs::write(generated,bytes).unwrap();}
+}
+''')
+            source = root / 'src/lib.rs'
+            source.write_text(source.read_text().replace('pub fn answer() -> u32 { 7 }',
+                'include!(concat!(env!("OUT_DIR"), "/schema-value.rs"));'))
+            (root / 'build.rs').chmod(0o644); source.chmod(0o644)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True, timeout=5)
+            target = base / ('b' * 64) / 'ordinary'
+            cargo_env = {k:v for k,v in os.environ.items() if not k.startswith(('CARGO_', 'RUST', 'LLVM_'))}
+            cargo_env.update(CARGO_TARGET_DIR=str(target), CARGO_NET_OFFLINE='true',
+                CARGO_INCREMENTAL='0', CARGO_PROFILE_TEST_DEBUG='0', RUSTUP_TOOLCHAIN='1.97.1')
+            def build(passed=True):
+                result = subprocess.run(['cargo','test','--locked','--offline','--no-run','--message-format=json'],
+                    cwd=root, env=cargo_env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode==0, passed, result.stderr)
+                rows = [json.loads(l) for l in result.stdout.splitlines() if l.startswith('{')]
+                if not passed: return None
+                self.assertEqual(rows[-1], dict(reason='build-finished', success=True))
+                return next(r for r in rows if r.get('reason')=='compiler-artifact' and r.get('executable') and r['profile']['test'])
+            reuse.restore_source_times(environment, root)
+            first = build(); self.assertFalse(first['fresh'])
+            counter = next(target.glob('debug/build/mtime-fixture-*/out/actual-runs'))
+            generated = counter.with_name('schema-value.rs')
+            generated_card = (hashlib.sha256(generated.read_bytes()).hexdigest(), generated.stat().st_mtime_ns)
+            self.assertEqual(counter.read_text(), 'run\n')
+            reuse.save_source_times(environment, root)
+            previous = reuse.source_time_read(base / reuse.SOURCE_TIMES)
+            pending = root / '.git' / reuse.SOURCE_PENDING; pending.unlink()
+            schema_dirs = [proto / 'schemas', proto / 'schemas/gz', proto / 'schemas/gz/msgs']
+            now = time.time_ns()
+            for name in previous['files']: os.utime(root/name, ns=(now,now))
+            for path in schema_dirs: os.utime(path, ns=(now,now))
+            reuse.restore_source_times(environment, root)
+            cached = build(); self.assertTrue(cached['fresh'])
+            self.assertEqual(counter.read_text(), 'run\n')
+            self.assertEqual(generated_card, (hashlib.sha256(generated.read_bytes()).hexdigest(), generated.stat().st_mtime_ns))
+            derived = max(c['mtime_ns'] for n,c in previous['files'].items() if n.startswith(reuse.SCHEMA_ROOT+'/'))
+            self.assertEqual({p.stat().st_mtime_ns for p in schema_dirs}, {derived})
+            pending.unlink()
+            current = reuse.source_time_inventory(root, time.monotonic()+10)
+            for guard in reuse.SCHEMA_GUARDS:
+                incompatible = deepcopy(previous)
+                incompatible['files'][guard]['sha256'] = '0'*64
+                self.assertEqual(reuse.schema_directory_times(root,current,incompatible,time.monotonic()+10), [])
+            unpublished = dict(previous, published_ns=derived-1)
+            with self.assertRaisesRegex(ValueError, 'postdates'):
+                reuse.schema_directory_times(root,current,unpublished,time.monotonic()+10)
+            # A late untracked insertion after the last directory utime must
+            # still refuse before a pending snapshot or compiler can consume it.
+            import stat
+            actual_utime = os.utime; directory_writes = 0
+            injected = proto / 'schemas/surprise.proto'
+            def insert_after_normalization(path, *args, **kwargs):
+                nonlocal directory_writes
+                actual_utime(path, *args, **kwargs)
+                if isinstance(path, int) and stat.S_ISDIR(os.fstat(path).st_mode):
+                    directory_writes += 1
+                    if directory_writes == 3: injected.write_text('untracked late schema')
+            with patch.object(reuse.os, 'utime', side_effect=insert_after_normalization), self.assertRaisesRegex(ValueError, 'physical schema'):
+                reuse.restore_source_times(environment, root)
+            self.assertFalse(pending.exists()); self.assertEqual(counter.read_text(), 'run\n')
+            injected.unlink()
+            changed = proto / 'schemas/gz/msgs/double.proto'; original = changed.read_bytes()
+            changed.write_bytes(original+b'\n// changed canonical input\n')
+            subprocess.run(['git','add','.'], cwd=root, check=True, timeout=5)
+            reuse.restore_source_times(environment, root)
+            build(); self.assertEqual(counter.read_text(), 'run\nrun\n')
+            pending.unlink()
+            changed.write_bytes(original); subprocess.run(['git','add','.'],cwd=root,check=True,timeout=5)
+            for defect in ('untracked', 'empty-directory', 'symlink'):
+                extra = proto / 'schemas/surprise.proto'
+                if defect=='empty-directory': extra.mkdir()
+                elif defect=='symlink': extra.symlink_to(changed)
+                else: extra.write_text('unexpected schema')
+                with self.subTest(defect=defect), self.assertRaisesRegex(ValueError, 'physical schema'):
+                    reuse.restore_source_times(environment, root)
+                self.assertFalse(pending.exists())
+                if extra.is_dir(): extra.rmdir()
+                else: extra.unlink()
+            changed.unlink(); subprocess.run(['git','add','.'],cwd=root,check=True,timeout=5)
+            reuse.restore_source_times(environment, root)
+            build(passed=False)  # The retained whole-directory watcher sees the removed input.
+            pending.unlink()
+            # A legacy snapshot lacking canonical policy refuses ONLY the directory optimization.
+            legacy = dict(previous, files={n:c for n,c in previous['files'].items() if n not in reuse.SCHEMA_GUARDS})
+            current = reuse.source_time_inventory(root, time.monotonic()+10)
+            self.assertEqual(reuse.schema_directory_times(root,current,legacy,time.monotonic()+10), [])
+
     def test_context_refuses_postbuild_source_changes_and_frozen_worktree_inputs(self):
         import json
         import subprocess
@@ -776,4 +896,11 @@ fn compiler_cache_does_not_cache_a_test_result() {
             self.assertIn(os.path.relpath(deps / 'terrain_walk-0123456789abcdef', root), patterns)
             self.assertNotIn(os.path.relpath(deps / 'serial_transfer-0123456789abcdef', root), patterns)
             self.assertIn(os.path.relpath(deps / 'other_test', root), patterns)
+            with patch.object(reuse, 'CACHE_ELF_BYTES', 38):
+                options = reuse.build_cache_tar_options(
+                    dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
+                    dict(build_cache_namespace=str(selected)), root=root)
+            patterns = Path(options.removeprefix('--exclude-from=')).read_text().splitlines()
+            self.assertNotIn(os.path.relpath(deps / 'other_test', root), patterns)
+            self.assertIn(os.path.relpath(deps / 'terrain_walk-0123456789abcdef', root), patterns)
             self.assertEqual(inputs, {path:path.read_bytes() for path in inputs})

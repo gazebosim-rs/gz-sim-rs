@@ -156,6 +156,9 @@ CACHE_ELF_PRIORITY = (r'local_robot_foundations', r'terrain_walk', r'serial.*',
                       r'no_native_backends', r'rgb_camera')
 SOURCE_TIMES = '.source-times.json'
 SOURCE_PENDING = 'gz-cache-source-times.json'
+SCHEMA_ROOT = 'crates/gz-sim-proto/schemas'
+SCHEMA_GUARDS = ('crates/gz-sim-proto/build.rs', 'crates/gz-sim-proto/schema-source.json',
+                 SCHEMA_ROOT + '/manifest.json')
 
 
 def source_time_locations(environment, root):
@@ -288,6 +291,101 @@ def source_time_inventory(root, deadline):
     return dict(schema=1, root=str(root), files=cards, published_ns=None)
 
 
+def schema_directory_times(root, current, previous, deadline):
+    """Derive times for unchanged canonical inputs, never claim old directory modes."""
+    if previous is None:
+        return []
+    same = lambda a, b: a is not None and b is not None and all(
+        a[key] == b[key] for key in ('sha256', 'bytes', 'mode'))
+    if any(not same(current['files'].get(name), previous['files'].get(name)) for name in SCHEMA_GUARDS):
+        return []  # Legacy/changed generator or policy keeps the new directory times.
+    selected = {n: c for n, c in current['files'].items() if n.startswith(SCHEMA_ROOT + '/')}
+    old = {n: c for n, c in previous['files'].items() if n.startswith(SCHEMA_ROOT + '/')}
+    if not selected or set(selected) != set(old) or any(not same(c, old[n]) for n, c in selected.items()):
+        return []
+    derived = max(c['mtime_ns'] for c in old.values())
+    if not 0 < derived <= previous['published_ns']:
+        raise ValueError('schema input time postdates authenticated cache publication')
+
+    def checked_bytes(name):
+        if time.monotonic() >= deadline:
+            raise ValueError('schema directory scan exhausted budget')
+        path = root / name; before = path.lstat(); expected = current['files'][name]
+        identity = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_nlink,
+                              s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        if (path.resolve() != path or not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid()
+                or before.st_nlink != 1 or before.st_size != expected['bytes']
+                or before.st_size > 2*1024**2 or stat.S_IMODE(before.st_mode) != expected['mode']):
+            raise ValueError('unsafe canonical schema input')
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+            if identity(os.fstat(stream.fileno())) != identity(before):
+                raise ValueError('schema input descriptor changed')
+            raw = stream.read(2*1024**2 + 1)
+            if (identity(os.fstat(stream.fileno())) != identity(before)
+                    or identity(path.lstat()) != identity(before)
+                    or hashlib.sha256(raw).hexdigest() != expected['sha256']):
+                raise ValueError('canonical schema input changed')
+        return raw
+
+    policy = json.loads(checked_bytes(SCHEMA_GUARDS[1]))
+    manifest_raw = checked_bytes(SCHEMA_GUARDS[2]); manifest = json.loads(manifest_raw)
+    if (policy.get('schema_count') != 216 or len(manifest.get('schemas', [])) != 216
+            or hashlib.sha256(manifest_raw).hexdigest() != policy.get('manifest_sha256')):
+        return []
+    canonical = {SCHEMA_GUARDS[2]}
+    for row in manifest['schemas']:
+        name = row.get('path', '')
+        if not isinstance(name, str):
+            return []
+        relative = Path(name)
+        if (not name.startswith('schemas/gz/msgs/')
+                or relative.suffix != '.proto' or '..' in relative.parts or relative.is_absolute()
+                or '\\' in name or relative.as_posix() != name or 'crates/gz-sim-proto/' + name in canonical):
+            return []
+        full = 'crates/gz-sim-proto/' + name
+        if full not in selected or selected[full]['sha256'] != row.get('sha256'):
+            return []
+        canonical.add(full)
+    if canonical != set(selected):
+        return []
+    directories = {SCHEMA_ROOT}
+    for name in canonical:
+        parent = Path(name).parent
+        while parent.as_posix().startswith(SCHEMA_ROOT):
+            directories.add(parent.as_posix()); parent = parent.parent
+    found = set(); plan = []
+    def walk(name):
+        if time.monotonic() >= deadline or len(found) >= 4096:
+            raise ValueError('schema directory scan exceeded bound')
+        path = root / name; before = path.lstat()
+        if (name not in directories or path.resolve() != path or not stat.S_ISDIR(before.st_mode)
+                or before.st_uid != os.getuid() or stat.S_IMODE(before.st_mode) not in (0o700, 0o755)):
+            raise ValueError('unsafe or undeclared schema directory')
+        found.add(name); plan.append((path, before, derived))
+        with os.scandir(path) as entries:
+            ordered = []
+            for entry in entries:
+                if len(ordered) >= 4096 or time.monotonic() >= deadline:
+                    raise ValueError('schema directory entry bound exceeded')
+                ordered.append(entry.name)
+            for entry_name in sorted(ordered):
+                child = name + '/' + entry_name
+                if child in directories:
+                    walk(child)
+                elif child in canonical:
+                    checked_bytes(child); found.add(child)
+                else:
+                    raise ValueError('unknown physical schema entry')
+        after = path.lstat()
+        if (before.st_dev, before.st_ino, before.st_mode, before.st_mtime_ns, before.st_ctime_ns) != (
+                after.st_dev, after.st_ino, after.st_mode, after.st_mtime_ns, after.st_ctime_ns):
+            raise ValueError('schema directory changed during inventory')
+    walk(SCHEMA_ROOT)
+    if found != directories | canonical:
+        raise ValueError('physical canonical schema closure differs')
+    return plan
+
+
 def restore_source_times(environment, root=Path('.')):
     root, cached, pending = source_time_locations(environment, root)
     outer = float(environment['GZ_VERIFY_DEADLINE'])
@@ -300,6 +398,7 @@ def restore_source_times(environment, root=Path('.')):
     previous = source_time_read(cached) if os.path.lexists(cached) else None
     if previous is not None and (previous['root'] != str(root) or type(previous['published_ns']) is not int):
         raise ValueError('cached source root or completed publication differs')
+    directories = schema_directory_times(root, current, previous, deadline)
     # Validate the complete plan before changing any time. Equal-size content
     # changes with an old timestamp must never masquerade as fresh Cargo input.
     restore = []
@@ -336,10 +435,29 @@ def restore_source_times(environment, root=Path('.')):
             if (path.lstat().st_dev, path.lstat().st_ino) != (before.st_dev, before.st_ino):
                 raise ValueError('source replaced during timestamp restore')
         current['files'][name]['mtime_ns'] = mtime
+    for path, before, derived in directories:
+        if time.monotonic() >= deadline:
+            raise ValueError('schema directory normalization exhausted budget')
+        identity = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_mtime_ns, s.st_ctime_ns)
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if identity(os.fstat(descriptor)) != identity(before) or identity(path.lstat()) != identity(before):
+                raise ValueError('schema directory changed before normalization')
+            os.utime(descriptor, ns=(before.st_atime_ns, derived))
+            after = os.fstat(descriptor)
+            if after.st_mtime_ns != derived or (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino):
+                raise ValueError('derived schema directory time was not retained')
+        finally:
+            os.close(descriptor)
+    closed_directories = schema_directory_times(root, current, previous, deadline)
+    if ([p for p, _, _ in closed_directories] != [p for p, _, _ in directories]
+            or any(info.st_mtime_ns != derived for _, info, derived in closed_directories)):
+        raise ValueError('schema directory closure changed during normalization')
     if source_time_inventory(root, deadline) != current or time.monotonic() >= deadline:
         raise ValueError('source changed while restoring timestamps')
     source_time_write(pending, current, exclusive=True)
     print(f'Compiler source times: authenticated {len(restore)} unchanged inputs; fresh checks and RAW still required.')
+    print(f'Canonical schema directories: {len(directories)} derived times; no historical directory modes claimed.')
     return current
 
 
@@ -518,7 +636,7 @@ def build_cache_tar_options(environment, report, root=Path('.')):
     retained_bytes = 0
     budget = min(CACHE_ELF_BYTES, 256*1024**2) if environment.get('CHECK_NAME') == 'verify-ordinary' else CACHE_ELF_BYTES
     for priority, size, _, path in sorted(executables, key=lambda row: (row[0] is None, row[0] or 0, row[1], row[2])):
-        if priority is None or retained_bytes + size > budget:
+        if retained_bytes + size > budget:
             excluded.append(member(path))
         else:
             retained_bytes += size
