@@ -210,6 +210,114 @@ raise SystemExit(99)
                 group_signal.assert_not_called()
             self.assertEqual({number: signal.getsignal(number) for number in previous}, previous)
 
+    def test_successful_private_deadline_preserves_direct_and_nested_sibling_budget(self):
+        import threading
+        for nested in (False, True):
+            with self.subTest(nested=nested), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                common = time.monotonic() + 20
+                private = time.monotonic() + 7.5
+                child_deadline = private - .2 if nested else private
+                finished = threading.Event()
+                observed = []
+                child = dict(command=[sys.executable, "-c",
+                    "import os; print(os.environ['GZ_VERIFY_DEADLINE'])"],
+                    cwd=root, env=dict(os.environ, GZ_VERIFY_DEADLINE=str(child_deadline)),
+                    directory=root, label="short", termination_grace=0)
+                if nested:
+                    # The child owns an earlier self-deadline while its capture
+                    # keeps the later private cleanup deadline, below common.
+                    child["supervisor_deadline"] = private
+
+                def short():
+                    result = profile.run_many([child], workers=1)[0] if nested else profile.run(**child)
+                    self.assertEqual(result.returncode, 0)
+                    self.assertEqual(float(result.stdout), child_deadline)
+                    finished.set()
+                    return result
+
+                def sibling():
+                    self.assertTrue(finished.wait(5), "short child never completed")
+                    observed.append(profile._PARALLEL.context.deadline)
+                    # Cross the short command's work cutoff (private minus its
+                    # unchanged five-second cleanup allowance), not common's.
+                    source = ("import time; "
+                              f"time.sleep(max(0,{private - 5 + .4!r}-time.monotonic())); "
+                              "print('sibling finished')")
+                    return profile.run([sys.executable, "-c", source], cwd=root,
+                        env=dict(os.environ, GZ_VERIFY_DEADLINE=str(common)),
+                        directory=root, label="sibling", timeout=10, termination_grace=0)
+
+                with patch.dict(os.environ, GZ_VERIFY_DEADLINE=str(common)):
+                    results = profile.run_many([short, sibling], workers=2)
+                self.assertEqual([r.returncode for r in results], [0, 0])
+                self.assertEqual(results[1].stdout, "sibling finished\n")
+                self.assertEqual(observed, [common])
+
+    def test_queued_private_deadline_expires_before_launch_and_reaps_its_sibling(self):
+        import threading
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            common = time.monotonic() + 20
+            started = threading.Event()
+            observed = []
+            source = ("import os,signal,time; from pathlib import Path; "
+                      "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+                      "Path('blocker.pid').write_text(str(os.getpid())); "
+                      "print('blocker ready',flush=True); time.sleep(60)")
+
+            def blocker():
+                return profile.run([sys.executable, "-c", source], cwd=root,
+                    env=dict(os.environ), directory=root, label="blocker", timeout=30,
+                    termination_grace=.1, on_start=lambda process: started.set())
+
+            def queued():
+                self.assertTrue(started.wait(5), "blocker never acquired its slot")
+                observed.append(profile._PARALLEL.context.deadline)
+                return profile.run([sys.executable, "-c",
+                    "from pathlib import Path; Path('queued-launched').touch()"], cwd=root,
+                    env=dict(os.environ, GZ_VERIFY_DEADLINE=str(time.monotonic() + 7.1)),
+                    directory=root, label="queued", termination_grace=.1)
+
+            began = time.monotonic()
+            with patch.dict(os.environ, GZ_VERIFY_DEADLINE=str(common)), \
+                    patch.object(profile, "_parallel_process_limit", return_value=1):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    profile.run_many([blocker, queued], workers=2)
+            self.assertLess(time.monotonic() - began, 6)
+            self.assertEqual(observed, [common])
+            self.assertFalse((root / "queued-launched").exists())
+            self.assertFalse((root / "queued.stdout").exists())
+            pid = int((root / "blocker.pid").read_text())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+            self.assertEqual((root / "blocker.stdout").read_text(), "blocker ready\n")
+
+    def test_expired_running_private_child_still_cancels_and_reaps_siblings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            common = time.monotonic() + 20
+            private = time.monotonic() + 7.5
+            source = ("import os,signal,sys,time; from pathlib import Path; "
+                      "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+                      "Path(sys.argv[1]+'.pid').write_text(str(os.getpid())); "
+                      "print(sys.argv[1]+' ready',flush=True); time.sleep(60)")
+            jobs = [dict(command=[sys.executable, "-c", source, label], cwd=root,
+                         env=dict(os.environ, GZ_VERIFY_DEADLINE=str(cap)),
+                         directory=root, label=label, timeout=30, termination_grace=.1)
+                    for label, cap in (("short", private), ("sibling", common))]
+            began = time.monotonic()
+            with patch.dict(os.environ, GZ_VERIFY_DEADLINE=str(common)), \
+                    patch.object(profile, "_parallel_process_limit", return_value=2):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    profile.run_many(jobs, workers=2)
+            self.assertLess(time.monotonic() - began, 6)
+            for label in ("short", "sibling"):
+                pid = int((root / (label + ".pid")).read_text())
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(pid, 0)
+                self.assertEqual((root / (label + ".stdout")).read_text(), label + " ready\n")
+
 
 if __name__ == "__main__":
     unittest.main()

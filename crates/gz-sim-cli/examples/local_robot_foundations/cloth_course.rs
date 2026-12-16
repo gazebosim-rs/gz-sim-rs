@@ -90,6 +90,10 @@ pub(super) fn run(out: &Path, trial: Trial) -> Result<()> {
 }
 
 fn run_material(out: &Path, trial: Trial, case: arm_sheet::Case) -> Result<()> {
+    Recording::admit_output(
+        out,
+        &["world.sdf", "qualification.json", "particle-frames.json"],
+    )?;
     let arm_sheet::Case {
         mass_scale,
         stiffness_scale,
@@ -385,15 +389,80 @@ mod tests {
     #[test]
     fn output_errors_leave_the_destination_unpublished() -> Result<()> {
         let parent = tempfile::tempdir()?;
-        for reserved in ["world.sdf", "qualification.json"] {
+        for reserved in [
+            "world.sdf",
+            "qualification.json",
+            "particle-frames.json",
+            "frames.json",
+            "recording.json",
+            "replay",
+        ] {
             let out = parent.path().join("release");
             let result = write_new(&out, |stage| {
                 fs::create_dir(stage.join(reserved))?;
+                // A destination collision must precede even material admission,
+                // proving no physical acquisition is needed to report this IO error.
+                let error = run_material(
+                    stage,
+                    Trial::OpenJaws,
+                    arm_sheet::Case {
+                        mass_scale: -1.,
+                        ..Default::default()
+                    },
+                )
+                .unwrap_err();
+                assert!(error.is::<std::io::Error>(), "{error}");
                 run(stage, Trial::OpenJaws)
             });
             assert!(result.unwrap_err().is::<std::io::Error>());
             assert!(!out.exists());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn recording_admission_preserves_existing_files_and_final_write_refusals() -> Result<()> {
+        let parent = tempfile::tempdir()?;
+        let missing = parent.path().join("missing");
+        Recording::admit_output(&missing, &["world.sdf"])?;
+        assert!(!missing.exists());
+        let blocked = parent.path().join("blocked");
+        fs::write(&blocked, b"keep parent file")?;
+        assert_eq!(
+            Recording::admit_output(&blocked, &[]).unwrap_err().kind(),
+            std::io::ErrorKind::NotADirectory
+        );
+        assert_eq!(fs::read(&blocked)?, b"keep parent file");
+
+        let existing = parent.path().join("existing");
+        fs::create_dir(&existing)?;
+        for name in ["world.sdf", "frames.json", "recording.json"] {
+            fs::write(existing.join(name), b"keep regular file")?;
+        }
+        Recording::admit_output(&existing, &["world.sdf"])?;
+        for name in ["world.sdf", "frames.json", "recording.json"] {
+            assert_eq!(fs::read(existing.join(name))?, b"keep regular file");
+        }
+        fs::create_dir(existing.join("replay"))?;
+        assert_eq!(
+            Recording::admit_output(&existing, &[]).unwrap_err().kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+
+        // Admission is not a replacement for final writer checks. A collision
+        // introduced after acquisition still prevents the atomic publication.
+        let published = parent.path().join("published");
+        let result = write_new(&published, |stage| {
+            Recording::admit_output(stage, &[])?;
+            let mut recording = Recording::new(arm::SCENE, "writer.sdf", "default")?;
+            recording.capture()?;
+            recording.advance()?;
+            recording.capture()?;
+            fs::create_dir(stage.join("frames.json"))?;
+            recording.save(stage)
+        });
+        assert!(result.unwrap_err().is::<std::io::Error>());
+        assert!(!published.exists());
         Ok(())
     }
 }

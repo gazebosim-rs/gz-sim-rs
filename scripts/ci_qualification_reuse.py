@@ -1,0 +1,997 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""Reuse an authenticated, exact-commit review qualification on Main only."""
+from datetime import datetime, timedelta, timezone
+import json
+import math
+import hashlib
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import time
+import tempfile
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+WORKFLOW = '.github/workflows/ci.yml'
+CI_SHARD_COUNT = 4
+ROLE_ARTIFACTS = {
+    'verify-ordinary': 'ordinary-verification',
+    'verify-core-inputs (0)': 'core-headless-inputs-shard0',
+    'verify-core-inputs (1)': 'core-headless-inputs-shard1',
+    'verify-core-inputs (2)': 'core-headless-inputs-shard2',
+    'verify-core-inputs (3)': 'core-headless-inputs-shard3',
+    'verify-core-renderer (0)': 'core-renderer-inputs-shard0',
+    'verify-core-renderer (1)': 'core-renderer-inputs-shard1',
+    'verify-core-renderer (2)': 'core-renderer-inputs-shard2',
+    'verify-core-renderer (3)': 'core-renderer-inputs-shard3',
+    'verify-renderer-inputs (0)': 'renderer-companion-inputs-shard0',
+    'verify-renderer-inputs (1)': 'renderer-companion-inputs-shard1',
+    'verify-renderer-inputs (2)': 'renderer-companion-inputs-shard2',
+    'verify-renderer-inputs (3)': 'renderer-companion-inputs-shard3',
+    'verify-core': 'render-coverage',
+    'verify-renderer': 'renderer-companion-coverage',
+}
+CHECKS = tuple(ROLE_ARTIFACTS)
+ARTIFACTS = tuple(ROLE_ARTIFACTS.values())
+INPUT_ROLES = CHECKS[:9]
+COMPANION_INPUT_ROLES = CHECKS[9:13]
+
+
+def ci_shard_arguments(environment):
+    """One explicit native matrix identity; ordinary remains unsharded."""
+    if environment.get('CHECK_NAME') == 'verify-ordinary':
+        return []
+    index, count = (environment.get('GZ_VERIFY_CI_SHARD_INDEX'),
+                    environment.get('GZ_VERIFY_CI_SHARD_COUNT'))
+    if index not in ('0', '1', '2', '3') or count != '4':
+        raise ValueError('coverage cache requires its exact four-shard identity')
+    return ['--ci-shard-index', index, '--ci-shard-count', count]
+
+
+
+def timestamp(value):
+    result = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if result.tzinfo is None:
+        raise ValueError('timestamp has no timezone')
+    return result
+
+
+def review_run(run, current, repository, sha):
+    """Only a completed prior review push/dispatch supplies proof; Main cannot recurse."""
+    return (type(run.get('id')) is int and run['id'] != current['id']
+            and type(run.get('run_attempt')) is int and run['run_attempt'] > 0
+            and type(run.get('run_number')) is int
+            and run['run_number'] < current['run_number']
+            and run.get('repository', {}).get('full_name') == repository
+            and run.get('head_repository', {}).get('full_name') == repository
+            and run.get('head_sha') == sha and run.get('path') == WORKFLOW
+            and run.get('event') in ('push', 'workflow_dispatch') and run.get('status') == 'completed'
+            and run.get('conclusion') == 'success'
+            and isinstance(run.get('head_branch'), str)
+            and run['head_branch'].startswith('review/')
+            and timestamp(run['created_at']) < timestamp(current['created_at'])
+            and timestamp(run['updated_at']) < timestamp(current['created_at'])
+            and timestamp(run['updated_at']) < timestamp(run['created_at']) + timedelta(minutes=44))
+
+
+def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=None):
+    """All jobs come from the explicit attempt endpoint; never mix attempts."""
+    window_end = timestamp(run['created_at']) + timedelta(minutes=44)
+    if jobs.get('total_count') != len(jobs.get('jobs', [])):
+        return False
+    names = [job.get('name') for job in jobs['jobs']]
+    ids = [job.get('id') for job in jobs['jobs']]
+    if any(type(value) is not int or value <= 0 for value in ids) or len(ids) != len(set(ids)):
+        return False
+    if len(names) != len(set(names)) or not set(names) <= set(CHECKS):
+        return False
+    if tuple(roles) == CHECKS and set(names) != set(CHECKS):
+        return False
+    for name in roles:
+        selected = [job for job in jobs['jobs'] if job.get('name') == name]
+        if len(selected) != 1:
+            return False
+        job = selected[0]
+        executed = [step for step in job.get('steps', [])
+                    if step.get('name') == 'Run python3 scripts/verify.py']
+        if (job.get('run_id') != run['id'] or job.get('run_attempt') != run['run_attempt']
+                or job.get('head_sha') != sha
+                or job.get('status') != 'completed' or job.get('conclusion') != 'success'
+                or timestamp(job['completed_at']) >= min(before, window_end)
+                or (after is not None and timestamp(job['started_at']) < after)
+                or len(executed) != 1 or executed[0].get('status') != 'completed'
+                or executed[0].get('conclusion') != 'success'):
+            return False
+    if artifacts.get('total_count') != len(artifacts.get('artifacts', [])):
+        return False
+    if tuple(roles) == CHECKS:
+        expected = {f"{prefix}-{run['id']}-{run['run_attempt']}" for prefix in ARTIFACTS}
+        names = [artifact.get('name') for artifact in artifacts['artifacts']]
+        if len(names) != len(expected) or set(names) != expected:
+            return False
+    selected_ids = set()
+    for prefix in (ROLE_ARTIFACTS[role] for role in roles):
+        name = f"{prefix}-{run['id']}-{run['run_attempt']}"
+        selected = [a for a in artifacts['artifacts'] if a.get('name') == name]
+        if len(selected) != 1:
+            return False
+        artifact = selected[0]
+        if type(artifact.get('id')) is not int or artifact['id'] <= 0 or artifact['id'] in selected_ids:
+            return False
+        selected_ids.add(artifact['id'])
+        if (artifact.get('expired') is not False or artifact.get('size_in_bytes', 0) <= 0
+                or timestamp(artifact['expires_at']) <= now
+                or timestamp(artifact['created_at']) >= min(before, window_end)
+                or timestamp(artifact['updated_at']) >= min(before, window_end)
+                or (after is not None and timestamp(artifact['created_at']) < after)
+                or artifact.get('workflow_run', {}).get('id') != run['id']
+                or artifact.get('workflow_run', {}).get('head_sha') != sha):
+            return False
+    return True
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError('API redirect refused')
+
+
+def lookup(environment, fetch, now):
+    if (environment.get('GITHUB_EVENT_NAME') != 'push'
+            or environment.get('GITHUB_REF') != 'refs/heads/main'):
+        return None
+    repository, sha = environment['GITHUB_REPOSITORY'], environment['GITHUB_SHA']
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
+        raise ValueError('invalid repository')
+    if not re.fullmatch(r'[0-9a-f]{40}', sha):
+        raise ValueError('invalid commit')
+    run_id = int(environment['GITHUB_RUN_ID'])
+    base = '/repos/' + repository + '/actions'
+    current = fetch(f'{base}/runs/{run_id}')
+    if (current.get('id') != run_id or current.get('head_sha') != sha
+            or current.get('run_attempt') != int(environment['GITHUB_RUN_ATTEMPT'])
+            or current.get('repository', {}).get('full_name') != repository
+            or current.get('head_repository', {}).get('full_name') != repository
+            or current.get('event') != 'push' or current.get('head_branch') != 'main'
+            or current.get('path') != WORKFLOW or type(current.get('run_number')) is not int):
+        return None
+    query = urlencode(dict(status='completed', head_sha=sha, per_page=20))
+    candidates = fetch(f'{base}/workflows/ci.yml/runs?{query}').get('workflow_runs', [])
+    for run in candidates[:3]:
+        if not review_run(run, current, repository, sha):
+            continue
+        jobs = fetch(f"{base}/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
+        artifacts = fetch(f"{base}/runs/{run['id']}/artifacts?per_page=100")
+        if complete_proof(run, jobs, artifacts, sha, now() if callable(now) else now,
+                          timestamp(current['created_at'])):
+            return run
+    return None
+
+
+
+def completed_build_report(report, deadline):
+    """Only a returned/reaped guardian child permits saving compiler products.
+
+    Exit1 can include an orderly internal budget failure; it is NOT a pass.
+    An outer guardian timeout/signal never supplies this completed exit receipt.
+    """
+    code = report.get('actual_exit_code')
+    if (type(code) is not int or code not in (0, 1) or report.get('deadline') != deadline
+            or report.get('invocation_returned') is not True
+            or report.get('child_reaped') is not True):
+        return False
+    if code == 0:
+        return (report.get('state') == 'passed' and report.get('passed') is True
+                and report.get('error') is None)
+    error = report.get('error')
+    return (report.get('state') == 'failed' and report.get('passed') is False
+            and isinstance(error, str) and error.startswith('CalledProcessError(1, '))
+
+
+MAX_CACHE_EXECUTABLE_BYTES = 32*1024**3
+# Raw archive-selection ceilings, not compressed repository quota guarantees.
+# Current suite graphs fit H6GiB; R8GiB retains more current roots than the old3GiB.
+CACHE_ELF_BYTES = 8*1024**3
+CACHE_HEADLESS_ELF_BYTES = 6*1024**3
+CACHE_ELF_PRIORITY = (r'local_robot_foundations', r'terrain_walk', r'serial.*',
+                      r'gz_physics.*', r'gz_sim_cli', r'gz-sim-rs', r'gz-render-worker',
+                      r'no_native_backends', r'rgb_camera')
+SOURCE_TIMES = '.source-times.json'
+SOURCE_PENDING = 'gz-cache-source-times.json'
+SCHEMA_ROOT = 'crates/gz-sim-proto/schemas'
+SCHEMA_GUARDS = ('crates/gz-sim-proto/build.rs', 'crates/gz-sim-proto/schema-source.json',
+                 SCHEMA_ROOT + '/manifest.json')
+
+
+def source_time_locations(environment, root):
+    """This hook applies only to a new mutable Actions checkout, never a worktree."""
+    root = Path(root).resolve()
+    base = Path(environment['GZ_VERIFY_BUILD_CACHE'])
+    git = root / '.git'
+    if (environment.get('GITHUB_ACTIONS') != 'true'
+            or environment.get('GZ_CACHE_MUTABLE_CHECKOUT') != '1'
+            or Path(environment['GITHUB_WORKSPACE']) != root
+            or not base.is_absolute() or base.resolve() != base):
+        raise ValueError('source times require the explicitly mutable CI checkout')
+    parent = base.parent
+    info = parent.lstat()
+    if (parent.resolve() != parent or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid() or info.st_mode & 0o022):
+        raise ValueError('unsafe compiler-cache parent')
+    base.mkdir(mode=0o700, exist_ok=True)
+    for path in (root, git, base):
+        info = path.lstat()
+        if (path.resolve() != path or not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != os.getuid() or info.st_mode & 0o022):
+            raise ValueError('unsafe mutable checkout or compiler cache')
+    return root, base / SOURCE_TIMES, git / SOURCE_PENDING
+
+
+def source_time_read(path):
+    before = path.lstat()
+    stamp = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_nlink,
+                       s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+    if (path.resolve() != path or not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid() or before.st_nlink != 1
+            or stat.S_IMODE(before.st_mode) != 0o600 or before.st_size > 8*1024**2):
+        raise ValueError('unsafe source timestamp context')
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+        if stamp(os.fstat(stream.fileno())) != stamp(before):
+            raise ValueError('source timestamp context descriptor changed')
+        raw = stream.read(8*1024**2 + 1)
+        if stamp(os.fstat(stream.fileno())) != stamp(before) or stamp(path.lstat()) != stamp(before):
+            raise ValueError('source timestamp context changed')
+    result = json.loads(raw)
+    if (not isinstance(result, dict) or set(result) != {'schema', 'root', 'files', 'published_ns'} or result['schema'] != 1
+            or not isinstance(result['files'], dict) or not 0 < len(result['files']) <= 100000):
+        raise ValueError('invalid source timestamp context')
+    published = result['published_ns']
+    if published is not None and (type(published) is not int or not 0 < published <= time.time_ns()):
+        raise ValueError('invalid source timestamp publication')
+    for name, card in result['files'].items():
+        if (not isinstance(name, str) or not name or Path(name).is_absolute()
+                or '..' in Path(name).parts or str(Path(name)) != name
+                or not isinstance(card, dict) or set(card) != {'sha256', 'bytes', 'mode', 'mtime_ns'}
+                or not isinstance(card.get('sha256'), str)
+                or not re.fullmatch('[0-9a-f]{64}', card['sha256'])
+                or type(card.get('bytes')) is not int or not 0 <= card['bytes'] <= 512*1024**2
+                or type(card.get('mtime_ns')) is not int or not 0 < card['mtime_ns'] <= time.time_ns()
+                or type(card.get('mode')) is not int or card['mode'] not in (0o644, 0o755)):
+            raise ValueError('invalid source timestamp entry')
+    return result
+
+
+def source_time_write(path, value, *, exclusive):
+    body = (json.dumps(value, sort_keys=True) + '\n').encode()
+    if len(body) > 8*1024**2:
+        raise ValueError('source timestamp context exceeds bound')
+    if exclusive:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(body)
+    else:
+        descriptor, temporary = tempfile.mkstemp(prefix='.source-times-', dir=path.parent)
+        try:
+            with os.fdopen(descriptor, 'wb') as stream:
+                stream.write(body)
+            os.replace(temporary, path)
+        finally:
+            if os.path.lexists(temporary):
+                os.unlink(temporary)
+
+
+def source_time_inventory(root, deadline, *, entries=None, algorithm="sha1"):
+    # Git supplies the exact clean input set; ignored output, .git and caches
+    # cannot become source inputs. No package fingerprint or output is edited.
+    import subprocess
+    if time.monotonic() >= deadline:
+        raise ValueError('source timestamp scan exhausted budget')
+    if entries is None:
+        if (root / '.git/index').stat().st_size > 16*1024**2:
+            raise ValueError('source index exceeds bound')
+        result = subprocess.run(['git', 'ls-files', '--stage', '-z'], cwd=root,
+                                check=True, capture_output=True, timeout=max(.1, min(10, deadline-time.monotonic())))
+        if result.stderr:
+            raise ValueError('source index output exceeds bound')
+        entries = result.stdout
+    if not isinstance(entries, bytes) or len(entries) > 16*1024**2 or algorithm not in ('sha1', 'sha256'):
+        raise ValueError('source index output exceeds bound')
+    cards = {}; total = 0
+    for entry in entries.split(b'\0'):
+        if time.monotonic() >= deadline:
+            raise ValueError('source timestamp scan exhausted budget')
+        if not entry:
+            continue
+        header, encoded = entry.split(b'\t', 1)
+        mode, blob, stage = header.split()
+        name = encoded.decode('utf8'); relative = Path(name)
+        if (mode not in (b'100644', b'100755') or stage != b'0'
+                or relative.is_absolute() or '..' in relative.parts or str(relative) != name
+                or len(cards) >= 100000 or name in cards):
+            raise ValueError('unsupported source index entry')
+        path = root / name; before = path.lstat()
+        if (path.resolve() != path or not stat.S_ISREG(before.st_mode)
+                or before.st_uid != os.getuid() or before.st_nlink != 1
+                or stat.S_IMODE(before.st_mode) != int(mode, 8) & 0o777
+                or before.st_size > 512*1024**2):
+            raise ValueError('unsafe indexed source')
+        stamp = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_nlink,
+                           s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        digest = hashlib.sha256(); git_blob = hashlib.new(algorithm, b'blob '+str(before.st_size).encode()+b'\0')
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+            if stamp(os.fstat(stream.fileno())) != stamp(before):
+                raise ValueError('source descriptor changed')
+            while chunk := stream.read(1024**2):
+                total += len(chunk)
+                if total > 1024**3 or time.monotonic() >= deadline:
+                    raise ValueError('source timestamp scan exceeded bound')
+                digest.update(chunk); git_blob.update(chunk)
+            if stamp(os.fstat(stream.fileno())) != stamp(before) or stamp(path.lstat()) != stamp(before):
+                raise ValueError('source changed during timestamp inventory')
+        if git_blob.hexdigest().encode() != blob:
+            raise ValueError('mutable checkout differs from Git index')
+        cards[name] = dict(sha256=digest.hexdigest(), bytes=before.st_size,
+                           mode=stat.S_IMODE(before.st_mode), mtime_ns=before.st_mtime_ns)
+    if not cards:
+        raise ValueError('empty source timestamp inventory')
+    return dict(schema=1, root=str(root), files=cards, published_ns=None)
+
+
+def schema_directory_times(root, current, previous, deadline):
+    """Derive times for unchanged canonical inputs, never claim old directory modes."""
+    if previous is None:
+        return []
+    same = lambda a, b: a is not None and b is not None and all(
+        a[key] == b[key] for key in ('sha256', 'bytes', 'mode'))
+    if any(not same(current['files'].get(name), previous['files'].get(name)) for name in SCHEMA_GUARDS):
+        return []  # Legacy/changed generator or policy keeps the new directory times.
+    selected = {n: c for n, c in current['files'].items() if n.startswith(SCHEMA_ROOT + '/')}
+    old = {n: c for n, c in previous['files'].items() if n.startswith(SCHEMA_ROOT + '/')}
+    if not selected or set(selected) != set(old) or any(not same(c, old[n]) for n, c in selected.items()):
+        return []
+    derived = max(c['mtime_ns'] for c in old.values())
+    if not 0 < derived <= previous['published_ns']:
+        raise ValueError('schema input time postdates authenticated cache publication')
+
+    def checked_bytes(name):
+        if time.monotonic() >= deadline:
+            raise ValueError('schema directory scan exhausted budget')
+        path = root / name; before = path.lstat(); expected = current['files'][name]
+        identity = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_nlink,
+                              s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        if (path.resolve() != path or not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid()
+                or before.st_nlink != 1 or before.st_size != expected['bytes']
+                or before.st_size > 2*1024**2 or stat.S_IMODE(before.st_mode) != expected['mode']):
+            raise ValueError('unsafe canonical schema input')
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+            if identity(os.fstat(stream.fileno())) != identity(before):
+                raise ValueError('schema input descriptor changed')
+            raw = stream.read(2*1024**2 + 1)
+            if (identity(os.fstat(stream.fileno())) != identity(before)
+                    or identity(path.lstat()) != identity(before)
+                    or hashlib.sha256(raw).hexdigest() != expected['sha256']):
+                raise ValueError('canonical schema input changed')
+        return raw
+
+    policy = json.loads(checked_bytes(SCHEMA_GUARDS[1]))
+    manifest_raw = checked_bytes(SCHEMA_GUARDS[2]); manifest = json.loads(manifest_raw)
+    if (policy.get('schema_count') != 216 or len(manifest.get('schemas', [])) != 216
+            or hashlib.sha256(manifest_raw).hexdigest() != policy.get('manifest_sha256')):
+        return []
+    canonical = {SCHEMA_GUARDS[2]}
+    for row in manifest['schemas']:
+        name = row.get('path', '')
+        if not isinstance(name, str):
+            return []
+        relative = Path(name)
+        if (not name.startswith('schemas/gz/msgs/')
+                or relative.suffix != '.proto' or '..' in relative.parts or relative.is_absolute()
+                or '\\' in name or relative.as_posix() != name or 'crates/gz-sim-proto/' + name in canonical):
+            return []
+        full = 'crates/gz-sim-proto/' + name
+        if full not in selected or selected[full]['sha256'] != row.get('sha256'):
+            return []
+        canonical.add(full)
+    if canonical != set(selected):
+        return []
+    directories = {SCHEMA_ROOT}
+    for name in canonical:
+        parent = Path(name).parent
+        while parent.as_posix().startswith(SCHEMA_ROOT):
+            directories.add(parent.as_posix()); parent = parent.parent
+    found = set(); plan = []
+    def walk(name):
+        if time.monotonic() >= deadline or len(found) >= 4096:
+            raise ValueError('schema directory scan exceeded bound')
+        path = root / name; before = path.lstat()
+        if (name not in directories or path.resolve() != path or not stat.S_ISDIR(before.st_mode)
+                or before.st_uid != os.getuid() or stat.S_IMODE(before.st_mode) not in (0o700, 0o755)):
+            raise ValueError('unsafe or undeclared schema directory')
+        found.add(name); plan.append((path, before, derived))
+        with os.scandir(path) as entries:
+            ordered = []
+            for entry in entries:
+                if len(ordered) >= 4096 or time.monotonic() >= deadline:
+                    raise ValueError('schema directory entry bound exceeded')
+                ordered.append(entry.name)
+            for entry_name in sorted(ordered):
+                child = name + '/' + entry_name
+                if child in directories:
+                    walk(child)
+                elif child in canonical:
+                    checked_bytes(child); found.add(child)
+                else:
+                    raise ValueError('unknown physical schema entry')
+        after = path.lstat()
+        if (before.st_dev, before.st_ino, before.st_mode, before.st_mtime_ns, before.st_ctime_ns) != (
+                after.st_dev, after.st_ino, after.st_mode, after.st_mtime_ns, after.st_ctime_ns):
+            raise ValueError('schema directory changed during inventory')
+    walk(SCHEMA_ROOT)
+    if found != directories | canonical:
+        raise ValueError('physical canonical schema closure differs')
+    return plan
+
+
+def restore_source_times(environment, root=Path('.')):
+    root, cached, pending = source_time_locations(environment, root)
+    outer = float(environment['GZ_VERIFY_DEADLINE'])
+    if not math.isfinite(outer) or time.monotonic() >= outer-120:
+        raise ValueError('source timestamp work has no budget')
+    deadline = min(time.monotonic()+30, outer-120)
+    return _restore_source_times(root, cached, pending, deadline, source_time_inventory)
+
+
+def _restore_source_times(root, cached, pending, deadline, inventory):
+    """Internal input-time primitive; callers authenticate their own filesystem admission."""
+    if os.path.lexists(pending):
+        raise ValueError('prebuild source timestamp snapshot already exists')
+    current = inventory(root, deadline)
+    previous = source_time_read(cached) if os.path.lexists(cached) else None
+    if previous is not None and (previous['root'] != str(root) or type(previous['published_ns']) is not int):
+        raise ValueError('cached source root or completed publication differs')
+    directories = schema_directory_times(root, current, previous, deadline)
+    # Validate the complete plan before changing any time. Equal-size content
+    # changes with an old timestamp must never masquerade as fresh Cargo input.
+    restore = []
+    for name, card in current['files'].items():
+        old = previous['files'].get(name) if previous else None
+        if old is not None and all(card[key] == old[key] for key in ('sha256', 'bytes', 'mode')):
+            restore.append((name, old['mtime_ns']))
+        elif previous is not None and card['mtime_ns'] <= previous['published_ns']:
+            # Cargo compares inputs with dep-info/build completion, not merely
+            # with their old source time. A changed input must postdate the
+            # completed cache publication or refuse this optimization entirely.
+            raise ValueError('changed source has a non-newer cached timestamp/publication')
+    for name, mtime in restore:
+        path = root / name; before = path.lstat(); card = current['files'][name]
+        stamp = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode,
+                               value.st_nlink, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if (stamp(os.fstat(stream.fileno())) != stamp(before)
+                    or before.st_mtime_ns != card['mtime_ns']):
+                raise ValueError('source changed before timestamp restore')
+            digest = hashlib.sha256()
+            while chunk := stream.read(1024**2):
+                if time.monotonic() >= deadline:
+                    raise ValueError('source timestamp restore exhausted budget')
+                digest.update(chunk)
+            if (digest.hexdigest() != card['sha256']
+                    or stamp(os.fstat(stream.fileno())) != stamp(before)
+                    or stamp(path.lstat()) != stamp(before)):
+                raise ValueError('source changed before timestamp restore')
+            os.utime(stream.fileno(), ns=(before.st_atime_ns, mtime))
+            if os.fstat(stream.fileno()).st_mtime_ns != mtime:
+                raise ValueError('restored source timestamp was not retained exactly')
+            if (path.lstat().st_dev, path.lstat().st_ino) != (before.st_dev, before.st_ino):
+                raise ValueError('source replaced during timestamp restore')
+        current['files'][name]['mtime_ns'] = mtime
+    for path, before, derived in directories:
+        if time.monotonic() >= deadline:
+            raise ValueError('schema directory normalization exhausted budget')
+        identity = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_mtime_ns, s.st_ctime_ns)
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if identity(os.fstat(descriptor)) != identity(before) or identity(path.lstat()) != identity(before):
+                raise ValueError('schema directory changed before normalization')
+            os.utime(descriptor, ns=(before.st_atime_ns, derived))
+            after = os.fstat(descriptor)
+            if after.st_mtime_ns != derived or (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino):
+                raise ValueError('derived schema directory time was not retained')
+        finally:
+            os.close(descriptor)
+    closed_directories = schema_directory_times(root, current, previous, deadline)
+    if ([p for p, _, _ in closed_directories] != [p for p, _, _ in directories]
+            or any(info.st_mtime_ns != derived for _, info, derived in closed_directories)):
+        raise ValueError('schema directory closure changed during normalization')
+    if inventory(root, deadline) != current or time.monotonic() >= deadline:
+        raise ValueError('source changed while restoring timestamps')
+    source_time_write(pending, current, exclusive=True)
+    print(f'Compiler source times: authenticated {len(restore)} unchanged inputs; fresh checks and RAW still required.')
+    print(f'Canonical schema directories: {len(directories)} derived times; no historical directory modes claimed.')
+    return current
+
+
+def _source_times_after_build(root, pending, deadline, inventory):
+    initial = source_time_read(pending)
+    current = inventory(root, deadline)
+    if current != initial or time.monotonic() >= deadline:
+        raise ValueError('source changed after prebuild timestamp snapshot')
+    return current
+
+
+def save_source_times(environment, root):
+    root, cached, pending = source_time_locations(environment, root)
+    outer = float(environment['GZ_VERIFY_DEADLINE'])
+    if not math.isfinite(outer) or time.monotonic() >= outer-120:
+        raise ValueError('source timestamp save has no budget')
+    deadline = min(time.monotonic()+30, outer-120)
+    current = _source_times_after_build(root, pending, deadline, source_time_inventory)
+    current['published_ns'] = time.time_ns()  # Publication follows the completed guardian/build.
+    source_time_write(cached, current, exclusive=False)
+
+
+def current_coverage_executables(environment, report, root, selected, scan_deadline):
+    """Bind archive eligibility to the current completed coverage Cargo graph."""
+    check = environment.get('CHECK_NAME')
+    if check == 'verify-ordinary':
+        return None
+    roles = {'verify-core-inputs': ('headless', '--ci-headless-core'),
+             'verify-core-renderer': ('renderer', '--ci-renderer-core'),
+             'verify-renderer': ('renderer', '--renderer-companion')}
+    if check not in roles:
+        raise ValueError('unknown compiler-cache role')
+    profile, flag = roles[check]
+    run, attempt = environment.get('GITHUB_RUN_ID', ''), environment.get('GITHUB_RUN_ATTEMPT', '')
+    if not all(re.fullmatch(r'[1-9][0-9]*', value) for value in (run, attempt)):
+        raise ValueError('invalid current compiler-cache run identity')
+    run_name = f'profiles-ci-{run}-{attempt}'
+    script = root / 'scripts/verify.py'
+    if (environment.get('GZ_CI_RUN_NAME') != run_name
+            or report.get('command') != [sys.executable, str(script), flag, '--ci-run-name', run_name,
+                                      *ci_shard_arguments(environment)]
+            or report.get('verifier_sha256') != hashlib.sha256(script.read_bytes()).hexdigest()):
+        raise ValueError('compiler-cache graph differs from current Source/role/run')
+    path = root / 'artifacts/coverage' / run_name / profile / (profile + '-build.stdout')
+    before = path.lstat()
+    stamp = lambda v: (v.st_dev, v.st_ino, v.st_uid, v.st_mode, v.st_nlink,
+                       v.st_size, v.st_mtime_ns, v.st_ctime_ns)
+    deadline = float(environment['GZ_VERIFY_DEADLINE'])
+    began = deadline - int(environment['GZ_VERIFY_WORK_SECONDS'])
+    earliest = time.time() - max(0, time.monotonic() - began)
+    if (path.resolve() != path or not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid() or before.st_nlink != 1
+            or before.st_mode & 0o022 or not 0 < before.st_size <= 32*1024**2
+            or not math.isfinite(deadline) or before.st_mtime < earliest - 1):
+        raise ValueError('unsafe or stale current Cargo graph')
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as source:
+        if stamp(os.fstat(source.fileno())) != stamp(before):
+            raise ValueError('current Cargo graph descriptor changed')
+        raw = source.read(32*1024**2 + 1)
+        if (len(raw) != before.st_size or stamp(os.fstat(source.fileno())) != stamp(before)
+                or stamp(path.lstat()) != stamp(before) or time.monotonic() >= scan_deadline):
+            raise ValueError('current Cargo graph changed or exceeded bound')
+    events = []
+    for line in raw.splitlines():
+        if line.startswith(b'{'):
+            if len(events) >= 20000 or time.monotonic() >= scan_deadline:
+                raise ValueError('current Cargo graph event budget exceeded')
+            events.append(json.loads(line))
+    terminal = {'reason': 'build-finished', 'success': True}
+    if (not events or len(events) > 20000 or events[-1] != terminal
+            or [row for row in events if isinstance(row, dict) and row.get('reason') == 'build-finished'] != [terminal]):
+        raise ValueError('current Cargo graph has no unique successful footer')
+    lane = selected / ('coverage-' + profile)
+    paths, inodes = set(), set()
+    owned_source = False
+    for row in events:
+        if time.monotonic() >= scan_deadline:
+            raise ValueError('current Cargo graph admission exhausted budget')
+        if not isinstance(row, dict) or row.get('reason') != 'compiler-artifact' or not row.get('executable'):
+            continue
+        executable = Path(row['executable'])
+        filenames = row.get('filenames', [])
+        if (not executable.is_absolute() or executable.resolve() != executable
+                or not executable.is_relative_to(lane) or str(executable) not in filenames):
+            raise ValueError('foreign current Cargo executable')
+        for name in [str(executable), *filenames]:
+            output = Path(name)
+            if not output.is_absolute() or output.resolve() != output or not output.is_relative_to(lane):
+                raise ValueError('foreign current Cargo output')
+            info = output.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                raise ValueError('unsafe current Cargo output')
+            paths.add(output)
+            # A direct Cargo binary may hardlink its deps output. Keep aliases
+            # of this exact current inode, never a guessed target-name match.
+            inodes.add((info.st_dev, info.st_ino))
+        manifest = Path(row.get('manifest_path', ''))
+        source = Path(row.get('target', {}).get('src_path', ''))
+        if (manifest.is_absolute() and manifest.is_relative_to(root)
+                and source.is_absolute() and source.is_relative_to(root)):
+            owned_source = True
+    if not paths or not owned_source:
+        raise ValueError('current Cargo graph lacks checkout-owned outputs')
+    return lane, paths, inodes
+
+
+def build_cache_tar_options(environment, report, root=Path('.')):
+    """Filter save contents without changing cache paths/version or moving bytes."""
+    if environment.get('TAR_OPTIONS'):
+        raise ValueError('foreign TAR_OPTIONS refused')
+    workspace = Path(environment['GITHUB_WORKSPACE'])
+    if (not workspace.is_absolute() or workspace.resolve() != workspace
+            or workspace != Path(root).resolve()
+            or not re.fullmatch(r'/[A-Za-z0-9_./-]+', str(workspace))):
+        raise ValueError('compiler-cache workspace differs from trusted Source root')
+    base = Path(environment['GZ_VERIFY_BUILD_CACHE'])
+    selected = Path(report['build_cache_namespace'])
+    # GNU tar treats exclusions as patterns and TAR_OPTIONS as option words.
+    # Reject ambiguous paths instead of adding quoting or glob interpretation.
+    if (not base.is_absolute() or base.resolve() != base
+            or not re.fullmatch(r'/[A-Za-z0-9_./-]+', str(base))
+            or selected.parent != base or selected.resolve() != selected
+            or not re.fullmatch(r'[0-9a-f]{64}', selected.name)):
+        raise ValueError('unsafe or mismatched compiler-cache namespace')
+    def owned(info, directory):
+        return ((stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))
+                and info.st_uid == os.getuid() and not info.st_mode & 0o022
+                and (directory or info.st_nlink == 1))
+    if not owned(base.lstat(), True):
+        raise ValueError('unsafe compiler-cache base')
+    # The pinned action's resolvePaths writes workspace-relative tar members,
+    # even when createTar executes in a separate archive directory. Keep the
+    # exclusion-list filename absolute; its patterns use that member namespace.
+    def member(path):
+        return os.path.relpath(path, workspace)
+
+    def control_path(line):
+        if (not re.fullmatch(r'[A-Za-z0-9_./-]+', line)
+                or os.path.normpath(line) != line):
+            raise ValueError('invalid prior compiler-cache exclusion control')
+        path = Path(line) if Path(line).is_absolute() else workspace / line
+        path = Path(os.path.abspath(path))
+        if path.resolve() != path or not path.is_relative_to(base):
+            raise ValueError('prior compiler-cache exclusion control escapes base')
+        return path
+
+    excluded = []
+    selected_seen = lock_seen = False
+    for count, entry in enumerate(base.iterdir(), 1):
+        if count > 128:
+            raise ValueError('compiler-cache namespace inventory exceeds bound')
+        info = entry.lstat()
+        if entry.name == SOURCE_TIMES:
+            source_time_read(entry)
+            continue
+        if entry.name == '.lock':
+            if not owned(info, False):
+                raise ValueError('unsafe compiler-cache lock')
+            lock_seen = True
+            continue
+        if (not re.fullmatch(r'[0-9a-f]{64}', entry.name)
+                or not owned(info, True) or entry.resolve() != entry):
+            raise ValueError('unknown or unsafe compiler-cache entry')
+        if entry == selected:
+            selected_seen = True
+        else:
+            excluded.append(member(entry))
+    if not selected_seen or not lock_seen:
+        raise ValueError('admitted compiler namespace or base lock is absent')
+
+    # Retain only the expensive CLI/physics ELF roots within a deterministic
+    # byte budget. Other final outputs may relink; all libraries remain cached.
+    # Nothing is removed from the physical target or from retained evidence.
+    # Only the three Cargo output directories below are inspected; debug/build
+    # is deliberately retained, including its executable build scripts.
+    scan_started = time.monotonic()
+    scan_deadline = min(scan_started + 20,
+                        float(environment.get('GZ_VERIFY_DEADLINE', scan_started + 141)) - 120)
+    current_graph = current_coverage_executables(environment, report, workspace, selected, scan_deadline)
+    entries = executable_count = executable_bytes = 0
+    executables = []
+    def inventory(directory):
+        nonlocal entries
+        if directory.resolve() != directory or not owned(directory.lstat(), True):
+            raise ValueError('unsafe compiler-cache output directory')
+        with os.scandir(directory) as scan:
+            for count, item in enumerate(scan, 1):
+                entries += 1
+                if time.monotonic() >= scan_deadline:
+                    raise ValueError('compiler-cache scan exhausted save headroom')
+                if count > 50000 or entries > 200000:
+                    raise ValueError('compiler-cache output inventory exceeds bound')
+                path = Path(item.path)
+                info = path.lstat()
+                if (not re.fullmatch(r'/[A-Za-z0-9_./-]+', str(path))
+                        or path.resolve() != path
+                        or not (owned(info, True)
+                                or (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                                    and not info.st_mode & 0o022 and info.st_nlink >= 1))):
+                    raise ValueError('unknown or unsafe compiler-cache output entry')
+                yield path, info
+
+    for lane, lane_info in inventory(selected):
+        if re.fullmatch(r'\.cache-save-excludes-[a-z0-9_]{8}\.txt', lane.name):
+            if (not owned(lane_info, False) or stat.S_IMODE(lane_info.st_mode) != 0o600
+                    or not 0 < lane_info.st_size <= 512 * 1024):
+                raise ValueError('unsafe prior compiler-cache exclusion control')
+            identity = lambda value: (value.st_dev, value.st_ino, value.st_uid,
+                                      value.st_mode, value.st_nlink, value.st_size,
+                                      value.st_mtime_ns, value.st_ctime_ns)
+            with os.fdopen(os.open(lane, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+                if identity(os.fstat(stream.fileno())) != identity(lane_info):
+                    raise ValueError('compiler-cache control descriptor changed')
+                body = stream.read(512 * 1024 + 1)
+                if (identity(os.fstat(stream.fileno())) != identity(lane_info)
+                        or identity(lane.lstat()) != identity(lane_info)):
+                    raise ValueError('compiler-cache control changed')
+            lines = body.decode('ascii').splitlines()
+            if len(body) != lane_info.st_size or not body.endswith(b'\n') or not lines:
+                raise ValueError('invalid prior compiler-cache exclusion control')
+            paths = [control_path(line) for line in lines]
+            if lane not in paths:
+                raise ValueError('invalid prior compiler-cache exclusion control identity')
+            # Old absolute and new relative lists are authenticated as controls;
+            # neither one's contents are applied to this freshly computed save.
+            excluded.append(member(lane))
+            continue
+        if not re.fullmatch(r'[a-z][a-z0-9-]*', lane.name) or not stat.S_ISDIR(lane_info.st_mode):
+            raise ValueError('unknown compiler-cache lane')
+        debug = lane / 'debug'
+        if not debug.exists() and not debug.is_symlink():
+            continue
+        directories = [debug]
+        for name in ('deps', 'examples'):
+            child = debug / name
+            if child.exists() or child.is_symlink():
+                directories.append(child)
+        for directory in directories:
+            for path, info in inventory(directory):
+                if (stat.S_ISDIR(info.st_mode) or path.suffix in ('.so', '.o', '.rlib', '.rmeta')
+                        or not info.st_mode & 0o111):
+                    continue
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+                identity = lambda value: (value.st_dev, value.st_ino, value.st_uid,
+                                          value.st_mode, value.st_nlink, value.st_size,
+                                          value.st_mtime_ns, value.st_ctime_ns)
+                with os.fdopen(fd, 'rb') as stream:
+                    if identity(os.fstat(stream.fileno())) != identity(info):
+                        raise ValueError('compiler-cache executable descriptor changed')
+                    magic = stream.read(4)
+                    if (identity(os.fstat(stream.fileno())) != identity(info)
+                            or identity(path.lstat()) != identity(info)):
+                        raise ValueError('compiler-cache executable changed')
+                if magic == b'\x7fELF':
+                    executable_count += 1
+                    executable_bytes += info.st_size
+                    if (info.st_size > 512*1024**2 or executable_bytes > MAX_CACHE_EXECUTABLE_BYTES):
+                        raise ValueError('compiler-cache executable bytes exceed bound')
+                    if executable_count > 1500:
+                        raise ValueError('compiler-cache executable inventory exceeds bound')
+                    if (current_graph is not None and path.is_relative_to(current_graph[0])
+                            and path not in current_graph[1]
+                            and (info.st_dev, info.st_ino) not in current_graph[2]):
+                        excluded.append(member(path))
+                        continue
+                    name = re.sub(r'-[0-9a-f]{16}$', '', path.name)
+                    priority = next((i for i, pattern in enumerate(CACHE_ELF_PRIORITY)
+                                     if re.fullmatch(pattern, name)), None)
+                    executables.append((priority, info.st_size, str(path), path))
+
+    retained_bytes = 0
+    budget = CACHE_ELF_BYTES
+    if environment.get('CHECK_NAME') == 'verify-ordinary':
+        budget = min(budget, 256*1024**2)
+    elif environment.get('CHECK_NAME') == 'verify-core-inputs':
+        budget = min(budget, CACHE_HEADLESS_ELF_BYTES)
+    for priority, size, _, path in sorted(executables, key=lambda row: (row[0] is None, row[0] or 0, row[1], row[2])):
+        if retained_bytes + size > budget:
+            excluded.append(member(path))
+        else:
+            retained_bytes += size
+
+    # Keep TAR_OPTIONS short even for 1500 long absolute executable names.
+    # Exclusive0600 creation refuses pre-existing content; the list excludes
+    # itself so it cannot accumulate or alter the v1 archive path contract.
+    descriptor, filename = tempfile.mkstemp(prefix='.cache-save-excludes-', suffix='.txt', dir=selected)
+    exclusion_file = Path(filename)
+    try:
+        options = '--exclude-from=' + str(exclusion_file)
+        if len(options.encode()) > 32768 or time.monotonic() >= scan_deadline:
+            raise ValueError('compiler-cache exclusion option or scan exceeds bound')
+        lines = sorted([*excluded, member(exclusion_file)])
+        body = ('\n'.join(lines) + '\n').encode('ascii')
+        if len(body) > 512 * 1024:
+            raise ValueError('compiler-cache exclusions exceed bound')
+        with os.fdopen(descriptor, 'wb') as stream:
+            descriptor = None
+            stream.write(body)
+        if time.monotonic() >= scan_deadline:
+            raise ValueError('compiler-cache scan exhausted save headroom after control write')
+        return options
+    except BaseException:
+        if descriptor is not None:
+            os.close(descriptor)
+        exclusion_file.unlink()
+        raise
+
+
+def build_cache_admission(environment, root=Path('.')):
+    safe = False
+    tar_options = ''
+    try:
+        if (environment.get('GITHUB_EVENT_NAME') in ('push', 'workflow_dispatch')
+                and environment.get('GITHUB_REPOSITORY')
+                and environment.get('GITHUB_REF', '').startswith('refs/heads/')
+                and float(environment['GZ_VERIFY_DEADLINE']) - time.monotonic() > 120):
+            deadline = float(environment['GZ_VERIFY_DEADLINE'])
+            reports = list((root / 'artifacts/verification').glob('run-*/result.json'))
+            if len(reports) == 1:
+                path = reports[0].absolute()
+                info = path.lstat()
+                # Checkout starts clean; artifacts/evidence are never restored.
+                # Bind the sole fresh guardian report to this job's deadline.
+                began = deadline - int(environment['GZ_VERIFY_WORK_SECONDS'])
+                age_limit = time.time() - max(0, time.monotonic() - began)
+                if (path.resolve() == path and stat.S_ISREG(info.st_mode)
+                        and info.st_uid == os.getuid() and not info.st_mode & 0o022
+                        and info.st_size <= 65536 and info.st_mtime >= age_limit - 1):
+                    report = json.loads(path.read_text())
+                    script = (root / 'scripts/verify.py').resolve()
+                    check = environment.get('CHECK_NAME')
+                    run_name = environment.get('GZ_CI_RUN_NAME')
+                    expected_name = f"profiles-ci-{environment['GITHUB_RUN_ID']}-{environment['GITHUB_RUN_ATTEMPT']}"
+                    flags = {'verify-ordinary': '--ci-ordinary-core',
+                             'verify-core-inputs': '--ci-headless-core',
+                             'verify-core-renderer': '--ci-renderer-core',
+                             'verify-renderer': '--renderer-companion'}
+                    arguments = [flags.get(check, ''), '--ci-run-name', run_name,
+                                 *ci_shard_arguments(environment)]
+                    expected = [sys.executable, str(script), *arguments]
+                    leader = check == 'verify-ordinary' or environment.get('GZ_VERIFY_CI_SHARD_INDEX') == '0'
+                    safe = (leader and check in flags and run_name == expected_name and report.get('command') == expected
+                            and report.get('verifier_sha256') == hashlib.sha256(script.read_bytes()).hexdigest()
+                            and completed_build_report(report, deadline))
+                    if safe:
+                        save_source_times(environment, root)
+                        tar_options = build_cache_tar_options(environment, report, root)
+    except Exception:
+        safe = False
+    with open(environment['GITHUB_OUTPUT'], 'a') as output:
+        output.write('safe=' + ('true' if safe else 'false') + '\n')
+        if safe:
+            output.write('tar_options=' + tar_options + '\n')
+    print('Build cache only; failed checks remain failed. ' +
+          ('Guardian child returned/reaped; compiler products may be saved.' if safe
+           else 'No completed trusted guardian receipt; compiler cache save refused.'))
+
+
+def api_fetcher(environment):
+    """The enclosing workflow/process owner supplies the hard elapsed bound."""
+    deadline = min(time.monotonic() + 30, float(environment.get('GZ_VERIFY_DEADLINE', 'inf')))
+    token = environment['GH_TOKEN']
+    opener = build_opener(NoRedirect())
+    def fetch(path):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('qualification lookup budget exhausted')
+        request = Request('https://api.github.com' + path, headers={
+            'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28'})
+        with opener.open(request, timeout=min(5, remaining)) as response:
+            data = response.read(8 * 1024**2 + 1)
+        if len(data) > 8 * 1024**2 or time.monotonic() >= deadline:
+            raise ValueError('API response exceeds lookup bounds')
+        return json.loads(data)
+    return fetch
+
+
+def authenticate_current_inputs(environment, fetch, now):
+    """Authenticate current producer roles; the caller still validates bytes."""
+    repository = environment['GITHUB_REPOSITORY']
+    source_sha = environment['GITHUB_SHA']
+    api_sha = environment['GZ_CI_RUN_HEAD_SHA']
+    head_repository = environment['GZ_CI_HEAD_REPOSITORY']
+    run_id, attempt = int(environment['GITHUB_RUN_ID']), int(environment['GITHUB_RUN_ATTEMPT'])
+    if (not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository)
+            or not re.fullmatch(r'[0-9a-f]{40}', source_sha)
+            or not re.fullmatch(r'[0-9a-f]{40}', api_sha)
+            or run_id <= 0 or attempt <= 0
+            or environment['GZ_CI_RUN_NAME'] != f'profiles-ci-{run_id}-{attempt}'
+            or environment['GITHUB_EVENT_NAME'] not in ('push', 'pull_request', 'workflow_dispatch')
+            or (environment['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch')
+                and (source_sha != api_sha or head_repository != repository))
+            or (environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+                and not environment.get('GITHUB_REF', '').startswith('refs/heads/'))):
+        raise ValueError('current CI Source/run identity differs')
+    cohort = environment.get('CHECK_NAME')
+    if cohort == 'verify-core':
+        roles, group = INPUT_ROLES, 'core'
+        prefixes = {'headless': 'GZ_CI_HEADLESS_INDEX_SHA_',
+                    'renderer': 'GZ_CI_RENDERER_INDEX_SHA_'}
+        ordinary_sha = environment.get('GZ_CI_ORDINARY_RESULT_SHA', '')
+        if not isinstance(ordinary_sha, str) or not re.fullmatch(r'[0-9a-f]{64}', ordinary_sha):
+            raise ValueError('trusted ordinary workflow output is absent or malformed')
+    elif cohort == 'verify-renderer':
+        roles, group = COMPANION_INPUT_ROLES, 'companion'
+        prefixes = {'renderer': 'GZ_CI_COMPANION_INDEX_SHA_'}
+        ordinary_sha = None
+    else:
+        raise ValueError('current input proof requires a final aggregate role')
+    if any(key in environment for key in ('GZ_VERIFY_CI_SHARD_INDEX', 'GZ_VERIFY_CI_SHARD_COUNT')):
+        raise ValueError('a producer shard cannot claim aggregate input proof')
+    indexes = {profile: {str(index): environment.get(prefix + str(index), '') for index in range(CI_SHARD_COUNT)}
+               for profile, prefix in prefixes.items()}
+    if any(not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{64}', value)
+           for pairs in indexes.values() for value in pairs.values()):
+        raise ValueError('trusted workflow shard-index outputs are absent or malformed')
+    base = f'/repos/{repository}/actions/runs/{run_id}'
+    run = fetch(base)
+    if (run.get('id') != run_id or run.get('run_attempt') != attempt
+            or run.get('head_sha') != api_sha or run.get('path') != WORKFLOW
+            or run.get('repository', {}).get('full_name') != repository
+            or run.get('head_repository', {}).get('full_name') != head_repository
+            or run.get('event') != environment['GITHUB_EVENT_NAME']
+            or run.get('status') != 'in_progress'
+            or (environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+                and run.get('head_branch') != environment['GITHUB_REF'].removeprefix('refs/heads/'))):
+        raise ValueError('authenticated current workflow identity differs')
+    jobs = fetch(f'{base}/attempts/{attempt}/jobs?per_page=100')
+    artifacts = fetch(f'{base}/artifacts?per_page=100')
+    observed = now() if callable(now) else now
+    if not complete_proof(run, jobs, artifacts, api_sha, observed, observed, roles=roles,
+                          after=timestamp(run['created_at'])):
+        raise ValueError('current producer jobs/artifacts are incomplete or unsuccessful')
+    return {'run_id': run_id, 'attempt': attempt, 'repository': repository,
+            'source_sha': source_sha, 'api_head_sha': api_sha, 'head_repository': head_repository,
+            'workflow': WORKFLOW, 'event': run['event'], 'index_sha256': indexes,
+            'cohort': group, 'shard_count': CI_SHARD_COUNT,
+            'ordinary_result_sha256': ordinary_sha,
+            'role_artifacts': {role: next(a for a in artifacts['artifacts']
+                if a['name'] == f"{ROLE_ARTIFACTS[role]}-{run_id}-{attempt}") for role in roles}}
+
+
+def current_inputs_proof(environment):
+    try:
+        return authenticate_current_inputs(environment, api_fetcher(environment),
+                                           lambda: datetime.now(timezone.utc))
+    except Exception:
+        raise ValueError('current authenticated CI input proof unavailable or invalid') from None
+
+
+def main():
+    reused = None
+    try:
+        # The workflow owns a hard one-minute optional lookup step. Socket idle
+        # limits and late-result vetoes are additional bounds, not a whole-read
+        # elapsed guarantee; step timeout falls back to the full gates.
+        fetch = api_fetcher(os.environ)
+        reused = lookup(os.environ, fetch, lambda: datetime.now(timezone.utc))
+    except Exception:
+        print('Exact prior qualification unavailable or uncertain; running full gates.')
+    with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+        output.write('reused=' + ('true' if reused else 'false') + '\n')
+    if reused:
+        url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{reused['id']}/attempts/{reused['run_attempt']}"
+        message = ('Reused qualification; no checks executed in this Main job. '
+                   f'Exact commit: {os.environ["GITHUB_SHA"]}. Original full review run: {url}. '
+                   'All nine original jobs executed successfully; all nine original attempt artifacts are unexpired.')
+        print(message)
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+            output.write(message + '\n')
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--restore-source-times']:
+        restore_source_times(os.environ)
+    elif sys.argv[1:] == ['--build-cache-admission']:
+        build_cache_admission(os.environ)
+    elif not sys.argv[1:]:
+        main()
+    else:
+        raise SystemExit('unsupported CI qualification arguments')

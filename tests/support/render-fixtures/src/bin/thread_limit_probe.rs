@@ -23,11 +23,23 @@ fn main() {
         ShutdownOutcome::Exited(None)
     );
     assert_eq!(client.worker_pid(), None);
-    let remaining = std::fs::read_dir("/proc/self/task")
-        .unwrap()
-        .filter_map(Result::ok)
-        .filter_map(|entry| std::fs::read_to_string(entry.path().join("comm")).ok())
-        .filter(|name| name.starts_with(&prefix))
-        .count();
-    assert_eq!(remaining, 0);
+    assert!(client.diagnostic_shutdown_complete());
+    loop {
+        let remaining = std::fs::read_dir("/proc/self/task")
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter_map(|entry| std::fs::read_to_string(entry.path().join("comm")).ok())
+            .filter(|name| name.starts_with(&prefix))
+            .count();
+        assert!(
+            Instant::now() < deadline,
+            "remaining named tasks: {remaining}"
+        );
+        if remaining == 0 {
+            break;
+        }
+        // Joined Rust owners and kernel /proc task disappearance are separate
+        // observations. Both must complete inside the original probe deadline.
+        thread::sleep(Duration::from_millis(1));
+    }
 }

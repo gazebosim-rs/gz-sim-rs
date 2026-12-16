@@ -238,6 +238,7 @@ fn timeout_leaves_handle_available_for_a_later_reap() {
             version: PROTOCOL_VERSION
         }
     ));
+    let worker = live_worker_fd(&client);
     assert!(matches!(
         client.shutdown(Duration::MAX),
         Err(ClientError::InvalidTimeout)
@@ -247,11 +248,20 @@ fn timeout_leaves_handle_available_for_a_later_reap() {
         Err(ClientError::Timeout)
     ));
     client.shutdown(Duration::from_secs(5)).unwrap();
+    assert!(client.diagnostic_shutdown_complete());
+    assert_reaped(&worker);
     assert!(matches!(
         client.try_send(Request::Capture { request_id: 77 }),
         Err(SubmitError::Closed(Request::Capture { request_id: 77 }))
     ));
-    let reply = client.try_reply();
+    // The sole queued Shutdown write can race the forced child kill. Preserve
+    // that specific diagnostic, then require the fully joined client to close.
+    let reply = match client.try_reply() {
+        Err(ClientError::Io(error)) if error.kind() == std::io::ErrorKind::BrokenPipe => {
+            client.try_reply()
+        }
+        reply => reply,
+    };
     assert!(
         matches!(&reply, Err(ClientError::Closed)),
         "output after reaped shutdown: {reply:?}"

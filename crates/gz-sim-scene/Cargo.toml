@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "gz-sim-scene"
 version.workspace = true
 edition.workspace = true
@@ -87,3 +88,153 @@ required-features = ["gpu-batch"]
 [[example]]
 name = "gpu_box_flight"
 required-features = ["gpu-batch"]
+
+# Logical modules are executed independently by the maintained coverage executor.
+
+[[test]]
+name = "arm_sheet_replay_geometry"
+path = "tests/arm_sheet_replay_geometry.rs"
+
+[[test]]
+name = "articulated_friction"
+path = "tests/articulated_friction.rs"
+
+[[test]]
+name = "articulated_material"
+path = "tests/articulated_material.rs"
+
+[[test]]
+name = "articulated_mobility"
+path = "tests/articulated_mobility.rs"
+
+[[test]]
+name = "camera_metadata"
+path = "tests/camera_metadata.rs"
+
+[[test]]
+name = "cloth_conveyor"
+path = "tests/cloth_conveyor.rs"
+
+[[test]]
+name = "cloth_edge_strike"
+path = "tests/cloth_edge_strike.rs"
+
+[[test]]
+name = "cloth_face_support"
+path = "tests/cloth_face_support.rs"
+
+[[test]]
+name = "cloth_turntable"
+path = "tests/cloth_turntable.rs"
+
+[[test]]
+name = "fleet_publication_reset"
+path = "tests/fleet_publication_reset.rs"
+
+[[test]]
+name = "fold_breakaway_replay"
+path = "tests/fold_breakaway_replay.rs"
+
+[[test]]
+name = "force_aware"
+path = "tests/force_aware.rs"
+
+[[test]]
+name = "gpu_automatic"
+path = "tests/gpu_automatic.rs"
+
+[[test]]
+name = "gpu_planar_sdf_replay"
+path = "tests/gpu_planar_sdf_replay.rs"
+
+[[test]]
+name = "gpu_resident_sdf"
+path = "tests/gpu_resident_sdf.rs"
+
+[[test]]
+name = "gpu_sdf"
+path = "tests/gpu_sdf.rs"
+
+[[test]]
+name = "gpu_sdf_tool"
+path = "tests/gpu_sdf_tool.rs"
+
+[[test]]
+name = "gpu_sensors"
+path = "tests/gpu_sensors.rs"
+
+[[test]]
+name = "ground_contact_handoff"
+path = "tests/ground_contact_handoff.rs"
+
+[[test]]
+name = "joint_force"
+path = "tests/joint_force.rs"
+
+[[test]]
+name = "joint_state_publication"
+path = "tests/joint_state_publication.rs"
+
+[[test]]
+name = "native_gpu"
+path = "tests/native_gpu.rs"
+
+[[test]]
+name = "no_native_backends"
+path = "tests/no_native_backends.rs"
+
+[[test]]
+name = "oblique_support"
+path = "tests/oblique_support.rs"
+
+[[test]]
+name = "recurrent_material"
+path = "tests/recurrent_material.rs"
+
+[[test]]
+name = "static_soft_bench"
+path = "tests/static_soft_bench.rs"
+
+[[test]]
+name = "support_loss_promotion"
+path = "tests/support_loss_promotion.rs"
+
+[[test]]
+name = "two_finger_load"
+path = "tests/two_finger_load.rs"
+
+[[test]]
+name = "walk_heading"
+path = "tests/walk_heading.rs"
+
+[[test]]
+name = "scene_suite_00"
+path = "tests/suites/scene_suite_00.rs"
+
+[[test]]
+name = "scene_suite_01"
+path = "tests/suites/scene_suite_01.rs"
+
+[[test]]
+name = "scene_suite_02"
+path = "tests/suites/scene_suite_02.rs"
+
+[[test]]
+name = "scene_suite_03"
+path = "tests/suites/scene_suite_03.rs"
+
+[[test]]
+name = "scene_suite_04"
+path = "tests/suites/scene_suite_04.rs"
+
+[[test]]
+name = "scene_suite_05"
+path = "tests/suites/scene_suite_05.rs"
+
+[[test]]
+name = "scene_suite_06"
+path = "tests/suites/scene_suite_06.rs"
+
+[[test]]
+name = "scene_suite_07"
+path = "tests/suites/scene_suite_07.rs"

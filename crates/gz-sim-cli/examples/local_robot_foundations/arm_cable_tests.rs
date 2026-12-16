@@ -65,8 +65,26 @@ fn invalid_clock_missing_material_and_failed_archive_write_report_errors() -> Re
     assert!(sample(&robot.sim).is_err());
     assert!(half_size(&robot.sdf, "arm", "missing-pad").is_err());
     let out = tempfile::tempdir()?;
-    fs::create_dir(out.path().join("particle-frames.json"))?;
-    assert!(cycle(1, false, false, Some(out.path())).is_err());
+    for name in [
+        "particle-frames.json",
+        "frames.json",
+        "recording.json",
+        "replay",
+    ] {
+        let path = out.path().join(name);
+        fs::create_dir(&path)?;
+        // Refuse the destination even before a deliberately invalid scene can
+        // acquire a solver; final write/export checks remain in the cycle.
+        let error = cycle_with_scene("invalid SDF", 1, false, false, Some(out.path())).unwrap_err();
+        assert!(error.is::<std::io::Error>(), "{name}: {error}");
+        assert!(
+            cycle(1, false, false, Some(out.path()))
+                .unwrap_err()
+                .is::<std::io::Error>()
+        );
+        fs::remove_dir(path)?;
+        assert_eq!(fs::read_dir(out.path())?.count(), 0);
+    }
     Ok(())
 }
 
@@ -110,9 +128,24 @@ fn a_changed_robot_fixture_cannot_silently_omit_the_support_or_material() {
 #[test]
 fn unwritable_archive_metadata_and_final_report_propagate_io_errors() -> Result<()> {
     let out = tempfile::tempdir()?;
-    fs::create_dir(out.path().join("frames.json"))?;
-    assert!(cycle(1, false, false, Some(out.path())).is_err());
-    fs::create_dir(out.path().join("comparison.json"))?;
-    assert!(run(out.path()).is_err());
+    for name in [
+        "comparison.json",
+        "held/frames.json",
+        "open/particle-frames.json",
+        "open/replay",
+    ] {
+        let path = out.path().join(name);
+        fs::create_dir_all(&path)?;
+        assert!(
+            run(out.path()).unwrap_err().is::<std::io::Error>(),
+            "{name}"
+        );
+        if let Some((parent, _)) = name.split_once('/') {
+            fs::remove_dir_all(out.path().join(parent))?;
+        } else {
+            fs::remove_dir(path)?;
+        }
+        assert_eq!(fs::read_dir(out.path())?.count(), 0);
+    }
     Ok(())
 }

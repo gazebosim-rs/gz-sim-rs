@@ -331,7 +331,7 @@ fn prime_and_arm(
     peer.drain(0, 0);
     sequence + 1
 }
-// A fixture-owned callback receipt is not a fence for the production listener.
+// Require the fixture-owned receipt and the production listener's actual state.
 // The unchanged full-due acquisition/counter window remains the demand oracle.
 #[derive(Debug, Default)]
 struct MatchingReceipt {
@@ -365,10 +365,11 @@ impl MatchingReceipt {
 }
 fn drop_feedback_after_matching_callback(
     peer: &mut Peer,
-    sender: &zenoh::Session,
+    server: &Server,
     key: &str,
 ) -> (u64, u64) {
     let deadline = Instant::now() + Duration::from_secs(5);
+    let sender = server.zenoh_session();
     let publisher = sender.declare_publisher(key.to_owned()).wait().unwrap();
     let receipt = Arc::new((Mutex::new(MatchingReceipt::default()), Condvar::new()));
     let observed = Arc::clone(&receipt);
@@ -392,7 +393,9 @@ fn drop_feedback_after_matching_callback(
                 "actual IMU demand callback deadline: route={key} expected={expected} snapshot={snapshot} after={after} receipt={state:?} remaining_ns={}",
                 deadline.saturating_duration_since(now).as_nanos()
             );
-            if state.acknowledges(expected, after, snapshot, now, deadline) {
+            if state.acknowledges(expected, after, snapshot, now, deadline)
+                && server.has_imu_subscriber().unwrap() == expected
+            {
                 break state.callbacks;
             }
             if state.callbacks <= after || state.last != Some(expected) {
@@ -693,7 +696,7 @@ fn real_wire_custom_world_packets_keep_motion_noise_demand_pause_reset_and_remov
             }
             drop_feedback_after_matching_callback(
                 &mut peer,
-                &server.zenoh_session(),
+                &server,
                 &options.topic_key("/m45/imu").unwrap(),
             );
             let mut no_demand = None;
@@ -1048,10 +1051,11 @@ fn imu_retirement_callback_handshake_sends_no_payload_and_does_not_advance() {
     );
     let (positive, negative) = drop_feedback_after_matching_callback(
         &mut peer,
-        &server.zenoh_session(),
+        &server,
         &options.topic_key("/m45/imu").unwrap(),
     );
     assert!(positive > 0 && negative > positive);
+    assert!(!server.has_imu_subscriber().unwrap());
     assert_eq!(
         (
             server.simulation().elapsed(),

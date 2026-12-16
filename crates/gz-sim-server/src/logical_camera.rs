@@ -361,6 +361,30 @@ impl Stream {
     }
 }
 impl Server {
+    /// Actual owned publisher matches `(image, frustum)` for one live camera.
+    ///
+    /// Subscriber-driven acquisition uses their union. Both route values remain
+    /// observable so one match cannot be mistaken for readiness of the other.
+    /// This does not tick, sample or change counters; viewer/Always policy is not
+    /// reported as a network match. A match does not prove delivery.
+    /// Unknown or retired identities return `LogicalCameraIdentity`; closed
+    /// worlds return `WorldClosed`, unavailable declarations `WorldNetwork`.
+    pub fn logical_camera_subscriber_matches(&self, sensor: u64) -> Result<(bool, bool), Error> {
+        if self.is_shutdown || self.world_io.session.is_closed() {
+            return Err(Error::WorldClosed);
+        }
+        let stream = self
+            .logical_cameras
+            .iter()
+            .find(|stream| stream.identity == sensor && stream.live(&self.simulation))
+            .ok_or(Error::LogicalCameraIdentity)?;
+        stream
+            .image
+            .matching()
+            .and_then(|image| stream.frustum.matching().map(|frustum| (image, frustum)))
+            .map_err(|error| Error::WorldNetwork(error.to_owned()))
+    }
+
     pub(super) fn refresh_logical_camera_interest(&mut self) {
         if self.interest_policy == InterestPolicy::Always {
             gz_sim_scene::clear_logical_camera_interest(&mut self.simulation);

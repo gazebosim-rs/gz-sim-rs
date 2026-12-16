@@ -402,7 +402,9 @@ def qualify(args):
         (output / name).mkdir(mode=0o700)
     prefix, work = output / "prefix", output / "prepare-work"
     owner = load_script("r9_process_owner", ROOT / "scripts/profile_process.py")
-    deadline = time.monotonic() + 1800
+    # Leave the separately owned server and partial archive their cleanup time.
+    # An enclosing verifier may shorten this budget; never renew the outer deadline.
+    deadline = owner.start_budget(os.environ.copy()) - 60
     result = dict(schema_version=1, state="FAILED", source_root=str(ROOT), original_output_root=str(output), prefix=str(prefix), work=str(work),
                   server_mode=selection["mode"], server_selection=selection, source_inputs={}, source_snapshot={},
                   stages=[], native_closure=[], errors=[], signal=None, process_exit_status="external_owner_must_observe")
@@ -484,6 +486,7 @@ def qualify(args):
     base_env = dict(PATH="/usr/bin:/bin",
                     LANG="C.UTF-8", LC_ALL="C.UTF-8", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1",
                     TMPDIR=str(output / "tmp"), XDG_CACHE_HOME=str(output / "cache"), PIP_CONFIG_FILE="/dev/null")
+    base_env[owner.DEADLINE_ENV] = str(deadline)
 
     def retain(path):
         item = file_card(path)

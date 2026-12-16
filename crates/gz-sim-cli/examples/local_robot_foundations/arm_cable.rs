@@ -234,6 +234,9 @@ fn cycle_with_scene(
     reverse_jaws: bool,
     out: Option<&Path>,
 ) -> Result<Metrics> {
+    if let Some(out) = out {
+        Recording::admit_output(out, &["particle-frames.json"])?;
+    }
     let mut r = Recording::new(xml, "arm_cable.sdf", "default")?;
     let c = Controller::new(&r.sim)?;
     let jaws = [
@@ -366,6 +369,10 @@ fn cycle_with_scene(
 }
 
 pub(super) fn run(out: &Path) -> Result<()> {
+    admit_output_files(out, &["comparison.json"])?;
+    for name in ["held", "open"] {
+        Recording::admit_output(&out.join(name), &["particle-frames.json"])?;
+    }
     let mut rows = vec![];
     for substeps in [1, 2, 4] {
         for closed in [true, false] {

@@ -275,6 +275,46 @@ struct Reading {
     diff_pressure: f64,
     temperature: f64,
 }
+// Poll the actual output registration while paused; never simulate readiness.
+fn wait_for_actual_demand(server: &Server, expected: &[(u64, bool)]) {
+    assert!(!expected.is_empty() && expected.len() <= 8);
+    assert!(server.simulation().is_paused());
+    let clock = (
+        server.simulation().elapsed(),
+        server.simulation().epoch(),
+        server.pending_steps(),
+    );
+    assert_eq!(clock.2, 0);
+    let before = readings(server);
+    let counters = format!("{:?}", server.counters());
+    let queued = server.counters().air_speeds_queued;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        assert!(
+            Instant::now() < deadline,
+            "actual air_speed demand deadline"
+        );
+        let matched = expected.iter().all(|&(identity, active)| {
+            server.has_air_speed_subscriber(identity).unwrap() == active
+        });
+        assert_eq!(
+            (
+                server.simulation().elapsed(),
+                server.simulation().epoch(),
+                server.pending_steps()
+            ),
+            clock
+        );
+        assert_eq!(readings(server), before);
+        assert_eq!(format!("{:?}", server.counters()), counters);
+        assert_eq!(server.counters().air_speeds_queued, queued);
+        assert!(Instant::now() < deadline, "late actual air_speed demand");
+        if matched {
+            break;
+        }
+        std::thread::yield_now();
+    }
+}
 fn readings(server: &Server) -> BTreeMap<usize, Reading> {
     server
         .simulation()
@@ -375,6 +415,19 @@ fn cutoff(
     recording: &mut [bool],
     sequences: &mut [u64],
 ) {
+    let expected: Vec<_> = indices
+        .iter()
+        .map(|&index| {
+            (
+                id(
+                    server.simulation(),
+                    &format!("default::rig{index}::body::air_speed"),
+                ),
+                true,
+            )
+        })
+        .collect();
+    wait_for_actual_demand(server, &expected);
     let now = server.simulation().elapsed().as_millis() as u64;
     let target = (now / 40 + 1) * 40;
     for &index in indices {
@@ -535,6 +588,7 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
         assert_eq!(server.counters().air_speeds_queued, count_before);
         peer.unwatch(0);
         recording[0] = false;
+        wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], true)]);
         let deadline = Instant::now() + Duration::from_secs(5);
         while readings(&server).contains_key(&0) {
             assert!(Instant::now() < deadline);
@@ -554,6 +608,13 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
             peer.unwatch(index);
             *active = false;
         }
+        wait_for_actual_demand(
+            &server,
+            &identities
+                .iter()
+                .map(|&identity| (identity, false))
+                .collect::<Vec<_>>(),
+        );
         let epoch = server.simulation().epoch();
         assert!(server.apply_local_control(WorldControl {
             pause: true,
@@ -614,6 +675,10 @@ fn real_wire_pair_and_eight_keep_independent_packets_demand_noise_reset_and_reti
         let model = id(server.simulation(), "default::rig0");
         remove_through_canonical_service(&mut server, &network, &options, model);
         peer.assert_retired(0);
+        assert!(matches!(
+            server.has_air_speed_subscriber(identities[0]),
+            Err(Error::AirSpeedIdentity)
+        ));
         let before = readings(&server)[&1];
         for _ in 0..40 {
             step(&mut server, &mut peer, &recording, &mut sequences);
@@ -697,4 +762,88 @@ fn resolved_aliases_ninth_sensor_and_terminal_reset_refuse_without_state_mutatio
     );
     assert_eq!(server.counters().air_speeds_queued, count);
     server.shutdown();
+}
+
+#[test]
+fn actual_publisher_matching_is_per_id_read_only_and_lifecycle_bound() {
+    let network = Network::new();
+    let options = network.options();
+    let mut server = network
+        .server(load(&xml(2, false)), options.clone())
+        .unwrap();
+    let sender = server.zenoh_session();
+    let identities = [0, 1].map(|index| {
+        id(
+            server.simulation(),
+            &format!("default::rig{index}::body::air_speed"),
+        )
+    });
+    wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], false)]);
+    assert_eq!(
+        (
+            server.simulation().elapsed(),
+            server.simulation().epoch(),
+            server.pending_steps()
+        ),
+        (Duration::ZERO, 0, 0)
+    );
+    assert!(readings(&server).is_empty());
+    assert!(matches!(
+        server.has_air_speed_subscriber(u64::MAX),
+        Err(Error::AirSpeedIdentity)
+    ));
+    server.set_interest_policy(InterestPolicy::Always);
+    assert!(!server.has_air_speed_subscriber(identities[0]).unwrap());
+    server.set_interest_policy(InterestPolicy::Subscribers);
+    let routes = (0..2)
+        .map(|index| {
+            Route::message::<AirSpeed>(
+                options
+                    .topic_key(&format!("/m51/air_speed{index}"))
+                    .unwrap(),
+                "gz.msgs.AirSpeed",
+                None,
+                8192,
+                |message| message.header.as_ref(),
+            )
+        })
+        .collect();
+    let mut peer = Peer::new_unwatched(network.clients.clone(), routes);
+    peer.watch(0);
+    wait_for_actual_demand(&server, &[(identities[0], true), (identities[1], false)]);
+    peer.watch(1);
+    wait_for_actual_demand(&server, &[(identities[0], true), (identities[1], true)]);
+    peer.ready(&sender);
+    peer.unwatch(0);
+    wait_for_actual_demand(&server, &[(identities[0], false), (identities[1], true)]);
+    let owner = id(server.simulation(), "default::rig0");
+    remove_through_canonical_service(&mut server, &network, &options, owner);
+    assert!(matches!(
+        server.has_air_speed_subscriber(identities[0]),
+        Err(Error::AirSpeedIdentity)
+    ));
+    peer.assert_retired(0);
+    wait_for_actual_demand(&server, &[(identities[1], true)]);
+    peer.unwatch(1);
+    wait_for_actual_demand(&server, &[(identities[1], false)]);
+    assert_eq!(
+        (
+            server.simulation().elapsed(),
+            server.simulation().epoch(),
+            server.pending_steps()
+        ),
+        (Duration::ZERO, 0, 0)
+    );
+    sender.close().wait().unwrap();
+    assert!(matches!(
+        server.has_air_speed_subscriber(identities[1]),
+        Err(Error::WorldClosed)
+    ));
+    server.shutdown();
+    assert!(matches!(
+        server.has_air_speed_subscriber(identities[1]),
+        Err(Error::WorldClosed)
+    ));
+    peer.assert_all_retired();
+    peer.finish();
 }

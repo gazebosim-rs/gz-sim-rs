@@ -4,6 +4,7 @@
 """Keep Rust, general Python and GPU CI; C++ provisioning is retired."""
 from pathlib import Path
 import os
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,12 +17,26 @@ class SignedMetadataWorkflow(unittest.TestCase):
                         'artifacts/zenoh-native-reference', 'GZ_ZENOH_REFERENCE_ROOT',
                         'artifacts/check-signed-apt'):
             self.assertNotIn(retired, workflow)
-        for required in ('build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
-                         'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1',
-                         'unshare -Ur true', 'fail-fast: false', 'if-no-files-found: error',
-                         'python3 scripts/verify.py || status=$?',
-                         'python3 scripts/verify.py --renderer-companion || status=$?', 'exit "$status"'):
-            self.assertIn(required, workflow)
+        roles = {'verify-ordinary': '--ci-ordinary-core', 'verify-core-inputs': '--ci-headless-core',
+                 'verify-core-renderer': '--ci-renderer-core',
+                 'verify-renderer-inputs': '--renderer-companion'}
+        for role, flag in roles.items():
+            block = re.search(r'^  ' + role + r':\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)',
+                              workflow, re.MULTILINE | re.DOTALL).group(1)
+            for required in ('build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
+                             'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1',
+                             'unshare -Ur true', 'if-no-files-found: error', 'exit "$status"',
+                             'python3 scripts/verify.py ' + flag + ' --ci-run-name "$GZ_CI_RUN_NAME"'):
+                with self.subTest(role=role, required=required):
+                    self.assertIn(required, block)
+        # All four shards run even after a sibling failure; finalizers reject it.
+        self.assertEqual(workflow.count('      fail-fast: false'), 3)
+        self.assertEqual(workflow.count('        shard: [0, 1, 2, 3]'), 3)
+        self.assertEqual(workflow.count("      GZ_VERIFY_CI_SHARD_COUNT: '4'"), 3)
+        self.assertIn('needs: [verify-ordinary, verify-core-inputs, verify-core-renderer]', workflow)
+        self.assertIn('needs: [verify-renderer-inputs]', workflow)
+        self.assertIn('python3 scripts/verify.py --ci-aggregate-renderer --ci-run-name "$GZ_CI_RUN_NAME"', workflow)
+        self.assertIn('python3 scripts/verify.py --ci-aggregate-core --ci-run-name "$GZ_CI_RUN_NAME"', workflow)
 
     def test_authored_cpp_sources_and_dedicated_support_are_absent(self):
         # Source policy only; frozen artifacts, archives and shared C dependencies are not scanned.
