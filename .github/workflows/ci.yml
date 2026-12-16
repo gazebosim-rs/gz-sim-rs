@@ -2041,6 +2041,29 @@ jobs:
           compression-level: 1
           include-hidden-files: true
           if-no-files-found: error
+      - name: Admit optional build-only cache
+        id: cache_admission
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
+      - name: Save completed build-only cache
+        # A failed check stays failed; only a returned/reaped child admits products.
+        if: matrix.shard == 0 && always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.cache_admission.outputs.safe == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.qualification.outputs.reused != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          TAR_OPTIONS: ${{ steps.cache_admission.outputs.tar_options }}
+          ZSTD_CLEVEL: '1'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.GZ_VERIFY_BUILD_CACHE }}
+          key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-core:
     name: verify-core
     needs: [verify-ordinary, verify-core-inputs, verify-core-renderer]

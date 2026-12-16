@@ -85,9 +85,9 @@ class RuntimeCompilerCache(unittest.TestCase):
 
     def test_runtime_profile_enforces_safety_and_named_optimization(self):
         for package, optimization in (("gz-sim-cli", "1"), ("gz-physics-rapier", "2")):
-            identity = f"path+file:///fixture#{package}@1.2.0"
+            identity = f"path+file:///fixture#{package}@1.3.0"
             manifest = str(ROOT / "crates" / package / "Cargo.toml")
-            metadata = {"packages": [{"id": identity, "name": package, "version": "1.2.0", "manifest_path": manifest}]}
+            metadata = {"packages": [{"id": identity, "name": package, "version": "1.3.0", "manifest_path": manifest}]}
             event = {"reason": "compiler-artifact", "executable": "/fixture/program",
                      "manifest_path": manifest, "package_id": identity,
                      "target": {"kind": ["test"]},
@@ -101,7 +101,7 @@ class RuntimeCompilerCache(unittest.TestCase):
                 with self.subTest(package=package, key=key), self.assertRaises(ValueError):
                     QUALIFIER.check_runtime_profiles([dict(event, **{key: value})], metadata)
             if package == "gz-physics-rapier":
-                other_version = {"packages": [dict(metadata["packages"][0], version="1.2.1")]}
+                other_version = {"packages": [dict(metadata["packages"][0], version="1.3.1")]}
                 with self.assertRaisesRegex(ValueError, "safety policy"):
                     QUALIFIER.check_runtime_profiles([event], other_version)
         env = QUALIFIER.runtime_environment(Path("/target"), Path("/wrapper"), Path("/fresh-raw"))

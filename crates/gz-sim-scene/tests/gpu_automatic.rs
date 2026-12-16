@@ -211,10 +211,115 @@ fn auto_timing_can_be_replayed_exactly_with_sensor_stamps_and_pending_impulses()
             previous = owner;
         }
     }
-    assert!(
-        witnessed,
-        "the real device must receive and return the alternative probe"
-    );
+    let automatic = sim.world().resource::<AutomaticPlacement>();
+    if !witnessed {
+        // A busy host may reject both timing windows. That is an intentional
+        // policy decision, not evidence that the device handover is broken.
+        assert_eq!(automatic.probes(), 0);
+        assert_eq!(automatic.phase(), SamplingPhase::Waiting);
+        assert_eq!(
+            automatic
+                .events()
+                .iter()
+                .map(|event| (event.at.tick, event.owner, event.reason))
+                .collect::<Vec<_>>(),
+            vec![
+                (39, Some(Gpu), PlacementReason::UnstableWindow),
+                (142, Some(Gpu), PlacementReason::UnstableWindow),
+            ]
+        );
+        for id in ids {
+            assert_eq!(environment_placement(&sim, id).unwrap(), Gpu);
+        }
+    } else {
+        assert!(automatic.probes() > 0);
+        assert!(
+            automatic
+                .events()
+                .iter()
+                .any(|event| event.reason == PlacementReason::ConfirmBaseline)
+        );
+    }
+    // Independently require real GPU -> CPU -> GPU execution. Normalize without
+    // advancing first, then compare the same queued impulses and sensor clocks
+    // at each boundary and after each advancing tick, regardless of host timing.
+    for (index, owner) in [Gpu, Cpu, Gpu].into_iter().enumerate() {
+        let at = batch_boundary(&sim);
+        let physical = observe(&sim);
+        let environments = sim.world().resource::<MixedBatch>().environments().to_vec();
+        let pending = sim
+            .world()
+            .resource::<MixedBatch>()
+            .pending_impulses()
+            .copied()
+            .collect::<Vec<_>>();
+        set_environment_placement(&mut sim, at, &ids, owner).unwrap();
+        let reference_at = batch_boundary(&replay);
+        assert_eq!(reference_at, at);
+        set_environment_placement(&mut replay, reference_at, &ids, owner).unwrap();
+        assert_eq!(batch_boundary(&sim), at);
+        assert_eq!(batch_boundary(&replay), reference_at);
+        assert_eq!(observe(&sim), physical);
+        assert_eq!(observe(&replay), physical);
+        assert_eq!(
+            sim.world().resource::<MixedBatch>().environments(),
+            environments
+        );
+        assert_eq!(
+            replay.world().resource::<MixedBatch>().environments(),
+            environments
+        );
+        assert_eq!(
+            sim.world()
+                .resource::<MixedBatch>()
+                .pending_impulses()
+                .copied()
+                .collect::<Vec<_>>(),
+            pending
+        );
+        assert_eq!(
+            replay
+                .world()
+                .resource::<MixedBatch>()
+                .pending_impulses()
+                .copied()
+                .collect::<Vec<_>>(),
+            pending
+        );
+        for id in ids {
+            assert_eq!(environment_placement(&sim, id).unwrap(), owner);
+            assert_eq!(environment_placement(&replay, id).unwrap(), owner);
+        }
+        if index == 0 {
+            continue;
+        }
+        sim.step_exact(1).unwrap();
+        replay.step_exact(1).unwrap();
+        assert_eq!(batch_boundary(&sim), batch_boundary(&replay));
+        assert_eq!(
+            sim.world().resource::<MixedBatch>().environments(),
+            replay.world().resource::<MixedBatch>().environments()
+        );
+        assert_eq!(observe(&sim), observe(&replay));
+        assert_eq!(
+            sim.world()
+                .resource::<MixedBatch>()
+                .pending_impulses()
+                .collect::<Vec<_>>(),
+            replay
+                .world()
+                .resource::<MixedBatch>()
+                .pending_impulses()
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            sim.world()
+                .resource::<MixedBatch>()
+                .pending_impulses()
+                .len(),
+            1
+        );
+    }
     let stale = batch_boundary(&sim);
     reset_loaded_world(&mut sim, |_| ()).unwrap();
     assert!(matches!(

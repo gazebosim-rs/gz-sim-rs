@@ -22,7 +22,7 @@ CACHE_PIN = '0057852bfaa89a56745cba8c7296529d2fc39830'
 DOWNLOAD_PIN = 'd3f86a106a0bac45b974a628896c90dbdf5c8093'
 INPUTS = ('verify-ordinary', 'verify-core-inputs', 'verify-core-renderer', 'verify-renderer-inputs')
 PROFILE_INPUTS = INPUTS[1:]
-CACHE_SAVERS = INPUTS[:3]
+CACHE_SAVERS = INPUTS
 ROLES = (*INPUTS, 'verify-core', 'verify-renderer')
 
 
@@ -244,8 +244,8 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         for role in INPUTS:
             job = self.jobs[role]
             restore = named_step(job, 'Restore build-only cache')
-            save = named_step(job, 'Save completed build-only cache') if role in CACHE_SAVERS else None
-            selected = [(restore, 'restore')] + ([(save, 'save')] if save is not None else [])
+            save = named_step(job, 'Save completed build-only cache')
+            selected = [(restore, 'restore'), (save, 'save')]
             for block, action in selected:
                 self.assertIn('actions/cache/' + action + '@' + CACHE_PIN, block)
                 paths = block.split('          path: |\n', 1)[1].split('          key:', 1)[0]
@@ -265,10 +265,6 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             self.assertNotIn('continue-on-error', restore)
             self.assertNotIn('TAR_OPTIONS', restore)
             self.assertNotIn('ZSTD_CLEVEL', restore)
-            if save is None:
-                self.assertNotIn('name: Save completed build-only cache', job)
-                self.assertNotIn('name: Admit optional build-only cache', job)
-                continue
             if role in PROFILE_INPUTS:
                 self.assertIn('if: matrix.shard == 0 &&', save)
                 self.assertIn('if: matrix.shard == 0 &&', named_step(job, 'Admit optional build-only cache'))
@@ -287,7 +283,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                   '-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-')
         for role in INPUTS:
             restore = named_step(self.jobs[role], 'Restore build-only cache')
-            save = named_step(self.jobs[role], 'Save completed build-only cache') if role in CACHE_SAVERS else None
+            save = named_step(self.jobs[role], 'Save completed build-only cache')
             key = restore.split('          key: ', 1)[1].splitlines()[0]
             fallback = [line.strip() for line in restore.split('          restore-keys: |\n', 1)[1].splitlines()]
             self.assertTrue(key.startswith(prefix))
@@ -297,15 +293,17 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                 self.assertEqual(fallback[2:], [prefix.replace('${{ env.CHECK_NAME }}', 'verify-core-renderer')])
             else:
                 self.assertEqual(fallback[2:], [])
-            if save is None:
-                self.assertIn('--renderer-companion', named_step(self.jobs[role], 'Run python3 scripts/verify.py'))
-                self.assertIn('name: Retain separate coverage profiles', self.jobs[role])
-                continue
             self.assertIn('        timeout-minutes: 2\n', save)
             self.assertIn("steps.cache_admission.outputs.safe == 'true'", save)
             # Upload original verification data before trying any optional save.
             self.assertLess(self.jobs[role].index('name: Retain separate coverage profiles'),
                             self.jobs[role].index('name: Admit optional build-only cache'))
+        companion = self.jobs['verify-renderer-inputs']
+        self.assertIn('CHECK_NAME: verify-renderer\n', companion)
+        self.assertIn('--renderer-companion', named_step(companion, 'Run python3 scripts/verify.py'))
+        for name in ('Admit optional build-only cache', 'Save completed build-only cache'):
+            self.assertEqual(named_step(companion, name).strip(), named_step(self.jobs['verify-core-renderer'], name).strip(),
+                             'Companion must use the maintained shard0 completed-child admission/save unchanged')
         self.assertNotIn('name: Restore build-only cache', self.jobs['verify-core'])
 
     def test_index_outputs_and_exact_named_downloads_bind_both_original_component_bytes(self):
