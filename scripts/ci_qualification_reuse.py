@@ -475,6 +475,89 @@ def save_source_times(environment, root):
     source_time_write(cached, current, exclusive=False)
 
 
+def current_coverage_executables(environment, report, root, selected, scan_deadline):
+    """Bind archive eligibility to the current completed coverage Cargo graph."""
+    check = environment.get('CHECK_NAME')
+    if check == 'verify-ordinary':
+        return None
+    roles = {'verify-core-inputs': ('headless', '--ci-headless-core'),
+             'verify-core-renderer': ('renderer', '--ci-renderer-core'),
+             'verify-renderer': ('renderer', '--renderer-companion')}
+    if check not in roles:
+        raise ValueError('unknown compiler-cache role')
+    profile, flag = roles[check]
+    run, attempt = environment.get('GITHUB_RUN_ID', ''), environment.get('GITHUB_RUN_ATTEMPT', '')
+    if not all(re.fullmatch(r'[1-9][0-9]*', value) for value in (run, attempt)):
+        raise ValueError('invalid current compiler-cache run identity')
+    run_name = f'profiles-ci-{run}-{attempt}'
+    script = root / 'scripts/verify.py'
+    if (environment.get('GZ_CI_RUN_NAME') != run_name
+            or report.get('command') != [sys.executable, str(script), flag, '--ci-run-name', run_name]
+            or report.get('verifier_sha256') != hashlib.sha256(script.read_bytes()).hexdigest()):
+        raise ValueError('compiler-cache graph differs from current Source/role/run')
+    path = root / 'artifacts/coverage' / run_name / profile / (profile + '-build.stdout')
+    before = path.lstat()
+    stamp = lambda v: (v.st_dev, v.st_ino, v.st_uid, v.st_mode, v.st_nlink,
+                       v.st_size, v.st_mtime_ns, v.st_ctime_ns)
+    deadline = float(environment['GZ_VERIFY_DEADLINE'])
+    began = deadline - int(environment['GZ_VERIFY_WORK_SECONDS'])
+    earliest = time.time() - max(0, time.monotonic() - began)
+    if (path.resolve() != path or not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid() or before.st_nlink != 1
+            or before.st_mode & 0o022 or not 0 < before.st_size <= 32*1024**2
+            or not math.isfinite(deadline) or before.st_mtime < earliest - 1):
+        raise ValueError('unsafe or stale current Cargo graph')
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as source:
+        if stamp(os.fstat(source.fileno())) != stamp(before):
+            raise ValueError('current Cargo graph descriptor changed')
+        raw = source.read(32*1024**2 + 1)
+        if (len(raw) != before.st_size or stamp(os.fstat(source.fileno())) != stamp(before)
+                or stamp(path.lstat()) != stamp(before) or time.monotonic() >= scan_deadline):
+            raise ValueError('current Cargo graph changed or exceeded bound')
+    events = []
+    for line in raw.splitlines():
+        if line.startswith(b'{'):
+            if len(events) >= 20000 or time.monotonic() >= scan_deadline:
+                raise ValueError('current Cargo graph event budget exceeded')
+            events.append(json.loads(line))
+    terminal = {'reason': 'build-finished', 'success': True}
+    if (not events or len(events) > 20000 or events[-1] != terminal
+            or [row for row in events if isinstance(row, dict) and row.get('reason') == 'build-finished'] != [terminal]):
+        raise ValueError('current Cargo graph has no unique successful footer')
+    lane = selected / ('coverage-' + profile)
+    paths, inodes = set(), set()
+    owned_source = False
+    for row in events:
+        if time.monotonic() >= scan_deadline:
+            raise ValueError('current Cargo graph admission exhausted budget')
+        if not isinstance(row, dict) or row.get('reason') != 'compiler-artifact' or not row.get('executable'):
+            continue
+        executable = Path(row['executable'])
+        filenames = row.get('filenames', [])
+        if (not executable.is_absolute() or executable.resolve() != executable
+                or not executable.is_relative_to(lane) or str(executable) not in filenames):
+            raise ValueError('foreign current Cargo executable')
+        for name in [str(executable), *filenames]:
+            output = Path(name)
+            if not output.is_absolute() or output.resolve() != output or not output.is_relative_to(lane):
+                raise ValueError('foreign current Cargo output')
+            info = output.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                raise ValueError('unsafe current Cargo output')
+            paths.add(output)
+            # A direct Cargo binary may hardlink its deps output. Keep aliases
+            # of this exact current inode, never a guessed target-name match.
+            inodes.add((info.st_dev, info.st_ino))
+        manifest = Path(row.get('manifest_path', ''))
+        source = Path(row.get('target', {}).get('src_path', ''))
+        if (manifest.is_absolute() and manifest.is_relative_to(root)
+                and source.is_absolute() and source.is_relative_to(root)):
+            owned_source = True
+    if not paths or not owned_source:
+        raise ValueError('current Cargo graph lacks checkout-owned outputs')
+    return lane, paths, inodes
+
+
 def build_cache_tar_options(environment, report, root=Path('.')):
     """Filter save contents without changing cache paths/version or moving bytes."""
     if environment.get('TAR_OPTIONS'):
@@ -547,6 +630,7 @@ def build_cache_tar_options(environment, report, root=Path('.')):
     scan_started = time.monotonic()
     scan_deadline = min(scan_started + 20,
                         float(environment.get('GZ_VERIFY_DEADLINE', scan_started + 141)) - 120)
+    current_graph = current_coverage_executables(environment, report, workspace, selected, scan_deadline)
     entries = executable_count = executable_bytes = 0
     executables = []
     def inventory(directory):
@@ -628,6 +712,11 @@ def build_cache_tar_options(environment, report, root=Path('.')):
                         raise ValueError('compiler-cache executable bytes exceed bound')
                     if executable_count > 1500:
                         raise ValueError('compiler-cache executable inventory exceeds bound')
+                    if (current_graph is not None and path.is_relative_to(current_graph[0])
+                            and path not in current_graph[1]
+                            and (info.st_dev, info.st_ino) not in current_graph[2]):
+                        excluded.append(member(path))
+                        continue
                     name = re.sub(r'-[0-9a-f]{16}$', '', path.name)
                     priority = next((i for i, pattern in enumerate(CACHE_ELF_PRIORITY)
                                      if re.fullmatch(pattern, name)), None)

@@ -1284,6 +1284,85 @@ def validate_early_pressure(early, artifacts, directory):
     (directory / "early-pressure.json").write_text(json.dumps(early, indent=2) + "\n")
 
 
+@contextmanager
+def pressure_compiler_allocation(env, directory):
+    """Share four existing CPU slots through Cargo's native FIFO jobserver."""
+    build_env = dict(env, CARGO_BUILD_JOBS=str(min(int(env["CARGO_BUILD_JOBS"]), available_processors()-2)))
+    if available_processors() != 4 or env["CARGO_BUILD_JOBS"] != "4":
+        yield build_env, None
+        return
+    if any(env.get(name) for name in ("CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS")):
+        raise ValueError("foreign Cargo jobserver context refused")
+    profile_process.remaining_budget(env, 10)
+    directory_info = directory.lstat()
+    if (directory.resolve() != directory or not stat.S_ISDIR(directory_info.st_mode)
+            or directory_info.st_uid != os.getuid() or directory_info.st_mode & 0o022):
+        raise ValueError("unsafe Cargo jobserver parent")
+    private = Path(tempfile.mkdtemp(prefix="cargo-cpu-", dir=directory)).resolve()
+    owner = private.lstat()
+    fifo = private / "tokens"
+    descriptor = None; pin = None; failure = None
+    identity = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode, value.st_nlink)
+    try:
+        if not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(fifo)):
+            raise ValueError("Cargo jobserver path cannot be represented safely")
+        os.mkfifo(fifo, 0o600)
+        pin = fifo.lstat()
+        if (not stat.S_ISFIFO(pin.st_mode) or pin.st_uid != os.getuid()
+                or pin.st_nlink != 1 or stat.S_IMODE(pin.st_mode) != 0o600):
+            raise ValueError("unsafe Cargo jobserver FIFO")
+        descriptor = os.open(fifo, os.O_RDWR | os.O_NONBLOCK | os.O_NOFOLLOW)
+        if identity(os.fstat(descriptor)) != identity(pin):
+            raise ValueError("Cargo jobserver descriptor differs")
+        # Cargo owns one implicit slot. Three tokens provide the remaining slots;
+        # two are leased to the unchanged pressure processes before Cargo starts.
+        if os.write(descriptor, b"+++") != 3 or os.read(descriptor, 2) != b"++":
+            raise ValueError("Cargo jobserver allocation failed")
+        released = set(); lock = threading.Lock()
+        def reaped(index):
+            with lock:
+                if type(index) is not int or not 0 <= index < 2 or index in released:
+                    raise ValueError("invalid or repeated pressure token release")
+                profile_process.remaining_budget(env, 10)
+                if identity(fifo.lstat()) != identity(pin) or identity(os.fstat(descriptor)) != identity(pin):
+                    raise ValueError("Cargo jobserver identity changed")
+                if os.write(descriptor, b"+") != 1:
+                    raise ValueError("Cargo jobserver token return failed")
+                released.add(index)
+        build_env.pop("CARGO_BUILD_JOBS")
+        build_env["CARGO_MAKEFLAGS"] = "-j --jobserver-auth=fifo:" + str(fifo)
+        yield build_env, reaped
+        if released != {0, 1} or len(os.read(descriptor, 4)) != 3:
+            raise ValueError("Cargo jobserver leases were not fully retired")
+    except BaseException as error:
+        failure = error
+        raise
+    finally:
+        try:
+            if identity(private.lstat()) != identity(owner):
+                raise ValueError("Cargo jobserver directory changed; cleanup refused")
+            if pin is not None:
+                with os.scandir(private) as entries:
+                    names = []
+                    for entry in entries:
+                        names.append(entry.name)
+                        if len(names) == 2:
+                            break
+                if identity(fifo.lstat()) != identity(pin) or names != [fifo.name]:
+                    raise ValueError("Cargo jobserver path changed; cleanup refused")
+                if descriptor is not None and identity(os.fstat(descriptor)) != identity(pin):
+                    raise ValueError("Cargo jobserver descriptor changed; cleanup refused")
+                fifo.unlink()
+            private.rmdir()
+        except BaseException as error:
+            if failure is None:
+                raise
+            failure.add_note("Cargo jobserver cleanup refused: " + repr(error))
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
+
+
 def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, version, target=None, production_auditor=None):
     directory.mkdir(parents=True)
     raw_dir = directory / "raw"
@@ -1438,7 +1517,7 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
     else:
         def pressure():
             local_release_scope.pressure_cases(ROOT, directory, dict(env), [early["artifact"]],
-                                               prepared=Path(early["prepared"]))
+                                               prepared=Path(early["prepared"]), on_reaped=pressure_reaped)
         def build_and_tests():
             try:
                 return prepare_and_execute()
@@ -1455,7 +1534,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
             artifacts, libraries = early_work["prepared"]
             return qualify_profile_workloads(name, crates, command, directory, env, artifacts, libraries,
                                              pressure_external=True)
-        _, completed, remaining = profile_process.run_many([pressure, build_and_tests, remaining_courses], workers=3)
+        with pressure_compiler_allocation(env, directory) as (build_env, pressure_reaped):
+            _, completed, remaining = profile_process.run_many([pressure, build_and_tests, remaining_courses], workers=3)
     objects, artifacts, worker_objects, audit_objects, proto_auditors, proto_ids, build_events, module_proof = completed
     if early is not None:
         courses, module_proof = remaining

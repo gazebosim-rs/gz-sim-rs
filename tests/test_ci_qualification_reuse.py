@@ -186,6 +186,42 @@ class ExactReviewQualification(unittest.TestCase):
             with self.subTest(field=field, value=value):
                 self.assertFalse(reuse.completed_build_report(dict(failed, **{field: value}), 100))
 
+    def current_cargo_graph(self, root, selected, paths, profile='headless'):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import time
+        script = root / 'scripts/verify.py'
+        script.parent.mkdir(parents=True, exist_ok=True)
+        if not script.exists():
+            script.write_text('fixture verifier Source')
+        script.chmod(0o644)
+        manifest, source = root / 'Cargo.toml', root / 'src/lib.rs'
+        source.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text('[package]\nname="cache-graph-fixture"\nversion="0.0.0"\n')
+        source.write_text('pub fn fixture() {}\n')
+        manifest.chmod(0o644); source.chmod(0o644)
+        if (root / '.git').is_dir():
+            subprocess.run(['git', 'add', 'Cargo.toml', 'src/lib.rs'], cwd=root, check=True, timeout=5)
+        environment = dict(CHECK_NAME='verify-core-inputs' if profile == 'headless' else 'verify-core-renderer',
+            GITHUB_RUN_ID='20', GITHUB_RUN_ATTEMPT='2', GZ_CI_RUN_NAME='profiles-ci-20-2',
+            GZ_VERIFY_DEADLINE=str(time.monotonic()+300), GZ_VERIFY_WORK_SECONDS='1440')
+        flag = '--ci-headless-core' if profile == 'headless' else '--ci-renderer-core'
+        report = dict(build_cache_namespace=str(selected),
+            command=[sys.executable, str(script), flag, '--ci-run-name', 'profiles-ci-20-2'],
+            verifier_sha256=hashlib.sha256(script.read_bytes()).hexdigest())
+        graph = root / 'artifacts/coverage/profiles-ci-20-2' / profile / (profile+'-build.stdout')
+        graph.parent.mkdir(parents=True, exist_ok=True)
+        records = [dict(reason='compiler-artifact', executable=str(path), filenames=[str(path)],
+            manifest_path=str(manifest), package_id='path+fixture#cache-graph-fixture@0.0.0',
+            target=dict(name=path.name, src_path=str(source), kind=['lib']),
+            profile=dict(test=True, opt_level='1', debug_assertions=True, overflow_checks=True), features=[])
+            for path in paths]
+        graph.write_text(''.join(json.dumps(row)+'\n' for row in [*records, dict(reason='build-finished', success=True)]))
+        graph.chmod(0o644)
+        return environment, report, graph, records
+
     def test_build_save_requires_one_fresh_exact_deadline_owned_report_and_push(self):
         import subprocess
         import hashlib
@@ -221,6 +257,10 @@ class ExactReviewQualification(unittest.TestCase):
                        GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='1440', CHECK_NAME='verify-core-inputs',
                        GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='',
                        GITHUB_ACTIONS='true', GZ_CACHE_MUTABLE_CHECKOUT='1')
+            exe = selected / 'coverage-headless/debug/deps/current'
+            exe.parent.mkdir(parents=True, mode=0o700)
+            exe.write_bytes(b'\x7fELFcurrent'); exe.chmod(0o700)
+            self.current_cargo_graph(root, selected, [exe])
             reuse.restore_source_times(env, root)
             reuse.build_cache_admission(env, root)
             self.assertTrue(output.read_text().startswith('safe=true\ntar_options=--exclude-from='))
@@ -261,6 +301,60 @@ class ExactReviewQualification(unittest.TestCase):
             extra.parent.mkdir(); extra.write_text(report.read_text())
             reuse.build_cache_admission(env, root)
             self.assertEqual(output.read_text(), 'safe=false\n')
+
+    def test_current_coverage_graph_excludes_stale_variants_without_deleting_products(self):
+        import json
+        with tempfile.TemporaryDirectory(prefix='gz-current-cache-') as directory:
+            root = Path(directory).resolve()
+            base = root / 'cache'; selected = base / ('a' * 64)
+            deps = selected / 'coverage-headless/debug/deps'
+            deps.mkdir(parents=True, mode=0o700)
+            for parent in (base, selected, deps.parent.parent, deps.parent): parent.chmod(0o700)
+            (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
+            current = [deps / ('current-'+str(index)) for index in range(3)]
+            stale = [deps / ('local_robot_foundations-'+format(index, '016x')) for index in range(3)]
+            for path in current:
+                path.write_bytes(b'\x7fELFcurrent!'); path.chmod(0o700)
+            for path in stale:
+                path.write_bytes(b'\x7fELF'+b'x'*44); path.chmod(0o700)
+            alias = deps.parent / 'current-alias'
+            os.link(current[0], alias)
+            script = deps.parent / 'build/fixture/build-script-build'
+            script.parent.mkdir(parents=True); script.write_bytes(b'\x7fELFtool'); script.chmod(0o700)
+            env, report, graph, records = self.current_cargo_graph(root, selected, current)
+            env.update(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
+            original = {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode)
+                        for p in [*current, *stale, alias, script]}
+            with patch.object(reuse, 'CACHE_ELF_BYTES', 64):
+                options = reuse.build_cache_tar_options(env, report, root=root)
+            exclusions = set(Path(options.removeprefix('--exclude-from=')).read_text().splitlines())
+            member = lambda p: os.path.relpath(p, root)
+            self.assertTrue(all(member(path) in exclusions for path in stale))
+            self.assertTrue(all(member(path) not in exclusions for path in [*current, alias, script]))
+            self.assertEqual(original, {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode) for p in original})
+            valid = graph.read_bytes()
+            for change in ('missing', 'incomplete', 'failed_footer', 'wrong_run', 'foreign_path', 'wrong_source'):
+                try:
+                    altered_env, altered_report = dict(env), dict(report)
+                    rows = json.loads(json.dumps(records))
+                    if change == 'missing':
+                        graph.unlink()
+                    elif change == 'wrong_run':
+                        altered_env['GZ_CI_RUN_NAME'] = 'profiles-ci-20-1'
+                    elif change == 'wrong_source':
+                        altered_report['verifier_sha256'] = '0'*64
+                    else:
+                        if change == 'foreign_path':
+                            foreign = root / 'foreign'; foreign.write_bytes(b'\x7fELFforeign'); foreign.chmod(0o700)
+                            rows[0]['executable'] = str(foreign); rows[0]['filenames'] = [str(foreign)]
+                        if change != 'incomplete':
+                            rows.append(dict(reason='build-finished', success=change != 'failed_footer'))
+                        graph.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+                    with self.subTest(change=change), self.assertRaises((ValueError, FileNotFoundError)):
+                        reuse.build_cache_tar_options(altered_env, altered_report, root=root)
+                finally:
+                    graph.write_bytes(valid); graph.chmod(0o644)
+            self.assertEqual(original, {p: (p.read_bytes(), p.stat().st_ino, p.stat().st_mode) for p in original})
 
     def test_native_cache_tar_filter_preserves_v1_paths_current_lanes_and_all_source_bytes(self):
         import subprocess
@@ -314,10 +408,11 @@ class ExactReviewQualification(unittest.TestCase):
                 path.chmod(0o700)
             inputs = [path for tree in (base, downloads) for path in tree.rglob('*') if path.is_file()]
             original = {path: (path.read_bytes(), path.stat().st_mode) for path in inputs}
+            graph_env, graph_report, _, _ = self.current_cargo_graph(workspace, current, [fallback])
+            selection_env = dict(graph_env, GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS='')
             with patch.object(reuse, 'CACHE_ELF_BYTES', chosen.stat().st_size + fallback.stat().st_size):
                 options = reuse.build_cache_tar_options(
-                    dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS=''),
-                    dict(build_cache_namespace=str(current)), root=workspace)
+                    selection_env, graph_report, root=workspace)
             exclusion_file = Path(options.removeprefix('--exclude-from='))
             self.assertLess(len(options), 1024)
             self.assertEqual(exclusion_file.stat().st_mode & 0o777, 0o600)
@@ -331,8 +426,7 @@ class ExactReviewQualification(unittest.TestCase):
             first_control_bytes = first_control.read_bytes()
             with patch.object(reuse, 'CACHE_ELF_BYTES', chosen.stat().st_size + fallback.stat().st_size):
                 options = reuse.build_cache_tar_options(
-                    dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS=''),
-                    dict(build_cache_namespace=str(current)), root=workspace)
+                    selection_env, graph_report, root=workspace)
             exclusion_file = Path(options.removeprefix('--exclude-from='))
             self.assertNotEqual(first_control, exclusion_file)
             self.assertIn(member(first_control), exclusion_file.read_text().splitlines())
@@ -389,7 +483,7 @@ class ExactReviewQualification(unittest.TestCase):
             selected = base / ('a' * 64)
             selected.mkdir(mode=0o700)
             lock = base / '.lock'; lock.write_bytes(b''); lock.chmod(0o600)
-            environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
+            environment = dict(CHECK_NAME='verify-ordinary', GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
             report = dict(build_cache_namespace=str(selected))
             options = reuse.build_cache_tar_options(environment, report, root=root)
             exclusion_file = Path(options.removeprefix('--exclude-from='))
@@ -438,7 +532,7 @@ class ExactReviewQualification(unittest.TestCase):
             deps.mkdir(parents=True, mode=0o700)
             for path in (base, selected, selected / 'ordinary', deps.parent): path.chmod(0o700)
             lock = base / '.lock'; lock.write_bytes(b''); lock.chmod(0o600)
-            environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
+            environment = dict(CHECK_NAME='verify-ordinary', GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
             report = dict(build_cache_namespace=str(selected))
             original = deps / 'test'; original.write_bytes(b'\x7fELForiginal'); original.chmod(0o700)
             for name in ('unsafe name', 'unsafe[glob]'):
@@ -889,7 +983,7 @@ fn main() {
                 inputs[path] = path.read_bytes()
             with patch.object(reuse, 'CACHE_ELF_BYTES', 30):
                 options = reuse.build_cache_tar_options(
-                    dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
+                    dict(CHECK_NAME='verify-ordinary', GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
                     dict(build_cache_namespace=str(selected)), root=root)
             patterns = Path(options.removeprefix('--exclude-from=')).read_text().splitlines()
             self.assertNotIn(os.path.relpath(deps / 'local_robot_foundations-0123456789abcdef', root), patterns)
@@ -901,7 +995,7 @@ fn main() {
             for budget, fallback_fits in ((49, False), (50, True)):
                 with patch.object(reuse, 'CACHE_ELF_BYTES', budget):
                     options = reuse.build_cache_tar_options(
-                        dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
+                        dict(CHECK_NAME='verify-ordinary', GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
                         dict(build_cache_namespace=str(selected)), root=root)
                 patterns = Path(options.removeprefix('--exclude-from=')).read_text().splitlines()
                 for name in ('local_robot_foundations', 'terrain_walk', 'serial_transfer'):

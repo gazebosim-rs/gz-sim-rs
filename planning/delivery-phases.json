@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Attempt18 local normal failed on two test classes in21m50s without a budget/resource fault; hosted49714470576 failed in27m24s with three coverage budgets and a third fixture failure. Three test corrections and cache invalidation fixes are being batched; no new correction checks or acceptance."
+      "verification_status": "Attempt20 (12da2b4f, hosted49727642897) passed local normal and package components in21m24s; hosted coverage failed in27m34s. Current compiler-slot reclamation and current-executable cache corrections are independently reviewed but unchecked. Local audit and browser/control/shutdown proof remain incomplete; R14 is unaccepted."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23782,12 +23782,12 @@
   "current_delivery_group": "R14 installed RGBD and colored point clouds; cache invalidation and test fixture correction.",
   "current_development_phase": "R14",
   "board": {
-    "updated_at": "2026-12-16T05:13:05Z",
+    "updated_at": "2026-12-16T06:02:46Z",
     "current": {
-      "title": "R14: reducing rebuilds and overlapping long checks",
+      "title": "R14: reclaiming idle compiler capacity",
       "items": [
-        "Local verification finished in21m43s with one fixture failure; hosted coverage still exceeded its budget.",
-        "The correction retains cache reuse and numerical oracles while overlapping pressure execution with builds and optimizing XPBD."
+        "Local normal and packaging passed in21m24s; hosted coverage failed in27m34s. R14 remains unaccepted.",
+        "The correction returns pressure-test CPU slots to Cargo as processes finish, preserving test and coverage requirements."
       ]
     },
     "done": [
@@ -23800,8 +23800,8 @@
       "Report measured full duration and remaining bottlenecks before R14 acceptance."
     ],
     "blocker": {
-      "text": "Hosted executable rebuilding and long CLI contact cases still prevent successful qualification under30minutes.",
-      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49720825357"
+      "text": "Hosted builds kept a two-worker limit after pressure finished. Audit read allocation and browser proof also need correction.",
+      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49727642897"
     },
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
@@ -71811,12 +71811,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "build_pressure_overlap_and_xpbd_optimization",
+    "state": "adaptive_compiler_allocation_after_failed_attempt20",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-budget-boundary-20261216",
-    "parent_commit": "5bf673e2ccce8c6a1413071e521c7aab910dc7eb",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-adaptive-compiler-allocation-20261216",
+    "parent_commit": "12da2b4f7821ab8876980f06c8e600d0f40776ab",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Attempt19 local failed only the cache-budget fixture in21m43.498s; hosted49720825357 failed all three coverage budgets in27m25s. Current correction is unchecked.",
+    "verification_snapshot_status": "Attempt20 passed the local normal in21m21.500s and package chain; hosted coverage failed its budgets in27m34s. Local audit read allocation and browser proof also failed. Current correction is unchecked.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,7 +71841,7 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "Schema restoration preserved all production libraries; 567 executable rebuilds still cost8m45/11m44 in renderer jobs. Larger saved caches are not yet measured. Long CLI physical failure cases remain intact.",
+    "performance_effectiveness": "Early pressure builds took about one minute, but a static two-worker compiler cap stretched hosted full builds to14m15/14m20. Both complete renderer graphs rebuilt534 executables and reused45. Whole-cycle success remains unproven.",
     "obsolete_cleanup": {
       "records": 162,
       "elapsed_seconds": 26.789423149079084,
@@ -71851,34 +71851,29 @@
     }
   },
   "current_R14_verification": {
-    "state": "failed_attempt19_correction_in_progress",
+    "state": "failed_attempt20_correction_in_progress",
     "accepted": false,
-    "revision": "5bf673e2ccce8c6a1413071e521c7aab910dc7eb",
-    "run_id": 49720825357,
+    "revision": "12da2b4f7821ab8876980f06c8e600d0f40776ab",
+    "run_id": 49727642897,
     "attempt": 1,
-    "normal_actual_exit": 1,
-    "normal_elapsed_seconds": 1303.497844761936,
-    "Python_tests": 559,
-    "Python_elapsed_seconds": 155.707,
+    "normal_actual_exit": 0,
+    "normal_elapsed_seconds": 1281.5001877269242,
+    "local_controller_elapsed_seconds": 1284.333435201086,
+    "Python_tests": 561,
+    "hosted_Python_elapsed_seconds": 68.594,
     "hosted_state": "failure",
-    "hosted_elapsed_seconds": 1645,
+    "hosted_elapsed_seconds": 1654,
     "actual_failures": [
-      "Cache-budget boundary fixture expectation.",
-      "All three hosted coverage jobs exhausted their work budgets."
+      "All three hosted coverage jobs exhausted work budgets; a static two-worker Cargo cap left capacity unused after pressure ended.",
+      "Local independent audit reached its read allocation during final custody rehash, after four byte-exact RAW comparisons.",
+      "Finite browser event queue closed with4002; later caller received unattributed SIGTERM and control/shutdown proof remained incomplete."
     ],
     "correction_scope": [
-      "Correct the 49/50-byte boundary fixture.",
-      "Optimize the actual XPBD solver kernel with numerical safety checks retained.",
-      "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts."
+      "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
+      "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state.",
+      "Correct audit read allocation with preserved originals and authenticated completed-result reuse; complete finite browser proof."
     ],
-    "cleanup": {
-      "records": 162,
-      "elapsed_seconds": 26.789423149079084,
-      "free_before": 69049372672,
-      "free_after": 90868256768,
-      "actual_exit": 0
-    },
-    "next": "Complete implementation and independent Source review, including cache compatibility, before the final cycle."
+    "next": "Finish the bounded implementation and independent Source review before affected verification; never renew the expired attempt20 deadline."
   },
   "R14_previous_cache_capacity_selection": {
     "state": "cache_capacity_and_fresh_trigger_source_implementation",
@@ -72871,16 +72866,16 @@
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
   },
   "R14_verification_efficiency": {
-    "state": "build_pressure_overlap_and_xpbd_optimization",
+    "state": "adaptive_compiler_allocation_after_failed_attempt20",
     "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
-    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-budget-boundary-20261216",
-    "base": "5bf673e2ccce8c6a1413071e521c7aab910dc7eb",
+    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-adaptive-compiler-allocation-20261216",
+    "base": "12da2b4f7821ab8876980f06c8e600d0f40776ab",
     "accepted": false,
     "qualified": false,
     "checks_run": false,
-    "previous_normal_seconds": 1303.497844761936,
+    "previous_normal_seconds": 1281.5001877269242,
     "previous_installed_seconds": 182.68059463216923,
-    "previous_hosted_run": 49720825357,
+    "previous_hosted_run": 49727642897,
     "previous_hosted_conclusion": "failure",
     "changes": [
       "content-authenticated checkout timestamps and executable build cache",
@@ -72895,9 +72890,11 @@
       "Correct the three test fixtures without weakening their oracles.",
       "Correct the 49/50-byte boundary fixture.",
       "Optimize the actual XPBD solver kernel with numerical safety checks retained.",
-      "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts."
+      "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts.",
+      "Reclaim pressure CPU leases after individual processes are reaped using maintained Cargo jobserver coordination on four-CPU hosts.",
+      "Select current completed Cargo executable outputs before stale variants within the unchanged archive budget and priorities; preserve physical compiler products and report first-cycle cache state."
     ],
-    "next_action": "Complete implementation and independent Source review, including cache compatibility, before the final cycle."
+    "next_action": "Finish the bounded implementation and independent Source review before affected verification; never renew the expired attempt20 deadline."
   },
   "R14_previous_attempt17_checkpoint": {
     "current_R14_selection": {
@@ -73132,6 +73129,131 @@
       "blocker": {
         "text": "Hosted coverage rebuilt hundreds of test executables despite restored source timestamps. Whole-cycle throughput is not yet proven.",
         "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49714470576"
+      },
+      "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
+    }
+  },
+  "R14_previous_attempt19_checkpoint": {
+    "current_R14_selection": {
+      "state": "build_pressure_overlap_and_xpbd_optimization",
+      "owner_authorized": "2026-12-15",
+      "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-budget-boundary-20261216",
+      "parent_commit": "5bf673e2ccce8c6a1413071e521c7aab910dc7eb",
+      "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
+      "verification_snapshot_status": "Attempt19 local failed only the cache-budget fixture in21m43.498s; hosted49720825357 failed all three coverage budgets in27m25s. Current correction is unchecked.",
+      "contract": "docs/R14_INSTALLED_RGBD.md",
+      "checks_run": false,
+      "accepted": false,
+      "qualified": false,
+      "normal_result": null,
+      "hosted_result": null,
+      "timing_seconds": null,
+      "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results.",
+      "test_profile": {
+        "opt_level": 1,
+        "debug_assertions": true,
+        "overflow_checks": true,
+        "codegen_units": 16,
+        "package_opt_levels": {
+          "gz-physics-rapier:1.2.0": 2,
+          "gz-physics-multifidelity:1.2.0": 2,
+          "gz-physics-xpbd:1.2.0": 2,
+          "rapier3d-f64:0.36.1": 2,
+          "parry3d-f64:0.31.1": 2,
+          "glamx:0.3.1": 2,
+          "glam:0.33.12": 2,
+          "libm:0.2.16": 2
+        }
+      },
+      "performance_effectiveness": "Schema restoration preserved all production libraries; 567 executable rebuilds still cost8m45/11m44 in renderer jobs. Larger saved caches are not yet measured. Long CLI physical failure cases remain intact.",
+      "obsolete_cleanup": {
+        "records": 162,
+        "elapsed_seconds": 26.789423149079084,
+        "free_before": 69049372672,
+        "free_after": 90868256768,
+        "actual_exit": 0
+      }
+    },
+    "current_R14_verification": {
+      "state": "failed_attempt19_correction_in_progress",
+      "accepted": false,
+      "revision": "5bf673e2ccce8c6a1413071e521c7aab910dc7eb",
+      "run_id": 49720825357,
+      "attempt": 1,
+      "normal_actual_exit": 1,
+      "normal_elapsed_seconds": 1303.497844761936,
+      "Python_tests": 559,
+      "Python_elapsed_seconds": 155.707,
+      "hosted_state": "failure",
+      "hosted_elapsed_seconds": 1645,
+      "actual_failures": [
+        "Cache-budget boundary fixture expectation.",
+        "All three hosted coverage jobs exhausted their work budgets."
+      ],
+      "correction_scope": [
+        "Correct the 49/50-byte boundary fixture.",
+        "Optimize the actual XPBD solver kernel with numerical safety checks retained.",
+        "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts."
+      ],
+      "cleanup": {
+        "records": 162,
+        "elapsed_seconds": 26.789423149079084,
+        "free_before": 69049372672,
+        "free_after": 90868256768,
+        "actual_exit": 0
+      },
+      "next": "Complete implementation and independent Source review, including cache compatibility, before the final cycle."
+    },
+    "R14_verification_efficiency": {
+      "state": "build_pressure_overlap_and_xpbd_optimization",
+      "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-budget-boundary-20261216",
+      "base": "5bf673e2ccce8c6a1413071e521c7aab910dc7eb",
+      "accepted": false,
+      "qualified": false,
+      "checks_run": false,
+      "previous_normal_seconds": 1303.497844761936,
+      "previous_installed_seconds": 182.68059463216923,
+      "previous_hosted_run": 49720825357,
+      "previous_hosted_conclusion": "failure",
+      "changes": [
+        "content-authenticated checkout timestamps and executable build cache",
+        "shared sequential auxiliary/headless compiler lane with fresh execution and evidence",
+        "optimized wire-server profile with retained safety checks",
+        "bounded nested CLI parallelism",
+        "early invalid fold-clock and cable output admission",
+        "start renderer independently of auxiliary headless qualification",
+        "prepare and execute independent primary test roots longest first under shared admission",
+        "Authenticate complete unchanged watched schema directory closure before restoring its timestamps.",
+        "Fill remaining bounded executable cache space after priority roots.",
+        "Correct the three test fixtures without weakening their oracles.",
+        "Correct the 49/50-byte boundary fixture.",
+        "Optimize the actual XPBD solver kernel with numerical safety checks retained.",
+        "Overlap unchanged pressure tests with remaining target compilation; bind early and final Cargo artifacts."
+      ],
+      "next_action": "Complete implementation and independent Source review, including cache compatibility, before the final cycle."
+    },
+    "board": {
+      "updated_at": "2026-12-16T05:13:05Z",
+      "current": {
+        "title": "R14: reducing rebuilds and overlapping long checks",
+        "items": [
+          "Local verification finished in21m43s with one fixture failure; hosted coverage still exceeded its budget.",
+          "The correction retains cache reuse and numerical oracles while overlapping pressure execution with builds and optimizing XPBD."
+        ]
+      },
+      "done": [
+        "Gazebo Rust 1.0 remains accepted with its verified release assets.",
+        "R2–R9 through R12 remain closed; the R2–R9 browser exception remains waived and unverified.",
+        "R13 is shipped under its separate owner closeout exception; no incomplete tests are upgraded."
+      ],
+      "next": [
+        "Complete implementation, regression code and independent Source review before one consolidated final cycle.",
+        "Report measured full duration and remaining bottlenecks before R14 acceptance."
+      ],
+      "blocker": {
+        "text": "Hosted executable rebuilding and long CLI contact cases still prevent successful qualification under30minutes.",
+        "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49720825357"
       },
       "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
     }

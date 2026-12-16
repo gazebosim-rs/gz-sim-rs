@@ -83,8 +83,9 @@ def require_cases(stdout, names):
     require(sorted(passes) == sorted(names), "local case identity differs from the required names")
 
 
-def pressure_cases(root, directory, env, artifacts, *, prepared=None):
+def pressure_cases(root, directory, env, artifacts, *, prepared=None, on_reaped=None):
     """Run both previously worker-hosted, fully local pressure courses in this graph."""
+    require(on_reaped is None or callable(on_reaped), "pressure reap observer must be callable")
     source = root / SERIAL
     target = Path(env["CARGO_TARGET_DIR"]).resolve()
     matches = [a for a in artifacts if a["profile"]["test"] is True and
@@ -110,7 +111,14 @@ def pressure_cases(root, directory, env, artifacts, *, prepared=None):
                          cwd=root, env=local_env, directory=directory, label=label))
     # Separate processes isolate the two simulations. The maintained owner shares
     # its existing command cap/deadline/cancellation with all enclosing batches.
-    results = profile_process.run_many(jobs, workers=2)
+    def execute(index):
+        result = profile_process.run(**jobs[index])
+        # A normal return, including nonzero status, means the owner reaped this
+        # child. Exceptions may include failed cleanup and must retain the lease.
+        if on_reaped is not None:
+            on_reaped(index)
+        return result
+    results = profile_process.run_many([lambda index=index: execute(index) for index in range(len(jobs))], workers=2)
     require(len(results) == len(PRESSURE), "pressure process result roster changed")
     for channel in ("stdout", "stderr"):
         # Preserve original transcripts in stable case order; never invent an

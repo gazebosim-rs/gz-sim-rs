@@ -617,6 +617,12 @@ class CiOrdinaryGuardian(unittest.TestCase):
                 subprocess.run(["git", "init", "--quiet"], cwd=root, check=True, timeout=5)
                 (root / ".git").chmod(0o700)
                 subprocess.run(["git", "add", "scripts/verify.py"], cwd=root, check=True, timeout=5)
+                manifest, source = root / "Cargo.toml", root / "src/lib.rs"
+                source.parent.mkdir()
+                manifest.write_text('[package]\nname="cache-fixture"\nversion="0.0.0"\n')
+                source.write_text("pub fn fixture() {}\n")
+                manifest.chmod(0o644); source.chmod(0o644)
+                subprocess.run(["git", "add", "Cargo.toml", "src/lib.rs"], cwd=root, check=True, timeout=5)
                 began, deadline = 100.0, 100.0 + 29 * 60
                 now = [began]
                 base = root / "compiler-cache"
@@ -641,6 +647,19 @@ class CiOrdinaryGuardian(unittest.TestCase):
                     now[0] = child_deadline - 5
                     (kwargs["directory"] / "verification.stdout").write_text("partial original stdout")
                     (kwargs["directory"] / "verification.stderr").write_text("inner budget exhausted")
+                    if role != "verify-ordinary":
+                        profile = "headless" if role == "verify-core-inputs" else "renderer"
+                        executable = selected / ("coverage-" + profile) / "debug/deps/current-fixture"
+                        executable.parent.mkdir(parents=True, mode=0o700)
+                        executable.write_bytes(b"\x7fELFcurrent completed output"); executable.chmod(0o700)
+                        graph = root / "artifacts/coverage/profiles-ci-20-2" / profile / (profile + "-build.stdout")
+                        graph.parent.mkdir(parents=True)
+                        artifact = dict(reason="compiler-artifact", executable=str(executable), filenames=[str(executable)],
+                            manifest_path=str(manifest), package_id="path+fixture#cache-fixture@0.0.0",
+                            target=dict(name="current-fixture", src_path=str(source), kind=["lib"]),
+                            profile=dict(test=True, opt_level="1", debug_assertions=True, overflow_checks=True), features=[])
+                        graph.write_text(json.dumps(artifact) + "\n" + json.dumps(dict(reason="build-finished", success=True)) + "\n")
+                        graph.chmod(0o644)
                     return subprocess.CompletedProcess(command, 1, "partial original stdout", "inner budget exhausted")
 
                 with patch.object(verify, "ROOT", root), patch.object(verify, "__file__", str(script)), \

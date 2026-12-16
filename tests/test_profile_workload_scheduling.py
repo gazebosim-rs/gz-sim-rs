@@ -324,3 +324,137 @@ os.execvp(args[0],[*args,'-C','instrument-coverage'])
 
     def test_failed_complete_cargo_build_cannot_qualify_overlapping_pressure(self):
         self.early_pressure_exercise(fail_full=True)
+
+    def test_actual_cargo_fifo_reclaims_only_reaped_pressure_slots_without_exceeding_four(self):
+        import json
+        import time
+        if verify.profile_process._parallel_process_limit() < 3:
+            self.skipTest("three owned children required for Cargo/pressure slot control")
+        with tempfile.TemporaryDirectory(prefix="gz-cargo-fifo-") as temporary:
+            root = Path(temporary).resolve()
+            (root / "Cargo.toml").write_text('[workspace]\nmembers=["slot0","slot1","slot2","slot3"]\nresolver="2"\n')
+            for index in range(4):
+                member = root / f"slot{index}"; (member / "src").mkdir(parents=True)
+                (member / "Cargo.toml").write_text(f'[package]\nname="slot{index}"\nversion="0.1.0"\nedition="2024"\n')
+                (member / "src/lib.rs").write_text(f'pub fn value() -> usize {{ {index} }}\n')
+            wrapper = root / "compiler-wrapper"
+            wrapper.write_text('#!/usr/bin/python3\n'+r'''
+import os,sys,time
+from pathlib import Path
+args=sys.argv[1:]
+if '--crate-name' in args and args[args.index('--crate-name')+1].startswith('slot'):
+ root=Path(os.environ['SLOT_FIXTURE'])
+ name=args[args.index('--crate-name')+1]
+ (root/(name+'.started')).write_text(str(os.getpid()))
+ leased=sum(not (root/f'pressure{i}.reaped').exists() for i in range(2))
+ assert len(list(root.glob('slot*.started')))+leased<=4,'compiler/pressure allocation exceeded four'
+ until=min(float(os.environ['GZ_VERIFY_DEADLINE'])-1,time.monotonic()+8)
+ while not (root/'compilers.go').exists():
+  assert time.monotonic()<until,'compiler slot barrier expired'
+  time.sleep(.005)
+os.execvp(args[0],args)
+''')
+            wrapper.chmod(0o700)
+            environment = {k:v for k,v in os.environ.items() if not k.startswith(("CARGO_","RUST","LLVM_"))
+                           and k not in ("MAKEFLAGS","MFLAGS")}
+            environment.update(CARGO_BUILD_JOBS="4", CARGO_TARGET_DIR=str(root/"target"),
+                CARGO_NET_OFFLINE="true", CARGO_INCREMENTAL="0", RUSTUP_TOOLCHAIN="1.97.1",
+                RUSTC_WORKSPACE_WRAPPER=str(wrapper), SLOT_FIXTURE=str(root),
+                GZ_VERIFY_DEADLINE=str(min(float(os.environ.get("GZ_VERIFY_DEADLINE","inf")),time.monotonic()+60)))
+            subprocess.run(["cargo","generate-lockfile","--offline"],cwd=root,env=environment,
+                           capture_output=True,check=True,timeout=10)
+            pressure_children = {}; transitions = []
+            def wait_until(predicate):
+                until=min(float(environment["GZ_VERIFY_DEADLINE"])-2,time.monotonic()+8)
+                while not predicate():
+                    self.assertLess(time.monotonic(),until,"actual Cargo slot transition did not occur")
+                    time.sleep(.005)
+            with patch.object(verify,"available_processors",return_value=4):
+                with verify.pressure_compiler_allocation(environment,root) as (cargo_env,reaped):
+                    self.assertEqual(environment["CARGO_BUILD_JOBS"],"4")
+                    self.assertNotIn("CARGO_MAKEFLAGS",environment)
+                    self.assertNotIn("CARGO_BUILD_JOBS",cargo_env)
+                    fifo=Path(cargo_env["CARGO_MAKEFLAGS"].split('fifo:',1)[1])
+                    self.assertEqual(fifo.stat().st_mode & 0o777,0o600)
+                    def pressure(index):
+                        result=verify.profile_process.run([sys.executable,"-I","-B","-c",
+                            "from pathlib import Path; import os,time; r=Path(os.environ['SLOT_FIXTURE']); "
+                            f"r.joinpath('pressure{index}.started').touch(); until=time.monotonic()+8\n"
+                            f"while not r.joinpath('pressure{index}.stop').exists():\n"
+                            " assert time.monotonic()<until\n time.sleep(.005)\n"],
+                            cwd=root,env=environment,directory=root,label=f"pressure-{index}",
+                            timeout=10,termination_grace=.05,on_start=lambda child:pressure_children.setdefault(index,child))
+                        result.check_returncode()
+                        self.assertEqual(pressure_children[index].returncode,0)
+                        (root/f"pressure{index}.reaped").touch()
+                        reaped(index)
+                    def cargo():
+                        result=verify.profile_process.run(["cargo","build","--workspace","--locked","--offline","--message-format=json"],
+                            cwd=root,env=cargo_env,directory=root,label="compiler",timeout=20,termination_grace=.05)
+                        result.check_returncode()
+                        return verify.cargo_build_rows(result.stdout)
+                    def control():
+                        count=lambda:len(list(root.glob('slot*.started')))
+                        wait_until(lambda:all((root/f'pressure{i}.started').exists() for i in range(2)) and count()>=2)
+                        # With both leases live, a third compiler cannot start.
+                        time.sleep(.05); self.assertEqual(count(),2); transitions.append((2,2))
+                        (root/'pressure0.stop').touch()
+                        wait_until(lambda:(root/'pressure0.reaped').exists() and count()>=3)
+                        self.assertEqual(count(),3); transitions.append((3,1))
+                        (root/'pressure1.stop').touch()
+                        wait_until(lambda:(root/'pressure1.reaped').exists() and count()==4)
+                        transitions.append((4,0)); (root/'compilers.go').touch()
+                    _,_,rows,_=verify.profile_process.run_many([
+                        lambda:pressure(0),lambda:pressure(1),cargo,control],workers=4)
+                    self.assertEqual(len(rows),4)
+                    self.assertTrue(all(not row['fresh'] for row in rows))
+                self.assertFalse(fifo.exists())
+                self.assertFalse(list(root.glob('cargo-cpu-*')))
+            self.assertEqual(transitions,[(2,2),(3,1),(4,0)])
+            self.assertTrue(all(sum(pair)==4 for pair in transitions))
+            self.assertTrue(all(child.returncode==0 for child in pressure_children.values()))
+
+    def test_cargo_fifo_refuses_foreign_context_and_preserves_other_host_policy(self):
+        import time
+        with tempfile.TemporaryDirectory(prefix="gz-cargo-fifo-guards-") as temporary:
+            root=Path(temporary).resolve()
+            base={"CARGO_BUILD_JOBS":"4","GZ_VERIFY_DEADLINE":str(min(
+                float(os.environ.get("GZ_VERIFY_DEADLINE","inf")),time.monotonic()+30))}
+            with patch.object(verify,"available_processors",return_value=4):
+                for name in ("CARGO_MAKEFLAGS","MAKEFLAGS","MFLAGS"):
+                    with self.subTest(name=name),self.assertRaisesRegex(ValueError,"foreign"):
+                        with verify.pressure_compiler_allocation(dict(base,**{name:'--jobserver-auth=fifo:/foreign'}),root):
+                            self.fail("foreign jobserver admitted")
+                self.assertFalse(list(root.iterdir()))
+                for error in (RuntimeError("owned cleanup failed"),verify.profile_process.CommandInterrupted(signal.SIGTERM)):
+                    with self.subTest(error=type(error).__name__),self.assertRaises(type(error)):
+                        with verify.pressure_compiler_allocation(base,root) as (_,reaped):
+                            reaped(0)
+                            raise error  # The unconfirmed second child keeps its lease until batch abort.
+                    self.assertFalse(list(root.iterdir()))
+                with self.assertRaisesRegex(ValueError,"repeated"):
+                    with verify.pressure_compiler_allocation(base,root) as (_,reaped):
+                        reaped(0);reaped(0)
+                self.assertFalse(list(root.iterdir()))
+            with patch.object(verify,"available_processors",return_value=32):
+                with verify.pressure_compiler_allocation(dict(base,CARGO_BUILD_JOBS='8'),root) as (env,reaped):
+                    self.assertEqual(env,dict(base,CARGO_BUILD_JOBS='8'))
+                    self.assertIsNone(reaped)
+                self.assertFalse(list(root.iterdir()))
+
+    def test_pressure_reap_callback_does_not_free_an_unconfirmed_failed_cleanup(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory(prefix="gz-reap-callback-") as temporary:
+            root=Path(temporary).resolve();source=root/verify.local_release_scope.SERIAL
+            source.parent.mkdir(parents=True);source.write_text('// controlled source\n')
+            target=root/'target';target.mkdir();exe=target/'serial';exe.write_bytes(b'controlled executable')
+            artifact={'profile':{'test':True},'target':{'src_path':str(source),'kind':['example']},
+                      'executable':str(exe),'filenames':[str(exe)]}
+            env=dict(os.environ,CARGO_TARGET_DIR=str(target),LLVM_PROFILE_FILE=str(root/'raw/%p.profraw'))
+            for failure in (RuntimeError('owned cleanup failed'),verify.profile_process.CommandInterrupted(signal.SIGTERM)):
+                callback=Mock()
+                with self.subTest(failure=type(failure).__name__),patch.object(verify.profile_process,'run',side_effect=failure):
+                    with self.assertRaises(type(failure)):
+                        verify.local_release_scope.pressure_cases(root,root,env,[artifact],on_reaped=callback)
+                callback.assert_not_called()
+                self.assertFalse((root/'local-pressure.json').exists())

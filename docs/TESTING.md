@@ -110,7 +110,15 @@ On Linux hosts with at least four available CPUs, coverage first prepares the
 serial-transfer pressure executable with the same package selection, features,
 compiler wrapper and profile settings as the complete build. An owned immutable
 copy runs the two unchanged pressure courses while Cargo builds the remaining
-targets, with two CPUs reserved from that build. The full build must reproduce
+targets. On four-CPU hosts using the default four build jobs, Cargo's existing
+GNU FIFO jobserver shares exactly four slots: one implicit Cargo slot and three
+tokens, with two tokens leased to pressure. Each token returns only after the
+maintained owner reaps that pressure child, allowing Cargo to grow from two to
+three to four jobs instead of retaining two jobs after pressure finishes. The
+owned0600 FIFO is identity-checked and removed after all jobs retire; foreign
+jobserver flags are refused. The capability reaches only the compiler command,
+not runtime/discovery contexts. Other allocations retain the existing policy.
+This uses no additional runner or watcher. The full build must reproduce
 the exact early Cargo artifact identity and executable bytes. All pressure cases,
 fresh RAW and original transcripts are required; they are not executed a second
 time later. Smaller hosts retain the existing sequential preparation path. This

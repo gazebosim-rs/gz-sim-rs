@@ -1,33 +1,41 @@
-# Current R14 work: reuse compiler products and overlap pressure tests with builds
+# Current R14 work: reclaim compiler capacity after pressure tests
 
-R14 remains unaccepted. Exact candidate `5bf673e2` completed local verification
-in **21m43.498s**, failing only a cache-budget test expectation. All local Rust
-roots, strict coverage, pressure courses and auxiliary checks passed. Hosted run
-[49720825357](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49720825357)
-finished failed in **27m25s**; all three coverage jobs exhausted their budgets.
-All nineteen failed or incomplete attempts retain their original outcomes.
+R14 remains unaccepted. Exact candidate `12da2b4f` passed the complete local
+staged hook in **21m21.500s**; its controller and parallel package chain finished
+in **21m24.333s**. Headless passed 4,374 tests, renderer 3,785 and Python 561;
+strict coverage, pressure courses and auxiliary wire checks passed. Package
+DATA review also passed. These component results remain valid recorded outcomes.
 
-The schema timestamp correction eliminated production-library rebuilds in both
-renderer jobs: 710 non-executable artifacts were fresh, but 567 executables were
-rebuilt. Builds took 8m45s for Core Renderer and 11m44s for Companion. The latest
-saved executable caches are larger than the restored caches; their improved
-reuse has not yet been measured. Long CLI contact cases also remained unfinished.
-Those cases exercise real physical failure and retain their complete simulations.
+Hosted run [49727642897](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49727642897)
+finished failed in **27m34s**. Ordinary checks passed, but all three coverage
+jobs exhausted their budgets. The completed renderer diagnostics identify a
+regression: Cargo retained a two-worker limit after pressure tests finished.
+Full builds took 14m15s and 14m20s, with 534 executable rebuilds and only 45 fresh
+executables. All four hosted renderer pressure courses passed, but too little
+time remained for the primary and CLI test targets. No Rust assertion failure
+appeared in these two complete ZIPs; the headless ZIP is incomplete.
 
-The current batch corrects the cache-budget boundary fixture, optimizes the XPBD
-solver at level 2 while retaining debug assertions and overflow checks, and starts
-the unchanged pressure tests before the complete target build finishes. Exact
-Cargo graph, executable identity, fresh counters and all tests remain required.
-Cache compatibility and resource admission must be reviewed before release; no
-speedup or successful end-to-end duration is claimed from these Source changes.
+The bounded correction in `gz-sim-r14-adaptive-compiler-allocation-20261216`, over
+`12da2b4f`, returns each pressure worker's CPU slot to Cargo after its process is
+reaped. Use Cargo's existing jobserver protocol on four-CPU hosts; preserve the
+larger-host path, exact test rosters, compiler safety settings and resource guards.
+The same executable-cache budget and priorities now select outputs from the
+current completed Cargo graph before older variants. In the measured cache,
+unreferenced variants consumed 46% of the budget; filtering them would retain
+100 more current executables. This changes archive admission only and deletes
+no compiler products. Its restore benefit begins after a corrected cache save;
+the first verification cycle must include its actual cache state and timing.
+Complete implementation, regression code, documentation and independent Source
+review before affected verification. No tests have run on this correction.
 
-Implementation is isolated in `gz-sim-r14-cache-budget-boundary-20261216`, over
-`5bf673e2`. Finish regression code, documentation and independent Source review
-before one consolidated final cycle. All setup, checks, evidence retention and
-cleanup share the original deadline below 30 minutes. Main remains `eb756a08`.
-The reviewed obsolete Docker cleanup freed 21.82 GB in 26.79 seconds, leaving
-90.87 GB free. Fuel, the live demo, compiler caches, frozen and pending trees and
-verification evidence were preserved. No qualification job is currently active.
+Two final-proof failures also remain: the independent local auditor reached its
+16 GiB read allocation during its final custody check, after all four RAW
+comparisons passed; and the finite browser showed an event-queue closure before
+control/shutdown proof completed. Original failures, outputs and the stopped
+qualification container remain preserved. The audit correction must authenticate
+existing results without replaying passed workloads. No successful whole-cycle
+throughput is claimed. Main remains `eb756a08`; Fuel, the persistent demo,
+compiler caches, evidence and pending/frozen worktrees remain protected.
 
 ## Previous checkpoint preserved
 
