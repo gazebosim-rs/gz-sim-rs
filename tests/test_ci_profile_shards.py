@@ -620,7 +620,7 @@ class CiOrdinaryGuardian(unittest.TestCase):
                     exclusion = Path(admitted["tar_options"].removeprefix("--exclude-from="))
                     self.assertEqual(exclusion.parent, selected)
                     self.assertEqual(exclusion.stat().st_mode & 0o777, 0o600)
-                    self.assertIn(str(exclusion), exclusion.read_text().splitlines())
+                    self.assertIn(os.path.relpath(exclusion, root), exclusion.read_text().splitlines())
                     self.assertFalse(json.loads(report_path.read_text())["passed"])
                     exclusion.unlink()  # Retire only this fixture's optional-save control file.
                     (root / "cache-output").unlink()

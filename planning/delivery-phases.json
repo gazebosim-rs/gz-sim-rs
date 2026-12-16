@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Thirteenth attempt failed: local archive cap before normal tests; four package components completed, application not run. Hosted49678335507/1 ordinary passed; all three coverage jobs exhausted the shared deadline and aggregate failed. Cache uploads still exceeded quota because absolute exclusions did not match the action workspace-relative members. Minimal helper/native-regression correction and 33GiB preservation allocation precede independent review and affected final checks. All original failures preserved; R14 unaccepted; throughput unproven."
+      "verification_status": "Attempt 14 failed and is retired. Local normal returned 1 in 1,324.079 seconds; 545 Python tests took 157.595 seconds and found eight stale-path subcase failures, plus one headless first-Clock timeout in the native suite. Hosted run 49684860651/1 was fully terminal at 01:02:52Z: ordinary found the same eight failures, companion evidence found one retained BrokenPipe diagnostic where a worker fixture expected Closed, and all three coverage jobs exhausted the shared budget. Three fixture corrections are independently Source-reviewed and unreleased; all deadline, reap and error guards remain. Package and application components completed separately. The 1.594 GB cache footprint improves storage, not phase qualification. All fourteen failures are preserved; R14 is unaccepted."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23779,7 +23779,7 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R14 installed RGBD and colored point clouds; implementation in progress, unverified.",
+  "current_delivery_group": "R14 installed RGBD and colored point clouds; implementation complete, qualification pending.",
   "current_development_phase": "R14",
   "board": {
     "updated_at": "2026-12-14T17:24:31.911052Z",
@@ -23958,7 +23958,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Complete the workspace-relative compiler-cache exclusion correction, independent Source review and affected final qualification. Preserve all thirteen failed/incomplete attempts and every original; R14 remains unaccepted.",
+  "current_development_task": "Finish exact bindings and independent whole-batch review for three fixture corrections after failed, retired attempt 14: relative cache-member expectation, optional Clock route readiness and retained shutdown diagnostics with actual reap checks. Preserve every failed result and original; R14 is unaccepted.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71812,12 +71812,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "cache_member_correction_source_complete_review_pending",
+    "state": "three_fixture_corrections_source_clear_unreleased_after_failed_attempt14",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-members-20261216",
-    "parent_commit": "89bf7d6858a702d38bfd543faee1ee7c9829643d",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-relative-fixture-20261216",
+    "parent_commit": "ae08f60f5ad2aee2b0593025e267457f347da9ca",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Runtime implemented. Minimal archive-member correction, regression code and documentation complete; independent review precedes final checks.",
+    "verification_snapshot_status": "Runtime complete. Attempt 14 is failed and retired. Three fixture corrections are independently Source-reviewed and unreleased: relative member expectation, optional Clock matching and specific retained Shutdown diagnostic before immediate Closed with actual PIDfd reap.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,7 +71841,7 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "UNPROVEN. Latest hosted primary builds17m14s headless/11m42s renderer; all three coverage jobs timed out. Cache exclusions missed relative archive members.",
+    "performance_effectiveness": "Cache footprint improved from 11,296,602,304 to 1,593,965,673 bytes; successful whole-window qualification remains UNPROVEN.",
     "obsolete_cleanup": {
       "complete": true,
       "records": 18,
@@ -71854,7 +71854,7 @@
     }
   },
   "current_R14_verification": {
-    "state": "cache_member_correction_source_complete_review_pending",
+    "state": "three_fixture_corrections_source_clear_unreleased_after_failed_attempt14",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71872,7 +71872,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-members-20261216",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-relative-fixture-20261216",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71924,7 +71924,7 @@
       "protected": "Fuel78 ancestry records, live demo, all containers/images, Source/pending/frozen trees and ELF/RAW/archive verification evidence"
     },
     "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-fixture-isolation-20261215",
-    "current_parent": "89bf7d6858a702d38bfd543faee1ee7c9829643d",
+    "current_parent": "ae08f60f5ad2aee2b0593025e267457f347da9ca",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71957,9 +71957,9 @@
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
     "current_corrections": [
-      "Bind cache exclusions to trusted GITHUB_WORKSPACE and use the pinned action workspace-relative member paths; model outside-workspace paths and separate archive cwd in the native regression.",
-      "Reserve33GiB archive space for at most32GiB original executables; require80GiB initial SSD space. Preserve originals, failed archives and all original deadline/resource/PID guards.",
-      "Build and assemble the current-source package and obtain fresh finite clean-install/browser/owned-shutdown evidence; retain all existing strict gates."
+      "Expect the cache-control self-member in the pinned action workspace-relative namespace; retain physical path, ownership, failed-child and deadline controls.",
+      "Include the optional Clock route in existing same-sender temporary-publisher matching before the unchanged five-second readiness phase; retain first 1 ms Clock, canonical-payload and revision oracles. No product change.",
+      "Retain at most one specific queued Shutdown BrokenPipe before immediate Closed after actual PIDfd reap and complete diagnostic-thread join; preserve invalid MAX, ZERO timeout, five-second later shutdown and closed-input oracles. No production change."
     ],
     "fourth_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
@@ -72485,7 +72485,7 @@
       "accepted": false,
       "qualified": false
     },
-    "next_action": "Complete whole Source and procedure review; bind final tree and fresh resource/Main/API admission, then run the affected exact-source checks under one original deadline.",
+    "next_action": "Root completes exact Source/procedure bindings and fresh admission, then runs one consolidated affected final cycle. No source or qualification result transfers from failed attempt14.",
     "Main_integration": {
       "main": "eb756a08e759ea049397f28b0507f05151903734",
       "previous_main": "c999f33216051101fd2351418010115cecae60ad",
@@ -72592,6 +72592,146 @@
       "freed_observed_bytes": 27601960960,
       "protected_state_unchanged": true,
       "receipt": "gz-sim-r14-cache-capacity-20261215/artifacts/r14-installed-rgbd/docker-correction-cache-cleanup.json"
+    },
+    "fourteenth_attempt": {
+      "state": "FAILED_RETIRED",
+      "tree": "cb706755628170557b713643ee02537d483ef903",
+      "unqualified_commit": "ae08f60f5ad2aee2b0593025e267457f347da9ca",
+      "started_at": "2026-12-16T00:35:35.858693Z",
+      "original_deadline_utc": "2026-12-16T01:05:34.792440Z",
+      "normal_actual_exit": 1,
+      "normal_passed": false,
+      "hosted_run": 49684860651,
+      "hosted_attempt": 1,
+      "hosted_full_conclusion": "FAILURE",
+      "hosted_ordinary_conclusion": "FAILURE",
+      "ordinary_python_count": 545,
+      "ordinary_python_seconds": 58.802,
+      "ordinary_failed_role_event_subcases": 8,
+      "ordinary_failure_classes": 1,
+      "ordinary_failure": "Stale absolute self-member assertion; production exclusions correctly use workspace-relative tar members.",
+      "coverage_jobs": "ALL3_FAILED_SHARED_BUDGET",
+      "package_components_actual_exit": 0,
+      "package_build_seconds": 354.5995,
+      "package_build_breakdown_seconds": {
+        "copy": 46.9548,
+        "control": 128.766,
+        "helpers": 140.982,
+        "simulator": 19.018,
+        "worker": 16.348
+      },
+      "manifest_files": 1673,
+      "source_closure_files": 4526,
+      "source_closure_bytes": 180450137,
+      "source_closure_sha256_prefix": "dadf9611",
+      "renderer_harness_sha256_prefix": "0f171556",
+      "native_primary_build_seconds": {
+        "headless": 355,
+        "renderer": 372
+      },
+      "application_caller_actual_exit": 0,
+      "application_returned_reaped": true,
+      "application_seconds": 417.4831967,
+      "application_faults": [],
+      "application_final_guards_passed": true,
+      "installed_wire_seconds": 5.53,
+      "retained_examples": 41,
+      "browser_world_observed": true,
+      "browser_controls": [
+        {
+          "action": "Resume",
+          "epoch": 0,
+          "simulation_ns": 1000000,
+          "paused": false
+        },
+        {
+          "action": "Pause",
+          "epoch": 0,
+          "simulation_ns": 68464000000,
+          "paused": true
+        },
+        {
+          "action": "Reset",
+          "epoch": 1,
+          "simulation_ns": 0,
+          "paused": true
+        }
+      ],
+      "owned_launcher_actual_exit": 0,
+      "qualification_container_stopped": true,
+      "container_exit": 137,
+      "container_PID1": "idle_sleep_not_application",
+      "first_stop_guard": "REFUSED_before_write_due_to_incorrect_writable_control_mount_expectation",
+      "corrected_stop_guard": "Required_readonly_identity_guard_passed_before_owned_stop",
+      "temporary_tab_closed": true,
+      "owner_demo_running": true,
+      "success_audits_executed": false,
+      "accepted": false,
+      "qualified": false,
+      "whole_window_speed_pass": false,
+      "pressure_components_seconds": {
+        "headless_half_ms": 632.79,
+        "headless_historical": 283.44,
+        "renderer_half_ms": 632.67,
+        "renderer_historical": 289.34,
+        "all_four_passed": true
+      },
+      "root_actual_exit": 1,
+      "root_elapsed_seconds": 1327.2306357,
+      "root_faults": [],
+      "normal_returned_reaped": true,
+      "normal_seconds": 1324.0787264,
+      "local_python_count": 545,
+      "local_python_seconds": 157.595,
+      "local_python_failed_role_event_subcases": 8,
+      "headless_wire_failed_case": "actual_wire_commands_drive_one_body_and_all_three_feedback_streams_through_lifecycle",
+      "headless_wire_failure": "First Clock expected1ms after revision0; observedNone revision0; five-second phase timeout.",
+      "original_wire_timeout_cause": "UNKNOWN; compatible with Source-proven missing Clock route matching guard",
+      "retained_stage": "cb706755628170557b713643ee02537d483ef903-79pgqhd4",
+      "retained_stage_members": 4320,
+      "retained_stage_missing": 21,
+      "all_hosted_jobs_terminal": true,
+      "hosted_last_completed_at": "2026-12-16T01:02:52Z",
+      "coverage_shared_budget_seconds": 1740,
+      "aggregate_conclusion": "FAILURE",
+      "success_readers_executed": false,
+      "whole_profile_strict_outcome": "UNKNOWN",
+      "saved_cache_bytes": {
+        "headless": 733112981,
+        "renderer": 860852692,
+        "both_retained": true,
+        "total": 1593965673,
+        "previous_total": 11296602304
+      },
+      "companion_worker_failure": {
+        "case": "worker::timeout_leaves_handle_available_for_a_later_reap",
+        "old_assertion_line": 255,
+        "observed": "Io(BrokenPipe, OS32) after shutdown where fixture expected immediate Closed",
+        "other_worker_cases_passed": 33,
+        "source_contract": "try_reply drains retained failed diagnostics before Closed",
+        "precise_scheduling_interleaving": "UNKNOWN",
+        "fix": "At most one specific queued BrokenPipe then immediate Closed; actual PIDfd reap and diagnostic shutdown completion required."
+      },
+      "hosted_headless_and_core_renderer_failed_test_rows_in_captured_channels": 0,
+      "hosted_primary_build_seconds": {
+        "headless": 1269,
+        "companion_renderer": 1068,
+        "core_renderer": null
+      }
+    },
+    "next_initial_capacity": {
+      "required_free_GiB": 80,
+      "cleanup_actual_exit": 0,
+      "obsolete_records_removed": 13,
+      "cleanup_seconds": 5.232263619,
+      "free_before_bytes": 69871525888,
+      "free_after_bytes": 88626442240,
+      "freed_bytes": 18754916352,
+      "initial_floor_restored_at_observation": true,
+      "fresh_admission_required": true,
+      "images_containers_Fuel_demo_pending_evidence_preserved": true,
+      "cleanup_receipt": "artifacts/r14-installed-rgbd/docker-fixture-branch-cleanup.json",
+      "next_launch_executed": false
     }
   },
   "R14_previous_cache_capacity_selection": {

@@ -464,7 +464,7 @@ impl Peer {
     pub fn ready_in_phase(&self, sender: &zenoh::Session, phase: &str) {
         assert!(phase.len() <= 64);
         self.check_clock();
-        let publishers: Vec<_> = self
+        let mut publishers: Vec<_> = self
             .channels
             .iter()
             .filter(|channel| channel.subscriber.is_some())
@@ -475,6 +475,10 @@ impl Peer {
                     .unwrap()
             })
             .collect();
+        // Require the sending session's Clock subscriber route before publishing.
+        if let Some((_, _, key)) = &self.clock {
+            publishers.push(sender.declare_publisher(key.clone()).wait().unwrap());
+        }
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             if publishers

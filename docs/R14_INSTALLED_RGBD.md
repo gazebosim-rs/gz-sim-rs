@@ -6,6 +6,92 @@
 The owner authorized implementation through completion on 2026-12-15. This is
 one bounded increment toward the existing 2.0 robot-application milestone, with
 at most five working days including independent review and required verification.
+Attempt 14 is fully failed and retired. Local Root returned 1 in
+1,327.2306357 seconds (22m07s), without faults; its normal controller returned
+and reaped 1 in 1,324.0787264 seconds. The 545 Python tests took 157.595 seconds
+and found the same eight role/event failures from one stale path expectation.
+One headless wire test also timed out waiting for its first 1 ms Clock after
+revision 0; no Clock was observed. The retained stage has 4,320 members and
+21 missing items. No success readers ran; whole-profile strict results remain
+unknown. Hosted run 49684860651/1 finished failed at 2026-12-16T01:02:52Z:
+ordinary found the same fixture class in 58.802 seconds, all three coverage jobs
+exhausted their 1,740-second shared budget, and aggregation failed. Completed
+companion evidence also found one worker-fixture failure (33 other cases passed):
+a queued BrokenPipe diagnostic was returned where the test expected immediate
+Closed after shutdown. Captured headless and Core-renderer channels contained no
+failed test rows; this does not qualify their incomplete whole profiles. Hosted
+primary builds took 21m09s headless and 17m48s companion renderer.
+
+The next isolated Source batch fixes that expected member with `os.path.relpath`
+and adds the optional Clock route to the existing same-sender temporary-publisher
+matching guard. The original five-second deadline, first-1-ms oracle and canonical
+Clock validation remain unchanged; no product behavior or test workload changes.
+Source review proves the missing readiness guard, while the original timeout's
+cause remains unknown. The third fixture correction
+allows at most one specific queued Shutdown BrokenPipe before requiring immediate
+Closed, and adds actual PIDfd reap and diagnostic-join assertions. The existing
+invalid-MAX, ZERO timeout, five-second later reap and closed-input checks remain
+unchanged. This follows the Source contract for retained diagnostics; the exact
+worker scheduling interleaving remains unknown. All three corrections are
+independently Source-reviewed and unreleased; they do not upgrade any failed result.
+
+The package, pressure and finite application components described below remain
+completed components, not phase acceptance. Cache uploads now retain 733,112,981
+headless bytes and 860,852,692 renderer bytes: approximately 1.594 GB together,
+compared with the previous 11.296 GB. This measures a footprint improvement,
+not a passing whole-window speedup. Reviewed cleanup of 13 obsolete private
+Deb/APT/config build-cache records returned zero in 5.232263619 seconds,
+restoring free SSD space from 69,871,525,888 to 88,626,442,240 bytes. Images,
+containers, Fuel, the demo, pending trees and evidence remained protected. The
+80 GiB initial floor was restored at that observation; a new launch still requires
+fresh admission. All fourteen failed or incomplete attempts remain preserved.
+R14 is unaccepted. Finish the whole Source batch and independent review before
+one affected final verification cycle.
+
+## Earlier checkpoint within attempt 14
+
+Attempt 14 is active on reviewed tree
+`cb706755628170557b713643ee02537d483ef903`, draft
+`ae08f60f5ad2aee2b0593025e267457f347da9ca`, started at
+2026-12-16T00:35:35.858693Z. Its original deadline is 01:05:34.792440Z.
+Local normal qualification is still pending. Hosted run 49684860651/1 has an
+ordinary-job failure: 545 Python tests took 58.802 seconds and reported eight
+role/event subcase failures from one stale absolute-path assertion. The helper
+correctly writes workspace-relative archive members. The next isolated Source
+correction changes only that expected self-member to `os.path.relpath`; it is
+independently reviewed but unreleased. Remaining coverage jobs and the complete
+attempt outcome are unknown. Root will batch any other actual failures before
+rerunning affected checks.
+
+The fresh package's build, assembly, extraction and relocation components all
+returned zero. Build time was 354.5995 seconds: cache copy 46.9548, control 128.766,
+helpers 140.982, simulator 19.018 and worker 16.348 seconds. The installed manifest
+contains 1,673 files. Fresh Source closure accounts for 4,526 files and
+180,450,137 bytes; native harness builds finished in 5m55s headless and 6m12s
+renderer. All four pressure cases passed: headless 632.79/283.44 seconds and
+renderer 632.67/289.34 seconds. These component results do not establish a normal
+or strict-coverage pass. A later launch still requires fresh 80 GiB initial SSD
+admission; approximately 70 GB is currently free, below that floor. A further
+cleanup plan is Source-only; no deletion or new launch is implied.
+
+The finite application caller returned and reaped zero in 417.4831967 seconds
+without faults and with its final guards passing. The installed wire case passed
+in 5.53 seconds and all 41 retained examples completed. Browser tab 33 displayed
+the world and acknowledged Resume (epoch 0, 1,000,000 ns, unpaused), Pause (epoch 0,
+68,464,000,000 ns, paused), and Reset (epoch 1, 0 ns, paused). The owned launcher
+exited zero. The stopped qualification container reported exit 137 for its idle sleep PID 1;
+this is separate from the successful application exit.
+The first stop guard incorrectly expected a writable control mount and refused
+before writing; the corrected read-only identity guard then stopped the container.
+The refusal remains a refused method, not qualification. The temporary tab closed
+and the owner's persistent demo remained running.
+
+R14 remains unaccepted. No whole-window speedup or passing final qualification
+is claimed, and all thirteen previous failed or incomplete attempts remain
+preserved. The frozen active tree is unchanged.
+
+## Earlier checkpoint: attempt 13
+
 Runtime implementation is complete. Thirteen consolidated attempts remain
 failed or incomplete. The latest local attempt failed during executable
 preservation before its normal tests; the package components completed, while
@@ -31,8 +117,8 @@ explicit owner exception. Its incomplete hosted/official gates remain waived and
 unverified for R13 only; original failures remain failures. The separately
 Source-reviewed verification snapshot
 `2d208c6c67946064a73ec968d1bf5fa37038eea6` is an unverified ancestor contained
-in this R14 candidate, not its immediate parent. The current candidate is based
-on unqualified `89bf7d6858a702d38bfd543faee1ee7c9829643d`. R14 includes the
+in this R14 candidate, not its immediate parent. The current isolated fixture correction is based
+on unqualified `ae08f60f5ad2aee2b0593025e267457f347da9ca`. R14 includes the
 verification changes in its final measurement;
 no previous passing result transfers to the combined candidate.
 
