@@ -33,3 +33,10 @@ with positive separation and zero impulse. The handoff retires these rows,
 updates their solver caches and splits the island before sleeping the robot.
 Independent bodies and their loaded contacts retain their native ownership.
 [Serial arm tests and 10,000-cycle measurements](../../docs/measurements/local-manipulation/serial-switch-soak.md)
+
+The local foot reaction recorder can request the applied linear friction
+resultant of a grouped rigid constraint. Writeback stores it on the first
+active slot of the chunk and zeroes the remaining reporting slots. Summing
+the selected points gives the force impulse on that manifold exactly once.
+The solver still uses its separate warm-start fields. Recording defaults
+off, and its configuration is omitted from serialized integration parameters.

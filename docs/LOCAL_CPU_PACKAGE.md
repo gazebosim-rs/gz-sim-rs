@@ -3,9 +3,9 @@
 
 # Run local CPU robot physics on Linux x86-64
 
-Extract the archive in an empty directory. The package contains 23 Rust command binaries and runs simulation locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO. The gzweb-rs frontend is a separate installation; it is not bundled in this CPU archive.
+Extract the archive in an empty directory. The package contains 25 Rust command binaries and runs simulation locally on the CPU. The source revision and build toolchain are recorded in BUILD-INFO. The gzweb-rs frontend is a separate installation; it is not bundled in this CPU archive.
 
-This guide describes the 23-command CPU-only 1.2 recipe. The separately selected
+This guide describes the 25-command local CPU package. The separately selected
 [next-major R8 CPU/viewer candidate](R8_CPU_VIEWER_INSTALL.md) has a closed
 twenty-tool catalogue, six pinned frontend files and its own launcher and
 qualification requirements. Its explicit profile does not replace the 1.2
@@ -117,6 +117,27 @@ Run the stock differential-drive robot through a straight line, a left turn and 
 ```
 
 The browser needs support for named worlds. The viewer instructions include the tested source revision, its small compatibility patch and framing controls for the vehicle. [Open the drive replay and reproduce the viewer](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/drive-view.md)
+
+## Compare a humanoid foot landing
+
+Watch the right foot return to a tread on the seventh step of course 1061.
+The package contains the native reference recording from commit `fc80bd59`.
+The probe checks that the robot, motors and cached contacts match before
+comparing their subsequent motion. Use fresh output directories.
+
+```sh
+reference=share/gz-sim/return-load-1061
+./bin/soft_touchdown_probe landing --return-peak=1061 --reference "$reference/result.json"
+./bin/terrain_walk landing-comparison --compare-return-peak "$reference" landing
+./bin/gz-sim-rs landing-comparison --server --replay --web-viewer 9002
+```
+
+Open the paired replay and move the time slider through the sharp impact.
+The orange walker uses the previous controller and the teal walker uses
+the installed one. The colored dots show the last millisecond's upward
+normal force on both feet. The blue marks average the last 20 ms and the
+white line marks the robot's standing weight.
+[Open gz-web-rs](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
 
 ## Walk over uneven ground in 1.2.0
 

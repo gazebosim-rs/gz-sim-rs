@@ -50,7 +50,7 @@ pub use gz_physics_rapier::{
     BallJointState, BoundPointInterval, BoundTransferReceipt, ContactWarmstart,
     CornerImpactReceipt, DeckEdgeBearingReceipt, EdgeImpactReceipt, FaceBearingReceipt,
     FacePressureReceipt, FiniteEndpointCertificate, FiniteImpactReceipt, FleetIsolationStats,
-    FractionalBearingSpan, FractionalPointEvent, FractionalPointReceipt,
+    FootGroundImpulse, FractionalBearingSpan, FractionalPointEvent, FractionalPointReceipt,
     FrictionlessRecontactReceipt, HeldSupportStatus, InternalPointImpact, JointGravityLoad,
     LockedSubtreeInertia, MAX_ARTICULATED_CONTACT_SITES, MixedEdgeImpactReceipt, NormalReaction,
     OpeningEdgeImpactReceipt, PartitionBounds, PartitionBoxBounds, PlanarImpactReceipt,

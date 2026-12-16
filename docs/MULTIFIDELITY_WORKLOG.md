@@ -1,5 +1,49 @@
 # Local physics worklog
 
+## 2026-12-16 — Local terrain walking release cycle
+
+Begin at `fc80bd59`. Course 1061's right foot first touches at 19.906 s.
+With the current opt-in controller its worst 20 ms normal impulse is
+22.239 N·s, its 1 ms peak is 4.943 N·s, and its loaded contact points
+slide 21.047 mm in the next second. Compare from the same incident state
+and retained contact history. Aim to reduce that 20 ms push without a
+harder single tick or more sliding. Preserve the 1559 sharp-return result,
+the preceding matched strikes, ordinary planting, completed steps and reset.
+Measure per-foot normal and friction impulses and compare total 3D support
+with whole-body momentum plus gravity. Use all earlier cohorts and retain
+2017, 5119 and 8737 for evaluation after the controller is fixed. Record
+p95 in both run orders, and check the new replay in gz-web-rs.
+
+The revised controller stops searching downward once excess descent
+exceeds one planting stroke. From 19,908 matched samples and 12 retained
+contact points, the 1 ms peak fell to 2.819 N·s and the 20 ms peak to
+19.330 N·s. Loaded slide was 20.980 mm. Sustained support moved from 54
+to 107 ms. The optional native recorder now reports normal and linear
+friction impulses per foot and support. Independent Rust readback checked
+36 impulse and sliding windows against the recorder and whole-body
+momentum. The largest three-axis balance residual was 0.02744 N·s.
+
+All 152 landings per controller passed the reset and sustained-weight
+checks. Six landings changed across three courses and all six slid less.
+On the reserved courses the worst 20 ms impulse fell from 21.999 to
+19.381 N·s. The following step on each affected course had a slightly
+larger 20 ms peak. The matched course also cost more per step in both
+timing runs. The Linux package recipe includes a previous-controller
+recording, matched probe and full-walk verifier. The replay shows each
+millisecond in gz-web-rs. The next local iteration targets earlier weight
+transfer while retaining the peak and sliding improvements.
+[Measurements, timing and replay](measurements/local-manipulation/terrain-return-load.md)
+
+The first clean package build compiled all 25 executables and caught a
+stale license binding for the locked sdformat revision. Its LICENSE was
+unchanged but its NOTICE had changed. The corrected packager reads both
+files from the exact source that produced its binaries. The installed
+verifier also caught a difference between old and new recording formats.
+At tick zero, both formats have zero solved ground reactions. The verifier
+accepts the optional empty sensor reading, rejects malformed or nonempty
+readings, and still compares every other initial state field. The mixed
+recording passed the matched landing check with the same measured values.
+
 ## 2026-12-16 — Reducing the humanoid's sharpest return impact
 
 Start from `eb756a08`. On course 1559 step eight the left foot delivered

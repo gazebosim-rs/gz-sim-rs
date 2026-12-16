@@ -59,7 +59,9 @@ pub struct ContactData {
     /// The impulse applied to the second collider's rigid-body is given by `-impulse`.
     pub impulse: Real,
     /// The friction impulse along the vector orthonormal to the contact normal, applied to the first
-    /// collider's rigid-body.
+    /// collider's rigid-body. With grouped friction reporting enabled the first
+    /// solved slot of each rigid patch chunk holds the chunk's total; summation
+    /// across active slots gives the manifold resultant, in solver coordinates.
     pub tangent_impulse: TangentImpulse<Real>,
     /// The impulse retained for warmstarting the next simulation step.
     pub warmstart_impulse: Real,
@@ -950,6 +952,12 @@ impl Default for ContactManifoldData {
 }
 
 impl ContactManifoldData {
+    /// Whether this manifold was selected in the native solver graph. Sleeping
+    /// and disabled pairs may retain solver points and impulses from an older step.
+    pub fn participates_in_solver(&self) -> bool {
+        self.graph_pos.is_some()
+    }
+
     pub(crate) fn new(
         rigid_body1: Option<RigidBodyHandle>,
         rigid_body2: Option<RigidBodyHandle>,

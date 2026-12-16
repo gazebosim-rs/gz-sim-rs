@@ -37,6 +37,7 @@ pub(super) struct Cushion {
     height_adjustment_m: f64,
     // Absent in recordings made before speed-dependent braking was added.
     pub(super) descent_braking_m: Option<f64>,
+    pub(super) withheld_seek_m: Option<f64>,
     minimum_share_adjustment: f64,
 }
 
@@ -47,7 +48,8 @@ pub(super) struct CushionCommands {
     peak_up_m: f64,
     peak_down_m: f64,
     filtered_excess_ns: f64,
-    braking_recorded: Option<bool>,
+    braking_recorded: Option<(bool, bool)>,
+    stop_seeking: bool,
 }
 impl CushionCommands {
     pub(super) fn observe(
@@ -88,26 +90,53 @@ impl CushionCommands {
             // energies. Both use the same effective foot mass, so it cancels.
             let energy = incident_speed * incident_speed;
             let fraction = ((energy - 0.115_f64.powi(2)) / energy).max(0.);
-            let incident_travel_m = 0.150 * incident_speed * fraction;
-            let engagement = (incident_travel_m / 0.00125 - 1.).clamp(0., 1.);
-            let retreat_m =
-                engagement * (0.150 * (-previous.foot_vz_m_s[foot]).max(0.) * fraction).min(0.008);
+            // Reproduce the f64 order of the discrete switch: one ULP at this
+            // boundary changes every command through the rest of the response.
+            let incident_mm =
+                150. * incident_speed * (1. - (0.115 / incident_speed).powi(2)).max(0.);
+            let engagement = ((incident_mm - 1.25) / 1.25).clamp(0., 1.);
+            let current_speed = (-previous.foot_vz_m_s[foot]).max(0.);
+            let retreat_m = engagement * (0.150 * current_speed * fraction).min(0.008);
+            let stop =
+                self.stop_seeking || 150. * (current_speed - incident_speed) * engagement > 1.25;
+            let withheld_m = if stop { 0.008 * engagement } else { 0. };
+            let seek = if recorded
+                .as_ref()
+                .is_some_and(|c| c.withheld_seek_m.is_some())
+            {
+                withheld_m
+            } else {
+                0.
+            };
             let height_m = if braking.is_some() {
-                (0.001 * base_mm + retreat_m).clamp(-0.013, 0.013)
+                (0.001 * base_mm + retreat_m + seek).clamp(-0.013, 0.013)
             } else {
                 0.001 * base_mm
             };
-            Some((gap, height_m * envelope, retreat_m * envelope, filtered))
+            Some((
+                gap,
+                height_m * envelope,
+                retreat_m * envelope,
+                withheld_m * envelope,
+                filtered,
+                stop,
+            ))
         });
         match (recorded, expected) {
             (None, None) => {}
-            (Some(command), Some((gap, height, retreat, filtered)))
+            (Some(command), Some((gap, height, retreat, withheld, filtered, stop)))
                 if command
                     .descent_braking_m
                     .is_none_or(|v| (v - retreat).abs() <= 1e-14)
-                    && self
-                        .braking_recorded
-                        .is_none_or(|v| v == command.descent_braking_m.is_some())
+                    && command.withheld_seek_m.is_none_or(|v| {
+                        command.descent_braking_m.is_some() && (v - withheld).abs() <= 1e-14
+                    })
+                    && self.braking_recorded.is_none_or(|v| {
+                        v == (
+                            command.descent_braking_m.is_some(),
+                            command.withheld_seek_m.is_some(),
+                        )
+                    })
                     && command.unloaded_tick == gap
                     && command.step_index == plant.step_index
                     && command.swing_foot == foot
@@ -118,7 +147,11 @@ impl CushionCommands {
                     && command.horizontal_adjustment_m == 0.
                     && command.minimum_share_adjustment == 0. =>
             {
-                self.braking_recorded = Some(command.descent_braking_m.is_some());
+                self.braking_recorded = Some((
+                    command.descent_braking_m.is_some(),
+                    command.withheld_seek_m.is_some(),
+                ));
+                self.stop_seeking = stop;
                 self.ticks += 1;
                 self.peak_up_m = self.peak_up_m.max(command.height_adjustment_m);
                 self.peak_down_m = self.peak_down_m.max(-command.height_adjustment_m);
@@ -366,6 +399,35 @@ fn score(landings: &[Landing]) -> Value {
         "max_absolute_momentum_residual_ns":max(|w|w.full_second.vertical_momentum_residual_ns.abs()),
     });
     report
+}
+
+/// Score one specified return over a full second. The chronological maxima
+/// of the two different window lengths may occur on different ticks.
+pub(super) fn compare_return_step(old: &Landing, new: &Landing, step: u8) -> (bool, Value) {
+    // The first step swings the right foot (index 1). Run::read validates each side.
+    let side = usize::from(step % 2);
+    let values = |l: &Landing| {
+        let w = measured(l);
+        (
+            w.peak_1ms.both_ns,
+            w.peak_20ms.both_ns,
+            w.left_right_loaded_slip_m[side],
+        )
+    };
+    let (old_tick, old_window, old_slip) = values(old);
+    let (tick, window, slip) = values(new);
+    let sustained = new.transfer.sustained_start_offset_ms;
+    let passed = tick <= old_tick && window < old_window && slip <= old_slip && sustained.is_some();
+    (
+        passed,
+        json!({
+            "step":step, "swing_foot":if side == 1 { "right" } else { "left" },
+            "previous":{"peak_1ms_ns":old_tick,"peak_20ms_ns":old_window,"loaded_slip_m":old_slip,
+                        "sustained_start_offset_ms":old.transfer.sustained_start_offset_ms},
+            "current":{"peak_1ms_ns":tick,"peak_20ms_ns":window,"loaded_slip_m":slip,"sustained_start_offset_ms":sustained},
+            "passed":passed
+        }),
+    )
 }
 
 /// Compare closed-loop revisions over every paired landing. A shift in the

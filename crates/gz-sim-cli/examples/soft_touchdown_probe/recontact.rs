@@ -162,7 +162,10 @@ pub(super) fn describe(t: &Trial, side: usize) -> Result<Value> {
             .fold(0., f64::max)
     });
     let mut loaded_slip = [0.; 2];
+    let mut swing_slip_m = Vec::new();
+    let measure_vectors = rows[i].ground_reactions.is_some();
     for row in &rows[i..end] {
+        let mut swing_travel = 0.;
         let points = row
             .support_points
             .as_ref()
@@ -187,8 +190,15 @@ pub(super) fn describe(t: &Trial, side: usize) -> Result<Value> {
                         "loaded slip weights do not reconcile with the foot reaction".into(),
                     );
                 }
-                *distance += 0.001 * speed / weight;
+                let travel = 0.001 * speed / weight;
+                *distance += travel;
+                if foot == side {
+                    swing_travel = travel;
+                }
             }
+        }
+        if measure_vectors {
+            swing_slip_m.push(swing_travel);
         }
     }
     let sustained = rows[i..i + 400]
@@ -198,14 +208,16 @@ pub(super) fn describe(t: &Trial, side: usize) -> Result<Value> {
                 .all(|r| r.vertical_ground_impulses_ns[side] >= 0.1 * mass * 9.81 * 0.001)
         })
         .map(|w| w[0].tick_ms);
-    Ok(
-        json!({"sustained_start_ms":sustained,"integrated_loaded_slip_m":loaded_slip,"initial_pulse":pulse(rows,i,1,mass),"first_100ms":Window::measure(rows,i,100,side)?,
+    let mut response = json!({"sustained_start_ms":sustained,"integrated_loaded_slip_m":loaded_slip,"initial_pulse":pulse(rows,i,1,mass),"first_100ms":Window::measure(rows,i,100,side)?,
        "first_400ms":Window::measure(rows,i,400,side)?,"first_second":w,"net_second":pulse(rows,i,1000,mass),
        "peak_1ms":peak(1,Peak::Normal),"peak_20ms":peak(20,Peak::Normal),"peak_100ms":peak(100,Peak::Normal),
        "peak_inferred_20ms":peak(20,Peak::Inferred),"largest_20ms_disagreement":peak(20,Peak::Disagreement),"max_drift_3d_m":drift,
        "landing_foot_returns":swing,"opposite_foot_returns":stance,"landing_open_gap_ms":open,
-       "opposite_open_gap_ms":stance_open,"mass_kg":mass}),
-    )
+       "opposite_open_gap_ms":stance_open,"mass_kg":mass});
+    if measure_vectors {
+        response["ground_vectors"] = vectors::report(rows, i, mass, &swing_slip_m, &response)?;
+    }
+    Ok(response)
 }
 
 /// Compare the first observed return in each branch, even if their clocks differ.

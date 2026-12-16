@@ -11,14 +11,15 @@ R10 requires its own complete review and qualification before acceptance.
 
 Gazebo Rust runs supported SDF worlds with Bevy ECS, f64 physics, built-in
 simulation systems and Gazebo protobuf messages over upstream Rust Zenoh.
-The 1.2 release packages the Linux x86-64 local CPU simulator, robot controls
-and recording/replay tools. The separate gzweb-rs frontend displays live worlds
+The 1.3 local CPU package includes the Linux x86-64 simulator, robot controls,
+a matched landing probe and a foot-placement verifier. The separate gzweb-rs frontend displays live worlds
 and recordings.
 
 [Download and run a robot](docs/LOCAL_CPU_MVP.md) ·
 [Watch the walking robot and rocking foot](docs/measurements/local-manipulation/walking-robot.md) ·
 [Cross a ridge, recover from a push and measure foot slip](docs/measurements/local-manipulation/terrain-walk.md) ·
-[1.2 support matrix](docs/SUPPORT.md) ·
+[Compare foot forces on sensed terrain](docs/measurements/local-manipulation/terrain-return-load.md) ·
+[Support matrix](docs/SUPPORT.md) ·
 [Releases](https://github.com/gazebosim-rs/gz-sim-rs/releases)
 
 Support is defined by the selected backend, build features and admitted world
@@ -40,10 +41,10 @@ client support and R8 package/install/browser proofs remain required. Source
 review and old evidence do not qualify these changes or alter the frozen 1.0
 package, and the complete 2.0 application targets are not yet delivered.
 
-The 1.2 CPU-only recipe installs 23 commands. The separately selected
+The 1.3 CPU-only recipe installs 25 commands. The separately selected
 [R8 CPU/viewer candidate](docs/R8_CPU_VIEWER_INSTALL.md) keeps its explicit
 twenty-tool catalogue and awaits its own exact-source installation proofs.
-The walking, rocking and terrain examples remain in Source and the 1.2 CPU recipe.
+The local CPU package includes the walking, rocking and terrain examples.
 
 For a source checkout, use the pinned Rust toolchain and locked dependencies:
 

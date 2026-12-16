@@ -217,7 +217,16 @@ impl Report {
             }
             if f.tick == 0 {
                 start_x = f.com_m[0];
-                initial = Some(serde_json::from_str(&line)?);
+                let mut state: Value = serde_json::from_str(&line)?;
+                // No contact solve has run at reset. Older recorders omit this sensor.
+                if let Some(reactions) = state
+                    .as_object_mut()
+                    .and_then(|row| row.remove("ground_reactions"))
+                    && !reactions.as_array().is_some_and(Vec::is_empty)
+                {
+                    return Err("unexpected ground reactions before the first step".into());
+                }
+                initial = Some(state);
             }
             if contacts.loaded(f.tick) != f.loaded
                 || f.sole_clearance_m

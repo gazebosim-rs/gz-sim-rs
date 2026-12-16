@@ -112,6 +112,7 @@ fn args(path: &Path, cohort: Cohort) -> Args {
         planted_transfer: false,
         cushion_recontact: false,
         previous_cushion: None,
+        return_load_step: None,
         unseen_seed: vec![],
     }
 }
@@ -190,6 +191,18 @@ fn mismatched_world_start_or_timing_cannot_make_an_accuracy_claim() {
     assert!(load().pair(&load_b(), false).is_ok());
     let path = b.join("trace.jsonl");
     let text = fs::read_to_string(&path).unwrap();
+    let (first, remaining) = text.split_once('\n').unwrap();
+    let mut first: Value = serde_json::from_str(first).unwrap();
+    for reactions in [json!([]), json!(null), json!({}), json!([{"support": 1}])] {
+        first["ground_reactions"] = reactions.clone();
+        fs::write(&path, format!("{first}\n{remaining}")).unwrap();
+        let observed = Run::read(&b, 73, Lane::Tracked);
+        if reactions == json!([]) {
+            load().pair(&observed.unwrap(), false).unwrap();
+        } else {
+            assert!(observed.is_err());
+        }
+    }
     fs::write(
         &path,
         text.replacen('{', r#"{"additional_start_state":9,"#, 1),
@@ -420,4 +433,22 @@ fn generated_terrain_matches_reserved_course_dimensions() {
     ] {
         assert_eq!(observations::evidence::terrain(seed), (edges, heights));
     }
+}
+
+#[test]
+fn return_step_requires_a_numbered_step_and_explicit_comparison() {
+    let complete = [
+        ".",
+        "--cushion-recontact",
+        "--previous-cushion",
+        "old",
+        "--unseen-seed",
+        "1061",
+        "--return-load-step",
+    ];
+    for step in ["0", "9"] {
+        assert!(Args::try_parse_from(["score"].into_iter().chain(complete).chain([step])).is_err());
+    }
+    assert!(Args::try_parse_from(["score"].into_iter().chain(complete).chain(["7"])).is_ok());
+    assert!(Args::try_parse_from(["score", ".", "--return-load-step", "7"]).is_err());
 }
