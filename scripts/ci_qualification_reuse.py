@@ -4,6 +4,7 @@
 """Reuse an authenticated, exact-commit review qualification on Main only."""
 from datetime import datetime, timezone
 import json
+import math
 import hashlib
 import os
 from pathlib import Path
@@ -148,6 +149,214 @@ def completed_build_report(report, deadline):
             and isinstance(error, str) and error.startswith('CalledProcessError(1, '))
 
 
+MAX_CACHE_EXECUTABLE_BYTES = 32*1024**3
+CACHE_ELF_BYTES = 3*1024**3
+CACHE_ELF_PRIORITY = (r'local_robot_foundations', r'terrain_walk', r'serial.*',
+                      r'gz_physics.*', r'gz_sim_cli', r'gz-sim-rs', r'gz-render-worker',
+                      r'no_native_backends', r'rgb_camera')
+SOURCE_TIMES = '.source-times.json'
+SOURCE_PENDING = 'gz-cache-source-times.json'
+
+
+def source_time_locations(environment, root):
+    """This hook applies only to a new mutable Actions checkout, never a worktree."""
+    root = Path(root).resolve()
+    base = Path(environment['GZ_VERIFY_BUILD_CACHE'])
+    git = root / '.git'
+    if (environment.get('GITHUB_ACTIONS') != 'true'
+            or environment.get('GZ_CACHE_MUTABLE_CHECKOUT') != '1'
+            or Path(environment['GITHUB_WORKSPACE']) != root
+            or not base.is_absolute() or base.resolve() != base):
+        raise ValueError('source times require the explicitly mutable CI checkout')
+    parent = base.parent
+    info = parent.lstat()
+    if (parent.resolve() != parent or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid() or info.st_mode & 0o022):
+        raise ValueError('unsafe compiler-cache parent')
+    base.mkdir(mode=0o700, exist_ok=True)
+    for path in (root, git, base):
+        info = path.lstat()
+        if (path.resolve() != path or not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != os.getuid() or info.st_mode & 0o022):
+            raise ValueError('unsafe mutable checkout or compiler cache')
+    return root, base / SOURCE_TIMES, git / SOURCE_PENDING
+
+
+def source_time_read(path):
+    before = path.lstat()
+    stamp = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_nlink,
+                       s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+    if (path.resolve() != path or not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid() or before.st_nlink != 1
+            or stat.S_IMODE(before.st_mode) != 0o600 or before.st_size > 8*1024**2):
+        raise ValueError('unsafe source timestamp context')
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+        if stamp(os.fstat(stream.fileno())) != stamp(before):
+            raise ValueError('source timestamp context descriptor changed')
+        raw = stream.read(8*1024**2 + 1)
+        if stamp(os.fstat(stream.fileno())) != stamp(before) or stamp(path.lstat()) != stamp(before):
+            raise ValueError('source timestamp context changed')
+    result = json.loads(raw)
+    if (not isinstance(result, dict) or set(result) != {'schema', 'root', 'files', 'published_ns'} or result['schema'] != 1
+            or not isinstance(result['files'], dict) or not 0 < len(result['files']) <= 100000):
+        raise ValueError('invalid source timestamp context')
+    published = result['published_ns']
+    if published is not None and (type(published) is not int or not 0 < published <= time.time_ns()):
+        raise ValueError('invalid source timestamp publication')
+    for name, card in result['files'].items():
+        if (not isinstance(name, str) or not name or Path(name).is_absolute()
+                or '..' in Path(name).parts or str(Path(name)) != name
+                or not isinstance(card, dict) or set(card) != {'sha256', 'bytes', 'mode', 'mtime_ns'}
+                or not isinstance(card.get('sha256'), str)
+                or not re.fullmatch('[0-9a-f]{64}', card['sha256'])
+                or type(card.get('bytes')) is not int or not 0 <= card['bytes'] <= 512*1024**2
+                or type(card.get('mtime_ns')) is not int or not 0 < card['mtime_ns'] <= time.time_ns()
+                or type(card.get('mode')) is not int or card['mode'] not in (0o644, 0o755)):
+            raise ValueError('invalid source timestamp entry')
+    return result
+
+
+def source_time_write(path, value, *, exclusive):
+    body = (json.dumps(value, sort_keys=True) + '\n').encode()
+    if len(body) > 8*1024**2:
+        raise ValueError('source timestamp context exceeds bound')
+    if exclusive:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(body)
+    else:
+        descriptor, temporary = tempfile.mkstemp(prefix='.source-times-', dir=path.parent)
+        try:
+            with os.fdopen(descriptor, 'wb') as stream:
+                stream.write(body)
+            os.replace(temporary, path)
+        finally:
+            if os.path.lexists(temporary):
+                os.unlink(temporary)
+
+
+def source_time_inventory(root, deadline):
+    # Git supplies the exact clean input set; ignored output, .git and caches
+    # cannot become source inputs. No package fingerprint or output is edited.
+    import subprocess
+    if time.monotonic() >= deadline:
+        raise ValueError('source timestamp scan exhausted budget')
+    if (root / '.git/index').stat().st_size > 16*1024**2:
+        raise ValueError('source index exceeds bound')
+    result = subprocess.run(['git', 'ls-files', '--stage', '-z'], cwd=root,
+                            check=True, capture_output=True, timeout=max(.1, min(10, deadline-time.monotonic())))
+    if len(result.stdout) > 16*1024**2 or result.stderr:
+        raise ValueError('source index output exceeds bound')
+    cards = {}; total = 0
+    for entry in result.stdout.split(b'\0'):
+        if time.monotonic() >= deadline:
+            raise ValueError('source timestamp scan exhausted budget')
+        if not entry:
+            continue
+        header, encoded = entry.split(b'\t', 1)
+        mode, blob, stage = header.split()
+        name = encoded.decode('utf8'); relative = Path(name)
+        if (mode not in (b'100644', b'100755') or stage != b'0'
+                or relative.is_absolute() or '..' in relative.parts or str(relative) != name
+                or len(cards) >= 100000 or name in cards):
+            raise ValueError('unsupported source index entry')
+        path = root / name; before = path.lstat()
+        if (path.resolve() != path or not stat.S_ISREG(before.st_mode)
+                or before.st_uid != os.getuid() or before.st_nlink != 1
+                or stat.S_IMODE(before.st_mode) != int(mode, 8) & 0o777
+                or before.st_size > 512*1024**2):
+            raise ValueError('unsafe indexed source')
+        stamp = lambda s: (s.st_dev, s.st_ino, s.st_uid, s.st_mode, s.st_nlink,
+                           s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        digest = hashlib.sha256(); git_blob = hashlib.sha1(b'blob '+str(before.st_size).encode()+b'\0')
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+            if stamp(os.fstat(stream.fileno())) != stamp(before):
+                raise ValueError('source descriptor changed')
+            while chunk := stream.read(1024**2):
+                total += len(chunk)
+                if total > 1024**3 or time.monotonic() >= deadline:
+                    raise ValueError('source timestamp scan exceeded bound')
+                digest.update(chunk); git_blob.update(chunk)
+            if stamp(os.fstat(stream.fileno())) != stamp(before) or stamp(path.lstat()) != stamp(before):
+                raise ValueError('source changed during timestamp inventory')
+        if git_blob.hexdigest().encode() != blob:
+            raise ValueError('mutable checkout differs from Git index')
+        cards[name] = dict(sha256=digest.hexdigest(), bytes=before.st_size,
+                           mode=stat.S_IMODE(before.st_mode), mtime_ns=before.st_mtime_ns)
+    if not cards:
+        raise ValueError('empty source timestamp inventory')
+    return dict(schema=1, root=str(root), files=cards, published_ns=None)
+
+
+def restore_source_times(environment, root=Path('.')):
+    root, cached, pending = source_time_locations(environment, root)
+    outer = float(environment['GZ_VERIFY_DEADLINE'])
+    if not math.isfinite(outer) or time.monotonic() >= outer-120:
+        raise ValueError('source timestamp work has no budget')
+    deadline = min(time.monotonic()+30, outer-120)
+    if os.path.lexists(pending):
+        raise ValueError('prebuild source timestamp snapshot already exists')
+    current = source_time_inventory(root, deadline)
+    previous = source_time_read(cached) if os.path.lexists(cached) else None
+    if previous is not None and (previous['root'] != str(root) or type(previous['published_ns']) is not int):
+        raise ValueError('cached source root or completed publication differs')
+    # Validate the complete plan before changing any time. Equal-size content
+    # changes with an old timestamp must never masquerade as fresh Cargo input.
+    restore = []
+    for name, card in current['files'].items():
+        old = previous['files'].get(name) if previous else None
+        if old is not None and all(card[key] == old[key] for key in ('sha256', 'bytes', 'mode')):
+            restore.append((name, old['mtime_ns']))
+        elif previous is not None and card['mtime_ns'] <= previous['published_ns']:
+            # Cargo compares inputs with dep-info/build completion, not merely
+            # with their old source time. A changed input must postdate the
+            # completed cache publication or refuse this optimization entirely.
+            raise ValueError('changed source has a non-newer cached timestamp/publication')
+    for name, mtime in restore:
+        path = root / name; before = path.lstat(); card = current['files'][name]
+        stamp = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode,
+                               value.st_nlink, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, 'rb') as stream:
+            if (stamp(os.fstat(stream.fileno())) != stamp(before)
+                    or before.st_mtime_ns != card['mtime_ns']):
+                raise ValueError('source changed before timestamp restore')
+            digest = hashlib.sha256()
+            while chunk := stream.read(1024**2):
+                if time.monotonic() >= deadline:
+                    raise ValueError('source timestamp restore exhausted budget')
+                digest.update(chunk)
+            if (digest.hexdigest() != card['sha256']
+                    or stamp(os.fstat(stream.fileno())) != stamp(before)
+                    or stamp(path.lstat()) != stamp(before)):
+                raise ValueError('source changed before timestamp restore')
+            os.utime(stream.fileno(), ns=(before.st_atime_ns, mtime))
+            if os.fstat(stream.fileno()).st_mtime_ns != mtime:
+                raise ValueError('restored source timestamp was not retained exactly')
+            if (path.lstat().st_dev, path.lstat().st_ino) != (before.st_dev, before.st_ino):
+                raise ValueError('source replaced during timestamp restore')
+        current['files'][name]['mtime_ns'] = mtime
+    if source_time_inventory(root, deadline) != current or time.monotonic() >= deadline:
+        raise ValueError('source changed while restoring timestamps')
+    source_time_write(pending, current, exclusive=True)
+    print(f'Compiler source times: authenticated {len(restore)} unchanged inputs; fresh checks and RAW still required.')
+    return current
+
+
+def save_source_times(environment, root):
+    root, cached, pending = source_time_locations(environment, root)
+    initial = source_time_read(pending)
+    outer = float(environment['GZ_VERIFY_DEADLINE'])
+    if not math.isfinite(outer) or time.monotonic() >= outer-120:
+        raise ValueError('source timestamp save has no budget')
+    deadline = min(time.monotonic()+30, outer-120)
+    current = source_time_inventory(root, deadline)
+    if current != initial or time.monotonic() >= deadline:
+        raise ValueError('source changed after prebuild timestamp snapshot')
+    current['published_ns'] = time.time_ns()  # Publication follows the completed guardian/build.
+    source_time_write(cached, current, exclusive=False)
+
+
 def build_cache_tar_options(environment, report, root=Path('.')):
     """Filter save contents without changing cache paths/version or moving bytes."""
     if environment.get('TAR_OPTIONS'):
@@ -194,6 +403,9 @@ def build_cache_tar_options(environment, report, root=Path('.')):
         if count > 128:
             raise ValueError('compiler-cache namespace inventory exceeds bound')
         info = entry.lstat()
+        if entry.name == SOURCE_TIMES:
+            source_time_read(entry)
+            continue
         if entry.name == '.lock':
             if not owned(info, False):
                 raise ValueError('unsafe compiler-cache lock')
@@ -209,14 +421,16 @@ def build_cache_tar_options(environment, report, root=Path('.')):
     if not selected_seen or not lock_seen:
         raise ValueError('admitted compiler namespace or base lock is absent')
 
-    # Final test/application ELFs need not travel in the compiler-library cache.
-    # Keep compiler libraries, proc macros and build-script products in place.
+    # Retain only the expensive CLI/physics ELF roots within a deterministic
+    # byte budget. Other final outputs may relink; all libraries remain cached.
+    # Nothing is removed from the physical target or from retained evidence.
     # Only the three Cargo output directories below are inspected; debug/build
     # is deliberately retained, including its executable build scripts.
     scan_started = time.monotonic()
     scan_deadline = min(scan_started + 20,
                         float(environment.get('GZ_VERIFY_DEADLINE', scan_started + 141)) - 120)
-    entries = executable_count = 0
+    entries = executable_count = executable_bytes = 0
+    executables = []
     def inventory(directory):
         nonlocal entries
         if directory.resolve() != directory or not owned(directory.lstat(), True):
@@ -291,9 +505,23 @@ def build_cache_tar_options(environment, report, root=Path('.')):
                         raise ValueError('compiler-cache executable changed')
                 if magic == b'\x7fELF':
                     executable_count += 1
+                    executable_bytes += info.st_size
+                    if (info.st_size > 512*1024**2 or executable_bytes > MAX_CACHE_EXECUTABLE_BYTES):
+                        raise ValueError('compiler-cache executable bytes exceed bound')
                     if executable_count > 1500:
                         raise ValueError('compiler-cache executable inventory exceeds bound')
-                    excluded.append(member(path))
+                    name = re.sub(r'-[0-9a-f]{16}$', '', path.name)
+                    priority = next((i for i, pattern in enumerate(CACHE_ELF_PRIORITY)
+                                     if re.fullmatch(pattern, name)), None)
+                    executables.append((priority, info.st_size, str(path), path))
+
+    retained_bytes = 0
+    budget = min(CACHE_ELF_BYTES, 256*1024**2) if environment.get('CHECK_NAME') == 'verify-ordinary' else CACHE_ELF_BYTES
+    for priority, size, _, path in sorted(executables, key=lambda row: (row[0] is None, row[0] or 0, row[1], row[2])):
+        if priority is None or retained_bytes + size > budget:
+            excluded.append(member(path))
+        else:
+            retained_bytes += size
 
     # Keep TAR_OPTIONS short even for 1500 long absolute executable names.
     # Exclusive0600 creation refuses pre-existing content; the list excludes
@@ -356,6 +584,7 @@ def build_cache_admission(environment, root=Path('.')):
                             and report.get('verifier_sha256') == hashlib.sha256(script.read_bytes()).hexdigest()
                             and completed_build_report(report, deadline))
                     if safe:
+                        save_source_times(environment, root)
                         tar_options = build_cache_tar_options(environment, report, root)
     except Exception:
         safe = False
@@ -468,7 +697,9 @@ def main():
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--build-cache-admission']:
+    if sys.argv[1:] == ['--restore-source-times']:
+        restore_source_times(os.environ)
+    elif sys.argv[1:] == ['--build-cache-admission']:
         build_cache_admission(os.environ)
     elif not sys.argv[1:]:
         main()

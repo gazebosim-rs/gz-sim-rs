@@ -127,6 +127,19 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         for job in self.jobs.values():
             self.assertNotIn('ref:', next(block for block in steps(job) if 'uses: actions/checkout@' in block))
 
+    def test_source_timestamp_restore_precedes_all_verification_snapshots(self):
+        for role in INPUTS:
+            job = self.jobs[role]
+            restore = named_step(job, 'Restore authenticated compiler source timestamps')
+            self.assertIn("GZ_CACHE_MUTABLE_CHECKOUT: '1'", restore)
+            self.assertIn('--restore-source-times', restore)
+            self.assertNotIn('continue-on-error', restore)
+            self.assertLess(job.index('id: cache_restore'), job.index(restore))
+            self.assertLess(job.index(restore), job.index('      - name: Run python3 scripts/verify.py'))
+        for role in CACHE_SAVERS:
+            admission = named_step(self.jobs[role], 'Admit optional build-only cache')
+            self.assertIn("GZ_CACHE_MUTABLE_CHECKOUT: '1'", admission)
+
     def test_workflow_level_cancellation_does_not_cancel_sibling_jobs(self):
         group = self.source.split('\nconcurrency:\n', 1)[1].split('\nenv:', 1)[0]
         self.assertIn('group: ${{ github.workflow }}-${{ github.ref }}', group)

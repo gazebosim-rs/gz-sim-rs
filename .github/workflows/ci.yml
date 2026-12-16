@@ -183,6 +183,12 @@ jobs:
           restore-keys: |
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+      - name: Restore authenticated compiler source timestamps
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --restore-source-times
       - name: Enable isolated process-limit controls on the hosted runner
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -301,6 +307,8 @@ jobs:
         if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
         continue-on-error: true
         timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
         run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Save completed build-only cache
         # A failed check stays failed; only a returned/reaped child admits products.
@@ -487,6 +495,12 @@ jobs:
           restore-keys: |
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+      - name: Restore authenticated compiler source timestamps
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --restore-source-times
       - name: Enable isolated process-limit controls on the hosted runner
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -602,6 +616,8 @@ jobs:
         if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
         continue-on-error: true
         timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
         run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Save completed build-only cache
         # A failed check stays failed; only a returned/reaped child admits products.
@@ -788,6 +804,12 @@ jobs:
           restore-keys: |
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+      - name: Restore authenticated compiler source timestamps
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --restore-source-times
       - name: Enable isolated process-limit controls on the hosted runner
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -903,6 +925,8 @@ jobs:
         if: always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.qualification.outputs.reused != 'true'
         continue-on-error: true
         timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
         run: python3 scripts/ci_qualification_reuse.py --build-cache-admission
       - name: Save completed build-only cache
         # A failed check stays failed; only a returned/reaped child admits products.
@@ -1088,6 +1112,12 @@ jobs:
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml', '.cargo/config.toml', 'scripts/rustc-coverage.py', 'scripts/coverage-test-runner.rs', 'scripts/verify.py', 'scripts/profile_process.py', 'scripts/verification*.py', 'planning/coverage-profiles.json', '.github/workflows/ci.yml') }}-
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CHECK_NAME }}-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
             gz-sim-build-v1-${{ runner.os }}-${{ runner.arch }}-verify-core-renderer-rust1971-${{ steps.cache_inputs.outputs.fingerprint }}-
+      - name: Restore authenticated compiler source timestamps
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        env:
+          GZ_CACHE_MUTABLE_CHECKOUT: '1'
+        run: python3 scripts/ci_qualification_reuse.py --restore-source-times
       - name: Enable isolated process-limit controls on the hosted runner
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1

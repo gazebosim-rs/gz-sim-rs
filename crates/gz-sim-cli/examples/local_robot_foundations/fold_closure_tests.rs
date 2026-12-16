@@ -154,8 +154,38 @@ fn observation_requires_live_jaws_and_a_completed_material_reaction() -> Result<
 fn partial_world_recording_and_invalid_clocks_do_not_publish_a_study() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let dest = dir.path().join("out");
-    assert!(trial(3, &dest, (0, 24), Some(0)).is_err());
-    assert!(!dest.exists());
+    for clock in [(0, 24), (8, 0), (1_000_001, 24)] {
+        let error = trial(3, &dest, clock, Some(0)).err().unwrap();
+        assert_eq!(
+            error.downcast_ref::<MaterialResolutionError>(),
+            Some(&MaterialResolutionError::InvalidResolution)
+        );
+        assert!(!dest.exists());
+    }
+    // Admission neither retunes the authored approach nor advances its clock.
+    let mut admission = Recording::new(&closing_sheet_scene::scene(3)?, "clock.sdf", "default")?;
+    let before = fold_hold::snapshot(&admission.sim)?;
+    for clock in [
+        (0, 24),
+        (8, 0),
+        (1_000_001, 24),
+        CLOCK,
+        REFERENCE,
+        (1_000_000, 1),
+    ] {
+        let invalid = clock.0 == 0 || clock.1 == 0 || clock.0 > 1_000_000;
+        assert_eq!(admit_trial_clock(&admission.sim, clock).is_err(), invalid);
+        assert_eq!(admission.sim.elapsed(), std::time::Duration::ZERO);
+        assert_eq!(fold_hold::snapshot(&admission.sim)?, before);
+    }
+    assert!(admission.frames.is_empty() && admission.costs_ns.is_empty());
+    // The maintained setter agrees at the rejected boundaries without a solve.
+    for clock in [(0, 24), (8, 0), (1_000_001, 24)] {
+        assert_eq!(
+            set_material_resolution(&mut admission.sim, "sheet", clock.0, clock.1),
+            Err(MaterialResolutionError::InvalidResolution)
+        );
+    }
     assert!(primary_and_control(4, &dest, trial).is_err());
     for obstacle in [
         "replay",

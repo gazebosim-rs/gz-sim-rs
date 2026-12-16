@@ -72866,5 +72866,26 @@
       "url": "https://github.com/gazebosim-rs/gz-sim-rs/commit/114d4e1603e7dfe4d49600be4089c5f43246ee36"
     },
     "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
+  },
+  "R14_verification_efficiency": {
+    "state": "implementation_and_independent_source_review",
+    "owner_instruction": "Fix caching, build efficiency, parallel execution and test runtime in R14 on existing capacity",
+    "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-efficient-verification-20261216",
+    "base": "9f25cc091774d89fcd25b121ce40bc2ead3935e6",
+    "accepted": false,
+    "qualified": false,
+    "checks_run": false,
+    "previous_normal_seconds": 1357.7752137680072,
+    "previous_installed_seconds": 182.68059463216923,
+    "previous_hosted_run": 49698034379,
+    "previous_hosted_conclusion": "failure",
+    "changes": [
+      "content-authenticated checkout timestamps and executable build cache",
+      "shared sequential auxiliary/headless compiler lane with fresh execution and evidence",
+      "optimized wire-server profile with retained safety checks",
+      "bounded nested CLI parallelism",
+      "early invalid fold-clock and cable output admission"
+    ],
+    "next_action": "Complete Source review then one consolidated timed verification cycle; no renewed old deadline, paid capacity or acceptance claim"
   }
 }

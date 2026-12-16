@@ -4,7 +4,7 @@
 use super::*;
 use crate::{arm_sheet, fold_hold, fold_mesh};
 use glam::DQuat;
-use gz_sim_scene::deformable::set_material_resolution;
+use gz_sim_scene::deformable::{MaterialResolutionError, set_material_resolution};
 use serde::Serialize;
 
 pub(super) const APPROACH: usize = 1650;
@@ -194,6 +194,15 @@ fn admit_trial_output(output: &Path) -> std::io::Result<()> {
     Recording::admit_output(output, &["world.sdf", "particle-frames.json", "trace.json"])
 }
 
+fn admit_trial_clock(sim: &Simulation, clock: (u32, u32)) -> Result<()> {
+    // These input-only refusals cannot become valid after the approach. Keep
+    // the final setter for material, shared-clock and slip-transition checks.
+    if clock.0 == 0 || clock.1 == 0 || u128::from(clock.0) > sim.step_duration().as_nanos() {
+        return Err(MaterialResolutionError::InvalidResolution.into());
+    }
+    Ok(())
+}
+
 fn trial(
     columns: usize,
     out: &Path,
@@ -211,6 +220,7 @@ fn trial(
     admit_trial_output(&dir)?;
     let scene = closing_sheet_scene::scene(columns)?;
     let mut r = Recording::new(&scene, "fold_closure.sdf", "default")?;
+    admit_trial_clock(&r.sim, clock)?;
     let ctrl = arm::Controller::new(&r.sim)?;
     let jaws = Jaws::new(&r)?;
     let mut frames = vec![];

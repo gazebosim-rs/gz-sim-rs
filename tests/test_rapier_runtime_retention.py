@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 import importlib.util
 import json
+import os
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+import threading
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,6 +17,99 @@ SPEC.loader.exec_module(QUALIFIER)
 SPEC = importlib.util.spec_from_file_location("rapier_retention_verify", ROOT / "scripts/verify.py")
 VERIFY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFY)
+
+
+class RuntimeCompilerCache(unittest.TestCase):
+    def test_shared_lane_persists_and_busy_or_symlinked_lock_refuses(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary) / ("a" * 64)
+            base.mkdir(mode=0o700)
+            with patch.dict(os.environ, {"GZ_VERIFY_BUILD_CACHE": str(base)}):
+                with QUALIFIER.runtime_targets() as targets:
+                    self.assertEqual(set(targets), {"rapier-runtime", "rapier-rgb"})
+                    self.assertEqual(targets["rapier-runtime"], targets["rapier-rgb"])
+                    artifact = targets["rapier-runtime"] / "compiler-product"
+                    artifact.write_bytes(b"compiler bytes, never a test result")
+                    with self.assertRaisesRegex(ValueError, "busy"):
+                        with QUALIFIER.runtime_targets():
+                            self.fail("overlapping qualifier acquired live lanes")
+                with QUALIFIER.runtime_targets() as reused:
+                    self.assertEqual(reused, targets)
+                    self.assertEqual(artifact.read_bytes(), b"compiler bytes, never a test result")
+                lock = targets["rapier-rgb"] / ".qualification-lock"
+                lock.unlink()
+                lock.symlink_to(artifact)
+                with self.assertRaises(OSError):
+                    with QUALIFIER.runtime_targets():
+                        self.fail("symlinked lock admitted")
+                self.assertEqual(artifact.read_bytes(), b"compiler bytes, never a test result")
+
+    def test_wrapper_is_published_complete_to_concurrent_qualifiers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "scripts").mkdir()
+            content = b"#!/usr/bin/python3\n# complete instrumentation wrapper\n"
+            (root / "scripts/rustc-coverage.py").write_bytes(content)
+            cache = root / "wrappers"
+            barrier = threading.Barrier(2)
+            native_link = os.link
+            def publish(source, destination):
+                barrier.wait(timeout=5)
+                native_link(source, destination)
+            with patch.object(VERIFY, "ROOT", root), patch.object(VERIFY, "build_target", return_value=cache), \
+                    patch.object(VERIFY.os, "link", side_effect=publish), ThreadPoolExecutor(2) as executor:
+                futures = [executor.submit(VERIFY.coverage_wrapper) for _ in range(2)]
+                outputs = [future.result(timeout=10) for future in futures]
+            self.assertEqual(outputs[0], outputs[1])
+            self.assertEqual(outputs[0].read_bytes(), content)
+            self.assertEqual(outputs[0].stat().st_mode & 0o777, 0o755)
+            self.assertEqual(list(cache.iterdir()), [outputs[0]])
+
+    def test_retained_policy_cannot_claim_removal_or_change_profile_wrapper_or_lane(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = ROOT
+            target = Path(temporary) / ("b" * 64) / "coverage-headless"
+            sha = QUALIFIER.digest(ROOT / "scripts/rustc-coverage.py")
+            record = {"target_root": str(target), **QUALIFIER.target_policy(target, True)}
+            self.assertEqual(QUALIFIER.validate_target_policy(record, source, "rapier-runtime", sha), target)
+            for name, value in (("private_target_removed", True), ("build_target_policy", "unknown"),
+                                ("build_cache_namespace", str(target.parent.parent)), ("test_profile", {}),
+                                ("instrumentation_wrapper", {}), ("target_root", str(target / "../escape"))):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    QUALIFIER.validate_target_policy(dict(record, **{name: value}), source, "rapier-runtime", sha)
+            wrong_lane = dict(record, target_root=str(target.parent / "ordinary"))
+            with self.assertRaises(ValueError):
+                QUALIFIER.validate_target_policy(wrong_lane, source, "rapier-runtime", sha)
+            with self.assertRaises(ValueError):
+                QUALIFIER.validate_target_policy(record, source, "rapier-runtime", "f" * 64)
+
+    def test_runtime_profile_enforces_safety_and_named_optimization(self):
+        for package, optimization in (("gz-sim-cli", "1"), ("gz-physics-rapier", "2")):
+            identity = f"path+file:///fixture#{package}@1.2.0"
+            manifest = str(ROOT / "crates" / package / "Cargo.toml")
+            metadata = {"packages": [{"id": identity, "name": package, "version": "1.2.0", "manifest_path": manifest}]}
+            event = {"reason": "compiler-artifact", "executable": "/fixture/program",
+                     "manifest_path": manifest, "package_id": identity,
+                     "target": {"kind": ["test"]},
+                     "profile": {"opt_level": optimization, "debug_assertions": True, "overflow_checks": True}}
+            QUALIFIER.check_runtime_profiles([event], metadata)
+            for key, value in (("opt_level", "0"), ("debug_assertions", False), ("overflow_checks", False)):
+                changed = dict(event, profile=dict(event["profile"], **{key: value}))
+                with self.subTest(package=package, key=key), self.assertRaisesRegex(ValueError, "safety policy"):
+                    QUALIFIER.check_runtime_profiles([changed], metadata)
+            for key, value in (("package_id", None), ("package_id", "other"), ("manifest_path", "/wrong/Cargo.toml")):
+                with self.subTest(package=package, key=key), self.assertRaises(ValueError):
+                    QUALIFIER.check_runtime_profiles([dict(event, **{key: value})], metadata)
+            if package == "gz-physics-rapier":
+                other_version = {"packages": [dict(metadata["packages"][0], version="1.2.1")]}
+                with self.assertRaisesRegex(ValueError, "safety policy"):
+                    QUALIFIER.check_runtime_profiles([event], other_version)
+        env = QUALIFIER.runtime_environment(Path("/target"), Path("/wrapper"), Path("/fresh-raw"))
+        self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "1")
+        self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
+        self.assertEqual(env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
+        self.assertEqual(env["LLVM_PROFILE_FILE"], "/fresh-raw/%p-%m.profraw")
+        self.assertEqual(env["RUSTC_WORKSPACE_WRAPPER"], "/wrapper")
 
 
 class AuxiliaryRetention(unittest.TestCase):

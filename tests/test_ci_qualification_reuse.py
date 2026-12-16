@@ -187,6 +187,7 @@ class ExactReviewQualification(unittest.TestCase):
                 self.assertFalse(reuse.completed_build_report(dict(failed, **{field: value}), 100))
 
     def test_build_save_requires_one_fresh_exact_deadline_owned_report_and_push(self):
+        import subprocess
         import hashlib
         import json
         import sys
@@ -198,7 +199,10 @@ class ExactReviewQualification(unittest.TestCase):
             report.parent.mkdir(parents=True)
             script = root / 'scripts/verify.py'
             script.parent.mkdir()
-            script.write_text('fixture source')
+            script.write_text('fixture source'); script.chmod(0o644)
+            subprocess.run(['git', 'init', '--quiet'], cwd=root, check=True, timeout=5)
+            (root / '.git').chmod(0o700)
+            subprocess.run(['git', 'add', 'scripts/verify.py'], cwd=root, check=True, timeout=5)
             base = root / 'compiler-cache'
             selected = base / ('a' * 64)
             selected.mkdir(parents=True, mode=0o700)
@@ -215,7 +219,9 @@ class ExactReviewQualification(unittest.TestCase):
             report.chmod(0o600)
             env = dict(self.environment, GITHUB_OUTPUT=str(output),
                        GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='1440', CHECK_NAME='verify-core-inputs',
-                       GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
+                       GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='',
+                       GITHUB_ACTIONS='true', GZ_CACHE_MUTABLE_CHECKOUT='1')
+            reuse.restore_source_times(env, root)
             reuse.build_cache_admission(env, root)
             self.assertTrue(output.read_text().startswith('safe=true\ntar_options=--exclude-from='))
             exclusion_file = Path(output.read_text().split('--exclude-from=', 1)[1].strip())
@@ -288,6 +294,8 @@ class ExactReviewQualification(unittest.TestCase):
                         path.parent.mkdir(parents=True, exist_ok=True)
                         path.write_bytes(b'\x7fELF' + relative.encode())
                         omitted.append(path)
+            chosen = current / 'ordinary/debug/deps/local_robot_foundations-0123456789abcdef'
+            chosen.write_bytes(b'\x7fELFexpensive-root'); kept.append(chosen)
             alias = current / 'ordinary/debug/hardlinked-test'
             os.link(current / 'ordinary/debug/deps/simulation-test', alias)
             omitted.append(alias)
@@ -300,7 +308,7 @@ class ExactReviewQualification(unittest.TestCase):
             for tree in (base, downloads):
                 for path in [tree, *tree.rglob('*')]:
                     path.chmod(0o700 if path.is_dir() else 0o600)
-            for path in omitted + [p for p in kept if p.suffix in ('.so', '.o') or p.name == 'build-script-build']:
+            for path in omitted + [chosen] + [p for p in kept if p.suffix in ('.so', '.o') or p.name == 'build-script-build']:
                 path.chmod(0o700)
             inputs = [path for tree in (base, downloads) for path in tree.rglob('*') if path.is_file()]
             original = {path: (path.read_bytes(), path.stat().st_mode) for path in inputs}
@@ -453,6 +461,10 @@ class ExactReviewQualification(unittest.TestCase):
             original.chmod(0o720)
             with self.assertRaises(ValueError): reuse.build_cache_tar_options(environment, report, root=root)
             original.chmod(0o700)
+            with patch.object(reuse, 'MAX_CACHE_EXECUTABLE_BYTES', 3):
+                with self.assertRaisesRegex(ValueError, 'executable bytes'):
+                    reuse.build_cache_tar_options(environment, report, root=root)
+            self.assertEqual(original.read_bytes(), b'\x7fELForiginal')
             for number in range(1500):
                 path = deps / ('test-' + str(number)); path.write_bytes(b'\x7fELFextra'); path.chmod(0o700)
             with self.assertRaisesRegex(ValueError, 'executable inventory'):
@@ -608,3 +620,160 @@ class ExactReviewQualification(unittest.TestCase):
             with patch.object(reuse.time, 'monotonic', return_value=100):
                 reuse.build_cache_admission(env, Path(directory))
             self.assertEqual(output.read_text(), 'safe=false\n')
+
+
+class ContentAuthenticatedSourceTimes(unittest.TestCase):
+    def checkout(self, directory):
+        import subprocess
+        import time
+        root = Path(directory) / 'checkout'
+        root.mkdir(mode=0o700)
+        subprocess.run(['git', 'init', '--quiet'], cwd=root, check=True, timeout=5)
+        (root / '.git').chmod(0o700)
+        (root / 'src').mkdir()
+        (root / 'Cargo.toml').write_text('[package]\nname="mtime-fixture"\nversion="0.0.0"\nedition="2024"\n')
+        (root / 'Cargo.lock').write_text('version = 4\n\n[[package]]\nname = "mtime-fixture"\nversion = "0.0.0"\n')
+        (root / 'src/lib.rs').write_text('''pub fn answer() -> u32 { 7 }
+#[test]
+fn compiler_cache_does_not_cache_a_test_result() {
+    let expected = std::env::var("FIXTURE_EXPECT").unwrap_or("7".into());
+    assert_eq!(answer(), expected.parse::<u32>().unwrap());
+    assert!(std::env::var_os("FIXTURE_FAIL").is_none());
+}
+''')
+        for path in (root / 'Cargo.toml', root / 'Cargo.lock', root / 'src/lib.rs'):
+            path.chmod(0o644)
+        subprocess.run(['git', 'add', 'Cargo.toml', 'Cargo.lock', 'src/lib.rs'], cwd=root, check=True, timeout=5)
+        base = Path(directory) / 'cache'; base.mkdir(mode=0o700)
+        environment = dict(GITHUB_ACTIONS='true', GZ_CACHE_MUTABLE_CHECKOUT='1',
+                           GITHUB_WORKSPACE=str(root), GZ_VERIFY_BUILD_CACHE=str(base),
+                           GZ_VERIFY_DEADLINE=str(time.monotonic()+180))
+        return root, base, environment
+
+    def test_real_cargo_restores_identical_inputs_but_rebuilds_changed_or_missing_outputs(self):
+        import hashlib
+        import json
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory(prefix='gz-source-times-') as directory:
+            root, base, environment = self.checkout(directory)
+            raw = Path(directory) / 'raw'; raw.mkdir()
+            target = base / ('a' * 64) / 'ordinary'
+            cargo_env = {k:v for k,v in os.environ.items()
+                         if not k.startswith(('CARGO_', 'RUST', 'LLVM_'))}
+            cargo_env.update(CARGO_TARGET_DIR=str(target), CARGO_NET_OFFLINE='true',
+                             CARGO_INCREMENTAL='0', CARGO_PROFILE_TEST_DEBUG='0',
+                             RUSTUP_TOOLCHAIN='1.97.1', RUSTFLAGS='-Cinstrument-coverage')
+            def build():
+                result = subprocess.run(['cargo', 'test', '--locked', '--offline', '--no-run', '--message-format=json'],
+                    cwd=root, env=cargo_env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                rows = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
+                self.assertEqual(rows[-1], dict(reason='build-finished', success=True))
+                return next(r for r in rows if r.get('reason') == 'compiler-artifact'
+                            and r.get('executable') and r['profile']['test'])
+            def execute(path, label, *, fail=False, expected='7'):
+                result = subprocess.run([str(path), '--exact', 'compiler_cache_does_not_cache_a_test_result'],
+                    cwd=root, env=dict(cargo_env, FIXTURE_EXPECT=expected,
+                        **({'FIXTURE_FAIL':'1'} if fail else {}),
+                        LLVM_PROFILE_FILE=str(raw / (label+'-%p.profraw'))),
+                    capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 101 if fail else 0, result.stdout+result.stderr)
+                self.assertTrue(list(raw.glob(label+'-*.profraw')))
+            base.rmdir()  # Cold Actions checkout has no compiler directory yet.
+            reuse.restore_source_times(environment, root)
+            self.assertTrue(base.is_dir())
+            first = build(); binary = Path(first['executable']); original = hashlib.sha256(binary.read_bytes()).hexdigest()
+            execute(binary, 'first')
+            reuse.save_source_times(environment, root)
+            pending = root / '.git' / reuse.SOURCE_PENDING
+            pending.unlink()
+            # Model a later clean Actions checkout without modifying any bytes.
+            for path in (root / 'Cargo.toml', root / 'Cargo.lock', root / 'src/lib.rs'):
+                os.utime(path, ns=(time.time_ns(), time.time_ns()))
+            reuse.restore_source_times(environment, root)
+            cached = build()
+            self.assertTrue(cached['fresh'])
+            self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(), original)
+            execute(binary, 'cached')
+            execute(binary, 'fresh-failure', fail=True)
+            # A missing compiler output is never relabeled as fresh or passing.
+            binary.unlink()
+            self.assertFalse(build()['fresh'])
+            execute(binary, 'relinked')
+            pending.unlink()
+            source = root / 'src/lib.rs'; stamp = source.stat().st_mtime_ns
+            changed = source.read_text().replace('u32 { 7 }', 'u32 { 8 }')
+            self.assertEqual(len(changed.encode()), source.stat().st_size)
+            source.write_text(changed); os.utime(source, ns=(stamp, stamp))
+            subprocess.run(['git', 'add', 'src/lib.rs'], cwd=root, check=True, timeout=5)
+            for changed_time in (stamp, stamp + 1):
+                # Even source+1ns still predates the old completed build and
+                # could otherwise fool Cargo's dep-info mtime comparison.
+                os.utime(source, ns=(changed_time, changed_time))
+                with self.assertRaisesRegex(ValueError, 'non-newer cached timestamp'):
+                    reuse.restore_source_times(environment, root)
+                self.assertEqual(source.read_text(), changed)
+                self.assertFalse(pending.exists())
+            # A genuine newer changed input is kept newer and Cargo rebuilds it.
+            now = time.time_ns(); os.utime(source, ns=(now, now))
+            reuse.restore_source_times(environment, root)
+            self.assertEqual(source.stat().st_mtime_ns, now)
+            self.assertFalse(build()['fresh'])
+            execute(binary, 'changed', expected='8')
+
+    def test_context_refuses_postbuild_source_changes_and_frozen_worktree_inputs(self):
+        import json
+        import subprocess
+        with tempfile.TemporaryDirectory(prefix='gz-source-times-') as directory:
+            root, base, env = self.checkout(directory)
+            initial = reuse.restore_source_times(env, root)
+            source = root / 'src/lib.rs'
+            source.write_text(source.read_text().replace('u32 { 7 }', 'u32 { 8 }'))
+            subprocess.run(['git', 'add', 'src/lib.rs'], cwd=root, check=True, timeout=5)
+            with self.assertRaisesRegex(ValueError, 'changed after prebuild'):
+                reuse.save_source_times(env, root)
+            self.assertFalse((base / reuse.SOURCE_TIMES).exists())
+            for changed in (dict(env, GZ_CACHE_MUTABLE_CHECKOUT='0'), dict(env, GITHUB_ACTIONS='false'),
+                            dict(env, GITHUB_WORKSPACE=str(root.parent))):
+                with self.assertRaises(ValueError): reuse.restore_source_times(changed, root)
+            # A linked/frozen worktree's .git file never passes the mutable
+            # Actions-checkout admission, even if a caller supplies the flag.
+            other = Path(directory) / 'worktree'; other.mkdir(mode=0o700)
+            (other / '.git').write_text('gitdir: '+str(root / '.git')+'\n')
+            with self.assertRaises(ValueError):
+                reuse.source_time_locations(dict(env, GITHUB_WORKSPACE=str(other)), other)
+            context = base / reuse.SOURCE_TIMES
+            reuse.source_time_write(context, initial, exclusive=True)
+            (root / '.git' / reuse.SOURCE_PENDING).unlink()
+            with self.assertRaisesRegex(ValueError, 'completed publication'):
+                reuse.restore_source_times(env, root)
+            bad = deepcopy(initial); bad['files']['src/lib.rs']['mtime_ns'] = 1.5
+            context.write_text(json.dumps(bad))
+            with self.assertRaisesRegex(ValueError, 'entry'): reuse.source_time_read(context)
+            context.unlink(); context.symlink_to(root / '.git' / reuse.SOURCE_PENDING)
+            with self.assertRaises(ValueError): reuse.source_time_read(context)
+
+    def test_elf_cache_priorities_fit_a_byte_budget_without_removing_other_outputs(self):
+        with tempfile.TemporaryDirectory(prefix='gz-selected-elf-cache-') as directory:
+            root = Path(directory).resolve(); base = root / 'cache'
+            selected = base / ('a' * 64); deps = selected / 'ordinary/debug/deps'
+            deps.mkdir(parents=True)
+            for path in (base, selected, selected / 'ordinary', deps.parent, deps): path.chmod(0o700)
+            (base / '.lock').write_bytes(b''); (base / '.lock').chmod(0o600)
+            inputs = {}
+            for name, size in [('local_robot_foundations-0123456789abcdef', 20),
+                               ('terrain_walk-0123456789abcdef', 12),
+                               ('serial_transfer-0123456789abcdef', 10), ('other_test', 8)]:
+                path = deps / name; path.write_bytes(b'\x7fELF'+b'x'*(size-4)); path.chmod(0o700)
+                inputs[path] = path.read_bytes()
+            with patch.object(reuse, 'CACHE_ELF_BYTES', 30):
+                options = reuse.build_cache_tar_options(
+                    dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS=''),
+                    dict(build_cache_namespace=str(selected)), root=root)
+            patterns = Path(options.removeprefix('--exclude-from=')).read_text().splitlines()
+            self.assertNotIn(os.path.relpath(deps / 'local_robot_foundations-0123456789abcdef', root), patterns)
+            self.assertIn(os.path.relpath(deps / 'terrain_walk-0123456789abcdef', root), patterns)
+            self.assertNotIn(os.path.relpath(deps / 'serial_transfer-0123456789abcdef', root), patterns)
+            self.assertIn(os.path.relpath(deps / 'other_test', root), patterns)
+            self.assertEqual(inputs, {path:path.read_bytes() for path in inputs})

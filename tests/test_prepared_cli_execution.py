@@ -210,6 +210,19 @@ fn actual_body() {
             self.assertFalse(verify.cli_zero_test_harness(zero.stdout + zero.stdout))
             self.assertFalse(verify.cli_zero_test_harness(zero.stdout + "test invented ... ok\n"))
 
+    def test_four_cpu_runtime_keeps_two_cli_roots_without_multiplying_case_workers(self):
+        root, output, _, markers, env, runner, rows, item = self.fixture()
+        env.pop("GZ_COVERAGE_CASE_WORKERS", None)
+        env.pop("RUST_TEST_THREADS", None)
+        with patch.object(verify.os, "cpu_count", return_value=4), \
+                patch.object(verify.os, "sched_getaffinity", return_value=set(range(4))), \
+                patch.object(verify, "ROOT", root), patch.dict(os.environ, {"TMPDIR": str(root)}):
+            verify.cpu_environment_defaults(env)
+            result = verify.prepared_cli_execution(item, rows, output, env, runner, [item], output / "plan.json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((item["binary_workers"], item["case_workers_per_binary"]), (2, 1))
+        self.assertEqual({path.name for path in markers.iterdir()}, {"quick", "serial_transfer", "cli"})
+
     def test_measured_priority_runs_every_genuine_root_once_in_canonical_longest_first_order(self):
         root, output, private, markers, env, runner, rows, item = self.fixture(priority=True)
         env["GZ_COVERAGE_CASE_WORKERS"] = "4"

@@ -66,16 +66,40 @@ same deadline; a cold-build timeout remains failure, not a warm-up pass. Existin
 earlier profile evidence does not qualify this mixed policy, and no warming or retry is
 excluded from reported timings.
 
-Cache-save exclusions use the same workspace-relative member names produced by
-pinned `actions/cache` path resolution, including `../` paths for build products
-outside the checkout. The trusted `GITHUB_WORKSPACE` must match the verifier's
-canonical repository root. Absolute paths remain the basis for physical ownership,
-identity and file-descriptor checks. The native GNU tar/zstd regression uses the
-action's relative manifest rather than substituting absolute members; it verifies
-that executable and obsolete-namespace bytes are absent while compiler libraries,
-metadata, proc macros, build scripts and original on-disk bytes remain intact.
-A completed upload alone does not prove that archives fit the repository cache
-quota or that verification meets its total deadline.
+Build caches retain selected expensive compiler executables as well as libraries. A cache hit is
+never a test result: Cargo validates the current graph, every retained test runs,
+and each run writes fresh RAW counters and evidence. Executable selection is
+deterministic and bounded to 3 GiB per coverage role and 256 MiB for ordinary
+checks; remaining executables are omitted only from the archive and rebuilt by
+Cargo. No physical compiler product or evidence is deleted. This bounds additional
+cache cost; successful cache retention and timing still require actual measurement.
+CI saves checkout timestamps
+with each tracked file's content digest and Git mode. Before verification snapshots
+are taken, only byte-and-mode-identical files in the mutable hosted checkout may
+recover their saved timestamps. Changed or new files cannot inherit old times and must be newer than the
+previous post-build context publication;
+unsafe, mismatched or incomplete records refuse restoration. Frozen qualification
+trees are never changed. The first cache miss and all cache I/O count in the budget.
+
+The auxiliary Rapier/TPE and RGB tests use the same optimized test policy as the
+coverage profiles, including debug assertions and overflow checks. Their CPU and
+RGB Cargo graphs run sequentially in the admitted headless compiler lane. Each
+finishes its tests, RAW export and immutable executable copies before the next
+feature graph builds. The wire course uses the saved CPU executable and finishes
+before headless coverage starts. Local ordinary checks remain parallel in their
+separate lane; both coverage profiles still run in parallel after the auxiliary
+checks. Stable wrapper publication is atomic and content-addressed. Standalone
+qualifiers without an admitted cache retain private disposable build directories.
+Retained cache records explicitly state that the target was not removed and bind
+locked Cargo metadata, exact package optimization levels and wrapper identity.
+
+On at most four available CPUs, default CLI execution uses at most two binary
+roots with one case worker each. This avoids multiplying process-level parallelism
+inside already parallel physics/scene/primary groups. Larger hosts keep bounded
+scaling; explicit requests and original ownership, deadline and cancellation guards
+remain. The fixed 60-second wire course and every positive physics workload are
+unchanged. Early validation avoids running physics for already invalid inputs.
+The effect on complete cold and warm verification still requires measurement.
 
 ## Hosted verification budget and build cache
 

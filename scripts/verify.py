@@ -883,7 +883,10 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
     if request <= 0:
         raise ValueError("invalid CLI case-worker request")
     cases = min(request, 4, max(1, available // 2))
-    workers = min(4, max(1, available // cases), len(roots))
+    # A CLI parent may itself own several case processes. Leave capacity for
+    # pressure, primary and scene groups instead of multiplying four CPU slots
+    # into four parents each with multiple runnable children.
+    workers = min(2 if available <= 4 else 4, max(1, available // cases), len(roots))
     logical = item["command"]
     boundary = logical.index("--") if "--" in logical else len(logical)
     args = logical[boundary + 1:] if boundary < len(logical) else []
@@ -1460,7 +1463,7 @@ def cpu_environment_defaults(environment):
     processors = max(1, processors)
     # Keep an explicit legacy request before installing our libtest default.
     environment.setdefault("GZ_COVERAGE_CASE_WORKERS", environment.get(
-        "RUST_TEST_THREADS", str(max(1, min(4, processors // 2)))))
+        "RUST_TEST_THREADS", str(1 if processors <= 4 else min(4, processors // 2))))
     environment.setdefault("RUST_TEST_THREADS", str(max(1, min(4, processors // 4))))
     environment.setdefault("LP_NUM_THREADS", str(max(1, min(4, processors // 4))))
     environment.setdefault("CARGO_BUILD_JOBS", str(min(8, processors)))
@@ -1866,6 +1869,34 @@ def coverage_inputs(metadata):
     return inputs
 
 
+def coverage_wrapper():
+    wrapper = ROOT / "scripts/rustc-coverage.py"
+    digest = hashlib.sha256(wrapper.read_bytes()).hexdigest()
+    wrapper_cache = build_target("wrappers")
+    wrapper_cache.mkdir(parents=True, exist_ok=True)
+    executable = wrapper_cache / f"rustc-coverage-{digest}"
+    if not executable.exists():
+        descriptor, temporary = tempfile.mkstemp(prefix=".wrapper-", dir=wrapper_cache)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(wrapper.read_bytes())
+                stream.flush()
+                os.fchmod(stream.fileno(), 0o755)
+            # Publish complete bytes without overwriting another producer. A
+            # concurrent qualifier can only observe the complete immutable file.
+            try:
+                os.link(temporary, executable)
+            except FileExistsError:
+                pass
+        finally:
+            os.unlink(temporary)
+    if (executable.is_symlink() or executable.resolve() != executable
+            or executable.read_bytes() != wrapper.read_bytes()
+            or not executable.stat().st_mode & 0o111):
+        raise ValueError("cached compiler wrapper differs from current Source")
+    return executable
+
+
 def coverage(changed_file=None, *, renderer_companion=False, ci_profile=None, ci_run_name=None):
     if (ci_profile not in (None, "headless", "renderer")
             or (ci_profile is not None and (renderer_companion or ci_run_name is None))):
@@ -1886,19 +1917,7 @@ def coverage(changed_file=None, *, renderer_companion=False, ci_profile=None, ci
     ci_identity = ci_source_identity() if ci_run_name is not None else None
     check_headless_dependencies()
     changed = json.loads(Path(changed_file).read_text()) if changed_file else changed_sources(sources)
-    wrapper = ROOT / "scripts/rustc-coverage.py"
-    digest = hashlib.sha256(wrapper.read_bytes()).hexdigest()
-    wrapper_cache = build_target("wrappers")
-    wrapper_cache.mkdir(parents=True, exist_ok=True)
-    executable = wrapper_cache / f"rustc-coverage-{digest}"
-    if not executable.exists():
-        with executable.open("xb") as stream:
-            stream.write(wrapper.read_bytes())
-        executable.chmod(0o755)
-    if (executable.is_symlink() or executable.resolve() != executable
-            or executable.read_bytes() != wrapper.read_bytes()
-            or not executable.stat().st_mode & 0o111):
-        raise ValueError("cached compiler wrapper differs from current Source")
+    executable = coverage_wrapper()
     sysroot = Path(run(["rustc", "--print", "sysroot"], capture_output=True, text=True).stdout.strip())
     version = run(["rustc", "-vV"], capture_output=True, text=True).stdout
     require_toolchain(version, os.environ)
@@ -2435,15 +2454,21 @@ def main():
     if args.ci_ordinary_core:
         ordinary_checks()
         return
-    def complete_checks():
-        ordinary_checks()
+    def runtime_and_coverage():
         runtime_checks()
+        coverage(args.changed_lines, ci_profile="headless" if args.ci_headless_core else None,
+                 ci_run_name=args.ci_run_name)
     ensure_runtime_inputs()
-    # Default verification remains full. CI alone moves heavy ordinary checks
-    # to an independent VM; headless still owns both Rapier and R9 originals.
-    profile_process.run_many([runtime_checks if args.ci_headless_core else complete_checks, lambda: coverage(
-        args.changed_lines, ci_profile="headless" if args.ci_headless_core else None,
-        ci_run_name=args.ci_run_name)], workers=2)
+    # The fixed-deadline live wire course needs CPU time, not competition with
+    # an entire coverage build and nested physics workers on a four-core VM.
+    # Its optimized, reusable auxiliary build runs before the headless profile;
+    # ordinary and both renderer producers still run on independent VMs.
+    if args.ci_headless_core:
+        runtime_and_coverage()
+    else:
+        # Runtime qualifiers and headless share compiler products, so ALL their
+        # build/execution/copy phases are ordered. Ordinary owns a separate lane.
+        profile_process.run_many([ordinary_checks, runtime_and_coverage], workers=2)
     if args.ci_headless_core:
         finalize_ci_artifact_index(args.ci_run_name)
 

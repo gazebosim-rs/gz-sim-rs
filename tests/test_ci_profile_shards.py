@@ -78,6 +78,17 @@ class CiProfileCli(unittest.TestCase):
                     self.assertEqual(commands.count(["cargo", "fetch", "--locked"]), 1)
                     self.assertEqual(sum(command[:2] == wire[:2] for command in commands), 1)
 
+    def test_headless_wire_course_finishes_before_coverage_cpu_workers_start(self):
+        _, coverage, _, finalize, commands = self.invoke([
+            "--ci-headless-core", "--ci-run-name", "profiles-ci-7-2"])
+        def profile(*args, **kwargs):
+            self.assertEqual(commands[-1], [sys.executable, "scripts/qualify-python-wire-client.py"])
+            finalize.assert_not_called()
+        coverage.side_effect = profile
+        verify.main()
+        coverage.assert_called_once()
+        finalize.assert_called_once()
+
     def test_ordinary_producer_runs_every_heavy_check_without_coverage_or_runtime_qualifiers(self):
         _, coverage, aggregate, finalize, commands = self.invoke([
             "--ci-ordinary-core", "--ci-run-name", "profiles-ci-7-2"])
@@ -467,7 +478,7 @@ class CiProfileAggregation(unittest.TestCase):
 
 class CiCpuDefaults(unittest.TestCase):
     def test_cpu_defaults_and_explicit_legacy_or_dedicated_choices(self):
-        for cpus, expected in [(1, (1, 1, 1)), (4, (4, 1, 2)), (32, (8, 4, 4))]:
+        for cpus, expected in [(1, (1, 1, 1)), (4, (4, 1, 1)), (32, (8, 4, 4))]:
             with self.subTest(cpus=cpus), patch.object(verify.os, "cpu_count", return_value=cpus), \
                     patch.object(verify.os, "sched_getaffinity", return_value=set(range(cpus)), create=True):
                 env = {}; verify.cpu_environment_defaults(env)
@@ -565,6 +576,10 @@ class CiOrdinaryGuardian(unittest.TestCase):
                 script = root / "scripts/verify.py"
                 script.parent.mkdir()
                 script.write_text("controlled current verifier source")
+                script.chmod(0o644)
+                subprocess.run(["git", "init", "--quiet"], cwd=root, check=True, timeout=5)
+                (root / ".git").chmod(0o700)
+                subprocess.run(["git", "add", "scripts/verify.py"], cwd=root, check=True, timeout=5)
                 began, deadline = 100.0, 100.0 + 29 * 60
                 now = [began]
                 base = root / "compiler-cache"
@@ -572,6 +587,7 @@ class CiOrdinaryGuardian(unittest.TestCase):
                 selected.mkdir(parents=True, mode=0o700); base.chmod(0o700)
                 (base / ".lock").write_bytes(b""); (base / ".lock").chmod(0o600)
                 environment = dict(GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS="1740",
+                    GITHUB_ACTIONS="true", GZ_CACHE_MUTABLE_CHECKOUT="1",
                     GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY="owner/repo", GITHUB_REF="refs/heads/review/test",
                     GITHUB_RUN_ID="20", GITHUB_RUN_ATTEMPT="2", GZ_CI_RUN_NAME="profiles-ci-20-2",
                     CHECK_NAME=role, GITHUB_OUTPUT=str(root / "cache-output"),
@@ -595,6 +611,7 @@ class CiOrdinaryGuardian(unittest.TestCase):
                         patch.object(verify.profile_process, "run", side_effect=failed_child), \
                         patch.object(verify.time, "monotonic", side_effect=lambda: now[0]), \
                         redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    reuse.restore_source_times(environment, root)
                     with self.assertRaises(subprocess.CalledProcessError):
                         verify.supervise_budget(dict(environment, GZ_VERIFY_BUILD_CACHE=str(selected)),
                                                 deadline, started=began)

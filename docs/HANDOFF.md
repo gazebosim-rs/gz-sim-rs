@@ -1,3 +1,27 @@
+# Current R14 work: verification efficiency correction
+
+The owner requested concrete cache, build, scheduling and test-runtime fixes on
+existing runners. This supersedes the pending capacity choice as the active work;
+no paid runner, subscription or billing change is selected.
+
+The prior exact 9f25cc0 local normal passed in 22m38s and fresh installed proof
+passed in 3m03s. Hosted run 49698034379/1 failed; all sixteen original incomplete
+or failed attempts stay failed. Main remains eb756a08. R14 is not accepted.
+
+The isolated correction retains compiler executables and authenticates unchanged
+checkout bytes before restoring their original build timestamps. Auxiliary CPU,
+RGB and wire checks now precede headless coverage and share its compiler cache;
+each Cargo invocation still validates its complete feature graph, executes fresh
+tests and saves fresh counters and immutable evidence before the next build.
+The wire server uses the existing optimized test policy with safety checks.
+Four-core hosts limit CLI nesting to two roots with one case worker by default.
+Invalid fold clocks and cable output collisions reject before unnecessary physics.
+All positive simulations, numerical oracles, strict coverage and required jobs
+remain. Complete independent Source review precedes one timed final cycle;
+no new timing, successful throughput or acceptance is claimed yet.
+
+## Previous checkpoint preserved
+
 # R14 handoff: installed RGBD and colored point clouds
 
 The latest completed qualification, attempt 15, failed. Local normal returned
