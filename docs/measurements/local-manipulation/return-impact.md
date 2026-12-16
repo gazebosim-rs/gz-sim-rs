@@ -3,6 +3,9 @@
 
 # Softening a foot's return to the ground
 
+These measurements cover the original cushion at commit `eb756a08`.
+[Compare it with the revised controller on the sharpest return](return-peak.md).
+
 The planted walker sometimes grazes a tread, loses its load and strikes the
 ground again while the standing leg is still pushing upward. These trials
 compare two 75 kg floating-base humanoids on the same terrain. The orange

@@ -6,6 +6,9 @@ use glam::DQuat;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[path = "return_peak_view.rs"]
+pub(super) mod return_peak;
+
 #[derive(Deserialize)]
 struct NativeScene {
     seconds: u64,
@@ -193,14 +196,14 @@ impl Impact {
     }
 }
 
-impl View {
+impl NativeScene {
     fn draw(&self, frame: &mut soft_replay::Frame, tracked: bool, lane: &str) {
         let (y, tint) = if tracked {
             (-0.35, [0.10, 0.74, 0.76, 1.])
         } else {
             (0.35, [0.89, 0.49, 0.18, 1.])
         };
-        for v in &self.scene.visuals {
+        for v in &self.visuals {
             let (label, shift, color) = match v.name.strip_prefix("default::humanoid::") {
                 Some(part) => (
                     format!("{lane} {part}"),
@@ -223,7 +226,9 @@ impl View {
             );
         }
     }
+}
 
+impl View {
     fn transfer_gauge(&self, frame: &mut soft_replay::Frame, secondary: bool, lane: &str) {
         let (Some((step, _, terrain_z)), Some(x)) = (self.target, self.arrival) else {
             return;
@@ -341,8 +346,8 @@ pub(super) fn write(
             return Err("comparison recordings have different times".into());
         }
         let mut frame = soft_replay::Frame::default();
-        a.draw(&mut frame, false, names[0]);
-        b.draw(&mut frame, true, names[1]);
+        a.scene.draw(&mut frame, false, names[0]);
+        b.scene.draw(&mut frame, true, names[1]);
         // A fixed 100 mm scale beside the start of the two lanes.
         frame.edge(
             "100 mm scale",

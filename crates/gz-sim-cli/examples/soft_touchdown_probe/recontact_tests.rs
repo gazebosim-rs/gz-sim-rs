@@ -110,6 +110,7 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
         previous_impulse_ns: 0.,
         horizontal_adjustment_m: 0.,
         height_adjustment_m: 0.001,
+        descent_braking_m: 0.,
         minimum_share_adjustment: 0.,
     };
     assert!(comparison("test", 6, 0, &a, &b).is_err());

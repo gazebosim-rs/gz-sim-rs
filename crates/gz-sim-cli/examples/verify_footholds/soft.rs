@@ -115,6 +115,19 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         (Lane::Planted, Cohort::Previous) | (_, Cohort::Holdout) => &[907, 2081, 5927],
         (_, Cohort::Previous) => &[529, 1601, 4093],
     };
+    let seeds = if args.unseen_seed.is_empty() {
+        seeds
+    } else {
+        for (index, seed) in args.unseen_seed.iter().enumerate() {
+            if args.unseen_seed[..index].contains(seed) {
+                return (
+                    false,
+                    json!({"qualified":false,"failure":"duplicate course seed"}),
+                );
+            }
+        }
+        &args.unseen_seed
+    };
     let compare = match new_lane {
         Lane::Cushioned => recontact::compare,
         Lane::Planted => planted::compare,
@@ -124,6 +137,7 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
     let mut before = Vec::new();
     let mut after = Vec::new();
     let mut cost = Vec::new();
+    let mut previous_landings = Vec::new();
     for &seed in seeds {
         let dir = args.root.join(format!("seed-{seed}"));
         let a = Trial::read(&dir.join(baseline), seed, base_lane, new_lane);
@@ -132,6 +146,26 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         if let (Ok(a), Ok(b)) = (a, b) {
             match a.run.pair(&b.run, args.require_timing) {
                 Ok(()) => {
+                    if let Some(root) = &args.previous_cushion {
+                        let dir = root.join(format!("seed-{seed}")).join(candidate);
+                        // The planted run provides a common SDF, initial state,
+                        // target sequence and timing contract for both revisions.
+                        let old = Trial::read(&dir, seed, new_lane, new_lane).and_then(|old| {
+                            a.run.pair(&old.run, args.require_timing)?;
+                            Ok(old)
+                        });
+                        course["previous_cushion"] = Trial::status(&old);
+                        let Ok(old) = old else {
+                            courses.push(course);
+                            continue;
+                        };
+                        course["revision"] = recontact::compare_peaks(&old.landings, &b.landings).1;
+                        if let (Some(x), Some(y)) = (&old.run.timing, &b.run.timing) {
+                            course["cushion_revision_p95_change_ns"] =
+                                json!(i128::from(y.p95_ns) - i128::from(x.p95_ns));
+                        }
+                        previous_landings.extend(old.landings);
+                    }
                     let (meets, detail) = compare(&a.landings, &b.landings);
                     course["comparison"] = detail;
                     course["meets_cohort_criteria_on_this_course"] = json!(meets);
@@ -158,11 +192,22 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
     }
     let complete = before.len() == seeds.len() * STEPS;
     let comparison = complete.then(|| compare(&before, &after));
-    let qualified = comparison.as_ref().is_some_and(|(p, _)| *p);
-    let report = json!({"cohort":args.cohort,"evidence_complete":complete,"qualified":qualified,
+    let revision = (complete && args.previous_cushion.is_some())
+        .then(|| recontact::compare_peaks(&previous_landings, &after));
+    let qualified = comparison.as_ref().is_some_and(|(p, _)| *p)
+        && revision.as_ref().is_none_or(|(lower, _)| *lower);
+    let cohort = if args.unseen_seed.is_empty() {
+        json!(args.cohort)
+    } else {
+        json!(seeds)
+    };
+    let mut report = json!({"cohort":cohort,"evidence_complete":complete,"qualified":qualified,
         "expected_paired_placements":seeds.len()*STEPS,"verified_paired_placements":before.len(),
         "comparison":comparison.map(|(_,s)|s),"courses":courses,
         "mean_of_paired_p95_tick_changes_ns":(cost.len()==seeds.len()).then(|| cost.iter().sum::<i128>() as f64 / cost.len() as f64)});
+    if args.previous_cushion.is_some() {
+        report["revision"] = revision.map(|(_, r)| r).into();
+    }
     (qualified, report)
 }
 

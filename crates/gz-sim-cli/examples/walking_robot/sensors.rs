@@ -35,7 +35,7 @@ pub(super) struct Sample {
     #[serde(skip)]
     pub mass_kg: f64,
     #[serde(skip)]
-    digest: [u8; 32],
+    pub(super) digest: [u8; 32],
 }
 
 impl Sample {

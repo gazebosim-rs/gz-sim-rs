@@ -153,6 +153,7 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
     let dir = tempfile::tempdir()?;
     assert!(
         execute(Args {
+            compare_return_peak: vec![],
             output: dir.path().to_owned(),
             course: None,
             unseen_seed: vec![],
@@ -261,6 +262,7 @@ fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()>
     let path = tmp.path().join("duplicate");
     assert!(
         execute(Args {
+            compare_return_peak: vec![],
             output: path.clone(),
             course: None,
             unseen_seed: vec![73, 73],
@@ -483,6 +485,7 @@ fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() ->
     let dir = tempfile::tempdir()?;
     let out = dir.path().join("walks");
     execute(Args {
+        compare_return_peak: vec![],
         output: out.clone(),
         course: None,
         unseen_seed: vec![73],

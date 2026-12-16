@@ -55,6 +55,17 @@ pub fn export_archive_at(
     writer.finish()
 }
 
+/// Read each scene at its original simulation clock in recording order. Opening
+/// checks the complete archive, including stream and asset hashes, before any
+/// scene is returned. Scene JSON uses the same encoding as native playback.
+pub fn archive_scenes(
+    path: &std::path::Path,
+) -> std::io::Result<impl ExactSizeIterator<Item = std::io::Result<String>> + use<>> {
+    let archive = archive::Archive::open(path)?;
+    Ok((0..archive.stamps.len())
+        .map(move |index| super::snapshot::encode(&archive.frame(index)?.scene)))
+}
+
 pub(in crate::web) fn replay(
     path: &std::path::Path,
     port: u16,
@@ -115,6 +126,31 @@ mod checkpoint_export_tests {
             "scene_sequence": 1, "templates": [], "models": [],
         });
         (scene.to_string(), catalog.to_string())
+    }
+
+    #[test]
+    fn offline_scene_reader_retains_the_admitted_snapshot_and_rejects_an_incomplete_archive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("clip");
+        export_archive_at(
+            &path,
+            Default::default(),
+            4,
+            Duration::from_millis(21),
+            [frame(4, 21)],
+        )
+        .unwrap();
+        let mut admitted = archive_scenes(&path).unwrap();
+        std::fs::write(path.join("frames.jsonl"), b"truncated").unwrap();
+        assert!(archive_scenes(&path).is_err());
+        assert_eq!(admitted.len(), 1);
+        let scene: serde_json::Value =
+            serde_json::from_str(&admitted.next().unwrap().unwrap()).unwrap();
+        assert_eq!(
+            (scene["epoch"].as_u64(), scene["nanoseconds"].as_u64()),
+            (Some(4), Some(21_000_000))
+        );
+        assert!(admitted.next().is_none());
     }
 
     #[test]

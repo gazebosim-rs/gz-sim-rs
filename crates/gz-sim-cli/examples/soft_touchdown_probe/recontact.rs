@@ -108,7 +108,7 @@ enum Peak {
     Disagreement,
 }
 
-fn describe(t: &Trial, side: usize) -> Result<Value> {
+pub(super) fn describe(t: &Trial, side: usize) -> Result<Value> {
     let i = t.landing - t.first();
     let mass = t.native[i].mass_kg;
     let rows = &t.rows;
@@ -222,6 +222,44 @@ fn goals(base: &Value, changed: &Value) -> Value {
         "sustained_by_400ms":supported,"all_three":first_drop && peak_drop && supported})
 }
 
+pub(super) fn command_window(
+    candidate: &Trial,
+    side: usize,
+    step: usize,
+    loss: usize,
+) -> Result<(usize, usize, usize)> {
+    let mut first = None;
+    let mut last = 0;
+    let mut count = 0;
+    for pair in candidate.rows.windows(2) {
+        let Some(c) = pair[1].recontact_cushion else {
+            continue;
+        };
+        let now = pair[1].tick_ms;
+        if now <= loss
+            || (first.is_some() && now != last + 1)
+            || c.unloaded_tick != loss as u64
+            || c.touchdown_tick != candidate.landing as u64
+            || usize::from(c.step_index) + 1 != step
+            || c.swing_foot != side
+            || c.previous_impulse_ns != pair[0].vertical_ground_impulses_ns[side]
+            || !(0.0..=gz_sim_scene::joint_posture::footsteps::RecontactCushion::MAX_HEIGHT_M)
+                .contains(&c.height_adjustment_m.abs())
+            || c.horizontal_adjustment_m != 0.
+            || c.minimum_share_adjustment != 0.
+        {
+            return Err("return command does not match the loaded foot and incoming clock".into());
+        }
+        first.get_or_insert(now);
+        last = now;
+        count += 1;
+    }
+    let first = first
+        .filter(|&ms| ms == loss + 1)
+        .ok_or("missing first return command after the matched unload")?;
+    Ok((first, last, count))
+}
+
 pub(super) fn comparison(
     label: &str,
     step: usize,
@@ -237,34 +275,9 @@ pub(super) fn comparison(
     if baseline.rows.iter().any(|r| r.recontact_cushion.is_some()) {
         return Err("baseline reported a return intervention".into());
     }
-    let mut first = None;
-    let mut last = 0;
-    let mut count = 0;
-    for pair in candidate.rows.windows(2) {
-        let Some(c) = pair[1].recontact_cushion else {
-            continue;
-        };
-        let now = pair[1].tick_ms;
-        if now <= loss
-            || (first.is_some() && now != last + 1)
-            || c.unloaded_tick != loss as u64
-            || c.touchdown_tick != baseline.landing as u64
-            || usize::from(c.step_index) + 1 != step
-            || c.swing_foot != side
-            || c.previous_impulse_ns != pair[0].vertical_ground_impulses_ns[side]
-            || !(-0.013..=0.008).contains(&c.height_adjustment_m)
-            || c.horizontal_adjustment_m != 0.
-            || c.minimum_share_adjustment != 0.
-        {
-            return Err("return command does not match the loaded foot and incoming clock".into());
-        }
-        first.get_or_insert(now);
-        last = now;
-        count += 1;
-    }
-    // Both selected landings are eligible immediately and finish the 149 ms
-    // response well before the original planted command is retired.
-    if first != Some(loss + 1) || count != 149 {
+    let (first, last, count) = command_window(candidate, side, step, loss)?;
+    // These selected landings finish the response before the planted command retires.
+    if count != 149 {
         return Err("incomplete return command sequence after the matched unload".into());
     }
     let base = describe(baseline, side)?;

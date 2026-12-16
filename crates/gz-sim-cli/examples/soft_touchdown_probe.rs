@@ -26,6 +26,8 @@ mod continuity;
 #[allow(dead_code)]
 #[path = "terrain_walk/course.rs"]
 mod course;
+#[path = "soft_touchdown_probe/peak.rs"]
+mod peak;
 #[path = "terrain_walk/physics.rs"]
 mod physics;
 #[path = "soft_touchdown_probe/planted.rs"]
@@ -60,6 +62,12 @@ struct Args {
     /// Keep planted transfer through first loss of load, then change this step only.
     #[arg(long, conflicts_with = "planted_transfer")]
     return_impact: bool,
+    /// Record course 1559, step eight, including the exact return-impact millisecond.
+    #[arg(long, conflicts_with_all = ["return_impact", "planted_transfer"])]
+    return_peak: bool,
+    /// Check the incoming state and compare with an earlier --return-peak result.json.
+    #[arg(long, requires = "return_peak")]
+    reference: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -101,6 +109,16 @@ fn simulate(
     step: usize,
     reference: Option<(Change, &Trial)>,
 ) -> Result<Trial> {
+    record_trial(path, course, step, reference, None)
+}
+
+fn record_trial(
+    path: &Path,
+    course: Course,
+    step: usize,
+    reference: Option<(Change, &Trial)>,
+    mut peak: Option<&mut peak::Capture>,
+) -> Result<Trial> {
     let xml = course.world();
     let sdf = sdformat::load_str(&xml, "soft_touchdown_probe.sdf", &sdformat::NoResources)?;
     let mut sim = physics::load(&xml)?;
@@ -132,7 +150,12 @@ fn simulate(
             sim.step_exact(1)?;
         }
         let period = if tick < start { 50 } else { 5 };
-        if tick % period == 0 {
+        let capture = if peak.is_some() {
+            (peak::CLIP_START..=peak::CLIP_END).contains(&tick)
+        } else {
+            tick % period == 0
+        };
+        if capture {
             frames.push(gz_sim_cli::primitive_frame(
                 &sim,
                 &sdf,
@@ -140,10 +163,16 @@ fn simulate(
                 frames.len() as u64 + 1,
             )?);
         }
-        if tick < start {
+        if tick < start && peak.is_none() {
             continue;
         }
         let sample = robot.sample(&sim, tick)?;
+        if let Some(capture) = peak.as_deref_mut() {
+            capture.observe(&sim, &sample)?;
+        }
+        if tick < start {
+            continue;
+        }
         let mut row = Observation::read(&sim, &robot, &sample)?;
         if course.planted() {
             row.support_points = Some(recontact::support_points(&sim, &robot)?);
@@ -179,7 +208,16 @@ fn simulate(
         native.push(sample);
     }
     let (liftoff, landing) = contact::flight(&rows, side)?;
-    recording::save(path, &rows, frames)?;
+    if peak.is_some() {
+        recording::save_at(
+            path,
+            &rows,
+            frames,
+            Duration::from_millis(peak::CLIP_START as u64),
+        )?;
+    } else {
+        recording::save(path, &rows, frames)?;
+    }
     Ok(Trial {
         native,
         rows,
@@ -328,7 +366,13 @@ fn main() -> Result<()> {
         output,
         planted_transfer,
         return_impact,
+        return_peak,
+        reference,
     } = Args::parse();
+    ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
+    if return_peak {
+        return peak::run(&output, reference.as_deref());
+    }
     let selection = if return_impact {
         &recontact::CASES
     } else if planted_transfer {
@@ -336,7 +380,6 @@ fn main() -> Result<()> {
     } else {
         &CASES
     };
-    ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
     fs::create_dir(&output)?;
     let mut cases = Vec::new();
     for case in selection {

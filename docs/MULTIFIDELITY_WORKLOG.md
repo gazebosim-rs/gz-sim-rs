@@ -1,5 +1,55 @@
 # Local physics worklog
 
+## 2026-12-16 — Reducing the humanoid's sharpest return impact
+
+Start from `eb756a08`. On course 1559 step eight the left foot delivered
+4.684 N·s and the right 0.846 N·s during the 1 ms interval ending at
+22.938 s. The combined normal impulse was 5.530 N·s. Including vertical
+friction gave 5.529 N·s, and the independently inferred support from
+whole-body momentum was 5.515 N·s. The old cushion first acted on this
+course in step eight. Compare new and old motor commands from the same
+incoming state with the same 1 ms actuator clock and native solver.
+
+Require a lower worst 1 ms impulse on the matched strike and across the
+original three courses (1559, 3167, 6863). Preserve the 20 ms improvement
+over ordinary planting, sustained weight within 400 ms and mean placement
+error below 1 mm. Record sliding, support interruptions and p95 tick cost.
+Check the existing matched strikes and the raised, lowered and steady tread
+controls. Test the final controller on a separate cohort (1061, 4231, 7753)
+and report failures as well as successes. The visual replay must show the
+instantaneous impact and its trailing 20 ms average on the same clock.
+
+The first braking trial reduced the matched strike to 3.478 N·s. On the
+three newly drawn courses its worst 1 ms push fell from 7.049 to 4.943 N·s,
+but the 20 ms push rose from 21.657 to 22.239 N·s. On the earlier 5927
+control, a very small correction split the load differently across two
+ticks and raised the single-tick peak from 5.705 to 6.754 N·s. Investigate
+that control using the existing planted leg stroke as a physical scale.
+Reserve 1123, 4481 and 7907 for a second untouched test if the controller
+changes, and retain the first three results.
+
+The final opt-in motor adjustment uses the downward speed measured at
+support loss, the current measured descent and the existing 1.25 mm
+planting stroke. Ordinary planting and the native contact solver retain
+their previous dynamics. The 5927 peaks returned to their shipping values.
+The matched step-eight 1 ms peak fell from 5.530 to 3.478 N·s, the 20 ms
+peak from 20.321 to 20.269 N·s, and loaded slide rose from 19.48 to
+26.81 mm. Both walkers sustained weight after 46 ms. Direct ground
+impulses including friction and an independent whole-body momentum check
+confirmed the peak reduction. The instrumented walk preserved all 156,006
+full-rate rows for the three paired courses after omitting diagnostics.
+
+The two original three-course sets passed the declared targets. The two
+unseen sets completed and reset all 48 steps but did not meet both
+strict improvement tests. Course 1061 kept the 1 ms improvement and
+20 ms regression described above. The last three courses reproduced
+the shipping peaks. The raised, lowered and steady tread controls and
+the two earlier matched strikes retained sustained support. Per-course
+p95 varied with execution order. The next local work is to reduce the
+20 ms push on 1061 without increasing the foot's loaded slide. Start by
+matching the incoming state at that course's seventh landing.
+[Reproduce the trials and watch the two controllers in gz-web-rs](measurements/local-manipulation/return-peak.md).
+
 ## 2026-12-14 — Humanoid return impacts after a loss of support
 
 Start from `55a092b7`. Compare the planted walker with an optional motor

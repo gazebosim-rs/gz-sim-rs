@@ -35,6 +35,8 @@ pub(super) struct Cushion {
     previous_impulse_ns: f64,
     horizontal_adjustment_m: f64,
     height_adjustment_m: f64,
+    // Absent in recordings made before speed-dependent braking was added.
+    pub(super) descent_braking_m: Option<f64>,
     minimum_share_adjustment: f64,
 }
 
@@ -45,6 +47,7 @@ pub(super) struct CushionCommands {
     peak_up_m: f64,
     peak_down_m: f64,
     filtered_excess_ns: f64,
+    braking_recorded: Option<bool>,
 }
 impl CushionCommands {
     pub(super) fn observe(
@@ -58,11 +61,12 @@ impl CushionCommands {
         let previous_ns = previous.upward_impulse_ns[foot];
         if previous_ns <= 0.001 && self.gap.is_none() {
             let closing_m_s = -previous.foot_vz_m_s[foot];
-            self.gap = Some((tick - 1, ((closing_m_s - 0.100) / 0.015).clamp(0., 1.)));
+            self.gap = Some((tick - 1, closing_m_s));
         }
         // Reconstruct the motor height with squared half-sines from the measured
         // speed on the first unloaded tick and the immediately preceding reaction.
-        let expected = self.gap.and_then(|(gap, scale)| {
+        let expected = self.gap.and_then(|(gap, incident_speed)| {
+            let scale = ((incident_speed - 0.100) / 0.015).clamp(0., 1.);
             let age = (tick - gap) as f64;
             if scale <= 0. || age >= 150. {
                 return None;
@@ -77,18 +81,34 @@ impl CushionCommands {
             let excess = previous.upward_impulse_ns.iter().sum::<f64>() - MASS * GRAVITY * DT;
             let filtered = (self.filtered_excess_ns + 0.12 * (excess - self.filtered_excess_ns))
                 .clamp(-0.5, 1.);
-            let height = 0.001
-                * (-8. + 10. * filtered + 6. * previous_ns.min(1.))
-                * scale
-                * ramp(age / 22.)
-                * ramp((150. - age) / 75.)
-                * release;
-            Some((gap, height, filtered))
+            let envelope = scale * ramp(age / 22.) * ramp((150. - age) / 75.) * release;
+            let base_mm = -8. + 10. * filtered + 6. * previous_ns.min(1.);
+            let braking = recorded.as_ref().and_then(|c| c.descent_braking_m);
+            // The excess fraction is expressed as a difference of specific kinetic
+            // energies. Both use the same effective foot mass, so it cancels.
+            let energy = incident_speed * incident_speed;
+            let fraction = ((energy - 0.115_f64.powi(2)) / energy).max(0.);
+            let incident_travel_m = 0.150 * incident_speed * fraction;
+            let engagement = (incident_travel_m / 0.00125 - 1.).clamp(0., 1.);
+            let retreat_m =
+                engagement * (0.150 * (-previous.foot_vz_m_s[foot]).max(0.) * fraction).min(0.008);
+            let height_m = if braking.is_some() {
+                (0.001 * base_mm + retreat_m).clamp(-0.013, 0.013)
+            } else {
+                0.001 * base_mm
+            };
+            Some((gap, height_m * envelope, retreat_m * envelope, filtered))
         });
         match (recorded, expected) {
             (None, None) => {}
-            (Some(command), Some((gap, height, filtered)))
-                if command.unloaded_tick == gap
+            (Some(command), Some((gap, height, retreat, filtered)))
+                if command
+                    .descent_braking_m
+                    .is_none_or(|v| (v - retreat).abs() <= 1e-14)
+                    && self
+                        .braking_recorded
+                        .is_none_or(|v| v == command.descent_braking_m.is_some())
+                    && command.unloaded_tick == gap
                     && command.step_index == plant.step_index
                     && command.swing_foot == foot
                     && command.touchdown_tick == plant.touchdown_tick
@@ -98,6 +118,7 @@ impl CushionCommands {
                     && command.horizontal_adjustment_m == 0.
                     && command.minimum_share_adjustment == 0. =>
             {
+                self.braking_recorded = Some(command.descent_braking_m.is_some());
                 self.ticks += 1;
                 self.peak_up_m = self.peak_up_m.max(command.height_adjustment_m);
                 self.peak_down_m = self.peak_down_m.max(-command.height_adjustment_m);
@@ -197,6 +218,7 @@ pub(super) struct FirstSecond {
     peak_cushion_down_m: f64,
     peak_1ms: Pulse,
     peak_20ms: Pulse,
+    peak_com_inferred_1ms: Pulse,
     peak_com_inferred_20ms: Pulse,
     largest_20ms_disagreement: Pulse,
     full_second: Pulse,
@@ -218,7 +240,7 @@ impl FirstSecond {
     pub(super) fn set_commands(&mut self, commands: &CushionCommands, touchdown_ms: usize) {
         self.qualifying_gap_offset_ms = commands
             .gap
-            .filter(|(_, scale)| *scale > 0.)
+            .filter(|(_, speed)| *speed > 0.100)
             .map(|(gap, _)| gap - touchdown_ms);
         self.cushion_ticks = commands.ticks;
         self.peak_cushion_up_m = commands.peak_up_m;
@@ -276,6 +298,7 @@ impl FirstSecond {
             peak_cushion_down_m: 0.,
             peak_1ms: tick.normal,
             peak_20ms: window.normal,
+            peak_com_inferred_1ms: tick.inferred,
             peak_com_inferred_20ms: window.inferred,
             largest_20ms_disagreement: window.disagreement,
             left_right_independent_peak_1ms_ns: tick.left_right_ns,
@@ -317,6 +340,7 @@ fn score(landings: &[Landing]) -> Value {
     };
     report["first_second"] = json!({
         "worst_combined_1ms_ns":max(|w|w.peak_1ms.both_ns),
+        "worst_com_inferred_1ms_ns":max(|w|w.peak_com_inferred_1ms.com_inferred_vertical_support_ns),
         "worst_com_inferred_20ms_ns":max(|w|w.peak_com_inferred_20ms.com_inferred_vertical_support_ns),
         "largest_20ms_disagreement_ns":max(|w|w.largest_20ms_disagreement.vertical_momentum_residual_ns.abs()),
         "worst_combined_20ms_ns":max(|w|w.peak_20ms.both_ns),
@@ -342,6 +366,23 @@ fn score(landings: &[Landing]) -> Value {
         "max_absolute_momentum_residual_ns":max(|w|w.full_second.vertical_momentum_residual_ns.abs()),
     });
     report
+}
+
+/// Compare closed-loop revisions over every paired landing. A shift in the
+/// worst window or the worst step must still be visible in the result.
+pub(super) fn compare_peaks(previous: &[Landing], current: &[Landing]) -> (bool, Value) {
+    let worst = |rows: &[Landing]| {
+        rows.iter()
+            .map(|l| measured(l).peak_1ms.both_ns)
+            .fold(0., f64::max)
+    };
+    let old = worst(previous);
+    let new = worst(current);
+    (
+        new < old,
+        json!({"lower_worst_combined_1ms":new < old,"previous_worst_1ms_ns":old,
+            "current_worst_1ms_ns":new,"change_ns":new-old,"previous":score(previous)}),
+    )
 }
 
 pub(super) fn compare(base: &[Landing], candidate: &[Landing]) -> (bool, Value) {

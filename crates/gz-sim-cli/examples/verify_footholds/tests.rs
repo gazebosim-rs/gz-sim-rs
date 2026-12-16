@@ -17,7 +17,7 @@ fn fixture(dir: &Path, seed: u64, tracked: bool, error: f64) {
     } else {
         ""
     };
-    let (edges, h) = observations::evidence::terrain(seed).unwrap();
+    let (edges, h) = observations::evidence::terrain(seed);
     let limits = [-1000, edges[0], edges[1], edges[2], 1500];
     let decks=["floor","tile1","tile2","tile3"].into_iter().enumerate().map(|(i,name)| {
         let x=(limits[i]+limits[i+1]) as f64/2000.;
@@ -111,6 +111,8 @@ fn args(path: &Path, cohort: Cohort) -> Args {
         soft_touchdown: false,
         planted_transfer: false,
         cushion_recontact: false,
+        previous_cushion: None,
+        unseen_seed: vec![],
     }
 }
 #[test]
@@ -395,3 +397,27 @@ fn a_relabelled_open_loop_recording_cannot_pass_as_active_feedback() {
 
 #[path = "soft/tests.rs"]
 mod soft_touchdown;
+
+#[test]
+fn generated_terrain_matches_reserved_course_dimensions() {
+    for (seed, edges, heights) in [
+        (73, [170, 389, 576], [4, 5]),
+        (127, [190, 344, 521], [8, 3]),
+        (701, [180, 343, 515], [5, 6]),
+        (2027, [182, 355, 544], [5, 4]),
+        (529, [171, 368, 520], [5, 3]),
+        (1601, [165, 383, 524], [6, 2]),
+        (907, [170, 310, 473], [7, 4]),
+        (2081, [178, 322, 462], [3, 7]),
+        (5927, [160, 321, 475], [4, 6]),
+        (4093, [189, 356, 489], [7, 4]),
+        (1373, [169, 372, 516], [7, 2]),
+        (3259, [164, 352, 508], [5, 4]),
+        (8087, [172, 346, 513], [6, 5]),
+        (1559, [185, 399, 573], [4, 6]),
+        (3167, [160, 371, 537], [6, 3]),
+        (6863, [185, 356, 496], [8, 3]),
+    ] {
+        assert_eq!(observations::evidence::terrain(seed), (edges, heights));
+    }
+}

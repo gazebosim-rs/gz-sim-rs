@@ -8,9 +8,18 @@ pub(super) fn save<T: Serialize>(
     rows: &[T],
     frames: Vec<(String, String)>,
 ) -> Result<()> {
+    save_at(path, rows, frames, Duration::ZERO)
+}
+
+pub(super) fn save_at<T: Serialize>(
+    path: &Path,
+    rows: &[T],
+    frames: Vec<(String, String)>,
+    origin: Duration,
+) -> Result<()> {
     let file = fs::File::create(path.join("trace.jsonl"))?;
     write_trace(BufWriter::new(file), rows)?;
-    gz_sim_cli::export_archive(&path.join("replay"), Default::default(), frames)?;
+    gz_sim_cli::export_archive_at(&path.join("replay"), Default::default(), 0, origin, frames)?;
     Ok(())
 }
 

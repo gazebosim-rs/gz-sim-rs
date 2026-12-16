@@ -159,3 +159,40 @@ fn recorded_gravity_and_solver_clock_must_match_the_momentum_balance() {
         assert!(!valid(&invalid), "{invalid}");
     }
 }
+
+#[test]
+fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("current");
+    let previous = tmp.path().join("previous");
+    let dir = root.join("seed-73");
+    recording(&dir.join("planted"), false);
+    recording(&dir.join("cushioned"), true);
+    let old = previous.join("seed-73/cushioned");
+    let check = |seeds: &[u64]| {
+        let mut options = args(&root, Cohort::Holdout);
+        options.unseen_seed = seeds.to_owned();
+        options.cushion_recontact = true;
+        options.previous_cushion = Some(previous.clone());
+        run(options)
+    };
+    assert_eq!(check(&[73, 73]).1["failure"], "duplicate course seed");
+    let (ok, missing) = check(&[73]);
+    assert!(!ok);
+    assert_eq!(missing["courses"][0]["previous_cushion"]["valid"], false);
+    assert!(missing["revision"].is_null());
+
+    recording(&old, true);
+    let (ok, report) = check(&[73]);
+    assert!(!ok, "identical recordings cannot demonstrate improvement");
+    assert_eq!(report["evidence_complete"], true);
+    assert_eq!(report["cohort"], json!([73]));
+    assert_eq!(report["revision"]["change_ns"], 0.0);
+    assert_eq!(report["courses"][0]["cushion_revision_p95_change_ns"], 0);
+    let world = old.join("world.sdf");
+    let altered = fs::read_to_string(&world)
+        .unwrap()
+        .replace("</world>", "<!-- different terrain -->\n</world>");
+    fs::write(world, altered).unwrap();
+    assert_eq!(check(&[73]).1["evidence_complete"], false);
+}

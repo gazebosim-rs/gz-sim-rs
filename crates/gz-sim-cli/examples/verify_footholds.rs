@@ -45,6 +45,17 @@ struct Args {
     /// Compare planted and cushioned walks after first contact and reloading.
     #[arg(long, conflicts_with_all = ["planted_transfer", "soft_touchdown"])]
     cushion_recontact: bool,
+    /// Compare against the cushioned recordings from a previous build on the same courses.
+    #[arg(long, value_name = "ROOT", requires = "cushion_recontact")]
+    previous_cushion: Option<PathBuf>,
+    /// Select an explicit set of generated recontact courses, once per seed.
+    #[arg(
+        long,
+        value_name = "U64",
+        requires = "cushion_recontact",
+        conflicts_with = "cohort"
+    )]
+    unseen_seed: Vec<u64>,
     /// Require measured step timings for every run.
     #[arg(long)]
     require_timing: bool,

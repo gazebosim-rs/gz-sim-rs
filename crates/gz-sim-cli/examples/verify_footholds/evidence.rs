@@ -65,29 +65,23 @@ impl Contacts {
         })
     }
 }
-// Millimetre edge positions and top heights for the reserved SplitMix64 courses.
-pub(crate) fn terrain(seed: u64) -> Result<([i32; 3], [i32; 2])> {
-    let dimensions = match seed {
-        73 => ([170, 389, 576], [4, 5]),
-        127 => ([190, 344, 521], [8, 3]),
-        701 => ([180, 343, 515], [5, 6]),
-        2027 => ([182, 355, 544], [5, 4]),
-        529 => ([171, 368, 520], [5, 3]),
-        1601 => ([165, 383, 524], [6, 2]),
-        907 => ([170, 310, 473], [7, 4]),
-        2081 => ([178, 322, 462], [3, 7]),
-        5927 => ([160, 321, 475], [4, 6]),
-        4093 => ([189, 356, 489], [7, 4]),
-        1373 => ([169, 372, 516], [7, 2]),
-        3259 => ([164, 352, 508], [5, 4]),
-        8087 => ([172, 346, 513], [6, 5]),
-        1559 => ([185, 399, 573], [4, 6]),
-        3167 => ([160, 371, 537], [6, 3]),
-        6863 => ([185, 356, 496], [8, 3]),
-        _ => return Err("unexpected terrain seed".into()),
+// Reconstruct the generator's five integer-millimetre draws independently of its SDF.
+pub(crate) fn terrain(mut seed: u64) -> ([i32; 3], [i32; 2]) {
+    let mut draw = |low: i32, span: u64| {
+        seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut x = seed;
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        low + ((x ^ (x >> 31)) % span) as i32
     };
-    Ok(dimensions)
+    let a = draw(160, 31);
+    let b = a + draw(140, 81);
+    let c = b + draw(130, 61);
+    let h1 = draw(3, 6);
+    let h2 = draw(1, 7);
+    ([a, b, c], [h1, if h1 == h2 { 1 + h1 % 7 } else { h2 }])
 }
+
 /// Authenticate the clock and gravitational impulse used in the recontact calculation.
 pub(crate) fn check_clock_and_gravity(doc: &roxmltree::Document<'_>) -> Result<()> {
     fn unique_child<'a, 'b>(
@@ -123,7 +117,7 @@ pub(crate) fn check_clock_and_gravity(doc: &roxmltree::Document<'_>) -> Result<(
 
 pub(super) fn check_terrain(xml: &str, seed: u64) -> Result<()> {
     let doc = roxmltree::Document::parse(xml)?;
-    let (edges, heights) = terrain(seed)?;
+    let (edges, heights) = terrain(seed);
     let boundaries = [-1000, edges[0], edges[1], edges[2], 1500];
     for (i, (name, height)) in ["floor", "tile1", "tile2", "tile3"]
         .into_iter()

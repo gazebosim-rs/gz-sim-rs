@@ -6,6 +6,9 @@ use glam::{DQuat, DVec3};
 use gz_physics::{BodyState, PhysicsBackend, PhysicsError};
 use serde::Serialize;
 
+// Normal extension of the leg while the landing foot takes weight.
+const PLANTED_EXTENSION_M: f64 = 0.00125;
+
 /// Measurements used to set the swing-leg motor references on the latest actuator tick.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct TouchdownTracking {
@@ -61,6 +64,9 @@ pub struct RecontactCushion {
     pub horizontal_adjustment_m: f64,
     /// Positive raises the swing-foot vertical reference.
     pub height_adjustment_m: f64,
+    /// Upward motor-reference contribution from braking the descending foot (m),
+    /// before limiting the combined height adjustment to `MAX_HEIGHT_M`.
+    pub descent_braking_m: f64,
     /// Signed change to the minimum inverse dynamics weight fraction.
     pub minimum_share_adjustment: f64,
 }
@@ -78,7 +84,7 @@ pub(super) struct StepTracking {
     plant_enabled: bool,
     cushion_enabled: bool,
     cushion: Option<RecontactCushion>,
-    // First contact interruption and the measured closing speed scale at that instant.
+    // First contact interruption and downward COM speed at that instant (m/s).
     first_unloaded: Option<(u64, f64)>,
     filtered_excess_ns: f64,
     plant: Option<PlantedTransfer>,
@@ -102,17 +108,22 @@ impl StepTracking {
         if !self.cushion_enabled {
             return Ok(None);
         }
+        const ONSET_M_S: f64 = 0.100;
+        const FULL_RESPONSE_M_S: f64 = 0.115;
+        const RESPONSE_MS: u64 = 150;
+        const SEEK_MM: f64 = 8.;
+        let closing_speed = (-vertical_speed_m_s).max(0.);
         if self.first_unloaded.is_none() && plant.previous_impulse_ns <= 0.001 {
-            // A closing foot travelling 2–2.3 mm in twenty milliseconds
-            // engages the compliance progressively. Sample COM speed once at loss.
-            let scale = ((-vertical_speed_m_s - 0.100) / (0.115 - 0.100)).clamp(0., 1.);
-            self.first_unloaded = Some((tick, scale));
+            self.first_unloaded = Some((tick, closing_speed));
         }
-        let Some((unloaded_tick, scale)) = self.first_unloaded else {
+        let Some((unloaded_tick, loss_speed)) = self.first_unloaded else {
             return Ok(None);
         };
+        // A closing foot travelling 2–2.3 mm in twenty milliseconds
+        // engages the compliance progressively. Sample its speed once at loss.
+        let scale = ((loss_speed - ONSET_M_S) / (FULL_RESPONSE_M_S - ONSET_M_S)).clamp(0., 1.);
         let age = tick - unloaded_tick + 1;
-        if scale == 0. || age >= 150 {
+        if scale == 0. || age >= RESPONSE_MS {
             return Ok(None);
         }
         // Extend during the gap. As the foot takes weight, allow the knee
@@ -121,10 +132,27 @@ impl StepTracking {
         // when the two feet share an impulse between neighboring solver ticks.
         self.filtered_excess_ns =
             (0.88 * self.filtered_excess_ns + 0.12 * excess_impulse()?).clamp(-0.5, 1.);
-        let yield_mm = -8. + 10. * self.filtered_excess_ns + 6. * plant.previous_impulse_ns.min(1.);
+        // Above full engagement, ask the leg to absorb the excess fraction of
+        // closing kinetic energy (mass cancels in the ratio). Project current
+        // downward speed over the response horizon, limited to the seeking stroke.
+        let excess_fraction = (1. - (FULL_RESPONSE_M_S / loss_speed).powi(2)).max(0.);
+        let excess_travel_mm = RESPONSE_MS as f64 * loss_speed * excess_fraction;
+        let stroke_mm = 1000. * PLANTED_EXTENSION_M;
+        // Ignore incident travel smaller than the ordinary weight-transfer
+        // stroke. Blend to full braking over the following stroke to avoid
+        // advancing or delaying a grazing corner contact for a tiny correction.
+        let engagement = ((excess_travel_mm - stroke_mm) / stroke_mm).clamp(0., 1.);
+        let braking_mm =
+            (RESPONSE_MS as f64 * closing_speed * excess_fraction).min(SEEK_MM) * engagement;
+        let yield_mm = braking_mm - SEEK_MM
+            + 10. * self.filtered_excess_ns
+            + 6. * plant.previous_impulse_ns.min(1.);
+        let bound_m = RecontactCushion::MAX_HEIGHT_M;
         let age = age as f64;
-        let envelope =
-            scale * trajectory::ramp(age, 0, 22) * (1. - trajectory::ramp(age, 75, 150)) * release;
+        let envelope = scale
+            * trajectory::ramp(age, 0, 22)
+            * (1. - trajectory::ramp(age, 75, RESPONSE_MS))
+            * release;
         Ok(Some(RecontactCushion {
             step_index: plant.step_index,
             swing_foot: plant.swing_foot,
@@ -132,7 +160,8 @@ impl StepTracking {
             unloaded_tick,
             previous_impulse_ns: plant.previous_impulse_ns,
             horizontal_adjustment_m: 0.,
-            height_adjustment_m: 0.001 * yield_mm * envelope,
+            height_adjustment_m: (0.001 * yield_mm).clamp(-bound_m, bound_m) * envelope,
+            descent_braking_m: 0.001 * braking_mm * envelope,
             minimum_share_adjustment: 0.,
         }))
     }
@@ -304,7 +333,7 @@ impl FootstepController {
         let carry = 0.25 * approach * (1. - trajectory::ramp(age, 0, 20));
         let correction = 5. * error * forward_projection(&state) * rise;
         let horizontal_adjustment_m = (correction + carry).clamp(-0.016, 0.016) * release;
-        let extension_m = 0.00125 * rise * release;
+        let extension_m = PLANTED_EXTENSION_M * rise * release;
         let plant = PlantedTransfer {
             step_index: step.decision.step_index,
             swing_foot: side,
@@ -490,6 +519,60 @@ mod tests {
                     .is_none()
             );
         }
+    }
+
+    #[test]
+    fn braking_uses_incident_energy_and_current_downward_speed() {
+        let plant = PlantedTransfer {
+            step_index: 0,
+            swing_foot: 1,
+            touchdown_tick: 999,
+            previous_impulse_ns: 0.,
+            horizontal_adjustment_m: 0.,
+            extension_m: 0.,
+            minimum_share: 0.,
+        };
+        // Twice the nominal closing speed leaves three quarters of the
+        // incident vertical energy above nominal. At 0.04 m/s, this calls
+        // for 4.5 mm of retreat over the 150 ms reference horizon.
+        let evaluate = |loss_speed: f64, speed_now: f64, load: f64| {
+            let mut step = StepTracking {
+                cushion_enabled: true,
+                ..Default::default()
+            };
+            step.return_command(plant, 1000, -loss_speed, 1., || Ok(0.))
+                .unwrap();
+            step.return_command(
+                PlantedTransfer {
+                    previous_impulse_ns: load,
+                    ..plant
+                },
+                1025,
+                -speed_now,
+                1.,
+                || Ok(load),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let moving = evaluate(0.230, 0.040, 0.);
+        assert!((moving.descent_braking_m - 0.0045).abs() < 1e-15);
+        assert!((moving.height_adjustment_m + 0.0035).abs() < 1e-15);
+        for (loss, now) in [(0.115, 0.2), (0.116, 1.), (0.230, 0.), (0.230, -0.2)] {
+            let command = evaluate(loss, now, 0.);
+            assert_eq!(command.descent_braking_m, 0.);
+            assert_eq!(command.height_adjustment_m, -0.008);
+        }
+        // Solve u - v_nominal²/u = excess travel / horizon for an
+        // incident speed at precisely one and a half weight-transfer strokes.
+        let half_gain_distance = 1.5 * PLANTED_EXTENSION_M;
+        let excess_speed = half_gain_distance / 0.150;
+        let u = (excess_speed + (excess_speed.powi(2) + 4. * 0.115_f64.powi(2)).sqrt()) / 2.;
+        let half_gain = evaluate(u, u, 0.);
+        assert!((half_gain.descent_braking_m - 0.5 * half_gain_distance).abs() < 1e-15);
+        let loaded = evaluate(0.230, 1., 10.);
+        assert_eq!(loaded.descent_braking_m, 0.008);
+        assert_eq!(loaded.height_adjustment_m, RecontactCushion::MAX_HEIGHT_M);
     }
 
     #[test]

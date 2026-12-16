@@ -127,6 +127,7 @@ fn command_ownership_uses_the_preceding_interval_and_first_loss() {
             previous_impulse_ns: impulse_ns,
             horizontal_adjustment_m: 0.,
             minimum_share_adjustment: 0.,
+            descent_braking_m: None,
             height_adjustment_m: 0.001
                 * (-8. + 10. * filtered + 6. * impulse_ns.min(1.))
                 * ramp(age / 22.)
@@ -240,6 +241,7 @@ fn two_unloaded_feet_can_command_downward_reach_during_plant_release() {
             previous_impulse_ns: 0.,
             horizontal_adjustment_m: 0.,
             height_adjustment_m: dz,
+            descent_braking_m: None,
             minimum_share_adjustment: 0.,
         };
         seen.observe(t, &plant, &Some(command), &prior).unwrap();
@@ -249,4 +251,67 @@ fn two_unloaded_feet_can_command_downward_reach_during_plant_release() {
     assert_eq!(seen.peak_up_m, 0.);
     assert!(seen.peak_down_m > 0.006 && seen.peak_down_m <= 0.0065);
     assert_eq!(seen.filtered_excess_ns, -0.5);
+}
+
+#[test]
+fn sharper_impact_on_a_different_step_still_counts_against_the_revision() {
+    let mut before = Landing {
+        first_second: Some(FirstSecond::measure(&samples(), 1, 0)),
+        ..Default::default()
+    };
+    before.first_second.as_mut().unwrap().peak_1ms.both_ns = 5.5;
+    let mut softer = before.clone();
+    softer.first_second.as_mut().unwrap().peak_1ms.both_ns = 3.1;
+    let old = [before.clone(), softer.clone()];
+    assert!(compare_peaks(&old, &[softer.clone(), softer.clone()]).0);
+    before.first_second.as_mut().unwrap().peak_1ms.both_ns = 5.6;
+    let (ok, report) = compare_peaks(&old, &[softer, before]);
+    assert!(!ok);
+    assert_eq!(report["current_worst_1ms_ns"], 5.6);
+}
+
+#[test]
+fn recorded_braking_matches_measured_speeds_and_cannot_disappear_mid_response() {
+    let plant: Response = serde_json::from_value(json!({
+        "step_index":1,"swing_foot":0,"touchdown_tick":100,"previous_impulse_ns":0.,
+        "extension_m":0.,"horizontal_adjustment_m":0.,"minimum_share":0.
+    }))
+    .unwrap();
+    let mut prior = Load::default();
+    prior.foot_vz_m_s[0] = -0.230;
+    prior.upward_impulse_ns[1] = MASS * GRAVITY * DT;
+    let mut seen = CushionCommands::default();
+    let command = |age: f64, retreat: f64| {
+        let phase = (age / 22.).min(1.);
+        let envelope = (1. - (std::f64::consts::PI * phase).cos()) / 2.;
+        Cushion {
+            step_index: 1,
+            swing_foot: 0,
+            touchdown_tick: 100,
+            unloaded_tick: 101,
+            previous_impulse_ns: 0.,
+            horizontal_adjustment_m: 0.,
+            minimum_share_adjustment: 0.,
+            height_adjustment_m: (-0.008 + retreat) * envelope,
+            descent_braking_m: Some(retreat * envelope),
+        }
+    };
+    let first = command(1., 0.008);
+    seen.observe(102, &plant, &Some(first), &prior).unwrap();
+    prior.foot_vz_m_s[0] = -0.040;
+    let second = command(2., 0.0045);
+    let wrong = Cushion {
+        descent_braking_m: Some(0.),
+        ..second
+    };
+    assert!(seen.observe(103, &plant, &Some(wrong), &prior).is_err());
+    seen.observe(103, &plant, &Some(second), &prior).unwrap();
+    prior.foot_vz_m_s[0] = 0.03;
+    let rising = command(3., 0.);
+    let legacy = Cushion {
+        descent_braking_m: None,
+        ..rising
+    };
+    assert!(seen.observe(104, &plant, &Some(legacy), &prior).is_err());
+    seen.observe(104, &plant, &Some(rising), &prior).unwrap();
 }

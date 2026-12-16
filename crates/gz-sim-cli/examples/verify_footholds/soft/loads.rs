@@ -197,6 +197,16 @@ impl Sample {
     }
 }
 
+fn check_braking_format(recorded: &mut Option<bool>, command: Option<&Cushion>) -> Result<()> {
+    if let Some(command) = command {
+        let present = command.descent_braking_m.is_some();
+        if *recorded.get_or_insert(present) != present {
+            return Err("recontact braking field changes format within one recording".into());
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>> {
     let planting = matches!(run.lane, Lane::Planted | Lane::Cushioned);
     let full_window = matches!(new_lane, Lane::Planted | Lane::Cushioned);
@@ -209,11 +219,13 @@ pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>
     let mut terminal_support = 0;
     let mut commands = [Commands::default(); STEPS];
     let mut cushions = [CushionCommands::default(); STEPS];
+    let mut braking_recorded = None;
     for (tick, line) in BufReader::new(File::open(dir.join("contact-loads.jsonl"))?)
         .lines()
         .enumerate()
     {
         let f: Load = serde_json::from_str(&line?)?;
+        check_braking_format(&mut braking_recorded, f.recontact_cushion.as_ref())?;
         let loaded = f.upward_impulse_ns.map(|j| j > 0.001);
         if f.tick_ms != tick || tick > TICKS || loaded != run.loaded(tick) {
             return Err(
@@ -369,6 +381,30 @@ pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>
             Ok(landing)
         })
         .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn braking_format_survives_inactive_ticks_and_step_boundaries() {
+    let command = |step: usize, braking: Option<f64>| {
+        let mut value = serde_json::json!({
+            "step_index":step, "swing_foot":1 - step % 2, "touchdown_tick":step * 3000 + 1900,
+            "unloaded_tick":step * 3000 + 1910, "previous_impulse_ns":0.,
+            "horizontal_adjustment_m":0., "height_adjustment_m":0., "minimum_share_adjustment":0.
+        });
+        if let Some(value_m) = braking {
+            value["descent_braking_m"] = value_m.into();
+        }
+        serde_json::from_value::<Cushion>(value).unwrap()
+    };
+    for (initial, other) in [(None, Some(0.)), (Some(0.), None)] {
+        let mut seen = None;
+        check_braking_format(&mut seen, None).unwrap();
+        check_braking_format(&mut seen, Some(&command(0, initial))).unwrap();
+        check_braking_format(&mut seen, None).unwrap();
+        check_braking_format(&mut seen, Some(&command(2, initial))).unwrap();
+        assert!(check_braking_format(&mut seen, Some(&command(4, other))).is_err());
+    }
 }
 
 fn measure(

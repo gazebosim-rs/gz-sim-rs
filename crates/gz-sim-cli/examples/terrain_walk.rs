@@ -52,6 +52,10 @@ const LOADED_NS: f64 = 0.001;
 struct Args {
     /// Fresh output directory with one recording per course.
     output: PathBuf,
+    /// Build a synchronized millisecond replay from two return-peak probe directories.
+    #[arg(long, action = clap::ArgAction::Set, num_args = 2, value_names = ["SHIPPING", "CANDIDATE"],
+        conflicts_with_all = ["course", "landing_course", "landing_pair", "benchmark", "baseline_first", "tracked_first"])]
+    compare_return_peak: Vec<PathBuf>,
     /// Select a single course.
     #[arg(long)]
     course: Option<Course>,
@@ -282,6 +286,9 @@ fn main() -> Result<()> {
 }
 
 fn execute(args: Args) -> Result<()> {
+    if let [shipping, candidate] = args.compare_return_peak.as_slice() {
+        return comparison_view::return_peak::write(&args.output, shipping, candidate);
+    }
     ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
     if args
         .unseen_seed

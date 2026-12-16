@@ -6,7 +6,7 @@ mod web;
 
 use std::error::Error;
 pub use web::parked::ParkedFence;
-pub use web::recording::{EXPORT_ASSET_PREFIX, export_archive, export_archive_at};
+pub use web::recording::{EXPORT_ASSET_PREFIX, archive_scenes, export_archive, export_archive_at};
 pub use web::{ArchiveVisuals, primitive_frame};
 
 /// Reports the failed system's own diagnostic, such as a physics engine error,
