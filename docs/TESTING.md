@@ -66,6 +66,17 @@ same deadline; a cold-build timeout remains failure, not a warm-up pass. Existin
 earlier profile evidence does not qualify this mixed policy, and no warming or retry is
 excluded from reported timings.
 
+Cache-save exclusions use the same workspace-relative member names produced by
+pinned `actions/cache` path resolution, including `../` paths for build products
+outside the checkout. The trusted `GITHUB_WORKSPACE` must match the verifier's
+canonical repository root. Absolute paths remain the basis for physical ownership,
+identity and file-descriptor checks. The native GNU tar/zstd regression uses the
+action's relative manifest rather than substituting absolute members; it verifies
+that executable and obsolete-namespace bytes are absent while compiler libraries,
+metadata, proc macros, build scripts and original on-disk bytes remain intact.
+A completed upload alone does not prove that archives fit the repository cache
+quota or that verification meets its total deadline.
+
 ## Hosted verification budget and build cache
 
 The simulator workflow uses five standard jobs. `verify-ordinary` runs the full

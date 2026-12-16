@@ -575,7 +575,7 @@ class CiOrdinaryGuardian(unittest.TestCase):
                     GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY="owner/repo", GITHUB_REF="refs/heads/review/test",
                     GITHUB_RUN_ID="20", GITHUB_RUN_ATTEMPT="2", GZ_CI_RUN_NAME="profiles-ci-20-2",
                     CHECK_NAME=role, GITHUB_OUTPUT=str(root / "cache-output"),
-                    GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS="")
+                    GITHUB_WORKSPACE=str(root), GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS="")
                 argv = [str(script), mode, "--ci-run-name", "profiles-ci-20-2"]
 
                 def failed_child(command, **kwargs):

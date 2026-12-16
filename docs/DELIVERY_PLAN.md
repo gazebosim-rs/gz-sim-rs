@@ -1,5 +1,33 @@
 # Current selected delivery: R14 installed RGBD and colored point clouds
 
+The thirteenth attempt is failed at unqualified commit
+`89bf7d6858a702d38bfd543faee1ee7c9829643d`. Its local controller stopped before
+starting the Git hook or normal tests: preservation of the 1,145 referenced
+executables exceeded the archive's 8 GiB reservation. The incomplete archive and
+original executables remain preserved. Package build, assembly, extraction and
+relocation completed; the application did not run in this attempt.
+
+Hosted run 49678335507/1 finished failed at 2026-12-16T00:22:15Z. Ordinary passed;
+all three coverage jobs exhausted the shared deadline and aggregation failed.
+Successful cache uploads still held 6,778,800,395 renderer bytes and
+4,517,801,909 headless bytes. The later inventory retained only headless.
+Source review found why the exclusion fix missed: the pinned cache action emits
+workspace-relative archive members, while the helper emitted absolute exclusions.
+The corrected regression models the action's relative manifest, including paths
+outside the workspace. Physical file custody remains checked with absolute paths.
+No physical compiler products or evidence are deleted by cache-save filtering.
+
+The next bounded correction binds exclusions to the trusted workspace. The local
+preservation procedure reserves up to 33 GiB for at most 32 GiB of executable
+inputs and requires 80 GiB free SSD space initially, within the same overall
+29 minute 59 second deadline. Reviewed cleanup of five obsolete Docker build-cache
+leaves recovered 27,601,960,960 bytes without changing Fuel, images, containers,
+pending trees, evidence or the persistent demo. All thirteen failed/incomplete
+attempts remain failed. R14 is unaccepted; throughput is unproven. Finish the
+whole correction and independent review before the affected final checks.
+
+## Earlier checkpoint
+
 The twelfth cycle is FAILED at exact311a5071527496b583fa1cc2c08b8a4f6415edd0.
 Hosted49664849050/1 was fully terminal23:04:19Z: ordinary passed; three coverage
 jobs exhausted their budgets and aggregation failed. All three compiler-only

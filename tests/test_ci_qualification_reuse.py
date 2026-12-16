@@ -215,7 +215,7 @@ class ExactReviewQualification(unittest.TestCase):
             report.chmod(0o600)
             env = dict(self.environment, GITHUB_OUTPUT=str(output),
                        GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='1440', CHECK_NAME='verify-core-inputs',
-                       GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS='')
+                       GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
             reuse.build_cache_admission(env, root)
             self.assertTrue(output.read_text().startswith('safe=true\ntar_options=--exclude-from='))
             exclusion_file = Path(output.read_text().split('--exclude-from=', 1)[1].strip())
@@ -260,6 +260,11 @@ class ExactReviewQualification(unittest.TestCase):
         import subprocess
         with tempfile.TemporaryDirectory(prefix='gz-cache-save-') as directory:
             root = Path(directory).resolve()
+            workspace = root / 'workspace'
+            workspace.mkdir(mode=0o700)
+            archive_folder = root / 'archive-folder'
+            archive_folder.mkdir(mode=0o700)
+            member = lambda path: os.path.relpath(path, workspace)
             base = root / 'compiler-cache'
             base.mkdir(mode=0o700)
             (base / '.lock').write_bytes(b'original lock metadata')
@@ -300,46 +305,67 @@ class ExactReviewQualification(unittest.TestCase):
             inputs = [path for tree in (base, downloads) for path in tree.rglob('*') if path.is_file()]
             original = {path: (path.read_bytes(), path.stat().st_mode) for path in inputs}
             options = reuse.build_cache_tar_options(
-                dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS=''),
-                dict(build_cache_namespace=str(current)))
+                dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS=''),
+                dict(build_cache_namespace=str(current)), root=workspace)
             exclusion_file = Path(options.removeprefix('--exclude-from='))
             self.assertLess(len(options), 1024)
             self.assertEqual(exclusion_file.stat().st_mode & 0o777, 0o600)
             self.assertEqual(set(exclusion_file.read_text().splitlines()),
-                             {str(p) for p in old + [p for p in omitted if p.is_relative_to(current)] + [exclusion_file]})
+                             {member(p) for p in old + [p for p in omitted if p.is_relative_to(current)] + [exclusion_file]})
+            absolute_control = current / '.cache-save-excludes-absolute.txt'
+            absolute_control.write_text(str(absolute_control) + '\n' + str(old[0]) + '\n')
+            absolute_control.chmod(0o600)
+            absolute_control_bytes = absolute_control.read_bytes()
             first_control = exclusion_file
             first_control_bytes = first_control.read_bytes()
             options = reuse.build_cache_tar_options(
-                dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS=''),
-                dict(build_cache_namespace=str(current)))
+                dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(workspace), TAR_OPTIONS=''),
+                dict(build_cache_namespace=str(current)), root=workspace)
             exclusion_file = Path(options.removeprefix('--exclude-from='))
             self.assertNotEqual(first_control, exclusion_file)
-            self.assertIn(str(first_control), exclusion_file.read_text().splitlines())
+            self.assertIn(member(first_control), exclusion_file.read_text().splitlines())
             self.assertEqual(first_control.read_bytes(), first_control_bytes)
-            manifest = root / 'manifest.txt'
-            manifest.write_text(str(base) + '\n' + str(downloads) + '\n')
-            archive = root / 'cache.tzst'
+            manifest = archive_folder / 'manifest.txt'
+            manifest.write_text(member(base) + '\n' + member(downloads) + '\n')
+            self.assertTrue(member(base).startswith('../'))
+            archive = archive_folder / 'cache.tzst'
             environment = dict(os.environ, TAR_OPTIONS=options, ZSTD_CLEVEL='1')
-            # Same GNU-tar creation options used by the pinned cache action.
-            created = subprocess.run(['/usr/bin/tar', '--posix', '-cf', str(archive),
-                '--exclude', 'cache.tzst', '-P', '-C', str(root), '--files-from', str(manifest),
-                '--use-compress-program', 'zstdmt'], env=environment,
+            # Exact pinned action contract: relative manifest entries are
+            # resolved by tar -C WORKSPACE, but createTar's cwd is archiveFolder.
+            command = ['/usr/bin/tar', '--posix', '-cf', 'cache.tzst',
+                       '--exclude', 'cache.tzst', '-P', '-C', str(workspace),
+                       '--files-from', 'manifest.txt', '--use-compress-program', 'zstdmt']
+            # Prove the old absolute patterns do not filter these real members.
+            absolute_list = archive_folder / 'absolute-patterns.txt'
+            absolute_list.write_text('\n'.join(str(p) for p in old + omitted) + '\n')
+            created = subprocess.run(command, cwd=archive_folder,
+                env=dict(environment, TAR_OPTIONS='--exclude-from=' + str(absolute_list)),
+                capture_output=True, text=True, timeout=15)
+            self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+            unfiltered = subprocess.run(['/usr/bin/tar', '-tf', 'cache.tzst', '-P',
+                '--use-compress-program', 'unzstd'], cwd=archive_folder,
+                env=dict(environment, TAR_OPTIONS=''), capture_output=True, text=True, timeout=15)
+            self.assertEqual(unfiltered.returncode, 0, unfiltered.stdout + unfiltered.stderr)
+            self.assertIn(member(omitted[0]), unfiltered.stdout.splitlines())
+            self.assertIn(member(old[0]) + '/', unfiltered.stdout.splitlines())
+            created = subprocess.run(command, cwd=archive_folder, env=environment,
                 capture_output=True, text=True, timeout=15)
             self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
             # Disable exclusions during readback so a bad saved member is visible.
             listed = subprocess.run(['/usr/bin/tar', '-tf', str(archive), '-P',
-                '--use-compress-program', 'unzstd'], env=dict(environment, TAR_OPTIONS=''),
+                '--use-compress-program', 'unzstd'], env=dict(environment, TAR_OPTIONS=''), cwd=archive_folder,
                 capture_output=True, text=True, timeout=15)
             self.assertEqual(listed.returncode, 0, listed.stdout + listed.stderr)
             members = {line.rstrip('/') for line in listed.stdout.splitlines()}
-            self.assertIn(str(base / '.lock'), members)
-            self.assertIn(str(downloads / 'source.crate'), members)
+            self.assertIn(member(base / '.lock'), members)
+            self.assertIn(member(downloads / 'source.crate'), members)
             for path in kept:
-                if path.is_relative_to(current): self.assertIn(str(path), members)
-            for path in omitted + [first_control, exclusion_file]: self.assertNotIn(str(path), members)
+                if path.is_relative_to(current): self.assertIn(member(path), members)
+            for path in omitted + [absolute_control, first_control, exclusion_file]: self.assertNotIn(member(path), members)
             self.assertEqual(first_control.read_bytes(), first_control_bytes)
+            self.assertEqual(absolute_control.read_bytes(), absolute_control_bytes)
             for path in old:
-                self.assertFalse(any(name == str(path) or name.startswith(str(path) + '/') for name in members))
+                self.assertFalse(any(name == member(path) or name.startswith(member(path) + '/') for name in members))
             self.assertEqual(original, {path: (path.read_bytes(), path.stat().st_mode) for path in inputs})
             self.assertTrue(all(path.is_dir() for path in [current, *old]))
 
@@ -351,77 +377,86 @@ class ExactReviewQualification(unittest.TestCase):
             selected = base / ('a' * 64)
             selected.mkdir(mode=0o700)
             lock = base / '.lock'; lock.write_bytes(b''); lock.chmod(0o600)
-            environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS='')
+            environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
             report = dict(build_cache_namespace=str(selected))
-            options = reuse.build_cache_tar_options(environment, report)
+            options = reuse.build_cache_tar_options(environment, report, root=root)
             exclusion_file = Path(options.removeprefix('--exclude-from='))
-            self.assertEqual(exclusion_file.read_text(), str(exclusion_file) + '\n')
+            self.assertEqual(exclusion_file.read_text(), os.path.relpath(exclusion_file, root) + '\n')
             exclusion_file.unlink()
             with patch.object(reuse.time, 'monotonic', side_effect=[0, 0, 21]):
                 with self.assertRaisesRegex(ValueError, 'after control write'):
-                    reuse.build_cache_tar_options(environment, report)
+                    reuse.build_cache_tar_options(environment, report, root=root)
             self.assertFalse(list(selected.glob('.cache-save-excludes-*')))
+            without_workspace = {key: value for key, value in environment.items()
+                                 if key != 'GITHUB_WORKSPACE'}
+            with self.assertRaises(KeyError):
+                reuse.build_cache_tar_options(without_workspace, report, root=root)
             for altered in (dict(environment, TAR_OPTIONS='--exclude=/anything'),
-                            dict(environment, GZ_VERIFY_BUILD_CACHE=str(base / '..'))):
+                            dict(environment, GZ_VERIFY_BUILD_CACHE=str(base / '..')),
+                            dict(environment, GITHUB_WORKSPACE=str(root / 'different'))):
                 with self.subTest(environment=altered), self.assertRaises(ValueError):
-                    reuse.build_cache_tar_options(altered, report)
+                    reuse.build_cache_tar_options(altered, report, root=root)
             for altered in ({}, dict(build_cache_namespace=str(root / ('a' * 64))),
                             dict(build_cache_namespace=str(base / ('b' * 64)))):
                 with self.subTest(report=altered), self.assertRaises((ValueError, KeyError)):
-                    reuse.build_cache_tar_options(environment, altered)
+                    reuse.build_cache_tar_options(environment, altered, root=root)
             unknown = base / 'unrecognized'; unknown.mkdir(mode=0o700)
             with self.assertRaisesRegex(ValueError, 'unknown'):
-                reuse.build_cache_tar_options(environment, report)
+                reuse.build_cache_tar_options(environment, report, root=root)
             unknown.rmdir()
             link = base / ('b' * 64); link.symlink_to(selected, target_is_directory=True)
             with self.assertRaises(ValueError):
-                reuse.build_cache_tar_options(environment, report)
+                reuse.build_cache_tar_options(environment, report, root=root)
             link.unlink()
             selected.chmod(0o770)
             with self.assertRaises(ValueError):
-                reuse.build_cache_tar_options(environment, report)
+                reuse.build_cache_tar_options(environment, report, root=root)
             selected.chmod(0o700)
             unsafe = root / 'cache with space'; unsafe.mkdir(mode=0o700)
             with self.assertRaises(ValueError):
                 reuse.build_cache_tar_options(dict(environment, GZ_VERIFY_BUILD_CACHE=str(unsafe)),
-                                              dict(build_cache_namespace=str(unsafe / ('a' * 64))))
+                                              dict(build_cache_namespace=str(unsafe / ('a' * 64))), root=root)
 
     def test_cache_filter_refuses_unsafe_elf_paths_and_bounds_without_changing_originals(self):
         with tempfile.TemporaryDirectory(prefix='gz-cache-elf-guard-') as directory:
-            base = Path(directory).resolve() / 'cache'
+            root = Path(directory).resolve()
+            base = root / 'cache'
             selected = base / ('a' * 64)
             deps = selected / 'ordinary/debug/deps'
             deps.mkdir(parents=True, mode=0o700)
             for path in (base, selected, selected / 'ordinary', deps.parent): path.chmod(0o700)
             lock = base / '.lock'; lock.write_bytes(b''); lock.chmod(0o600)
-            environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), TAR_OPTIONS='')
+            environment = dict(GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='')
             report = dict(build_cache_namespace=str(selected))
             original = deps / 'test'; original.write_bytes(b'\x7fELForiginal'); original.chmod(0o700)
             for name in ('unsafe name', 'unsafe[glob]'):
                 bad = deps / name; bad.write_bytes(b'\x7fELFbad'); bad.chmod(0o700)
                 with self.subTest(name=name), self.assertRaises(ValueError):
-                    reuse.build_cache_tar_options(environment, report)
+                    reuse.build_cache_tar_options(environment, report, root=root)
                 bad.unlink()
             control = selected / '.cache-save-excludes-abcdefgh.txt'
             control.write_bytes(b'--exclude=/anything\n'); control.chmod(0o600)
             with self.assertRaisesRegex(ValueError, 'invalid prior'):
-                reuse.build_cache_tar_options(environment, report)
+                reuse.build_cache_tar_options(environment, report, root=root)
+            control.write_text(os.path.relpath(control, root) + '\n../outside-cache\n')
+            with self.assertRaisesRegex(ValueError, 'escapes base'):
+                reuse.build_cache_tar_options(environment, report, root=root)
             control.unlink()
             unknown = selected / '.cache-save-excludes-not-a-control.txt'
             unknown.write_text(str(selected) + '\n'); unknown.chmod(0o600)
             with self.assertRaisesRegex(ValueError, 'unknown'):
-                reuse.build_cache_tar_options(environment, report)
+                reuse.build_cache_tar_options(environment, report, root=root)
             unknown.unlink()
             bad = deps / 'linked'; bad.symlink_to(original)
-            with self.assertRaises(ValueError): reuse.build_cache_tar_options(environment, report)
+            with self.assertRaises(ValueError): reuse.build_cache_tar_options(environment, report, root=root)
             bad.unlink()
             original.chmod(0o720)
-            with self.assertRaises(ValueError): reuse.build_cache_tar_options(environment, report)
+            with self.assertRaises(ValueError): reuse.build_cache_tar_options(environment, report, root=root)
             original.chmod(0o700)
             for number in range(1500):
                 path = deps / ('test-' + str(number)); path.write_bytes(b'\x7fELFextra'); path.chmod(0o700)
             with self.assertRaisesRegex(ValueError, 'executable inventory'):
-                reuse.build_cache_tar_options(environment, report)
+                reuse.build_cache_tar_options(environment, report, root=root)
             self.assertEqual(original.read_bytes(), b'\x7fELForiginal')
             self.assertFalse(list(selected.glob('.cache-save-excludes-*')))
 

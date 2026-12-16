@@ -148,10 +148,15 @@ def completed_build_report(report, deadline):
             and isinstance(error, str) and error.startswith('CalledProcessError(1, '))
 
 
-def build_cache_tar_options(environment, report):
+def build_cache_tar_options(environment, report, root=Path('.')):
     """Filter save contents without changing cache paths/version or moving bytes."""
     if environment.get('TAR_OPTIONS'):
         raise ValueError('foreign TAR_OPTIONS refused')
+    workspace = Path(environment['GITHUB_WORKSPACE'])
+    if (not workspace.is_absolute() or workspace.resolve() != workspace
+            or workspace != Path(root).resolve()
+            or not re.fullmatch(r'/[A-Za-z0-9_./-]+', str(workspace))):
+        raise ValueError('compiler-cache workspace differs from trusted Source root')
     base = Path(environment['GZ_VERIFY_BUILD_CACHE'])
     selected = Path(report['build_cache_namespace'])
     # GNU tar treats exclusions as patterns and TAR_OPTIONS as option words.
@@ -167,6 +172,22 @@ def build_cache_tar_options(environment, report):
                 and (directory or info.st_nlink == 1))
     if not owned(base.lstat(), True):
         raise ValueError('unsafe compiler-cache base')
+    # The pinned action's resolvePaths writes workspace-relative tar members,
+    # even when createTar executes in a separate archive directory. Keep the
+    # exclusion-list filename absolute; its patterns use that member namespace.
+    def member(path):
+        return os.path.relpath(path, workspace)
+
+    def control_path(line):
+        if (not re.fullmatch(r'[A-Za-z0-9_./-]+', line)
+                or os.path.normpath(line) != line):
+            raise ValueError('invalid prior compiler-cache exclusion control')
+        path = Path(line) if Path(line).is_absolute() else workspace / line
+        path = Path(os.path.abspath(path))
+        if path.resolve() != path or not path.is_relative_to(base):
+            raise ValueError('prior compiler-cache exclusion control escapes base')
+        return path
+
     excluded = []
     selected_seen = lock_seen = False
     for count, entry in enumerate(base.iterdir(), 1):
@@ -184,7 +205,7 @@ def build_cache_tar_options(environment, report):
         if entry == selected:
             selected_seen = True
         else:
-            excluded.append(str(entry))
+            excluded.append(member(entry))
     if not selected_seen or not lock_seen:
         raise ValueError('admitted compiler namespace or base lock is absent')
 
@@ -233,15 +254,14 @@ def build_cache_tar_options(environment, report):
                         or identity(lane.lstat()) != identity(lane_info)):
                     raise ValueError('compiler-cache control changed')
             lines = body.decode('ascii').splitlines()
-            if (len(body) != lane_info.st_size or not body.endswith(b'\n') or not lines
-                    or str(lane) not in lines
-                    or any(not re.fullmatch(r'/[A-Za-z0-9_./-]+', line)
-                           or str(Path(line)) != line or os.path.normpath(line) != line
-                           or not Path(line).is_relative_to(base) for line in lines)):
+            if len(body) != lane_info.st_size or not body.endswith(b'\n') or not lines:
                 raise ValueError('invalid prior compiler-cache exclusion control')
-            # Never apply its contents: recompute current exclusions and omit
-            # only the authenticated old control itself, without deleting it.
-            excluded.append(str(lane))
+            paths = [control_path(line) for line in lines]
+            if lane not in paths:
+                raise ValueError('invalid prior compiler-cache exclusion control identity')
+            # Old absolute and new relative lists are authenticated as controls;
+            # neither one's contents are applied to this freshly computed save.
+            excluded.append(member(lane))
             continue
         if not re.fullmatch(r'[a-z][a-z0-9-]*', lane.name) or not stat.S_ISDIR(lane_info.st_mode):
             raise ValueError('unknown compiler-cache lane')
@@ -273,7 +293,7 @@ def build_cache_tar_options(environment, report):
                     executable_count += 1
                     if executable_count > 1500:
                         raise ValueError('compiler-cache executable inventory exceeds bound')
-                    excluded.append(str(path))
+                    excluded.append(member(path))
 
     # Keep TAR_OPTIONS short even for 1500 long absolute executable names.
     # Exclusive0600 creation refuses pre-existing content; the list excludes
@@ -284,7 +304,7 @@ def build_cache_tar_options(environment, report):
         options = '--exclude-from=' + str(exclusion_file)
         if len(options.encode()) > 32768 or time.monotonic() >= scan_deadline:
             raise ValueError('compiler-cache exclusion option or scan exceeds bound')
-        lines = sorted([*excluded, str(exclusion_file)])
+        lines = sorted([*excluded, member(exclusion_file)])
         body = ('\n'.join(lines) + '\n').encode('ascii')
         if len(body) > 512 * 1024:
             raise ValueError('compiler-cache exclusions exceed bound')
@@ -336,7 +356,7 @@ def build_cache_admission(environment, root=Path('.')):
                             and report.get('verifier_sha256') == hashlib.sha256(script.read_bytes()).hexdigest()
                             and completed_build_report(report, deadline))
                     if safe:
-                        tar_options = build_cache_tar_options(environment, report)
+                        tar_options = build_cache_tar_options(environment, report, root)
     except Exception:
         safe = False
     with open(environment['GITHUB_OUTPUT'], 'a') as output:

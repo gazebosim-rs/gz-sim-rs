@@ -6,22 +6,23 @@
 The owner authorized implementation through completion on 2026-12-15. This is
 one bounded increment toward the existing 2.0 robot-application milestone, with
 at most five working days including independent review and required verification.
-Runtime implementation is complete. Twelve consolidated attempts remain failed
-or incomplete. The latest local builds took6m28s/6m46s; both historical pressure
-cases passed, while both half-ms cases were interrupted. Root recorded SIGTERM
-with no resource faults; sender and normal exit remain UNKNOWN. Hosted ordinary
-passed, all three coverage jobs exhausted their budgets, and aggregation failed.
-The separate package/application component passed, including installed wire and
-actual browser controls/owned shutdown, in6m10s. This does not accept R14.
+Runtime implementation is complete. Thirteen consolidated attempts remain
+failed or incomplete. The latest local attempt failed during executable
+preservation before its normal tests; the package components completed, while
+the application did not run. Hosted ordinary passed, but all three coverage jobs
+exhausted the shared deadline. R14 is unaccepted.
 
-The current Source correction bounds compiler-cache footprint and adds an
-authenticated standard manual trigger on the existing review branch. It preserves
-all libraries, source bytes, meaningful tests and strict gates. Whole-window
-throughput remains UNPROVEN until the complete corrected cycle finishes.
-Main basis is `eb756a08e759ea049397f28b0507f05151903734`, integrated by ancestor
-`6fb2456d12833405a99d1db0255c77032b030d00`. This correction's immediate parent is
-unqualified `311a5071527496b583fa1cc2c08b8a4f6415edd0`. See DELIVERY_PLAN.md for
-original results and all preserved failures.
+The current correction fixes workspace-relative cache exclusions: the pinned
+cache action's manifest used relative names, so earlier absolute exclusions did
+not remove executable members from uploads. Its regression must model the actual
+relative manifest, including outside-workspace paths. Physical ownership and
+identity checks remain absolute. The separately reviewed local archive allocation
+is 33 GiB for at most 32 GiB of inputs, with 80 GiB initial SSD space. No old
+executables, failed archives, evidence, Fuel or live-demo state are removed.
+Whole-window throughput remains UNPROVEN until the complete corrected cycle
+finishes. Main basis is `eb756a08e759ea049397f28b0507f05151903734`; this correction
+is based on unqualified `89bf7d6858a702d38bfd543faee1ee7c9829643d`. See
+DELIVERY_PLAN.md for actual results and preserved failures.
 
 ## Basis and explicit activation
 
@@ -31,7 +32,7 @@ unverified for R13 only; original failures remain failures. The separately
 Source-reviewed verification snapshot
 `2d208c6c67946064a73ec968d1bf5fa37038eea6` is an unverified ancestor contained
 in this R14 candidate, not its immediate parent. The current candidate is based
-on unqualified `311a5071527496b583fa1cc2c08b8a4f6415edd0`. R14 includes the
+on unqualified `89bf7d6858a702d38bfd543faee1ee7c9829643d`. R14 includes the
 verification changes in its final measurement;
 no previous passing result transfers to the combined candidate.
 

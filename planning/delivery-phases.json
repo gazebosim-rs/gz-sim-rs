@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "execution_state": "active",
   "current_phase": "R14",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
@@ -22093,7 +22093,7 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Eleventh normal failed2Pythonfixtureerrors/539tests after23m19. Local native reports+all4pressurecases completed; builds7m45/9m55. Hostedordinarysame2errors,3coveragebudgetsfailed. Browserworld/controls+launcher0 observed but outercaller143 leavesqualification INCOMPLETE. Reviewedtwo-fixturecorrection pendingfinalgates; noR14acceptance."
+      "verification_status": "Thirteenth attempt failed: local archive cap before normal tests; four package components completed, application not run. Hosted49678335507/1 ordinary passed; all three coverage jobs exhausted the shared deadline and aggregate failed. Cache uploads still exceeded quota because absolute exclusions did not match the action workspace-relative members. Minimal helper/native-regression correction and 33GiB preservation allocation precede independent review and affected final checks. All original failures preserved; R14 unaccepted; throughput unproven."
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -23958,7 +23958,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Complete bounded compiler-cache footprint and authenticated fresh workflow_dispatch qualification; batch Source/regressions/docs and independent review before final required checks. Preserve all12 failed windows and every original.",
+  "current_development_task": "Complete the workspace-relative compiler-cache exclusion correction, independent Source review and affected final qualification. Preserve all thirteen failed/incomplete attempts and every original; R14 remains unaccepted.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -71812,12 +71812,12 @@
     }
   },
   "current_R14_selection": {
-    "state": "cache_capacity_and_fresh_trigger_source_implementation",
+    "state": "cache_member_correction_source_complete_review_pending",
     "owner_authorized": "2026-12-15",
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-capacity-20261215",
-    "parent_commit": "311a5071527496b583fa1cc2c08b8a4f6415edd0",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-members-20261216",
+    "parent_commit": "89bf7d6858a702d38bfd543faee1ee7c9829643d",
     "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
-    "verification_snapshot_status": "Runtime R14 implemented; cache capacity/trigger correction under Source implementation; no new checks run",
+    "verification_snapshot_status": "Runtime implemented. Minimal archive-member correction, regression code and documentation complete; independent review precedes final checks.",
     "contract": "docs/R14_INSTALLED_RGBD.md",
     "checks_run": false,
     "accepted": false,
@@ -71841,7 +71841,7 @@
         "libm:0.2.16": 2
       }
     },
-    "performance_effectiveness": "Local native compile improved7m45/9m55; allfourpressurecasespassed, but wholequalificationfailed. UNPROVEN whole-window throughput.",
+    "performance_effectiveness": "UNPROVEN. Latest hosted primary builds17m14s headless/11m42s renderer; all three coverage jobs timed out. Cache exclusions missed relative archive members.",
     "obsolete_cleanup": {
       "complete": true,
       "records": 18,
@@ -71854,7 +71854,7 @@
     }
   },
   "current_R14_verification": {
-    "state": "cache_capacity_and_fresh_trigger_source_implementation",
+    "state": "cache_member_correction_source_complete_review_pending",
     "first_staged_tree": "9ea5155a7b9766162f09f430b50048aba552817e",
     "first_normal_actual_exit": 1,
     "first_normal_elapsed_seconds": 1364.3770901830867,
@@ -71872,7 +71872,7 @@
     "corrections": "Remote-reset IO preparation before capture; phase-specific real-wire diagnostics; safe cache-admission fixture permissions plus group-write refusal control; minimal signed Ubuntu APT source selection. Final Source review complete; new corrected tests not yet run.",
     "accepted": false,
     "qualified": false,
-    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-capacity-20261215",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-members-20261216",
     "first_hosted": {
       "run_id": 49558713485,
       "commit": "a5212fbbd0d323774bf6c42ea50483084cf36fb8",
@@ -71924,7 +71924,7 @@
       "protected": "Fuel78 ancestry records, live demo, all containers/images, Source/pending/frozen trees and ELF/RAW/archive verification evidence"
     },
     "previous_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-fixture-isolation-20261215",
-    "current_parent": "311a5071527496b583fa1cc2c08b8a4f6415edd0",
+    "current_parent": "89bf7d6858a702d38bfd543faee1ee7c9829643d",
     "third_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-final-20261215",
       "tree": "bc86c003f6baf7cf4ddec49e0d9ec995a1908e18",
@@ -71957,9 +71957,9 @@
       "current_cache_test_ELFs_and_evidence_preserved": true
     },
     "current_corrections": [
-      "Complete both observed retention fixtures without changing production gates or negative controls.",
-      "Use maintained Root/caller directly; retain old traces and unknown interruption records, all deadline/resource/PID guards and no new watcher.",
-      "Restore64GiB initial floor with reviewed obsolete cache records; fresh API admission."
+      "Bind cache exclusions to trusted GITHUB_WORKSPACE and use the pinned action workspace-relative member paths; model outside-workspace paths and separate archive cwd in the native regression.",
+      "Reserve33GiB archive space for at most32GiB original executables; require80GiB initial SSD space. Preserve originals, failed archives and all original deadline/resource/PID guards.",
+      "Build and assemble the current-source package and obtain fresh finite clean-install/browser/owned-shutdown evidence; retain all existing strict gates."
     ],
     "fourth_attempt": {
       "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-apt-fixture-20261215",
@@ -72485,7 +72485,7 @@
       "accepted": false,
       "qualified": false
     },
-    "next_action": "Finish independent Source/procedure review of two fixture fixes and guardian-bound compatible compiler-cache save correction; fresh resource/API admission precedes one consolidated required cycle.",
+    "next_action": "Complete whole Source and procedure review; bind final tree and fresh resource/Main/API admission, then run the affected exact-source checks under one original deadline.",
     "Main_integration": {
       "main": "eb756a08e759ea049397f28b0507f05151903734",
       "previous_main": "c999f33216051101fd2351418010115cecae60ad",
@@ -72542,6 +72542,98 @@
       "temporary_tab_closed": true,
       "accepted": false,
       "qualified": false
+    },
+    "thirteenth_attempt": {
+      "source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-capacity-20261215",
+      "tree": "407573e6a3f51cab7194e478a5565a98e06e2969",
+      "unqualified_commit": "89bf7d6858a702d38bfd543faee1ee7c9829643d",
+      "root_actual_exit": 1,
+      "root_seconds": 316.3909843978472,
+      "normal_controller_actual_exit": 1,
+      "normal_controller_seconds": 86.03427064488642,
+      "normal_hook_started": false,
+      "normal_tests_started": false,
+      "archive_cap_bytes": 8589934592,
+      "incomplete_archive_bytes": 8746676224,
+      "archive_integrity_diagnostic_exit": 1,
+      "archive_integrity_diagnostic_seconds": 23.638823037967086,
+      "original_executables_preserved": 1145,
+      "package_components_actual_exit": 0,
+      "application_ran": false,
+      "hosted_run": 49678335507,
+      "hosted_attempt": 1,
+      "hosted_conclusion": "FAILURE",
+      "all_hosted_jobs_terminal": true,
+      "hosted_last_completed_at": "2026-12-16T00:22:15Z",
+      "ordinary_passed": true,
+      "three_coverage_jobs_shared_budget_failed": true,
+      "aggregate_failed": true,
+      "headless_primary_build_seconds": 1034,
+      "renderer_primary_build_seconds": 702,
+      "renderer_pressure_seconds": [
+        558.74,
+        225.07
+      ],
+      "headless_historical_pressure_seconds": 176.53,
+      "headless_half_ms_outcome": "INTERRUPTED",
+      "saved_headless_cache_bytes": 4517801909,
+      "saved_renderer_cache_bytes": 6778800395,
+      "cache_source_finding": "Pinned actions/cache writes workspace-relative members; absolute exclusion patterns did not match. Earlier native regression incorrectly modeled absolute manifest names.",
+      "success_collectors_executed": false,
+      "accepted": false,
+      "qualified": false
+    },
+    "thirteenth_retirement_capacity_cleanup": {
+      "actual_exit": 0,
+      "elapsed_seconds": 3.6163001449313015,
+      "obsolete_build_cache_leaves_removed": 5,
+      "free_before_bytes": 60116406272,
+      "free_after_bytes": 87718367232,
+      "freed_observed_bytes": 27601960960,
+      "protected_state_unchanged": true,
+      "receipt": "gz-sim-r14-cache-capacity-20261215/artifacts/r14-installed-rgbd/docker-correction-cache-cleanup.json"
+    }
+  },
+  "R14_previous_cache_capacity_selection": {
+    "state": "cache_capacity_and_fresh_trigger_source_implementation",
+    "owner_authorized": "2026-12-15",
+    "current_source_root": "/home/nkoenig/work/gazebo/rust/gz-sim-r14-cache-capacity-20261215",
+    "parent_commit": "311a5071527496b583fa1cc2c08b8a4f6415edd0",
+    "main_basis": "eb756a08e759ea049397f28b0507f05151903734",
+    "verification_snapshot_status": "Runtime R14 implemented; cache capacity/trigger correction under Source implementation; no new checks run",
+    "contract": "docs/R14_INSTALLED_RGBD.md",
+    "checks_run": false,
+    "accepted": false,
+    "qualified": false,
+    "normal_result": null,
+    "hosted_result": null,
+    "timing_seconds": null,
+    "phase_boundary": "Prior R13 closeout exception does not waive R14 gates. Current record supersedes historical R13-active fields without upgrading original results.",
+    "test_profile": {
+      "opt_level": 1,
+      "codegen_units": 16,
+      "debug_assertions": true,
+      "overflow_checks": true,
+      "package_opt_levels": {
+        "gz-physics-rapier:1.2.0": 2,
+        "gz-physics-multifidelity:1.2.0": 2,
+        "rapier3d-f64:0.36.1": 2,
+        "parry3d-f64:0.31.1": 2,
+        "glamx:0.3.1": 2,
+        "glam:0.33.12": 2,
+        "libm:0.2.16": 2
+      }
+    },
+    "performance_effectiveness": "Local native compile improved7m45/9m55; allfourpressurecasespassed, but wholequalificationfailed. UNPROVEN whole-window throughput.",
+    "obsolete_cleanup": {
+      "complete": true,
+      "records": 18,
+      "elapsed_seconds": 8.009899609023705,
+      "free_before": 29871587328,
+      "free_after": 82060431360,
+      "procedure_sha256": "50ce5bdfdb9b90d9d8380c2173b01fd2e6d2c3310a39e9b0b9b1331e432c0fc6",
+      "receipt_sha256": "5d2df25a19d36156c41a14f751ffc3565aa7afb7ce5bfb613153ac65635f8498",
+      "protected": "Fuel78 ancestry records, live demo, all containers/images, Source/pending/frozen trees and ELF/RAW/archive verification evidence"
     }
   }
 }
