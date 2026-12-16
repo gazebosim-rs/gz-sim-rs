@@ -133,8 +133,8 @@ jobs:
               source = ''.join(line.replace(mirror, official, 1)
                                if line.rstrip('\r\n') == mirror else line
                                for line in source.splitlines(keepends=True))
-          # Immutable indexes must match the authenticated Release hashes;
-          # never fall back to a mutable Packages filename during mirror sync.
+          # Prefer immutable indexes even when support is not advertised.
+          # Any stable-index fallback must still match signed Release hashes.
           rewritten = []
           seen_by_hash = False
           after_by_hash = False
@@ -478,8 +478,8 @@ jobs:
               source = ''.join(line.replace(mirror, official, 1)
                                if line.rstrip('\r\n') == mirror else line
                                for line in source.splitlines(keepends=True))
-          # Immutable indexes must match the authenticated Release hashes;
-          # never fall back to a mutable Packages filename during mirror sync.
+          # Prefer immutable indexes even when support is not advertised.
+          # Any stable-index fallback must still match signed Release hashes.
           rewritten = []
           seen_by_hash = False
           after_by_hash = False
@@ -823,8 +823,8 @@ jobs:
               source = ''.join(line.replace(mirror, official, 1)
                                if line.rstrip('\r\n') == mirror else line
                                for line in source.splitlines(keepends=True))
-          # Immutable indexes must match the authenticated Release hashes;
-          # never fall back to a mutable Packages filename during mirror sync.
+          # Prefer immutable indexes even when support is not advertised.
+          # Any stable-index fallback must still match signed Release hashes.
           rewritten = []
           seen_by_hash = False
           after_by_hash = False
@@ -1168,8 +1168,8 @@ jobs:
               source = ''.join(line.replace(mirror, official, 1)
                                if line.rstrip('\r\n') == mirror else line
                                for line in source.splitlines(keepends=True))
-          # Immutable indexes must match the authenticated Release hashes;
-          # never fall back to a mutable Packages filename during mirror sync.
+          # Prefer immutable indexes even when support is not advertised.
+          # Any stable-index fallback must still match signed Release hashes.
           rewritten = []
           seen_by_hash = False
           after_by_hash = False

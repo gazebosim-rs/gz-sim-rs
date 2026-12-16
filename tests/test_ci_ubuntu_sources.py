@@ -224,12 +224,16 @@ class UbuntuBootstrapSources(unittest.TestCase):
             source = source.replace('Suites: noble noble-updates noble-backports', 'Suites: fixture')
             source = source.replace('Components: main restricted universe multiverse', 'Components: main')
             source = source.replace('Signed-By: ' + KEYRING, 'Trusted: yes')
-            for case in ('valid', 'missing_hash', 'tampered_hash'):
+            for case in ('valid', 'missing_hash', 'valid_stable_fallback', 'tampered_hash'):
                 with self.subTest(case=case):
                     if case == 'missing_hash':
                         immutable.unlink()
+                    elif case == 'valid_stable_fallback':
+                        index.write_bytes(packages)
                     elif case == 'tampered_hash':
                         immutable.write_bytes(b'wrong immutable bytes\n')
+                        index.write_bytes(b'intentionally inconsistent stable index\n')
+                    stable_before = index.read_bytes()
                     state = self.directory / ('apt-' + case)
                     for name in ('lists/partial', 'archives/partial', 'config.d', 'preferences.d'):
                         (state / name).mkdir(parents=True, exist_ok=True)
@@ -263,10 +267,20 @@ class UbuntuBootstrapSources(unittest.TestCase):
                     self.assertGreater(remaining, 0)
                     result = subprocess.run(command, env=environment, capture_output=True,
                                             text=True, timeout=min(10, remaining))
-                    self.assertEqual(result.returncode == 0, case == 'valid', result.stdout + result.stderr)
+                    valid = case in ('valid', 'valid_stable_fallback')
+                    self.assertEqual(result.returncode == 0, valid, result.stdout + result.stderr)
                     self.assertIn('/dists/fixture/main/binary-amd64/by-hash/SHA256/' + digest, requests)
-                    self.assertNotIn('/dists/fixture/main/binary-amd64/Packages', requests)
-                    self.assertEqual(index.read_bytes(), b'intentionally inconsistent stable index\n')
+                    stable_path = '/dists/fixture/main/binary-amd64/Packages'
+                    if case == 'valid':
+                        self.assertNotIn(stable_path, requests)
+                    elif case in ('missing_hash', 'valid_stable_fallback'):
+                        # APT may retry the stable name after an immutable 404;
+                        # only the exact Release-hashed bytes may succeed.
+                        self.assertIn(stable_path, requests)
+                    if not valid:
+                        self.assertRegex(result.stdout + result.stderr,
+                                         r'Hash Sum mismatch|File has unexpected size')
+                    self.assertEqual(index.read_bytes(), stable_before)
         finally:
             server.shutdown()
             server.server_close()

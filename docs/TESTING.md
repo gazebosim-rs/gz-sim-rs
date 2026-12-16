@@ -1071,13 +1071,19 @@ requires space for both copies. Other link failures fail verification.
 
 The original final run and its hosted-only recovery both encountered Ubuntu
 `Packages.xz` size/hash mismatches before tests. The temporary official Ubuntu
-source now forces per-stanza `By-Hash: force`, so APT requests indexes by the
-authenticated Release hash instead of falling back to mutable index filenames.
-The exact reason the affected runners used the stable filename is not retained;
-APT normally enables by-hash only when supported, and source/index settings can
-override that default. Missing or inconsistent immutable indexes fail closed.
+source now sets per-stanza `By-Hash: force`, requesting hash-addressed indexes
+even when the source does not advertise support. APT may still try the stable
+filename after a missing hash object; every accepted index must match the
+Release hash, so a mismatched fallback remains a failure. The exact reason the
+affected runners originally used stable filenames is not retained. APT normally
+enables by-hash only when supported, and source/index settings can override that
+default.
 Signed-By, suites, components, package upgrades, four-minute provisioning caps and
 the original shared deadline remain unchanged. No insecure fallback or retry is
 added. The private loopback regression exercises the actual APT fetch boundary
-with a conflicting stable index and missing/tampered hash objects; its test-only
-trusted repository does not establish production signature or hosted success.
+with a conflicting stable index, missing/tampered hash objects and a successful
+byte-correct stable fallback. It requires an actual integrity error for bad bytes.
+Its test-only trusted repository does not establish production signatures or
+hosted success. The original 595-test run failed only because its missing-object
+control incorrectly prohibited APT's observed stable-name request; that failure
+remains retained.
