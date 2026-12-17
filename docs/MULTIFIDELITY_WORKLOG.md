@@ -1,5 +1,38 @@
 # Local physics worklog
 
+## 2026-12-17 — Lighter foot returns and bracing-foot slide
+
+Use the right-foot landing on 3359084 and the left-foot landing on 23003
+as development cases. Their 1.4.0 holds start at 112 and 87 ms. Preserve
+the previous 96 to 91 ms improvement on 1821719. Score both feet’s peak
+impulse over 1 and 20 ms, their combined peaks, and the distance each
+foot slides while loaded. Compare every landing and the complete 26-second
+walk. Keep the prior 166 courses and reserve consecutive seeds
+26001–26032 for evaluation after the new motor response is fixed. Record
+the first and peak excess sliding and whether it persists to the end of
+the walk so that a late cost can be traced to its actual simulation tick.
+
+On 23003, using the measured mean load and second compression peak
+advanced the left-foot hold from 87 to 85 ms. The combined 1 ms landing
+peak tied 1.4.0 at 2.678271 N·s. At +60 ms the left foot had briefly
+accumulated 0.062410 mm more sliding. Over 26 seconds the left slid
+0.573931 mm less and the bracing right foot slid 0.091363 mm less.
+A native regression checks the real motor, sustained hold, all six
+landing peaks and both feet’s later sliding. The right-foot 3359084
+case retains its 112 ms hold after all 112 tested responses failed
+at least one criterion, including 105 that reached support sooner.
+
+All three controllers completed 196 of 198 terrains. All 1,568 measured
+landings passed. Compared with the previous controller, 195 completed
+courses reproduced every measured score and final pose. All 31 completed
+new terrains tied. The remaining new terrain (26011) left the tread at
+23.241 s, and retained case 21020 at 17.215 s, in each cushioned walker.
+The independent verifier now reconstructs the versioned knee response,
+checks whole-walk peaks, and locates a transient or persistent increase in
+each foot’s cumulative sliding. The next local test is a partial catch
+with another moving step to follow. [Measurements and seeds](measurements/local-manipulation/light-foot-return.md)
+· [Touchdown and later bracing-foot replay](measurements/local-manipulation/light-foot-return-replay.md)
+
 ## 2026-12-16 — Weight acceptance after repeated bounces
 
 Compare against the published 1.4.0 Linux walker on course 1821719, step

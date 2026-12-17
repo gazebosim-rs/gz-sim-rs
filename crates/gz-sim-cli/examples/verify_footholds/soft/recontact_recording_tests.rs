@@ -200,6 +200,47 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
             .unwrap()
             .contains("missing current candidate foot-origin velocity")
     );
+    // A pre-phase recording can have foot-origin velocity while using the
+    // equal-share law. It cannot stand in for the current strict candidate.
+    let loads_path = dir.join("cushioned/contact-loads.jsonl");
+    let original_loads = fs::read_to_string(&loads_path).unwrap();
+    change_row(&original_loads, &loads_path, 0, |row| {
+        row["foot_origin_velocity_m_s"] = json!([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]);
+    });
+    let mut strict = options(&[73]);
+    strict.both_feet = true;
+    let (pass, missing) = run(strict);
+    assert!(!pass);
+    assert!(
+        missing["courses"][0]["cushioned"]["failure"]
+            .as_str()
+            .unwrap()
+            .contains("missing current candidate recontact model")
+    );
+    fs::write(&loads_path, original_loads).unwrap();
+
+    let result_path = dir.join("cushioned/result.json");
+    let original_report = fs::read(&result_path).unwrap();
+    let mut marked: Value = serde_json::from_slice(&original_report).unwrap();
+    for (model, error) in [
+        (
+            "partial-load-v1",
+            "missing current candidate foot-origin velocity",
+        ),
+        ("unknown-law", "unknown variant"),
+    ] {
+        marked["recontact_model"] = json!(model);
+        fs::write(&result_path, serde_json::to_vec(&marked).unwrap()).unwrap();
+        let (pass, result) = check(&[73]);
+        assert!(!pass);
+        assert!(
+            result["courses"][0]["cushioned"]["failure"]
+                .as_str()
+                .unwrap()
+                .contains(error)
+        );
+    }
+    fs::write(&result_path, original_report).unwrap();
     let mut archived = options(&[73]);
     archived.both_feet = true;
     archived.archived_candidate = true;
@@ -228,6 +269,11 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
         assert_eq!(score["all_steps_preserved_support_impact_and_slip"], true);
         let course = &score["whole_course_loaded_slip"];
         assert_eq!(course["preserved"], false);
+        let history = &course["left_right_history"][side];
+        assert_eq!(history["first_excess_ms"], 25999);
+        assert_eq!(history["final_excess_since_ms"], 25999);
+        assert_eq!(history["peak_excess_ms"], 25999);
+        assert!(course["left_right_history"][1 - side]["first_excess_ms"].is_null());
         let delta = course["current_left_right_m"][side].as_f64().unwrap()
             - course["previous_left_right_m"][side].as_f64().unwrap();
         assert!((delta - 1e-6).abs() < 1e-14);

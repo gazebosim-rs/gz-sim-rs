@@ -63,6 +63,21 @@ enum SecondPulse {
     Settled,
 }
 
+#[derive(Clone, Copy)]
+struct ReturnModel {
+    partial_load: bool,
+    standing_impulse_ns: f64,
+}
+
+impl Default for ReturnModel {
+    fn default() -> Self {
+        Self {
+            partial_load: false,
+            standing_impulse_ns: MASS * GRAVITY * DT,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 struct ReturnedFoot {
     filtered_impulse_ns: f64,
@@ -71,6 +86,8 @@ struct ReturnedFoot {
     second_peak_ns: f64,
     closed_return_impulse_ns: f64,
     sufficient_recoil: bool,
+    model: ReturnModel,
+    partial_load_fraction: Option<f64>,
     first_loaded_tick: Option<usize>,
     peak_ns: f64,
     trough_ns: Option<f64>,
@@ -110,11 +127,23 @@ impl ReturnedFoot {
         if self.bypassed {
             if self.second == SecondPulse::Compressing {
                 if impulse <= CONTACT_NS {
-                    let weight = MASS * GRAVITY * DT;
-                    let required = 0.5 * weight * (sample_tick - start) as f64;
+                    let weight = self.model.standing_impulse_ns;
+                    let standing = weight * (sample_tick - start) as f64;
+                    let required = 0.5 * standing;
+                    // The partial-load law applies only when this closed catch
+                    // carried the planned share on average but missed an equal
+                    // share, and its second compression reached twice standing weight.
+                    let full_load = self.closed_return_impulse_ns >= required;
+                    if self.model.partial_load
+                        && !full_load
+                        && self.second_peak_ns >= 2. * weight
+                        && self.closed_return_impulse_ns >= 0.22 * standing
+                    {
+                        self.partial_load_fraction = Some(self.closed_return_impulse_ns / required);
+                    }
                     self.second = if impulse > 0.
                         && self.second_peak_ns >= weight
-                        && self.closed_return_impulse_ns >= required
+                        && (full_load || self.partial_load_fraction.is_some())
                     {
                         SecondPulse::AwaitingRecoil
                     } else {
@@ -157,7 +186,7 @@ impl ReturnedFoot {
     }
     /// Excess in body weights, measured over the second compression alone.
     fn settled_overload(&self) -> Option<f64> {
-        let weight = MASS * GRAVITY * DT;
+        let weight = self.model.standing_impulse_ns;
         (self.second == SecondPulse::Settled && self.second_peak_ns > weight)
             .then(|| self.second_peak_ns / weight - 1.)
     }
@@ -182,8 +211,8 @@ impl ReturnedFoot {
             + 1;
         // A lightly loaded first compression delays the reaction. Keep the
         // fractional onset when evaluating the 22 ms rise on the actuator clock.
-        let first = (self.peak_ns / (0.22 * MASS * GRAVITY * DT)).clamp(0., 1.);
-        let delay_ms = 22. - 5. * first.powi(2);
+        let first = (self.peak_ns / (0.22 * self.model.standing_impulse_ns)).clamp(0., 1.);
+        let delay_ms = 17. + 5. * (1. - self.partial_load_fraction.unwrap_or(first.powi(2)));
         if self.second == SecondPulse::AwaitingRecoil {
             if age as f64 <= delay_ms {
                 // Only a measured upward speed large enough to cover the normal
@@ -204,7 +233,11 @@ impl ReturnedFoot {
         let window = (phase * std::f64::consts::FRAC_PI_2).sin().powi(2);
         let residual = self.repeated_filter_ns - impulse.min(1.);
         let gain = if residual < 0. { 0.0045 } else { 0.00225 };
-        gain * residual * engagement * window * (overload / 1.25).clamp(0., 1.).sqrt()
+        let scale = match self.partial_load_fraction {
+            Some(fraction) => (fraction * overload).clamp(0., 1.5),
+            None => (overload / 1.25).clamp(0., 1.).sqrt(),
+        };
+        gain * residual * engagement * window * scale
     }
 }
 
@@ -220,6 +253,19 @@ pub(super) struct CushionCommands {
     returned_foot: ReturnedFoot,
 }
 impl CushionCommands {
+    pub(super) fn for_recording(partial_load: bool, mass_kg: f64) -> Self {
+        Self {
+            returned_foot: ReturnedFoot {
+                model: ReturnModel {
+                    partial_load,
+                    standing_impulse_ns: mass_kg * GRAVITY * DT,
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
     pub(super) fn settled_overload(&self) -> Option<f64> {
         self.returned_foot.settled_overload()
     }
@@ -252,7 +298,8 @@ impl CushionCommands {
             };
             let plant_age = (tick - plant.touchdown_tick) as f64;
             let release = ramp((750. - plant_age) / 250.);
-            let excess = previous.upward_impulse_ns.iter().sum::<f64>() - MASS * GRAVITY * DT;
+            let excess = previous.upward_impulse_ns.iter().sum::<f64>()
+                - self.returned_foot.model.standing_impulse_ns;
             let filtered = (self.filtered_excess_ns + 0.12 * (excess - self.filtered_excess_ns))
                 .clamp(-0.5, 1.);
             let envelope = scale * ramp(age / 22.) * ramp((150. - age) / 75.) * release;
@@ -411,7 +458,7 @@ fn pulse(rows: &[Load], start: usize, offset: usize, width: usize) -> Pulse {
     }
 }
 
-/// Windows must lie entirely in the first second. Keep the earliest tied maximum.
+/// Keep the earliest tied maximum, considering windows wholly inside the interval.
 struct Peaks {
     normal: Pulse,
     inferred: Pulse,
@@ -419,12 +466,12 @@ struct Peaks {
     left_right_ns: [f64; 2],
 }
 
-fn peaks(rows: &[Load], start: usize, width: usize) -> Peaks {
+fn peaks(rows: &[Load], start: usize, len: usize, width: usize) -> Peaks {
     let mut normal = pulse(rows, start, 0, width);
     let mut left_right_ns = normal.left_right_ns;
     let mut inferred = normal.clone();
     let mut disagreement = normal.clone();
-    for offset in 1..=TICKS - width {
+    for offset in 1..=len - width {
         let next = pulse(rows, start, offset, width);
         for (max, value) in left_right_ns.iter_mut().zip(next.left_right_ns) {
             *max = max.max(value);
@@ -446,6 +493,56 @@ fn peaks(rows: &[Load], start: usize, width: usize) -> Peaks {
         inferred,
         disagreement,
         left_right_ns,
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct WalkPeaks {
+    left_right_combined_1ms_ns: [f64; 3],
+    left_right_combined_20ms_ns: [f64; 3],
+}
+
+impl WalkPeaks {
+    pub(super) fn measure(rows: &[Load]) -> Self {
+        // Row zero is the reset state and carries no interval impulse.
+        let maximum = |width| {
+            let peaks = peaks(rows, 1, rows.len() - 1, width);
+            let [left, right] = peaks.left_right_ns;
+            [left, right, peaks.normal.both_ns]
+        };
+        Self {
+            left_right_combined_1ms_ns: maximum(1),
+            left_right_combined_20ms_ns: maximum(20),
+        }
+    }
+
+    pub(super) fn preserved(&self, reference: &Self) -> bool {
+        (0..3).all(|i| {
+            self.left_right_combined_1ms_ns[i] <= reference.left_right_combined_1ms_ns[i]
+                && self.left_right_combined_20ms_ns[i] <= reference.left_right_combined_20ms_ns[i]
+        })
+    }
+}
+
+#[cfg(test)]
+mod whole_walk_tests {
+    use super::*;
+    #[test]
+    fn final_interval_and_separate_peak_times_contribute_to_the_whole_walk() {
+        let mut rows: Vec<Load> = (0..=1100).map(|_| Load::default()).collect();
+        rows[0].upward_impulse_ns = [99., 99.];
+        rows[1].upward_impulse_ns = [2., 0.];
+        rows[1100].upward_impulse_ns = [0., 3.];
+        let baseline = WalkPeaks::measure(&rows);
+        assert_eq!(baseline.left_right_combined_1ms_ns, [2., 3., 3.]);
+        assert_eq!(baseline.left_right_combined_20ms_ns, [2., 3., 3.]);
+        rows[1081].upward_impulse_ns = [1., 0.];
+        let current = WalkPeaks::measure(&rows);
+        assert_eq!(current.left_right_combined_20ms_ns, [2., 3., 4.]);
+        assert!(!current.preserved(&baseline));
+        assert!(baseline.preserved(&current));
+        rows[1100].upward_impulse_ns = [3., 0.];
+        assert!(!WalkPeaks::measure(&rows).preserved(&baseline));
     }
 }
 
@@ -537,8 +634,8 @@ impl FirstSecond {
                 });
             }
         }
-        let tick = peaks(rows, start, 1);
-        let window = peaks(rows, start, 20);
+        let tick = peaks(rows, start, TICKS, 1);
+        let window = peaks(rows, start, TICKS, 20);
         Self {
             qualifying_gap_offset_ms: None,
             cushion_ticks: 0,

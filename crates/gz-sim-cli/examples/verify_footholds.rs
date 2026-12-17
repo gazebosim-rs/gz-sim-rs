@@ -60,11 +60,12 @@ struct Args {
     earlier_support_step: Option<u8>,
     /// On all eight landings preserve the independent 1 and 20 ms impulse peaks and loaded
     /// slide of each foot, the simultaneous bilateral peaks, and the landing foot's support onset.
-    /// Across the full walk, also preserve each foot's total loaded slide. With
+    /// Across the full walk, also preserve each foot's total loaded slide and the
+    /// individual and combined 1 and 20 ms peak impulses. With
     /// --earlier-support-step, require that one landing to take weight sooner.
     #[arg(long, requires_all = ["previous_cushion", "unseen_seed"], conflicts_with = "return_load_step")]
     both_feet: bool,
-    /// Score a historical candidate whose recorder predates the repeated-contact motor channels.
+    /// Score a historical candidate using the motor channels and law its recorder supports.
     #[arg(long, requires = "both_feet")]
     archived_candidate: bool,
     /// Select an explicit set of generated recontact courses, once per seed.

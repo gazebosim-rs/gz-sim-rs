@@ -757,3 +757,66 @@ fn average_load_uses_the_two_unclipped_compressions_and_excludes_weak_reaction()
         assert_eq!(foot.settled_overload().is_some(), qualifies);
     }
 }
+
+#[test]
+fn partial_catch_requires_planned_load_and_twice_standing_weight_before_recoil() {
+    let weight = MASS * GRAVITY * DT;
+    let intervals = 12;
+    let target = 0.22 * (weight * intervals as f64);
+    let half = 0.5 * weight * intervals as f64;
+    // Feed the weak sample immediately after the measured compression integral.
+    let close = |enabled, impulse_ns, peak_ns, weak_ns| {
+        let mut foot = ReturnedFoot {
+            model: ReturnModel {
+                partial_load: enabled,
+                standing_impulse_ns: weight,
+            },
+            first_loaded_tick: Some(0),
+            second: SecondPulse::Compressing,
+            bypassed: true,
+            closed_return_impulse_ns: impulse_ns,
+            second_peak_ns: peak_ns,
+            ..Default::default()
+        };
+        foot.adjustment(intervals, weak_ns, true, 1.);
+        foot
+    };
+    for (enabled, sum, peak, end) in [
+        (false, target, 2. * weight, 0.001),
+        (true, target - 1e-8, 2. * weight, 0.001),
+        (true, target, 2. * weight - 1e-8, 0.001),
+        (true, target, 2. * weight, 0.),
+    ] {
+        let mut foot = close(enabled, sum, peak, end);
+        assert!(foot.second == SecondPulse::Absent);
+        assert_eq!(foot.repeated_adjustment(42, 0.5, 0.1, 1.), 0.);
+    }
+    assert_eq!(
+        close(true, half, 2. * weight, 0.001).partial_load_fraction,
+        None
+    );
+
+    for (sum, peak, expected_gain) in [(target, 2. * weight, 0.44), (half * 0.8, 4. * weight, 1.5)]
+    {
+        let mut foot = close(true, sum, peak, 0.001);
+        assert!(foot.second == SecondPulse::AwaitingRecoil);
+        assert_eq!(foot.repeated_adjustment(intervals, 0.001, 0.05, 1.), 0.);
+        let fraction = sum / half;
+        let delay = 17. + 5. * (1. - fraction);
+        let tick = delay.floor() as usize;
+        foot.adjustment(tick, 0.8, true, 1.);
+        let expected_rise = (((tick + 1) as f64 - delay) * std::f64::consts::PI / 44.)
+            .sin()
+            .powi(2);
+        let expected = 0.0045 * (foot.repeated_filter_ns - 0.8) * expected_rise * expected_gain;
+        assert!((foot.repeated_adjustment(tick, 0.8, 0., 1.) - expected).abs() < 1e-15);
+        assert!(foot.second == SecondPulse::Settled);
+        foot.adjustment(55, 0., true, 1.);
+        assert!(
+            (foot.repeated_adjustment(55, 0., 0., 1.)
+                - 0.00225 * foot.repeated_filter_ns * expected_gain)
+                .abs()
+                < 1e-15
+        );
+    }
+}

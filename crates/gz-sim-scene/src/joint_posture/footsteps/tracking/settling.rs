@@ -4,6 +4,8 @@ use super::{LOADED_IMPULSE_NS, PLANTED_EXTENSION_M, PLANTED_MINIMUM_SHARE, RISE_
 use glam::DVec3;
 use serde::Serialize;
 
+const LOADED_DELAY_MS: f64 = 17.;
+
 #[derive(Clone, Copy)]
 pub(super) struct ReboundGains {
     pub(super) reaction: f64,
@@ -150,7 +152,6 @@ impl FirstReturn {
                 // A first touch that supplied little of the requested support can
                 // still be grazing. Give the next compression more time before
                 // changing the motor, up to the ordinary 22 ms rise time.
-                const LOADED_DELAY_MS: f64 = 17.;
                 let share = (peak_ns / (PLANTED_MINIMUM_SHARE * weight_impulse_ns)).clamp(0., 1.);
                 let delay_ms =
                     LOADED_DELAY_MS + (RISE_MS as f64 - LOADED_DELAY_MS) * (1. - share * share);
@@ -187,21 +188,32 @@ impl FirstReturn {
                 delay_ms,
                 peak_ns,
             } if impulse_ns <= LOADED_IMPULSE_NS => {
-                // A weak fluctuation stays on the original response. Retain the full
-                // measured peak so larger compressions can absorb more rebound energy.
-                // A high impulse alone may be a brief spike. Only modify the
-                // knee if this return has also carried an equal standing share
-                // on average across the preceding loaded actuator intervals.
-                let equal_share_ns = 0.5 * weight_impulse_ns * (tick - pulse.start) as f64;
-                if peak_ns >= weight_impulse_ns && pulse.impulse_ns >= equal_share_ns {
-                    Self::WatchingRecoil {
-                        recoiled: false,
-                        start: pulse.start,
-                        delay_ms,
-                        gains: ReboundGains::from_peak(peak_ns, weight_impulse_ns),
-                    }
+                let standing_impulse_ns = weight_impulse_ns * (tick - pulse.start) as f64;
+                let equal_share_ns = 0.5 * standing_impulse_ns;
+                let mut gains = ReboundGains::from_peak(peak_ns, weight_impulse_ns);
+                let delay_ms = if pulse.impulse_ns >= equal_share_ns && peak_ns >= weight_impulse_ns
+                {
+                    delay_ms
+                } else if pulse.impulse_ns >= PLANTED_MINIMUM_SHARE * standing_impulse_ns
+                    && peak_ns >= 2. * weight_impulse_ns
+                {
+                    // A partial catch can carry its planned share, then unload sharply.
+                    // Two standing weights correspond to an upward acceleration of g
+                    // for the whole mass. Scale knee compliance by the observed overload
+                    // and the fraction of an equal-share catch, with a bounded motor gain.
+                    let fraction = pulse.impulse_ns / equal_share_ns;
+                    let overload = peak_ns / weight_impulse_ns - 1.;
+                    gains.reaction = (overload * fraction).min(1.5);
+                    LOADED_DELAY_MS + (RISE_MS as f64 - LOADED_DELAY_MS) * (1. - fraction)
                 } else {
-                    Self::Ineligible
+                    *self = Self::Ineligible;
+                    return None;
+                };
+                Self::WatchingRecoil {
+                    recoiled: false,
+                    start: pulse.start,
+                    delay_ms,
+                    gains,
                 }
             }
             Self::Reloading {

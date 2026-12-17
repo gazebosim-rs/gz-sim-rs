@@ -34,10 +34,18 @@ const TRACKING: &str = r#" track_touchdown="true""#;
 fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
     Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
 }
+// Earlier recordings identify their supported motor channels in the trace.
+#[derive(Deserialize)]
+pub(super) enum RecontactModel {
+    #[serde(rename = "partial-load-v1")]
+    PartialLoad,
+}
+
 #[derive(Deserialize)]
 pub(super) struct Report {
     course: Value,
-    mass_kg: f64,
+    pub recontact_model: Option<RecontactModel>,
+    pub mass_kg: f64,
     pub steps: Vec<Step>,
     advance_m: f64,
     final_speed_m_s: f64,

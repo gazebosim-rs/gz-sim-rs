@@ -282,6 +282,8 @@ struct Support {
 #[derive(Serialize, Debug)]
 pub(super) struct Report {
     course: Course,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recontact_model: Option<&'static str>,
     mass_kg: f64,
     steps: Vec<Step>,
     advance_m: f64,
@@ -530,6 +532,7 @@ impl Report {
         }
         let report = Self {
             course,
+            recontact_model: course.cushioned().then_some("partial-load-v1"),
             mass_kg: first.mass_kg,
             steps,
             advance_m: last.com_m[0] - first.com_m[0],

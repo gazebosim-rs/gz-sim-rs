@@ -286,3 +286,53 @@ fn a_reloading_spike_must_carry_half_the_standing_weight_over_its_loaded_interva
         );
     }
 }
+
+#[test]
+fn a_partial_catch_requires_both_planned_load_and_a_double_weight_peak() {
+    // With twelve contiguous loaded ticks, total load at W=1 must reach 2.64.
+    // Vary the last fully loaded impulse independently of the reloading peak.
+    let phase = |peak, tail| {
+        let mut phase = FirstReturn::Awaiting;
+        let loads = [
+            0.125,
+            0.03125,
+            peak,
+            0.03125,
+            0.03125,
+            0.03125,
+            0.03125,
+            0.03125,
+            0.03125,
+            0.03125,
+            0.03125,
+            tail,
+            LOADED_IMPULSE_NS,
+        ];
+        for (tick, load) in loads.into_iter().enumerate() {
+            phase.observe(tick as u64, load, 1.);
+        }
+        phase
+    };
+    let threshold_tail = PLANTED_MINIMUM_SHARE * 12. - 2.40625;
+    let FirstReturn::WatchingRecoil {
+        delay_ms, gains, ..
+    } = phase(2., threshold_tail)
+    else {
+        panic!("the first catch carrying the requested load must wait for recoil")
+    };
+    let fraction = PLANTED_MINIMUM_SHARE / 0.5;
+    assert!((gains.reaction - fraction).abs() < 1e-12);
+    assert!((delay_ms - (17. + 5. * (1. - fraction))).abs() < 1e-12);
+    assert!(matches!(
+        phase(2., threshold_tail - 1e-12),
+        FirstReturn::Ineligible
+    ));
+    assert!(matches!(
+        phase(2_f64.next_down(), 0.5),
+        FirstReturn::Ineligible
+    ));
+    let FirstReturn::WatchingRecoil { gains, .. } = phase(4., 0.5) else {
+        panic!("the sharper partial catch must also wait for recoil")
+    };
+    assert_eq!(gains.reaction, 1.5);
+}

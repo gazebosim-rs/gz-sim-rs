@@ -5,6 +5,7 @@ use super::super::{Result, STEPS};
 use super::continuity::Continuity;
 use super::planted::{FootPlant, Late, Response, SettlingAdjustment, expected_response_ticks};
 use super::recontact::{Cushion, CushionCommands};
+use super::slide_history::SlideHistory;
 use super::transfer::{HORIZON, Transfer};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -219,7 +220,8 @@ pub(super) fn read(
     run: &Run,
     new_lane: Lane,
     require_rebound: bool,
-) -> Result<(Vec<Landing>, [f64; 2])> {
+    capture_walk: bool,
+) -> Result<(Vec<Landing>, Option<super::WholeWalk>)> {
     let planting = matches!(run.lane, Lane::Planted | Lane::Cushioned);
     let full_window = matches!(new_lane, Lane::Planted | Lane::Cushioned);
     let softened = run.lane == Lane::Softened || planting;
@@ -228,10 +230,14 @@ pub(super) fn read(
     let mut trace = trace.lines();
     let mut loads: Vec<Load> = Vec::with_capacity(TICKS + 1);
     let mut deck_totals = [0.; 4];
-    let mut course_slip_m = [0.; 2];
+    let mut slide_history = SlideHistory::default();
     let mut terminal_support = 0;
     let mut commands = [Commands::default(); STEPS];
-    let mut cushions = [CushionCommands::default(); STEPS];
+    let partial_load = run.report.recontact_model.is_some();
+    if partial_load && run.lane != Lane::Cushioned {
+        return Err("recontact model on a lane without a cushion".into());
+    }
+    let mut cushions = [CushionCommands::for_recording(partial_load, run.report.mass_kg); STEPS];
     let mut braking_recorded = None;
     let mut origin_recorded = None;
     for (tick, line) in BufReader::new(File::open(dir.join("contact-loads.jsonl"))?)
@@ -241,10 +247,13 @@ pub(super) fn read(
         let f: Load = serde_json::from_str(&line?)?;
         check_braking_format(&mut braking_recorded, f.recontact_cushion.as_ref())?;
         let has_origin = f.foot_origin_velocity_m_s.is_some();
-        if require_rebound && !has_origin {
+        if (require_rebound || partial_load) && !has_origin {
             return Err(
                 format!("missing current candidate foot-origin velocity at {tick} ms").into(),
             );
+        }
+        if require_rebound && !partial_load {
+            return Err("missing current candidate recontact model".into());
         }
         if *origin_recorded.get_or_insert(has_origin) != has_origin
             || f.recontact_cushion
@@ -261,10 +270,8 @@ pub(super) fn read(
         }
         if new_lane == Lane::Cushioned {
             let speeds = super::recontact::check_slip(&f, loaded)?;
-            if tick > 0 {
-                for (distance, speed) in course_slip_m.iter_mut().zip(speeds) {
-                    *distance += speed * 0.001;
-                }
+            if capture_walk && tick > 0 {
+                slide_history.push_interval(speeds);
             }
             if let Some(t) = f.tracking {
                 let step = run
@@ -433,7 +440,11 @@ pub(super) fn read(
             Ok(landing)
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok((landings, course_slip_m))
+    let whole_walk = capture_walk.then(|| super::WholeWalk {
+        slide: slide_history,
+        peaks: super::recontact::WalkPeaks::measure(&loads),
+    });
+    Ok((landings, whole_walk))
 }
 
 #[cfg(test)]

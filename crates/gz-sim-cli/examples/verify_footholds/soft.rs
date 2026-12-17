@@ -11,14 +11,21 @@ mod loads;
 mod planted;
 #[path = "soft/recontact.rs"]
 mod recontact;
+#[path = "soft/slide_history.rs"]
+mod slide_history;
 #[path = "soft/transfer.rs"]
 mod transfer;
 use loads::Landing;
 
+struct WholeWalk {
+    slide: slide_history::SlideHistory,
+    peaks: recontact::WalkPeaks,
+}
+
 struct Trial {
     run: Run,
     landings: Vec<Landing>,
-    course_slip_m: [f64; 2],
+    whole_walk: Option<WholeWalk>,
 }
 impl Trial {
     fn read(
@@ -27,13 +34,15 @@ impl Trial {
         lane: Lane,
         new_lane: Lane,
         require_rebound: bool,
+        capture_walk: bool,
     ) -> Result<Self> {
         let run = Run::read_comparison(dir, seed, lane, new_lane == Lane::Cushioned)?;
-        let (landings, course_slip_m) = loads::read(dir, &run, new_lane, require_rebound)?;
+        let (landings, whole_walk) =
+            loads::read(dir, &run, new_lane, require_rebound, capture_walk)?;
         Ok(Self {
             run,
             landings,
-            course_slip_m,
+            whole_walk,
         })
     }
     fn status(result: &Result<Self>) -> Value {
@@ -152,13 +161,14 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
     let mut return_steps_passed = 0;
     for &seed in seeds {
         let dir = args.root.join(format!("seed-{seed}"));
-        let a = Trial::read(&dir.join(baseline), seed, base_lane, new_lane, false);
+        let a = Trial::read(&dir.join(baseline), seed, base_lane, new_lane, false, false);
         let b = Trial::read(
             &dir.join(candidate),
             seed,
             new_lane,
             new_lane,
             args.both_feet && !args.archived_candidate,
+            args.both_feet,
         );
         let mut course = json!({"seed":seed,"pair_valid":false,(baseline):Trial::status(&a),(candidate):Trial::status(&b)});
         if let (Ok(a), Ok(b)) = (a, b) {
@@ -169,10 +179,11 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                         // The planted run provides a common SDF, initial state,
                         // target sequence and timing contract for both revisions.
                         let old =
-                            Trial::read(&dir, seed, new_lane, new_lane, false).and_then(|old| {
-                                a.run.pair(&old.run, args.require_timing)?;
-                                Ok(old)
-                            });
+                            Trial::read(&dir, seed, new_lane, new_lane, false, args.both_feet)
+                                .and_then(|old| {
+                                    a.run.pair(&old.run, args.require_timing)?;
+                                    Ok(old)
+                                });
                         course["previous_cushion"] = Trial::status(&old);
                         let Ok(old) = old else {
                             courses.push(course);
@@ -201,14 +212,21 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                                 args.both_feet,
                             );
                             if args.both_feet {
-                                let preserved = (0..2)
-                                    .all(|foot| b.course_slip_m[foot] <= old.course_slip_m[foot]);
-                                passed &= preserved;
-                                evidence["whole_course_loaded_slip"] = json!({
-                                    "previous_left_right_m":old.course_slip_m,
-                                    "current_left_right_m":b.course_slip_m,
-                                    "preserved":preserved,
+                                let current =
+                                    b.whole_walk.as_ref().expect("requested current full walk");
+                                let previous = old
+                                    .whole_walk
+                                    .as_ref()
+                                    .expect("requested previous full walk");
+                                let slip = current.slide.compare(&previous.slide);
+                                let impact_preserved = current.peaks.preserved(&previous.peaks);
+                                passed &= slip.preserved && impact_preserved;
+                                evidence["whole_course_peak_impulses"] = json!({
+                                    "previous": previous.peaks,
+                                    "current": current.peaks,
+                                    "preserved": impact_preserved,
                                 });
+                                evidence["whole_course_loaded_slip"] = json!(slip);
                                 evidence["passed"] = json!(passed);
                             }
                             course["earlier_support"] = evidence;

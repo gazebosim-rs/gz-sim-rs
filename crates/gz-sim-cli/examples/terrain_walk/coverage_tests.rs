@@ -332,3 +332,92 @@ fn measured_right_foot_rebound_changes_only_the_following_left_transfer() -> Res
     );
     Ok(())
 }
+
+#[test]
+fn partial_left_return_takes_weight_sooner_with_less_sliding_on_both_feet() -> Result<()> {
+    let course = Course::Cushioned { seed: 23_003 };
+    let mut sim = physics::load(&course.world())?;
+    let (robot, _) = physics::bind(&mut sim, course)?;
+    const TOUCHDOWN: usize = 22_913;
+    sim.step_exact((TOUCHDOWN - 1) as u64)?;
+    assert!(!robot.sample(&sim, TOUCHDOWN - 1)?.loaded[0]);
+
+    let mut frames = Vec::new();
+    for tick in TOUCHDOWN..=course.ticks() {
+        sim.step_exact(1)?;
+        frames.push(Frame::observe(&sim, &robot, tick)?);
+    }
+    assert!(frames[0].robot.loaded[0]);
+    let threshold_ns = 0.10 * frames[0].robot.mass_kg * 9.81 * 0.001;
+    let support_ms = frames.windows(30).position(|window| {
+        window
+            .iter()
+            .all(|f| f.robot.floor_impulse_ns[0] >= threshold_ns)
+    });
+    assert_eq!(support_ms, Some(85)); // Published 1.4.0 takes 87 ms.
+    assert!(
+        frames[..85]
+            .iter()
+            .any(|f| f.recontact_cushion.is_some_and(|command| {
+                command.step_index == 7
+                    && command.swing_foot == 0
+                    && command
+                        .repeated_reaction_filter_adjustment_m
+                        .is_some_and(|height| height != 0.)
+            }))
+    );
+
+    // Published native 1.4.0 maxima, in left/right/combined order. Each
+    // channel can attain its maximum at a different time in the first second.
+    let impact_limits_ns = [
+        (
+            1,
+            [1.8860134478169241, 0.8806098910581903, 2.67827129873921],
+        ),
+        (
+            20,
+            [12.533620060100974, 15.259411759629216, 19.031527127600214],
+        ),
+    ];
+    for (width, limits) in impact_limits_ns {
+        let mut peaks = [0.0_f64; 3];
+        for window in frames[..1000].windows(width) {
+            let [left, right] = [0, 1].map(|side| {
+                window
+                    .iter()
+                    .map(|f| f.robot.floor_impulse_ns[side])
+                    .sum::<f64>()
+            });
+            for (peak, measured) in peaks.iter_mut().zip([left, right, left + right]) {
+                *peak = peak.max(measured);
+            }
+        }
+        for (measured, limit) in peaks.into_iter().zip(limits) {
+            assert!(
+                measured <= limit + 1e-12,
+                "{width} ms: {measured} > {limit}"
+            );
+        }
+    }
+
+    // An earlier trial looked better at one second but slid farther at +1.16 s.
+    // Score the actual contact-load recorder through the end of the walk.
+    #[derive(serde::Deserialize)]
+    struct Slide {
+        loaded_slip_m_s: [f64; 2],
+    }
+    let mut recording = Vec::new();
+    measure::write_loads(&mut recording, &frames, Pair::Cushioned)?;
+    let mut sliding_mm = [0.; 2];
+    for row in serde_json::Deserializer::from_slice(&recording).into_iter::<Slide>() {
+        for (total, speed) in sliding_mm.iter_mut().zip(row?.loaded_slip_m_s) {
+            *total += speed; // 1 ms at m/s gives mm.
+        }
+    }
+    // Post-touchdown 1.4.0 distances for the landing and bracing feet.
+    assert!(
+        sliding_mm[0] < 25.362855 && sliding_mm[1] < 8.008750,
+        "{sliding_mm:?}"
+    );
+    Ok(())
+}
