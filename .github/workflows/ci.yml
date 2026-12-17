@@ -125,6 +125,8 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
         run: |
+          # The one-minute step must leave the original two-minute reserve.
+          python3 -c "import os,sys; sys.path.insert(0,'scripts'); from profile_process import remaining_budget; remaining_budget(os.environ,reserve=180)"
           probe="$(mktemp "$RUNNER_TEMP/gz-ubuntu-probe-XXXXXX")"
           trap 'rm -f -- "$probe"' EXIT
           rustc --edition=2024 scripts/ci-ubuntu-mirror.rs -o "$probe"
@@ -270,7 +272,7 @@ jobs:
                       # known authentication error or retry an interrupted installation.
                       channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
                                   for c in ('stdout', 'stderr')]
-                      if any(re.search(r'^E:|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired',
+                      if any(re.search(r'^(?:E:|W:|Err:)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Clearsigned|expired',
                                        text, re.MULTILINE | re.IGNORECASE) for text in channels):
                           raise
                       print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
@@ -683,6 +685,8 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
         run: |
+          # The one-minute step must leave the original two-minute reserve.
+          python3 -c "import os,sys; sys.path.insert(0,'scripts'); from profile_process import remaining_budget; remaining_budget(os.environ,reserve=180)"
           probe="$(mktemp "$RUNNER_TEMP/gz-ubuntu-probe-XXXXXX")"
           trap 'rm -f -- "$probe"' EXIT
           rustc --edition=2024 scripts/ci-ubuntu-mirror.rs -o "$probe"
@@ -828,7 +832,7 @@ jobs:
                       # known authentication error or retry an interrupted installation.
                       channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
                                   for c in ('stdout', 'stderr')]
-                      if any(re.search(r'^E:|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired',
+                      if any(re.search(r'^(?:E:|W:|Err:)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Clearsigned|expired',
                                        text, re.MULTILINE | re.IGNORECASE) for text in channels):
                           raise
                       print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
@@ -1239,6 +1243,8 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
         run: |
+          # The one-minute step must leave the original two-minute reserve.
+          python3 -c "import os,sys; sys.path.insert(0,'scripts'); from profile_process import remaining_budget; remaining_budget(os.environ,reserve=180)"
           probe="$(mktemp "$RUNNER_TEMP/gz-ubuntu-probe-XXXXXX")"
           trap 'rm -f -- "$probe"' EXIT
           rustc --edition=2024 scripts/ci-ubuntu-mirror.rs -o "$probe"
@@ -1384,7 +1390,7 @@ jobs:
                       # known authentication error or retry an interrupted installation.
                       channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
                                   for c in ('stdout', 'stderr')]
-                      if any(re.search(r'^E:|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired',
+                      if any(re.search(r'^(?:E:|W:|Err:)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Clearsigned|expired',
                                        text, re.MULTILINE | re.IGNORECASE) for text in channels):
                           raise
                       print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
@@ -1797,6 +1803,8 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
         run: |
+          # The one-minute step must leave the original two-minute reserve.
+          python3 -c "import os,sys; sys.path.insert(0,'scripts'); from profile_process import remaining_budget; remaining_budget(os.environ,reserve=180)"
           probe="$(mktemp "$RUNNER_TEMP/gz-ubuntu-probe-XXXXXX")"
           trap 'rm -f -- "$probe"' EXIT
           rustc --edition=2024 scripts/ci-ubuntu-mirror.rs -o "$probe"
@@ -1942,7 +1950,7 @@ jobs:
                       # known authentication error or retry an interrupted installation.
                       channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
                                   for c in ('stdout', 'stderr')]
-                      if any(re.search(r'^E:|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired',
+                      if any(re.search(r'^(?:E:|W:|Err:)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Clearsigned|expired',
                                        text, re.MULTILINE | re.IGNORECASE) for text in channels):
                           raise
                       print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)

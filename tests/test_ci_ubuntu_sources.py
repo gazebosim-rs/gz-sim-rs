@@ -98,7 +98,7 @@ class UbuntuBootstrapSources(unittest.TestCase):
                         '        state.rename(state.with_name(state.name+"-retained"));state.mkdir(mode=0o755)\n'
                         '    raise SystemExit(0)\n'
                         'if os.environ.get("APT_STALL") == "1" or (os.environ.get("APT_STALL") == "first" and not previous):\n'
-                        '    print("partial actual APT stdout",flush=True);print("partial actual APT stderr",file=sys.stderr,flush=True);time.sleep(2)\n'
+                        '    print(os.environ.get("APT_STALL_LINE","partial actual APT stdout"),flush=True);print("partial actual APT stderr",file=sys.stderr,flush=True);time.sleep(8)\n'
                         'if os.environ.get("APT_REAL_UPDATE") == "1":\n'
                         '    p=subprocess.run(["/usr/bin/apt-get",*sys.argv[1:]],capture_output=True,text=True,timeout=10)\n'
                         '    print(p.stdout,end="");print(p.stderr,end="",file=sys.stderr);raise SystemExit(p.returncode)\n'
@@ -123,7 +123,8 @@ class UbuntuBootstrapSources(unittest.TestCase):
             'def run(command,**kw):\n'
             '    assert kw["output_limit"]==1024**2 and kw["termination_grace"]==5\n'
             '    timeout=min(kw["timeout"],float(kw["env"]["GZ_VERIFY_DEADLINE"])-time.monotonic()-10)\n'
-            '    if kw["label"].startswith("update") and kw["env"].get("APT_STALL"): timeout=min(timeout,0.1)\n'
+            '    stalled=kw["env"].get("APT_STALL")\n'
+            '    if (stalled=="1" and kw["label"].startswith("update")) or (stalled=="first" and kw["label"]=="update-1"): timeout=min(timeout,0.75)\n'
             '    if timeout<=0: raise RuntimeError("expired child budget")\n'
             '    p=subprocess.Popen(command,cwd=kw["cwd"],env=kw["env"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)\n'
             '    if kw.get("on_start"): kw["on_start"](p)\n'
@@ -284,6 +285,12 @@ class UbuntuBootstrapSources(unittest.TestCase):
         status, rows = self.capture(self.blocks[0], extra={**hosts, 'APT_STALL': '1'})
         self.assertNotEqual(status, 0)
         self.assertEqual(len(rows), 2)
+        # APT can report a per-file failure before emitting its final E: summary.
+        for warning in ['Err:4 archive noble InRelease', 'W: an invalid signature was encountered']:
+            status, rows = self.capture(self.blocks[0], extra={
+                **hosts, 'APT_STALL': 'first', 'APT_STALL_LINE': warning})
+            self.assertNotEqual(status, 0)
+            self.assertEqual(len(rows), 1)
         status, rows = self.capture(self.blocks[0], extra={'GZ_APT_ARCHIVE_HOSTS': 'unknown.example'})
         self.assertNotEqual(status, 0)
         self.assertFalse(rows)
