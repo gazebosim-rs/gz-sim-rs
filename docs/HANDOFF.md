@@ -1,3 +1,28 @@
+# R15 closeout: preserve passing tests and recover coverage aggregation
+
+The owner clarified on 2026-12-17: “The 45 min test duration is a goal to reach
+not a strict deadline.” Continue R15 through verification, independent audit and
+publication without another aggregate timing window. Finite job, operation and
+cleanup watchdogs remain; report all actual elapsed time and retain failures.
+
+Exact product commit `9dd3e4cc83db3622e46433ba860d02bb6b7e05de` passed its
+normal staged hook in 769.667 seconds and independent local audit in 49.936
+seconds. Hosted run `50090190719`, attempt 1, completed all thirteen producer
+jobs successfully and retained their thirteen artifacts. The two coverage
+aggregation jobs refused admission under the obsolete shared deadline before
+processing inputs; the whole run remains failed, not accepted.
+
+This bounded correction changes verification orchestration only. Authenticate
+and reuse the exact original producer evidence, run both aggregation jobs and
+fresh orchestration regressions, then complete independent official audit and
+normal Main publication. Preserve all product/compiler/coverage inputs and
+strict gates. R15 is source-only; its unchanged installed-package/viewer
+applicability remains as recorded in R15_FORCE_TORQUE.md. No new package or tag
+is selected, and no acceptance is claimed until the actual remaining gates pass.
+
+Historical checkpoints below retain their original timing policy and outcomes;
+this clarification supersedes their aggregate stop rule for R15.
+
 # Current delivery: R15 integrated on Gazebo Rust 1.4.0
 
 The owner authorized a new bounded closeout window on 2026-12-17, with reuse of

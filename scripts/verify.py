@@ -4059,7 +4059,7 @@ def staged_reuse_policy(baseline, current):
         'ci_execution_shard_origin': (None, '83c944b387bfaa7e19325e6c6fba7a641e02c73a3b628bf0438e408212cfd0a9'),
     }
     helpers = {'staged_reuse_read', 'staged_reuse_tree', 'staged_reuse_policy',
-               'staged_reuse_data', 'staged_reuse_package', 'ci_recovery_projection',
+               'staged_reuse_data', 'staged_reuse_package', 'staged_reuse_source_baseline', 'ci_recovery_projection',
                'validate_staged_reuse', 'retain_staged_reuse', 'staged_reuse'}
     prefix = ast.parse("if ('GZ_VERIFY_STAGED_REUSE_PROOF' in os.environ or "
                        "'GZ_VERIFY_STAGED_REUSE_SHA256' in os.environ):\n"
@@ -4281,6 +4281,16 @@ def staged_reuse_package(originals, cards, baseline_root, direct, tree, custody)
     return old, commit
 
 
+def staged_reuse_source_baseline():
+    """One independently audited Source-only baseline; no package proof is implied."""
+    return dict(commit='9dd3e4cc83db3622e46433ba860d02bb6b7e05de',
+        tree='89a1404d19a50968134ec1253755d1107e1e7457',
+        stage='89a1404d19a50968134ec1253755d1107e1e7457-nso4nmwv',
+        sha256=dict(normal='bf07162a99077ba7de504b794a3537d9cc21d6012fcf80afd71ce7c776e8fcf7',
+            stage='3e1dd6405cedd49033d30c4bb90b9ad957e9b7ec21ec7336915d6b056b15c850',
+            local_data='a3765ff70b073dbfbf3ddd54e8a8d4cabea0febad39687236196a039d66a246c'))
+
+
 def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
     """Authenticate an explicit Root admission, never a generic skip flag."""
     if (os.environ.get('GITHUB_ACTIONS') == 'true'
@@ -4334,7 +4344,15 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
         raise ValueError('unsafe staged reuse baseline boundary')
     labels = {'normal', 'stage', 'local_data', 'package_data', 'application_data',
               'package_spec', 'manifest', 'application_result'}
-    if set(proof['artifacts']) != labels:
+    source_only = set(proof['artifacts']) == {'normal', 'stage', 'local_data'}
+    if source_only:
+        pinned = staged_reuse_source_baseline()
+        if (direct != pinned['commit'] or proof['baseline_tree'] != pinned['tree']
+                or baseline_stage.name != pinned['stage']
+                or any(proof['artifacts'][label].get('sha256') != digest
+                       for label, digest in pinned['sha256'].items())):
+            raise ValueError('Source-only reuse differs from exact audited baseline')
+    elif set(proof['artifacts']) != labels:
         raise ValueError('staged reuse original proof set differs')
     originals, cards = {}, {}
     custody = {str(proof_path): stamp}
@@ -4378,32 +4396,33 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
                        and zero(row.get('actual_exit_code')) for row in local['commands'])):
         raise ValueError('baseline independent DATA did not clear exact normal')
     staged_reuse_data(local, baseline_root, baseline_stage, direct, proof['baseline_tree'], custody,
-        retained_package=originals['package_data'].get('state') == 'CURRENT_RETAINED_PACKAGE_COMPONENT_DATA_CLEAR')
+        retained_package=not source_only and originals['package_data'].get('state') == 'CURRENT_RETAINED_PACKAGE_COMPONENT_DATA_CLEAR')
     marker = Path(cards['local_data']['path']).with_suffix('.stopped.json')
     if os.path.lexists(marker):
         raise ValueError('baseline DATA has a late stop marker')
-    package, package_commit = staged_reuse_package(originals, cards, baseline_root, direct, proof['baseline_tree'], custody)
-    app, app_result = (originals[k] for k in ('application_data', 'application_result'))
-    if (app.get('state') != 'CURRENT_APPLICATION_COMPONENT_DATA_CLEAR'
-            or app.get('commit') != direct or app.get('tree') != proof['baseline_tree']
-            or (package_commit != direct and (app.get('package_commit') != package_commit
-                or app_result.get('package_commit') != package_commit
-                or app.get('package_component') != cards['package_data']))):
-        raise ValueError('baseline application/package identities differ')
-    zero = lambda value: type(value) is int and value == 0
-    manifest_cards = [package.get('manifest'), *[row.get('manifest') for row in package.get('prefixes', [])]]
-    if (set(package.get('actual_component_exits', {})) != {'package', 'assembly', 'safe_extract', 'relocated_manifest'}
-            or not all(zero(v) for v in package['actual_component_exits'].values())
-            or package.get('spec') != cards['package_spec'] or cards['manifest'] not in manifest_cards
-            or originals['package_spec'].get('repositories', {}).get('gz-sim-rs') != package_commit
-            or originals['manifest'].get('repositories', {}).get('gz-sim-rs') != package_commit
-            or not zero(app.get('actual_exit')) or app.get('returned_reaped') is not True
-            or app.get('caller_guards_passed') is not True or app.get('faults') != []
-            or app.get('cards', {}).get(cards['application_result']['path']) != cards['application_result']
-            or app_result.get('commit') != direct or not zero(app_result.get('actual_exit'))
-            or app_result.get('invocation_returned') is not True or app_result.get('child_reaped') is not True
-            or app_result.get('caller_guards_passed') is not True or app_result.get('faults') != []):
-        raise ValueError('baseline package/application proof failed or has different bindings')
+    if not source_only:
+        package, package_commit = staged_reuse_package(originals, cards, baseline_root, direct, proof['baseline_tree'], custody)
+        app, app_result = (originals[k] for k in ('application_data', 'application_result'))
+        if (app.get('state') != 'CURRENT_APPLICATION_COMPONENT_DATA_CLEAR'
+                or app.get('commit') != direct or app.get('tree') != proof['baseline_tree']
+                or (package_commit != direct and (app.get('package_commit') != package_commit
+                    or app_result.get('package_commit') != package_commit
+                    or app.get('package_component') != cards['package_data']))):
+            raise ValueError('baseline application/package identities differ')
+        zero = lambda value: type(value) is int and value == 0
+        manifest_cards = [package.get('manifest'), *[row.get('manifest') for row in package.get('prefixes', [])]]
+        if (set(package.get('actual_component_exits', {})) != {'package', 'assembly', 'safe_extract', 'relocated_manifest'}
+                or not all(zero(v) for v in package['actual_component_exits'].values())
+                or package.get('spec') != cards['package_spec'] or cards['manifest'] not in manifest_cards
+                or originals['package_spec'].get('repositories', {}).get('gz-sim-rs') != package_commit
+                or originals['manifest'].get('repositories', {}).get('gz-sim-rs') != package_commit
+                or not zero(app.get('actual_exit')) or app.get('returned_reaped') is not True
+                or app.get('caller_guards_passed') is not True or app.get('faults') != []
+                or app.get('cards', {}).get(cards['application_result']['path']) != cards['application_result']
+                or app_result.get('commit') != direct or not zero(app_result.get('actual_exit'))
+                or app_result.get('invocation_returned') is not True or app_result.get('child_reaped') is not True
+                or app_result.get('caller_guards_passed') is not True or app_result.get('faults') != []):
+            raise ValueError('baseline package/application proof failed or has different bindings')
     # Original RAW remains in its original packet. Check its bounded catalogue's
     # availability/type only; do not repeat hashing, merge/export or audit.
     catalogue = stage.get('artifacts_sha256', {})
@@ -4423,7 +4442,7 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
                 source_equivalence=dict(baseline_commit=direct, baseline_tree=proof['baseline_tree'],
                     candidate_tree=tree, changes=changes, unchanged_git_entries=len(after)-len(changes),
                     verifier_ast_unchanged=False, reviewed_shard_provenance_correction=True,
-                    unchanged_product_checks=True))
+                    unchanged_product_checks=True, source_only_baseline=source_only))
 
 
 def retain_staged_reuse(tree, candidate, admission, state, commands):
@@ -4446,6 +4465,8 @@ def retain_staged_reuse(tree, candidate, admission, state, commands):
         inherited_checks='Only the unchanged checks of the explicitly identified baseline normal/packet/DATA.',
         fresh_Python_scope='Actual current APT/workflow/reuse/cache-reuse/shard regressions and static syntax; old Python counts are not new executions.',
         hosted_reused=False, Rust_or_RAW_replayed=False)
+    if admission['source_equivalence']['source_only_baseline']:
+        receipt.update(qualification_scope='source-only', package_or_application_reused=False)
     for name, body in (('staged-reuse.json', json.dumps(receipt, indent=2).encode()+b'\n'),
                        ('staged-reuse-proof.json', Path(admission['proof_card']['path']).read_bytes())):
         (output/name).write_bytes(body)

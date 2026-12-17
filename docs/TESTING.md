@@ -1,5 +1,24 @@
 # Test preservation and quality gates
 
+## Verification duration and unchanged evidence
+
+For R15 closeout, 45 minutes is a performance goal, not a total stop deadline
+(owner clarification, 2026-12-17). Each newly started job and operation keeps a
+finite watchdog; an active watchdog is never extended. Report setup, cache I/O,
+builds, tests, audit, evidence retention, retries and cleanup honestly. A failed
+or timed-out attempt remains failed.
+
+The exact recovery branch `review/r15-job-deadlines-20261217` uses explicit
+workflow dispatch; its initial push does not start another producer run. Main
+push qualification and unrelated branches remain enabled.
+
+The exact R15 source-only recovery reuses authenticated successful producer
+results for unchanged product/compiler/coverage inputs and reruns the affected
+coverage aggregation and orchestration regressions. It still requires complete
+strict coverage and independent local/hosted audits. Package/application evidence
+is not invented for this source-only change; the existing package-bearing reuse
+path retains all of its requirements.
+
 ## Acceptance rule
 
 Every retained upstream behavior must pass its existing test semantics. Faithful
