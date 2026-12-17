@@ -14,7 +14,7 @@ const DT: f64 = 0.001;
 const MASS: f64 = 75.;
 const GRAVITY: f64 = 9.81;
 
-pub(super) fn check_slip(row: &Load, loaded: [bool; 2]) -> Result<()> {
+pub(super) fn check_slip(row: &Load, loaded: [bool; 2]) -> Result<[f64; 2]> {
     let speeds = row.loaded_slip_m_s.ok_or("missing loaded contact speeds")?;
     if speeds
         .into_iter()
@@ -23,7 +23,7 @@ pub(super) fn check_slip(row: &Load, loaded: [bool; 2]) -> Result<()> {
     {
         return Err("invalid loaded contact speed".into());
     }
-    Ok(())
+    Ok(speeds)
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
@@ -39,22 +39,38 @@ pub(super) struct Cushion {
     pub(super) descent_braking_m: Option<f64>,
     pub(super) withheld_seek_m: Option<f64>,
     reaction_filter_adjustment_m: Option<f64>,
+    repeated_reaction_filter_adjustment_m: Option<f64>,
     minimum_share_adjustment: f64,
 }
 
 impl Cushion {
-    pub(super) fn response_fields(&self) -> [bool; 3] {
+    pub(super) fn response_fields(&self) -> [bool; 4] {
         [
             self.descent_braking_m.is_some(),
             self.withheld_seek_m.is_some(),
             self.reaction_filter_adjustment_m.is_some(),
+            self.repeated_reaction_filter_adjustment_m.is_some(),
         ]
     }
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+enum SecondPulse {
+    #[default]
+    Absent,
+    Compressing,
+    AwaitingRecoil,
+    Settled,
 }
 
 #[derive(Clone, Copy, Default)]
 struct ReturnedFoot {
     filtered_impulse_ns: f64,
+    repeated_filter_ns: f64,
+    second: SecondPulse,
+    second_peak_ns: f64,
+    closed_return_impulse_ns: f64,
+    sufficient_recoil: bool,
     first_loaded_tick: Option<usize>,
     peak_ns: f64,
     trough_ns: Option<f64>,
@@ -74,13 +90,40 @@ impl ReturnedFoot {
         const CONTACT_NS: f64 = 0.001;
         let capped_ns = impulse.min(1.);
         self.filtered_impulse_ns = 0.5 * (self.filtered_impulse_ns + capped_ns);
+        // Independent decay form of a first-order filter with a 0.9 ms time constant.
+        let decay = (-1.0_f64 / 0.9).exp();
+        self.repeated_filter_ns = capped_ns + (self.repeated_filter_ns - capped_ns) * decay;
         if stopped && impulse > CONTACT_NS {
             self.first_loaded_tick.get_or_insert(sample_tick);
         }
         let Some(start) = self.first_loaded_tick else {
             return 0.;
         };
+        // Integrate the raw reaction while the two compression pulses remain
+        // closed. The weak sample ends this interval, so it contributes no load.
+        if impulse > CONTACT_NS
+            && !self.weak_contact
+            && (!self.bypassed || self.second == SecondPulse::Compressing)
+        {
+            self.closed_return_impulse_ns += impulse;
+        }
         if self.bypassed {
+            if self.second == SecondPulse::Compressing {
+                if impulse <= CONTACT_NS {
+                    let weight = MASS * GRAVITY * DT;
+                    let required = 0.5 * weight * (sample_tick - start) as f64;
+                    self.second = if impulse > 0.
+                        && self.second_peak_ns >= weight
+                        && self.closed_return_impulse_ns >= required
+                    {
+                        SecondPulse::AwaitingRecoil
+                    } else {
+                        SecondPulse::Absent
+                    };
+                } else {
+                    self.second_peak_ns = self.second_peak_ns.max(impulse);
+                }
+            }
             return 0.;
         }
         if !self.weak_contact {
@@ -92,6 +135,10 @@ impl ReturnedFoot {
                 self.weak_contact = true;
             } else if let Some(low) = self.trough_ns {
                 self.bypassed = impulse > low + CONTACT_NS;
+                if self.bypassed {
+                    self.second = SecondPulse::Compressing;
+                    self.second_peak_ns = impulse;
+                }
                 self.trough_ns = Some(low.min(impulse));
             } else {
                 self.peak_ns = self.peak_ns.max(impulse);
@@ -108,6 +155,57 @@ impl ReturnedFoot {
         let rise = (phase * std::f64::consts::FRAC_PI_2).sin().powi(2);
         0.006 * (self.filtered_impulse_ns - capped_ns) * engagement * rise
     }
+    /// Excess in body weights, measured over the second compression alone.
+    fn settled_overload(&self) -> Option<f64> {
+        let weight = MASS * GRAVITY * DT;
+        (self.second == SecondPulse::Settled && self.second_peak_ns > weight)
+            .then(|| self.second_peak_ns / weight - 1.)
+    }
+
+    fn repeated_adjustment(
+        &mut self,
+        tick: usize,
+        impulse: f64,
+        upward_speed_m_s: f64,
+        engagement: f64,
+    ) -> f64 {
+        if !matches!(
+            self.second,
+            SecondPulse::AwaitingRecoil | SecondPulse::Settled
+        ) {
+            return 0.;
+        }
+        let age = tick
+            - self
+                .first_loaded_tick
+                .expect("settling follows the first return")
+            + 1;
+        // A lightly loaded first compression delays the reaction. Keep the
+        // fractional onset when evaluating the 22 ms rise on the actuator clock.
+        let first = (self.peak_ns / (0.22 * MASS * GRAVITY * DT)).clamp(0., 1.);
+        let delay_ms = 22. - 5. * first.powi(2);
+        if self.second == SecondPulse::AwaitingRecoil {
+            if age as f64 <= delay_ms {
+                // Only a measured upward speed large enough to cover the normal
+                // plant stroke in two rise intervals counts as rebound.
+                self.sufficient_recoil |= upward_speed_m_s > 0.00125 / 0.044;
+                return 0.;
+            }
+            self.second = if self.sufficient_recoil {
+                SecondPulse::Settled
+            } else {
+                SecondPulse::Absent
+            };
+        }
+        let Some(overload) = self.settled_overload() else {
+            return 0.;
+        };
+        let phase = ((age as f64 - delay_ms) / 22.).clamp(0., 1.);
+        let window = (phase * std::f64::consts::FRAC_PI_2).sin().powi(2);
+        let residual = self.repeated_filter_ns - impulse.min(1.);
+        let gain = if residual < 0. { 0.0045 } else { 0.00225 };
+        gain * residual * engagement * window * (overload / 1.25).clamp(0., 1.).sqrt()
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -117,11 +215,15 @@ pub(super) struct CushionCommands {
     peak_up_m: f64,
     peak_down_m: f64,
     filtered_excess_ns: f64,
-    braking_recorded: Option<[bool; 3]>,
+    braking_recorded: Option<[bool; 4]>,
     stop_seeking: bool,
     returned_foot: ReturnedFoot,
 }
 impl CushionCommands {
+    pub(super) fn settled_overload(&self) -> Option<f64> {
+        self.returned_foot.settled_overload()
+    }
+
     pub(super) fn observe(
         &mut self,
         tick: usize,
@@ -188,8 +290,22 @@ impl CushionCommands {
             } else {
                 0.
             };
+            let repeated = returned_foot.repeated_adjustment(
+                tick - 1,
+                previous_ns,
+                previous.foot_vz_m_s[foot],
+                engagement,
+            );
+            let repeated_filter = if recorded
+                .as_ref()
+                .is_some_and(|c| c.repeated_reaction_filter_adjustment_m.is_some())
+            {
+                repeated
+            } else {
+                0.
+            };
             let height_m = if braking.is_some() {
-                (0.001 * base_mm + retreat_m + seek + filter).clamp(-0.013, 0.013)
+                (0.001 * base_mm + retreat_m + seek + filter + repeated_filter).clamp(-0.013, 0.013)
             } else {
                 0.001 * base_mm
             };
@@ -199,6 +315,7 @@ impl CushionCommands {
                 retreat_m * envelope,
                 withheld_m * envelope,
                 correction * envelope,
+                repeated * envelope,
                 filtered,
                 stop,
                 returned_foot,
@@ -208,7 +325,17 @@ impl CushionCommands {
             (None, None) => {}
             (
                 Some(command),
-                Some((gap, height, retreat, withheld, correction, filtered, stop, returned_foot)),
+                Some((
+                    gap,
+                    height,
+                    retreat,
+                    withheld,
+                    correction,
+                    repeated,
+                    filtered,
+                    stop,
+                    returned_foot,
+                )),
             ) if command
                 .descent_braking_m
                 .is_none_or(|v| (v - retreat).abs() <= 1e-14)
@@ -218,6 +345,12 @@ impl CushionCommands {
                 && command.reaction_filter_adjustment_m.is_none_or(|v| {
                     command.withheld_seek_m.is_some() && (v - correction).abs() <= 1e-14
                 })
+                && command
+                    .repeated_reaction_filter_adjustment_m
+                    .is_none_or(|v| {
+                        command.reaction_filter_adjustment_m.is_some()
+                            && (v - repeated).abs() <= 1e-14
+                    })
                 && self
                     .braking_recorded
                     .is_none_or(|fields| fields == command.response_fields())
@@ -525,10 +658,39 @@ pub(super) fn compare_return_step(old: &Landing, new: &Landing, step: u8) -> (bo
     )
 }
 
+/// These are independent rolling maxima for each foot, which can occur at
+/// different times from one another and from the simultaneous bilateral peaks.
+#[derive(Serialize)]
+struct BothFeet {
+    left_right_peak_1ms_ns: [f64; 2],
+    left_right_peak_20ms_ns: [f64; 2],
+    left_right_loaded_slip_m: [f64; 2],
+}
+
+impl BothFeet {
+    fn measure(landing: &Landing) -> Self {
+        let first = measured(landing);
+        Self {
+            left_right_peak_1ms_ns: first.left_right_independent_peak_1ms_ns,
+            left_right_peak_20ms_ns: first.left_right_independent_peak_20ms_ns,
+            left_right_loaded_slip_m: first.left_right_loaded_slip_m,
+        }
+    }
+
+    fn preserves(&self, previous: &Self) -> bool {
+        (0..2).all(|foot| {
+            self.left_right_peak_1ms_ns[foot] <= previous.left_right_peak_1ms_ns[foot]
+                && self.left_right_peak_20ms_ns[foot] <= previous.left_right_peak_20ms_ns[foot]
+                && self.left_right_loaded_slip_m[foot] <= previous.left_right_loaded_slip_m[foot]
+        })
+    }
+}
+
 pub(super) fn compare_support_steps(
     old: &[Landing],
     new: &[Landing],
-    selected: u8,
+    selected: Option<u8>,
+    both_feet: bool,
 ) -> (bool, Value) {
     let mut all_preserved = true;
     let mut selected_earlier = false;
@@ -547,12 +709,16 @@ pub(super) fn compare_support_steps(
                 .sustained_start_offset_ms
                 .is_none_or(|before| now <= before)
         });
-        let preserved = current.preserves(&previous) && no_later;
+        let foot_metrics = both_feet.then(|| (BothFeet::measure(a), BothFeet::measure(b)));
+        let feet_preserved = foot_metrics
+            .as_ref()
+            .is_none_or(|(old, new)| new.preserves(old));
+        let preserved = current.preserves(&previous) && no_later && feet_preserved;
         all_preserved &= preserved;
-        if i + 1 == usize::from(selected) {
+        if selected.map(usize::from) == Some(i + 1) {
             selected_earlier = earlier;
         }
-        steps.push(json!({
+        let mut entry = json!({
             "step": i + 1,
             "swing_foot": swing_foot,
             "previous": previous,
@@ -560,12 +726,16 @@ pub(super) fn compare_support_steps(
             "earlier_sustained_weight": earlier,
             "no_later_sustained_weight": no_later,
             "preserved_support_impact_and_slip": preserved,
-        }));
+        });
+        if let Some((old, new)) = foot_metrics {
+            entry["both_feet"] = json!({"previous":old,"current":new,"preserved":feet_preserved});
+        }
+        steps.push(entry);
     }
-    let passed = all_preserved && selected_earlier;
+    let passed = all_preserved && (selected.is_none() || selected_earlier);
     (
         passed,
-        json!({"step":selected,"passed":passed,"selected_step_earlier":selected_earlier,
+        json!({"step":selected,"passed":passed,"selected_step_earlier":selected.map(|_| selected_earlier),
         "all_steps_preserved_support_impact_and_slip":all_preserved,"steps":steps}),
     )
 }

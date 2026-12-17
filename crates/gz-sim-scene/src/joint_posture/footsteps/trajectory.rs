@@ -66,6 +66,11 @@ impl Target {
         self.sagittal[swing] = leg(self.footprints[swing] - self.balance[0], self.swing_shorten);
     }
 
+    /// Shift the swing leg sideways, using its commanded length for the roll angle.
+    pub(super) fn adjust_swing_lateral(&mut self, distance_m: f64) {
+        self.hip_roll[self.swing_foot] += (distance_m / (0.748 - self.swing_shorten)).atan();
+    }
+
     /// Adjust the swing leg in the sagittal plane. Positive dz raises the foot.
     pub(super) fn adjust_swing_reach(&mut self, dx: f64, dz: f64) {
         let [hip, knee, _] = self.sagittal[self.swing_foot];

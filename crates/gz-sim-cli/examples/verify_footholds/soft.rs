@@ -18,12 +18,23 @@ use loads::Landing;
 struct Trial {
     run: Run,
     landings: Vec<Landing>,
+    course_slip_m: [f64; 2],
 }
 impl Trial {
-    fn read(dir: &Path, seed: u64, lane: Lane, new_lane: Lane) -> Result<Self> {
+    fn read(
+        dir: &Path,
+        seed: u64,
+        lane: Lane,
+        new_lane: Lane,
+        require_rebound: bool,
+    ) -> Result<Self> {
         let run = Run::read_comparison(dir, seed, lane, new_lane == Lane::Cushioned)?;
-        let landings = loads::read(dir, &run, new_lane)?;
-        Ok(Self { run, landings })
+        let (landings, course_slip_m) = loads::read(dir, &run, new_lane, require_rebound)?;
+        Ok(Self {
+            run,
+            landings,
+            course_slip_m,
+        })
     }
     fn status(result: &Result<Self>) -> Value {
         match result {
@@ -141,8 +152,14 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
     let mut return_steps_passed = 0;
     for &seed in seeds {
         let dir = args.root.join(format!("seed-{seed}"));
-        let a = Trial::read(&dir.join(baseline), seed, base_lane, new_lane);
-        let b = Trial::read(&dir.join(candidate), seed, new_lane, new_lane);
+        let a = Trial::read(&dir.join(baseline), seed, base_lane, new_lane, false);
+        let b = Trial::read(
+            &dir.join(candidate),
+            seed,
+            new_lane,
+            new_lane,
+            args.both_feet && !args.archived_candidate,
+        );
         let mut course = json!({"seed":seed,"pair_valid":false,(baseline):Trial::status(&a),(candidate):Trial::status(&b)});
         if let (Ok(a), Ok(b)) = (a, b) {
             match a.run.pair(&b.run, args.require_timing) {
@@ -151,10 +168,11 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                         let dir = root.join(format!("seed-{seed}")).join(candidate);
                         // The planted run provides a common SDF, initial state,
                         // target sequence and timing contract for both revisions.
-                        let old = Trial::read(&dir, seed, new_lane, new_lane).and_then(|old| {
-                            a.run.pair(&old.run, args.require_timing)?;
-                            Ok(old)
-                        });
+                        let old =
+                            Trial::read(&dir, seed, new_lane, new_lane, false).and_then(|old| {
+                                a.run.pair(&old.run, args.require_timing)?;
+                                Ok(old)
+                            });
                         course["previous_cushion"] = Trial::status(&old);
                         let Ok(old) = old else {
                             courses.push(course);
@@ -175,9 +193,24 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                             course["return_load_step"] = evidence;
                             return_steps_passed += usize::from(passed);
                         }
-                        if let Some(step) = args.earlier_support_step {
-                            let (passed, evidence) =
-                                recontact::compare_support_steps(&old.landings, &b.landings, step);
+                        if args.earlier_support_step.is_some() || args.both_feet {
+                            let (mut passed, mut evidence) = recontact::compare_support_steps(
+                                &old.landings,
+                                &b.landings,
+                                args.earlier_support_step,
+                                args.both_feet,
+                            );
+                            if args.both_feet {
+                                let preserved = (0..2)
+                                    .all(|foot| b.course_slip_m[foot] <= old.course_slip_m[foot]);
+                                passed &= preserved;
+                                evidence["whole_course_loaded_slip"] = json!({
+                                    "previous_left_right_m":old.course_slip_m,
+                                    "current_left_right_m":b.course_slip_m,
+                                    "preserved":preserved,
+                                });
+                                evidence["passed"] = json!(passed);
+                            }
                             course["earlier_support"] = evidence;
                             return_steps_passed += usize::from(passed);
                         }
@@ -213,11 +246,13 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         .then(|| recontact::compare_peaks(&previous_landings, &after));
     let cohort_qualified = comparison.as_ref().is_some_and(|(p, _)| *p)
         && revision.as_ref().is_none_or(|(lower, _)| *lower);
-    let qualified = if args.return_load_step.is_some() || args.earlier_support_step.is_some() {
-        complete && return_steps_passed == seeds.len()
-    } else {
-        cohort_qualified
-    };
+    let qualified =
+        if args.return_load_step.is_some() || args.earlier_support_step.is_some() || args.both_feet
+        {
+            complete && return_steps_passed == seeds.len()
+        } else {
+            cohort_qualified
+        };
     let cohort = if args.unseen_seed.is_empty() {
         json!(args.cohort)
     } else {
@@ -233,6 +268,11 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
     }
     if let Some(step) = args.earlier_support_step {
         report["selected_earlier_support_step"] = json!(step);
+        report["cohort_qualified"] = json!(cohort_qualified);
+    }
+    if args.both_feet {
+        report["both_feet_checked"] = json!(true);
+        report["candidate_rebound_readback_required"] = json!(!args.archived_candidate);
         report["cohort_qualified"] = json!(cohort_qualified);
     }
     if args.previous_cushion.is_some() {

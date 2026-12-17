@@ -6,8 +6,14 @@ use glam::{DQuat, DVec3};
 use gz_physics::{BodyState, PhysicsBackend, PhysicsError};
 use serde::Serialize;
 
+mod settling;
+pub use settling::SettlingSupportAdjustment;
+use settling::{FirstReturn, ReboundGains};
+
 // Normal extension of the leg while the landing foot takes weight.
 const PLANTED_EXTENSION_M: f64 = 0.00125;
+const PLANTED_MINIMUM_SHARE: f64 = 0.22;
+const RISE_MS: u64 = 22;
 // One newton of average normal force over the 1 ms actuator interval.
 const LOADED_IMPULSE_NS: f64 = 0.001;
 
@@ -85,64 +91,7 @@ impl RecontactCushion {
 struct CushionResponse {
     command: RecontactCushion,
     reaction_filter_adjustment_m: f64,
-}
-
-/// Contact history after the descending foot stops actively seeking the tread.
-#[derive(Clone, Copy, Default)]
-enum FirstReturn {
-    #[default]
-    Awaiting,
-    Loading {
-        start: u64,
-        peak_ns: f64,
-    },
-    Unloading {
-        start: u64,
-        trough_ns: f64,
-    },
-    Settling(u64),
-    Ineligible,
-}
-
-impl FirstReturn {
-    fn observe(&mut self, tick: u64, impulse_ns: f64) -> Option<u64> {
-        // Blend the reaction only after one uninterrupted compression and unloading.
-        // An open patch or a second compression still needs the original impact response.
-        *self = match *self {
-            Self::Awaiting if impulse_ns > LOADED_IMPULSE_NS => Self::Loading {
-                start: tick,
-                peak_ns: impulse_ns,
-            },
-            Self::Loading { .. } | Self::Unloading { .. } if impulse_ns <= 0. => Self::Ineligible,
-            Self::Loading { start, .. } | Self::Unloading { start, .. }
-                if impulse_ns <= LOADED_IMPULSE_NS =>
-            {
-                Self::Settling(start)
-            }
-            Self::Loading { start, peak_ns } if impulse_ns < peak_ns - LOADED_IMPULSE_NS => {
-                Self::Unloading {
-                    start,
-                    trough_ns: impulse_ns,
-                }
-            }
-            Self::Loading { start, peak_ns } => Self::Loading {
-                start,
-                peak_ns: peak_ns.max(impulse_ns),
-            },
-            Self::Unloading { trough_ns, .. } if impulse_ns > trough_ns + LOADED_IMPULSE_NS => {
-                Self::Ineligible
-            }
-            Self::Unloading { start, trough_ns } => Self::Unloading {
-                start,
-                trough_ns: trough_ns.min(impulse_ns),
-            },
-            phase => phase,
-        };
-        match *self {
-            Self::Settling(start) => Some(tick - start + 1),
-            _ => None,
-        }
-    }
+    repeated_reaction_filter_adjustment_m: f64,
 }
 
 #[derive(Clone, Default)]
@@ -158,7 +107,11 @@ pub(super) struct StepTracking {
     filtered_excess_ns: f64,
     search_stopped: bool,
     first_return: FirstReturn,
+    last_return_observation: Option<u64>,
     filtered_foot_ns: f64,
+    rebound_filtered_ns: f64,
+    previous_rebound: Option<ReboundGains>,
+    settling_support: Option<SettlingSupportAdjustment>,
     plant: Option<PlantedTransfer>,
     first_load: Option<u64>,
     approach_reach_m: Option<f64>,
@@ -169,12 +122,18 @@ pub(super) struct StepTracking {
 }
 
 impl StepTracking {
+    fn following_transfer(&self) -> Option<ReboundGains> {
+        self.previous_rebound
+            .filter(|gains| self.cushion_enabled && gains.lateral > 0.)
+    }
+
     fn return_command(
         &mut self,
         plant: PlantedTransfer,
         tick: u64,
         vertical_speed_m_s: f64,
         release: f64,
+        weight_impulse_ns: f64,
         excess_impulse: impl FnOnce() -> Result<f64, PhysicsError>,
     ) -> Result<Option<CushionResponse>, PhysicsError> {
         if !self.cushion_enabled {
@@ -184,7 +143,6 @@ impl StepTracking {
         const FULL_RESPONSE_M_S: f64 = 0.115;
         const RESPONSE_MS: u64 = 150;
         const SEEK_MM: f64 = 8.;
-        const RISE_MS: u64 = 22;
         const FOOT_YIELD_MM_PER_NS: f64 = 6.;
         let closing_speed = (-vertical_speed_m_s).max(0.);
         if self.first_unloaded.is_none() && plant.previous_impulse_ns <= LOADED_IMPULSE_NS {
@@ -232,7 +190,24 @@ impl StepTracking {
         let foot_impulse_ns = plant.previous_impulse_ns.min(1.);
         self.filtered_foot_ns += 0.5 * (foot_impulse_ns - self.filtered_foot_ns);
         let settling = if self.search_stopped {
-            self.first_return.observe(tick, plant.previous_impulse_ns)
+            // A scoped override can skip solves. A missing reaction cannot prove
+            // the first return stayed closed through its unloading and reloading.
+            if self
+                .last_return_observation
+                .replace(tick)
+                .is_some_and(|last| last.checked_add(1) != Some(tick))
+                && !matches!(
+                    self.first_return,
+                    FirstReturn::Settling(_) | FirstReturn::SettlingAfterReload { .. }
+                )
+            {
+                self.first_return = FirstReturn::Ineligible;
+            }
+            let elapsed =
+                self.first_return
+                    .observe(tick, plant.previous_impulse_ns, weight_impulse_ns);
+            self.first_return.observe_recoil(tick, vertical_speed_m_s);
+            elapsed
         } else {
             None
         };
@@ -243,10 +218,36 @@ impl StepTracking {
             let blend = trajectory::ramp(elapsed.saturating_sub(RISE_MS / 2) as f64, 0, RISE_MS);
             FOOT_YIELD_MM_PER_NS * (self.filtered_foot_ns - foot_impulse_ns) * blend * engagement
         });
+        // The second compression has a shorter load transient. Blend its reaction
+        // over one motor rise time, yielding less on withdrawal than on compression.
+        const REBOUND_TIME_CONSTANT_MS: f64 = 0.9;
+        const REBOUND_COMPLIANCE_MM_PER_NS: f64 = 4.5;
+        let alpha = 1. - (-1. / REBOUND_TIME_CONSTANT_MS).exp();
+        self.rebound_filtered_ns += alpha * (foot_impulse_ns - self.rebound_filtered_ns);
+        let repeated_mm = if let FirstReturn::SettlingAfterReload {
+            start,
+            delay_ms,
+            gains,
+        } = self.first_return
+        {
+            let elapsed = tick - start + 1;
+            let blend = trajectory::ramp(elapsed as f64 - delay_ms, 0, RISE_MS);
+            let difference = self.rebound_filtered_ns - foot_impulse_ns;
+            let signal = difference
+                * if foot_impulse_ns > self.rebound_filtered_ns {
+                    1.
+                } else {
+                    0.5
+                };
+            blend * engagement * REBOUND_COMPLIANCE_MM_PER_NS * signal * gains.reaction
+        } else {
+            0.
+        };
+        let combined_filter_mm = filter_mm + repeated_mm;
         let yield_mm = (withheld_mm + braking_mm) - SEEK_MM
             + 10. * self.filtered_excess_ns
             + FOOT_YIELD_MM_PER_NS * foot_impulse_ns
-            + filter_mm;
+            + combined_filter_mm;
         let bound_m = RecontactCushion::MAX_HEIGHT_M;
         let age = age as f64;
         let envelope = scale
@@ -267,11 +268,16 @@ impl StepTracking {
                 minimum_share_adjustment: 0.,
             },
             reaction_filter_adjustment_m: 0.001 * filter_mm * envelope,
+            repeated_reaction_filter_adjustment_m: 0.001 * repeated_mm * envelope,
         }))
     }
 
-    pub(super) fn configured(controller: &FootstepController) -> Self {
+    pub(super) fn configured(controller: &FootstepController, previous: Option<&Self>) -> Self {
         Self {
+            previous_rebound: previous.and_then(|prior| match prior.first_return {
+                FirstReturn::SettlingAfterReload { gains, .. } => Some(gains),
+                _ => None,
+            }),
             enabled: controller.track_touchdown,
             soft_enabled: controller.soft_touchdown,
             plant_enabled: controller.planted_transfer,
@@ -327,6 +333,24 @@ impl PostureController {
     pub fn recontact_cushion_with_filter(&self) -> Option<(&RecontactCushion, f64)> {
         let response = self.foothold.as_ref()?.tracking.cushion.as_ref()?;
         Some((&response.command, response.reaction_filter_adjustment_m))
+    }
+
+    /// Signed contribution in metres from filtering a repeated compression, after
+    /// the same envelope and before the travel limit used by the recontact command.
+    pub fn repeated_reaction_filter_adjustment_m(&self) -> Option<f64> {
+        Some(
+            self.foothold
+                .as_ref()?
+                .tracking
+                .cushion
+                .as_ref()?
+                .repeated_reaction_filter_adjustment_m,
+        )
+    }
+
+    /// Additional references during the following foot's planted transfer on this tick.
+    pub fn settling_support_adjustment(&self) -> Option<SettlingSupportAdjustment> {
+        self.foothold.as_ref()?.tracking.settling_support
     }
 
     /// Override return-impact control during the current planted response.
@@ -454,20 +478,45 @@ impl FootstepController {
             previous_impulse_ns,
             horizontal_adjustment_m,
             extension_m,
-            minimum_share: 0.22 * rise * release,
+            minimum_share: PLANTED_MINIMUM_SHARE * rise * release,
         };
-        step.tracking.cushion =
-            step.tracking
-                .return_command(plant, tick, state.velocity[2], release, || {
-                    Ok(previous_impulse_ns
-                        + native.upward_fixed_impulse(self.foot_ids[1 - side])?
-                        - weight_impulse_ns)
-                })?;
+        step.tracking.cushion = step.tracking.return_command(
+            plant,
+            tick,
+            state.velocity[2],
+            release,
+            weight_impulse_ns,
+            || {
+                Ok(
+                    previous_impulse_ns + native.upward_fixed_impulse(self.foot_ids[1 - side])?
+                        - weight_impulse_ns,
+                )
+            },
+        )?;
         let dz = step
             .tracking
             .cushion
             .map_or(0., |c| c.command.height_adjustment_m);
         target.adjust_swing_reach(horizontal_adjustment_m, dz - extension_m);
+        if let Some(gains) = step.tracking.following_transfer() {
+            let mut settling = SettlingSupportAdjustment::measured(
+                age,
+                release,
+                state.velocity[2],
+                origin_velocity(&state, self.support.foot_local_com(side)),
+                previous_impulse_ns,
+                weight_impulse_ns,
+            );
+            settling.height_adjustment_m *= gains.vertical;
+            settling.lateral_adjustment_m *= gains.lateral;
+            if settling.height_adjustment_m != 0. {
+                target.adjust_swing_reach(0., settling.height_adjustment_m);
+            }
+            if settling.lateral_adjustment_m != 0. {
+                target.adjust_swing_lateral(settling.lateral_adjustment_m);
+            }
+            step.tracking.settling_support = Some(settling);
+        }
         step.tracking.plant = Some(plant);
         Ok(())
     }
@@ -505,6 +554,7 @@ impl FootstepController {
                 });
             }
         }
+        step.tracking.settling_support = None;
         step.tracking.plant = None;
         step.tracking.cushion = None;
         if recovering {
@@ -558,6 +608,9 @@ impl FootstepController {
 }
 
 #[cfg(test)]
+mod rebound_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -580,18 +633,18 @@ mod tests {
             };
             plant.previous_impulse_ns = 0.012;
             assert!(
-                step.return_command(plant, 2000, vz, 1., || panic!("no gap"))
+                step.return_command(plant, 2000, vz, 1., 1., || panic!("no gap"))
                     .unwrap()
                     .is_none()
             );
             plant.previous_impulse_ns = 0.001;
             let first = step
-                .return_command(plant, gap, vz, 1., || Ok(-0.1))
+                .return_command(plant, gap, vz, 1., 1., || Ok(-0.1))
                 .unwrap();
             if scale == 0. {
                 assert!(first.is_none());
                 assert!(
-                    step.return_command(plant, gap + 40, -0.25, 1., || panic!("slow gap"))
+                    step.return_command(plant, gap + 40, -0.25, 1., 1., || panic!("slow gap"))
                         .unwrap()
                         .is_none()
                 );
@@ -601,7 +654,7 @@ mod tests {
             assert!(first.height_adjustment_m < 0. && first.height_adjustment_m > -0.0001);
             plant.previous_impulse_ns = 0.;
             let low = step
-                .return_command(plant, gap + 25, 0., 1., || Ok(-80.))
+                .return_command(plant, gap + 25, 0., 1., 1., || Ok(-80.))
                 .unwrap()
                 .unwrap()
                 .command;
@@ -610,7 +663,7 @@ mod tests {
             );
             plant.previous_impulse_ns = 22.;
             let high = step
-                .return_command(plant, gap + 45, 0., 1., || Ok(80.))
+                .return_command(plant, gap + 45, 0., 1., 1., || Ok(80.))
                 .unwrap()
                 .unwrap()
                 .command;
@@ -623,19 +676,23 @@ mod tests {
                 (0., 0.)
             );
             assert!(
-                step.return_command(plant, gap + 54, 0., 1., || Err(PhysicsError::MissingBody))
-                    .is_err()
+                step.return_command(plant, gap + 54, 0., 1., 1., || Err(
+                    PhysicsError::MissingBody
+                ))
+                .is_err()
             );
             let finished = step
-                .return_command(plant, gap + 148, 0., 0.5, || Ok(0.))
+                .return_command(plant, gap + 148, 0., 0.5, 1., || Ok(0.))
                 .unwrap()
                 .unwrap()
                 .command;
             assert!(finished.height_adjustment_m.abs() < 0.00001);
             assert!(
-                step.return_command(plant, gap + 149, -0.3, 1., || panic!("cushion released"))
-                    .unwrap()
-                    .is_none()
+                step.return_command(plant, gap + 149, -0.3, 1., 1., || panic!(
+                    "cushion released"
+                ))
+                .unwrap()
+                .is_none()
             );
         }
     }
@@ -659,7 +716,7 @@ mod tests {
                 cushion_enabled: true,
                 ..Default::default()
             };
-            step.return_command(plant, 1000, -loss_speed, 1., || Ok(0.))
+            step.return_command(plant, 1000, -loss_speed, 1., 1., || Ok(0.))
                 .unwrap();
             step.return_command(
                 PlantedTransfer {
@@ -668,6 +725,7 @@ mod tests {
                 },
                 1025,
                 -speed_now,
+                1.,
                 1.,
                 || Ok(load),
             )
@@ -712,7 +770,7 @@ mod tests {
             ..Default::default()
         };
         let mut command = |tick, speed: f64, release| {
-            step.return_command(plant, tick, -speed, release, || Ok(0.))
+            step.return_command(plant, tick, -speed, release, 1., || Ok(0.))
                 .unwrap()
                 .unwrap()
                 .command
@@ -732,25 +790,25 @@ mod tests {
     #[test]
     fn lightly_compressed_first_return_can_filter_load_but_an_open_patch_cannot_start_it() {
         let mut patch = FirstReturn::default();
-        assert_eq!(patch.observe(4, 0.0005), None);
-        assert_eq!(patch.observe(5, 0.2), None);
-        assert_eq!(patch.observe(6, 0.1), None);
+        assert_eq!(patch.observe(4, 0.0005, 1.), None);
+        assert_eq!(patch.observe(5, 0.2, 1.), None);
+        assert_eq!(patch.observe(6, 0.1, 1.), None);
         let mut separated = patch;
-        assert_eq!(separated.observe(7, 0.), None);
-        assert_eq!(separated.observe(8, 0.0005), None);
-        assert_eq!(separated.observe(9, 0.2), None);
-        assert_eq!(patch.observe(7, 0.001), Some(3));
-        assert_eq!(patch.observe(8, 0.2), Some(4));
+        assert_eq!(separated.observe(7, 0., 1.), None);
+        assert_eq!(separated.observe(8, 0.0005, 1.), None);
+        assert_eq!(separated.observe(9, 0.2, 1.), None);
+        assert_eq!(patch.observe(7, 0.001, 1.), Some(3));
+        assert_eq!(patch.observe(8, 0.2, 1.), Some(4));
     }
 
     #[test]
-    fn a_second_compression_before_settling_keeps_the_original_impact_response() {
+    fn a_second_compression_does_not_activate_the_single_pulse_filter() {
         let mut patch = FirstReturn::default();
         for (tick, impulse_ns) in [0.35, 0.037, 0.151, 0.128, 1.97, 0.25, 0.0009, 0., 0.2]
             .into_iter()
             .enumerate()
         {
-            assert_eq!(patch.observe(tick as u64, impulse_ns), None);
+            assert_eq!(patch.observe(tick as u64, impulse_ns, 1.), None);
         }
     }
 
@@ -761,12 +819,12 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            assert_eq!(patch.observe(tick as u64, impulse_ns), None);
+            assert_eq!(patch.observe(tick as u64, impulse_ns, 1.), None);
         }
         let mut rising = patch;
-        assert_eq!(patch.observe(5, LOADED_IMPULSE_NS), Some(6));
-        assert_eq!(rising.observe(5, 0.1611), None);
-        assert_eq!(rising.observe(6, LOADED_IMPULSE_NS), None);
+        assert_eq!(patch.observe(5, LOADED_IMPULSE_NS, 1.), Some(6));
+        assert_eq!(rising.observe(5, 0.1611, 1.), None);
+        assert_eq!(rising.observe(6, LOADED_IMPULSE_NS, 1.), None);
     }
 
     #[test]
@@ -786,7 +844,7 @@ mod tests {
         };
         let mut command = |tick, speed: f64, impulse| {
             plant.previous_impulse_ns = impulse;
-            step.return_command(plant, tick, -speed, 1., || Ok(0.))
+            step.return_command(plant, tick, -speed, 1., 1., || Ok(0.))
                 .unwrap()
                 .unwrap()
                 .reaction_filter_adjustment_m

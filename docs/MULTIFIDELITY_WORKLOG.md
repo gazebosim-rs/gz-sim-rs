@@ -1,5 +1,99 @@
 # Local physics worklog
 
+## 2026-12-16 — Weight acceptance after repeated bounces
+
+Compare against the published 1.4.0 Linux walker on course 1821719, step
+seven. The right foot first sustains 10% of body weight for 30 consecutive
+milliseconds at +96 ms. Score each foot and their summed upward impulses
+over 1 and 20 ms, plus each foot's loaded sliding over the first second
+of every landing, including the following left step. Keep 1061 as the
+single-compression control. Before tuning, reserve all twelve possible
+two-edge ±1 mm perturbations of the failing course and consecutive unseen
+seeds 19001–19008. Generate the release reference with the installed binary
+and assess the held-out courses after fixing the controller.
+
+The returning sole produced a second compression before it unloaded. An
+asymmetric filter made the landing foot settle in 91 ms and reduced its
+sliding by 0.920 mm, but the next landing slid 0.010 mm farther and hit
+0.0051 N·s harder. The selected trial retained that 91 ms response and
+damped the next foot during weight transfer. All per-foot and summed peak
+impulses and both slip distances passed on the full one-second matched
+windows. The subsequent left step still took weight after 20 ms. Freeze
+this law before opening the reserved walks and reproduce the result in
+the production walker. [Measurements](measurements/local-manipulation/repeated-foot-support.md)
+· [Watch in gz-web-rs](measurements/local-manipulation/repeated-foot-support-replay.md)
+
+In the first frozen native comparison all 20 held-out courses tied. To
+look for other contacts that engage the response, extend the blind check
+to consecutive seeds 21001–21032, with the same controller. Repeat any
+changed outcome with the actual public 1.4.0 binary and the production
+walker. Record falls and missing landings separately.
+
+The expansion exposed a regression on 21014. The right foot took weight
+4 ms sooner, but the left bracing foot slid 0.012 mm farther and the right
+foot slid 0.019 mm farther on the following step. This trial failed the
+bilateral gate. Inspect the two measured bounce histories and reserve six
+single-edge ±1 mm variants of 21014 plus all of 22001–22032 for evaluation
+after the correction. Keep 21014 as a development regression.
+
+The overload check restored all eight 21014 landings to the 1.4.0
+values. On fresh terrain, removing 1 mm from the final tread (3359084)
+produced a load-bearing return. It settled in 106 rather than 112 ms, but
+the bracing foot slid an extra 0.000612 mm and the next 20 ms combined
+peak rose 0.001493 N·s. This second trial also failed. Its reloading pulse
+carried 1.94 times standing weight versus 2.67 on the original matched
+landing. Investigate an overload-dependent response. Reserve all six admissible
+±1 mm corners of the three deck-edge coordinates around 3359084 (the
+other two would make the last tread 128 mm long, below the 130 mm minimum) and
+consecutive seeds 23001–23016 for independent testing.
+
+Scaling the response to the overload resolved both right-foot landings.
+On 3359084 it advanced the hold by 6 ms and cut the 20 ms combined peak
+by 0.496 N·s. In the 22-course blind comparison a left-foot bounce on
+23003 reached its hold 1 ms sooner and both feet slid less, but the other
+foot's 20 ms peak rose by 0.020133 N·s. Keep this left landing in the
+regression set. Reserve 24001–24016 before testing a correction.
+
+Delaying load filtering after a light first touch restored the left-foot
+check on 23003. It now holds at 86 ms, with a smaller combined 20 ms hit
+and less sliding on both feet. On course 24003 the 1.4.0 foot was already
+settling at 58 ms. The trial did not advance the hold, and the opposite
+foot's 20 ms peak rose 0.012917 N·s. A full-rate trace distinguishes this
+landing before the first revised command: its strongest upward recoil
+after the weak contact was 0.0227 m/s, versus 0.0434–0.0451 m/s on the
+three bounces that benefited. Only enable the revised response when a
+second measurable recoil, observed before the blend begins, could lift
+the sole through the ordinary planting stroke within two motor rise times.
+Recheck all 134 courses, including the 24003 regression, under the frozen law.
+
+The recoil check passed all 1,064 one-second landing windows across 133
+completed courses. A wider audit of the full 26-second contact histories
+then rejected it. The bracing foot accumulated an extra 0.304 mm on
+3359084 and 1.559 mm on 23003. Both increases began more than a second
+after touchdown. The matched 1821719 walk reduced total loaded sliding
+on each foot. Add a separate whole-walk check for each foot, including
+motion between landings and after the last step. Reserve 25001–25032 as
+32 new consecutive generated courses before testing the next controller.
+
+The accepted motor response requires a closed return that carried at
+least half the standing weight on average before the weak unload. The
+matched right foot held at 91 ms versus 96 ms in 1.4.0. Over 26 seconds,
+loaded slide fell by 0.171 mm on the left and 0.920 mm on the right.
+Both lighter catches now reproduce the release at every physical tick.
+Of 166 generated courses, 165 finished. All 1,320 scored landings and
+both whole-walk sliding distances passed, as did peak 1 and 20 ms
+impulses for each foot and their sum. All 32 newly reserved courses tied
+the release. Course 21020 left the tread at 17.215 s in both versions.
+A second check with complete logs from 44 paired CLI runs independently
+verified 352 landings, reset and the motor commands. Deliberately altering
+foot velocity or the successor command invalidated the recording. The
+first repository run covered 217 of 237 changed production lines. Add a
+regression for the matched native walk and its successor through the
+public recording path. The next local target is to help the lighter
+catches without passing sliding on to the bracing foot later in the step.
+[Measurements and seeds](measurements/local-manipulation/repeated-foot-support.json)
+· [Replay and reproduction](measurements/local-manipulation/repeated-foot-support-replay.md)
+
 ## 2026-12-16 — Gazebo Rust 1.4.0 local physics release
 
 Package the earlier-support controller, independent scorer, the 1.3.0

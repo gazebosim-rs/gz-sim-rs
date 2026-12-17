@@ -58,6 +58,15 @@ struct Args {
     /// peak and no added landing-foot slide.
     #[arg(long, conflicts_with = "return_load_step", requires_all = ["previous_cushion", "unseen_seed"], value_parser = clap::value_parser!(u8).range(1..=8))]
     earlier_support_step: Option<u8>,
+    /// On all eight landings preserve the independent 1 and 20 ms impulse peaks and loaded
+    /// slide of each foot, the simultaneous bilateral peaks, and the landing foot's support onset.
+    /// Across the full walk, also preserve each foot's total loaded slide. With
+    /// --earlier-support-step, require that one landing to take weight sooner.
+    #[arg(long, requires_all = ["previous_cushion", "unseen_seed"], conflicts_with = "return_load_step")]
+    both_feet: bool,
+    /// Score a historical candidate whose recorder predates the repeated-contact motor channels.
+    #[arg(long, requires = "both_feet")]
+    archived_candidate: bool,
     /// Select an explicit set of generated recontact courses, once per seed.
     #[arg(
         long,

@@ -68,7 +68,7 @@ struct Args {
     /// Keep planted transfer through first loss of load, then change this step only.
     #[arg(long, group = "return_cases", conflicts_with = "planted_transfer")]
     return_impact: bool,
-    /// Record a matched return (1559 step eight by default, or 1061 step seven).
+    /// Record a matched return on the selected terrain (default 1559, step eight).
     #[arg(long, value_enum, num_args = 0..=1, require_equals = true,
         group = "return_cases", default_missing_value = "1559", conflicts_with_all = ["return_impact", "planted_transfer"])]
     return_peak: Option<peak::CaseId>,

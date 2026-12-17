@@ -113,6 +113,7 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
         descent_braking_m: 0.,
         withheld_seek_m: 0.,
         reaction_filter_adjustment_m: -0.0003,
+        repeated_reaction_filter_adjustment_m: Some(-0.0001),
         minimum_share_adjustment: 0.,
     };
     assert!(comparison("test", 6, 0, &a, &b).is_err());
@@ -135,6 +136,10 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
         ..command
     });
     for wrong in [
+        RecontactSample {
+            repeated_reaction_filter_adjustment_m: Some(f64::NAN),
+            ..command
+        },
         RecontactSample {
             reaction_filter_adjustment_m: f64::NAN,
             ..command

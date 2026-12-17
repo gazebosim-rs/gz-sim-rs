@@ -213,7 +213,13 @@ impl FootstepController {
             }),
             decision,
             previous_offset,
-            tracking: super::tracking::StepTracking::configured(self),
+            tracking: super::tracking::StepTracking::configured(
+                self,
+                ctl.foothold
+                    .as_ref()
+                    .filter(|prior| prior.decision.step_index.checked_add(1) == Some(step))
+                    .map(|prior| &prior.tracking),
+            ),
             stance_z: heights[1 - swing].high,
         });
         Ok(())

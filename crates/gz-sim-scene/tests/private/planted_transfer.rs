@@ -215,6 +215,8 @@ fn return_cushion_requires_active_weight_acceptance_and_resets() -> Result<()> {
         assert!(walk.set_recontact_cushion_for_step(1, true).is_err());
         assert!(walk.set_recontact_cushion_for_step(0, true).is_err());
         assert!(walk.recontact_cushion().is_none());
+        assert!(walk.repeated_reaction_filter_adjustment_m().is_none());
+        assert!(walk.settling_support_adjustment().is_none());
     }
     while controller(&sim, id).planted_transfer().is_none() {
         assert!(sim.elapsed().as_millis() < 2400);
@@ -245,6 +247,12 @@ fn return_cushion_requires_active_weight_acceptance_and_resets() -> Result<()> {
             .is_err()
     );
     reset_loaded_world(&mut sim, |_| ())?;
+    assert!(
+        controller(&sim, id)
+            .repeated_reaction_filter_adjustment_m()
+            .is_none()
+    );
+    assert!(controller(&sim, id).settling_support_adjustment().is_none());
     assert!(controller(&sim, id).planted_transfer().is_none());
     assert!(controller(&sim, id).recontact_cushion().is_none());
     Ok(())

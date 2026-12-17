@@ -16,16 +16,26 @@ pub(crate) struct RecontactSample {
     pub descent_braking_m: f64,
     pub withheld_seek_m: f64,
     pub reaction_filter_adjustment_m: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeated_reaction_filter_adjustment_m: Option<f64>,
     pub minimum_share_adjustment: f64,
 }
 
 impl RecontactSample {
     pub fn observe(controller: &PostureController) -> Option<Self> {
         let (command, reaction_filter_adjustment_m) = controller.recontact_cushion_with_filter()?;
-        Some(Self::from_command(command, reaction_filter_adjustment_m))
+        Some(Self::from_command(
+            command,
+            reaction_filter_adjustment_m,
+            controller.repeated_reaction_filter_adjustment_m(),
+        ))
     }
 
-    fn from_command(command: &RecontactCushion, reaction_filter_adjustment_m: f64) -> Self {
+    fn from_command(
+        command: &RecontactCushion,
+        reaction_filter_adjustment_m: f64,
+        repeated_reaction_filter_adjustment_m: Option<f64>,
+    ) -> Self {
         Self {
             step_index: command.step_index,
             swing_foot: command.swing_foot,
@@ -37,6 +47,7 @@ impl RecontactSample {
             descent_braking_m: command.descent_braking_m,
             withheld_seek_m: command.withheld_seek_m,
             reaction_filter_adjustment_m,
+            repeated_reaction_filter_adjustment_m,
             minimum_share_adjustment: command.minimum_share_adjustment,
         }
     }
@@ -67,7 +78,12 @@ fn legacy_command_literals_and_qualified_recordings_keep_their_respective_wire_l
         serde_json::to_string(&command).unwrap(),
         format!("{prefix}{tail}")
     );
-    let sample = RecontactSample::from_command(&command, -0.0003);
+    let repeated = RecontactSample::from_command(&command, 0., Some(-0.0002));
+    assert_eq!(
+        serde_json::to_value(repeated).unwrap()["repeated_reaction_filter_adjustment_m"],
+        -0.0002
+    );
+    let sample = RecontactSample::from_command(&command, -0.0003, None);
     assert_eq!(
         serde_json::to_string(&sample).unwrap(),
         format!(r#"{prefix}"reaction_filter_adjustment_m":-0.0003,{tail}"#)

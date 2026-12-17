@@ -130,6 +130,7 @@ fn command_ownership_uses_the_preceding_interval_and_first_loss() {
             descent_braking_m: None,
             withheld_seek_m: None,
             reaction_filter_adjustment_m: None,
+            repeated_reaction_filter_adjustment_m: None,
             height_adjustment_m: 0.001
                 * (-8. + 10. * filtered + 6. * impulse_ns.min(1.))
                 * ramp(age / 22.)
@@ -246,6 +247,7 @@ fn two_unloaded_feet_can_command_downward_reach_during_plant_release() {
             descent_braking_m: None,
             withheld_seek_m: None,
             reaction_filter_adjustment_m: None,
+            repeated_reaction_filter_adjustment_m: None,
             minimum_share_adjustment: 0.,
         };
         seen.observe(t, &plant, &Some(command), &prior).unwrap();
@@ -300,6 +302,7 @@ fn recorded_braking_matches_measured_speeds_and_cannot_disappear_mid_response() 
             descent_braking_m: Some(retreat * envelope),
             withheld_seek_m: None,
             reaction_filter_adjustment_m: None,
+            repeated_reaction_filter_adjustment_m: None,
         }
     };
     let first = command(1., 0.008);
@@ -318,6 +321,7 @@ fn recorded_braking_matches_measured_speeds_and_cannot_disappear_mid_response() 
         descent_braking_m: None,
         withheld_seek_m: None,
         reaction_filter_adjustment_m: None,
+        repeated_reaction_filter_adjustment_m: None,
         ..rising
     };
     assert!(seen.observe(104, &plant, &Some(legacy), &prior).is_err());
@@ -359,18 +363,19 @@ fn early_support_compares_each_landing_with_its_own_released_step() {
     let old = || landing_with_load(5., 22., [0.010, 0.020], Some(107));
     let early = || landing_with_load(5., 22., [0.011, 0.020], Some(70));
     let original = [old(), old()];
-    let (pass, report) = compare_support_steps(&original, &[early(), old()], 1);
+    let (pass, report) = compare_support_steps(&original, &[early(), old()], Some(1), false);
     assert!(pass);
     assert_eq!(report["steps"][0]["current"]["loaded_slip_m"], 0.020);
     assert_eq!(report["steps"][1]["current"]["loaded_slip_m"], 0.010);
-    assert!(!compare_support_steps(&original, &[early(), old()], 2).0);
+    assert!(!compare_support_steps(&original, &[early(), old()], Some(2), false).0);
     for following in [
         landing_with_load(5.1, 22., [0.01, 0.02], Some(107)),
         landing_with_load(5., 22.1, [0.01, 0.02], Some(107)),
         landing_with_load(5., 22., [0.011, 0.02], Some(107)),
         landing_with_load(5., 22., [0.01, 0.02], None),
     ] {
-        let (pass, report) = compare_support_steps(&original, &[early(), following], 1);
+        let (pass, report) =
+            compare_support_steps(&original, &[early(), following], Some(1), false);
         assert!(!pass);
         assert_eq!(report["selected_step_earlier"], true);
         assert_eq!(
@@ -379,13 +384,13 @@ fn early_support_compares_each_landing_with_its_own_released_step() {
         );
     }
     let delayed = landing_with_load(5., 22., [0.01, 0.02], Some(108));
-    let (pass, report) = compare_support_steps(&original, &[early(), delayed], 1);
+    let (pass, report) = compare_support_steps(&original, &[early(), delayed], Some(1), false);
     assert!(!pass);
     assert_eq!(report["selected_step_earlier"], true);
     assert_eq!(report["steps"][1]["no_later_sustained_weight"], false);
     let missing_time = landing_with_load(5., 22., [0.01, 0.02], None);
-    assert!(!compare_support_steps(&[missing_time], &[early()], 1).0);
-    assert!(!compare_support_steps(&[early()], &[old()], 1).0);
+    assert!(!compare_support_steps(&[missing_time], &[early()], Some(1), false).0);
+    assert!(!compare_support_steps(&[early()], &[old()], Some(1), false).0);
 }
 
 #[test]
@@ -411,6 +416,7 @@ fn trace_confirms_search_stops_after_extra_descent_and_stays_stopped() {
             descent_braking_m: Some(retreat * gain),
             withheld_seek_m: Some(withheld * gain),
             reaction_filter_adjustment_m: None,
+            repeated_reaction_filter_adjustment_m: None,
             height_adjustment_m: (-0.008 + retreat + withheld) * gain,
         }
     };
@@ -527,6 +533,7 @@ fn partial_engagement_keeps_searching_at_a_rounding_sensitive_boundary() {
         descent_braking_m: Some(retreat),
         withheld_seek_m: Some(0.),
         reaction_filter_adjustment_m: None,
+        repeated_reaction_filter_adjustment_m: None,
     };
     let mut filtered = seen;
     let mut bad_filter = cmd;
@@ -549,4 +556,204 @@ fn partial_engagement_keeps_searching_at_a_rounding_sensitive_boundary() {
         .unwrap();
     seen.observe(130, &plant, &Some(cmd), &prior).unwrap();
     assert!(!seen.stop_seeking);
+}
+
+#[test]
+fn stricter_support_checks_each_foot_even_if_bilateral_load_improves() {
+    let landing = || {
+        let mut row = landing_with_load(5., 22., [0.01, 0.02], Some(100));
+        let first = row.first_second.as_mut().unwrap();
+        first.left_right_independent_peak_1ms_ns = [3., 4.];
+        first.left_right_independent_peak_20ms_ns = [17., 18.];
+        row
+    };
+    assert!(compare_support_steps(&[landing()], &[landing()], None, true).0);
+    assert!(!compare_support_steps(&[landing()], &[landing()], Some(1), true).0);
+    for foot in 0..2 {
+        for metric in 0..3 {
+            let mut next = landing();
+            next.transfer.sustained_start_offset_ms = Some(99);
+            let w = next.first_second.as_mut().unwrap();
+            w.peak_1ms.both_ns -= 0.1;
+            w.peak_20ms.both_ns -= 0.1;
+            match metric {
+                0 => w.left_right_independent_peak_1ms_ns[foot] += 0.01,
+                1 => w.left_right_independent_peak_20ms_ns[foot] += 0.01,
+                _ => w.left_right_loaded_slip_m[foot] += 0.0001,
+            }
+            let (pass, r) = compare_support_steps(&[landing()], &[next], Some(1), true);
+            assert!(!pass);
+            assert_eq!(r["selected_step_earlier"], true);
+            assert_eq!(r["steps"][0]["both_feet"]["preserved"], false);
+        }
+    }
+}
+
+#[test]
+fn redistribution_in_the_final_twenty_ticks_is_visible_on_each_foot() {
+    let mut rows = samples();
+    for sample in &mut rows {
+        sample.upward_impulse_ns = [0.5, 0.5];
+    }
+    let start = 4;
+    let mut old = Landing::default();
+    old.first_second = Some(FirstSecond::measure(&rows, start, 1));
+    old.transfer.sustained_start_offset_ms = Some(0);
+    // Move a sustained impulse from one foot to the other. Each tick's net force
+    // and the loaded slide are identical, even at the 1-second observation edge.
+    for sample in &mut rows[start + 980..start + 1000] {
+        sample.upward_impulse_ns = [0.75, 0.25];
+    }
+    rows[start + 1000].upward_impulse_ns = [100., 100.];
+    let mut new = Landing::default();
+    new.first_second = Some(FirstSecond::measure(&rows, start, 1));
+    new.transfer.sustained_start_offset_ms = Some(0);
+    let (pass, report) = compare_support_steps(&[old], &[new], None, true);
+    assert!(!pass);
+    let step = &report["steps"][0];
+    assert_eq!(step["previous"], step["current"]);
+    assert_eq!(
+        step["both_feet"]["current"]["left_right_peak_1ms_ns"],
+        json!([0.75, 0.5])
+    );
+    assert_eq!(
+        step["both_feet"]["current"]["left_right_peak_20ms_ns"],
+        json!([15., 10.])
+    );
+}
+
+#[test]
+fn repeated_compression_must_carry_weight_before_weak_contact_or_opening() {
+    let weight = MASS * GRAVITY * DT;
+    let mut eligibility = ReturnedFoot::default();
+    for (t, j) in [1., 0.6, 0.65].into_iter().enumerate() {
+        assert_eq!(eligibility.adjustment(t, j, true, 1.), 0.);
+    }
+    for (peak, end) in [(weight - 0.00001, 0.0005), (weight, 0.)] {
+        let mut foot = eligibility;
+        for (i, j) in [peak, end, 2., 0.0005, 0.].into_iter().enumerate() {
+            let t = i + 3;
+            foot.adjustment(t, j, true, 1.);
+            assert_eq!(foot.repeated_adjustment(t, j, 0.05, 1.), 0.);
+        }
+        assert!(foot.second == SecondPulse::Absent);
+    }
+    // The peak may occur on the first rising tick or later. Subsequent, larger
+    // impulses must not increase the gain after weak contact has ended the pulse.
+    for (first, peak, scale) in [
+        (0.65, weight, 0.),
+        (0.65, 1.3125 * weight, 0.5),
+        (1.3125 * weight, 1.3125 * weight, 0.5),
+        (2.5 * weight, 2.5 * weight, 1.),
+    ] {
+        let mut foot = ReturnedFoot::default();
+        let mut values = vec![1., 0.6, first, peak, 0.001];
+        values.resize(41, 0.);
+        values.extend([1., 0.]);
+        let mut filtered = 0.;
+        for (t, j) in values.into_iter().enumerate() {
+            let delta = 1. - (-1_f64 / 0.9).exp();
+            filtered += delta * (j.min(1.) - filtered);
+            assert_eq!(foot.adjustment(t, j, true, 1.), 0.);
+            let correction = foot.repeated_adjustment(t, j, 0.05, 1.);
+            if t < 17 {
+                assert_eq!(correction, 0.);
+            }
+            if t >= 41 {
+                let gain = if t == 41 { 0.0045 } else { 0.00225 };
+                assert!((correction - scale * gain * (filtered - j)).abs() < 1e-14);
+            }
+        }
+        assert!(foot.second == SecondPulse::Settled);
+        assert_eq!(foot.settled_overload().is_some(), scale > 0.);
+    }
+}
+
+#[test]
+fn first_compression_sets_a_fractional_delay_without_changing_second_peak_gain() {
+    let weight = MASS * GRAVITY * DT;
+    let mut observed = ReturnedFoot::default();
+    // The first compression reaches half of the 22%-of-weight reference.
+    // Subsequent, larger impulses after its first unloading cannot change it.
+    let mut samples = vec![0.03, 0.11 * weight, 0.02, 2.5 * weight, 0.0005];
+    samples.extend((5..48).map(|t| if t % 2 == 0 { 0.8 } else { 0.4 }));
+    let mut filtered = 0.;
+    for (t, impulse) in samples.into_iter().enumerate() {
+        filtered += (1. - (-1_f64 / 0.9).exp()) * (impulse.min(1.) - filtered);
+        observed.adjustment(t, impulse, true, 1.);
+        let age = (t + 1) as f64;
+        let phase = ((age - 20.75) / 22.).clamp(0., 1.);
+        let blend = 0.5 * (1. - (std::f64::consts::PI * phase).cos());
+        let residual = filtered - impulse.min(1.);
+        let expected = if residual < 0. { 0.0045 } else { 0.00225 } * residual * blend;
+        let result = observed.repeated_adjustment(t, impulse, 0.05, 1.);
+        assert!((result - expected).abs() < 1e-14, "actuator tick {t}");
+    }
+}
+
+#[test]
+fn only_a_strict_upward_recoil_between_weak_load_and_blend_can_qualify_the_foot() {
+    let speed = 0.00125_f64 / 0.044;
+    // The actuator delay is 20.75 ms. Age is one on the first returned impulse.
+    // A weak reading at tick 4 has age 5. Tick 19 is the last sample before blending.
+    for (weak_tick, recoil_tick, velocity, accepted) in [
+        (4, 3, speed * 2., false),
+        (4, 4, speed.next_up(), true),
+        (4, 19, speed.next_up(), true),
+        (4, 19, speed, false),
+        (4, 9, -speed * 2., false),
+        (4, 20, speed * 2., false),
+        (20, 20, speed * 2., false),
+    ] {
+        let mut foot = ReturnedFoot::default();
+        let weight = MASS * GRAVITY * DT;
+        let mut adjusted = false;
+        for tick in 0..48 {
+            let j = match tick {
+                0 => 0.11 * weight,
+                1 => 0.02,
+                2 => 2.5 * weight,
+                t if t == weak_tick => 0.001,
+                t if t % 2 == 0 => 0.4,
+                _ => 0.8,
+            };
+            let vz = if tick == recoil_tick { velocity } else { 0. };
+            foot.adjustment(tick, j, true, 1.);
+            let result = foot.repeated_adjustment(tick, j, vz, 1.);
+            if tick < 20 {
+                assert_eq!(result, 0.);
+            }
+            adjusted |= result != 0.;
+        }
+        assert_eq!(
+            adjusted, accepted,
+            "weak {weak_tick}, upward sample {recoil_tick}: {velocity}"
+        );
+        assert_eq!(foot.settled_overload().is_some(), accepted);
+    }
+}
+
+#[test]
+fn average_load_uses_the_two_unclipped_compressions_and_excludes_weak_reaction() {
+    let weight = MASS * GRAVITY * DT;
+    let half_weight_over_three_ticks = 0.5 * weight * 3.;
+    let second = half_weight_over_three_ticks - (0.3 + 0.06);
+    assert!(second > weight);
+    assert_eq!((0.3 + 0.06) + second, half_weight_over_three_ticks);
+    for (strong, qualifies) in [
+        (vec![0.3, 0.06, second], true),
+        (vec![0.3, 0.06, second - 0.0002], false),
+        (vec![2. * weight, 0.012, 0.004, 0.0041, 0.007, 0.8], true),
+    ] {
+        let mut foot = ReturnedFoot::default();
+        let mut impulses = vec![0., 0.0005];
+        impulses.extend(strong);
+        impulses.push(0.0009);
+        impulses.resize(44, 0.);
+        for (t, impulse) in impulses.into_iter().enumerate() {
+            foot.adjustment(t, impulse, true, 1.);
+            foot.repeated_adjustment(t, impulse, 0.05, 1.);
+        }
+        assert_eq!(foot.settled_overload().is_some(), qualifies);
+    }
 }

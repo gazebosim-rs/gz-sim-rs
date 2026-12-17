@@ -114,6 +114,8 @@ fn args(path: &Path, cohort: Cohort) -> Args {
         previous_cushion: None,
         return_load_step: None,
         earlier_support_step: None,
+        both_feet: false,
+        archived_candidate: false,
         unseen_seed: vec![],
     }
 }
@@ -447,6 +449,24 @@ fn return_step_requires_a_numbered_step_and_explicit_comparison() {
         "--unseen-seed",
         "1061",
     ];
+    assert!(Args::try_parse_from(["score", ".", "--both-feet"]).is_err());
+    assert!(Args::try_parse_from(["score", ".", "--archived-candidate"]).is_err());
+    assert!(
+        Args::try_parse_from(common.into_iter().chain([
+            "--both-feet",
+            "--earlier-support-step",
+            "7"
+        ]))
+        .is_ok()
+    );
+    assert!(
+        Args::try_parse_from(
+            common
+                .into_iter()
+                .chain(["--both-feet", "--return-load-step", "7"])
+        )
+        .is_err()
+    );
     for flag in ["--return-load-step", "--earlier-support-step"] {
         for step in ["0", "9"] {
             assert!(Args::try_parse_from(common.into_iter().chain([flag, step])).is_err());

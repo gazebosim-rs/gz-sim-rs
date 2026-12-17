@@ -47,6 +47,57 @@ pub(super) struct Response {
     pub minimum_share: f64,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub(super) struct SettlingAdjustment {
+    pub height_adjustment_m: f64,
+    pub lateral_adjustment_m: f64,
+}
+
+impl SettlingAdjustment {
+    pub(super) fn check(
+        recorded: Option<Self>,
+        previous_overload: Option<f64>,
+        age: usize,
+        impulse: f64,
+        foot_com_vz: f64,
+        origin_velocity: Option<[f64; 3]>,
+    ) -> Result<()> {
+        let Some(command) = recorded else {
+            return if previous_overload.is_some() {
+                Err("missing successor-ankle correction".into())
+            } else {
+                Ok(())
+            };
+        };
+        let excess = previous_overload.ok_or("unexpected successor-ankle correction")?;
+        let v = origin_velocity.ok_or("missing foot-origin velocity for ankle correction")?;
+        let ramp = |first: f64, last: f64| {
+            let ratio = ((age as f64 - first) / (last - first)).clamp(0., 1.);
+            (ratio * std::f64::consts::FRAC_PI_2).sin().powi(2)
+        };
+        let blend = ramp(22., 75.);
+        let unloading = ramp(500., 750.);
+        let late = blend * (1. - unloading);
+        let weight_ns = 75. * 9.81 * 0.001;
+        let early_height = (0.00005 * (-foot_com_vz).max(0.) + 0.000032 * impulse.min(weight_ns))
+            .clamp(-0.00125, 0.00125);
+        let height = early_height * (1. - blend)
+            + (-0.002 * v[2]).clamp(-0.00125, 0.00125) * late * unloading.powi(2);
+        let lateral =
+            (-0.033 * v[1] * (impulse / weight_ns).clamp(0., 1.)).clamp(-0.004, 0.004) * late;
+        let height_gain = (2. * (excess - 1.)).clamp(0., 1.);
+        let lateral_gain = (2. * excess).clamp(0., 1.);
+        if (command.height_adjustment_m - height * height_gain).abs() > 1e-14
+            || (command.lateral_adjustment_m - lateral * lateral_gain).abs() > 1e-14
+        {
+            return Err(
+                "successor-ankle correction contradicts preceding foot motion or impulse".into(),
+            );
+        }
+        Ok(())
+    }
+}
+
 impl Response {
     pub(super) fn validate(
         &self,
@@ -243,4 +294,43 @@ pub(super) fn compare(base: &[Landing], planted: &[Landing]) -> (bool, Value) {
             "sub_millimetre_mean_placement_error":placement
         }}),
     )
+}
+
+#[cfg(test)]
+#[test]
+fn ankle_readback_uses_prior_foot_motion_load_and_release_timing() {
+    let half_weight = 0.5 * 75. * 9.81 * 0.001;
+    let zero = SettlingAdjustment {
+        height_adjustment_m: 0.,
+        lateral_adjustment_m: 0.,
+    };
+    let early = SettlingAdjustment {
+        height_adjustment_m: 0.00005 * 0.5 + 0.000032 * half_weight,
+        ..zero
+    };
+    let vx = Some([5., 1., -1.]);
+    SettlingAdjustment::check(Some(early), Some(2.), 1, half_weight, -0.5, vx).unwrap();
+    let late = SettlingAdjustment {
+        height_adjustment_m: 0.00125 * 0.5 * 0.25,
+        lateral_adjustment_m: -0.004 * 0.5,
+    };
+    SettlingAdjustment::check(Some(late), Some(2.), 625, half_weight, -0.5, vx).unwrap();
+    // A modest overload produces lateral damping only. Height begins at a
+    // full additional body weight; the two directional gains saturate separately.
+    for (excess, vertical, lateral) in [(0.25, 0., 0.5), (1.25, 0.5, 1.)] {
+        let scaled = SettlingAdjustment {
+            height_adjustment_m: late.height_adjustment_m * vertical,
+            lateral_adjustment_m: late.lateral_adjustment_m * lateral,
+        };
+        SettlingAdjustment::check(Some(scaled), Some(excess), 625, half_weight, -0.5, vx).unwrap();
+        assert!(
+            SettlingAdjustment::check(Some(late), Some(excess), 625, half_weight, -0.5, vx)
+                .is_err()
+        );
+        assert!(SettlingAdjustment::check(None, Some(excess), 625, half_weight, -0.5, vx).is_err());
+    }
+    assert!(SettlingAdjustment::check(Some(late), None, 625, half_weight, -0.5, vx).is_err());
+    assert!(SettlingAdjustment::check(None, Some(2.), 625, half_weight, -0.5, vx).is_err());
+    assert!(SettlingAdjustment::check(Some(late), Some(2.), 625, half_weight, -0.5, None).is_err());
+    assert!(SettlingAdjustment::check(Some(zero), Some(2.), 625, half_weight, -0.5, vx).is_err());
 }

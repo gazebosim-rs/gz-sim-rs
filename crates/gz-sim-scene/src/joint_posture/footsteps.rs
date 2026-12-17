@@ -21,7 +21,9 @@ mod terrain;
 mod tracking;
 pub(super) use terrain::SensedStep;
 pub use terrain::{FootholdDecision, TouchdownSurface};
-pub use tracking::{PlantedTransfer, RecontactCushion, SoftTouchdown, TouchdownTracking};
+pub use tracking::{
+    PlantedTransfer, RecontactCushion, SettlingSupportAdjustment, SoftTouchdown, TouchdownTracking,
+};
 pub mod trajectory;
 use inverse::SupportControl;
 pub(super) const DEFAULT_STEP_MS: u64 = 7000;

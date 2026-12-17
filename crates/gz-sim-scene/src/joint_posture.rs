@@ -127,6 +127,13 @@ impl PostureController {
     pub fn mass(&self) -> f64 {
         self.mass
     }
+    /// Local inertial center of a body bound to this posture controller, in metres.
+    pub fn link_local_center_of_mass(&self, body: BodyId) -> Option<DVec3> {
+        self.links
+            .iter()
+            .find(|link| link.body == body)
+            .map(|link| link.local_com)
+    }
     pub fn reference_center_of_mass(&self) -> DVec3 {
         self.reference_com
     }

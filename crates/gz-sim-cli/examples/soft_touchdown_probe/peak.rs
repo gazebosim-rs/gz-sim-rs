@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Compare the two measured return fixtures from identical incoming trajectories.
+//! Compare measured return fixtures from identical incoming trajectories.
 use super::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,6 +12,12 @@ pub(super) enum CaseId {
     LeftReturn,
     #[value(name = "1061")]
     RightReturn,
+    #[value(name = "1821719")]
+    RepeatedRightBounce,
+    #[value(name = "3359084")]
+    HigherLoadRightBounce,
+    #[value(name = "23003")]
+    RepeatedLeftBounce,
 }
 
 #[derive(Clone, Copy)]
@@ -20,6 +26,7 @@ struct Fixture {
     step: usize,
     landing: usize,
     loss: usize,
+    clip_after_ms: usize,
 }
 
 impl CaseId {
@@ -30,12 +37,36 @@ impl CaseId {
                 step: 8,
                 landing: 22_912,
                 loss: 22_913,
+                clip_after_ms: 108,
+            },
+            Self::RepeatedLeftBounce => Fixture {
+                seed: 23_003,
+                step: 8,
+                landing: 22_913,
+                loss: 22_914,
+                clip_after_ms: 145,
+            },
+            Self::HigherLoadRightBounce => Fixture {
+                seed: 3_359_084,
+                step: 7,
+                landing: 19_898,
+                loss: 19_899,
+                clip_after_ms: 145,
+            },
+            Self::RepeatedRightBounce => Fixture {
+                seed: 1_821_719,
+                step: 7,
+                landing: 19_911,
+                loss: 19_912,
+                // Include the complete first 30 ms hold after the repeated bounces.
+                clip_after_ms: 145,
             },
             Self::RightReturn => Fixture {
                 seed: 1061,
                 step: 7,
                 landing: 19_906,
                 loss: 19_907,
+                clip_after_ms: 108,
             },
         }
     }
@@ -61,7 +92,7 @@ pub(super) struct Capture {
 
 impl Capture {
     pub(super) fn clip(&self) -> std::ops::RangeInclusive<usize> {
-        self.fixture.landing - 32..=self.fixture.landing + 108
+        self.fixture.landing - 32..=self.fixture.landing + self.fixture.clip_after_ms
     }
     pub(super) fn observe(&mut self, sim: &Simulation, sample: &Sample) -> Result<()> {
         if sample.tick > self.fixture.loss {
@@ -244,13 +275,22 @@ mod tests {
 
     #[test]
     fn peak_cli_retains_the_default_and_supports_the_right_foot() {
-        for (option, seed, step) in [("--return-peak", 1559, 8), ("--return-peak=1061", 1061, 7)] {
+        for (option, seed, step, clip_after_ms) in [
+            ("--return-peak", 1559, 8, 108),
+            ("--return-peak=1061", 1061, 7, 108),
+            ("--return-peak=1821719", 1_821_719, 7, 145),
+            ("--return-peak=3359084", 3_359_084, 7, 145),
+            ("--return-peak=23003", 23_003, 8, 145),
+        ] {
             let case = Args::try_parse_from(["probe", "out", option])
                 .unwrap()
                 .return_peak
                 .unwrap()
                 .fixture();
-            assert_eq!((case.seed, case.step), (seed, step));
+            assert_eq!(
+                (case.seed, case.step, case.clip_after_ms),
+                (seed, step, clip_after_ms)
+            );
         }
         assert!(Args::try_parse_from(["probe", "out", "--return-peak=7"]).is_err());
     }

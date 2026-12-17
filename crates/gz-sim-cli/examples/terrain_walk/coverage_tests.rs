@@ -273,3 +273,62 @@ fn softened_walk_rejects_a_stale_or_loaded_surface_reading() -> Result<()> {
     assert!(changed::first_reading(&trace, change).is_err());
     Ok(())
 }
+
+#[test]
+fn measured_right_foot_rebound_changes_only_the_following_left_transfer() -> Result<()> {
+    let course = Course::Cushioned { seed: 1_821_719 };
+    let mut sim = physics::load(&course.world())?;
+    let (robot, _) = physics::bind(&mut sim, course)?;
+    fn posture(sim: &Simulation, id: u64) -> &gz_sim_scene::joint_posture::PostureController {
+        sim.world().resource::<JointPostures>().get(id).unwrap()
+    }
+    // The seventh landing has two measured compressions and an upward recoil.
+    sim.step_exact(19_900)?;
+    let mut yielded = false;
+    let mut withdrew = false;
+    for _ in 0..175 {
+        sim.step_exact(1)?;
+        let ctl = posture(&sim, robot.id);
+        assert!(ctl.settling_support_adjustment().is_none());
+        if let Some(offset) = ctl.repeated_reaction_filter_adjustment_m()
+            && offset != 0.
+        {
+            let cushion = ctl.recontact_cushion().unwrap();
+            assert_eq!((cushion.step_index, cushion.swing_foot), (6, 1));
+            yielded |= offset > 0.;
+            withdrew |= offset < 0.;
+        }
+    }
+    assert!(yielded && withdrew);
+
+    // Before the next foot touches there is no transfer. During touchdown
+    // it yields vertically, then damps lateral motion only against measured load.
+    sim.step_exact(22_900 - 20_075)?;
+    assert!(
+        posture(&sim, robot.id)
+            .settling_support_adjustment()
+            .is_none()
+    );
+    let mut vertical = false;
+    let mut lateral = false;
+    for _ in 0..850 {
+        sim.step_exact(1)?;
+        let ctl = posture(&sim, robot.id);
+        if let Some(adjustment) = ctl.settling_support_adjustment() {
+            let plant = ctl.planted_transfer().unwrap();
+            assert_eq!((plant.step_index, plant.swing_foot), (7, 0));
+            vertical |= adjustment.height_adjustment_m > 0.;
+            if adjustment.lateral_adjustment_m != 0. {
+                assert!(plant.previous_impulse_ns > 0.);
+                lateral = true;
+            }
+        }
+    }
+    assert!(vertical && lateral);
+    assert!(
+        posture(&sim, robot.id)
+            .settling_support_adjustment()
+            .is_none()
+    );
+    Ok(())
+}

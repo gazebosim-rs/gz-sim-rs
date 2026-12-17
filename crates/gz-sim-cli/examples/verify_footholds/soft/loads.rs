@@ -3,7 +3,7 @@
 use super::super::observations::{Lane, Run, Step, TICKS, Tracking};
 use super::super::{Result, STEPS};
 use super::continuity::Continuity;
-use super::planted::{FootPlant, Late, Response, expected_response_ticks};
+use super::planted::{FootPlant, Late, Response, SettlingAdjustment, expected_response_ticks};
 use super::recontact::{Cushion, CushionCommands};
 use super::transfer::{HORIZON, Transfer};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,8 @@ pub(super) struct Load {
     pub(super) loaded_slip_m_s: Option<[f64; 2]>,
     recontact_cushion: Option<Cushion>,
     planted_transfer: Option<Response>,
+    settling_support_adjustment: Option<SettlingAdjustment>,
+    foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
     landing_substeps: Option<u32>,
     tick_ms: usize,
     deck_impulse_ns: [[f64; 2]; 4],
@@ -52,6 +54,8 @@ struct Sample {
     soft_touchdown: Option<Adjustment>,
     recontact_cushion: Option<Cushion>,
     planted_transfer: Option<Response>,
+    settling_support_adjustment: Option<SettlingAdjustment>,
+    foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
     landing_substeps: Option<u32>,
     foothold: Option<Height>,
     floor_impulse_ns: [f64; 2],
@@ -180,6 +184,9 @@ impl Sample {
         if self.tick != tick
             || self.recontact_cushion != f.recontact_cushion
             || self.planted_transfer != f.planted_transfer
+            || self.settling_support_adjustment != f.settling_support_adjustment
+            || (f.loaded_slip_m_s.is_some()
+                && self.foot_origin_velocity_m_s != f.foot_origin_velocity_m_s)
             || (f.landing_substeps.is_some() && self.landing_substeps != f.landing_substeps)
             || self.com_m[2] != f.com_z_m
             || self.velocity_m_s[2] != f.com_vz_m_s
@@ -197,7 +204,7 @@ impl Sample {
     }
 }
 
-fn check_braking_format(recorded: &mut Option<[bool; 3]>, command: Option<&Cushion>) -> Result<()> {
+fn check_braking_format(recorded: &mut Option<[bool; 4]>, command: Option<&Cushion>) -> Result<()> {
     if let Some(command) = command {
         let present = command.response_fields();
         if *recorded.get_or_insert(present) != present {
@@ -207,7 +214,12 @@ fn check_braking_format(recorded: &mut Option<[bool; 3]>, command: Option<&Cushi
     Ok(())
 }
 
-pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>> {
+pub(super) fn read(
+    dir: &Path,
+    run: &Run,
+    new_lane: Lane,
+    require_rebound: bool,
+) -> Result<(Vec<Landing>, [f64; 2])> {
     let planting = matches!(run.lane, Lane::Planted | Lane::Cushioned);
     let full_window = matches!(new_lane, Lane::Planted | Lane::Cushioned);
     let softened = run.lane == Lane::Softened || planting;
@@ -216,16 +228,31 @@ pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>
     let mut trace = trace.lines();
     let mut loads: Vec<Load> = Vec::with_capacity(TICKS + 1);
     let mut deck_totals = [0.; 4];
+    let mut course_slip_m = [0.; 2];
     let mut terminal_support = 0;
     let mut commands = [Commands::default(); STEPS];
     let mut cushions = [CushionCommands::default(); STEPS];
     let mut braking_recorded = None;
+    let mut origin_recorded = None;
     for (tick, line) in BufReader::new(File::open(dir.join("contact-loads.jsonl"))?)
         .lines()
         .enumerate()
     {
         let f: Load = serde_json::from_str(&line?)?;
         check_braking_format(&mut braking_recorded, f.recontact_cushion.as_ref())?;
+        let has_origin = f.foot_origin_velocity_m_s.is_some();
+        if require_rebound && !has_origin {
+            return Err(
+                format!("missing current candidate foot-origin velocity at {tick} ms").into(),
+            );
+        }
+        if *origin_recorded.get_or_insert(has_origin) != has_origin
+            || f.recontact_cushion
+                .is_some_and(|c| c.response_fields()[3] != has_origin)
+            || (f.settling_support_adjustment.is_some() && f.planted_transfer.is_none())
+        {
+            return Err(format!("inconsistent repeated-contact sensors at {tick} ms").into());
+        }
         let loaded = f.upward_impulse_ns.map(|j| j > 0.001);
         if f.tick_ms != tick || tick > TICKS || loaded != run.loaded(tick) {
             return Err(
@@ -233,7 +260,12 @@ pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>
             );
         }
         if new_lane == Lane::Cushioned {
-            super::recontact::check_slip(&f, loaded)?;
+            let speeds = super::recontact::check_slip(&f, loaded)?;
+            if tick > 0 {
+                for (distance, speed) in course_slip_m.iter_mut().zip(speeds) {
+                    *distance += speed * 0.001;
+                }
+            }
             if let Some(t) = f.tracking {
                 let step = run
                     .report
@@ -281,6 +313,24 @@ pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>
                     loads.last().unwrap(),
                 )?;
             }
+            let before = loads
+                .last()
+                .expect("plant response has a validated previous tick");
+            let foot = 1 - p.step_index % 2;
+            let overload = p
+                .step_index
+                .checked_sub(1)
+                .and_then(|i| cushions[i].settled_overload());
+            let successor = overload.filter(|_| has_origin && run.lane == Lane::Cushioned);
+            SettlingAdjustment::check(
+                f.settling_support_adjustment,
+                successor,
+                tick - p.touchdown_tick,
+                before.upward_impulse_ns[foot],
+                before.foot_vz_m_s[foot],
+                before.foot_origin_velocity_m_s.map(|v| v[foot]),
+            )
+            .map_err(|error| format!("{error} at {tick} ms"))?;
             let seen = &mut commands[p.step_index];
             seen.plant_ticks += 1;
             if tick != p.touchdown_tick + seen.plant_ticks {
@@ -338,7 +388,8 @@ pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>
     {
         return Err("full-rate duration, final support or deck totals disagree".into());
     }
-    run.report
+    let landings = run
+        .report
         .steps
         .iter()
         .zip(commands)
@@ -381,7 +432,8 @@ pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>
             }
             Ok(landing)
         })
-        .collect()
+        .collect::<Result<Vec<_>>>()?;
+    Ok((landings, course_slip_m))
 }
 
 #[cfg(test)]

@@ -169,13 +169,14 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
     recording(&dir.join("planted"), false);
     recording(&dir.join("cushioned"), true);
     let old = previous.join("seed-73/cushioned");
-    let check = |seeds: &[u64]| {
+    let options = |seeds: &[u64]| {
         let mut options = args(&root, Cohort::Holdout);
         options.unseen_seed = seeds.to_owned();
         options.cushion_recontact = true;
         options.previous_cushion = Some(previous.clone());
-        run(options)
+        options
     };
+    let check = |seeds: &[u64]| run(options(seeds));
     assert_eq!(check(&[73, 73]).1["failure"], "duplicate course seed");
     let (ok, missing) = check(&[73]);
     assert!(!ok);
@@ -189,6 +190,59 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
     assert_eq!(report["cohort"], json!([73]));
     assert_eq!(report["revision"]["change_ns"], 0.0);
     assert_eq!(report["courses"][0]["cushion_revision_p95_change_ns"], 0);
+    let mut strict = options(&[73]);
+    strict.both_feet = true;
+    let (pass, missing) = run(strict);
+    assert!(!pass && missing["evidence_complete"] == false);
+    assert!(
+        missing["courses"][0]["cushioned"]["failure"]
+            .as_str()
+            .unwrap()
+            .contains("missing current candidate foot-origin velocity")
+    );
+    let mut archived = options(&[73]);
+    archived.both_feet = true;
+    archived.archived_candidate = true;
+    let (pass, raw) = run(archived);
+    assert!(pass, "{raw}");
+    assert_eq!(raw["candidate_rebound_readback_required"], false);
+    let verdict = &raw["courses"][0]["earlier_support"];
+    assert_eq!(verdict["step"], Value::Null);
+    assert_eq!(verdict["steps"][0]["both_feet"]["preserved"], true);
+    // Outside every post-landing window and before the last decimated frame,
+    // add slide on one foot while reducing total travel across both feet.
+    let loads = dir.join("cushioned/contact-loads.jsonl");
+    let original = fs::read_to_string(&loads).unwrap();
+    for side in 0..2 {
+        change_row(&original, &loads, 25999, |row| {
+            let speeds = &mut row["loaded_slip_m_s"];
+            speeds[side] = json!(speeds[side].as_f64().unwrap() + 0.001);
+            speeds[1 - side] = json!(speeds[1 - side].as_f64().unwrap() - 0.002);
+        });
+        let mut audit = options(&[73]);
+        audit.both_feet = true;
+        audit.archived_candidate = true;
+        let (ok, data) = run(audit);
+        assert!(!ok && data["evidence_complete"] == true, "{data}");
+        let score = &data["courses"][0]["earlier_support"];
+        assert_eq!(score["all_steps_preserved_support_impact_and_slip"], true);
+        let course = &score["whole_course_loaded_slip"];
+        assert_eq!(course["preserved"], false);
+        let delta = course["current_left_right_m"][side].as_f64().unwrap()
+            - course["previous_left_right_m"][side].as_f64().unwrap();
+        assert!((delta - 1e-6).abs() < 1e-14);
+    }
+    fs::write(&loads, original).unwrap();
+    let mut earlier = options(&[73]);
+    earlier.both_feet = true;
+    earlier.archived_candidate = true;
+    earlier.earlier_support_step = Some(7);
+    let (pass, same) = run(earlier);
+    assert!(!pass);
+    assert_eq!(
+        same["courses"][0]["earlier_support"]["selected_step_earlier"],
+        false
+    );
     let world = old.join("world.sdf");
     let altered = fs::read_to_string(&world)
         .unwrap()

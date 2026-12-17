@@ -30,6 +30,10 @@ regenerating the comparison and testing an unseen step.
 ./bin/gz-sim-rs share/gz-sim/earlier-support-replay --server --replay --web-viewer 9002
 ```
 
+The source checkout also includes a paired replay for repeated bounces.
+It shows both feet and compares their measured impact and sliding with
+the public 1.4.0 walker. [Watch the repeated landing](measurements/local-manipulation/repeated-foot-support-replay.md)
+
 To wake the arm by removing the loaded shelf while paused, use the same 200 g parcel in a dynamic reference and an adaptive run. The reset check restores the original workcell and repeats the task. Use fresh output paths. [Measured wake-up and gz-web-rs recordings](measurements/local-manipulation/light-arm-wake.md)
 
 ```sh

@@ -226,6 +226,15 @@ impl Report {
                 {
                     return Err("unexpected ground reactions before the first step".into());
                 }
+                // Earlier archives have no foot-origin velocity sensor. Both feet
+                // must be at rest in this generated walking fixture.
+                if let Some(velocity) = state
+                    .as_object_mut()
+                    .and_then(|row| row.remove("foot_origin_velocity_m_s"))
+                    && serde_json::from_value::<[[f64; 3]; 2]>(velocity)? != [[0.; 3]; 2]
+                {
+                    return Err("nonzero foot-origin velocity at reset".into());
+                }
                 initial = Some(state);
             }
             if contacts.loaded(f.tick) != f.loaded

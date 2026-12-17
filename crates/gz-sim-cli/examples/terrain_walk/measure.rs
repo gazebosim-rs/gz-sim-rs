@@ -4,7 +4,7 @@
 use super::*;
 use crate::recontact_sample::RecontactSample;
 use gz_sim_scene::joint_posture::footsteps::{
-    FootholdDecision, PlantedTransfer, TouchdownTracking,
+    FootholdDecision, PlantedTransfer, SettlingSupportAdjustment, TouchdownTracking,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -23,6 +23,9 @@ pub(super) struct Frame {
     pub(super) planted_transfer: Option<PlantedTransfer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) recontact_cushion: Option<RecontactSample>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    settling_support_adjustment: Option<SettlingSupportAdjustment>,
+    foot_origin_velocity_m_s: [[f64; 3]; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     ground_reactions: Option<Vec<ground_reactions::ContactImpulse>>,
     pub(super) foot_com_velocity_m_s: [[f64; 3]; 2],
@@ -52,6 +55,8 @@ impl Frame {
             soft_touchdown: posture.and_then(|p| p.soft_touchdown()).copied(),
             planted_transfer: posture.and_then(|p| p.planted_transfer()).copied(),
             recontact_cushion: posture.and_then(RecontactSample::observe),
+            settling_support_adjustment: posture.and_then(|p| p.settling_support_adjustment()),
+            foot_origin_velocity_m_s: [[0.; 3]; 2],
             ground_reactions,
             foot_com_velocity_m_s: [[0.; 3]; 2],
             deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
@@ -59,8 +64,15 @@ impl Frame {
             friction: vec![[0.; 2]; robot.grounds.len()],
         };
         for (i, &foot) in robot.feet.iter().enumerate() {
-            frame.foot_com_velocity_m_s[i] =
-                backend.state(foot).ok_or("missing foot state")?.velocity;
+            let state = backend.state(foot).ok_or("missing foot state")?;
+            let local_com = posture
+                .and_then(|p| p.link_local_center_of_mass(foot))
+                .ok_or("missing foot inertial offset")?;
+            let arm = glam::DQuat::from_array(state.orientation) * local_com;
+            frame.foot_com_velocity_m_s[i] = state.velocity;
+            frame.foot_origin_velocity_m_s[i] = (DVec3::from(state.velocity)
+                - DVec3::from(state.angular_velocity).cross(arm))
+            .to_array();
             let mut gap = f64::INFINITY;
             for (j, &deck) in robot.grounds.iter().enumerate() {
                 let reaction = native
@@ -598,6 +610,10 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
         #[serde(skip_serializing_if = "Option::is_none")]
         recontact_cushion: Option<RecontactSample>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        settling_support_adjustment: Option<SettlingSupportAdjustment>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         ground_reactions: Option<&'a [ground_reactions::ContactImpulse]>,
         #[serde(skip_serializing_if = "Option::is_none")]
         com_velocity_m_s: Option<[f64; 3]>,
@@ -613,6 +629,9 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
     for f in trace {
         let row = Row {
             tick_ms: f.robot.tick,
+            settling_support_adjustment: f.settling_support_adjustment,
+            foot_origin_velocity_m_s: (pair == Pair::Cushioned)
+                .then_some(f.foot_origin_velocity_m_s),
             landing_substeps: matches!(pair, Pair::Planted | Pair::Cushioned)
                 .then_some(f.robot.landing_substeps),
             tracking: (pair == Pair::Cushioned).then_some(f.tracking).flatten(),
