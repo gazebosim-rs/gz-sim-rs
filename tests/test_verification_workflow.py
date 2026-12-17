@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Source and tiny metadata controls; never invoke Rust/GPU or hosted jobs."""
 import ast
-from datetime import datetime
+from contextlib import chdir
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -130,7 +131,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertNotIn('continue-on-error', guard)
 
     def test_pushes_and_fork_prs_keep_all_inputs_without_duplicate_same_repo_pr(self):
-        self.assertRegex(self.source, r'^name: simulator\non:\n  push:\n  pull_request:\n  workflow_dispatch:')
+        self.assertRegex(self.source, r'^name: simulator\non:\n  push:\n    branches-ignore:\n      - review/r15-job-deadlines-20261217\n  pull_request:\n  workflow_dispatch:')
         for role in ROLES:
             for event, head, expected in [('push', '', True), ('push', 'owner/simulator', True),
                     ('pull_request', 'owner/simulator', False), ('pull_request', 'fork/repo', True),
@@ -142,6 +143,16 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertIn('github.event.pull_request.head.sha || github.sha', self.source)
         for job in self.jobs.values():
             self.assertNotIn('ref:', next(block for block in steps(job) if 'uses: actions/checkout@' in block))
+
+    def test_only_exact_recovery_branch_uses_explicit_dispatch_instead_of_push(self):
+        push = self.source.split('on:\n  push:\n',1)[1].split('  pull_request:',1)[0]
+        self.assertEqual(push, '    branches-ignore:\n      - review/r15-job-deadlines-20261217\n')
+        ignored = [line.removeprefix('      - ') for line in push.splitlines() if line.startswith('      - ')]
+        self.assertEqual(ignored, ['review/r15-job-deadlines-20261217'])
+        for branch in ('main','review/another','review/r15-job-deadlines-20261218'):
+            self.assertNotIn(branch, ignored)
+        self.assertIn('  workflow_dispatch:\n    inputs:',self.source)
+        self.assertIn('  pull_request:',self.source)
 
     def test_explicit_recovery_skips_producers_but_requires_authenticated_finalizers(self):
         for run_id, attempt in (("11", "1"), ("11", ""), ("", "1")):
@@ -178,6 +189,78 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             self.assertIn('GZ_CI_PRIOR_RUN_ID: ${{ inputs.recovery_run }}', run)
             self.assertIn('GZ_CI_PRIOR_RUN_ATTEMPT: ${{ inputs.recovery_attempt }}', run)
 
+    def test_exact_r15_recovery_skips_all_thirteen_original_producers(self):
+        for role in INPUTS:
+            self.assertFalse(trigger_allowed(self.jobs[role], 'workflow_dispatch', '',
+                recovery_run='50090190719', recovery_attempt='1'))
+        for role in ('verify-core', 'verify-renderer'):
+            self.assertTrue(trigger_allowed(self.jobs[role], 'workflow_dispatch', '',
+                recovery_run='50090190719', recovery_attempt='1'))
+        for name in ('Admit original window for refreshed renderer shard3',
+                     'Download refreshed renderer shard3'):
+            block = named_step(self.jobs['verify-core'], name)
+            self.assertIn("!(inputs.recovery_run == '50090190719' && inputs.recovery_attempt == '1')", block)
+        self.assertTrue(trigger_allowed(self.jobs['verify-core-renderer'], 'workflow_dispatch', '',
+            recovery_run='50090190719', recovery_attempt='2'), 'unknown pair cannot skip the historical required refresh')
+
+    def test_r15_recovery_executes_fresh_bounded_tooling_before_aggregation(self):
+        core=self.jobs['verify-core']
+        block=named_step(core,'Run fresh recovery tooling regressions')
+        self.assertIn("inputs.recovery_run == '50090190719' && inputs.recovery_attempt == '1'",block)
+        self.assertIn('timeout-minutes: 10',block)
+        self.assertNotIn('continue-on-error',block)
+        self.assertEqual(steps(core).index(named_step(core,'Install pinned Rust toolchain'))+1,
+                         steps(core).index(block))
+        self.assertLess(core.index('Run fresh recovery tooling regressions'),core.index('Place exact core shard batch'))
+        self.assertNotIn('Run fresh recovery tooling regressions',self.jobs['verify-renderer'])
+        script=inline_python(block)
+        self.assertIn("names = ('test_ci_qualification_reuse.py', 'test_verification_workflow.py', 'test_staged_reuse.py')",script)
+        self.assertIn('timeout=180, output_limit=8*1024**2, termination_grace=10',script)
+        self.assertIn("Path('artifacts/verification/recovery-tooling')",script)
+        self.assertIn("source_sha=os.environ['GITHUB_SHA']",script)
+        self.assertIn("actual_exit_code=result.returncode",script)
+        self.assertIn("raise SystemExit(0 if record['passed'] else 1)",script)
+
+    def test_fresh_tooling_retains_actual_status_and_batches_completed_failures(self):
+        script=inline_python(named_step(self.jobs['verify-core'],'Run fresh recovery tooling regressions'))
+        with patch.object(sys,'path',[str(ROOT/'scripts'),*sys.path]):
+            import profile_process
+        names=('test_ci_qualification_reuse.py','test_verification_workflow.py','test_staged_reuse.py')
+        for fault in (None,'nonzero','timeout'):
+            with self.subTest(fault=fault),tempfile.TemporaryDirectory(prefix='gz-recovery-tooling-')as temporary:
+                directory=Path(temporary)
+                inputs=('.github/workflows/ci.yml','scripts/ci_qualification_reuse.py','scripts/verify.py',
+                        *('tests/'+name for name in names))
+                for name in inputs:
+                    path=directory/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('retained fixture '+name)
+                calls=[]
+                def command(argv,**kwargs):
+                    calls.append((argv,kwargs))
+                    for channel in ('stdout','stderr'):
+                        (kwargs['directory']/(kwargs['label']+'.'+channel)).write_text('actual fixture '+channel)
+                    if len(calls)==2 and fault=='timeout':raise subprocess.TimeoutExpired(argv,180)
+                    return subprocess.CompletedProcess(argv,1 if len(calls)==2 and fault=='nonzero' else 0,
+                                                       'actual fixture stdout','actual fixture stderr')
+                with chdir(directory),patch.dict(os.environ,{'GITHUB_SHA':'a'*40}), \
+                        patch.object(profile_process,'remaining_budget',return_value=1000), \
+                        patch.object(profile_process,'run',side_effect=command):
+                    if fault=='timeout':
+                        with self.assertRaises(subprocess.TimeoutExpired):exec(compile(script,'<fresh tooling>','exec'),{})
+                    else:
+                        with self.assertRaises(SystemExit)as ended:exec(compile(script,'<fresh tooling>','exec'),{})
+                        self.assertEqual(ended.exception.code,0 if fault is None else 1)
+                record=json.loads((directory/'artifacts/verification/recovery-tooling/result.json').read_text())
+                self.assertEqual(record['passed'],fault is None)
+                self.assertEqual(record['source_sha'],'a'*40)
+                self.assertEqual(len(record['tests']),1 if fault=='timeout' else 3)
+                self.assertEqual(len(calls),2 if fault=='timeout' else 3)
+                for index,(argv,kwargs)in enumerate(calls):
+                    self.assertEqual(argv,['python3','-m','unittest','discover','-s','tests','-p',names[index]])
+                    self.assertEqual((kwargs['timeout'],kwargs['termination_grace'],kwargs['output_limit']),(180,10,8*1024**2))
+                    self.assertEqual((directory/kwargs['directory']/(kwargs['label']+'.stdout')).read_text(),'actual fixture stdout')
+                if fault=='nonzero':self.assertEqual([row['actual_exit_code']for row in record['tests']],[0,1,0])
+                if fault=='timeout':self.assertIn('TimeoutExpired',record['error'])
+
     def test_source_timestamp_restore_precedes_all_verification_snapshots(self):
         for role in INPUTS:
             job = self.jobs[role]
@@ -198,7 +281,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertIsNone(re.search(r'^    concurrency:', self.source, re.MULTILINE))
         self.assertEqual(self.source.count('      fail-fast: false'), 3)
 
-    def test_every_job_converts_the_same_authenticated_created_utc_deadline_before_checkout(self):
+    def test_each_job_has_finite_watchdog_without_deducting_prerequisite_age(self):
         self.assertIn("GZ_VERIFY_WORK_SECONDS: '2640'", self.source)
         snippets = []
         for role, job in self.jobs.items():
@@ -231,18 +314,15 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                         patch.object(time, 'time', return_value=epoch + queued), \
                         patch.object(time, 'monotonic', return_value=100):
                     opener.return_value.open.return_value = Response()
-                    if queued >= 2640:
-                        with self.assertRaisesRegex(ValueError, 'exhausted'):
-                            exec(compile(snippets[0], '<owned deadline>', 'exec'), {})
-                        self.assertFalse(output.exists())
-                    else:
-                        exec(compile(snippets[0], '<owned deadline>', 'exec'), {})
-                        values = dict(line.split('=', 1) for line in output.read_text().splitlines())
-                        self.assertEqual(float(values['GZ_VERIFY_DEADLINE']), 100 + 2640 - queued)
-                        self.assertEqual(values['GZ_CI_DEADLINE_UTC'], '2026-12-15T00:44:00+00:00')
-                        self.assertEqual(values['GZ_VERIFY_BUILD_CACHE'], directory + '/gz-sim-verification-build')
+                    exec(compile(snippets[0], '<owned deadline>', 'exec'), {})
+                    values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                    self.assertEqual(float(values['GZ_VERIFY_DEADLINE']), 100 + 2640)
+                    expected = datetime.fromtimestamp(epoch + queued + 2640, timezone.utc).isoformat()
+                    self.assertEqual(values['GZ_CI_DEADLINE_UTC'], expected)
+                    self.assertEqual(float(values['GZ_CI_PREREQUISITE_SECONDS']), queued)
+                    self.assertEqual(values['GZ_VERIFY_BUILD_CACHE'], directory + '/gz-sim-verification-build')
 
-    def test_manual_run_authentication_rejects_forged_identity_and_expired_attempt(self):
+    def test_manual_run_authentication_rejects_forged_identity_and_future_creation(self):
         snippet = inline_python(named_step(self.jobs['verify-core'], 'Start shared verification deadline'))
         created = '2026-12-15T00:00:00Z'
         epoch = datetime.fromisoformat(created.replace('Z', '+00:00')).timestamp()
@@ -254,8 +334,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                      dict(repository={'full_name': 'fork/repo'}), dict(head_branch='review/other'),
                      dict(head_sha='b' * 40), dict(run_attempt=3), dict(event='push'),
                      dict(path='.github/workflows/unrelated.yml')]
-        # A later attempt of an old run retains created_at, so it remains expired.
-        mutations.append(dict(run_attempt=3, expired=True))
+        mutations.append(dict(created_at='2026-12-15T00:02:00Z'))
         for mutation in mutations:
             payload = dict(base, **{key: value for key, value in mutation.items() if key != 'expired'})
             class Response:
@@ -275,7 +354,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                         patch.object(time, 'time', return_value=epoch + (2700 if mutation.get('expired') else 60)), \
                         patch.object(time, 'monotonic', return_value=100):
                     opener.return_value.open.return_value = Response()
-                    with self.assertRaisesRegex(ValueError, 'identity differs|already exhausted'):
+                    with self.assertRaisesRegex(ValueError, 'identity differs|run timestamp differs'):
                         exec(compile(snippet, '<owned manual deadline>', 'exec'), {})
                     self.assertFalse(output.exists())
 
@@ -530,6 +609,36 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                             self.assertEqual((target.read_bytes(),target.stat().st_ino),bodies[name])
                     else:
                         with self.assertRaises(ValueError):exec(compile(script,'<actual mixed placement>','exec'),{})
+                        self.assertEqual({p.name for p in bucket.iterdir()},set(names))
+
+    def test_r15_recovery_placement_requires_all_eight_original_core_inputs(self):
+        script=inline_python(named_step(self.jobs['verify-core'],'Place exact core shard batch'))
+        for defect in (None,'current_renderer3','extra_current','missing'):
+            with self.subTest(defect=defect),tempfile.TemporaryDirectory(prefix='gz-r15-shard-placement-')as temporary:
+                directory=Path(temporary);base=directory/'artifacts/ci-inputs';bucket=base/'.core-shard-downloads'
+                bucket.mkdir(mode=0o700,parents=True)
+                names={f'core-{profile}-inputs-shard{i}-50090190719-1':f'{profile}/shard{i}'
+                       for profile in ('headless','renderer')for i in range(4)}
+                if defect=='current_renderer3':names['core-renderer-inputs-shard3-20-2']=names.pop('core-renderer-inputs-shard3-50090190719-1')
+                elif defect=='extra_current':names['core-renderer-inputs-shard3-20-2']='unused'
+                elif defect=='missing':names.pop('core-headless-inputs-shard0-50090190719-1')
+                bodies={}
+                for name in names:
+                    target=bucket/name/'coverage/profile-index.json';target.parent.mkdir(mode=0o700,parents=True)
+                    target.write_text(name);target.chmod(0o644);bodies[name]=(target.read_bytes(),target.stat().st_ino)
+                until=min(float(os.environ.get('GZ_VERIFY_DEADLINE','inf')),time.monotonic()+180)
+                environment=dict(GZ_VERIFY_DEADLINE=str(until),GZ_CI_INPUT_RUN_ID='50090190719',GZ_CI_INPUT_RUN_ATTEMPT='1',
+                                 GITHUB_RUN_ID='20',GITHUB_RUN_ATTEMPT='2')
+                with patch.dict(os.environ,environment,clear=True),patch.object(Path,'cwd',return_value=directory), \
+                        patch.object(sys,'path',[str(ROOT/'scripts'),*sys.path]):
+                    if defect is None:
+                        exec(compile(script,'<actual R15 placement>','exec'),{})
+                        self.assertFalse(bucket.exists())
+                        for name,relative in names.items():
+                            target=base/relative/'coverage/profile-index.json'
+                            self.assertEqual((target.read_bytes(),target.stat().st_ino),bodies[name])
+                    else:
+                        with self.assertRaises(ValueError):exec(compile(script,'<actual R15 placement>','exec'),{})
                         self.assertEqual({p.name for p in bucket.iterdir()},set(names))
 
     def test_all_fifteen_original_artifacts_and_kernel_cleanup_remain_strict_and_low_compression(self):

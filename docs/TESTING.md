@@ -1,5 +1,26 @@
 # Test preservation and quality gates
 
+## Verification duration and unchanged evidence
+
+For R15 closeout, 45 minutes is a performance goal, not a total stop deadline
+(owner clarification, 2026-12-17). Each newly started job and operation keeps a
+finite watchdog; an active watchdog is never extended. Report setup, cache I/O,
+builds, tests, audit, evidence retention, retries and cleanup honestly. A failed
+or timed-out attempt remains failed.
+
+The exact recovery branch `review/r15-job-deadlines-20261217` uses explicit
+workflow dispatch; its initial push does not start another producer run. Main
+push qualification and unrelated branches remain enabled.
+
+Local R15 source-only qualification reuses authenticated passing product checks
+for unchanged product/compiler/coverage inputs. Hosted recovery 50102340445
+revealed missing executed child-binary bodies in the original shard artifacts.
+Those original test passes remain evidence, but cannot complete aggregation.
+Fresh hosted producers must retain the complete runtime-object closure before
+strict coverage aggregation and independent hosted audit can pass. Package/application evidence
+is not invented for this source-only change; the existing package-bearing reuse
+path retains all of its requirements.
+
 ## Acceptance rule
 
 Every retained upstream behavior must pass its existing test semantics. Faithful
@@ -226,9 +247,12 @@ changed-line gates once. Coverage percentages and region maxima are never summed
 Auxiliary checks have an explicit owner in the core union. The companion cannot
 borrow execution results from the core cohort.
 
-Only shard zero transports native coverage objects and saves the shared cohort's
-compiler cache; the companion restores compatible renderer products without a
-duplicate cache save. The hosted object transport is separately bounded to 1,500
+Shard zero retains the full compiler graph and saves the shared cohort's compiler
+cache. Each follower retains its executed test roots and non-test compiler
+executables, including CLI subprocesses. Aggregation authenticates each shard's
+physical binaries independently, including split test roots, while requiring
+matching compiler metadata. The companion restores compatible renderer products
+without a duplicate cache save. The hosted object transport is separately bounded to 1,500
 regular objects, 512 MiB per object, 16 GiB expanded and 8 GiB compressed per
 profile. Native tar and zstd level 1 avoid expensive recompression; exact numeric
 members exclude links and escaping paths. Finalizers use these authenticated
@@ -1014,8 +1038,8 @@ are unchanged; expensive-case exceptions from the earlier two-shard schedule
 are retired. Existing measured long-first ordering remains. Every shard carries
 the complete Source/Cargo/context roster, and each assigned unit executes once
 with fresh RAW. Final aggregation rejects missing, extra, duplicate, wrong-owner
-or inconsistent inputs across all four producers. Auxiliary courses, object
-transport and eligible cache saves remain owned by shard0. Local staged
+or inconsistent inputs across all four producers. Auxiliary courses and eligible cache saves remain owned by shard0; followers
+retain their actual runtime objects for independent physical identity checks. Local staged
 verification remains complete and unsharded.
 
 The following observations describe earlier scheduling attempts, not the current
