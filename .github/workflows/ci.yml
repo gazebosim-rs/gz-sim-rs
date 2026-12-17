@@ -237,6 +237,41 @@ jobs:
           identity = lambda path: (path.lstat().st_dev, path.lstat().st_ino, path.lstat().st_uid)
           state_identity, capture_identity = identity(state), identity(directory)
           owners = []
+
+          def require_retired():
+              if any(owner.returncode is None for owner in owners):
+                  raise RuntimeError('unreaped provisioning owner; private state retained')
+              for owner in owners:
+                  try:
+                      os.killpg(owner.pid, 0)
+                  except ProcessLookupError:
+                      continue
+                  raise RuntimeError('live provisioning group; private state retained')
+
+          def clean_timeout(label):
+              require_retired()
+              if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
+                  return False
+              diagnostic = (r'^(?:E:|W:|Err:|WARNING:|Error:|sudo:|dpkg:|Selecting previously unselected package|Preparing to unpack|'
+                            r'Unpacking |Setting up |Processing triggers)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|'
+                            r'signature|Clearsigned|expired|unauthenticated|cannot be authenticated|weak hash|'
+                            r'Hash Sum mismatch|unexpected size|certificate verification failed')
+              for channel in ('stdout', 'stderr'):
+                  text = (directory / (label + '.' + channel)).read_text(errors='replace')
+                  if re.search(diagnostic, text, re.MULTILINE | re.IGNORECASE):
+                      return False
+              return True
+
+          def apt(command, label, seconds):
+              if seconds <= 0:
+                  raise RuntimeError('insufficient provisioning budget for ' + label)
+              result = run(command, cwd=Path.cwd(), env=environment, directory=directory,
+                           label=label, timeout=seconds, output_limit=1024**2,
+                           termination_grace=5, on_start=owners.append)
+              print(result.stdout, end='', flush=True)
+              print(result.stderr, end='', file=sys.stderr, flush=True)
+              return result
+
           failed = True
           try:
               for attempt in (1, 2):
@@ -249,12 +284,15 @@ jobs:
                               for line in canonical_source.splitlines(keepends=True)))
                   print('Ubuntu archive attempt', attempt, host, flush=True)
                   lists = state / ('lists-' + str(attempt))
+                  archives = state / ('archives-' + str(attempt))
                   lists.mkdir(mode=0o755)
+                  archives.mkdir(mode=0o755)
                   # Update needs no privilege with private writable state. Never
                   # reuse a failed attempt's Release or partially updated lists.
                   options = ['-o', 'Dir::Etc::sourcelist=' + sys.argv[1],
                              '-o', 'Dir::Etc::sourceparts=-',
                              '-o', 'Dir::State::lists=' + str(lists),
+                             '-o', 'Dir::Cache::archives=' + str(archives),
                              '-o', 'Dir::Cache::pkgcache=' + str(state / ('cache-' + str(attempt))),
                              '-o', 'Dir::Cache::srcpkgcache=' + str(state / ('source-cache-' + str(attempt)))]
                   transport = ['-o', 'Acquire::http::Timeout=20', '-o', 'Acquire::https::Timeout=20',
@@ -265,66 +303,67 @@ jobs:
                   # Give a healthy transfer time to finish. Both attempts share the
                   # original four-minute envelope, including installation and cleanup.
                   seconds = min(105, deadline - time.monotonic() - 85)
-                  if seconds <= 0:
-                      raise RuntimeError('insufficient time to update and install Ubuntu packages')
+                  label = 'update-' + str(attempt)
                   try:
-                      result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
-                                   cwd=Path.cwd(), env=environment, directory=directory,
-                                   label='update-' + str(attempt), timeout=seconds,
-                                   output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                      result = apt(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
+                                   label, seconds)
                   except subprocess.TimeoutExpired:
-                      if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
-                          raise
-                      # Retain the first attempt's channels. Never recover through a
-                      # known authentication error or retry an interrupted installation.
-                      channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
-                                  for c in ('stdout', 'stderr')]
-                      if any(re.search(r'^(?:E:|W:|Err:)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Clearsigned|expired',
-                                       text, re.MULTILINE | re.IGNORECASE) for text in channels):
+                      if not clean_timeout(label):
                           raise
                       print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
                       continue
-                  print(result.stdout, end='', flush=True)
-                  print(result.stderr, end='', file=sys.stderr, flush=True)
-                  if result.returncode == 0:
-                      break
-                  text = result.stdout + result.stderr
-                  errors = [line for line in text.splitlines() if line.startswith('E:')]
-                  integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
-                  safe_errors = True
-                  for line in errors:
-                      if line.startswith('E: Some index files failed'):
-                          continue
-                      if not line.startswith('E: Failed to fetch '):
-                          safe_errors = False
-                          break
-                      detail = line[len('E: Failed to fetch '):].split(None, 1)
-                      if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
-                          safe_errors = False
-                          break
-                  signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
-                  if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                  if result.returncode != 0:
+                      text = result.stdout + result.stderr
+                      errors = [line for line in text.splitlines() if line.startswith('E:')]
+                      integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
+                      safe_errors = True
+                      for line in errors:
+                          if line.startswith('E: Some index files failed'):
+                              continue
+                          if not line.startswith('E: Failed to fetch '):
+                              safe_errors = False
+                              break
+                          detail = line[len('E: Failed to fetch '):].split(None, 1)
+                          if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
+                              safe_errors = False
+                              break
+                      signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
+                      if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                          raise SystemExit(result.returncode)
+                      require_retired()
+                      continue
+                  # This unprivileged fetch reads the real dpkg status and writes
+                  # only this attempt's cache. The offline install owns system locks.
+                  label = 'download-' + str(attempt)
+                  remaining = deadline - time.monotonic()
+                  # Leave 65s for dpkg and cleanup. Cap the first download only
+                  # when its 55s cap plus retirement still leaves a 105s retry.
+                  seconds = remaining - 65
+                  if attempt == 1 and len(hosts) > 1 and remaining >= 165:
+                      seconds = 55
+                  try:
+                      result = apt(['apt-get', *options, *transport, '-o', 'Debug::NoLocking=true', '--download-only',
+                                    'install', '-y', *packages], label, seconds)
+                  except subprocess.TimeoutExpired:
+                      if not clean_timeout(label):
+                          raise
+                      print('Package download timed out on', host + '; restarting with fresh signed lists and archives',
+                            flush=True)
+                      continue
+                  if result.returncode != 0:
                       raise SystemExit(result.returncode)
+                  break
               remaining_budget(os.environ, reserve=120)
-              # Install only from this complete successful signed index set.
-              result = run(['sudo', 'apt-get', *options, *transport, 'install', '-y', *packages],
-                           cwd=Path.cwd(), env=environment, directory=directory,
-                           label='install', timeout=max(1, deadline-time.monotonic()-35),
-                           output_limit=1024**2, termination_grace=5, on_start=owners.append)
-              print(result.stdout, end='', flush=True)
-              print(result.stderr, end='', file=sys.stderr, flush=True)
+              require_retired()
+              # An interrupted dpkg run is never retried. This invocation cannot
+              # download a missing package, even if the mirror has since changed.
+              result = apt(['sudo', 'apt-get', *options, *transport, '--no-download', 'install', '-y', *packages],
+                           'install', deadline-time.monotonic()-35)
               status = result.returncode
               failed = status != 0
           finally:
               # A failed retirement preserves state; never delete under a live owner.
-              if any(owner.returncode is None for owner in owners):
-                  raise RuntimeError('unreaped provisioning owner; private state retained')
-              for owner in owners:
-                  try:
-                      os.killpg(owner.pid, 0)
-                  except ProcessLookupError:
-                      continue
-                  raise RuntimeError('live provisioning group; private state retained')
+              require_retired()
               if (state.parent != parent or state.resolve() != state or identity(state) != state_identity
                       or not stat.S_ISDIR(state.lstat().st_mode) or state.lstat().st_uid != os.getuid()
                       or state.lstat().st_mode & 0o022):
@@ -335,14 +374,14 @@ jobs:
               if failed:
                   try:
                       # Keep bounded actual channels even when run raises before
-                      # returning a CompletedProcess (notably its 75-second cap).
+                      # returning a CompletedProcess, including an interrupted download.
                       destination = Path.cwd() / 'artifacts/verification/ubuntu-provisioning'
                       destination.mkdir(parents=True, exist_ok=False, mode=0o700)
                       if destination.resolve() != destination:
                           raise RuntimeError('unsafe provisioning diagnostic directory')
                       stable = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode,
                                               value.st_nlink, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
-                      for label in ('update-1', 'update-2', 'install'):
+                      for label in ('update-1', 'download-1', 'update-2', 'download-2', 'install'):
                           for channel in ('stdout', 'stderr'):
                               if time.monotonic() >= deadline:
                                   raise RuntimeError('provisioning diagnostic deadline exhausted')
@@ -800,6 +839,41 @@ jobs:
           identity = lambda path: (path.lstat().st_dev, path.lstat().st_ino, path.lstat().st_uid)
           state_identity, capture_identity = identity(state), identity(directory)
           owners = []
+
+          def require_retired():
+              if any(owner.returncode is None for owner in owners):
+                  raise RuntimeError('unreaped provisioning owner; private state retained')
+              for owner in owners:
+                  try:
+                      os.killpg(owner.pid, 0)
+                  except ProcessLookupError:
+                      continue
+                  raise RuntimeError('live provisioning group; private state retained')
+
+          def clean_timeout(label):
+              require_retired()
+              if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
+                  return False
+              diagnostic = (r'^(?:E:|W:|Err:|WARNING:|Error:|sudo:|dpkg:|Selecting previously unselected package|Preparing to unpack|'
+                            r'Unpacking |Setting up |Processing triggers)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|'
+                            r'signature|Clearsigned|expired|unauthenticated|cannot be authenticated|weak hash|'
+                            r'Hash Sum mismatch|unexpected size|certificate verification failed')
+              for channel in ('stdout', 'stderr'):
+                  text = (directory / (label + '.' + channel)).read_text(errors='replace')
+                  if re.search(diagnostic, text, re.MULTILINE | re.IGNORECASE):
+                      return False
+              return True
+
+          def apt(command, label, seconds):
+              if seconds <= 0:
+                  raise RuntimeError('insufficient provisioning budget for ' + label)
+              result = run(command, cwd=Path.cwd(), env=environment, directory=directory,
+                           label=label, timeout=seconds, output_limit=1024**2,
+                           termination_grace=5, on_start=owners.append)
+              print(result.stdout, end='', flush=True)
+              print(result.stderr, end='', file=sys.stderr, flush=True)
+              return result
+
           failed = True
           try:
               for attempt in (1, 2):
@@ -812,12 +886,15 @@ jobs:
                               for line in canonical_source.splitlines(keepends=True)))
                   print('Ubuntu archive attempt', attempt, host, flush=True)
                   lists = state / ('lists-' + str(attempt))
+                  archives = state / ('archives-' + str(attempt))
                   lists.mkdir(mode=0o755)
+                  archives.mkdir(mode=0o755)
                   # Update needs no privilege with private writable state. Never
                   # reuse a failed attempt's Release or partially updated lists.
                   options = ['-o', 'Dir::Etc::sourcelist=' + sys.argv[1],
                              '-o', 'Dir::Etc::sourceparts=-',
                              '-o', 'Dir::State::lists=' + str(lists),
+                             '-o', 'Dir::Cache::archives=' + str(archives),
                              '-o', 'Dir::Cache::pkgcache=' + str(state / ('cache-' + str(attempt))),
                              '-o', 'Dir::Cache::srcpkgcache=' + str(state / ('source-cache-' + str(attempt)))]
                   transport = ['-o', 'Acquire::http::Timeout=20', '-o', 'Acquire::https::Timeout=20',
@@ -828,66 +905,67 @@ jobs:
                   # Give a healthy transfer time to finish. Both attempts share the
                   # original four-minute envelope, including installation and cleanup.
                   seconds = min(105, deadline - time.monotonic() - 85)
-                  if seconds <= 0:
-                      raise RuntimeError('insufficient time to update and install Ubuntu packages')
+                  label = 'update-' + str(attempt)
                   try:
-                      result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
-                                   cwd=Path.cwd(), env=environment, directory=directory,
-                                   label='update-' + str(attempt), timeout=seconds,
-                                   output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                      result = apt(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
+                                   label, seconds)
                   except subprocess.TimeoutExpired:
-                      if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
-                          raise
-                      # Retain the first attempt's channels. Never recover through a
-                      # known authentication error or retry an interrupted installation.
-                      channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
-                                  for c in ('stdout', 'stderr')]
-                      if any(re.search(r'^(?:E:|W:|Err:)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Clearsigned|expired',
-                                       text, re.MULTILINE | re.IGNORECASE) for text in channels):
+                      if not clean_timeout(label):
                           raise
                       print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
                       continue
-                  print(result.stdout, end='', flush=True)
-                  print(result.stderr, end='', file=sys.stderr, flush=True)
-                  if result.returncode == 0:
-                      break
-                  text = result.stdout + result.stderr
-                  errors = [line for line in text.splitlines() if line.startswith('E:')]
-                  integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
-                  safe_errors = True
-                  for line in errors:
-                      if line.startswith('E: Some index files failed'):
-                          continue
-                      if not line.startswith('E: Failed to fetch '):
-                          safe_errors = False
-                          break
-                      detail = line[len('E: Failed to fetch '):].split(None, 1)
-                      if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
-                          safe_errors = False
-                          break
-                  signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
-                  if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                  if result.returncode != 0:
+                      text = result.stdout + result.stderr
+                      errors = [line for line in text.splitlines() if line.startswith('E:')]
+                      integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
+                      safe_errors = True
+                      for line in errors:
+                          if line.startswith('E: Some index files failed'):
+                              continue
+                          if not line.startswith('E: Failed to fetch '):
+                              safe_errors = False
+                              break
+                          detail = line[len('E: Failed to fetch '):].split(None, 1)
+                          if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
+                              safe_errors = False
+                              break
+                      signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
+                      if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                          raise SystemExit(result.returncode)
+                      require_retired()
+                      continue
+                  # This unprivileged fetch reads the real dpkg status and writes
+                  # only this attempt's cache. The offline install owns system locks.
+                  label = 'download-' + str(attempt)
+                  remaining = deadline - time.monotonic()
+                  # Leave 65s for dpkg and cleanup. Cap the first download only
+                  # when its 55s cap plus retirement still leaves a 105s retry.
+                  seconds = remaining - 65
+                  if attempt == 1 and len(hosts) > 1 and remaining >= 165:
+                      seconds = 55
+                  try:
+                      result = apt(['apt-get', *options, *transport, '-o', 'Debug::NoLocking=true', '--download-only',
+                                    'install', '-y', *packages], label, seconds)
+                  except subprocess.TimeoutExpired:
+                      if not clean_timeout(label):
+                          raise
+                      print('Package download timed out on', host + '; restarting with fresh signed lists and archives',
+                            flush=True)
+                      continue
+                  if result.returncode != 0:
                       raise SystemExit(result.returncode)
+                  break
               remaining_budget(os.environ, reserve=120)
-              # Install only from this complete successful signed index set.
-              result = run(['sudo', 'apt-get', *options, *transport, 'install', '-y', *packages],
-                           cwd=Path.cwd(), env=environment, directory=directory,
-                           label='install', timeout=max(1, deadline-time.monotonic()-35),
-                           output_limit=1024**2, termination_grace=5, on_start=owners.append)
-              print(result.stdout, end='', flush=True)
-              print(result.stderr, end='', file=sys.stderr, flush=True)
+              require_retired()
+              # An interrupted dpkg run is never retried. This invocation cannot
+              # download a missing package, even if the mirror has since changed.
+              result = apt(['sudo', 'apt-get', *options, *transport, '--no-download', 'install', '-y', *packages],
+                           'install', deadline-time.monotonic()-35)
               status = result.returncode
               failed = status != 0
           finally:
               # A failed retirement preserves state; never delete under a live owner.
-              if any(owner.returncode is None for owner in owners):
-                  raise RuntimeError('unreaped provisioning owner; private state retained')
-              for owner in owners:
-                  try:
-                      os.killpg(owner.pid, 0)
-                  except ProcessLookupError:
-                      continue
-                  raise RuntimeError('live provisioning group; private state retained')
+              require_retired()
               if (state.parent != parent or state.resolve() != state or identity(state) != state_identity
                       or not stat.S_ISDIR(state.lstat().st_mode) or state.lstat().st_uid != os.getuid()
                       or state.lstat().st_mode & 0o022):
@@ -898,14 +976,14 @@ jobs:
               if failed:
                   try:
                       # Keep bounded actual channels even when run raises before
-                      # returning a CompletedProcess (notably its 75-second cap).
+                      # returning a CompletedProcess, including an interrupted download.
                       destination = Path.cwd() / 'artifacts/verification/ubuntu-provisioning'
                       destination.mkdir(parents=True, exist_ok=False, mode=0o700)
                       if destination.resolve() != destination:
                           raise RuntimeError('unsafe provisioning diagnostic directory')
                       stable = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode,
                                               value.st_nlink, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
-                      for label in ('update-1', 'update-2', 'install'):
+                      for label in ('update-1', 'download-1', 'update-2', 'download-2', 'install'):
                           for channel in ('stdout', 'stderr'):
                               if time.monotonic() >= deadline:
                                   raise RuntimeError('provisioning diagnostic deadline exhausted')
@@ -1361,6 +1439,41 @@ jobs:
           identity = lambda path: (path.lstat().st_dev, path.lstat().st_ino, path.lstat().st_uid)
           state_identity, capture_identity = identity(state), identity(directory)
           owners = []
+
+          def require_retired():
+              if any(owner.returncode is None for owner in owners):
+                  raise RuntimeError('unreaped provisioning owner; private state retained')
+              for owner in owners:
+                  try:
+                      os.killpg(owner.pid, 0)
+                  except ProcessLookupError:
+                      continue
+                  raise RuntimeError('live provisioning group; private state retained')
+
+          def clean_timeout(label):
+              require_retired()
+              if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
+                  return False
+              diagnostic = (r'^(?:E:|W:|Err:|WARNING:|Error:|sudo:|dpkg:|Selecting previously unselected package|Preparing to unpack|'
+                            r'Unpacking |Setting up |Processing triggers)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|'
+                            r'signature|Clearsigned|expired|unauthenticated|cannot be authenticated|weak hash|'
+                            r'Hash Sum mismatch|unexpected size|certificate verification failed')
+              for channel in ('stdout', 'stderr'):
+                  text = (directory / (label + '.' + channel)).read_text(errors='replace')
+                  if re.search(diagnostic, text, re.MULTILINE | re.IGNORECASE):
+                      return False
+              return True
+
+          def apt(command, label, seconds):
+              if seconds <= 0:
+                  raise RuntimeError('insufficient provisioning budget for ' + label)
+              result = run(command, cwd=Path.cwd(), env=environment, directory=directory,
+                           label=label, timeout=seconds, output_limit=1024**2,
+                           termination_grace=5, on_start=owners.append)
+              print(result.stdout, end='', flush=True)
+              print(result.stderr, end='', file=sys.stderr, flush=True)
+              return result
+
           failed = True
           try:
               for attempt in (1, 2):
@@ -1373,12 +1486,15 @@ jobs:
                               for line in canonical_source.splitlines(keepends=True)))
                   print('Ubuntu archive attempt', attempt, host, flush=True)
                   lists = state / ('lists-' + str(attempt))
+                  archives = state / ('archives-' + str(attempt))
                   lists.mkdir(mode=0o755)
+                  archives.mkdir(mode=0o755)
                   # Update needs no privilege with private writable state. Never
                   # reuse a failed attempt's Release or partially updated lists.
                   options = ['-o', 'Dir::Etc::sourcelist=' + sys.argv[1],
                              '-o', 'Dir::Etc::sourceparts=-',
                              '-o', 'Dir::State::lists=' + str(lists),
+                             '-o', 'Dir::Cache::archives=' + str(archives),
                              '-o', 'Dir::Cache::pkgcache=' + str(state / ('cache-' + str(attempt))),
                              '-o', 'Dir::Cache::srcpkgcache=' + str(state / ('source-cache-' + str(attempt)))]
                   transport = ['-o', 'Acquire::http::Timeout=20', '-o', 'Acquire::https::Timeout=20',
@@ -1389,66 +1505,67 @@ jobs:
                   # Give a healthy transfer time to finish. Both attempts share the
                   # original four-minute envelope, including installation and cleanup.
                   seconds = min(105, deadline - time.monotonic() - 85)
-                  if seconds <= 0:
-                      raise RuntimeError('insufficient time to update and install Ubuntu packages')
+                  label = 'update-' + str(attempt)
                   try:
-                      result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
-                                   cwd=Path.cwd(), env=environment, directory=directory,
-                                   label='update-' + str(attempt), timeout=seconds,
-                                   output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                      result = apt(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
+                                   label, seconds)
                   except subprocess.TimeoutExpired:
-                      if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
-                          raise
-                      # Retain the first attempt's channels. Never recover through a
-                      # known authentication error or retry an interrupted installation.
-                      channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
-                                  for c in ('stdout', 'stderr')]
-                      if any(re.search(r'^(?:E:|W:|Err:)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Clearsigned|expired',
-                                       text, re.MULTILINE | re.IGNORECASE) for text in channels):
+                      if not clean_timeout(label):
                           raise
                       print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
                       continue
-                  print(result.stdout, end='', flush=True)
-                  print(result.stderr, end='', file=sys.stderr, flush=True)
-                  if result.returncode == 0:
-                      break
-                  text = result.stdout + result.stderr
-                  errors = [line for line in text.splitlines() if line.startswith('E:')]
-                  integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
-                  safe_errors = True
-                  for line in errors:
-                      if line.startswith('E: Some index files failed'):
-                          continue
-                      if not line.startswith('E: Failed to fetch '):
-                          safe_errors = False
-                          break
-                      detail = line[len('E: Failed to fetch '):].split(None, 1)
-                      if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
-                          safe_errors = False
-                          break
-                  signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
-                  if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                  if result.returncode != 0:
+                      text = result.stdout + result.stderr
+                      errors = [line for line in text.splitlines() if line.startswith('E:')]
+                      integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
+                      safe_errors = True
+                      for line in errors:
+                          if line.startswith('E: Some index files failed'):
+                              continue
+                          if not line.startswith('E: Failed to fetch '):
+                              safe_errors = False
+                              break
+                          detail = line[len('E: Failed to fetch '):].split(None, 1)
+                          if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
+                              safe_errors = False
+                              break
+                      signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
+                      if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                          raise SystemExit(result.returncode)
+                      require_retired()
+                      continue
+                  # This unprivileged fetch reads the real dpkg status and writes
+                  # only this attempt's cache. The offline install owns system locks.
+                  label = 'download-' + str(attempt)
+                  remaining = deadline - time.monotonic()
+                  # Leave 65s for dpkg and cleanup. Cap the first download only
+                  # when its 55s cap plus retirement still leaves a 105s retry.
+                  seconds = remaining - 65
+                  if attempt == 1 and len(hosts) > 1 and remaining >= 165:
+                      seconds = 55
+                  try:
+                      result = apt(['apt-get', *options, *transport, '-o', 'Debug::NoLocking=true', '--download-only',
+                                    'install', '-y', *packages], label, seconds)
+                  except subprocess.TimeoutExpired:
+                      if not clean_timeout(label):
+                          raise
+                      print('Package download timed out on', host + '; restarting with fresh signed lists and archives',
+                            flush=True)
+                      continue
+                  if result.returncode != 0:
                       raise SystemExit(result.returncode)
+                  break
               remaining_budget(os.environ, reserve=120)
-              # Install only from this complete successful signed index set.
-              result = run(['sudo', 'apt-get', *options, *transport, 'install', '-y', *packages],
-                           cwd=Path.cwd(), env=environment, directory=directory,
-                           label='install', timeout=max(1, deadline-time.monotonic()-35),
-                           output_limit=1024**2, termination_grace=5, on_start=owners.append)
-              print(result.stdout, end='', flush=True)
-              print(result.stderr, end='', file=sys.stderr, flush=True)
+              require_retired()
+              # An interrupted dpkg run is never retried. This invocation cannot
+              # download a missing package, even if the mirror has since changed.
+              result = apt(['sudo', 'apt-get', *options, *transport, '--no-download', 'install', '-y', *packages],
+                           'install', deadline-time.monotonic()-35)
               status = result.returncode
               failed = status != 0
           finally:
               # A failed retirement preserves state; never delete under a live owner.
-              if any(owner.returncode is None for owner in owners):
-                  raise RuntimeError('unreaped provisioning owner; private state retained')
-              for owner in owners:
-                  try:
-                      os.killpg(owner.pid, 0)
-                  except ProcessLookupError:
-                      continue
-                  raise RuntimeError('live provisioning group; private state retained')
+              require_retired()
               if (state.parent != parent or state.resolve() != state or identity(state) != state_identity
                       or not stat.S_ISDIR(state.lstat().st_mode) or state.lstat().st_uid != os.getuid()
                       or state.lstat().st_mode & 0o022):
@@ -1459,14 +1576,14 @@ jobs:
               if failed:
                   try:
                       # Keep bounded actual channels even when run raises before
-                      # returning a CompletedProcess (notably its 75-second cap).
+                      # returning a CompletedProcess, including an interrupted download.
                       destination = Path.cwd() / 'artifacts/verification/ubuntu-provisioning'
                       destination.mkdir(parents=True, exist_ok=False, mode=0o700)
                       if destination.resolve() != destination:
                           raise RuntimeError('unsafe provisioning diagnostic directory')
                       stable = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode,
                                               value.st_nlink, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
-                      for label in ('update-1', 'update-2', 'install'):
+                      for label in ('update-1', 'download-1', 'update-2', 'download-2', 'install'):
                           for channel in ('stdout', 'stderr'):
                               if time.monotonic() >= deadline:
                                   raise RuntimeError('provisioning diagnostic deadline exhausted')
@@ -1924,6 +2041,41 @@ jobs:
           identity = lambda path: (path.lstat().st_dev, path.lstat().st_ino, path.lstat().st_uid)
           state_identity, capture_identity = identity(state), identity(directory)
           owners = []
+
+          def require_retired():
+              if any(owner.returncode is None for owner in owners):
+                  raise RuntimeError('unreaped provisioning owner; private state retained')
+              for owner in owners:
+                  try:
+                      os.killpg(owner.pid, 0)
+                  except ProcessLookupError:
+                      continue
+                  raise RuntimeError('live provisioning group; private state retained')
+
+          def clean_timeout(label):
+              require_retired()
+              if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
+                  return False
+              diagnostic = (r'^(?:E:|W:|Err:|WARNING:|Error:|sudo:|dpkg:|Selecting previously unselected package|Preparing to unpack|'
+                            r'Unpacking |Setting up |Processing triggers)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|'
+                            r'signature|Clearsigned|expired|unauthenticated|cannot be authenticated|weak hash|'
+                            r'Hash Sum mismatch|unexpected size|certificate verification failed')
+              for channel in ('stdout', 'stderr'):
+                  text = (directory / (label + '.' + channel)).read_text(errors='replace')
+                  if re.search(diagnostic, text, re.MULTILINE | re.IGNORECASE):
+                      return False
+              return True
+
+          def apt(command, label, seconds):
+              if seconds <= 0:
+                  raise RuntimeError('insufficient provisioning budget for ' + label)
+              result = run(command, cwd=Path.cwd(), env=environment, directory=directory,
+                           label=label, timeout=seconds, output_limit=1024**2,
+                           termination_grace=5, on_start=owners.append)
+              print(result.stdout, end='', flush=True)
+              print(result.stderr, end='', file=sys.stderr, flush=True)
+              return result
+
           failed = True
           try:
               for attempt in (1, 2):
@@ -1936,12 +2088,15 @@ jobs:
                               for line in canonical_source.splitlines(keepends=True)))
                   print('Ubuntu archive attempt', attempt, host, flush=True)
                   lists = state / ('lists-' + str(attempt))
+                  archives = state / ('archives-' + str(attempt))
                   lists.mkdir(mode=0o755)
+                  archives.mkdir(mode=0o755)
                   # Update needs no privilege with private writable state. Never
                   # reuse a failed attempt's Release or partially updated lists.
                   options = ['-o', 'Dir::Etc::sourcelist=' + sys.argv[1],
                              '-o', 'Dir::Etc::sourceparts=-',
                              '-o', 'Dir::State::lists=' + str(lists),
+                             '-o', 'Dir::Cache::archives=' + str(archives),
                              '-o', 'Dir::Cache::pkgcache=' + str(state / ('cache-' + str(attempt))),
                              '-o', 'Dir::Cache::srcpkgcache=' + str(state / ('source-cache-' + str(attempt)))]
                   transport = ['-o', 'Acquire::http::Timeout=20', '-o', 'Acquire::https::Timeout=20',
@@ -1952,66 +2107,67 @@ jobs:
                   # Give a healthy transfer time to finish. Both attempts share the
                   # original four-minute envelope, including installation and cleanup.
                   seconds = min(105, deadline - time.monotonic() - 85)
-                  if seconds <= 0:
-                      raise RuntimeError('insufficient time to update and install Ubuntu packages')
+                  label = 'update-' + str(attempt)
                   try:
-                      result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
-                                   cwd=Path.cwd(), env=environment, directory=directory,
-                                   label='update-' + str(attempt), timeout=seconds,
-                                   output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                      result = apt(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
+                                   label, seconds)
                   except subprocess.TimeoutExpired:
-                      if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
-                          raise
-                      # Retain the first attempt's channels. Never recover through a
-                      # known authentication error or retry an interrupted installation.
-                      channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
-                                  for c in ('stdout', 'stderr')]
-                      if any(re.search(r'^(?:E:|W:|Err:)|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signature|Clearsigned|expired',
-                                       text, re.MULTILINE | re.IGNORECASE) for text in channels):
+                      if not clean_timeout(label):
                           raise
                       print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
                       continue
-                  print(result.stdout, end='', flush=True)
-                  print(result.stderr, end='', file=sys.stderr, flush=True)
-                  if result.returncode == 0:
-                      break
-                  text = result.stdout + result.stderr
-                  errors = [line for line in text.splitlines() if line.startswith('E:')]
-                  integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
-                  safe_errors = True
-                  for line in errors:
-                      if line.startswith('E: Some index files failed'):
-                          continue
-                      if not line.startswith('E: Failed to fetch '):
-                          safe_errors = False
-                          break
-                      detail = line[len('E: Failed to fetch '):].split(None, 1)
-                      if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
-                          safe_errors = False
-                          break
-                  signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
-                  if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                  if result.returncode != 0:
+                      text = result.stdout + result.stderr
+                      errors = [line for line in text.splitlines() if line.startswith('E:')]
+                      integrity = re.search(r'Hash Sum mismatch|File has unexpected size \(', text)
+                      safe_errors = True
+                      for line in errors:
+                          if line.startswith('E: Some index files failed'):
+                              continue
+                          if not line.startswith('E: Failed to fetch '):
+                              safe_errors = False
+                              break
+                          detail = line[len('E: Failed to fetch '):].split(None, 1)
+                          if len(detail) > 1 and not re.match(r'Hash Sum mismatch|File has unexpected size \(', detail[1]):
+                              safe_errors = False
+                              break
+                      signature = re.search(r'NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired', text)
+                      if attempt == 2 or result.returncode != 100 or not integrity or not errors or not safe_errors or signature:
+                          raise SystemExit(result.returncode)
+                      require_retired()
+                      continue
+                  # This unprivileged fetch reads the real dpkg status and writes
+                  # only this attempt's cache. The offline install owns system locks.
+                  label = 'download-' + str(attempt)
+                  remaining = deadline - time.monotonic()
+                  # Leave 65s for dpkg and cleanup. Cap the first download only
+                  # when its 55s cap plus retirement still leaves a 105s retry.
+                  seconds = remaining - 65
+                  if attempt == 1 and len(hosts) > 1 and remaining >= 165:
+                      seconds = 55
+                  try:
+                      result = apt(['apt-get', *options, *transport, '-o', 'Debug::NoLocking=true', '--download-only',
+                                    'install', '-y', *packages], label, seconds)
+                  except subprocess.TimeoutExpired:
+                      if not clean_timeout(label):
+                          raise
+                      print('Package download timed out on', host + '; restarting with fresh signed lists and archives',
+                            flush=True)
+                      continue
+                  if result.returncode != 0:
                       raise SystemExit(result.returncode)
+                  break
               remaining_budget(os.environ, reserve=120)
-              # Install only from this complete successful signed index set.
-              result = run(['sudo', 'apt-get', *options, *transport, 'install', '-y', *packages],
-                           cwd=Path.cwd(), env=environment, directory=directory,
-                           label='install', timeout=max(1, deadline-time.monotonic()-35),
-                           output_limit=1024**2, termination_grace=5, on_start=owners.append)
-              print(result.stdout, end='', flush=True)
-              print(result.stderr, end='', file=sys.stderr, flush=True)
+              require_retired()
+              # An interrupted dpkg run is never retried. This invocation cannot
+              # download a missing package, even if the mirror has since changed.
+              result = apt(['sudo', 'apt-get', *options, *transport, '--no-download', 'install', '-y', *packages],
+                           'install', deadline-time.monotonic()-35)
               status = result.returncode
               failed = status != 0
           finally:
               # A failed retirement preserves state; never delete under a live owner.
-              if any(owner.returncode is None for owner in owners):
-                  raise RuntimeError('unreaped provisioning owner; private state retained')
-              for owner in owners:
-                  try:
-                      os.killpg(owner.pid, 0)
-                  except ProcessLookupError:
-                      continue
-                  raise RuntimeError('live provisioning group; private state retained')
+              require_retired()
               if (state.parent != parent or state.resolve() != state or identity(state) != state_identity
                       or not stat.S_ISDIR(state.lstat().st_mode) or state.lstat().st_uid != os.getuid()
                       or state.lstat().st_mode & 0o022):
@@ -2022,14 +2178,14 @@ jobs:
               if failed:
                   try:
                       # Keep bounded actual channels even when run raises before
-                      # returning a CompletedProcess (notably its 75-second cap).
+                      # returning a CompletedProcess, including an interrupted download.
                       destination = Path.cwd() / 'artifacts/verification/ubuntu-provisioning'
                       destination.mkdir(parents=True, exist_ok=False, mode=0o700)
                       if destination.resolve() != destination:
                           raise RuntimeError('unsafe provisioning diagnostic directory')
                       stable = lambda value: (value.st_dev, value.st_ino, value.st_uid, value.st_mode,
                                               value.st_nlink, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
-                      for label in ('update-1', 'update-2', 'install'):
+                      for label in ('update-1', 'download-1', 'update-2', 'download-2', 'install'):
                           for channel in ('stdout', 'stderr'):
                               if time.monotonic() >= deadline:
                                   raise RuntimeError('provisioning diagnostic deadline exhausted')

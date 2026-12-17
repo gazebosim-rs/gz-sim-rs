@@ -1215,15 +1215,24 @@ ordering breaks ties and provides the default when no probe completes.
 The probe supplies a hostname for APT. It cannot supply package bytes, keys
 or indexes. Explicit security-only sources keep their original endpoint.
 All suites, components, requested packages, signed metadata, Release hashes
-and install checks remain in force. An update gets up to 105 seconds while
-reserving 85 seconds for installation and cleanup, within the original
-225-second provisioning budget. One slow update can restart on the alternate
-archive with empty lists after its process has retired, provided there is still
-time and it has emitted no APT or authentication error. The integrity-only
-retry for a completed update still applies. Both paths share a maximum of
-two attempts. An interrupted install remains a failure. The tests exercise
-slow-first and slow-both paths, exact range selection, unknown hosts, and
-signature rejection.
+and install checks remain in force. APT gets up to 105 seconds for an index
+update, in the original 225-second provisioning budget. It then fetches the
+requested packages and their selected dependencies and upgrades with
+`--download-only`. The first fetch on a fast index update is capped at 55
+seconds when a second archive is available. Each attempt has its own package
+lists, cache and archive directory. The download runs as the runner user and
+reads the real package database without taking system installation locks.
+
+If the update or download times out, the runner can restart on the second
+archive after the first process group has retired. It requires sufficient
+time and clean diagnostics. The new attempt authenticates its own signed
+indexes and downloads all required packages. An index integrity failure
+still has the existing narrowly checked retry. All paths share a maximum of
+two attempts. APT then installs once with `--no-download` against the
+successful attempt’s lists and archives, under normal system and dpkg locks.
+An interrupted installation fails
+the job. The runner retains bounded update, download and installation
+diagnostics on failure.
 
 Local `--staged` reuse is an explicit paired input:
 `GZ_VERIFY_STAGED_REUSE_PROOF` selects the Root-authenticated original manifest,

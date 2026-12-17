@@ -3,9 +3,8 @@
 """Exercise bootstrap shell argv and private APT selection without host actions.
 
 Shell tests substitute command recorders for sudo/APT. The real apt-cache query uses
-only synthetic cached indexes; a loopback APT update checks immutable addressing
-and byte rejection. None of these controls establishes signatures,
-package installation or hosted qualification.
+only synthetic cached indexes; loopback tests check immutable index addressing,
+archive download and an isolated upgrade/install in a private dpkg sysroot.
 """
 import json
 import hashlib
@@ -83,30 +82,55 @@ class UbuntuBootstrapSources(unittest.TestCase):
                         'with patch.object(pathlib.Path, "read_text", selected):\n'
                         '    sys.argv = sys.argv[1:]\n'
                         '    exec(compile(sys.stdin.read(), "<actual-bootstrap>", "exec"))\n'),
-            'sudo': '#!/bin/sh\ncase "$1" in apt-get) exec "$@";; /bin/rm) test "${APT_CLEANUP_EXIT:-0}" = 0 || exit "$APT_CLEANUP_EXIT"; exec "$@";; *) exit 89;; esac\n',
-            'apt-get': ('#!/usr/bin/python3\nimport json,os,sys,pathlib,subprocess,time\n'
-                        'source = sys.argv[sys.argv.index("-o")+1].split("=",1)[1]\n'
-                        'with open(source) as f: selected = f.read()\n'
-                        'record = pathlib.Path(os.environ["APT_RECORD"])\n'
-                        'previous = [json.loads(x) for x in record.read_text().splitlines()] if record.exists() else []\n'
-                        'row = {"argv":sys.argv[1:],"source":selected,"mode":os.stat(source).st_mode & 0o777}\n'
-                        'with record.open("a") as f: f.write(json.dumps(row)+chr(10))\n'
-                        'if "update" not in sys.argv:\n'
-                        '    if os.environ.get("APT_REPLACE_STATE") == "1":\n'
-                        '        option=next(x for x in sys.argv if x.startswith("Dir::State::lists="))\n'
-                        '        state=pathlib.Path(option.split("=",1)[1]).parent\n'
-                        '        state.rename(state.with_name(state.name+"-retained"));state.mkdir(mode=0o755)\n'
-                        '    raise SystemExit(0)\n'
-                        'if os.environ.get("APT_STALL") == "1" or (os.environ.get("APT_STALL") == "first" and not previous):\n'
-                        '    print(os.environ.get("APT_STALL_LINE","partial actual APT stdout"),flush=True);print("partial actual APT stderr",file=sys.stderr,flush=True);time.sleep(8)\n'
-                        'if os.environ.get("APT_REAL_UPDATE") == "1":\n'
-                        '    p=subprocess.run(["/usr/bin/apt-get",*sys.argv[1:]],capture_output=True,text=True,timeout=10)\n'
-                        '    print(p.stdout,end="");print(p.stderr,end="",file=sys.stderr);raise SystemExit(p.returncode)\n'
-                        'index=sum("update" in r["argv"] for r in previous)\n'
-                        'exits=os.environ["APT_UPDATE_EXIT"].split(",")\n'
-                        'status=int(exits[min(index,len(exits)-1)])\n'
-                        'if status: print(os.environ.get("APT_UPDATE_MESSAGE", ""),file=sys.stderr)\n'
-                        'raise SystemExit(status)\n'),
+            'sudo': '#!/bin/sh\ncase "$1" in apt-get) export APT_TEST_SUDO=1; exec "$@";; /bin/rm) test "${APT_CLEANUP_EXIT:-0}" = 0 || exit "$APT_CLEANUP_EXIT"; exec "$@";; *) exit 89;; esac\n',
+            'apt-get': textwrap.dedent('''\
+                #!/usr/bin/python3
+                import json, os, pathlib, subprocess, sys, time
+                argv = sys.argv[1:]
+                def option(name):
+                    return pathlib.Path(next(x.split("=", 1)[1] for x in argv if x.startswith(name + "=")))
+                source = option("Dir::Etc::sourcelist")
+                record = pathlib.Path(os.environ["APT_RECORD"])
+                previous = [json.loads(x) for x in record.read_text().splitlines()] if record.exists() else []
+                phase = "update" if "update" in argv else "fetch" if "--download-only" in argv else "apply"
+                row = {"argv": argv, "source": source.read_text(), "mode": source.stat().st_mode & 0o777,
+                       "phase": phase, "sudo": os.environ.get("APT_TEST_SUDO") == "1"}
+                if phase != "update":
+                    archives = option("Dir::Cache::archives")
+                    row["partial"] = (archives / "partial/stalled.deb").exists()
+                    row["cached"] = (archives / "complete.deb").exists()
+                with record.open("a") as f:
+                    f.write(json.dumps(row) + chr(10))
+                index = sum(r["phase"] == phase for r in previous)
+                stall = os.environ.get("APT_STALL" if phase == "update" else "APT_" + phase.upper() + "_STALL")
+                if stall == "1" or (stall == "first" and index == 0):
+                    if phase == "fetch":
+                        (archives / "partial").mkdir(parents=True, exist_ok=True)
+                        (archives / "partial/stalled.deb").write_bytes(b"incomplete")
+                    line = os.environ.get("APT_STALL_LINE", "partial actual APT stdout")
+                    print(line, flush=True)
+                    print("partial actual APT stderr", file=sys.stderr, flush=True)
+                    time.sleep(8)
+                if phase == "update" and os.environ.get("APT_REAL_UPDATE") == "1":
+                    p = subprocess.run(["/usr/bin/apt-get", *argv], capture_output=True, text=True, timeout=10)
+                    print(p.stdout, end="")
+                    print(p.stderr, end="", file=sys.stderr)
+                    sys.exit(p.returncode)
+                exits = os.environ.get("APT_" + phase.upper() + "_EXIT", "0").split(",")
+                status = int(exits[min(index, len(exits)-1)])
+                if status:
+                    print(os.environ.get("APT_" + phase.upper() + "_MESSAGE", ""), file=sys.stderr)
+                elif phase == "fetch":
+                    assert not row["partial"], "incomplete archive was reused on retry"
+                    (archives / "complete.deb").write_bytes(b"verified fixture")
+                elif phase == "apply":
+                    assert "--no-download" in argv and row["cached"] and not row["partial"]
+                if phase == "apply" and os.environ.get("APT_REPLACE_STATE") == "1":
+                    state = option("Dir::State::lists").parent
+                    state.rename(state.with_name(state.name + "-retained"))
+                    state.mkdir(mode=0o755)
+                sys.exit(status)
+                '''),
         }
         for name, source in fixtures.items():
             path = commands / name
@@ -119,15 +143,22 @@ class UbuntuBootstrapSources(unittest.TestCase):
             '    if calls>int(environment.get("APT_BUDGET_CALLS","99")): raise RuntimeError("expired budget")\n'
             '    value=float(environment.get("GZ_VERIFY_DEADLINE", "inf"))-time.monotonic()-reserve\n'
             '    if value<=0: raise RuntimeError("expired inherited budget")\n'
-            '    return min(225,value)\n'
+            '    return min(float(environment.get("APT_AVAILABLE", "225")),value)\n'
             'def run(command,**kw):\n'
             '    assert kw["output_limit"]==1024**2 and kw["termination_grace"]==5\n'
             '    timeout=min(kw["timeout"],float(kw["env"]["GZ_VERIFY_DEADLINE"])-time.monotonic()-10)\n'
-            '    stalled=kw["env"].get("APT_STALL")\n'
-            '    if (stalled=="1" and kw["label"].startswith("update")) or (stalled=="first" and kw["label"]=="update-1"): timeout=min(timeout,0.75)\n'
+            '    if "apt-get" in command:\n'
+            '        phase="update" if "update" in command else "fetch" if "--download-only" in command else "apply"\n'
+            '        stalled=kw["env"].get("APT_STALL" if phase=="update" else "APT_"+phase.upper()+"_STALL")\n'
+            '        if stalled: timeout=min(timeout,0.75)\n'
             '    if timeout<=0: raise RuntimeError("expired child budget")\n'
             '    p=subprocess.Popen(command,cwd=kw["cwd"],env=kw["env"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)\n'
-            '    if kw.get("on_start"): kw["on_start"](p)\n'
+            '    if kw.get("on_start"):\n'
+            '        owner=p\n'
+            '        if "--download-only" in command and kw["env"].get("APT_UNREAPED_FETCH"):\n'
+            '            from types import SimpleNamespace\n'
+            '            owner=SimpleNamespace(pid=p.pid,returncode=None)\n'
+            '        kw["on_start"](owner)\n'
             '    try: out,err=p.communicate(timeout=timeout)\n'
             '    except BaseException:\n'
             '        p.kill();out,err=p.communicate()\n'
@@ -163,7 +194,7 @@ class UbuntuBootstrapSources(unittest.TestCase):
             with self.subTest(block=index):
                 status, records = self.capture(block)
                 self.assertEqual(status, 0)
-                self.assertEqual(len(records), 2)
+                self.assertEqual(len(records), 3)
                 for row in records:
                     options, _ = apt_arguments(row)
                     # An exact external APT interface leaves all authentication,
@@ -171,6 +202,9 @@ class UbuntuBootstrapSources(unittest.TestCase):
                     expected = {key: options[key] for key in (
                         'Dir::Etc::sourcelist', 'Dir::State::lists',
                         'Dir::Cache::pkgcache', 'Dir::Cache::srcpkgcache')}
+                    expected['Dir::Cache::archives'] = options['Dir::Cache::archives']
+                    if '--download-only' in row:
+                        expected['Debug::NoLocking'] = 'true'
                     expected['Dir::Etc::sourceparts'] = '-'
                     expected.update({'Acquire::http::Timeout': '20', 'Acquire::https::Timeout': '20',
                                      'Acquire::Retries': '1'})
@@ -180,8 +214,11 @@ class UbuntuBootstrapSources(unittest.TestCase):
                                          'Acquire::http::Max-Age': '0',
                                          'Acquire::https::Max-Age': '0', 'Acquire::Languages': 'none'})
                     self.assertEqual(options, expected)
-                self.assertEqual(apt_arguments(records[0])[0]['Dir::State::lists'],
-                                 apt_arguments(records[1])[0]['Dir::State::lists'])
+                self.assertEqual(len({apt_arguments(row)[0]['Dir::State::lists'] for row in records}), 1)
+                archives = Path(apt_arguments(records[1])[0]['Dir::Cache::archives'])
+                self.assertEqual(str(archives), apt_arguments(records[2])[0]['Dir::Cache::archives'])
+                self.assertEqual(archives.parent, Path(apt_arguments(records[1])[0]['Dir::State::lists']).parent)
+                self.assertFalse(archives.exists())
                 self.assertFalse(Path(apt_arguments(records[0])[0]['Dir::State::lists']).exists())
                 selected = Path(apt_arguments(records[0])[0]['Dir::Etc::sourcelist'])
                 self.assertEqual(selected.parent, self.directory)
@@ -196,11 +233,15 @@ class UbuntuBootstrapSources(unittest.TestCase):
                                             'URIs: https://archive.ubuntu.com/ubuntu\nBy-Hash: force\nTargets: Packages\n').replace(
                                                 'URIs: https://security.ubuntu.com/ubuntu\n',
                                                 'URIs: https://security.ubuntu.com/ubuntu\nBy-Hash: force\nTargets: Packages\n')
-                self.assertEqual([row['source'] for row in self.captured_sources], [expected, expected])
-                self.assertEqual([row['mode'] for row in self.captured_sources], [0o600, 0o600])
+                self.assertEqual([row['source'] for row in self.captured_sources], [expected] * 3)
+                self.assertEqual([row['mode'] for row in self.captured_sources], [0o600] * 3)
                 self.assertEqual(self.native.read_text(), NATIVE_TEXT)
                 self.assertEqual(apt_arguments(records[0])[1], ['--error-on=any', 'update'])
-                self.assertEqual(apt_arguments(records[1])[1], ['install', '-y', *PACKAGES])
+                for row, flag in zip(records[1:], ['--download-only', '--no-download']):
+                    args = apt_arguments(row)[1]
+                    self.assertIn(flag, args)
+                    self.assertEqual([arg for arg in args if arg != flag], ['install', '-y', *PACKAGES])
+                self.assertTrue(self.captured_sources[-1]['sudo'])
 
     def test_failed_update_stops_every_block_before_install_without_retry(self):
         for index, block in enumerate(self.blocks):
@@ -229,8 +270,8 @@ class UbuntuBootstrapSources(unittest.TestCase):
         for block in self.blocks:
             status, rows = self.capture(block, '100,0', integrity + blank)
             self.assertEqual(status, 0)
-            self.assertEqual([apt_arguments(row)[1][0] for row in rows],
-                             ['--error-on=any', '--error-on=any', 'install'])
+            self.assertEqual([row['phase'] for row in self.captured_sources],
+                             ['update', 'update', 'fetch', 'apply'])
             paths = [apt_arguments(row)[0]['Dir::State::lists'] for row in rows]
             self.assertNotEqual(paths[0], paths[1])
             self.assertEqual(paths[1], paths[2])
@@ -273,8 +314,8 @@ class UbuntuBootstrapSources(unittest.TestCase):
         for block in self.blocks:
             status, rows = self.capture(block, extra={**hosts, 'APT_STALL': 'first'})
             self.assertEqual(status, 0, self.last_result.stderr)
-            self.assertEqual([apt_arguments(row)[1][0] for row in rows],
-                             ['--error-on=any', '--error-on=any', 'install'])
+            self.assertEqual([row['phase'] for row in self.captured_sources],
+                             ['update', 'update', 'fetch', 'apply'])
             self.assertIn('URIs: https://azure.archive.ubuntu.com/ubuntu', self.captured_sources[0]['source'])
             self.assertIn('URIs: https://us.archive.ubuntu.com/ubuntu', self.captured_sources[1]['source'])
             self.assertEqual(self.captured_sources[1]['source'], self.captured_sources[2]['source'])
@@ -297,6 +338,96 @@ class UbuntuBootstrapSources(unittest.TestCase):
         status, rows = self.capture(self.blocks[0], 100, 'E: BADSIG', extra=hosts)
         self.assertNotEqual(status, 0)
         self.assertEqual(len(rows), 1)
+
+    def test_package_transfer_timeout_restarts_without_reusing_partial_archives(self):
+        hosts = {'GZ_APT_ARCHIVE_HOSTS': 'azure.archive.ubuntu.com us.archive.ubuntu.com'}
+        for block in self.blocks:
+            status, argv = self.capture(block, extra={**hosts, 'APT_FETCH_STALL': 'first',
+                'APT_STALL_LINE': 'Get:11 https://azure.archive.ubuntu.com/ubuntu mesa-vulkan-drivers'})
+            self.assertEqual(status, 0, self.last_result.stderr)
+            rows = self.captured_sources
+            self.assertEqual([r['phase'] for r in rows], ['update', 'fetch', 'update', 'fetch', 'apply'])
+            self.assertEqual([r['sudo'] for r in rows], [False, False, False, False, True])
+            options = [apt_arguments(row)[0] for row in argv]
+            for key in ('Dir::State::lists', 'Dir::Cache::pkgcache', 'Dir::Cache::srcpkgcache'):
+                values = [o[key] for o in options]
+                self.assertEqual(values[:2], [values[0]] * 2)
+                self.assertEqual(values[2:], [values[2]] * 3)
+                self.assertNotEqual(values[0], values[2])
+            self.assertNotEqual(options[1]['Dir::Cache::archives'], options[3]['Dir::Cache::archives'])
+            self.assertEqual(options[3]['Dir::Cache::archives'], options[4]['Dir::Cache::archives'])
+            self.assertFalse(rows[3]['partial'] or rows[3]['cached'])
+            self.assertTrue(rows[4]['cached'])
+            for row in rows[:2]:
+                self.assertIn('https://azure.archive.ubuntu.com/ubuntu', row['source'])
+            for row in rows[2:]:
+                self.assertIn('https://us.archive.ubuntu.com/ubuntu', row['source'])
+                self.assertIn('https://security.ubuntu.com/ubuntu', row['source'])
+                self.assertIn('Signed-By: ' + KEYRING, row['source'])
+            self.assertEqual(list(self.directory.glob('gz-apt-*')), [])
+
+    def test_package_transfer_refuses_uncertain_failures_and_exhausted_budget(self):
+        block = self.blocks[0]
+        hosts = {'GZ_APT_ARCHIVE_HOSTS': 'azure.archive.ubuntu.com us.archive.ubuntu.com'}
+        messages = (
+            'E: Unable to fetch some archives',
+            'Err:4 archive noble package',
+            'W: The repository is not signed',
+            'WARNING: The following packages cannot be authenticated!',
+            'Hash Sum mismatch',
+            'dpkg: error processing archive',
+            'Preparing to unpack fixture.deb',
+        )
+        for message in messages:
+            with self.subTest(message=message):
+                status, _ = self.capture(block, extra={**hosts, 'APT_FETCH_STALL': 'first',
+                                                       'APT_STALL_LINE': message})
+                self.assertNotEqual(status, 0)
+                self.assertEqual([r['phase'] for r in self.captured_sources], ['update', 'fetch'])
+                self.assertIn(message, self.last_result.stdout)
+                self.assertIn('partial actual APT stderr', self.last_result.stderr)
+        for extra, phases in [
+                ({'APT_FETCH_EXIT': '100', 'APT_FETCH_MESSAGE': 'E: Hash Sum mismatch'},
+                 ['update', 'fetch']),
+                ({'APT_AVAILABLE': '96', 'APT_FETCH_STALL': 'first'}, ['update', 'fetch']),
+                ({'GZ_APT_ARCHIVE_HOSTS': 'archive.ubuntu.com', 'APT_FETCH_STALL': 'first'},
+                 ['update', 'fetch']),
+                ({'APT_FETCH_STALL': '1'}, ['update', 'fetch', 'update', 'fetch']),
+                ({'APT_STALL': 'first', 'APT_FETCH_STALL': 'first'}, ['update', 'update', 'fetch'])]:
+            with self.subTest(extra=extra):
+                status, _ = self.capture(block, extra={**hosts, **extra})
+                self.assertNotEqual(status, 0)
+                self.assertEqual([r['phase'] for r in self.captured_sources], phases)
+        status, rows = self.capture(block, extra={**hosts, 'APT_AVAILABLE': '1'})
+        self.assertNotEqual(status, 0)
+        self.assertEqual(rows, [])
+
+    def test_unreaped_package_fetch_preserves_state_and_never_switches_mirrors(self):
+        status, records = self.capture(self.blocks[0], extra={
+            'GZ_APT_ARCHIVE_HOSTS': 'azure.archive.ubuntu.com us.archive.ubuntu.com',
+            'APT_FETCH_STALL': 'first', 'APT_UNREAPED_FETCH': '1'})
+        self.assertNotEqual(status, 0)
+        self.assertEqual([row['phase'] for row in self.captured_sources], ['update', 'fetch'])
+        self.assertIn('unreaped provisioning owner', self.last_result.stderr)
+        archives = Path(apt_arguments(records[-1])[0]['Dir::Cache::archives'])
+        self.assertTrue((archives / 'partial/stalled.deb').exists())
+        self.assertTrue(list(self.directory.glob('gz-apt-capture-*')))
+
+    def test_offline_apply_retains_failure_and_never_repeats_partial_dpkg_writes(self):
+        hosts = {'GZ_APT_ARCHIVE_HOSTS': 'azure.archive.ubuntu.com us.archive.ubuntu.com'}
+        for extra in [{'APT_APPLY_EXIT': '42', 'APT_APPLY_MESSAGE': 'dpkg: configuration failed'},
+                      {'APT_APPLY_STALL': '1', 'APT_STALL_LINE': 'Unpacking review-package'}]:
+            with self.subTest(extra=extra):
+                status, _ = self.capture(self.blocks[0], extra={**hosts, **extra})
+                self.assertNotEqual(status, 0)
+                self.assertEqual([r['phase'] for r in self.captured_sources], ['update', 'fetch', 'apply'])
+                self.assertIn('--no-download', self.captured_sources[-1]['argv'])
+                if 'APT_APPLY_EXIT' in extra:
+                    self.assertEqual(status, 42)
+                    self.assertIn(extra['APT_APPLY_MESSAGE'], self.last_result.stderr)
+                else:
+                    self.assertIn(extra['APT_STALL_LINE'], self.last_result.stdout)
+                    self.assertIn('TimeoutExpired', self.last_result.stderr)
 
     def test_runner_uses_completed_range_to_rank_only_ubuntu_archives(self):
         probe = self.directory / 'probe'
@@ -337,7 +468,7 @@ class UbuntuBootstrapSources(unittest.TestCase):
             with self.subTest(extra=extra):
                 status, rows = self.capture(self.blocks[0], extra=extra)
                 self.assertNotEqual(status, 0)
-                self.assertEqual(len(rows), 2)
+                self.assertEqual(len(rows), 3)
                 state = Path(apt_arguments(rows[-1])[0]['Dir::State::lists']).parent
                 self.assertTrue(state.exists(), 'failed cleanup must retain remaining state')
                 self.assertTrue(list(self.directory.glob('gz-apt-capture-*')))
@@ -440,8 +571,8 @@ class UbuntuBootstrapSources(unittest.TestCase):
                                            'http://127.0.0.1:' + str(server.server_port))
             status, rows = self.capture(block, extra={'APT_REAL_UPDATE': '1', 'APT_CONFIG': str(config)})
             self.assertEqual(status, 0)
-            self.assertEqual([apt_arguments(row)[1][0] for row in rows],
-                             ['--error-on=any', '--error-on=any', 'install'])
+            self.assertEqual([row['phase'] for row in self.captured_sources],
+                             ['update', 'update', 'fetch', 'apply'])
             lists = [apt_arguments(row)[0]['Dir::State::lists'] for row in rows]
             self.assertNotEqual(lists[0], lists[1])
             self.assertEqual(lists[1], lists[2])
@@ -571,6 +702,133 @@ class UbuntuBootstrapSources(unittest.TestCase):
             thread.join(timeout=2)
             self.assertFalse(thread.is_alive())
             self.assertLess(time.monotonic(), deadline)
+
+    def test_real_debs_upgrade_and_install_offline_only_after_complete_download(self):
+        # Use actual build-step switches and native APT/dpkg. All status, files,
+        # locks, logs and script-free packages belong to this temporary sysroot.
+        status, rows = self.capture(self.blocks[0])
+        self.assertEqual(status, 0, self.last_result.stderr)
+        phases = []
+        for row in rows[1:]:
+            options, args = apt_arguments(row)
+            flags = [arg for arg in args if arg not in PACKAGES]
+            if 'Debug::NoLocking' in options:
+                flags = ['-o', 'Debug::NoLocking=' + options['Debug::NoLocking'], *flags]
+            phases.append(flags)
+        root = self.directory
+        repo, sysroot = root / 'repo', root / 'sysroot'
+        db = sysroot / 'var/lib/dpkg'
+        for path in [repo, db / 'updates', db / 'info', db / 'triggers', sysroot / 'var/log',
+                     root / 'archives/partial', root / 'lists/partial', root / 'config.d',
+                     root / 'logs', root / 'state']:
+            path.mkdir(parents=True, exist_ok=True)
+        (db / 'status').write_bytes(b'')
+        wrapper = root / 'private-dpkg'
+        wrapper.write_text(textwrap.dedent('''\
+            #!/usr/bin/python3
+            import os, sys
+            root = os.environ['FIXTURE_ROOT']
+            db = root + '/var/lib/dpkg'
+            args = iter(sys.argv[1:])
+            for arg in args:
+                if arg == '--admindir' and next(args, '').rstrip('/') == db:
+                    continue
+                if arg.rstrip('/') == '--admindir=' + db:
+                    continue
+                if arg.startswith(('--admindir', '--instdir', '--root')):
+                    sys.exit('dpkg override outside the fixture')
+            os.execv('/usr/bin/dpkg', ['dpkg', '--root=' + root, '--force-not-root',
+                                      '--log=' + root + '/var/log/dpkg.log', *sys.argv[1:]])
+            '''))
+        wrapper.chmod(0o755)
+        options = {
+            'Dir::Etc::main': '/dev/null', 'Dir::Etc::parts': root / 'config.d',
+            'Dir::Etc::sourcelist': root / 'sources.list', 'Dir::Etc::sourceparts': '-',
+            'Dir::Etc::preferences': '/dev/null', 'Dir::Etc::preferencesparts': root / 'config.d',
+            'Dir::State': root / 'state', 'Dir::State::status': db / 'status',
+            'Dir::State::extended_states': root / 'extended', 'Dir::State::lists': root / 'lists',
+            'Dir::Cache': root, 'Dir::Cache::archives': root / 'archives',
+            'Dir::Cache::pkgcache': root / 'cache', 'Dir::Cache::srcpkgcache': root / 'src-cache',
+            'Dir::Log': root / 'logs', 'Dir::Bin::dpkg': wrapper, 'DPkg::Use-Pty': '0',
+            'Acquire::http::Proxy': 'DIRECT', 'APT::Sandbox::User': pwd.getpwuid(os.getuid()).pw_name,
+        }
+        config = root / 'apt.conf'
+        config.write_text(''.join(f'{key} "{value}";\n' for key, value in options.items()))
+        env = dict(os.environ, APT_CONFIG=str(config), FIXTURE_ROOT=str(sysroot), LC_ALL='C')
+        def run(argv, expected=0):
+            result = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+            return result.stdout
+        records = []
+        payload = 'usr/share/gz-apt-fixture'
+        for name, version, dependency in [('runtime', 1, ''), ('runtime', 2, ''),
+                                          ('tool', 2, 'Depends: gz-fixture-runtime (= 2)\n')]:
+            package = 'gz-fixture-' + name
+            source = root / (package + str(version))
+            (source / 'DEBIAN').mkdir(parents=True)
+            (source / payload).mkdir(parents=True)
+            (source / payload / name).write_text(str(version))
+            control = (f'Package: {package}\nVersion: {version}\nArchitecture: all\n'
+                       f'Maintainer: Test <test@example.invalid>\n{dependency}Description: Fixture\n')
+            (source / 'DEBIAN/control').write_text(control)
+            archive = repo / f'{package}_{version}_all.deb'
+            run(['/usr/bin/dpkg-deb', '-Znone', '--build', source, archive])
+            if version == 1:
+                run([wrapper, '--install', archive])
+            else:
+                data = archive.read_bytes()
+                records.append(control + f'Filename: {archive.name}\nSize: {len(data)}\n'
+                               + f'SHA256: {hashlib.sha256(data).hexdigest()}\n')
+        requests = []
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, directory=str(repo), **kwargs)
+            def do_GET(self):
+                requests.append(self.path)
+                super().do_GET()
+            def log_message(self, *args):
+                pass
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+            worker = threading.Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                address = f'127.0.0.1:{server.server_port}'
+                # Preloaded trusted test index; production Signed-By policy is
+                # checked separately on the unmodified four bootstrap blocks.
+                (root / 'sources.list').write_text(f'deb [trusted=yes] http://{address} stable main\n')
+                arch = run(['/usr/bin/dpkg', '--print-architecture']).strip()
+                (root / 'lists' / f'{address}_dists_stable_main_binary-{arch}_Packages').write_text(
+                    '\n'.join(records))
+                original = (db / 'status').read_bytes()
+                plan = run(['/usr/bin/apt-get', '--simulate', 'install', '-y', 'gz-fixture-tool'])
+                self.assertIn('1 upgraded, 1 newly installed', plan)
+                fetch, apply = [['/usr/bin/apt-get', *phase, 'gz-fixture-tool'] for phase in phases]
+                run(fetch)
+                self.assertEqual((db / 'status').read_bytes(), original)
+                cache = root / 'archives'
+                for package in ('runtime', 'tool'):
+                    filename = f'gz-fixture-{package}_2_all.deb'
+                    self.assertEqual((cache / filename).read_bytes(), (repo / filename).read_bytes())
+                    self.assertIn('/' + filename, requests)
+                requests.clear()
+                # A missing dependency must fail before the installed database
+                # changes, even though a healthy server still offers its .deb.
+                missing = cache / 'gz-fixture-runtime_2_all.deb'
+                saved = missing.read_bytes()
+                missing.unlink()
+                run(apply, expected=100)
+                self.assertEqual((db / 'status').read_bytes(), original)
+                self.assertEqual(requests, [])
+                missing.write_bytes(saved)
+                run(apply)
+                self.assertEqual(requests, [])
+                self.assertEqual((sysroot / payload / 'runtime').read_text(), '2')
+                self.assertEqual((sysroot / payload / 'tool').read_text(), '2')
+                self.assertEqual((db / 'status').read_text().count('Status: install ok installed'), 2)
+            finally:
+                server.shutdown()
+                worker.join(timeout=2)
+                self.assertFalse(worker.is_alive())
 
     def test_actual_private_apt_resolver_ignores_cached_unselected_repository(self):
         # Query actual APT candidate selection with private status/index/cache

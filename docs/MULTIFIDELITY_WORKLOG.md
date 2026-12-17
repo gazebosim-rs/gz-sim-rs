@@ -36,6 +36,26 @@ lines, 96.45% and 96.06% regions) and all
 The integration with the concurrently landed joint-reaction sensor uses
 main commit `e86a2836` and retains its coverage-object checks.
 
+## 2026-12-17 — Ubuntu package downloads before installation
+
+On the merged walking and joint-sensor tree, a hosted runner fetched
+27.6 MB of signed package indexes in two seconds. It then stalled while
+fetching packages for the Vulkan driver and the compiler dependencies.
+The final download line identified the 17.5 MB Mesa Vulkan package.
+The bootstrap now downloads the complete APT plan into a private archive
+directory before it starts installing. A stalled download can use the other
+ranked Ubuntu host within the original time limit. The installation uses
+only the successfully authenticated attempt’s local packages.
+
+Two Ubuntu 24.04 containers ran the exact workflow. The healthy install
+took 5.31 s. Throttling the first mirror left a real 16,035-byte partial
+package. The alternate fetched a fresh signed set and finished in 70.45 s.
+Both paths verified four signed releases, 15 indexes and 13 Debian packages,
+then installed 12 upgrades and one new package with network sockets blocked
+during installation.
+[Hosted diagnostic](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/50128235194) ·
+[Bootstrap policy](TESTING.md#runner-local-ubuntu-mirror-selection)
+
 ## 2026-12-17 — Ubuntu provisioning for foot-support qualification
 
 Runs 50071993349 and 50081279667 timed out fetching package indexes on
