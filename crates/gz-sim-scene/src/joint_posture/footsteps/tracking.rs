@@ -8,6 +8,8 @@ use serde::Serialize;
 
 // Normal extension of the leg while the landing foot takes weight.
 const PLANTED_EXTENSION_M: f64 = 0.00125;
+// One newton of average normal force over the 1 ms actuator interval.
+const LOADED_IMPULSE_NS: f64 = 0.001;
 
 /// Measurements used to set the swing-leg motor references on the latest actuator tick.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -79,6 +81,70 @@ impl RecontactCushion {
     pub const MAX_HEIGHT_M: f64 = 0.013;
 }
 
+#[derive(Clone, Copy)]
+struct CushionResponse {
+    command: RecontactCushion,
+    reaction_filter_adjustment_m: f64,
+}
+
+/// Contact history after the descending foot stops actively seeking the tread.
+#[derive(Clone, Copy, Default)]
+enum FirstReturn {
+    #[default]
+    Awaiting,
+    Loading {
+        start: u64,
+        peak_ns: f64,
+    },
+    Unloading {
+        start: u64,
+        trough_ns: f64,
+    },
+    Settling(u64),
+    Ineligible,
+}
+
+impl FirstReturn {
+    fn observe(&mut self, tick: u64, impulse_ns: f64) -> Option<u64> {
+        // Blend the reaction only after one uninterrupted compression and unloading.
+        // An open patch or a second compression still needs the original impact response.
+        *self = match *self {
+            Self::Awaiting if impulse_ns > LOADED_IMPULSE_NS => Self::Loading {
+                start: tick,
+                peak_ns: impulse_ns,
+            },
+            Self::Loading { .. } | Self::Unloading { .. } if impulse_ns <= 0. => Self::Ineligible,
+            Self::Loading { start, .. } | Self::Unloading { start, .. }
+                if impulse_ns <= LOADED_IMPULSE_NS =>
+            {
+                Self::Settling(start)
+            }
+            Self::Loading { start, peak_ns } if impulse_ns < peak_ns - LOADED_IMPULSE_NS => {
+                Self::Unloading {
+                    start,
+                    trough_ns: impulse_ns,
+                }
+            }
+            Self::Loading { start, peak_ns } => Self::Loading {
+                start,
+                peak_ns: peak_ns.max(impulse_ns),
+            },
+            Self::Unloading { trough_ns, .. } if impulse_ns > trough_ns + LOADED_IMPULSE_NS => {
+                Self::Ineligible
+            }
+            Self::Unloading { start, trough_ns } => Self::Unloading {
+                start,
+                trough_ns: trough_ns.min(impulse_ns),
+            },
+            phase => phase,
+        };
+        match *self {
+            Self::Settling(start) => Some(tick - start + 1),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 pub(super) struct StepTracking {
     pub(super) components: Option<[bool; 2]>,
@@ -86,11 +152,13 @@ pub(super) struct StepTracking {
     soft_enabled: bool,
     plant_enabled: bool,
     cushion_enabled: bool,
-    cushion: Option<RecontactCushion>,
+    cushion: Option<CushionResponse>,
     // First contact interruption and downward COM speed at that instant (m/s).
     first_unloaded: Option<(u64, f64)>,
     filtered_excess_ns: f64,
     search_stopped: bool,
+    first_return: FirstReturn,
+    filtered_foot_ns: f64,
     plant: Option<PlantedTransfer>,
     first_load: Option<u64>,
     approach_reach_m: Option<f64>,
@@ -108,7 +176,7 @@ impl StepTracking {
         vertical_speed_m_s: f64,
         release: f64,
         excess_impulse: impl FnOnce() -> Result<f64, PhysicsError>,
-    ) -> Result<Option<RecontactCushion>, PhysicsError> {
+    ) -> Result<Option<CushionResponse>, PhysicsError> {
         if !self.cushion_enabled {
             return Ok(None);
         }
@@ -116,8 +184,10 @@ impl StepTracking {
         const FULL_RESPONSE_M_S: f64 = 0.115;
         const RESPONSE_MS: u64 = 150;
         const SEEK_MM: f64 = 8.;
+        const RISE_MS: u64 = 22;
+        const FOOT_YIELD_MM_PER_NS: f64 = 6.;
         let closing_speed = (-vertical_speed_m_s).max(0.);
-        if self.first_unloaded.is_none() && plant.previous_impulse_ns <= 0.001 {
+        if self.first_unloaded.is_none() && plant.previous_impulse_ns <= LOADED_IMPULSE_NS {
             self.first_unloaded = Some((tick, closing_speed));
         }
         let Some((unloaded_tick, loss_speed)) = self.first_unloaded else {
@@ -159,26 +229,44 @@ impl StepTracking {
         } else {
             0.
         };
+        let foot_impulse_ns = plant.previous_impulse_ns.min(1.);
+        self.filtered_foot_ns += 0.5 * (foot_impulse_ns - self.filtered_foot_ns);
+        let settling = if self.search_stopped {
+            self.first_return.observe(tick, plant.previous_impulse_ns)
+        } else {
+            None
+        };
+        // Leave the start of the impact intact. Then blend from instantaneous
+        // to low-pass load feedback over one motor rise time. A steady normal
+        // reaction gives the same knee displacement in either case.
+        let filter_mm = settling.map_or(0., |elapsed| {
+            let blend = trajectory::ramp(elapsed.saturating_sub(RISE_MS / 2) as f64, 0, RISE_MS);
+            FOOT_YIELD_MM_PER_NS * (self.filtered_foot_ns - foot_impulse_ns) * blend * engagement
+        });
         let yield_mm = (withheld_mm + braking_mm) - SEEK_MM
             + 10. * self.filtered_excess_ns
-            + 6. * plant.previous_impulse_ns.min(1.);
+            + FOOT_YIELD_MM_PER_NS * foot_impulse_ns
+            + filter_mm;
         let bound_m = RecontactCushion::MAX_HEIGHT_M;
         let age = age as f64;
         let envelope = scale
-            * trajectory::ramp(age, 0, 22)
+            * trajectory::ramp(age, 0, RISE_MS)
             * (1. - trajectory::ramp(age, 75, RESPONSE_MS))
             * release;
-        Ok(Some(RecontactCushion {
-            step_index: plant.step_index,
-            swing_foot: plant.swing_foot,
-            touchdown_tick: plant.touchdown_tick,
-            unloaded_tick,
-            previous_impulse_ns: plant.previous_impulse_ns,
-            horizontal_adjustment_m: 0.,
-            height_adjustment_m: (0.001 * yield_mm).clamp(-bound_m, bound_m) * envelope,
-            descent_braking_m: 0.001 * braking_mm * envelope,
-            withheld_seek_m: 0.001 * withheld_mm * envelope,
-            minimum_share_adjustment: 0.,
+        Ok(Some(CushionResponse {
+            command: RecontactCushion {
+                step_index: plant.step_index,
+                swing_foot: plant.swing_foot,
+                touchdown_tick: plant.touchdown_tick,
+                unloaded_tick,
+                previous_impulse_ns: plant.previous_impulse_ns,
+                horizontal_adjustment_m: 0.,
+                height_adjustment_m: (0.001 * yield_mm).clamp(-bound_m, bound_m) * envelope,
+                descent_braking_m: 0.001 * braking_mm * envelope,
+                withheld_seek_m: 0.001 * withheld_mm * envelope,
+                minimum_share_adjustment: 0.,
+            },
+            reaction_filter_adjustment_m: 0.001 * filter_mm * envelope,
         }))
     }
 
@@ -229,7 +317,16 @@ impl PostureController {
 
     /// Extra weight-acceptance command issued after a break in contact.
     pub fn recontact_cushion(&self) -> Option<&RecontactCushion> {
-        self.foothold.as_ref()?.tracking.cushion.as_ref()
+        self.recontact_cushion_with_filter()
+            .map(|(command, _)| command)
+    }
+
+    /// The latest recontact command together with its signed vertical reaction-filter
+    /// contribution in metres, after applying the response envelope and before limiting
+    /// the combined leg travel. Both values describe the same actuator tick.
+    pub fn recontact_cushion_with_filter(&self) -> Option<(&RecontactCushion, f64)> {
+        let response = self.foothold.as_ref()?.tracking.cushion.as_ref()?;
+        Some((&response.command, response.reaction_filter_adjustment_m))
     }
 
     /// Override return-impact control during the current planted response.
@@ -329,7 +426,7 @@ impl FootstepController {
             .downcast_ref::<gz_physics_multifidelity::MultiFidelityBackend>()
             .ok_or(PhysicsError::InvalidValue)?;
         let previous_impulse_ns = native.upward_fixed_impulse(id)?;
-        if previous_impulse_ns > 0.001 {
+        if previous_impulse_ns > LOADED_IMPULSE_NS {
             step.tracking.first_load.get_or_insert(tick);
             step.tracking.landed = true;
         }
@@ -366,7 +463,10 @@ impl FootstepController {
                         + native.upward_fixed_impulse(self.foot_ids[1 - side])?
                         - weight_impulse_ns)
                 })?;
-        let dz = step.tracking.cushion.map_or(0., |c| c.height_adjustment_m);
+        let dz = step
+            .tracking
+            .cushion
+            .map_or(0., |c| c.command.height_adjustment_m);
         target.adjust_swing_reach(horizontal_adjustment_m, dz - extension_m);
         step.tracking.plant = Some(plant);
         Ok(())
@@ -497,13 +597,14 @@ mod tests {
                 );
                 continue;
             }
-            let first = first.unwrap();
+            let first = first.unwrap().command;
             assert!(first.height_adjustment_m < 0. && first.height_adjustment_m > -0.0001);
             plant.previous_impulse_ns = 0.;
             let low = step
                 .return_command(plant, gap + 25, 0., 1., || Ok(-80.))
                 .unwrap()
-                .unwrap();
+                .unwrap()
+                .command;
             assert!(
                 (low.height_adjustment_m + RecontactCushion::MAX_HEIGHT_M * scale).abs() < 1e-15
             );
@@ -511,7 +612,8 @@ mod tests {
             let high = step
                 .return_command(plant, gap + 45, 0., 1., || Ok(80.))
                 .unwrap()
-                .unwrap();
+                .unwrap()
+                .command;
             assert!((high.height_adjustment_m - 0.008 * scale).abs() < 1e-15);
             assert_eq!((high.touchdown_tick, high.unloaded_tick), (2000, gap));
             assert_eq!((high.step_index, high.swing_foot), (1, 0));
@@ -527,7 +629,8 @@ mod tests {
             let finished = step
                 .return_command(plant, gap + 148, 0., 0.5, || Ok(0.))
                 .unwrap()
-                .unwrap();
+                .unwrap()
+                .command;
             assert!(finished.height_adjustment_m.abs() < 0.00001);
             assert!(
                 step.return_command(plant, gap + 149, -0.3, 1., || panic!("cushion released"))
@@ -570,6 +673,7 @@ mod tests {
             )
             .unwrap()
             .unwrap()
+            .command
         };
         let moving = evaluate(0.230, 0.040, 0.);
         assert!((moving.descent_braking_m - 0.0045).abs() < 1e-15);
@@ -611,6 +715,7 @@ mod tests {
             step.return_command(plant, tick, -speed, release, || Ok(0.))
                 .unwrap()
                 .unwrap()
+                .command
         };
         assert_eq!(command(1000, loss_speed, 1.).withheld_seek_m, 0.);
         // Over the 150 ms horizon these increments represent 1.20 and 1.35 mm.
@@ -622,6 +727,88 @@ mod tests {
         assert_eq!(rebound.descent_braking_m, 0.);
         assert_eq!(rebound.withheld_seek_m, 0.004);
         assert_eq!(rebound.height_adjustment_m, 0.);
+    }
+
+    #[test]
+    fn lightly_compressed_first_return_can_filter_load_but_an_open_patch_cannot_start_it() {
+        let mut patch = FirstReturn::default();
+        assert_eq!(patch.observe(4, 0.0005), None);
+        assert_eq!(patch.observe(5, 0.2), None);
+        assert_eq!(patch.observe(6, 0.1), None);
+        let mut separated = patch;
+        assert_eq!(separated.observe(7, 0.), None);
+        assert_eq!(separated.observe(8, 0.0005), None);
+        assert_eq!(separated.observe(9, 0.2), None);
+        assert_eq!(patch.observe(7, 0.001), Some(3));
+        assert_eq!(patch.observe(8, 0.2), Some(4));
+    }
+
+    #[test]
+    fn a_second_compression_before_settling_keeps_the_original_impact_response() {
+        let mut patch = FirstReturn::default();
+        for (tick, impulse_ns) in [0.35, 0.037, 0.151, 0.128, 1.97, 0.25, 0.0009, 0., 0.2]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(patch.observe(tick as u64, impulse_ns), None);
+        }
+    }
+
+    #[test]
+    fn unloading_compares_against_the_lowest_reaction_and_ignores_one_newton_of_ripple() {
+        let mut patch = FirstReturn::default();
+        for (tick, impulse_ns) in [0.12, 2., 0.18, 0.16, 0.16 + LOADED_IMPULSE_NS]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(patch.observe(tick as u64, impulse_ns), None);
+        }
+        let mut rising = patch;
+        assert_eq!(patch.observe(5, LOADED_IMPULSE_NS), Some(6));
+        assert_eq!(rising.observe(5, 0.1611), None);
+        assert_eq!(rising.observe(6, LOADED_IMPULSE_NS), None);
+    }
+
+    #[test]
+    fn filtered_reaction_preserves_the_initial_impact_and_relaxes_at_constant_load() {
+        let mut plant = PlantedTransfer {
+            step_index: 0,
+            swing_foot: 1,
+            touchdown_tick: 999,
+            previous_impulse_ns: 0.,
+            horizontal_adjustment_m: 0.,
+            extension_m: 0.,
+            minimum_share: 0.,
+        };
+        let mut step = StepTracking {
+            cushion_enabled: true,
+            ..Default::default()
+        };
+        let mut command = |tick, speed: f64, impulse| {
+            plant.previous_impulse_ns = impulse;
+            step.return_command(plant, tick, -speed, 1., || Ok(0.))
+                .unwrap()
+                .unwrap()
+                .reaction_filter_adjustment_m
+        };
+        assert_eq!(command(1000, 0.145, 0.), 0.);
+        assert_eq!(command(1001, 0.18, 0.), 0.);
+        assert_eq!(command(1002, 0., 1.4), 0.);
+        assert_eq!(command(1003, 0., 0.0005), 0.);
+        for tick in 1004..1013 {
+            assert_eq!(command(tick, 0., 0.1), 0.);
+        }
+        assert!(command(1013, 0., 0.8) < 0.);
+        for tick in 1014..1036 {
+            command(tick, 0., 0.8);
+        }
+        let softened_drop = command(1036, 0., 0.2);
+        assert!((softened_drop - 0.0018).abs() < 1e-9);
+        let mut residual = softened_drop;
+        for tick in 1037..1068 {
+            residual = command(tick, 0., 0.2);
+        }
+        assert!(residual.abs() < 1e-11);
     }
 
     #[test]

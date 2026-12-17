@@ -34,6 +34,43 @@ struct Gauge {
     // Keep the gauge beside the foot's starting position throughout the clip.
     origin_x: Option<f64>,
     peak: f64,
+    support: Option<Support>,
+}
+
+struct Support {
+    start_ms: Option<u64>,
+    label: String,
+}
+
+impl Support {
+    fn measure(rows: &[Reading], trial: &Trial) -> Result<Self> {
+        let landing = trial.incoming["landing_ms"]
+            .as_u64()
+            .ok_or("missing landing clock")?;
+        let first = rows
+            .binary_search_by_key(&landing, |row| row.tick_ms)
+            .map_err(|_| "no force sample at touchdown")?;
+        let window = rows
+            .get(first..first + 400)
+            .ok_or("missing 400 ms landing history")?;
+        let threshold = 0.1 * trial.mass_kg * 9.81 * 0.001;
+        let start_ms = window
+            .windows(30)
+            .find(|ticks| {
+                ticks
+                    .iter()
+                    .all(|row| row.vertical_ground_impulses_ns[trial.swing_foot] >= threshold)
+            })
+            .map(|ticks| ticks[0].tick_ms);
+        let label = match start_ms {
+            Some(tick) => format!(
+                "landing foot 10% weight threshold, sustained at +{} ms",
+                tick - landing
+            ),
+            None => "landing foot 10% weight threshold, no sustained support within 400 ms".into(),
+        };
+        Ok(Self { start_ms, label })
+    }
 }
 
 impl Gauge {
@@ -68,6 +105,7 @@ impl Gauge {
             rows,
             origin_x: None,
             peak: f64::NEG_INFINITY,
+            support: None,
         })
     }
 
@@ -136,6 +174,35 @@ impl Gauge {
                 color,
             );
         }
+        if let Some(support) = &self.support {
+            let sustained = support
+                .start_ms
+                .is_some_and(|start| (start..start + 30).contains(&tick));
+            let foot_load = row.vertical_ground_impulses_ns[self.trial.swing_foot] / weight_impulse;
+            // Place the single-foot gauge alongside the combined-load gauge with the same scale.
+            let x = x + 0.13;
+            frame.add(
+                &format!("{lane} {}", support.label),
+                DVec3::new(x, y, 0.03 + 0.12 * 0.1),
+                DQuat::IDENTITY,
+                json!({"kind":"box","size":[0.075,0.022,0.012]}),
+                [0.70, 0.70, 0.70, 1.],
+            );
+            frame.add(
+                &format!("{lane} landing foot current normal force"),
+                DVec3::new(x, y, 0.03 + 0.12 * foot_load),
+                DQuat::IDENTITY,
+                json!({"kind":"sphere","radius":0.015}),
+                tint,
+            );
+            frame.add(
+                &format!("{lane} first 30 ms of sustained support"),
+                DVec3::new(x + 0.06, y, if sustained { 0.19 } else { 0.02 }),
+                DQuat::IDENTITY,
+                json!({"kind":"box","size":[0.042,0.024,0.026]}),
+                [0.15, 1., 0.20, 1.],
+            );
+        }
         Ok(())
     }
 }
@@ -147,7 +214,12 @@ fn clock(scene: &NativeScene) -> Result<Duration> {
     Ok(Duration::new(scene.seconds, scene.nanoseconds))
 }
 
-pub(crate) fn write(output: &Path, shipping: &Path, candidate: &Path) -> Result<()> {
+pub(crate) fn write(
+    output: &Path,
+    shipping: &Path,
+    candidate: &Path,
+    show_support: bool,
+) -> Result<()> {
     let mut left = Gauge::open(shipping)?;
     let mut right = Gauge::open(candidate)?;
     let original = gz_sim_cli::archive_scenes(&shipping.join("replay"))?;
@@ -157,6 +229,11 @@ pub(crate) fn write(output: &Path, shipping: &Path, candidate: &Path) -> Result<
             "peak recordings differ in length, course, step, mass, swing foot, or incoming state"
                 .into(),
         );
+    }
+    if show_support {
+        for gauge in [&mut left, &mut right] {
+            gauge.support = Some(Support::measure(&gauge.rows, &gauge.trial)?);
+        }
     }
     let mut frames = Vec::with_capacity(original.len());
     let mut origin = None;
@@ -249,7 +326,7 @@ mod tests {
                 let mut altered = source.clone();
                 altered["incoming"][key] = value;
                 fs::write(&file, serde_json::to_vec(&altered)?)?;
-                assert!(write(&out, &a, &b).is_err());
+                assert!(write(&out, &a, &b, false).is_err());
                 assert!(!out.exists());
             }
         }
@@ -306,12 +383,73 @@ mod tests {
     }
 
     #[test]
+    fn sustained_marker_requires_a_full_hold_on_the_landing_foot() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("reference");
+        recording(&path, 1, 0.7)?;
+        let mut gauge = Gauge::open(&path)?;
+        assert!(Support::measure(&gauge.rows, &gauge.trial).is_err());
+        let threshold = 0.1 * gauge.trial.mass_kg * 9.81 * 0.001;
+        gauge.rows = (0..420)
+            .map(|tick_ms| Reading {
+                tick_ms,
+                vertical_ground_impulses_ns: [
+                    if (20..49).contains(&tick_ms) || (365..395).contains(&tick_ms) {
+                        threshold
+                    } else {
+                        0.
+                    },
+                    1.,
+                ],
+                foot_positions_m: [[0.; 3]; 2],
+            })
+            .collect();
+        gauge.support = Some(Support::measure(&gauge.rows, &gauge.trial)?);
+        assert_eq!(gauge.support.as_ref().unwrap().start_ms, Some(365));
+        let mut frames = Vec::new();
+        for (tick, height) in [(364, 0.02), (365, 0.19), (394, 0.19), (395, 0.02)] {
+            let mut frame = soft_replay::Frame::default();
+            gauge.draw(&mut frame, tick, false, "Previous")?;
+            let marker = &frame.visuals[4];
+            assert!(
+                marker["name"]
+                    .as_str()
+                    .unwrap()
+                    .contains("sustained at +346 ms")
+            );
+            assert_eq!(frame.visuals[6]["translation"][2], json!(height));
+            let measured = gauge.rows[tick as usize].vertical_ground_impulses_ns[0]
+                / (gauge.trial.mass_kg * 9.81 * 0.001);
+            assert_eq!(
+                frame.visuals[5]["translation"][2],
+                json!(0.03 + 0.12 * measured)
+            );
+            frames.push(frame.finish(Duration::from_millis(tick), frames.len() + 1));
+        }
+        gz_sim_cli::export_archive_at(
+            &dir.path().join("support-indicator"),
+            Default::default(),
+            0,
+            Duration::from_millis(364),
+            frames,
+        )?;
+        gauge.rows[365].vertical_ground_impulses_ns[0] = 0.;
+        assert!(
+            Support::measure(&gauge.rows, &gauge.trial)?
+                .start_ms
+                .is_none()
+        );
+        assert!(Args::try_parse_from(["terrain_walk", "output", "--show-support"]).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn peak_replay_rejects_misaligned_clocks_and_incomplete_force_history() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let [a, b, out] = ["shipping", "candidate", "comparison"].map(|name| dir.path().join(name));
         recording(&a, 1, 0.7)?;
         recording(&b, 2, 0.2)?;
-        assert!(write(&out, &a, &b).is_err());
+        assert!(write(&out, &a, &b, false).is_err());
         assert!(!out.exists());
         let mut gauge = Gauge::open(&a)?;
         let mut frame = soft_replay::Frame::default();

@@ -1,5 +1,59 @@
 # Local physics worklog
 
+## 2026-12-16 — Gazebo Rust 1.4.0 local physics release
+
+Package the earlier-support controller, independent scorer, the 1.3.0
+matched reference and the side-by-side gz-web-rs replay. Keep existing
+Rust callers and release recordings compatible. Compare the installed
+walker with the actual 1.3.0 binary on the matched landing and raised
+tread, verify the Linux archive offline, and repeat the checks after
+downloading the public asset. [Run the local release](LOCAL_CPU_MVP.md)
+
+## 2026-12-16 — Earlier sustained foot support
+
+Use the public 1.3.0 Linux release at `66a10041` as the comparator. From
+the same contact state on course 1061 step seven, bring the right foot to
+sustained weight before 107 ms while keeping the first-second 1 ms and
+20 ms peak impulses and loaded sliding at or below their release values.
+Check subsequent steps as well as the matched landing. Reserve courses
+2297, 5501, 9161, 2719, 6043, 9283, 3539, 6389 and 9901 for evaluation
+after the controller is fixed. Also reserve the nine possible one-at-a-time
+1 mm perturbations of the three 1061 deck edges and two heights within
+the generator domain. Select the first seed from 10,000 upward that
+exactly represents each geometry, independently of walk outcomes.
+Measure the same outcomes per landing,
+check completed walks and reset, and replay the paired native results.
+
+The first seven completed reserved walks had identical outcome summaries.
+To test how often the light-contact response engages, extend the blind
+comparison to every seed from 15001 to 15032 inclusive with the controller
+already fixed. Compare all eight landings in both native runs, then run the
+full recording and reset checks on courses with changed outcomes.
+
+The first trial exposed a regression on the next footfall when the second
+tread was 1 mm higher. The right foot took weight 6 ms sooner, but the left
+foot's 1 ms impulse rose 0.0933 N·s and its loaded sliding rose 0.4371 mm.
+The final controller filters a single unloading pulse and leaves a second
+compression to the previous response. From the same 19,908 native samples
+and 12 cached contacts on 1061 step seven, support began 2 ms sooner,
+the 1 ms peak tied, the 20 ms peak fell 0.071 N·s, and loaded slide fell
+1.813 mm. Before assessing this change, reserve the seven admissible
+single-coordinate 2 mm variants and seeds 17001 through 17016 as fresh
+tests. [Measurements and reproduction](measurements/local-manipulation/earlier-foot-support.md)
+· [Watch the two feet in gz-web-rs](measurements/local-manipulation/earlier-support-replay.md)
+
+The 92-course comparison covered 735 measurable footfalls. Only the two
+landings on 1061 changed. The first trial's raised-tread regression
+disappeared, and the other 36 complete recordings in the original
+37-course comparison matched the release frame for frame. All 255
+measurable footfalls in the 32-course sweep matched. Both walkers lost
+balance before the eighth landing on 15014. Course 17016 finished upright
+in both versions and exposed a recorder bug at 9000 ms. The corrected
+reporter assigns all 669 step-three commands to the proper foot and keeps
+the interruption by lateral balance recovery on step seven visible in
+the independent verifier. Next, target the repeated-compression landings
+on which the controller retains the release response.
+
 ## 2026-12-16 — Local terrain walking release cycle
 
 Begin at `fc80bd59`. Course 1061's right foot first touches at 19.906 s.

@@ -3,7 +3,7 @@
 use super::super::observations::{Lane, Run, Step, TICKS, Tracking};
 use super::super::{Result, STEPS};
 use super::continuity::Continuity;
-use super::planted::{FootPlant, Late, RESPONSE_TICKS, Response};
+use super::planted::{FootPlant, Late, Response, expected_response_ticks};
 use super::recontact::{Cushion, CushionCommands};
 use super::transfer::{HORIZON, Transfer};
 use serde::{Deserialize, Serialize};
@@ -197,15 +197,9 @@ impl Sample {
     }
 }
 
-fn check_braking_format(
-    recorded: &mut Option<(bool, bool)>,
-    command: Option<&Cushion>,
-) -> Result<()> {
+fn check_braking_format(recorded: &mut Option<[bool; 3]>, command: Option<&Cushion>) -> Result<()> {
     if let Some(command) = command {
-        let present = (
-            command.descent_braking_m.is_some(),
-            command.withheld_seek_m.is_some(),
-        );
+        let present = command.response_fields();
         if *recorded.get_or_insert(present) != present {
             return Err("recontact braking field changes format within one recording".into());
         }
@@ -361,7 +355,8 @@ pub(super) fn read(dir: &Path, run: &Run, new_lane: Lane) -> Result<Vec<Landing>
                 .into());
             }
             if step.planted_transfer_ticks != planting.then_some(command.plant_ticks)
-                || (planting && command.plant_ticks != RESPONSE_TICKS)
+                || (planting
+                    && command.plant_ticks != expected_response_ticks(index, step.first_impact_ms))
             {
                 return Err(format!("missing planted response on placement {}", index + 1).into());
             }

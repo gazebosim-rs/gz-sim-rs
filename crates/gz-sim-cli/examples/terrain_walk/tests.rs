@@ -154,6 +154,7 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
     assert!(
         execute(Args {
             compare_return_peak: vec![],
+            show_support: false,
             output: dir.path().to_owned(),
             course: None,
             unseen_seed: vec![],
@@ -283,6 +284,7 @@ fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()>
     assert!(
         execute(Args {
             compare_return_peak: vec![],
+            show_support: false,
             output: path.clone(),
             course: None,
             unseen_seed: vec![73, 73],
@@ -517,6 +519,7 @@ fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() ->
     let out = dir.path().join("walks");
     execute(Args {
         compare_return_peak: vec![],
+        show_support: false,
         output: out.clone(),
         course: None,
         unseen_seed: vec![73],
@@ -715,6 +718,65 @@ fn transfer_uses_the_previous_ticks_measured_impulse() -> Result<()> {
     cycle[i].planted_transfer = Some(original);
     cycle[touchdown].planted_transfer = Some(original);
     assert!(measure::transfer_ticks(course, &cycle, 0, touchdown).is_err());
+    Ok(())
+}
+
+#[test]
+fn late_footfall_owns_the_command_that_finishes_its_cycle() -> Result<()> {
+    use gz_sim_scene::joint_posture::footsteps::PlantedTransfer;
+    for course in [
+        Course::Planted { seed: 17016 },
+        Course::Cushioned { seed: 17016 },
+    ] {
+        let mut sim = load(&course.world())?;
+        let mut cycle = Vec::new();
+        walk(
+            &mut sim,
+            course,
+            9001,
+            WalkOptions::default(),
+            |_, frame| {
+                if frame.robot.tick >= 6000 {
+                    cycle.push(frame);
+                }
+                Ok(())
+            },
+        )?;
+        let touchdown = 8331;
+        let end = CYCLE;
+        let last = cycle[end].planted_transfer.unwrap();
+        assert_eq!(
+            (last.step_index, last.swing_foot, last.touchdown_tick),
+            (2, 1, touchdown as u64)
+        );
+        assert_eq!(
+            last.previous_impulse_ns,
+            cycle[end - 1].robot.floor_impulse_ns[1]
+        );
+        assert!(cycle[end + 1].planted_transfer.is_none());
+        assert_eq!(
+            measure::transfer_ticks(course, &cycle[..=end], 2, touchdown)?,
+            Some(669)
+        );
+        // For the following step the very same sample is only its initial state.
+        assert_eq!(
+            measure::transfer_ticks(Course::Drop, &cycle[end..], 3, 0)?,
+            None
+        );
+        for bad in [
+            PlantedTransfer {
+                step_index: 3,
+                ..last
+            },
+            PlantedTransfer {
+                previous_impulse_ns: 0.,
+                ..last
+            },
+        ] {
+            cycle[end].planted_transfer = Some(bad);
+            assert!(measure::transfer_ticks(course, &cycle[..=end], 2, touchdown).is_err());
+        }
+    }
     Ok(())
 }
 

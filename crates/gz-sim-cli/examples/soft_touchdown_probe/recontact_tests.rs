@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
-use gz_sim_scene::joint_posture::footsteps::RecontactCushion;
+use crate::recontact_sample::RecontactSample;
 
 fn trial() -> Trial {
     let rows: Vec<_> = (0..1022)
@@ -102,7 +102,7 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
     let mut a = trial();
     let mut b = trial();
     b.native[4].tilt_rad = 0.01;
-    let command = RecontactCushion {
+    let command = RecontactSample {
         step_index: 5,
         swing_foot: 0,
         touchdown_tick: 2,
@@ -112,13 +112,14 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
         height_adjustment_m: 0.001,
         descent_braking_m: 0.,
         withheld_seek_m: 0.,
+        reaction_filter_adjustment_m: -0.0003,
         minimum_share_adjustment: 0.,
     };
     assert!(comparison("test", 6, 0, &a, &b).is_err());
     b.rows[4].recontact_cushion = Some(command);
     assert!(comparison("test", 6, 0, &a, &b).is_err());
     for i in 5..153 {
-        b.rows[i].recontact_cushion = Some(RecontactCushion {
+        b.rows[i].recontact_cushion = Some(RecontactSample {
             previous_impulse_ns: b.rows[i - 1].vertical_ground_impulses_ns[0],
             ..command
         });
@@ -129,44 +130,48 @@ fn step_override_cannot_skip_or_misattribute_its_first_unloaded_interval() {
     );
     b.rows[6].recontact_cushion = None;
     assert!(comparison("test", 6, 0, &a, &b).is_err());
-    b.rows[6].recontact_cushion = Some(RecontactCushion {
+    b.rows[6].recontact_cushion = Some(RecontactSample {
         previous_impulse_ns: 0.2,
         ..command
     });
     for wrong in [
-        RecontactCushion {
+        RecontactSample {
+            reaction_filter_adjustment_m: f64::NAN,
+            ..command
+        },
+        RecontactSample {
             horizontal_adjustment_m: 0.001,
             ..command
         },
-        RecontactCushion {
+        RecontactSample {
             minimum_share_adjustment: -0.01,
             ..command
         },
-        RecontactCushion {
+        RecontactSample {
             height_adjustment_m: 0.02,
             ..command
         },
-        RecontactCushion {
+        RecontactSample {
             unloaded_tick: 2,
             ..command
         },
-        RecontactCushion {
+        RecontactSample {
             touchdown_tick: 1,
             ..command
         },
-        RecontactCushion {
+        RecontactSample {
             step_index: 2,
             ..command
         },
-        RecontactCushion {
+        RecontactSample {
             swing_foot: 1,
             ..command
         },
-        RecontactCushion {
+        RecontactSample {
             previous_impulse_ns: 0.1,
             ..command
         },
-        RecontactCushion {
+        RecontactSample {
             height_adjustment_m: f64::NAN,
             ..command
         },

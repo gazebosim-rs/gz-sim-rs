@@ -129,6 +129,7 @@ fn command_ownership_uses_the_preceding_interval_and_first_loss() {
             minimum_share_adjustment: 0.,
             descent_braking_m: None,
             withheld_seek_m: None,
+            reaction_filter_adjustment_m: None,
             height_adjustment_m: 0.001
                 * (-8. + 10. * filtered + 6. * impulse_ns.min(1.))
                 * ramp(age / 22.)
@@ -244,6 +245,7 @@ fn two_unloaded_feet_can_command_downward_reach_during_plant_release() {
             height_adjustment_m: dz,
             descent_braking_m: None,
             withheld_seek_m: None,
+            reaction_filter_adjustment_m: None,
             minimum_share_adjustment: 0.,
         };
         seen.observe(t, &plant, &Some(command), &prior).unwrap();
@@ -297,6 +299,7 @@ fn recorded_braking_matches_measured_speeds_and_cannot_disappear_mid_response() 
             height_adjustment_m: (-0.008 + retreat) * envelope,
             descent_braking_m: Some(retreat * envelope),
             withheld_seek_m: None,
+            reaction_filter_adjustment_m: None,
         }
     };
     let first = command(1., 0.008);
@@ -314,24 +317,27 @@ fn recorded_braking_matches_measured_speeds_and_cannot_disappear_mid_response() 
     let legacy = Cushion {
         descent_braking_m: None,
         withheld_seek_m: None,
+        reaction_filter_adjustment_m: None,
         ..rising
     };
     assert!(seen.observe(104, &plant, &Some(legacy), &prior).is_err());
     seen.observe(104, &plant, &Some(rising), &prior).unwrap();
 }
 
+fn landing_with_load(one: f64, twenty: f64, slip: [f64; 2], start: Option<usize>) -> Landing {
+    let mut row = Landing::default();
+    let mut w = FirstSecond::default();
+    w.peak_1ms.both_ns = one;
+    w.peak_20ms.both_ns = twenty;
+    w.left_right_loaded_slip_m = slip;
+    row.transfer.sustained_start_offset_ms = start;
+    row.first_second = Some(w);
+    row
+}
+
 #[test]
 fn return_step_scores_the_selected_swing_foot_and_both_peak_horizons() {
-    let make = |one, twenty, slip, start| {
-        let mut row = Landing::default();
-        let mut w = FirstSecond::default();
-        w.peak_1ms.both_ns = one;
-        w.peak_20ms.both_ns = twenty;
-        w.left_right_loaded_slip_m = slip;
-        row.transfer.sustained_start_offset_ms = start;
-        row.first_second = Some(w);
-        row
-    };
+    let make = landing_with_load;
     let old = make(5., 22., [0.010, 0.020], Some(40));
     let improved = make(5., 20., [0.012, 0.019], Some(45));
     let (passed, r) = compare_return_step(&old, &improved, 7);
@@ -346,6 +352,40 @@ fn return_step_scores_the_selected_swing_foot_and_both_peak_horizons() {
     ] {
         assert!(!compare_return_step(&old, &worse, 7).0);
     }
+}
+
+#[test]
+fn early_support_compares_each_landing_with_its_own_released_step() {
+    let old = || landing_with_load(5., 22., [0.010, 0.020], Some(107));
+    let early = || landing_with_load(5., 22., [0.011, 0.020], Some(70));
+    let original = [old(), old()];
+    let (pass, report) = compare_support_steps(&original, &[early(), old()], 1);
+    assert!(pass);
+    assert_eq!(report["steps"][0]["current"]["loaded_slip_m"], 0.020);
+    assert_eq!(report["steps"][1]["current"]["loaded_slip_m"], 0.010);
+    assert!(!compare_support_steps(&original, &[early(), old()], 2).0);
+    for following in [
+        landing_with_load(5.1, 22., [0.01, 0.02], Some(107)),
+        landing_with_load(5., 22.1, [0.01, 0.02], Some(107)),
+        landing_with_load(5., 22., [0.011, 0.02], Some(107)),
+        landing_with_load(5., 22., [0.01, 0.02], None),
+    ] {
+        let (pass, report) = compare_support_steps(&original, &[early(), following], 1);
+        assert!(!pass);
+        assert_eq!(report["selected_step_earlier"], true);
+        assert_eq!(
+            report["steps"][1]["preserved_support_impact_and_slip"],
+            false
+        );
+    }
+    let delayed = landing_with_load(5., 22., [0.01, 0.02], Some(108));
+    let (pass, report) = compare_support_steps(&original, &[early(), delayed], 1);
+    assert!(!pass);
+    assert_eq!(report["selected_step_earlier"], true);
+    assert_eq!(report["steps"][1]["no_later_sustained_weight"], false);
+    let missing_time = landing_with_load(5., 22., [0.01, 0.02], None);
+    assert!(!compare_support_steps(&[missing_time], &[early()], 1).0);
+    assert!(!compare_support_steps(&[early()], &[old()], 1).0);
 }
 
 #[test]
@@ -370,6 +410,7 @@ fn trace_confirms_search_stops_after_extra_descent_and_stays_stopped() {
             minimum_share_adjustment: 0.,
             descent_braking_m: Some(retreat * gain),
             withheld_seek_m: Some(withheld * gain),
+            reaction_filter_adjustment_m: None,
             height_adjustment_m: (-0.008 + retreat + withheld) * gain,
         }
     };
@@ -390,6 +431,72 @@ fn trace_confirms_search_stops_after_extra_descent_and_stays_stopped() {
     );
     seen.observe(104, &plant, &Some(command(3., 0., 0.008)), &prior)
         .unwrap();
+}
+
+#[test]
+fn returned_foot_filters_only_a_lightly_loaded_first_return() {
+    let mut separated = ReturnedFoot::default();
+    assert_eq!(separated.adjustment(100, 0.25, false, 1.), 0.);
+    assert_eq!(separated.first_loaded_tick, None);
+    assert_eq!(separated.adjustment(101, 2., true, 1.), 0.);
+    assert_eq!(separated.adjustment(102, 0., true, 1.), 0.);
+    assert_eq!(separated.adjustment(103, 0.0008, true, 1.), 0.);
+    assert!(!separated.weak_contact);
+    assert_eq!(separated.adjustment(140, 1., true, 1.), 0.);
+
+    let mut grazing = ReturnedFoot::default();
+    assert_eq!(grazing.adjustment(100, 1.5, true, 1.), 0.);
+    for tick in 101..111 {
+        assert_eq!(grazing.adjustment(tick, 0.001, true, 1.), 0.);
+    }
+    let expected_filtered = 0.001 + (0.5 - 0.001) / 1024.;
+    assert!((grazing.filtered_impulse_ns - expected_filtered).abs() < 1e-16);
+    let rise = (std::f64::consts::FRAC_PI_2 / 22.).sin().powi(2);
+    let expected = 0.006 * 0.5 * (expected_filtered - 1.) * rise;
+    assert!((grazing.adjustment(111, 2., true, 1.) - expected).abs() < 1e-16);
+    for tick in 112..132 {
+        grazing.adjustment(tick, 0.3, true, 1.);
+    }
+    let expected = 0.006 * 0.5 * grazing.filtered_impulse_ns;
+    assert!((grazing.adjustment(132, 0., true, 1.) - expected).abs() < 1e-16);
+}
+
+#[test]
+fn only_one_return_pulse_may_reach_weak_compression() {
+    // Start above the cap used by the motor. Classify the raw reaction at both extrema.
+    let mut before_weak = ReturnedFoot::default();
+    for (tick, load) in [(0, 1.3), (1, 1.5), (2, 1.4995), (3, 1.6)] {
+        assert_eq!(before_weak.adjustment(tick, load, true, 1.), 0.);
+    }
+    assert_eq!(before_weak.peak_ns, 1.6);
+    assert_eq!(before_weak.trough_ns, None);
+    let threshold = 1.6 - 0.001;
+    before_weak.adjustment(4, threshold, true, 1.);
+    assert_eq!(before_weak.trough_ns, None);
+    // A cumulative drop greater than the deadband starts the falling limb.
+    before_weak.adjustment(5, threshold - 0.0005, true, 1.);
+    let mut saturated = before_weak;
+    saturated.adjustment(6, 1.3, true, 1.);
+    saturated.adjustment(7, 1.35, true, 1.);
+    assert!(saturated.bypassed);
+    before_weak.adjustment(6, 0.62, true, 1.);
+    before_weak.adjustment(7, 0.60, true, 1.);
+    before_weak.adjustment(8, 0.6006, true, 1.);
+    before_weak.adjustment(9, 0.60 + 0.001, true, 1.);
+    assert!(!before_weak.bypassed);
+
+    let mut rebound = before_weak;
+    rebound.adjustment(10, 0.6011, true, 1.);
+    assert!(rebound.bypassed);
+    for (tick, load) in [(11, 0.0005), (12, 0.), (13, 0.1), (40, 0.0002)] {
+        assert_eq!(rebound.adjustment(tick, load, true, 1.), 0.);
+    }
+    assert!(!rebound.weak_contact);
+    // Noise within the deadband permits the first weak compression to latch.
+    before_weak.adjustment(10, 0.001, true, 1.);
+    assert!(before_weak.weak_contact);
+    assert!(before_weak.adjustment(14, 0., true, 1.) > 0.);
+    assert!(before_weak.adjustment(15, 1., true, 1.) < 0.);
 }
 
 #[test]
@@ -419,7 +526,27 @@ fn partial_engagement_keeps_searching_at_a_rounding_sensitive_boundary() {
         height_adjustment_m: -0.008 + retreat,
         descent_braking_m: Some(retreat),
         withheld_seek_m: Some(0.),
+        reaction_filter_adjustment_m: None,
     };
+    let mut filtered = seen;
+    let mut bad_filter = cmd;
+    bad_filter.reaction_filter_adjustment_m = Some(0.0001);
+    assert!(
+        filtered
+            .observe(130, &plant, &Some(bad_filter), &prior)
+            .is_err()
+    );
+    bad_filter.reaction_filter_adjustment_m = Some(0.);
+    let mut missing_seek = bad_filter;
+    missing_seek.withheld_seek_m = None;
+    assert!(
+        filtered
+            .observe(130, &plant, &Some(missing_seek), &prior)
+            .is_err()
+    );
+    filtered
+        .observe(130, &plant, &Some(bad_filter), &prior)
+        .unwrap();
     seen.observe(130, &plant, &Some(cmd), &prior).unwrap();
     assert!(!seen.stop_seeking);
 }

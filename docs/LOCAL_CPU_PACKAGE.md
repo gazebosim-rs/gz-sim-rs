@@ -118,6 +118,40 @@ Run the stock differential-drive robot through a straight line, a left turn and 
 
 The browser needs support for named worlds. The viewer instructions include the tested source revision, its small compatibility patch and framing controls for the vehicle. [Open the drive replay and reproduce the viewer](https://github.com/gazebosim-rs/gz-sim-rs/blob/review/local-cpu-mvp-20261124/docs/measurements/local-manipulation/drive-view.md)
 
+## Watch the foot take weight in 1.4.0
+
+Start the replay server in the extracted installation directory. The
+orange walker is 1.3.0. The teal walker is 1.4.0. They reach the same
+landing on the same millisecond. The smaller dots show the landing foot's
+load. The green flag rises when the foot begins carrying at least 10% of
+body weight for 30 consecutive milliseconds.
+
+```sh
+./bin/gz-sim-rs share/gz-sim/earlier-support-replay --server --replay --web-viewer 9002
+```
+
+With the separate gz-web-rs frontend on port 8082, seek to 20.011 s.
+Only the teal flag is raised at this frame. The orange flag rises at
+20.013 s. The new foot slid 19.166 mm, down from 20.980 mm, and the
+maximum one-millisecond impact was 2.819 N·s in both runs.
+[Open the replay](http://127.0.0.1:8082/?backend=primitive&ui=full&quality=low&replay=1&lifecycle=1&url=ws%3A%2F%2F127.0.0.1%3A9002%2F)
+
+To regenerate the paired recording, run the installed probe and replay
+builder. The reference includes the 1.3.0 release archive and executable
+hashes in `share/gz-sim/earlier-support-1061/PROVENANCE.txt`.
+
+```sh
+ref=share/gz-sim/earlier-support-1061
+./bin/soft_touchdown_probe support-new --return-peak=1061 --ground-reactions --reference "$ref/result.json"
+./bin/terrain_walk support-pair --compare-return-peak "$ref" support-new --show-support
+cmp share/gz-sim/earlier-support-replay/frames.jsonl support-pair/frames.jsonl
+```
+
+To compare the whole walk over a previously unseen tread, run both
+installed versions with seed 1821719. See the commands for obtaining
+the verified 1.3.0 companion, running the verifier and opening both
+recordings. [Compare the unseen steps](https://github.com/gazebosim-rs/gz-sim-rs/blob/v1.4.0/docs/measurements/local-manipulation/earlier-support-replay.md#watch-an-unseen-full-walk)
+
 ## Compare a humanoid foot landing
 
 Watch the right foot return to a tread on the seventh step of course 1061.

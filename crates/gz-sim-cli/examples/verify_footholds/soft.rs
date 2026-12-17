@@ -175,6 +175,12 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                             course["return_load_step"] = evidence;
                             return_steps_passed += usize::from(passed);
                         }
+                        if let Some(step) = args.earlier_support_step {
+                            let (passed, evidence) =
+                                recontact::compare_support_steps(&old.landings, &b.landings, step);
+                            course["earlier_support"] = evidence;
+                            return_steps_passed += usize::from(passed);
+                        }
                         previous_landings.extend(old.landings);
                     }
                     let (meets, detail) = compare(&a.landings, &b.landings);
@@ -207,7 +213,7 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         .then(|| recontact::compare_peaks(&previous_landings, &after));
     let cohort_qualified = comparison.as_ref().is_some_and(|(p, _)| *p)
         && revision.as_ref().is_none_or(|(lower, _)| *lower);
-    let qualified = if args.return_load_step.is_some() {
+    let qualified = if args.return_load_step.is_some() || args.earlier_support_step.is_some() {
         complete && return_steps_passed == seeds.len()
     } else {
         cohort_qualified
@@ -223,6 +229,10 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         "mean_of_paired_p95_tick_changes_ns":(cost.len()==seeds.len()).then(|| cost.iter().sum::<i128>() as f64 / cost.len() as f64)});
     if let Some(step) = args.return_load_step {
         report["selected_return_step"] = json!(step);
+        report["cohort_qualified"] = json!(cohort_qualified);
+    }
+    if let Some(step) = args.earlier_support_step {
+        report["selected_earlier_support_step"] = json!(step);
         report["cohort_qualified"] = json!(cohort_qualified);
     }
     if args.previous_cushion.is_some() {
