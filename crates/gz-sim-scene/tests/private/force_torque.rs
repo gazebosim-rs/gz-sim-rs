@@ -3,6 +3,9 @@
 use super::*;
 use sdformat::NoResources;
 const XML: &str = include_str!("../fixtures/r15_force_torque.sdf");
+const FIXED_XML: &str = include_str!("../fixtures/r16_force_torque.sdf");
+const FIXED_FORCE: [f64; 3] = [-4.0, 6.0, 20.0];
+const FIXED_TORQUE: [f64; 3] = [14.5, -17.0, 8.0];
 fn load(xml: &str) -> Simulation {
     load_world_with_sdf_step(
         xml,
@@ -22,7 +25,11 @@ fn named(sim: &Simulation, name: &str) -> (Entity, u64) {
     (entity.id(), entity.get::<EntityId>().unwrap().get())
 }
 fn sensor(sim: &Simulation) -> Entity {
-    named(sim, "default::rig::hinge::load").0
+    sim.world()
+        .iter_entities()
+        .find(|e| e.contains::<ForceTorqueSensor>())
+        .expect("one configured force-torque sensor")
+        .id()
 }
 fn near(actual: [f64; 3], expected: [f64; 3], tolerance: f64) {
     for (actual, expected) in actual.into_iter().zip(expected) {
@@ -33,9 +40,12 @@ fn near(actual: [f64; 3], expected: [f64; 3], tolerance: f64) {
     }
 }
 fn without_sensor() -> String {
-    let start = XML.find("<sensor ").unwrap();
-    let end = start + XML[start..].find("</sensor>").unwrap() + "</sensor>".len();
-    format!("{}{}", &XML[..start], &XML[end..])
+    strip_sensor(XML)
+}
+fn strip_sensor(xml: &str) -> String {
+    let start = xml.find("<sensor ").unwrap();
+    let end = start + xml[start..].find("</sensor>").unwrap() + "</sensor>".len();
+    format!("{}{}", &xml[..start], &xml[end..])
 }
 #[test]
 fn equilibrium_reads_support_and_offset_moment_in_both_directions() {
@@ -124,10 +134,17 @@ fn supported_public_intervals_report_force_instead_of_impulse() {
 }
 #[test]
 fn absence_demand_cadence_pause_removal_and_loaded_reset_own_the_complete_lifetime() {
+    loaded_lifetime(XML, [0.0, 0.0, 20.0]);
+}
+#[test]
+fn fixed_sensor_owns_demand_cadence_pause_removal_and_loaded_reset() {
+    loaded_lifetime(FIXED_XML, FIXED_FORCE);
+}
+fn loaded_lifetime(xml: &str, expected_force: [f64; 3]) {
     let baseline = load(&without_sensor());
     let counts = baseline.scheduled_system_counts();
     assert!(!baseline.world().contains_resource::<Installed>());
-    let mut sim = load(XML);
+    let mut sim = load(xml);
     assert_eq!(sim.scheduled_system_counts(), (counts.0 + 3, counts.1 + 2));
     let entity = sensor(&sim);
     let id = sim.world().get::<EntityId>(entity).unwrap().get();
@@ -177,12 +194,19 @@ fn absence_demand_cadence_pause_removal_and_loaded_reset_own_the_complete_lifeti
     sim.step_exact(1).unwrap();
     let sample = sim.world().get::<ForceTorqueSample>(restored).unwrap();
     assert_eq!((sample.time, sample.epoch), (Duration::from_millis(1), 1));
-    near(sample.force, [0.0, 0.0, 20.0], 1e-5);
+    near(sample.force, expected_force, 1e-5);
 }
 #[test]
 fn configured_sensor_rejects_commands_before_pending_state_changes() {
-    let mut sim = load(XML);
-    let joint = named(&sim, "default::rig::hinge");
+    commands_refuse(XML, "default::rig::hinge", [0.0, 0.0, 20.0]);
+}
+#[test]
+fn fixed_sensor_refuses_commands_without_mutating_pending_state() {
+    commands_refuse(FIXED_XML, "default::rig::mount", FIXED_FORCE);
+}
+fn commands_refuse(xml: &str, joint_name: &str, expected_force: [f64; 3]) {
+    let mut sim = load(xml);
+    let joint = named(&sim, joint_name);
     let body = named(&sim, "default::rig::body").1;
     for torque in [0.0, 1.0] {
         assert!(set_joint_force(&mut sim, joint.1, torque).is_err());
@@ -198,7 +222,7 @@ fn configured_sensor_rejects_commands_before_pending_state_changes() {
             .get::<ForceTorqueSample>(sensor(&sim))
             .unwrap()
             .force,
-        [0.0, 0.0, 20.0],
+        expected_force,
         1e-5,
     );
 }
@@ -344,7 +368,14 @@ fn offset_inertial_center_remains_outside_the_admitted_rapier_sensor_domain() {
 
 #[test]
 fn removal_of_last_sensor_component_retires_native_recording_and_stale_ecs_sample() {
-    let mut sim = load(XML);
+    component_removal(XML, [0.0, 0.0, 20.0], [0.0, -20.0, 0.0]);
+}
+#[test]
+fn fixed_sensor_component_removal_and_reset_retire_and_restore_observer_identity() {
+    component_removal(FIXED_XML, FIXED_FORCE, FIXED_TORQUE);
+}
+fn component_removal(xml: &str, expected_force: [f64; 3], expected_torque: [f64; 3]) {
+    let mut sim = load(xml);
     sim.step_exact(1).unwrap();
     let entity = sensor(&sim);
     let id = sim.world().get::<EntityId>(entity).unwrap().get();
@@ -393,8 +424,8 @@ fn removal_of_last_sensor_component_retires_native_recording_and_stale_ecs_sampl
     sim.step_exact(10).unwrap();
     let sample = sim.world().get::<ForceTorqueSample>(restored).unwrap();
     assert_eq!(sample.epoch, 1);
-    near(sample.force, [0.0, 0.0, 20.0], 1e-5);
-    near(sample.torque, [0.0, -20.0, 0.0], 1e-5);
+    near(sample.force, expected_force, 1e-5);
+    near(sample.torque, expected_torque, 1e-5);
     let restored_native = sim
         .world()
         .get::<ForceTorqueSensor>(restored)
@@ -510,4 +541,122 @@ fn lost_joint_or_child_ownership_retires_previous_measurement_before_physics() {
         prepare(sim.world_mut());
         assert_retired_fault(&sim, entity, native);
     }
+}
+
+#[test]
+fn fixed_joint_measures_all_six_components_in_every_orientation_and_direction() {
+    // F = -m*g; T = r_COM x F, all about the authored WORLD joint origin.
+    // Tilted gravity makes the third constrained rotation observable too.
+    let child_rotation = DQuat::from_euler(glam::EulerRot::ZYX, 0.4, -0.2, 0.3);
+    let sensor_rotation = DQuat::from_euler(glam::EulerRot::ZYX, -0.5, 0.25, 0.15);
+    for (direction, sign) in [("parent_to_child", 1.0), ("child_to_parent", -1.0)] {
+        for (frame, rotation, frame_id) in [
+            ("parent", DQuat::IDENTITY, "default"),
+            ("child", child_rotation, "rig::body"),
+            ("sensor", sensor_rotation, "rig::mount::load"),
+        ] {
+            let xml = FIXED_XML
+                .replace("1 0.5 -0.75 0 0 0", "1 0.5 -0.75 0.3 -0.2 0.4")
+                .replace("parent_to_child", direction)
+                .replace("<frame>parent</frame>", &format!("<frame>{frame}</frame>"))
+                .replace(
+                    "<update_rate>",
+                    "<pose>7 8 9 0.15 0.25 -0.5</pose><update_rate>",
+                );
+            let mut sim = load(&xml);
+            for _ in 0..3 {
+                sim.step_exact(10).unwrap();
+                let entity = sensor(&sim);
+                let sample = sim.world().get::<ForceTorqueSample>(entity).unwrap();
+                near(
+                    sample.force,
+                    (rotation.conjugate() * DVec3::from_array(FIXED_FORCE) * sign).to_array(),
+                    1e-5,
+                );
+                near(
+                    sample.torque,
+                    (rotation.conjugate() * DVec3::from_array(FIXED_TORQUE) * sign).to_array(),
+                    1e-5,
+                );
+                assert_eq!(
+                    sim.world()
+                        .get::<ForceTorquePublication>(entity)
+                        .unwrap()
+                        .frame_id,
+                    frame_id
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn fixed_sensor_admission_is_narrow_and_other_joint_paths_keep_their_boundary() {
+    let unsupported = [
+        strip_sensor(FIXED_XML),
+        FIXED_XML.replace("<sensor ", "<axis><xyz>1 0 0</xyz></axis><sensor "),
+        FIXED_XML.replace("<sensor ", "<axis2><xyz>0 1 0</xyz></axis2><sensor "),
+        FIXED_XML.replace(
+            "<sensor ",
+            "<physics><ode><provide_feedback>true</provide_feedback></ode></physics><sensor ",
+        ),
+        FIXED_XML.replace("type='fixed'", "type='ball'"),
+        FIXED_XML.replace("<parent>world</parent>", "<parent>body</parent>"),
+        FIXED_XML.replace(
+            "<force_torque>",
+            "<force_torque><torque><z><noise type='gaussian'><stddev>1</stddev></noise></z></torque>",
+        ),
+        FIXED_XML.replace(
+            "</model>",
+            "</model><model name='ground'><static>true</static><link name='ground'/></model>",
+        ),
+        FIXED_XML.replace(
+            "</joint>",
+            "<sensor name='second' type='force_torque'><force_torque/></sensor></joint>",
+        ),
+    ];
+    for xml in unsupported {
+        assert!(
+            load_world_with_sdf_step(
+                &xml,
+                "refused-r16",
+                "default",
+                &NoResources,
+                PhysicsEngine::Rapier
+            )
+            .is_err(),
+            "accepted {xml}"
+        );
+    }
+    for engine in [PhysicsEngine::Tpe, PhysicsEngine::MultiFidelity] {
+        assert!(
+            load_world_with_sdf_step(
+                FIXED_XML,
+                "refused-r16-backend",
+                "default",
+                &NoResources,
+                engine
+            )
+            .is_err()
+        );
+    }
+    // The pre-existing unsensored reduced fixed-joint path remains admitted.
+    assert!(
+        load_world_with_sdf_step(
+            &strip_sensor(FIXED_XML),
+            "retained-fixed",
+            "default",
+            &NoResources,
+            PhysicsEngine::MultiFidelity,
+        )
+        .is_ok()
+    );
+    let sim = load(&FIXED_XML.replace("<topic>/r16/wrench</topic>", ""));
+    assert_eq!(
+        sim.world()
+            .get::<ForceTorquePublication>(sensor(&sim))
+            .unwrap()
+            .topic,
+        "/world/default/model/rig/joint/mount/sensor/load/wrench"
+    );
 }

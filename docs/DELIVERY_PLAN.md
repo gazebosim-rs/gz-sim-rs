@@ -1,3 +1,22 @@
+# Current delivery: R16 world-fixed reaction sensing
+
+R15 is accepted and shipped on Main `e86a2836e49941384ee6b662877c937a904fd9ec`.
+Full review CI50106984800 passed44m22; independent official audit passed5m01
+with five byte-exact RAW comparisons; Main CI50121598365 reused all15 jobs in40s.
+All earlier failed attempts remain failed. Workspace WORK_LOG.md holds the exact
+closeout and inclusive timing (2h32 current continuation,14h23 elapsed wall span).
+
+The owner authorized the next bounded phase through completion with a much
+shorter iteration. [R16_FIXED_FORCE_TORQUE.md](R16_FIXED_FORCE_TORQUE.md) selects
+one ideal world-mounted fixed-joint sensor using native six-axis impulses.
+Implementation, regression source, docs and independent review precede one
+consolidated qualification cycle. Prepare maintained audit callers in parallel;
+reuse warm caches and valid evidence, preserve every required gate and report
+actual elapsed time. The45-minute target is a goal, with finite operation guards.
+No new package/tag/viewer workflow, demo restart or protected cleanup is selected.
+
+Historical checkpoints follow; their pending R15 states are superseded above.
+
 # R15 aggregation correction: retain actual executing objects
 
 Recovery CI `50102340445` failed both finalizers after the thirteen original

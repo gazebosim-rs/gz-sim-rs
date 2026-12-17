@@ -1,3 +1,16 @@
+# Current delivery: R16 world-fixed reaction sensing
+
+R15 is accepted on Main e86a2836e49941384ee6b662877c937a904fd9ec.
+The owner authorized R16 through completion: see docs/R16_FIXED_FORCE_TORQUE.md.
+Implementation, regressions and independent Source review precede one consolidated
+normal, strict coverage and hosted verification cycle, then independent audits
+and normal publication. Reuse warm caches and eligible unchanged evidence.
+The owner clarified that 45 minutes is a performance goal, not an aggregate stop
+deadline. Keep finite operation, resource and cleanup watchdogs. Preserve Fuel,
+the live demo, pending/frozen trees and original evidence. No new package or tag.
+Workspace WORK_LOG.md records current operations. Historical delivery statuses
+and aggregate-window instructions below are superseded by this checkpoint.
+
 # Current delivery: R15 integrated on Gazebo Rust 1.4.0
 
 The owner authorized a new bounded closeout window on 2026-12-17, with reuse of

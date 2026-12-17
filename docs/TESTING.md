@@ -2,7 +2,7 @@
 
 ## Verification duration and unchanged evidence
 
-For R15 closeout, 45 minutes is a performance goal, not a total stop deadline
+For current delivery, 45 minutes is a performance goal, not a total stop deadline
 (owner clarification, 2026-12-17). Each newly started job and operation keeps a
 finite watchdog; an active watchdog is never extended. Report setup, cache I/O,
 builds, tests, audit, evidence retention, retries and cleanup honestly. A failed
@@ -20,6 +20,11 @@ Fresh hosted producers must retain the complete runtime-object closure before
 strict coverage aggregation and independent hosted audit can pass. Package/application evidence
 is not invented for this source-only change; the existing package-bearing reuse
 path retains all of its requirements.
+
+R16 changes product Rust and requires fresh affected product qualification. Reuse the
+warm compiler cache, not R15's source-only result shortcut. Prepare the maintained
+auditors before final verification; derive expected local and hosted summary rows
+separately from their complete execution rosters. Retain all tests and gates.
 
 ## Acceptance rule
 
