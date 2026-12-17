@@ -1,3 +1,72 @@
+# R14 selected runtime object correction
+
+Recovery run49936313680 reached aggregation and failed the compiler-object
+identity gate. The headless graph matched across all four producers. Renderer
+metadata also matched, but unused server executable copies differed in SHA;
+one actually executed core renderer shard3 GPU binary had no matching body in
+the retained shard0 object bundle. The failed run remains failed. LLVM mismatch
+warnings remain recorded and unclassified; no coverage pass is inferred.
+
+The bounded correction refreshes only core renderer shard3 and authenticates the
+other twelve original producer passes. Each executed binary must match an
+explicitly selected, retained object body; complete execution-unit coverage,
+Cargo metadata, profiles and strict RAW aggregation remain mandatory. Product
+Source, the passed1c3 local checks, packageba086 and installed application proof
+remain unchanged. Fresh pipeline regressions, the staged hook, both hosted
+finalizers and independent DATA review are still required within one45-minute
+window. R14 remains unaccepted; Main has not been promoted.
+
+# R14 recovery log-format correction
+
+Candidate7bec3565 passed the affected normal hook in56.991391s and independent
+local reuse audit in4.415208s. Hosted49935053459 failed both finalizers at the
+original runner-environment parser, before downloads or coverage aggregation.
+Its failed whole attempt remains failed. The next bounded correction handles
+the observed GitHub log/job-name formats with regression fixtures. Original13
+producer passes, strict local coverage, package and application proof remain
+retained. No acceptance or Main publication has occurred.
+
+# R14 recovery tooling corrections
+
+The first affected-only hook failed in workflow/helper regressions before any
+CI dispatch. Its successful tests and original product evidence are preserved.
+The correction batches the recovery-step condition, Main reuse summary formatting
+and a regression fixture that incorrectly required Git history in staged exports.
+The complete affected hook remains mandatory; product Rust/coverage, package and
+application checks are still authenticated from1c3 rather than rerun.
+
+# R14 artifact recovery; product checks retained
+
+Candidate1c3a5564df3aa042ec684b8326e0446e12a13d03 passed the normal hook and
+strict coverage in1175.436951s, independent local DATA in52.081846s, and the
+installed application course in264.740060s. Independent application DATAe6059460
+confirms41finite examples, wire acquisition and real browser play/pause/reset/
+shutdown. Packageba086 was authenticated and reused; it was not rebuilt or
+relabelled as a new package. The persistent demo remains running.
+
+Hosted49924361186/1 passed all13producer jobs. Both finalizers failed while
+transferring the3.543GB renderer shard0 under a five-minute step cap; coverage
+aggregation did not execute. The full run remains failed and R14 unaccepted.
+No success collector or official audit ran on that failure. The earlier
+provisioning issue is fixed. Original failures and all evidence are preserved.
+
+The bounded correction adds an explicit authenticated recovery dispatch to the
+maintained workflow. It requires the exact prior run/attempt, all13successful
+producer jobs and their original artifacts, original trusted index outputs, and
+full Git blob/mode equivalence outside the reviewed verification-only correction.
+It runs only the two finalizers and preserves original Source/run identities in
+producer provenance. New verifier/helper/workflow regressions run freshly through
+the normal staged hook; Rust tests, package and application proofs are reused.
+Native shard downloads receive ten minutes within the unchanged44-minute shared
+workflow deadline and120-second reserve. A new affected verification attempt has
+its own reported total below45minutes; it never extends or repairs an old clock.
+
+Acceptance still requires actual finalizer success, strict aggregated coverage,
+independent local and official DATA, accepted-Main coverage, and exact normal Main
+publication. No R15 or release tag is selected. This batch is not yet verified.
+
+## Previous checkpoint preserved
+
 # R14 integrated Main candidate; fresh qualification pending
 
 Exact review 9451ea5e passed its affected local hook in 30.7385s and local reuse

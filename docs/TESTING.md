@@ -1218,3 +1218,63 @@ expired, missing and nonfinite deadlines fail before filesystem mutation. It
 also checks immediate step ordering and explicit upload outcome gating. No
 transfer speedup, hosted pass or Main compatibility is claimed before final
 integration and qualification.
+
+
+## Recovering a failed artifact transfer
+
+A failed upload or download is a failed run, even if its test processes passed.
+Do not rerun the full producer suites to repair a finalizer-only transfer failure.
+The maintained workflow accepts paired `recovery_run` and `recovery_attempt`
+inputs on an explicit same-repository review `workflow_dispatch`. Both finalizers
+must authenticate the original thirteen successful producers, exact original
+artifact IDs/digests and index outputs, and the reviewed Source-equivalence map.
+A missing half of the pair, changed product/build/coverage inputs, unsuccessful
+producer, changed original index, or expired artifact fails closed.
+
+Producer results retain their original run, attempt and Source identities. The
+new final coverage index records the current finalizer and the original producer
+provenance separately. The finalizers perform full original RAW aggregation and
+strict coverage checks; this is reuse of completed test executions, not reuse of
+an uncomputed coverage pass. The failed original whole run remains failed.
+
+The normal staged hook reuses only its explicitly authenticated original product
+checks and runs the changed provisioning/workflow/reuse/helper/shard regression
+suites freshly. Package and application reuse must preserve the original package
+commit and its complete nonproduct Source-equivalence chain. Independent DATA
+reads retain the same distinction. A recovery verification window includes its
+own setup, queueing, downloads, finalizers, audits and cleanup below45minutes;
+report previous failed attempts separately, never hide them in a speed claim.
+
+The immutable ELF bundle can exceed3.5GB. Native parallel shard downloads have a
+ten-minute cap and require more than720seconds on the original shared deadline
+before starting, leaving the unchanged120-second retention reserve. No nested
+step renews that deadline. All ordinary pushes/PRs still execute the complete
+fifteen-job DAG. When publishing a prepared recovery-only candidate, suppressing
+the redundant automatic push workflow with `[skip ci]` requires the explicit
+exact-commit recovery dispatch and all its actual gates before Main publication;
+it never substitutes for the normal staged hook or hosted acceptance.
+
+
+## Refreshing one missing executed object
+
+The selected runtime-object correction refreshes only core renderer shard3.
+The other twelve successful original producers retain their original run,
+Source, index and artifact identities; the superseded original shard3 remains
+historical evidence. Both current finalizers must authenticate this exact mixed
+roster, without combining companion and core execution contexts.
+
+Full Cargo target/profile/feature metadata and the complete execution-unit union
+remain strict. Each actual execution's before/after binary SHA and size must
+match its elected retained ELF body. The object supplier may be shard0 even
+when another shard executed that identical binary; a differing executed body
+requires its own authenticated transport. Unused independently compiled copies
+are not substituted for executed bytes. All original RAW, Source and artifact
+provenance remains retained, and the final native coverage checks and thresholds
+are unchanged. A missing body, conflicting execution SHA, incomplete unit union
+or failed current shard is a failure, never a partial coverage pass.
+
+The affected staged hook runs seven fresh command groups, including the
+prepared-CLI regressions. Its receipt records the reviewed shard-provenance
+correction explicitly rather than claiming the entire verifier AST is unchanged.
+Unchanged product checks keep their original identities and are not rerun merely
+to refresh reporting.

@@ -357,6 +357,19 @@ class CiProfileAggregation(unittest.TestCase):
             self.assertEqual((out / "ci-input-indexes" / (name + ".json")).read_bytes(),
                              (self.inputs / name / "coverage/profile-index.json").read_bytes())
 
+    def test_recovery_ordinary_verifier_requires_explicit_authenticated_original_hash(self):
+        old_hash = self.ordinary["verifier_sha256"]
+        (self.root/"scripts/verify.py").write_text("# reviewed recovery verifier\n")
+        with self.assertRaises(ValueError):
+            verify.ci_ordinary_input(self.inputs, self.run_name, self.proof, self.identity)
+        relative, files = verify.ci_ordinary_input(self.inputs, self.run_name, self.proof,
+            self.identity, expected_verifier_sha=old_hash)
+        self.assertEqual(relative, "run-fixture/result.json")
+        self.assertEqual(files[relative][1]["sha256"], self.proof["ordinary_result_sha256"])
+        with self.assertRaises(ValueError):
+            verify.ci_ordinary_input(self.inputs, self.run_name, self.proof,
+                self.identity, expected_verifier_sha="0"*64)
+
     def test_ordinary_guardian_actual_completion_and_current_source_cannot_be_inherited(self):
         for field, value in (("actual_exit_code", 1), ("child_reaped", False), ("invocation_returned", False), ("passed", False)):
             with self.subTest(field=field):
@@ -773,3 +786,145 @@ class CiOrdinaryGuardian(unittest.TestCase):
 
     def test_zero_child_exit_does_not_override_a_changed_source_snapshot(self):
         self.exercise(changed=True)
+
+
+class CiExecutionObjectOwnership(unittest.TestCase):
+    def fixture(self):
+        def card(path, digest):
+            return dict(path=path, sha256=digest*64, bytes=64, package_id="fixture",
+                        target={"name": path}, profile={"test": path != "/worker"}, features=[])
+        objects = [card("/server-test", "a"), card("/gpu-test", "b"), card("/worker", "c")]
+        payloads = [dict(objects=json.loads(json.dumps(objects)), baseline_objects=[r["path"] for r in objects],
+                         test_package_profiles={}, finalization=None) for _ in range(4)]
+        plans = [[dict(test_executables=["/server-test", "/gpu-test"], executions=[])] for _ in range(4)]
+        def execution(path, digest):
+            return dict(executable=path, executable_sha256_before=digest*64, executable_sha256_after=digest*64)
+        plans[0][0]["executions"] = [execution("/server-test", "a")]
+        plans[3][0]["executions"] = [execution("/gpu-test", "d")]
+        for shard in (1, 2, 3):
+            payloads[shard]["objects"][0]["sha256"] = "e"*64
+        payloads[3]["objects"][1]["sha256"] = "d"*64
+        def bundle(rows):
+            return dict(objects=[{key: row[key] for key in ("path", "sha256", "bytes")} for row in rows])
+        payloads[0]["object_bundle"] = bundle(objects)
+        payloads[3]["object_bundle"] = bundle([payloads[3]["objects"][1]])
+        return payloads, plans
+
+    def select(self, payloads, plans):
+        with patch.object(verify, "check_test_artifact_profiles"):
+            return verify.ci_execution_object_selection(payloads, plans)
+
+    def test_actual_owner_binary_is_selected_without_requiring_unused_copies_to_match(self):
+        payloads, plans = self.fixture()
+        before = json.dumps(payloads)
+        selected, owners = self.select(payloads, plans)
+        self.assertEqual(owners, {"/server-test": 0, "/gpu-test": 3, "/worker": 0})
+        self.assertEqual({r["path"]: r["sha256"] for r in selected},
+                         {"/server-test": "a"*64, "/gpu-test": "d"*64, "/worker": "c"*64})
+        self.assertEqual(json.dumps(payloads), before)
+
+    def test_missing_or_wrong_runtime_object_never_qualifies_a_passing_execution(self):
+        for defect in ("missing", "wrong_bundle", "wrong_before", "wrong_after", "extra_bundle", "conflicting_units"):
+            with self.subTest(defect=defect):
+                payloads, plans = self.fixture()
+                if defect == "missing": payloads[3].pop("object_bundle")
+                elif defect == "wrong_bundle": payloads[3]["object_bundle"]["objects"][0]["sha256"] = "b"*64
+                elif defect == "extra_bundle": payloads[3]["object_bundle"]["objects"].append(payloads[0]["object_bundle"]["objects"][0])
+                elif defect == "conflicting_units":
+                    plans[0][0]["executions"].append(dict(executable="/gpu-test", executable_sha256_before="b"*64, executable_sha256_after="b"*64))
+                else: plans[3][0]["executions"][0]["executable_sha256_"+defect.removeprefix("wrong_")] = "b"*64
+                with self.assertRaises(ValueError): self.select(payloads, plans)
+
+    def test_other_compiler_bytes_metadata_auxiliary_and_rosters_remain_strict(self):
+        for defect in ("worker", "bytes", "features", "target", "missing_root", "duplicate", "extra", "auxiliary", "roster"):
+            with self.subTest(defect=defect):
+                payloads, plans = self.fixture()
+                if defect == "worker": payloads[1]["objects"][2]["sha256"] = "f"*64
+                elif defect == "bytes": payloads[1]["objects"][0]["bytes"] += 1
+                elif defect == "features": payloads[1]["objects"][0]["features"] = ["foreign"]
+                elif defect == "target": payloads[1]["objects"][0]["target"] = {"name": "foreign"}
+                elif defect == "missing_root": payloads[1]["baseline_objects"].pop()
+                elif defect == "duplicate": payloads[1]["objects"].append(payloads[1]["objects"][0])
+                elif defect == "extra": payloads[1]["objects"].append(dict(payloads[1]["objects"][0], path="/extra"))
+                elif defect == "auxiliary": payloads[1]["finalization"] = {"foreign": True}
+                else: plans[1][0]["test_executables"].pop()
+                with self.assertRaises(ValueError): self.select(payloads, plans)
+
+    def test_only_authenticated_refreshed_renderer_three_uses_current_identity(self):
+        old = dict(source=dict(commit="a"*40, tree="b"*40), run="profiles-ci-1-1", inputs={"old": "a"}, changed={})
+        current = dict(source=dict(commit="c"*40, tree="d"*40), run="profiles-ci-2-1", inputs={"new": "b"}, changed={})
+        refresh = dict(profile="renderer", shard=3, role="verify-core-renderer (3)", source_sha="c"*40,
+                       current_tree="d"*40, run_name=current["run"], index_sha256="e"*64)
+        proof = dict(cohort="core", index_sha256={"renderer": {"3": "e"*64}}, recovery={"refresh": refresh})
+        for name in ("headless", "renderer"):
+            for shard in range(4):
+                self.assertIs(verify.ci_execution_shard_origin(name, shard, proof, old, current),
+                              current if (name, shard) == ("renderer", 3) else old)
+        for key, value in (("shard", True), ("shard", 2), ("source_sha", "f"*40), ("current_tree", "f"*40),
+                           ("run_name", old["run"]), ("index_sha256", "f"*64)):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                verify.ci_execution_shard_origin("renderer", 3, dict(proof, recovery={"refresh": dict(refresh, **{key: value})}), old, current)
+        with self.assertRaises(ValueError):
+            verify.ci_execution_shard_origin("renderer", 3, dict(proof, cohort="companion"), old, current)
+
+
+class CiRecoveryProjection(unittest.TestCase):
+    def fixture(self, directory):
+        source = directory / "crates/demo/src/lib.rs"
+        source.parent.mkdir(parents=True); source.write_bytes(b"pub fn retained() {}\n")
+        current = dict(commit="b"*40, tree="c"*40)
+        proof = dict(source_sha="a"*40, recovery=dict(
+            producer=dict(source_sha="a"*40, run_name="profiles-ci-11-1", coverage_base="d"*40),
+            source_equivalence=dict(baseline_commit="a"*40, baseline_tree="e"*40,
+                candidate_commit=current["commit"], candidate_tree=current["tree"],
+                changes={"scripts/verify.py": {"before": ["100644", "1"*40], "after": ["100644", "2"*40]}})))
+        original = b"original verifier\n"
+        entries = b"100644 blob "+b"3"*40+b"\tcrates/demo/src/lib.rs\0"+b"100644 blob "+b"1"*40+b"\tscripts/verify.py\0"
+        def command(argv, **kwargs):
+            if argv[1:3] == ["rev-parse", "a"*40+"^{tree}"]:
+                return subprocess.CompletedProcess(argv, 0, "e"*40+"\n")
+            if argv[1:3] == ["ls-tree", "-rz"]:
+                return subprocess.CompletedProcess(argv, 0, entries)
+            if argv[1:3] == ["show", "a"*40+":scripts/verify.py"]:
+                return subprocess.CompletedProcess(argv, 0, original)
+            if argv[1:3] == ["cat-file", "-e"]:
+                return subprocess.CompletedProcess(argv, 0, b"")
+            if argv[:4] == ["git", "-c", "core.quotepath=false", "diff"]:
+                self.assertEqual(argv[-4:], ["d"*40, "a"*40, "--", "*.rs"])
+                return subprocess.CompletedProcess(argv, 0, b"--- a/crates/demo/src/lib.rs\n+++ b/crates/demo/src/lib.rs\n@@ -0,0 +1 @@\n+pub fn retained() {}\n")
+            raise AssertionError(argv)
+        return source, current, proof, original, command
+
+    def test_original_git_source_and_changed_lines_remain_distinct_from_current_caller(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary); source, current, proof, original, command = self.fixture(directory)
+            inputs = {"scripts/verify.py": "f"*64}
+            with patch.object(verify, "ROOT", directory), patch.object(verify, "run", side_effect=command), patch.object(verify.profile_process, "remaining_budget"):
+                result = verify.ci_recovery_projection(proof, current, inputs)
+            self.assertEqual(result["source"]["commit"], "a"*40)
+            self.assertEqual(result["source"]["tree"], "e"*40)
+            self.assertEqual(result["source"]["files"], 2)
+            self.assertEqual(result["source"]["bytes"], len(original)+source.stat().st_size)
+            self.assertEqual(result["inputs"], {"scripts/verify.py": hashlib.sha256(original).hexdigest()})
+            self.assertEqual(result["changed"], {"crates/demo/src/lib.rs": [1]})
+            self.assertEqual(result["run"], "profiles-ci-11-1")
+            self.assertEqual(current["commit"], "b"*40)
+            self.assertEqual(inputs, {"scripts/verify.py": "f"*64})
+            self.assertIs(result["proof"], proof)
+
+    def test_recovery_refuses_wrong_current_source_and_unbound_coverage_input(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary); _, current, proof, _, command = self.fixture(directory)
+            with patch.object(verify, "ROOT", directory), patch.object(verify, "run", side_effect=command), patch.object(verify.profile_process, "remaining_budget"):
+                with self.assertRaisesRegex(ValueError, "checkout differs"):
+                    verify.ci_recovery_projection(proof, dict(current, commit="f"*40), {})
+                with self.assertRaisesRegex(ValueError, "input roster"):
+                    verify.ci_recovery_projection(proof, current, {"invented-input": "0"*64})
+                proof["recovery"]["producer"]["coverage_base"] = "0"*40
+                with self.assertRaisesRegex(ValueError, "concrete coverage base"):
+                    verify.ci_recovery_projection(proof, current, {})
+
+    def test_normal_aggregation_does_not_project_or_read_git(self):
+        with patch.object(verify, "run") as command:
+            self.assertIsNone(verify.ci_recovery_projection({}, {"commit": "a"*40}, {}))
+        command.assert_not_called()

@@ -770,6 +770,26 @@ mod tests {
                     self.assertEqual(len(joined[0]['executions']),len(observed))
                     self.assertEqual((output/f'tests-{group}.stdout').read_bytes(),b''.join((output/r['stdout']).read_bytes()for r in joined[0]['executions']))
                     originals=[(path/'headless-test-groups.json').read_bytes()for path in retained]
+                    # A refreshed shard retains its real new runner/RAW namespace;
+                    # joining must not silently relabel it as the old leader run.
+                    refreshed=json.loads(originals[3]); row=refreshed[0]
+                    new_runner=root/'artifacts/coverage/profiles-ci-99-1/headless/coverage-test-runner'
+                    row['runner']['path']=str(new_runner)
+                    for execution in row['executions']:
+                        execution['command']=[str(new_runner),*execution['argv']]
+                        execution['environment_overrides']['LLVM_PROFILE_FILE']=str(new_runner.parent/'raw'/
+                            (execution['raw_prefix']+'%p-%m%c.profraw'))
+                    (retained[3]/'headless-test-groups.json').write_text(json.dumps(refreshed))
+                    mixed=root/'mixed-origin';mixed.mkdir()
+                    with patch.object(verify,'HEADLESS_TEST_GROUPS',(group,)),patch.object(verify,'headless_test_groups',return_value=expected):
+                        union=verify.ci_join_execution_groups('headless',retained,mixed,hashes)
+                    self.assertTrue(all(entry['command'][0]==str(new_runner) for entry in union[0]['executions'] if entry['source_shard']==3))
+                    row['executions'][0]['command'][0]=plans[0]['runner']['path']
+                    (retained[3]/'headless-test-groups.json').write_text(json.dumps(refreshed))
+                    rejected_mixed=root/'relabelled-origin';rejected_mixed.mkdir()
+                    with patch.object(verify,'HEADLESS_TEST_GROUPS',(group,)),patch.object(verify,'headless_test_groups',return_value=expected),self.assertRaises(ValueError):
+                        verify.ci_join_execution_groups('headless',retained,rejected_mixed,hashes)
+                    (retained[3]/'headless-test-groups.json').write_bytes(originals[3])
                     # Every producer participates in refusal checks; later shards
                     # cannot hide changed contexts, Cargo graphs or omitted units.
                     for shard in range(4):

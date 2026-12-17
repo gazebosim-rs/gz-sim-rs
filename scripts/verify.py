@@ -1895,6 +1895,16 @@ def write_execution_shard(name, directory, artifacts, module_proof, version, sou
         if finalization and finalization.get("production_auditor"):
             card = shard_object_card(finalization["production_auditor"]); cards[card["path"]] = card
         payload["object_bundle"] = bundle_shard_objects(directory, list(cards.values()))
+    else:
+        # Independently compiled test harnesses need not be byte-reproducible.
+        # Retain the exact binaries this shard executed, not another runner's copy.
+        groups = ci_read_json(directory/(name+"-test-groups.json"), TEST_GROUP_PLAN_LIMIT)
+        selected = {entry["executable"] for group in groups for entry in group["executions"]}
+        cards = [{key: row[key] for key in ("path", "sha256", "bytes")}
+                 for row in objects if row["path"] in selected]
+        if {card["path"] for card in cards} != selected:
+            raise ValueError("CI executed object is absent from its compiler graph")
+        payload["object_bundle"] = bundle_shard_objects(directory, cards)
     (directory/"shard-execution.json").write_text(json.dumps(payload, indent=2)+"\n")
     return None, None
 
@@ -2484,7 +2494,7 @@ def ci_check_profile(name, directory, index, plan, changed):
     return report, zero
 
 
-def ci_ordinary_input(inputs, run_name, proof, identity):
+def ci_ordinary_input(inputs, run_name, proof, identity, *, expected_verifier_sha=None):
     """Bind the original successful ordinary guardian to immutable needs output."""
     base = inputs / "ordinary/verification"
     if base.is_symlink() or base.resolve() != base or not base.is_dir():
@@ -2513,7 +2523,7 @@ def ci_ordinary_input(inputs, run_name, proof, identity):
             or type(result.get("actual_exit_code")) is not int or result["actual_exit_code"] != 0
             or result.get("invocation_returned") is not True or result.get("child_reaped") is not True
             or result.get("error") is not None
-            or result.get("verifier_sha256") != hashlib.sha256((ROOT / "scripts/verify.py").read_bytes()).hexdigest()
+            or result.get("verifier_sha256") != (expected_verifier_sha or hashlib.sha256((ROOT / "scripts/verify.py").read_bytes()).hexdigest())
             or not isinstance(command, list) or len(command) != 5 or not isinstance(command[0], str)
             or not Path(command[0]).is_absolute() or not re.fullmatch(r"python3(?:\.[0-9]+)?", Path(command[0]).name)
             or command[1:] != [str(ROOT / "scripts/verify.py"), "--ci-ordinary-core", "--ci-run-name", run_name]
@@ -2643,10 +2653,10 @@ def ci_join_execution_groups(name, directories, output, object_hashes, command=N
             raise ValueError("CI shard omitted or added a prepared Cargo root")
         if command is not None:
             host=next(line[6:]for line in compiler.splitlines()if line.startswith("host: "))
-            runner=ROOT/"artifacts/coverage"/directories[0].parent.name/name/"coverage-test-runner"
-            logical=[arg for arg in command if arg!="--all-targets"]+["--message-format=json","--config",f'target.{host}.runner='+json.dumps([str(runner)])]+selectors
-            if name=="renderer":logical += ["--","--nocapture"]
             for row,directory in zip(cohort,directories):
+                runner=ROOT/"artifacts/coverage"/directory.parent.name/name/"coverage-test-runner"
+                logical=[arg for arg in command if arg!="--all-targets"]+["--message-format=json","--config",f'target.{host}.runner='+json.dumps([str(runner)])]+selectors
+                if name=="renderer":logical += ["--","--nocapture"]
                 if (row.get("logical_command")!=logical or row.get("command")!=logical+(["--"]if"--"not in logical else[])+["--list"]
                         or row.get("runner")!=dict(path=str(runner),sha256=ci_stream_digest(directory/"coverage-test-runner"))):
                     raise ValueError("CI shard Cargo selector, runner or argument context differs")
@@ -2698,9 +2708,9 @@ def ci_join_execution_groups(name, directories, output, object_hashes, command=N
                         or type(entry.get("returncode"))is not int or entry.get("returncode")!=0
                         or entry.get("argv")!=argv or entry.get("cwd")!=context["cwd"]
                         or entry.get("package_id")!=roots[exe]["package_id"]or entry.get("manifest_path")!=roots[exe]["manifest_path"]
-                        or entry.get("command")!=[left["runner"]["path"],*argv]
+                        or entry.get("command")!=[row["runner"]["path"],*argv]
                         or entry.get("raw_prefix")!=f'{group}-exec-{index:03d}-'
-                        or entry.get("environment_overrides")!=dict(RUST_TEST_THREADS="1",LLVM_PROFILE_FILE=str(Path(left["runner"]["path"]).parent/"raw"/(f'{group}-exec-{index:03d}-'+"%p-%m%c.profraw")))
+                        or entry.get("environment_overrides")!=dict(RUST_TEST_THREADS="1",LLVM_PROFILE_FILE=str(Path(row["runner"]["path"]).parent/"raw"/(f'{group}-exec-{index:03d}-'+"%p-%m%c.profraw")))
                         or entry.get("removed_internal_environment")!=[CLI_CONTEXT_ENV]
                         or entry.get("label")!=f'tests-{group}-{index:03d}'
                         or any(not isinstance(entry.get(key),str)or re.fullmatch('[0-9a-f]{64}',entry[key])is None for key in("runtime_environment_sha256","captured_context_sha256","captured_environment_sha256"))
@@ -2799,10 +2809,157 @@ def ci_unpack_objects(directory, payload, work):
     return mapping
 
 
+def ci_recovery_projection(proof, current_identity, expected_inputs):
+    """Project authenticated original Git inputs; never rewrite retained producer data."""
+    recovery = proof.get("recovery")
+    if recovery is None:
+        return None
+    origin = recovery["producer"]
+    equivalence = recovery["source_equivalence"]
+    commit = origin["source_sha"]
+    if (equivalence["baseline_commit"] != commit or proof["source_sha"] != commit
+            or equivalence["candidate_commit"] != current_identity["commit"]
+            or equivalence["candidate_tree"] != current_identity["tree"]):
+        raise ValueError("recovery checkout differs from authenticated Source equivalence")
+    tree = run(["git", "rev-parse", commit+"^{tree}"], capture_output=True, text=True).stdout.strip()
+    if tree != equivalence["baseline_tree"]:
+        raise ValueError("recovery original Git tree differs")
+    entries = run(["git", "ls-tree", "-rz", commit], capture_output=True).stdout
+    index = bytearray(); digest = hashlib.sha256(); total = 0; hashes = {}; count = 0
+    changes = equivalence["changes"]
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        metadata, encoded = entry.split(b"\t", 1)
+        mode, kind, oid = metadata.split()
+        relative = Path(os.fsdecode(encoded)); name = relative.as_posix()
+        if (kind != b"blob" or mode not in (b"100644", b"100755")
+                or relative.is_absolute() or ".." in relative.parts or name in hashes):
+            raise ValueError("unsafe recovery Git input")
+        # Current physical bytes were already authenticated by ci_source_identity;
+        # the helper's complete Git closure proves all unchanged blobs and modes.
+        body = (run(["git", "show", commit+":"+name], capture_output=True).stdout
+                if name in changes else (ROOT/relative).read_bytes())
+        total += len(body); count += 1
+        if total > 512*1024**2 or count > 20000:
+            raise ValueError("recovery Source projection exceeds bound")
+        content = hashlib.sha256(body).hexdigest(); hashes[name] = content
+        index.extend(mode+b" "+oid+b" 0\t"+encoded+b"\0")
+        digest.update(json.dumps([name, mode.decode(), content], separators=(",", ":")).encode()+b"\n")
+        profile_process.remaining_budget(os.environ, 120)
+    identity = dict(commit=commit, tree=tree, index_sha256=hashlib.sha256(index).hexdigest(),
+                    source_sha256=digest.hexdigest(), files=count, bytes=total)
+    if not count or not set(expected_inputs) <= hashes.keys():
+        raise ValueError("recovery original coverage input roster differs")
+    original_inputs = {name: hashes[name] for name in expected_inputs}
+    base = origin["coverage_base"]
+    if not re.fullmatch(r"[0-9a-f]{40}", base) or base == "0"*40:
+        raise ValueError("recovery requires the original concrete coverage base")
+    run(["git", "cat-file", "-e", base+"^{commit}"], capture_output=True)
+    diff = run(["git", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-renames",
+                "--unified=0", base, commit, "--", "*.rs"], capture_output=True).stdout.decode("utf-8")
+    return dict(source=identity, run=origin["run_name"], inputs=original_inputs,
+                changed={path: sorted(lines) for path, lines in changed_lines(diff).items()}, proof=proof)
+
+
+def ci_execution_object_selection(payloads, plans):
+    """Bind runtime objects to their actual shard; other compiler objects stay exact."""
+    if len(payloads) != CI_SHARD_COUNT or len(plans) != CI_SHARD_COUNT:
+        raise ValueError("CI object selection requires the complete four-shard graph")
+    graphs = []
+    for payload in payloads:
+        graph = {row["path"]: row for row in payload["objects"]}
+        if len(graph) != len(payload["objects"]) or len(set(payload["baseline_objects"])) != len(payload["baseline_objects"]):
+            raise ValueError("CI duplicate compiler object")
+        graphs.append(graph)
+        check_test_artifact_profiles(payload["objects"], payload["test_package_profiles"])
+    test_paths = {path for group in plans[0] for path in group["test_executables"]}
+    for plan in plans[1:]:
+        if {path for group in plan for path in group["test_executables"]} != test_paths:
+            raise ValueError("CI prepared test roots differ")
+    baseline = {path: graphs[0][path] for path in payloads[0]["baseline_objects"]}
+    if not test_paths <= baseline.keys():
+        raise ValueError("CI prepared test root is outside the full compiler graph")
+    for payload, graph in zip(payloads[1:], graphs[1:]):
+        if (set(payload["baseline_objects"]) != set(baseline) or set(graph) != set(baseline)
+                or payload.get("finalization") is not None
+                or payload["test_package_profiles"] != payloads[0]["test_package_profiles"]):
+            raise ValueError("CI full compiler graph or auxiliary ownership differs")
+        for path, original in baseline.items():
+            # --list RAW is retained separately, never merged. A --no-run build
+            # does not execute these test roots. Workers and every other
+            # non-test member of the retained graph still require exact SHA.
+            ignore = {"sha256"} if path in test_paths else set()
+            if ({k: v for k, v in original.items() if k not in ignore}
+                    != {k: v for k, v in graph[path].items() if k not in ignore}):
+                raise ValueError("CI non-test object or test compiler metadata differs")
+    selected = dict(graphs[0]); owners = {path: 0 for path in selected}; executed = {}
+    for shard, (graph, plan) in enumerate(zip(graphs, plans)):
+        owned_paths = {entry["executable"] for group in plan for entry in group["executions"]}
+        if shard and "object_bundle" in payloads[shard]:
+            transported = payloads[shard]["object_bundle"].get("objects", [])
+            if (len(transported) != len(owned_paths)
+                    or {card.get("path") for card in transported} != owned_paths
+                    or any({key: card.get(key) for key in ("path", "sha256", "bytes")}
+                           != {key: graph[card["path"]][key] for key in ("path", "sha256", "bytes")}
+                           for card in transported)):
+                raise ValueError("CI follower transport differs from its executed object set")
+        for group in plan:
+            for entry in group["executions"]:
+                path = entry["executable"]
+                if (path not in test_paths or path not in graph
+                        or entry.get("executable_sha256_before") != graph[path]["sha256"]
+                        or entry.get("executable_sha256_after") != graph[path]["sha256"]):
+                    raise ValueError("CI executed binary differs from its owning shard")
+                if path in executed and executed[path] != graph[path]["sha256"]:
+                    raise ValueError("CI split test units used conflicting compiler binaries")
+                executed[path] = graph[path]["sha256"]
+                if selected[path]["sha256"] != graph[path]["sha256"]:
+                    selected[path] = graph[path]; owners[path] = shard
+    # Missing original follower objects cannot be inferred from passing tests.
+    for path, shard in owners.items():
+        bundle = payloads[shard].get("object_bundle", {})
+        expected = {key: selected[path][key] for key in ("path", "sha256", "bytes")}
+        if not any({key: card.get(key) for key in expected} == expected for card in bundle.get("objects", [])):
+            raise ValueError("CI selected execution object was not retained by its owner")
+    return list(selected.values()), owners
+
+
+@contextmanager
+def ci_selected_object_mapping(directories, payloads, owners):
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        mappings = {}
+        for shard in sorted(set(owners.values()) | {0}):
+            temporary = stack.enter_context(ci_object_directory("gz-ci-export-"))
+            mappings[shard] = ci_unpack_objects(directories[shard], payloads[shard], temporary)
+        # Keep leader-only auxiliary auditors as well as every selected runtime.
+        mapping = dict(mappings[0])
+        for path, shard in owners.items():
+            mapping[path] = mappings[shard][path]
+        yield mapping
+
+
+def ci_execution_shard_origin(name, shard, proof, original, current):
+    """Only the authenticated refreshed core renderer shard uses current inputs."""
+    refresh = proof.get("recovery", {}).get("refresh")
+    if refresh is None:
+        return original
+    if (proof.get("cohort") != "core" or refresh.get("profile") != "renderer"
+            or type(refresh.get("shard")) is not int or refresh["shard"] != 3
+            or refresh.get("role") != "verify-core-renderer (3)"
+            or refresh.get("source_sha") != current["source"]["commit"]
+            or refresh.get("current_tree") != current["source"]["tree"]
+            or refresh.get("run_name") != current["run"]
+            or refresh.get("index_sha256") != proof["index_sha256"]["renderer"]["3"]):
+        raise ValueError("CI refreshed execution shard identity differs")
+    return current if (name, shard) == ("renderer", 3) else original
+
+
 def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion=False):
-    identity=ci_source_identity();sources=production_sources();plan=profile_plan(sources);load_profile_contract()
+    identity=ci_source_identity();current_identity=identity;sources=production_sources();plan=profile_plan(sources);load_profile_contract()
     names=["renderer"]if renderer_companion else["headless","renderer"]
-    if (identity["commit"]!=proof["source_sha"]or proof.get("cohort")!=("companion"if renderer_companion else"core")
+    if ((identity["commit"]!=proof["source_sha"] and "recovery" not in proof)or proof.get("cohort")!=("companion"if renderer_companion else"core")
             or set(proof["index_sha256"])!=set(names)):
         raise ValueError("CI shard aggregate Source/cohort differs")
     metadata=json.loads(run(["cargo","metadata","--locked","--no-deps","--format-version=1"],capture_output=True,text=True).stdout)
@@ -2813,8 +2970,14 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
     compiler=run(["rustc","-vV"],capture_output=True,text=True).stdout;require_toolchain(compiler,os.environ)
     sysroot=Path(run(["rustc","--print","sysroot"],capture_output=True,text=True).stdout.strip())
     host=next(line[6:]for line in compiler.splitlines()if line.startswith("host: "));llvm=sysroot/"lib/rustlib"/host/"bin"
-    changed=changed_sources(sources)
-    ordinary_admission=ci_ordinary_input(inputs,run_name,proof,identity)if not renderer_companion else None
+    changed=changed_sources(sources);current_changed=changed;current_inputs=expected_inputs
+    producer_origin=ci_recovery_projection(proof,current_identity,expected_inputs)
+    input_run_name=run_name
+    if producer_origin is not None:
+        identity=producer_origin["source"];input_run_name=producer_origin["run"]
+        expected_inputs=producer_origin["inputs"]
+        changed={path:set(lines)for path,lines in producer_origin["changed"].items()}
+    ordinary_admission=ci_ordinary_input(inputs,input_run_name,proof,identity,expected_verifier_sha=(producer_origin["inputs"]["scripts/verify.py"]if producer_origin else None))if not renderer_companion else None
     if any(set(values)!={str(i) for i in range(CI_SHARD_COUNT)}for values in proof["index_sha256"].values()):raise ValueError("CI shard index proof omitted or added a shard")
     out=ROOT/"artifacts/coverage";out.mkdir(parents=True,exist_ok=True)
     if any(path.name!="ci-resources.log"for path in out.iterdir()):raise ValueError("fresh CI aggregate outputs required")
@@ -2822,12 +2985,15 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
     for name in names:
         directories=[];payloads=[];profile_indexes=[];file_maps={};profile_out=out/run_name/name;profile_out.mkdir(parents=True)
         for shard in range(CI_SHARD_COUNT):
+            origin=ci_execution_shard_origin(name,shard,proof,
+                dict(source=identity,run=input_run_name,inputs=expected_inputs,changed=changed),
+                dict(source=current_identity,run=run_name,inputs=current_inputs,changed=current_changed))
             base=inputs/name/f'shard{shard}'/"coverage";index_path=base/"profile-index.json"
             original=index_path.read_bytes();index=ci_read_json(index_path)
             if (hashlib.sha256(original).hexdigest()!=proof["index_sha256"][name][str(shard)]
-                    or index.get("ci_source")!=identity or index.get("run")!=run_name or index.get("profiles")!=[name]
-                    or index.get("rustc")!=compiler or index.get("sources")!=expected_sources or index.get("inputs")!=expected_inputs
-                    or index.get("changed")!={path:sorted(lines)for path,lines in changed.items()}
+                    or index.get("ci_source")!=origin["source"] or index.get("run")!=origin["run"] or index.get("profiles")!=[name]
+                    or index.get("rustc")!=compiler or index.get("sources")!=expected_sources or index.get("inputs")!=origin["inputs"]
+                    or index.get("changed")!={path:sorted(lines)for path,lines in origin["changed"].items()}
                     or index.get("profile_contracts")!=ci_profile_contracts({name:plan[name]})
                     or index.get("interoperability")!="wire-protocol"or index.get("source_distribution")!="local-physics"
                     or index.get(name+"_test_groups")!=list(HEADLESS_TEST_GROUPS)or index.get("ci_shard_complete")is not True
@@ -2836,7 +3002,7 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
                     or index.get("ci_shard")!=dict(index=shard,count=CI_SHARD_COUNT,state="provisional_execution_only")
                     or ci_artifact_manifest(base)!=index.get("artifact_files")):
                 raise ValueError("CI provisional shard identity or complete artifact bytes differ")
-            directory=base/run_name/name;payload=ci_read_json(directory/"shard-execution.json")
+            directory=base/origin["run"]/name;payload=ci_read_json(directory/"shard-execution.json")
             if (payload.get("state")!="CI_PROFILE_EXECUTION_SHARD_COMPLETE"or payload.get("provisional")is not True
                     or payload.get("qualified")is not False or payload.get("accepted")is not False
                     or any(type(payload.get(key))is not int for key in("shard","shard_count","auxiliary_owner"))
@@ -2860,21 +3026,13 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
                     target=original_out/local;ci_copy_file(source,target,card)
                     file_maps[str(shard)][local.as_posix()]=target.relative_to(profile_out).as_posix()
             (original_out/"profile-index.json").write_bytes(original)
-        baseline=[]
-        for payload in payloads:
-            cards={row["path"]:row for row in payload["objects"]}
-            if len(cards)!=len(payload["objects"]):raise ValueError("CI duplicate compiler object")
-            baseline.append({path:cards[path]for path in payload["baseline_objects"]})
-            check_test_artifact_profiles(payload["objects"],payload["test_package_profiles"])
-        if any(baseline[0]!=other or payloads[0]["test_package_profiles"]!=payload["test_package_profiles"]
-               or payload.get("finalization")is not None or set(payload["baseline_objects"])!={row["path"]for row in payload["objects"]}
-               for other,payload in zip(baseline[1:],payloads[1:])):
-            raise ValueError("CI full compiler graph or auxiliary ownership differs")
+        selected_objects,object_owners=ci_execution_object_selection(payloads,
+            [ci_read_json(directory/(name+"-test-groups.json"),TEST_GROUP_PLAN_LIMIT) for directory in directories])
         # Canonical auxiliary/build/discovery originals come from their declared owner.
         for source in directories[0].rglob("*"):
             if source.is_file()and source.name not in("objects.tar.zst","shard-execution.json",name+"-test-groups.json","test-output.log","tests.stdout","tests.stderr")and not source.is_relative_to(directories[0]/"raw")and not re.fullmatch(r'tests-(cli|primary|scene)(?:-[0-9]+)?\.(stdout|stderr)',source.name):
                 ci_copy_file(source,profile_out/source.relative_to(directories[0]))
-        object_hashes={row["path"]:row["sha256"]for row in payloads[0]["objects"]}
+        object_hashes={row["path"]:row["sha256"]for row in selected_objects}
         groups=ci_join_execution_groups(name,directories,profile_out,object_hashes,plan[name][1],compiler)
         raw_out=profile_out/"raw";raw_out.mkdir();raw_map={}
         for shard,directory in enumerate(directories):
@@ -2886,13 +3044,12 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
                 file_maps[str(shard)]["raw/"+source.name]="raw/"+target.name
         final=payloads[0]["finalization"]
         if not isinstance(final,dict):raise ValueError("CI auxiliary leader did not complete")
-        with ci_object_directory("gz-ci-export-")as temporary:
-            mapping=ci_unpack_objects(directories[0],payloads[0],temporary)
-            if any(shard_object_card(mapping[row["path"]])!=dict(path=str(mapping[row["path"]]),sha256=row["sha256"],bytes=row["bytes"])for row in payloads[0]["objects"]):
+        with ci_selected_object_mapping(directories,payloads,object_owners) as mapping:
+            if any(shard_object_card(mapping[row["path"]])!=dict(path=str(mapping[row["path"]]),sha256=row["sha256"],bytes=row["bytes"])for row in selected_objects):
                 raise ValueError("CI object transport does not cover execution graph")
-            artifacts=[dict(executable=row["path"],package_id=row["package_id"],target=row["target"],profile=row["profile"],features=row["features"])for row in payloads[0]["objects"]]
+            artifacts=[dict(executable=row["path"],package_id=row["package_id"],target=row["target"],profile=row["profile"],features=row["features"])for row in selected_objects]
             reports[name],zeros[name]=finish_profile_coverage(name,plan[name][0],plan[name][1],profile_out,changed,llvm,compiler,
-                [row["path"]for row in payloads[0]["objects"]],artifacts,payloads[0]["gpu_module_ownership"],final["early"],
+                [row["path"]for row in selected_objects],artifacts,payloads[0]["gpu_module_ownership"],final["early"],
                 payloads[0]["sources"],mapping[final["facade_audit"]]if final["facade_audit"]else None,
                 mapping[final["proto_audit"]]if final["proto_audit"]else None,final["proto_proof"],final["proto_evidence"],
                 mapping[final["production_auditor"]]if final["production_auditor"]else None,final["auditor_source_hash"],
@@ -2900,6 +3057,8 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
         ci_shards=dict(count=CI_SHARD_COUNT,auxiliary_owner=0,upstream=proof,raw_files=raw_map,
             input_indexes={str(i):dict(sha256=proof["index_sha256"][name][str(i)],path=f'ci-shards/shard{i}/profile-index.json')for i in range(CI_SHARD_COUNT)},
             object_bundle=payloads[0]["object_bundle"],object_bundle_retained_in_producer=True,original_file_map=file_maps,
+            execution_object_owners={row["path"]:dict(shard=object_owners[row["path"]],sha256=row["sha256"],bytes=row["bytes"])for row in selected_objects},
+            execution_object_bundles={str(shard):payloads[shard]["object_bundle"]for shard in sorted(set(object_owners.values())-{0})},
             original_groups={str(i):f'ci-shards/shard{i}/{name}-test-groups.json'for i in range(CI_SHARD_COUNT)},
             execution_units={row["name"]:dict(roster_sha256=row["unit_roster_sha256"],owners=row["ci_shards"]["execution_owners"])for row in groups})
         evidence=ci_read_json(profile_out/"evidence.json");evidence["ci_shards"]=ci_shards;(profile_out/"evidence.json").write_text(json.dumps(evidence,indent=2)+"\n")
@@ -2922,15 +3081,20 @@ def aggregate_ci_execution_shards(run_name, inputs, proof, *, renderer_companion
         cards={}
         for key,(source,card)in files.items():ci_copy_file(source,ordinary/key,card);cards["verification/ordinary/"+key]=card
         result["ci_aggregate"]["ordinary"]=dict(guardian=dict(path="verification/ordinary/"+relative,**files[relative][1]),source=identity,artifact_files=cards)
-    if ci_source_identity()!=identity:raise ValueError("CI aggregate Source changed")
+    if producer_origin is not None:
+        result.update(ci_source=current_identity,run=run_name,inputs=current_inputs,
+                      changed={path:sorted(lines)for path,lines in current_changed.items()})
+        result["ci_aggregate"]["producer_origin"]=producer_origin
+    if ci_source_identity()!=current_identity:raise ValueError("CI aggregate Source changed")
     result["artifact_files"]=ci_artifact_manifest(out);(out/"profile-index.json").write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(summaries,indent=2))
 
 def aggregate_ci_profiles(run_name, inputs, *, renderer_companion=False):
     ci_profile_run_name(run_name)
     proof = ci_current_inputs_proof(os.environ)  # Authenticate BEFORE reading inputs.
-    if run_name != f"profiles-ci-{proof['run_id']}-{proof['attempt']}":
-        raise ValueError("CI run name differs from authenticated upstream roles")
+    caller=proof.get("recovery",{}).get("current",proof)
+    if run_name != f"profiles-ci-{caller['run_id']}-{caller['attempt']}":
+        raise ValueError("CI run name differs from authenticated current caller")
     if any(isinstance(value, dict) for value in proof["index_sha256"].values()):
         return aggregate_ci_execution_shards(run_name, inputs, proof, renderer_companion=renderer_companion)
     if renderer_companion:
@@ -3881,31 +4045,236 @@ def staged_reuse_tree(tree):
 
 
 def staged_reuse_policy(baseline, current):
-    """New admission cannot replace any existing gate, cache or coverage code."""
+    """Authenticate the reviewed tooling correction; all other gates stay identical."""
+    reviewed_functions = {
+        'write_execution_shard': ('e8f075ef6a0402f528a7fef0d8dc404ad01730a2aea6baf10cf4bfdc7e690e1a', '07ffa764eb51d3aba130c33addbd2e54f4420cb1d83c7f45e38a0671851d2b09'),
+        'ci_join_execution_groups': ('0df02d4db5871acce1cffed6246d8ffc9f28bb6758ee799b2b1e63d9f11a0681', 'f5c44cc838182cba3335f6822b0d96cd0be5f0bb534405919885a5af4c0107f0'),
+        'aggregate_ci_execution_shards': ('94fec5197bff23fcd9ea964058a6c2fd3124de08ea61d2b66dff0e1fc565ebe4', '36f6728a556b460de76835f8ebe4488e24a6e90235b5c150d54f3751bbc46cdd'),
+        'ci_execution_object_selection': (None, '0e159f105d56ca1d483981f7af123a0ddde293fb38436e2a04c9ed7330283c6d'),
+        'ci_selected_object_mapping': (None, '480162f1136523b8f0e5f6f94f2df4f1c9f6b057f6d08d35450441fed5b11e09'),
+        'ci_execution_shard_origin': (None, '83c944b387bfaa7e19325e6c6fba7a641e02c73a3b628bf0438e408212cfd0a9'),
+    }
     helpers = {'staged_reuse_read', 'staged_reuse_tree', 'staged_reuse_policy',
+               'staged_reuse_data', 'staged_reuse_package', 'ci_recovery_projection',
                'validate_staged_reuse', 'retain_staged_reuse', 'staged_reuse'}
-    old = ast.parse(baseline)
-    new = ast.parse(current)
     prefix = ast.parse("if ('GZ_VERIFY_STAGED_REUSE_PROOF' in os.environ or "
                        "'GZ_VERIFY_STAGED_REUSE_SHA256' in os.environ):\n"
                        "    return staged_reuse(wire_inputs)\n").body[0]
-    stripped, found, ast_imports = [], [], 0
-    for node in new.body:
-        if isinstance(node, ast.Import) and ast.dump(node) == ast.dump(ast.Import(names=[ast.alias(name='ast')])):
-            ast_imports += 1
-            continue
-        if isinstance(node, ast.FunctionDef) and node.name in helpers:
-            found.append(node.name)
-            continue
-        if isinstance(node, ast.FunctionDef) and node.name == 'staged':
-            node = copy.deepcopy(node)
-            if not node.body or ast.dump(node.body[0]) != ast.dump(prefix):
-                raise ValueError('staged reuse dispatch differs')
-            node.body = node.body[1:]
-        stripped.append(node)
-    if (ast_imports != 1 or len(found) != len(helpers) or set(found) != helpers
-            or ast.dump(ast.Module(body=stripped, type_ignores=[])) != ast.dump(old)):
+    # Reverse only the reviewed origin-projection edits, then compare every
+    # existing gate's complete AST. Unknown branches/flags/coverage edits remain.
+    def recovery(node):
+        node = copy.deepcopy(node)
+        def expression(code):
+            return ast.parse(code, mode='eval').body
+        def statement(code):
+            return ast.parse(code).body[0]
+        pairs, remove = [], []
+        if node.name == 'aggregate_ci_execution_shards':
+            pairs = [
+                ('identity["commit"]!=proof["source_sha"] and "recovery" not in proof', 'identity["commit"]!=proof["source_sha"]'),
+                ('index.get("run")!=input_run_name', 'index.get("run")!=run_name'),
+                ('ci_source_identity()!=current_identity', 'ci_source_identity()!=identity')]
+            remove = [statement(code) for code in [
+                'current_identity=identity', 'current_changed=changed', 'current_inputs=expected_inputs',
+                'producer_origin=ci_recovery_projection(proof,current_identity,expected_inputs)',
+                'input_run_name=run_name',
+                'if producer_origin is not None:\n identity=producer_origin["source"]\n input_run_name=producer_origin["run"]\n expected_inputs=producer_origin["inputs"]\n changed={path:set(lines)for path,lines in producer_origin["changed"].items()}',
+                'if producer_origin is not None:\n result.update(ci_source=current_identity,run=run_name,inputs=current_inputs,changed={path:sorted(lines)for path,lines in current_changed.items()})\n result["ci_aggregate"]["producer_origin"]=producer_origin']]
+            statements = [
+                ('ordinary_admission=ci_ordinary_input(inputs,input_run_name,proof,identity,expected_verifier_sha=(producer_origin["inputs"]["scripts/verify.py"]if producer_origin else None))if not renderer_companion else None',
+                 'ordinary_admission=ci_ordinary_input(inputs,run_name,proof,identity)if not renderer_companion else None'),
+                ('directory=base/input_run_name/name;payload=ci_read_json(directory/"shard-execution.json")',
+                 'directory=base/run_name/name;payload=ci_read_json(directory/"shard-execution.json")')]
+        elif node.name == 'aggregate_ci_profiles':
+            remove = [statement('caller=proof.get("recovery",{}).get("current",proof)')]
+            statements = [
+                ('if run_name != f"profiles-ci-{caller[\'run_id\']}-{caller[\'attempt\']}":\n raise ValueError("CI run name differs from authenticated current caller")',
+                 'if run_name != f"profiles-ci-{proof[\'run_id\']}-{proof[\'attempt\']}":\n raise ValueError("CI run name differs from authenticated upstream roles")')]
+        elif node.name == 'ci_ordinary_input':
+            args = node.args
+            if (len(args.kwonlyargs) == 1 and args.kwonlyargs[0].arg == 'expected_verifier_sha'
+                    and ast.dump(args.kw_defaults[0]) == ast.dump(ast.Constant(value=None))):
+                args.kwonlyargs = []; args.kw_defaults = []
+            pairs = [('expected_verifier_sha or hashlib.sha256((ROOT / "scripts/verify.py").read_bytes()).hexdigest()',
+                      'hashlib.sha256((ROOT / "scripts/verify.py").read_bytes()).hexdigest()')]
+            statements = []
+        else:
+            return node
+        replacements = {ast.dump(expression(a)): expression(b) for a, b in pairs}
+        for a, b in statements:
+            before, after = ast.parse(a).body, ast.parse(b).body
+            if len(before) != len(after):
+                raise ValueError('invalid maintained recovery AST projection')
+            replacements.update({ast.dump(x): y for x, y in zip(before, after)})
+        class Restore(ast.NodeTransformer):
+            def visit(self, value):
+                if isinstance(value, ast.AST) and ast.dump(value) in replacements:
+                    return copy.deepcopy(replacements[ast.dump(value)])
+                return super().visit(value)
+        node.body = [value for value in node.body
+                     if not any(ast.dump(value) == ast.dump(old) for old in remove)]
+        return Restore().visit(node)
+    def normalize(raw, *, selected):
+        result, names, imports, dispatched, reviewed = [], [], 0, False, set()
+        for node in ast.parse(raw).body:
+            if isinstance(node, ast.FunctionDef) and node.name in reviewed_functions:
+                old, new = reviewed_functions[node.name]
+                digest = hashlib.sha256(ast.dump(node).encode()).hexdigest()
+                if node.name in reviewed or digest not in ({new} if selected else {old, new}):
+                    raise ValueError('reviewed shard provenance gate Source differs')
+                reviewed.add(node.name)
+                continue
+            if isinstance(node, ast.Import) and ast.dump(node) == ast.dump(ast.Import(names=[ast.alias(name='ast')])):
+                imports += 1
+                continue
+            if isinstance(node, ast.FunctionDef) and node.name in helpers:
+                names.append(node.name)
+                continue
+            if isinstance(node, ast.FunctionDef) and node.name == 'staged':
+                node = copy.deepcopy(node)
+                if node.body and ast.dump(node.body[0]) == ast.dump(prefix):
+                    node.body = node.body[1:]
+                    dispatched = True
+                elif selected:
+                    raise ValueError('staged reuse dispatch differs')
+            result.append(recovery(node) if isinstance(node, ast.FunctionDef) else node)
+        if (len(names) != len(set(names)) or imports > 1
+                or (selected and (set(names) != helpers or imports != 1 or not dispatched
+                    or reviewed != set(reviewed_functions)))
+                or not {name for name, (old, _) in reviewed_functions.items() if old is not None} <= reviewed):
+            raise ValueError('existing verification gates changed outside reuse admission')
+        return ast.dump(ast.Module(body=result, type_ignores=[]))
+    if normalize(baseline, selected=False) != normalize(current, selected=True):
         raise ValueError('existing verification gates changed outside reuse admission')
+
+
+def staged_reuse_data(local, baseline_root, baseline_stage, direct, tree, custody, *, retained_package=False):
+    """Preserve the32-command audit and authenticate its exact Main-coverage extension."""
+    commands = local.get('commands', [])
+    groups = [row.get('group') for row in local.get('RAW_comparisons', [])]
+    if groups != ['headless', 'renderer', 'rapier-runtime', 'rgb-camera']:
+        raise ValueError('baseline independent DATA RAW group domain differs')
+    if len(commands) == 32 and not retained_package and 'accepted_Main_baseline_coverage' not in local:
+        return
+    coverage = local.get('accepted_Main_baseline_coverage', {})
+    base = coverage.get('base', '')
+    if (len(commands) != 36 or re.fullmatch('[0-9a-f]{40}', base) is None
+            or coverage.get('current_commit') != direct or coverage.get('current_tree') != tree
+            or set(coverage.get('profiles', {})) != {'headless', 'renderer'}):
+        raise ValueError('baseline Main coverage audit schema differs')
+    run(['git', 'merge-base', '--is-ancestor', base, direct], capture_output=True)
+    git = ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false']
+    if (commands[11].get('command') != git+['merge-base', '--is-ancestor', base, direct]
+            or commands[12].get('command') != git+['diff', '--no-ext-diff', '--no-renames',
+                '--unified=0', base, direct, '--', '*.rs']):
+        raise ValueError('baseline Main ancestry/selection commands differ')
+    original = [row for index, row in enumerate(commands) if index not in (11, 12, 13, 19)]
+    if len(original) != 32:
+        raise ValueError('baseline original audit command domain differs')
+    for profile, index, prior in [('headless', 13, 10), ('renderer', 19, 15)]:
+        row = coverage['profiles'][profile]
+        if row.get('state') != 'passed' or row.get('profile') != profile:
+            raise ValueError('baseline Main coverage profile did not pass')
+        decoded = {}
+        for key in ('selection', 'production_report'):
+            card = row.get(key, {})
+            if (set(card) != {'path', 'sha256', 'bytes', 'mode'}
+                    or not Path(card['path']).is_relative_to(baseline_root)):
+                raise ValueError('baseline Main coverage original escapes boundary')
+            raw, actual, saved = staged_reuse_read(card['path'], expected=card)
+            custody[card['path']] = saved
+            decoded[key] = json.loads(raw)
+        selection, report = decoded['selection'], decoded['production_report']
+        expected = original[prior].get('command', [])
+        if (not isinstance(expected, list) or len(expected) != 9
+                or expected[1:4] != ['--check', '--current', str(baseline_root)]
+                or expected[4] != profile
+                or commands[index].get('command') != expected[:-1]+[row['selection']['path']]
+                or commands[index].get('stdout') != row['production_report']
+                or selection.get('profile') != profile or report.get('profile') != profile
+                or report.get('workspace', {}).get('production') != row.get('production', {}).get('workspace')
+                or {name: value.get('production') for name, value in report.get('crates', {}).items()}
+                    != row.get('production', {}).get('crates')):
+            raise ValueError('baseline Main coverage command/report joins differ')
+
+
+def staged_reuse_package(originals, cards, baseline_root, direct, tree, custody):
+    """Keep original package identity, including a previously audited equivalence hop."""
+    package = originals['package_data']
+    if package.get('state') == 'CURRENT_PACKAGE_COMPONENT_DATA_CLEAR':
+        if (package.get('commit') != direct or package.get('tree') != tree
+                or any(not Path(cards[k]['path']).is_relative_to(baseline_root)
+                       for k in ('package_spec', 'manifest'))):
+            raise ValueError('baseline directly built package differs')
+        return package, direct
+    if (package.get('state') != 'CURRENT_RETAINED_PACKAGE_COMPONENT_DATA_CLEAR'
+            or package.get('current_candidate_commit') != direct or package.get('current_tree') != tree
+            or package.get('original_failed_normal_remains_failed') is not True
+            or package.get('full_Git_blob_mode_equivalence') is not True):
+        raise ValueError('baseline retained package DATA differs')
+    chain = package.get('retained_cards', {})
+    if set(chain) != {'package_DATA', 'original_failed_window', 'spec', 'manifest'}:
+        raise ValueError('baseline retained package proof chain differs')
+    origin = Path(package.get('package_root', ''))
+    commit, package_tree = package.get('package_commit', ''), package.get('package_tree', '')
+    if (not origin.is_absolute() or origin.resolve() != origin or origin == baseline_root
+            or re.fullmatch('[0-9a-f]{40}', commit) is None
+            or run(['git', 'rev-parse', direct+'^'], capture_output=True, text=True).stdout.strip() != commit
+            or run(['git', 'rev-parse', commit+'^{tree}'], capture_output=True, text=True).stdout.strip() != package_tree):
+        raise ValueError('baseline retained package Git lineage differs')
+    decoded = {}
+    for key, card in chain.items():
+        if (set(card) != {'path', 'sha256', 'bytes', 'mode'}
+                or not Path(card['path']).is_relative_to(origin)):
+            raise ValueError('baseline package chain escapes original boundary')
+        raw, actual, saved = staged_reuse_read(card['path'], expected=card)
+        custody[card['path']] = saved
+        decoded[key] = json.loads(raw)
+    old, failed, auth = decoded['package_DATA'], decoded['original_failed_window'], package.get('package_authentication', {})
+    if (old.get('state') != 'CURRENT_PACKAGE_COMPONENT_DATA_CLEAR'
+            or old.get('commit') != commit or old.get('tree') != package_tree
+            or failed.get('state') != 'FAILED' or failed.get('tentative_unqualified_commit') != commit
+            or failed.get('source_tree') != package_tree
+            or auth.get('state') != 'RETAINED_PACKAGE_COMPONENT_AUTHENTICATED'
+            or auth.get('current_candidate_commit') != direct or auth.get('current_source_tree') != tree
+            or auth.get('package_commit') != commit or auth.get('package_tree') != package_tree
+            or auth.get('package_root') != str(origin) or auth.get('current_package_build_executed') is not False
+            or auth.get('original_normal_stays_failed') is not True
+            or any(auth.get(k) != card for k, card in chain.items())
+            or chain['spec'] != cards['package_spec'] or chain['manifest'] != cards['manifest']
+            or decoded['spec'] != originals['package_spec'] or decoded['manifest'] != originals['manifest']):
+        raise ValueError('baseline retained package component chain joins differ')
+    allowed = {'crates/gz-sim-scene/tests/gpu_automatic.rs', 'tests/test_rapier_runtime_retention.py',
+               '.github/workflows/ci.yml', 'tests/test_verification_workflow.py'}
+    before, after = staged_reuse_tree(package_tree), staged_reuse_tree(tree)
+    changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+    approved = auth.get('reviewed_nonproduct_sha256', {})
+    if (before.keys() != after.keys() or changed != allowed or set(approved) != allowed
+            or set(auth.get('changed_paths', [])) != allowed
+            or package.get('exact_nonproduct_changes') != approved):
+        raise ValueError('baseline package product input equivalence differs')
+    for name, sha in approved.items():
+        if (before[name][0] != '100644' or after[name][0] != '100644'
+                or hashlib.sha256(run(['git', 'show', tree+':'+name], capture_output=True).stdout).hexdigest() != sha):
+            raise ValueError('baseline package reviewed input differs')
+    roles = {'simulator', 'drive_command', 'joint_command', 'camera_worker', 'control'}
+    if (set(old.get('five_ELF_roles', {})) != roles
+            or old['five_ELF_roles'] != package.get('retained_ELF_roles')
+            or type(package.get('retained_payload_files')) is not int
+            or not 0 < package['retained_payload_files'] <= 50000
+            or len(originals['manifest'].get('files', {})) != package['retained_payload_files']
+            or not any(row.get('files') == package['retained_payload_files']
+                       for row in old.get('prefixes', []))):
+        raise ValueError('baseline package payload/ELF domain differs')
+    for role, row in old['five_ELF_roles'].items():
+        installed = row['installed_path']; entry = originals['manifest']['files'].get(installed, {})
+        if (originals['manifest']['binary_roles'][role]['path'] != installed
+                or any(entry.get(key) != row['ELF'].get(key) for key in ('sha256', 'bytes', 'mode'))):
+            raise ValueError('baseline package ELF/manifest differs')
+    if any(type(failed.get(k, {}).get('actual_exit')) is not int or failed[k]['actual_exit'] != 0
+           for k in ('package', 'assembly', 'safe_extract', 'relocated_manifest')):
+        raise ValueError('baseline original package components did not pass')
+    return old, commit
 
 
 def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
@@ -3940,7 +4309,9 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
     allowed = {'.github/workflows/ci.yml', 'tests/test_ci_ubuntu_sources.py',
                'tests/test_verification_workflow.py',
                'docs/TESTING.md', 'scripts/verify.py', 'tests/test_staged_reuse.py',
-               'docs/DELIVERY_PLAN.md', 'docs/HANDOFF.md', 'planning/delivery-phases.json'}
+               'docs/DELIVERY_PLAN.md', 'docs/HANDOFF.md', 'planning/delivery-phases.json',
+               'scripts/ci_qualification_reuse.py', 'tests/test_ci_qualification_reuse.py',
+               'tests/test_ci_profile_shards.py', 'tests/test_prepared_cli_execution.py'}
     before, after = staged_reuse_tree(proof['baseline_tree']), staged_reuse_tree(tree)
     changes = {name: dict(before=before.get(name), after=after.get(name))
                for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
@@ -3966,7 +4337,8 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
     for label, card in proof['artifacts'].items():
         if (set(card) != {'path', 'sha256', 'bytes', 'mode'}
                 or type(card['bytes']) is not int or type(card['mode']) is not int
-                or not Path(card['path']).is_relative_to(baseline_root)):
+                or (label not in ('package_spec', 'manifest')
+                    and not Path(card['path']).is_relative_to(baseline_root))):
             raise ValueError('staged reuse original escapes baseline')
         body, actual, saved = staged_reuse_read(card['path'], expected=card)
         originals[label], cards[label] = json.loads(body), actual
@@ -3998,27 +4370,32 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
             or local.get('packet') != str(baseline_stage)
             or len(local.get('RAW_comparisons', [])) != 4
             or not all(row.get('byte_exact') is True for row in local['RAW_comparisons'])
-            or len(local.get('commands', [])) != 32
             or not all(row.get('invocation_returned') is True and row.get('reaped') is True
                        and zero(row.get('actual_exit_code')) for row in local['commands'])):
         raise ValueError('baseline independent DATA did not clear exact normal')
+    staged_reuse_data(local, baseline_root, baseline_stage, direct, proof['baseline_tree'], custody,
+        retained_package=originals['package_data'].get('state') == 'CURRENT_RETAINED_PACKAGE_COMPONENT_DATA_CLEAR')
     marker = Path(cards['local_data']['path']).with_suffix('.stopped.json')
     if os.path.lexists(marker):
         raise ValueError('baseline DATA has a late stop marker')
-    package, app, app_result = (originals[k] for k in ('package_data', 'application_data', 'application_result'))
-    for value, state in ((package, 'CURRENT_PACKAGE_COMPONENT_DATA_CLEAR'),
-                         (app, 'CURRENT_APPLICATION_COMPONENT_DATA_CLEAR')):
-        if value.get('state') != state or value.get('commit') != direct or value.get('tree') != proof['baseline_tree']:
-            raise ValueError('baseline product component DATA differs')
+    package, package_commit = staged_reuse_package(originals, cards, baseline_root, direct, proof['baseline_tree'], custody)
+    app, app_result = (originals[k] for k in ('application_data', 'application_result'))
+    if (app.get('state') != 'CURRENT_APPLICATION_COMPONENT_DATA_CLEAR'
+            or app.get('commit') != direct or app.get('tree') != proof['baseline_tree']
+            or (package_commit != direct and (app.get('package_commit') != package_commit
+                or app_result.get('package_commit') != package_commit
+                or app.get('package_component') != cards['package_data']))):
+        raise ValueError('baseline application/package identities differ')
+    zero = lambda value: type(value) is int and value == 0
+    manifest_cards = [package.get('manifest'), *[row.get('manifest') for row in package.get('prefixes', [])]]
     if (set(package.get('actual_component_exits', {})) != {'package', 'assembly', 'safe_extract', 'relocated_manifest'}
             or not all(zero(v) for v in package['actual_component_exits'].values())
-            or package.get('spec', {}).get('sha256') != cards['package_spec']['sha256']
-            or package.get('manifest', {}).get('sha256') != cards['manifest']['sha256']
-            or originals['package_spec'].get('repositories', {}).get('gz-sim-rs') != direct
-            or originals['manifest'].get('repositories', {}).get('gz-sim-rs') != direct
+            or package.get('spec') != cards['package_spec'] or cards['manifest'] not in manifest_cards
+            or originals['package_spec'].get('repositories', {}).get('gz-sim-rs') != package_commit
+            or originals['manifest'].get('repositories', {}).get('gz-sim-rs') != package_commit
             or not zero(app.get('actual_exit')) or app.get('returned_reaped') is not True
             or app.get('caller_guards_passed') is not True or app.get('faults') != []
-            or app.get('cards', {}).get(cards['application_result']['path'], {}).get('sha256') != cards['application_result']['sha256']
+            or app.get('cards', {}).get(cards['application_result']['path']) != cards['application_result']
             or app_result.get('commit') != direct or not zero(app_result.get('actual_exit'))
             or app_result.get('invocation_returned') is not True or app_result.get('child_reaped') is not True
             or app_result.get('caller_guards_passed') is not True or app_result.get('faults') != []):
@@ -4041,7 +4418,8 @@ def validate_staged_reuse(proof_path, expected_sha256, tree, *, parent=None):
                 original_results=originals, custody=custody,
                 source_equivalence=dict(baseline_commit=direct, baseline_tree=proof['baseline_tree'],
                     candidate_tree=tree, changes=changes, unchanged_git_entries=len(after)-len(changes),
-                    verifier_ast_unchanged=True))
+                    verifier_ast_unchanged=False, reviewed_shard_provenance_correction=True,
+                    unchanged_product_checks=True))
 
 
 def retain_staged_reuse(tree, candidate, admission, state, commands):
@@ -4062,7 +4440,7 @@ def retain_staged_reuse(tree, candidate, admission, state, commands):
                       stage=proof['baseline_stage'], artifact_cards=admission['artifact_cards']),
         source_equivalence=admission['source_equivalence'], fresh_commands=commands,
         inherited_checks='Only the unchanged checks of the explicitly identified baseline normal/packet/DATA.',
-        fresh_Python_scope='Actual current APT/workflow/reuse regressions and static syntax; old Python counts are not new executions.',
+        fresh_Python_scope='Actual current APT/workflow/reuse/cache-reuse/shard regressions and static syntax; old Python counts are not new executions.',
         hosted_reused=False, Rust_or_RAW_replayed=False)
     for name, body in (('staged-reuse.json', json.dumps(receipt, indent=2).encode()+b'\n'),
                        ('staged-reuse-proof.json', Path(admission['proof_card']['path']).read_bytes())):
@@ -4098,12 +4476,15 @@ def staged_reuse(wire_inputs=None):
         try:
             selected = [('python-apt', 'test_ci_ubuntu_sources.py'),
                         ('python-workflow', 'test_verification_workflow.py'),
-                        ('python-reuse', 'test_staged_reuse.py')]
+                        ('python-reuse', 'test_staged_reuse.py'),
+                        ('python-cache-reuse', 'test_ci_qualification_reuse.py'),
+                        ('python-ci-shards', 'test_ci_profile_shards.py'),
+                        ('python-prepared-cli', 'test_prepared_cli_execution.py')]
             planned = [(label, [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', name])
                        for label, name in selected]
             planned.append(('python-syntax', [sys.executable, '-c',
                 "import ast,pathlib; [ast.parse(pathlib.Path(p).read_bytes(),filename=p) for p in "
-                "['scripts/verify.py','tests/test_ci_ubuntu_sources.py','tests/test_verification_workflow.py','tests/test_staged_reuse.py']]"]))
+                "['scripts/verify.py','tests/test_ci_ubuntu_sources.py','tests/test_verification_workflow.py','tests/test_staged_reuse.py','scripts/ci_qualification_reuse.py','tests/test_ci_qualification_reuse.py','tests/test_ci_profile_shards.py']]"]))
             for label, command in planned:
                 profile_process.remaining_budget(env, 30)
                 lifecycle['child_started'] = True

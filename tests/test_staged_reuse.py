@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 VERIFIER = Path(__file__).resolve().parents[1]/'scripts/verify.py'
 HELPERS = {'staged_reuse_read', 'staged_reuse_tree', 'staged_reuse_policy',
+           'staged_reuse_data', 'staged_reuse_package',
            'validate_staged_reuse', 'retain_staged_reuse', 'staged_reuse'}
 
 
@@ -49,8 +50,20 @@ class StagedReuse(unittest.TestCase):
         self.write('crates/product/src/lib.rs', 'pub fn retained() {}\n')
         self.write('docs/TESTING.md', 'Prior qualification\n')
         self.write('.github/workflows/ci.yml', 'name: prior\n')
-        for name in ('test_ci_ubuntu_sources.py', 'test_verification_workflow.py'):
+        for name in ('test_ci_ubuntu_sources.py', 'test_verification_workflow.py',
+                     'test_ci_qualification_reuse.py', 'test_ci_profile_shards.py', 'test_prepared_cli_execution.py'):
             self.write('tests/'+name, self.python_test(name))
+        self.write('scripts/ci_qualification_reuse.py', '# unchanged cache fixture\n')
+        self.write('tests/test_rapier_runtime_retention.py', '# original fixture\n')
+        self.write('crates/gz-sim-scene/tests/gpu_automatic.rs', '// original fixture\n')
+        self.git('add', '.'); self.git('commit', '-qm', 'package baseline')
+        self.package_commit = self.git('rev-parse', 'HEAD').strip()
+        self.package_tree = self.git('rev-parse', 'HEAD^{tree}').strip()
+        seed = self.package_commit
+        self.write('tests/test_rapier_runtime_retention.py', '# qualified fixture correction\n')
+        self.write('crates/gz-sim-scene/tests/gpu_automatic.rs', '// qualified fixture correction\n')
+        self.write('.github/workflows/ci.yml', 'name: qualified baseline\n')
+        self.write('tests/test_verification_workflow.py', self.python_test('test_verification_workflow.py')+'# qualified correction\n')
         self.git('add', '.'); self.git('commit', '-qm', 'qualified baseline')
         self.parent = self.git('rev-parse', 'HEAD').strip()
         self.before = self.git('rev-parse', 'HEAD^{tree}').strip()
@@ -68,7 +81,8 @@ class StagedReuse(unittest.TestCase):
         self.card('local_data', dict(state='NEXT_MAJOR_INTEGRATED_PRODUCTION_RETAINED_AUDIT_CLEAR',
             commit=self.parent, tree=self.before, parent=seed, packet=str(self.packet), errors=[], signal=None,
             post_RAW_Source_index_evidence_target_resource_closure=True,
-            Source_state=dict(tree=self.before), RAW_comparisons=[dict(byte_exact=True) for _ in range(4)],
+            Source_state=dict(tree=self.before), RAW_comparisons=[dict(group=group, byte_exact=True) for group in
+                ('headless','renderer','rapier-runtime','rgb-camera')],
             commands=[command for _ in range(32)], normal=dict(result=self.artifacts['normal'],
                 parent=seed, commit=self.parent, tree=self.before)))
         self.card('package_spec', dict(repositories={'gz-sim-rs': self.parent}))
@@ -136,6 +150,148 @@ class StagedReuse(unittest.TestCase):
     def validate(self):
         return self.verify.validate_staged_reuse(self.proof, self.digest, self.tree)
 
+    def enable_main_coverage(self):
+        local = json.loads(Path(self.artifacts['local_data']['path']).read_text())
+        commands = [dict(c, command=['original-audit', str(i)]) for i, c in enumerate(local['commands'])]
+        profiles = {}
+        for name, index in [('headless', 10), ('renderer', 15)]:
+            directory = self.packet/name; directory.mkdir()
+            select = self.originals/(name+'-main-selection.json')
+            report = self.originals/(name+'-main-report.json')
+            selection = dict(profile=name, files=['crates/product/src/lib.rs'], changed={})
+            production = dict(workspace=dict(regions=[2, 2], lines=[2, 2], changed_lines=[0, 0]),
+                              crates={'product': dict(regions=[2, 2], lines=[2, 2], changed_lines=[0, 0])})
+            report_body = dict(profile=name, workspace={'production': production['workspace']},
+                               crates={'product': {'production': production['crates']['product']}})
+            select.write_text(json.dumps(selection)); report.write_text(json.dumps(report_body))
+            card = lambda p: dict(path=str(p), sha256=self.sha(p.read_bytes()), bytes=p.stat().st_size,
+                                  mode=p.stat().st_mode & 0o777)
+            profiles[name] = dict(state='passed', profile=name, selection=card(select),
+                                  production_report=card(report), production=production)
+            commands[index]['command'] = ['/retained/auditor', '--check', '--current', str(self.originals),
+                name, str(directory/'proto.json'), str(directory/'coverage.json'),
+                str(directory/'coverage.lcov'), str(directory/'original-selection.json')]
+        base = self.package_commit
+        extra = [dict(invocation_returned=True, reaped=True, actual_exit_code=0,
+                      command=['git','--no-optional-locks','-c','core.fsmonitor=false',
+                               'merge-base','--is-ancestor',base,self.parent]),
+                 dict(invocation_returned=True, reaped=True, actual_exit_code=0,
+                      command=['git','--no-optional-locks','-c','core.fsmonitor=false',
+                               'diff','--no-ext-diff','--no-renames','--unified=0',base,self.parent,'--','*.rs'])]
+        rebuilt = []
+        for index, command in enumerate(commands):
+            rebuilt.append(command)
+            if index == 10: rebuilt.extend(extra)
+            if index in (10, 15):
+                name = 'headless' if index == 10 else 'renderer'
+                row = profiles[name]
+                rebuilt.append(dict(invocation_returned=True, reaped=True, actual_exit_code=0,
+                    command=command['command'][:-1]+[row['selection']['path']], stdout=row['production_report']))
+        local.update(commands=rebuilt, accepted_Main_baseline_coverage=dict(base=base,
+            current_commit=self.parent, current_tree=self.before, profiles=profiles))
+        self.card('local_data', local, Path(self.artifacts['local_data']['path']))
+        self.refresh()
+
+    def enable_retained_package(self):
+        origin = Path(self.temporary.name)/'package-originals'; origin.mkdir()
+        def original(name, value):
+            path = origin/(name+'.json'); path.write_text(json.dumps(value)+'\n')
+            return dict(path=str(path), sha256=self.sha(path.read_bytes()), bytes=path.stat().st_size,
+                        mode=path.stat().st_mode & 0o777)
+        spec = original('spec', dict(repositories={'gz-sim-rs': self.package_commit}))
+        roles = {}; files = {}; binary_roles = {}
+        for role in ('simulator','drive_command','joint_command','camera_worker','control'):
+            installed = 'bin/'+role; elf = dict(path=str(origin/role),sha256=self.sha(role.encode()),bytes=4,mode=0o755)
+            roles[role] = dict(installed_path=installed,ELF=elf)
+            files[installed] = {k:elf[k] for k in ('sha256','bytes','mode')}
+            binary_roles[role] = dict(path=installed)
+        manifest = original('manifest', dict(repositories={'gz-sim-rs': self.package_commit},
+            files=files,binary_roles=binary_roles))
+        exits = {k:0 for k in ('package','assembly','safe_extract','relocated_manifest')}
+        old = original('package',dict(state='CURRENT_PACKAGE_COMPONENT_DATA_CLEAR',
+            commit=self.package_commit,tree=self.package_tree,actual_component_exits=exits,
+            spec=spec,manifest=manifest,five_ELF_roles=roles,prefixes=[dict(files=5,manifest=manifest)]))
+        failed = original('failed',dict(state='FAILED',tentative_unqualified_commit=self.package_commit,
+            source_tree=self.package_tree,**{k:dict(actual_exit=0)for k in exits}))
+        approved = {name:self.sha(self.git('show',self.parent+':'+name).encode())for name in
+            ('crates/gz-sim-scene/tests/gpu_automatic.rs','tests/test_rapier_runtime_retention.py',
+             '.github/workflows/ci.yml','tests/test_verification_workflow.py')}
+        chain = dict(package_DATA=old,original_failed_window=failed,spec=spec,manifest=manifest)
+        auth = dict(state='RETAINED_PACKAGE_COMPONENT_AUTHENTICATED',current_candidate_commit=self.parent,
+            current_source_tree=self.before,package_commit=self.package_commit,package_tree=self.package_tree,
+            package_root=str(origin),current_package_build_executed=False,original_normal_stays_failed=True,
+            changed_paths=sorted(approved),reviewed_nonproduct_sha256=approved,**chain)
+        package = dict(state='CURRENT_RETAINED_PACKAGE_COMPONENT_DATA_CLEAR',current_candidate_commit=self.parent,
+            current_tree=self.before,package_root=str(origin),package_commit=self.package_commit,
+            package_tree=self.package_tree,original_failed_normal_remains_failed=True,
+            full_Git_blob_mode_equivalence=True,retained_cards=chain,package_authentication=auth,
+            exact_nonproduct_changes=approved,retained_ELF_roles=roles,retained_payload_files=5)
+        self.artifacts.update(package_spec=spec,manifest=manifest)
+        self.card('package_data',package)
+        app = json.loads(Path(self.artifacts['application_data']['path']).read_text())
+        app.update(package_commit=self.package_commit,package_component=self.artifacts['package_data'])
+        self.card('application_data',app,Path(self.artifacts['application_data']['path']))
+        result = json.loads(Path(self.artifacts['application_result']['path']).read_text())
+        result['package_commit']=self.package_commit
+        self.card('application_result',result,Path(self.artifacts['application_result']['path']))
+        app['cards']={self.artifacts['application_result']['path']:self.artifacts['application_result']}
+        self.card('application_data',app,Path(self.artifacts['application_data']['path']))
+        self.refresh()
+
+    def test_current_36_command_main_coverage_extension_has_exact_native_joins(self):
+        self.enable_main_coverage()
+        self.validate()
+        path = Path(self.artifacts['local_data']['path']); original = json.loads(path.read_text())
+        for change in ('missing', 'command', 'report', 'profile', 'group'):
+            with self.subTest(change=change):
+                value = json.loads(json.dumps(original))
+                if change=='missing': value['commands'].pop(13)
+                elif change=='command': value['commands'][12]['command'][-1]='*.py'
+                elif change=='report': value['commands'][13]['stdout']['sha256']='0'*64
+                elif change=='profile': value['accepted_Main_baseline_coverage']['profiles']['renderer']['state']='failed'
+                else: value['RAW_comparisons'][3]['group']='headless'
+                self.card('local_data',value,path); self.refresh()
+                with self.assertRaises(ValueError): self.validate()
+        self.card('local_data',original,path); self.refresh()
+
+    def test_retained_package_chain_keeps_original_identity_and_rejects_forged_links(self):
+        self.enable_main_coverage(); self.enable_retained_package(); admission=self.validate()
+        self.assertEqual(admission['original_results']['package_spec']['repositories']['gz-sim-rs'],self.package_commit)
+        local_path=Path(self.artifacts['local_data']['path']);local=json.loads(local_path.read_text())
+        downgraded=json.loads(json.dumps(local));downgraded.pop('accepted_Main_baseline_coverage')
+        downgraded['commands']=[row for index,row in enumerate(downgraded['commands'])if index not in(11,12,13,19)]
+        self.card('local_data',downgraded,local_path);self.refresh()
+        with self.assertRaises(ValueError):self.validate()
+        self.card('local_data',local,local_path);self.refresh()
+        path=Path(self.artifacts['package_data']['path']);original=json.loads(path.read_text())
+        for change in ('old_normal','component','source','manifest','ELF'):
+            with self.subTest(change=change):
+                value=json.loads(json.dumps(original))
+                if change=='old_normal':value['original_failed_normal_remains_failed']=False
+                elif change=='component':value['package_authentication']['current_candidate_commit']='0'*40
+                elif change=='source':value['exact_nonproduct_changes']['tests/test_rapier_runtime_retention.py']='0'*64
+                elif change=='manifest':value['retained_cards']['manifest']['sha256']='0'*64
+                else:value['retained_ELF_roles']['control']['ELF']['mode']=0o644
+                self.card('package_data',value,path)
+                app=json.loads(Path(self.artifacts['application_data']['path']).read_text());app['package_component']=self.artifacts['package_data']
+                self.card('application_data',app,Path(self.artifacts['application_data']['path']));self.refresh()
+                with self.assertRaises(ValueError):self.validate()
+        self.card('package_data',original,path);self.refresh()
+
+    def test_existing_reuse_baseline_and_recovery_ast_do_not_exempt_old_gates(self):
+        current=VERIFIER.read_text(); baseline=ast.parse(current)
+        for node in baseline.body:
+            if isinstance(node,ast.FunctionDef)and node.name in HELPERS:
+                node.body=ast.parse("raise ValueError('previous admission implementation')").body
+        old=ast.unparse(baseline)
+        self.verify.staged_reuse_policy(old,current)
+        for before,after in [('TEST_CODEGEN_UNITS = 16','TEST_CODEGEN_UNITS = 8'),
+                ('index.get("rustc")!=compiler','index.get("rustc")!=None'),
+                ('expected_verifier_sha or hashlib.sha256','True or hashlib.sha256')]:
+            with self.subTest(before=before):
+                self.assertIn(before,current)
+                with self.assertRaises(ValueError):self.verify.staged_reuse_policy(old,current.replace(before,after,1))
+
     def test_actual_export_executes_fresh_python_and_retains_only_explicit_references(self):
         original = (self.packet/'original.profraw').read_bytes()
         self.verify.staged()
@@ -145,7 +301,7 @@ class StagedReuse(unittest.TestCase):
         self.assertEqual(stage['checks_state'], 'passed')
         self.assertEqual(stage['qualification_mode'], 'authenticated-check-reuse')
         self.assertEqual(receipt['baseline']['commit'], self.parent)
-        self.assertEqual(len(receipt['fresh_commands']), 4)
+        self.assertEqual(len(receipt['fresh_commands']), 7)
         self.assertTrue(all(c['actual_exit_code'] == 0 and c['invocation_returned'] and c['child_reaped']
                             for c in receipt['fresh_commands']))
         for command in receipt['fresh_commands']:
@@ -157,7 +313,9 @@ class StagedReuse(unittest.TestCase):
         self.assertEqual((self.packet/'original.profraw').read_bytes(), original)
         self.assertFalse(list(output.rglob('*.profraw')))
         self.assertFalse((output/'profile-index.json').exists())
-        self.assertTrue(receipt['source_equivalence']['verifier_ast_unchanged'])
+        self.assertFalse(receipt['source_equivalence']['verifier_ast_unchanged'])
+        self.assertTrue(receipt['source_equivalence']['reviewed_shard_provenance_correction'])
+        self.assertTrue(receipt['source_equivalence']['unchanged_product_checks'])
 
     def test_independent_fresh_failures_are_all_collected_without_rust_or_false_pass(self):
         self.write('tests/test_ci_ubuntu_sources.py', self.python_test('test_ci_ubuntu_sources.py', True))
@@ -167,7 +325,7 @@ class StagedReuse(unittest.TestCase):
         output = next((self.root/'artifacts/staged').iterdir())
         receipt = json.loads((output/'staged-reuse.json').read_text())
         self.assertEqual(receipt['state'], 'checks_failed')
-        self.assertEqual([c['actual_exit_code'] for c in receipt['fresh_commands']], [1, 0, 0, 0])
+        self.assertEqual([c['actual_exit_code'] for c in receipt['fresh_commands']], [1, 0, 0, 0, 0, 0, 0])
         self.assertEqual(json.loads((output/'stage-result.json').read_text())['evidence_state'], 'partial')
 
     def test_product_lock_mode_and_existing_gate_changes_refuse_before_export(self):
