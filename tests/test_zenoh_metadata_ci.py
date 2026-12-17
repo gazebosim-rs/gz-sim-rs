@@ -29,9 +29,20 @@ class SignedMetadataWorkflow(unittest.TestCase):
                              'python3 scripts/verify.py ' + flag + ' --ci-run-name "$GZ_CI_RUN_NAME"'):
                 with self.subTest(role=role, required=required):
                     self.assertIn(required, block)
-        # All four shards run even after a sibling failure; finalizers reject it.
+            if role != 'verify-ordinary':
+                # Automatic runs and ordinary dispatches use all four shards.
+                # Only an explicitly requested renderer-core recovery uses shard 3 alone.
+                shard_matrix = (
+                    "${{ fromJSON(github.event_name == 'workflow_dispatch' && "
+                    "(inputs.recovery_run != '' || inputs.recovery_attempt != '') && "
+                    "'[3]' || '[0,1,2,3]') }}"
+                    if role == 'verify-core-renderer' else '[0, 1, 2, 3]'
+                )
+                with self.subTest(role=role):
+                    self.assertEqual(re.findall(r'^        shard: (.+)$', block, re.MULTILINE), [shard_matrix])
+                    self.assertIn('      fail-fast: false', block)
+                    self.assertIn("      GZ_VERIFY_CI_SHARD_COUNT: '4'", block)
         self.assertEqual(workflow.count('      fail-fast: false'), 3)
-        self.assertEqual(workflow.count('        shard: [0, 1, 2, 3]'), 3)
         self.assertEqual(workflow.count("      GZ_VERIFY_CI_SHARD_COUNT: '4'"), 3)
         self.assertIn('needs: [verify-ordinary, verify-core-inputs, verify-core-renderer]', workflow)
         self.assertIn('needs: [verify-renderer-inputs]', workflow)
