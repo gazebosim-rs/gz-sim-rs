@@ -7,6 +7,7 @@ use super::{
     loads::{Landing, Load},
     summarize,
 };
+use crate::observations::PartialResponse;
 use serde::{Deserialize, Serialize};
 
 const TICKS: usize = 1000;
@@ -65,14 +66,14 @@ enum SecondPulse {
 
 #[derive(Clone, Copy)]
 struct ReturnModel {
-    partial_load: bool,
+    partial_load: PartialResponse,
     standing_impulse_ns: f64,
 }
 
 impl Default for ReturnModel {
     fn default() -> Self {
         Self {
-            partial_load: false,
+            partial_load: PartialResponse::Disabled,
             standing_impulse_ns: MASS * GRAVITY * DT,
         }
     }
@@ -134,7 +135,7 @@ impl ReturnedFoot {
                     // carried the planned share on average but missed an equal
                     // share, and its second compression reached twice standing weight.
                     let full_load = self.closed_return_impulse_ns >= required;
-                    if self.model.partial_load
+                    if self.model.partial_load != PartialResponse::Disabled
                         && !full_load
                         && self.second_peak_ns >= 2. * weight
                         && self.closed_return_impulse_ns >= 0.22 * standing
@@ -212,7 +213,13 @@ impl ReturnedFoot {
         // A lightly loaded first compression delays the reaction. Keep the
         // fractional onset when evaluating the 22 ms rise on the actuator clock.
         let first = (self.peak_ns / (0.22 * self.model.standing_impulse_ns)).clamp(0., 1.);
-        let delay_ms = 17. + 5. * (1. - self.partial_load_fraction.unwrap_or(first.powi(2)));
+        let mut margin = 1. - self.partial_load_fraction.unwrap_or(first.powi(2));
+        if self.model.partial_load == PartialResponse::Walking
+            && self.partial_load_fraction.is_some()
+        {
+            margin = margin.max(0.25);
+        }
+        let delay_ms = 17. + 5. * margin;
         if self.second == SecondPulse::AwaitingRecoil {
             if age as f64 <= delay_ms {
                 // Only a measured upward speed large enough to cover the normal
@@ -234,6 +241,9 @@ impl ReturnedFoot {
         let residual = self.repeated_filter_ns - impulse.min(1.);
         let gain = if residual < 0. { 0.0045 } else { 0.00225 };
         let scale = match self.partial_load_fraction {
+            Some(fraction) if self.model.partial_load == PartialResponse::Walking => {
+                (fraction.sqrt() * overload).clamp(0., 1.375)
+            }
             Some(fraction) => (fraction * overload).clamp(0., 1.5),
             None => (overload / 1.25).clamp(0., 1.).sqrt(),
         };
@@ -253,7 +263,7 @@ pub(super) struct CushionCommands {
     returned_foot: ReturnedFoot,
 }
 impl CushionCommands {
-    pub(super) fn for_recording(partial_load: bool, mass_kg: f64) -> Self {
+    pub(super) fn for_recording(partial_load: PartialResponse, mass_kg: f64) -> Self {
         Self {
             returned_foot: ReturnedFoot {
                 model: ReturnModel {
@@ -268,6 +278,13 @@ impl CushionCommands {
 
     pub(super) fn settled_overload(&self) -> Option<f64> {
         self.returned_foot.settled_overload()
+    }
+
+    pub(super) fn accepted_walking_partial(&self) -> bool {
+        let foot = &self.returned_foot;
+        foot.model.partial_load == PartialResponse::Walking
+            && foot.partial_load_fraction.is_some()
+            && foot.settled_overload().is_some()
     }
 
     pub(super) fn observe(

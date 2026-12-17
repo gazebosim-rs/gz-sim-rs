@@ -1,5 +1,35 @@
 # Local physics worklog
 
+## 2026-12-17 — Bearing weight before the final walking transfer
+
+The native knee and bracing ankle now help a partially loaded returning foot
+when one planned placement follows. On the matched ninth-step course, the
+left foot sustained weight at +83 ms versus +87 ms in 1.4.0 and the previous
+controller. The next right-foot landing reached the same threshold at +20 ms
+versus +21 ms. The two-foot 1 ms peak at the left landing held at 2.678271 N·s.
+Whole-walk loaded sliding fell from 83.394 to 82.780 mm on the left and from
+52.042 to 51.840 mm on the right. The verifier checks the incoming state,
+actual joint references and both feet’s 1/20 ms peaks and sliding on each
+landing and over the full walk.
+
+The control is limited to the transition with one further moving placement.
+A broader experiment captured the sole position on return and passed the
+tenth landing, but increased the bracing foot’s 1 ms impact on the eleventh.
+It was declined. On the matched 10-, 11- and 12-step walks, the selected
+policy reproduces the released dynamics and motor traces byte for byte over
+105,000 intervals. The next physics milestone is earlier weight transfer
+during continued cruising without shifting impact to a later footfall.
+
+All 48 reserved nine- and ten-step courses matched the preceding
+controller on both feet. On retained nine-step course 1821719 its small
+increase over 1.4.0 at the last landing predates this phase. On the matched
+development course, both feet slid less over each affected landing despite
+a transient 0.064 mm increase on the left. The full-walk p95 step-time
+ranges overlap on this shared host.
+[Course qualification](measurements/local-manipulation/walking-foot-qualification.json) ·
+[Replay](measurements/local-manipulation/walking-foot-replay.md) ·
+[Scope and measurements](measurements/local-manipulation/walking-foot-horizon.md)
+
 ## 2026-12-17 — Ubuntu provisioning for foot-support qualification
 
 Runs 50071993349 and 50081279667 timed out fetching package indexes on

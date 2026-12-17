@@ -26,6 +26,7 @@ pub struct Target {
     pub(super) phase: f64,
     pub lifted: bool,
     hip_roll: [f64; 2],
+    bracing_ankle_roll: Option<f64>,
     footprints: [f64; 2],
     swing_shorten: f64,
     crouch: f64,
@@ -73,10 +74,18 @@ impl Target {
 
     /// Adjust the swing leg in the sagittal plane. Positive dz raises the foot.
     pub(super) fn adjust_swing_reach(&mut self, dx: f64, dz: f64) {
-        let [hip, knee, _] = self.sagittal[self.swing_foot];
+        self.adjust_leg_reach(self.swing_foot, dx, dz);
+    }
+
+    pub(super) fn shorten_bracing_leg(&mut self, dz: f64) {
+        self.adjust_leg_reach(1 - self.swing_foot, 0., dz);
+    }
+
+    fn adjust_leg_reach(&mut self, side: usize, dx: f64, dz: f64) {
+        let [hip, knee, _] = self.sagittal[side];
         let x = -0.377 * hip.sin() - 0.371 * (hip + knee).sin();
         let z = 0.377 * hip.cos() + 0.371 * (hip + knee).cos();
-        self.sagittal[self.swing_foot] = leg(x + dx, 0.748 - z + dz);
+        self.sagittal[side] = leg(x + dx, 0.748 - z + dz);
     }
 
     /// Use the measured supporting foothold for the balance reference. The airborne leg
@@ -200,6 +209,15 @@ impl Target {
         }
     }
 
+    /// Apply a bracing ankle offset inside the authored hip/ankle roll envelope.
+    /// The hip reference continues to follow the gait's normal position target.
+    pub(super) fn bend_bracing_ankle(&mut self, requested: f64, bounds: [f64; 2]) -> (f64, f64) {
+        let base = (-self.hip_roll[1 - self.swing_foot]).clamp(bounds[0], bounds[1]);
+        let next = (base + requested).clamp(bounds[0], bounds[1]);
+        self.bracing_ankle_roll = Some(next);
+        (base, next - base)
+    }
+
     pub fn joint(&self, name: &str) -> Result<f64, gz_physics::PhysicsError> {
         if name == "spine_roll" {
             return Ok(0.);
@@ -214,6 +232,9 @@ impl Target {
         };
         match kind {
             "hip_roll" => Ok(self.hip_roll[side]),
+            "ankle_roll" if side != self.swing_foot => {
+                Ok(self.bracing_ankle_roll.unwrap_or(-self.hip_roll[side]))
+            }
             "ankle_roll" => Ok(-self.hip_roll[side]),
             "hip_pitch" => Ok(self.sagittal[side][0]),
             "knee_pitch" => Ok(self.sagittal[side][1]),
@@ -278,6 +299,7 @@ pub fn target(
         local_tick: t,
         phase,
         lifted: mode != Motion::WeightShift && (2440..4720).contains(&t),
+        bracing_ankle_roll: None,
         hip_roll: [hip_roll; 2],
         footprints: [0., foot_x],
         swing_shorten: crouch + lift,
@@ -327,6 +349,7 @@ pub(super) fn walk(t: u64, lateral: f64, length: f64, count: u16, step_ms: u64) 
         local_tick: phase as u64,
         phase,
         lifted: (2440.0..4720.0).contains(&phase),
+        bracing_ankle_roll: None,
         hip_roll: [-(roll_offset / (0.748 - crouch)).atan(); 2],
         sagittal,
     }

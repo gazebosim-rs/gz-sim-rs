@@ -91,6 +91,10 @@ struct Args {
     /// Compare weight transfer with motor cushioning when a foot loses contact and lands again.
     #[arg(long, group = "landing_pair", requires = "landing_course")]
     cushion_recontact: bool,
+    /// Add one step (nine total), or use --follow-through=2 to add two (ten total).
+    #[arg(long, value_name = "EXTRA_STEPS", num_args = 0..=1, require_equals = true, default_missing_value = "1",
+        value_parser = clap::value_parser!(u8).range(1..=2), requires_all = ["unseen_seed", "cushion_recontact"])]
+    follow_through: Option<u8>,
     /// Record full-rate world-space normal and friction impulses per foot/support pair.
     #[arg(long, requires = "cushion_recontact")]
     ground_reactions: bool,
@@ -113,6 +117,7 @@ use physics::{bind, load};
 
 #[derive(Clone, Copy, Default)]
 struct WalkOptions {
+    follow_through: Option<u8>,
     benchmark: bool,
     ground_reactions: bool,
 }
@@ -292,7 +297,7 @@ fn save(
     fs::write(output.join("world.sdf"), xml)?;
     if report.is_generated() {
         let file = BufWriter::new(File::create(output.join("touchdowns.jsonl"))?);
-        measure::write_touchdowns(file, trace)?;
+        report.write_touchdowns(file, trace)?;
     }
     save_recording(output, trace, frames)?;
     serde_json::to_writer_pretty(File::create(output.join("result.json"))?, report)?;
@@ -349,6 +354,7 @@ fn execute(args: Args) -> Result<()> {
     };
     fs::create_dir(&args.output)?;
     let options = WalkOptions {
+        follow_through: args.follow_through,
         benchmark: args.benchmark,
         ground_reactions: args.ground_reactions,
     };
@@ -427,7 +433,15 @@ fn compare_seeds(
             ],
             Pair::Tracking => [sensed, Course::Tracked { seed }],
             Pair::Soft => [Course::Tracked { seed }, Course::Softened { seed }],
-            Pair::Cushioned => [Course::Planted { seed }, Course::Cushioned { seed }],
+            Pair::Cushioned => [false, true].map(|cushioned| match options.follow_through {
+                Some(extra_steps) => Course::FollowThrough {
+                    seed,
+                    cushioned,
+                    extra_steps,
+                },
+                None if cushioned => Course::Cushioned { seed },
+                None => Course::Planted { seed },
+            }),
             Pair::Planted => [Course::Softened { seed }, Course::Planted { seed }],
         };
         if let Err(e) = compare_pair(&path, courses, pair, tracked_first, options, world) {

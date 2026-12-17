@@ -153,6 +153,7 @@ fn recorder_rejects_missing_geometry_and_interrupted_capture() -> Result<()> {
     let dir = tempfile::tempdir()?;
     assert!(
         execute(Args {
+            follow_through: None,
             compare_return_peak: vec![],
             show_support: false,
             output: dir.path().to_owned(),
@@ -283,6 +284,7 @@ fn generated_worlds_vary_only_the_geometry_and_controller_switch() -> Result<()>
     let path = tmp.path().join("duplicate");
     assert!(
         execute(Args {
+            follow_through: None,
             compare_return_peak: vec![],
             show_support: false,
             output: path.clone(),
@@ -518,6 +520,7 @@ fn feedback_comparison_records_both_native_lanes_and_first_loaded_intervals() ->
     let dir = tempfile::tempdir()?;
     let out = dir.path().join("walks");
     execute(Args {
+        follow_through: None,
         compare_return_peak: vec![],
         show_support: false,
         output: out.clone(),
@@ -895,6 +898,7 @@ fn full_rate_history_keeps_a_tracking_command_between_display_frames() -> Result
 fn ground_reaction_recording_reconciles_each_support_and_reset() -> Result<()> {
     let course = Course::Cushioned { seed: 1061 };
     let options = WalkOptions {
+        follow_through: None,
         ground_reactions: true,
         benchmark: false,
     };

@@ -9,9 +9,13 @@ fn save(path: &Path, value: &Value) {
     fs::write(path, serde_json::to_vec(value).unwrap()).unwrap();
 }
 fn fixture(dir: &Path, seed: u64, tracked: bool, error: f64) {
+    fixture_steps(dir, seed, tracked, error, STEPS);
+}
+
+fn fixture_steps(dir: &Path, seed: u64, tracked: bool, error: f64, step_count: usize) {
     fs::create_dir_all(dir.join("replay")).unwrap();
-    let frames = 521;
-    let ticks = 26_000;
+    let ticks = observations::walk_ticks(step_count);
+    let frames = ticks / 50 + 1;
     let attr = if tracked {
         r#" track_touchdown="true""#
     } else {
@@ -27,15 +31,18 @@ fn fixture(dir: &Path, seed: u64, tracked: bool, error: f64) {
     }).collect::<String>();
     fs::write(
         dir.join("world.sdf"),
-        format!(r#"<sdf><world>{decks}<footsteps motion="walk" sense_terrain="true"{attr}/></world></sdf>"#),
+        format!(r#"<sdf><world>{decks}<footsteps motion="walk" count="{step_count}" sense_terrain="true"{attr}/></world></sdf>"#),
     )
     .unwrap();
     let mut events = fs::File::create(dir.join("touchdowns.jsonl")).unwrap();
     let mut steps = vec![];
-    for i in 0..STEPS {
+    for i in 0..step_count {
         let target = 0.1 * (i + 1) as f64;
-        let event = json!({"foot":1-i%2,"unloaded_since_ms":i*3000+1000,"touchdown_ms":i*3000+2000,
+        let mut event = json!({"foot":1-i%2,"unloaded_since_ms":i*3000+1000,"touchdown_ms":i*3000+2000,
                  "touchdown_x_m":target+error,"preceding_com_velocity_m_s":[0.1,0.,-0.2],"normal_impulse_ns":2.,"chosen_x_m":target});
+        if step_count > STEPS {
+            event["incoming_state_sha256"] = json!(vec![i as u8; 32]);
+        }
         writeln!(events, "{event}").unwrap();
         steps.push(json!({
             "tracking_ticks":if tracked {999} else {0},"peak_tracking_correction_m":if tracked {0.02} else {0.},
@@ -65,7 +72,7 @@ fn fixture(dir: &Path, seed: u64, tracked: bool, error: f64) {
                 feet[foot][0] = s["landing"]["touchdown_x_m"].as_f64().unwrap();
             }
         }
-        let feedback = if tracked && (1001..2000).contains(&(t % 3000)) && t < 24000 {
+        let feedback = if tracked && (1001..2000).contains(&(t % 3000)) && t < 3000 * step_count {
             Some(
                 json!({"step_index":t/3000,"swing_foot":1-(t/3000)%2,"chosen_x_m":steps[t/3000]["landing"]["decision"]["chosen_x_m"],"correction_m":0.015}),
             )
@@ -100,7 +107,7 @@ fn fixture(dir: &Path, seed: u64, tracked: bool, error: f64) {
     save(
         &dir.join("timing.json"),
         &json!({"ticks":ticks,"p50_ns":10,"p95_ns":if tracked {25} else {20},
-        "p99_ns":30,"total_ns":300000,"placement_ticks_ns":vec![20;8]}),
+        "p99_ns":30,"total_ns":300000,"placement_ticks_ns":vec![20;step_count]}),
     );
 }
 fn args(path: &Path, cohort: Cohort) -> Args {
@@ -111,6 +118,8 @@ fn args(path: &Path, cohort: Cohort) -> Args {
         soft_touchdown: false,
         planted_transfer: false,
         cushion_recontact: false,
+        follow_through: None,
+        match_incoming_step: None,
         previous_cushion: None,
         return_load_step: None,
         earlier_support_step: None,
@@ -468,10 +477,20 @@ fn return_step_requires_a_numbered_step_and_explicit_comparison() {
         .is_err()
     );
     for flag in ["--return-load-step", "--earlier-support-step"] {
-        for step in ["0", "9"] {
+        for step in ["0", "11"] {
             assert!(Args::try_parse_from(common.into_iter().chain([flag, step])).is_err());
         }
         assert!(Args::try_parse_from(common.into_iter().chain([flag, "7"])).is_ok());
+        let ninth = Args::try_parse_from(common.into_iter().chain([flag, "9"])).unwrap();
+        assert!(
+            run(ninth).1["failure"]
+                .as_str()
+                .unwrap()
+                .contains("planned step count")
+        );
+        assert!(
+            Args::try_parse_from(common.into_iter().chain(["--follow-through", flag, "9"])).is_ok()
+        );
         assert!(Args::try_parse_from(["score", ".", flag, "7"]).is_err());
     }
     assert!(
@@ -482,5 +501,140 @@ fn return_step_requires_a_numbered_step_and_explicit_comparison() {
             "7"
         ]))
         .is_err()
+    );
+}
+
+#[test]
+fn follow_through_requires_the_ninth_landing_world_and_clock() {
+    use super::observations::Run;
+    let d = tempdir().unwrap();
+    let path = d.path();
+    fixture_steps(path, 73, true, 0.01, 9);
+    let report_path = path.join("result.json");
+    let mut report: Value = serde_json::from_slice(&fs::read(&report_path).unwrap()).unwrap();
+    report["course"] = json!({"followthrough":{"seed":73,"cushioned":true}});
+    save(&report_path, &report);
+    let nine = || Run::read_comparison(path, 73, Lane::Cushioned, true, 9);
+    assert_eq!(nine().unwrap().incoming_state(7), Some((22_999, [7; 32])));
+    assert!(Run::read_comparison(path, 73, Lane::Cushioned, true, 8).is_err());
+
+    let touchdowns = path.join("touchdowns.jsonl");
+    let original = fs::read_to_string(&touchdowns).unwrap();
+    let mut events: Vec<Value> = original
+        .lines()
+        .map(|r| serde_json::from_str(r).unwrap())
+        .collect();
+    events[7]
+        .as_object_mut()
+        .unwrap()
+        .remove("incoming_state_sha256");
+    fs::write(
+        &touchdowns,
+        events
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .unwrap();
+    assert!(nine().err().unwrap().to_string().contains("placement 8"));
+    fs::write(&touchdowns, original).unwrap();
+
+    let world_path = path.join("world.sdf");
+    let world = fs::read_to_string(&world_path).unwrap();
+    fs::write(&world_path, world.replace(r#"count="9""#, r#"count="8""#)).unwrap();
+    assert!(nine().err().unwrap().to_string().contains("9-step gait"));
+    fs::write(&world_path, world).unwrap();
+
+    let timing_path = path.join("timing.json");
+    let mut timing: Value = serde_json::from_slice(&fs::read(&timing_path).unwrap()).unwrap();
+    timing["ticks"] = json!(26_000);
+    save(&timing_path, &timing);
+    assert!(
+        nine()
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("benchmark evidence")
+    );
+    report["steps"].as_array_mut().unwrap().pop();
+    save(&report_path, &report);
+    assert!(nine().err().unwrap().to_string().contains("8 of 9"));
+}
+
+#[test]
+fn bracing_ankle_stops_include_the_opposing_hip_limit() {
+    let mut xml = String::from(r#"<sdf><model name="humanoid">"#);
+    for (name, lo, hi) in [
+        ("left_hip_roll", -0.2, 0.6),
+        ("left_ankle_roll", -0.4, 0.4),
+        ("right_hip_roll", -0.5, 0.1),
+        ("right_ankle_roll", -0.3, 0.4),
+    ] {
+        xml.push_str(&format!(r#"<joint name="{name}"><axis><limit><lower>{lo}</lower><upper>{hi}</upper></limit></axis></joint>"#));
+    }
+    xml.push_str("</model></sdf>");
+    assert_eq!(
+        observations::evidence::ankle_roll_limits(&xml).unwrap(),
+        [[-0.4, 0.2], [-0.1, 0.4]]
+    );
+    assert!(
+        observations::evidence::ankle_roll_limits(&xml.replace("left_hip_roll", "left_ankle_roll"))
+            .is_err()
+    );
+}
+
+#[test]
+fn two_follow_through_steps_authenticate_the_tenth_contact_and_its_snapshot() {
+    let d = tempdir().unwrap();
+    let path = d.path();
+    fixture_steps(path, 73, true, 0.01, 10);
+    let report_path = path.join("result.json");
+    let mut report: Value = serde_json::from_slice(&fs::read(&report_path).unwrap()).unwrap();
+    report["course"] = json!({"followthrough":{"seed":73,"cushioned":true,"extra_steps":2}});
+    save(&report_path, &report);
+    let ten = || Run::read_comparison(path, 73, Lane::Cushioned, true, 10);
+    assert_eq!(ten().unwrap().incoming_state(9), Some((28_999, [9; 32])));
+    assert!(Run::read_comparison(path, 73, Lane::Cushioned, true, 9).is_err());
+    let trace_path = path.join("trace.jsonl");
+    let trace = fs::read_to_string(&trace_path).unwrap();
+    fs::write(
+        &trace_path,
+        trace.lines().take(581).collect::<Vec<_>>().join("\n"),
+    )
+    .unwrap();
+    assert!(
+        ten()
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("expected 641 trace samples")
+    );
+    let cli = [
+        "verify",
+        ".",
+        "--unseen-seed",
+        "73",
+        "--cushion-recontact",
+        "--previous-cushion",
+        "previous",
+        "--both-feet",
+        "--match-incoming-step",
+        "10",
+    ];
+    assert_eq!(
+        Args::try_parse_from(cli.into_iter().chain(["--follow-through=2"]))
+            .unwrap()
+            .follow_through,
+        Some(2)
+    );
+    for flag in ["--follow-through=0", "--follow-through=3"] {
+        assert!(Args::try_parse_from(cli.into_iter().chain([flag])).is_err());
+    }
+    assert_eq!(
+        Args::try_parse_from(cli.into_iter().chain(["--follow-through"]))
+            .unwrap()
+            .follow_through,
+        Some(1)
     );
 }

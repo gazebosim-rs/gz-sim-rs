@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use super::{CYCLE, Result, Step, TICKS};
+use super::{CYCLE, Result, Step, walk_ticks};
 use serde::Deserialize;
 use std::{
     fs::File,
@@ -14,6 +14,7 @@ pub(super) struct Touchdown {
     unloaded_since_ms: usize,
     touchdown_ms: usize,
     touchdown_x_m: f64,
+    incoming_state_sha256: Option<[u8; 32]>,
     preceding_com_velocity_m_s: [f64; 3],
     normal_impulse_ns: f64,
     chosen_x_m: Option<f64>,
@@ -25,7 +26,7 @@ impl Contacts {
         for line in BufReader::new(File::open(path)?).lines() {
             let e: Touchdown = serde_json::from_str(&line?)?;
             let events = feet.get_mut(e.foot).ok_or("invalid touchdown foot")?;
-            if e.touchdown_ms > TICKS
+            if e.touchdown_ms > walk_ticks(steps.len())
                 || e.unloaded_since_ms >= e.touchdown_ms
                 || e.normal_impulse_ns <= 0.001
                 || events
@@ -46,6 +47,7 @@ impl Contacts {
                 .max_by_key(|e| e.touchdown_ms.min(end) - e.unloaded_since_ms.max(start));
             if !e.is_some_and(|e| {
                 e.unloaded_since_ms == s.liftoff_ms
+                    && (steps.len() <= super::STEPS || e.incoming_state_sha256.is_some())
                     && e.touchdown_ms == s.first_impact_ms
                     && e.touchdown_x_m == s.landing.touchdown_x_m
                     && e.chosen_x_m == Some(s.landing.decision.chosen_x_m)
@@ -56,6 +58,14 @@ impl Contacts {
             }
         }
         Ok(Self(feet))
+    }
+
+    pub fn incoming_state(&self, foot: usize, touchdown_ms: usize) -> Option<[u8; 32]> {
+        let events = self.0.get(foot)?;
+        let index = events
+            .binary_search_by_key(&touchdown_ms, |e| e.touchdown_ms)
+            .ok()?;
+        events[index].incoming_state_sha256
     }
 
     pub fn loaded(&self, tick: usize) -> [bool; 2] {
@@ -113,6 +123,51 @@ pub(crate) fn check_clock_and_gravity(doc: &roxmltree::Document<'_>) -> Result<(
         );
     }
     Ok(())
+}
+
+/// The level sole shares its allowed range with the opposing hip-roll joint.
+pub(crate) fn ankle_roll_limits(xml: &str) -> Result<[[f64; 2]; 2]> {
+    let doc = roxmltree::Document::parse(xml)?;
+    let mut models = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("model") && n.attribute("name") == Some("humanoid"));
+    let model = models.next().ok_or("missing humanoid joint model")?;
+    if models.next().is_some() {
+        return Err("ambiguous humanoid joint model".into());
+    }
+    let joint = |name: String| -> Result<[f64; 2]> {
+        let mut nodes = model
+            .children()
+            .filter(|n| n.has_tag_name("joint") && n.attribute("name") == Some(&name));
+        let node = nodes.next().ok_or("missing roll joint")?;
+        if nodes.next().is_some() {
+            return Err("ambiguous roll joint".into());
+        }
+        let limit = node
+            .children()
+            .find(|n| n.has_tag_name("axis"))
+            .and_then(|axis| axis.children().find(|n| n.has_tag_name("limit")))
+            .ok_or("missing roll joint limits")?;
+        let value = |tag| -> Result<f64> {
+            let text = limit
+                .children()
+                .find(|n| n.has_tag_name(tag))
+                .and_then(|n| n.text())
+                .ok_or("missing roll stop")?;
+            Ok(text.trim().parse()?)
+        };
+        let bounds = [value("lower")?, value("upper")?];
+        if !bounds.iter().all(|x| x.is_finite()) || bounds[0] > 0. || bounds[1] < 0. {
+            return Err("roll stops exclude the initial level sole".into());
+        }
+        Ok(bounds)
+    };
+    let side = |side| -> Result<[f64; 2]> {
+        let [ankle_lo, ankle_hi] = joint(format!("{side}_ankle_roll"))?;
+        let [hip_lo, hip_hi] = joint(format!("{side}_hip_roll"))?;
+        Ok([ankle_lo.max(-hip_hi), ankle_hi.min(-hip_lo)])
+    };
+    Ok([side("left")?, side("right")?])
 }
 
 pub(super) fn check_terrain(xml: &str, seed: u64) -> Result<()> {

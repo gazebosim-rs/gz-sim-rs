@@ -15,9 +15,10 @@ use evidence::{Contacts, check_terrain};
 
 pub(super) const STEPS: usize = 8;
 const CYCLE: usize = 3000;
-pub(super) const TICKS: usize = CYCLE * STEPS + 2000;
+pub(super) fn walk_ticks(steps: usize) -> usize {
+    CYCLE * steps + 2000
+}
 const PERIOD: usize = 50;
-const FRAMES: usize = TICKS / PERIOD + 1;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Lane {
     Sensed,
@@ -38,16 +39,34 @@ fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
 #[derive(Clone, Copy, Deserialize, PartialEq)]
 pub(super) enum RecontactModel {
     #[serde(rename = "partial-load-v1")]
-    PartialLoad,
+    AllSteps,
     #[serde(rename = "terminal-partial-load-v1")]
-    TerminalPartialLoad,
+    TerminalOnly,
+    #[serde(rename = "walking-partial-load-v1")]
+    Walking,
+    #[serde(rename = "penultimate-partial-load-v1")]
+    Penultimate,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub(super) enum PartialResponse {
+    #[default]
+    Disabled,
+    Standing,
+    Walking,
 }
 
 impl RecontactModel {
-    pub fn permits_partial_load(self, step_index: usize, planned_steps: usize) -> bool {
+    pub fn partial_response(self, step_index: usize, planned_steps: usize) -> PartialResponse {
+        if step_index + 1 == planned_steps {
+            return PartialResponse::Standing;
+        }
         match self {
-            Self::PartialLoad => true,
-            Self::TerminalPartialLoad => step_index + 1 == planned_steps,
+            Self::AllSteps => PartialResponse::Standing,
+            Self::TerminalOnly => PartialResponse::Disabled,
+            Self::Walking => PartialResponse::Walking,
+            Self::Penultimate if step_index + 2 == planned_steps => PartialResponse::Walking,
+            Self::Penultimate => PartialResponse::Disabled,
         }
     }
 }
@@ -153,9 +172,18 @@ pub(super) struct Run {
     start: Value,
 }
 impl Report {
-    fn validate(&self, seed: u64, lane: Lane) -> Result<()> {
+    fn validate(&self, seed: u64, lane: Lane, steps: usize) -> Result<()> {
         let tracked = lane != Lane::Sensed;
+        let ticks = walk_ticks(steps);
         let expected = match lane {
+            Lane::Cushioned | Lane::Planted if steps > STEPS => {
+                let mut course =
+                    json!({"followthrough":{"seed":seed,"cushioned":lane == Lane::Cushioned}});
+                if steps > STEPS + 1 {
+                    course["followthrough"]["extra_steps"] = json!(steps - STEPS);
+                }
+                course
+            }
             Lane::Sensed => json!({"unseen":{"seed":seed,"sensed":true}}),
             Lane::Tracked => json!({"tracked":{"seed":seed}}),
             Lane::Cushioned => json!({"cushioned":{"seed":seed}}),
@@ -165,9 +193,9 @@ impl Report {
         if expected != self.course {
             return Err("incorrect recorded seed or gait".into());
         }
-        if self.steps.len() != STEPS {
+        if self.steps.len() != steps {
             return Err(format!(
-                "recorded {} of {STEPS} expected placements",
+                "recorded {} of {steps} expected placements",
                 self.steps.len()
             )
             .into());
@@ -202,10 +230,10 @@ impl Report {
             || self.final_lateral_m.abs() > 0.05
             || !(0.0..=0.05).contains(&self.final_speed_m_s)
             || !(0.0..0.001).contains(&self.peak_penetration_m)
-            || self.peak_penetration_ms > TICKS
-            || !(1000..=TICKS + 1).contains(&self.final_double_support_ms)
+            || self.peak_penetration_ms > ticks
+            || !(1000..=ticks + 1).contains(&self.final_double_support_ms)
             || self.refined_ticks == 0
-            || self.refined_ticks > TICKS
+            || self.refined_ticks > ticks
             || self.supports.len() != 4
             || self
                 .supports
@@ -223,14 +251,16 @@ impl Report {
         tracked: bool,
         full_rate_tracking: bool,
     ) -> Result<Value> {
-        let mut observed_feedback = [0usize; STEPS];
+        let ticks = walk_ticks(self.steps.len());
+        let frames = ticks / PERIOD + 1;
+        let mut observed_feedback = vec![0usize; self.steps.len()];
         let mut initial = None;
         let mut start_x = 0.;
         let mut count = 0;
         for line in BufReader::new(File::open(path)?).lines() {
             let line = line?;
             let f: Sample = serde_json::from_str(&line)?;
-            if count >= FRAMES || f.tick != count * PERIOD || f.time_ns != f.tick as u64 * 1_000_000
+            if count >= frames || f.tick != count * PERIOD || f.time_ns != f.tick as u64 * 1_000_000
             {
                 return Err(format!("invalid trace clock at sample {count}").into());
             }
@@ -261,7 +291,7 @@ impl Report {
                     .iter()
                     .any(|z| -z > self.peak_penetration_m + 1e-12)
                 || f.tilt_rad > self.peak_tilt_rad + 1e-12
-                || (f.tick >= TICKS + 1 - self.final_double_support_ms && f.loaded != [true, true])
+                || (f.tick >= ticks + 1 - self.final_double_support_ms && f.loaded != [true, true])
             {
                 return Err(format!("trace contradicts peak or support at {}", f.tick).into());
             }
@@ -303,7 +333,7 @@ impl Report {
                     return Err(format!("trace contradicts swing at {}", f.tick).into());
                 }
             }
-            if f.tick == TICKS
+            if f.tick == ticks
                 && ((f.com_m[0] - start_x - self.advance_m).abs() > 1e-12
                     || (f.com_m[1] - self.final_lateral_m).abs() > 1e-12
                     || (f.velocity_m_s[0]
@@ -317,8 +347,8 @@ impl Report {
             }
             count += 1;
         }
-        if count != FRAMES {
-            return Err(format!("expected {FRAMES} trace samples, found {count}").into());
+        if count != frames {
+            return Err(format!("expected {frames} trace samples, found {count}").into());
         }
         if observed_feedback
             .iter()
@@ -332,20 +362,23 @@ impl Report {
 }
 impl Run {
     pub fn read(dir: &Path, seed: u64, lane: Lane) -> Result<Self> {
-        Self::read_comparison(dir, seed, lane, false)
+        Self::read_comparison(dir, seed, lane, false, STEPS)
     }
     pub fn read_comparison(
         dir: &Path,
         seed: u64,
         lane: Lane,
         full_rate_tracking: bool,
+        steps: usize,
     ) -> Result<Self> {
         let failure = dir.join("failure.txt");
         if failure.try_exists()? {
             return Err(format!("recorder failed: {}", fs::read_to_string(failure)?.trim()).into());
         }
         let report: Report = read(&dir.join("result.json"))?;
-        report.validate(seed, lane)?;
+        report.validate(seed, lane, steps)?;
+        let ticks = walk_ticks(steps);
+        let frames = ticks / PERIOD + 1;
         let contacts = Contacts::read(&dir.join("touchdowns.jsonl"), &report.steps)?;
         let start = report.check_trace(
             &dir.join("trace.jsonl"),
@@ -355,6 +388,18 @@ impl Run {
         )?;
         let world = fs::read_to_string(dir.join("world.sdf"))?;
         check_terrain(&world, seed)?;
+        if steps > STEPS {
+            let doc = roxmltree::Document::parse(&world)?;
+            let mut gait = doc.descendants().filter(|n| n.has_tag_name("footsteps"));
+            if gait
+                .next()
+                .and_then(|n| n.attribute("count").and_then(|v| v.parse::<usize>().ok()))
+                != Some(steps)
+                || gait.next().is_some()
+            {
+                return Err(format!("world does not declare a single {steps}-step gait").into());
+            }
+        }
         let replay = dir.join("replay");
         let manifest: Manifest = read(&replay.join("manifest.json"))?;
         let mut stream = File::open(replay.join("frames.jsonl"))?;
@@ -362,7 +407,7 @@ impl Run {
         let bytes = std::io::copy(&mut stream, &mut hash)?;
         if manifest.version != 1
             || !manifest.complete
-            || manifest.frames != FRAMES
+            || manifest.frames != frames
             || bytes == 0
             || manifest.stream_bytes != bytes
             || manifest.stream_sha256 != <[u8; 32]>::from(hash.finalize())
@@ -374,13 +419,13 @@ impl Run {
             let t: Timing = read(&path)?;
             // Nearest-rank quantiles imply a lower bound on the sum even
             // when all unreported tick times are zero.
-            let r50 = TICKS.div_ceil(2);
-            let r95 = (95 * TICKS).div_ceil(100);
-            let r99 = (99 * TICKS).div_ceil(100);
+            let r50 = ticks.div_ceil(2);
+            let r95 = (95 * ticks).div_ceil(100);
+            let r99 = (99 * ticks).div_ceil(100);
             let bound = (r95 - r50) as u128 * u128::from(t.p50_ns)
                 + (r99 - r95) as u128 * u128::from(t.p95_ns)
-                + (TICKS + 1 - r99) as u128 * u128::from(t.p99_ns);
-            if t.ticks != TICKS
+                + (ticks + 1 - r99) as u128 * u128::from(t.p99_ns);
+            if t.ticks != ticks
                 || u128::from(t.total_ns) < bound
                 || t.placement_ticks_ns
                     .iter()
@@ -391,7 +436,7 @@ impl Run {
                 || t.p50_ns > t.p95_ns
                 || t.p95_ns > t.p99_ns
                 || t.p99_ns > t.total_ns
-                || t.placement_ticks_ns.len() != STEPS
+                || t.placement_ticks_ns.len() != steps
                 || t.placement_ticks_ns
                     .iter()
                     .any(|&n| n == 0 || n > t.total_ns)
@@ -455,6 +500,14 @@ impl Run {
     }
     pub fn loaded(&self, tick: usize) -> [bool; 2] {
         self.contacts.loaded(tick)
+    }
+    pub fn ankle_roll_limits(&self) -> Result<[[f64; 2]; 2]> {
+        evidence::ankle_roll_limits(&self.world)
+    }
+
+    pub fn incoming_state(&self, step: usize) -> Option<(usize, [u8; 32])> {
+        let tick = self.report.steps.get(step)?.first_impact_ms;
+        Some((tick - 1, self.contacts.incoming_state(1 - step % 2, tick)?))
     }
     pub fn tracking_errors(&self) -> Vec<f64> {
         self.report

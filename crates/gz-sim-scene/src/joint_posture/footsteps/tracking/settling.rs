@@ -6,11 +6,31 @@ use serde::Serialize;
 
 const LOADED_DELAY_MS: f64 = 17.;
 
+/// The partial catch needs a bounded handoff before the plan comes to rest.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum PartialHandoff {
+    #[default]
+    Continuing,
+    StepThenStand,
+    Stand,
+}
+
+impl PartialHandoff {
+    pub(super) fn for_step(step: u16, count: u16) -> Self {
+        match count.checked_sub(step) {
+            Some(1) => Self::Stand,
+            Some(2) => Self::StepThenStand,
+            _ => Self::Continuing,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct ReboundGains {
     pub(super) reaction: f64,
     pub(super) vertical: f64,
     pub(super) lateral: f64,
+    pub(super) walking_partial: bool,
 }
 
 impl ReboundGains {
@@ -23,6 +43,7 @@ impl ReboundGains {
             reaction: (excess / 1.25).clamp(0., 1.).sqrt(),
             vertical: (2. * (excess - 1.)).clamp(0., 1.),
             lateral: (2. * excess).clamp(0., 1.),
+            walking_partial: false,
         }
     }
 }
@@ -119,7 +140,7 @@ impl FirstReturn {
         tick: u64,
         impulse_ns: f64,
         weight_impulse_ns: f64,
-        landing_into_stand: bool,
+        handoff: PartialHandoff,
     ) -> Option<u64> {
         // A weak but positive reaction distinguishes unloading from an open patch.
         // Remember whether the patch compressed again before it reached this state.
@@ -195,7 +216,7 @@ impl FirstReturn {
                 let delay_ms = if pulse.impulse_ns >= equal_share_ns && peak_ns >= weight_impulse_ns
                 {
                     delay_ms
-                } else if landing_into_stand
+                } else if handoff != PartialHandoff::Continuing
                     && pulse.impulse_ns >= PLANTED_MINIMUM_SHARE * standing_impulse_ns
                     && peak_ns >= 2. * weight_impulse_ns
                 {
@@ -205,8 +226,17 @@ impl FirstReturn {
                     // and the fraction of an equal-share catch, with a bounded motor gain.
                     let fraction = pulse.impulse_ns / equal_share_ns;
                     let overload = peak_ns / weight_impulse_ns - 1.;
-                    gains.reaction = (overload * fraction).min(1.5);
-                    LOADED_DELAY_MS + (RISE_MS as f64 - LOADED_DELAY_MS) * (1. - fraction)
+                    let rise_margin_ms = RISE_MS as f64 - LOADED_DELAY_MS;
+                    if handoff == PartialHandoff::Stand {
+                        gains.reaction = (overload * fraction).min(1.5);
+                        LOADED_DELAY_MS + rise_margin_ms * (1. - fraction)
+                    } else {
+                        // Bound the moving knee more tightly and reserve at least a
+                        // quarter of the remaining motor rise for the other leg.
+                        gains.walking_partial = true;
+                        gains.reaction = (overload * fraction.sqrt()).min(1.375);
+                        LOADED_DELAY_MS + rise_margin_ms * (1. - fraction).max(0.25)
+                    }
                 } else {
                     *self = Self::Ineligible;
                     return None;

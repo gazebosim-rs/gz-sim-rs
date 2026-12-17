@@ -768,7 +768,11 @@ fn partial_catch_requires_planned_load_and_twice_standing_weight_before_recoil()
     let close = |enabled, impulse_ns, peak_ns, weak_ns| {
         let mut foot = ReturnedFoot {
             model: ReturnModel {
-                partial_load: enabled,
+                partial_load: if enabled {
+                    PartialResponse::Standing
+                } else {
+                    PartialResponse::Disabled
+                },
                 standing_impulse_ns: weight,
             },
             first_loaded_tick: Some(0),
@@ -818,5 +822,35 @@ fn partial_catch_requires_planned_load_and_twice_standing_weight_before_recoil()
                 .abs()
                 < 1e-15
         );
+    }
+}
+
+#[test]
+fn walking_partial_catch_uses_the_measured_fraction_and_reserves_a_quarter_rise() {
+    let weight = MASS * GRAVITY * DT;
+    // First case is below the reaction limit. The second reaches both the
+    // gain limit and the minimum delay required while the gait continues.
+    for (fraction, overload, delay, scale) in [(0.49, 1., 19.55, 0.7), (0.90, 3., 18.25, 1.375)] {
+        let mut foot = ReturnedFoot {
+            model: ReturnModel {
+                partial_load: PartialResponse::Walking,
+                standing_impulse_ns: weight,
+            },
+            first_loaded_tick: Some(0),
+            second: SecondPulse::AwaitingRecoil,
+            second_peak_ns: (1. + overload) * weight,
+            partial_load_fraction: Some(fraction),
+            repeated_filter_ns: 0.2,
+            ..Default::default()
+        };
+        let last_wait = delay as usize - 1;
+        assert_eq!(foot.repeated_adjustment(last_wait, 0.6, 0.05, 1.), 0.);
+        let tick = last_wait + 1;
+        let taper = (((tick + 1) as f64 - delay) * std::f64::consts::PI / 44.)
+            .sin()
+            .powi(2);
+        let motor = foot.repeated_adjustment(tick, 0.6, 0., 1.);
+        assert!((motor - 0.0045 * (0.2 - 0.6) * taper * scale).abs() < 1e-15);
+        assert!(foot.second == SecondPulse::Settled);
     }
 }

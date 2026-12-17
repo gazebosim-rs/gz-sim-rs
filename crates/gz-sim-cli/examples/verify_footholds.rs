@@ -45,20 +45,27 @@ struct Args {
     /// Compare planted and cushioned walks after first contact and reloading.
     #[arg(long, conflicts_with_all = ["planted_transfer", "soft_touchdown"])]
     cushion_recontact: bool,
+    /// Verify nine steps by default, or use --follow-through=2 to verify ten.
+    #[arg(long, value_name = "EXTRA_STEPS", num_args = 0..=1, require_equals = true, default_missing_value = "1",
+        value_parser = clap::value_parser!(u8).range(1..=2), requires_all = ["unseen_seed", "cushion_recontact"])]
+    follow_through: Option<u8>,
     /// Compare against the cushioned recordings from a previous build on the same courses.
     #[arg(long, value_name = "ROOT", requires = "cushion_recontact")]
     previous_cushion: Option<PathBuf>,
     /// Score the specified landing on each selected course against the previous cushion.
     /// Require a lower 20 ms peak, no harder 1 ms impact, no extra landing-foot slide,
     /// and sustained support. The report also retains the original cohort score.
-    #[arg(long, requires_all = ["previous_cushion", "unseen_seed"], value_parser = clap::value_parser!(u8).range(1..=8))]
+    #[arg(long, requires_all = ["previous_cushion", "unseen_seed"], value_parser = clap::value_parser!(u8).range(1..=10))]
     return_load_step: Option<u8>,
     /// Require earlier sustained weight on this step, measured from touchdown. On every
     /// step require sustained support by the previous onset, no higher 1 or 20 ms
     /// peak and no added landing-foot slide.
-    #[arg(long, conflicts_with = "return_load_step", requires_all = ["previous_cushion", "unseen_seed"], value_parser = clap::value_parser!(u8).range(1..=8))]
+    #[arg(long, conflicts_with = "return_load_step", requires_all = ["previous_cushion", "unseen_seed"], value_parser = clap::value_parser!(u8).range(1..=10))]
     earlier_support_step: Option<u8>,
-    /// On all eight landings preserve the independent 1 and 20 ms impulse peaks and loaded
+    /// Require identical pre-impact state and clock on this landing, including in preservation-only comparisons.
+    #[arg(long, requires_all = ["follow_through", "both_feet"], value_parser = clap::value_parser!(u8).range(1..=10))]
+    match_incoming_step: Option<u8>,
+    /// On all landings preserve the independent 1 and 20 ms impulse peaks and loaded
     /// slide of each foot, the simultaneous bilateral peaks, and the landing foot's support onset.
     /// Across the full walk, also preserve each foot's total loaded slide and the
     /// individual and combined 1 and 20 ms peak impulses. With

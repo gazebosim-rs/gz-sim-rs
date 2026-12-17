@@ -168,11 +168,11 @@ pub(super) fn reject_inconsistent_recordings(report: &Report, trace: &[Frame]) -
         .find(|w| (0..2).any(|i| !w[0].robot.loaded[i] && w[1].robot.loaded[i]))
         .unwrap();
     let mut bytes = vec![];
-    measure::write_touchdowns(&mut bytes, pair)?;
+    report.write_touchdowns(&mut bytes, pair)?;
     assert!(!bytes.is_empty());
     for size in [0, bytes.len() - 1] {
         let mut short = vec![0; size];
-        assert!(measure::write_touchdowns(&mut short[..], pair).is_err());
+        assert!(report.write_touchdowns(&mut short[..], pair).is_err());
     }
     // A nontracking physical walk must reject plausible telemetry attached to
     // one of its swinging feet even when its foot and target labels agree.
@@ -425,22 +425,43 @@ fn sliding_mm(loads: &[LandingLoad]) -> [f64; 2] {
 
 #[test]
 fn partial_return_before_another_step_preserves_both_feet_through_the_next_landing() -> Result<()> {
-    let course = Course::Cushioned { seed: 23_003 };
-    let xml = course.world();
-    let eight = r#"count="8" placement_feedback="true""#;
-    assert_eq!(xml.matches(eight).count(), 1);
-    let xml = xml.replace(eight, r#"count="9" placement_feedback="true""#);
-    let mut sim = physics::load(&xml)?;
+    let course = Course::FollowThrough {
+        seed: 23_003,
+        cushioned: true,
+        extra_steps: 1,
+    };
+    let mut sim = physics::load(&course.world())?;
     let (robot, _) = physics::bind(&mut sim, course)?;
     let threshold_ns = 0.10 * robot.sample(&sim, 0)?.mass_kg * 9.81 * 0.001;
     let mut touchdown = [None; 2];
-    let end = 9 * CYCLE + 2000;
+    let mut eighth_knee_active = false;
+    let mut first_bracing_roll = None;
+    let mut max_bracing_roll_rad = 0_f64;
+    let mut max_bracing_stroke_m = 0_f64;
+    let end = course.ticks();
     let mut loads = Vec::with_capacity(end + 1);
     for tick in 0..=end {
         if tick > 0 {
             sim.step_exact(1)?;
         }
         let frame = Frame::observe(&sim, &robot, tick)?;
+        if frame.recontact_cushion.is_some_and(|c| {
+            c.step_index == 7
+                && c.swing_foot == 0
+                && c.repeated_reaction_filter_adjustment_m
+                    .is_some_and(|h| h != 0.)
+        }) {
+            eighth_knee_active = true;
+        }
+        if let Some(motor) = frame.walking_support_adjustment {
+            assert_eq!((motor.step_index, motor.bracing_foot), (8, 0));
+            max_bracing_stroke_m = max_bracing_stroke_m.max(motor.leg_shortening_m);
+            if motor.ankle_roll_adjustment_rad != 0. {
+                first_bracing_roll.get_or_insert(tick);
+                max_bracing_roll_rad =
+                    max_bracing_roll_rad.max(motor.ankle_roll_adjustment_rad.abs());
+            }
+        }
         if let Some(transfer) = frame.planted_transfer
             && matches!(transfer.step_index, 7 | 8)
         {
@@ -455,6 +476,11 @@ fn partial_return_before_another_step_preserves_both_feet_through_the_next_landi
         });
     }
 
+    assert!(eighth_knee_active);
+    let ninth_touchdown = touchdown[1].expect("missing right touchdown");
+    assert!(first_bracing_roll.is_some_and(|tick| tick < ninth_touchdown));
+    assert!(max_bracing_stroke_m > 0.0001 && max_bracing_roll_rad > 0.001);
+
     // Each landing window starts at its own first measured ground contact.
     let ninth_impacts_ns = [
         [0.7724915004714663, 0.7820542306688567, 1.2621326692148789],
@@ -465,13 +491,13 @@ fn partial_return_before_another_step_preserves_both_feet_through_the_next_landi
             0,
             EIGHTH_IMPACTS_NS,
             [25.357957549816053, 0.1582670112813315],
-            87,
+            83, // The released controller takes 87 ms on this continuing left step.
         ),
         (
             1,
             ninth_impacts_ns,
             [2.5784884848927563, 4.4477239971228695],
-            21,
+            20, // The released controller takes 21 ms on the following right step.
         ),
     ] {
         let tick = touchdown[foot].expect("missing measured touchdown");
@@ -511,6 +537,48 @@ fn partial_return_before_another_step_preserves_both_feet_through_the_next_landi
         .zip([83.39391005739898, 52.041606214482634])
     {
         assert!(slide <= limit + 1e-9, "whole walk: {slide} > {limit} mm");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_partial_catch_with_two_steps_left_preserves_the_released_landing_sequence() -> Result<()> {
+    let course = Course::FollowThrough {
+        seed: 23_003,
+        cushioned: true,
+        extra_steps: 2,
+    };
+    let mut sim = physics::load(&course.world())?;
+    let (robot, _) = physics::bind(&mut sim, course)?;
+    let threshold_ns = 0.10 * robot.sample(&sim, 0)?.mass_kg * 9.81 * 0.001;
+    // Measured on release 1.4.0, with the same controller clock and terrain.
+    let events = [(22_913, 0, 87), (25_996, 1, 21), (29_076, 0, 63)];
+    let mut previous_tick = 0;
+    for (touchdown, foot, hold_ms) in events {
+        sim.step_exact((touchdown - 1 - previous_tick) as u64)?;
+        assert!(!robot.sample(&sim, touchdown - 1)?.loaded[foot]);
+        let mut loads = Vec::with_capacity(400);
+        for tick in touchdown..touchdown + 400 {
+            sim.step_exact(1)?;
+            let frame = Frame::observe(&sim, &robot, tick)?;
+            assert!(frame.walking_support_adjustment.is_none());
+            if tick < events[0].0 + 400 {
+                assert!(!frame.recontact_cushion.is_some_and(|command| {
+                    command
+                        .repeated_reaction_filter_adjustment_m
+                        .is_some_and(|height| height != 0.)
+                }));
+            }
+            loads.push(frame.robot.floor_impulse_ns[foot]);
+        }
+        assert!(loads[0] > 0.001);
+        assert_eq!(
+            loads
+                .windows(30)
+                .position(|w| w.iter().all(|&j| j >= threshold_ns)),
+            Some(hold_ms)
+        );
+        previous_tick = touchdown + 399;
     }
     Ok(())
 }

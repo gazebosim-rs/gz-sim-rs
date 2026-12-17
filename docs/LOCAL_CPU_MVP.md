@@ -35,6 +35,18 @@ It shows both feet and compares their measured impact and sliding with
 the public 1.4.0 walker. The lighter left-foot replay follows the bracing
 foot for two seconds after touchdown. [Repeated landing](measurements/local-manipulation/repeated-foot-support-replay.md) · [Lighter left-foot landing](measurements/local-manipulation/light-foot-return-replay.md) · [Ninth-step comparison](measurements/local-manipulation/light-foot-return-moving-preview.md)
 
+To repeat the walking transfer on terrain 23003, run the native example from
+the checkout. Use a fresh output directory. The bare `--follow-through`
+adds one moving placement and `--follow-through=2` adds two.
+
+```sh
+RUSTC_WRAPPER= cargo run --locked --release -p gz-sim-cli --example terrain_walk -- \
+  walking-nine --unseen-seed 23003 --cushion-recontact --follow-through --benchmark
+```
+
+[Open the side-by-side walking replay](measurements/local-manipulation/walking-foot-replay.md)
+· [Walking and longer-gait measurements](measurements/local-manipulation/walking-foot-horizon.md)
+
 To wake the arm by removing the loaded shelf while paused, use the same 200 g parcel in a dynamic reference and an adaptive run. The reset check restores the original workcell and repeats the task. Use fresh output paths. [Measured wake-up and gz-web-rs recordings](measurements/local-manipulation/light-arm-wake.md)
 
 ```sh

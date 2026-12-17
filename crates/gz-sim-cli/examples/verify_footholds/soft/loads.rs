@@ -1,12 +1,13 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use super::super::observations::{Lane, RecontactModel, Run, Step, TICKS, Tracking};
-use super::super::{Result, STEPS};
+use super::super::Result;
+use super::super::observations::{Lane, RecontactModel, Run, Step, Tracking, walk_ticks};
 use super::continuity::Continuity;
 use super::planted::{FootPlant, Late, Response, SettlingAdjustment, expected_response_ticks};
 use super::recontact::{Cushion, CushionCommands};
 use super::slide_history::SlideHistory;
 use super::transfer::{HORIZON, Transfer};
+use super::walking::WalkingSupport;
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
@@ -18,10 +19,14 @@ use std::{
 #[cfg_attr(test, derive(Default))]
 pub(super) struct Load {
     tracking: Option<Tracking>,
+    pub(super) roll_targets_rad: Option<[[f64; 2]; 2]>,
+    pub(super) sole_up_local: Option<[[f64; 3]; 2]>,
     pub(super) loaded_slip_m_s: Option<[f64; 2]>,
     recontact_cushion: Option<Cushion>,
     planted_transfer: Option<Response>,
     settling_support_adjustment: Option<SettlingAdjustment>,
+    pub(super) walking_support_adjustment: Option<WalkingSupport>,
+    pub(super) foot_roll_rate_rad_s: Option<[f64; 2]>,
     foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
     landing_substeps: Option<u32>,
     tick_ms: usize,
@@ -56,6 +61,8 @@ struct Sample {
     recontact_cushion: Option<Cushion>,
     planted_transfer: Option<Response>,
     settling_support_adjustment: Option<SettlingAdjustment>,
+    walking_support_adjustment: Option<WalkingSupport>,
+    foot_roll_rate_rad_s: Option<[f64; 2]>,
     foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
     landing_substeps: Option<u32>,
     foothold: Option<Height>,
@@ -112,19 +119,13 @@ struct Commands {
 }
 
 impl Sample {
-    fn check(
-        &self,
-        f: &Load,
-        run: &Run,
-        softened: bool,
-        commands: &mut [Commands; STEPS],
-    ) -> Result<()> {
+    fn check(&self, f: &Load, run: &Run, softened: bool, commands: &mut [Commands]) -> Result<()> {
         let tick = f.tick_ms;
         if let Some(c) = &self.soft_touchdown {
             // Frames describe the actuator command issued on the preceding tick.
             if !softened
                 || tick == 0
-                || c.step_index >= STEPS
+                || c.step_index >= commands.len()
                 || (tick - 1) / 3000 != c.step_index
                 || c.swing_foot != 1 - c.step_index % 2
             {
@@ -186,6 +187,9 @@ impl Sample {
             || self.recontact_cushion != f.recontact_cushion
             || self.planted_transfer != f.planted_transfer
             || self.settling_support_adjustment != f.settling_support_adjustment
+            || self.walking_support_adjustment != f.walking_support_adjustment
+            || (f.foot_roll_rate_rad_s.is_some()
+                && self.foot_roll_rate_rad_s != f.foot_roll_rate_rad_s)
             || (f.loaded_slip_m_s.is_some()
                 && self.foot_origin_velocity_m_s != f.foot_origin_velocity_m_s)
             || (f.landing_substeps.is_some() && self.landing_substeps != f.landing_substeps)
@@ -228,22 +232,28 @@ pub(super) fn read(
     let mut refined = 0;
     let trace = BufReader::new(File::open(dir.join("trace.jsonl"))?);
     let mut trace = trace.lines();
-    let mut loads: Vec<Load> = Vec::with_capacity(TICKS + 1);
+    let steps = run.report.steps.len();
+    let ticks = walk_ticks(steps);
+    let mut loads: Vec<Load> = Vec::with_capacity(ticks + 1);
     let mut deck_totals = [0.; 4];
     let mut slide_history = SlideHistory::default();
     let mut terminal_support = 0;
-    let mut commands = [Commands::default(); STEPS];
+    let mut commands = vec![Commands::default(); steps];
     let model = run.report.recontact_model;
     if model.is_some() && run.lane != Lane::Cushioned {
         return Err("recontact model on a lane without a cushion".into());
     }
-    let mut cushions: [_; STEPS] = std::array::from_fn(|step| {
-        let partial =
-            model.is_some_and(|law| law.permits_partial_load(step, run.report.steps.len()));
-        CushionCommands::for_recording(partial, run.report.mass_kg)
-    });
+    let mut cushions: Vec<_> = (0..steps)
+        .map(|step| {
+            let partial = model
+                .map(|law| law.partial_response(step, steps))
+                .unwrap_or_default();
+            CushionCommands::for_recording(partial, run.report.mass_kg)
+        })
+        .collect();
     let mut braking_recorded = None;
     let mut origin_recorded = None;
+    let mut roll_limits = None;
     for (tick, line) in BufReader::new(File::open(dir.join("contact-loads.jsonl"))?)
         .lines()
         .enumerate()
@@ -256,9 +266,9 @@ pub(super) fn read(
                 format!("missing current candidate foot-origin velocity at {tick} ms").into(),
             );
         }
-        if require_rebound && model != Some(RecontactModel::TerminalPartialLoad) {
+        if require_rebound && model != Some(RecontactModel::Penultimate) {
             return Err(
-                "missing current candidate recontact model (terminal-partial-load-v1)".into(),
+                "missing current candidate recontact model (penultimate-partial-load-v1)".into(),
             );
         }
         if *origin_recorded.get_or_insert(has_origin) != has_origin
@@ -269,7 +279,7 @@ pub(super) fn read(
             return Err(format!("inconsistent repeated-contact sensors at {tick} ms").into());
         }
         let loaded = f.upward_impulse_ns.map(|j| j > 0.001);
-        if f.tick_ms != tick || tick > TICKS || loaded != run.loaded(tick) {
+        if f.tick_ms != tick || tick > ticks || loaded != run.loaded(tick) {
             return Err(
                 format!("load history clock or contact state disagrees at {tick} ms").into(),
             );
@@ -312,6 +322,32 @@ pub(super) fn read(
             }
             refined += usize::from(f.landing_substeps == Some(4));
         }
+        if matches!(
+            model,
+            Some(RecontactModel::Walking | RecontactModel::Penultimate)
+        ) {
+            super::walking::check_sensors(&f)?;
+        }
+        let control_tick = tick.saturating_sub(1);
+        let step = (control_tick / 3000).min(steps - 1);
+        let follows_partial = step
+            .checked_sub(1)
+            .is_some_and(|i| cushions[i].accepted_walking_partial());
+        if follows_partial && roll_limits.is_none() {
+            roll_limits = Some(run.ankle_roll_limits()?);
+        }
+        let bounds = roll_limits
+            .filter(|_| follows_partial)
+            .map(|limits| limits[step % 2]);
+        super::walking::check_command(
+            &f,
+            bounds,
+            control_tick,
+            step,
+            run.report.steps[step].first_impact_ms,
+            run.report.mass_kg,
+            loads.last(),
+        )?;
         if let Some(p) = f.planted_transfer {
             p.validate(
                 run,
@@ -392,7 +428,7 @@ pub(super) fn read(
     if full_window && refined != run.report.refined_ticks {
         return Err("full-rate solver counts disagree with refined total".into());
     }
-    if loads.len() != TICKS + 1
+    if loads.len() != ticks + 1
         || terminal_support != run.report.final_double_support_ms
         || !deck_totals
             .into_iter()

@@ -15,6 +15,8 @@ mod recontact;
 mod slide_history;
 #[path = "soft/transfer.rs"]
 mod transfer;
+#[path = "soft/walking.rs"]
+mod walking;
 use loads::Landing;
 
 struct WholeWalk {
@@ -35,8 +37,9 @@ impl Trial {
         new_lane: Lane,
         require_rebound: bool,
         capture_walk: bool,
+        steps: usize,
     ) -> Result<Self> {
-        let run = Run::read_comparison(dir, seed, lane, new_lane == Lane::Cushioned)?;
+        let run = Run::read_comparison(dir, seed, lane, new_lane == Lane::Cushioned, steps)?;
         let (landings, whole_walk) =
             loads::read(dir, &run, new_lane, require_rebound, capture_walk)?;
         Ok(Self {
@@ -148,6 +151,19 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         }
         &args.unseen_seed
     };
+    let steps = STEPS + usize::from(args.follow_through.unwrap_or(0));
+    if args
+        .return_load_step
+        .or(args.earlier_support_step)
+        .into_iter()
+        .chain(args.match_incoming_step)
+        .any(|s| usize::from(s) > steps)
+    {
+        return (
+            false,
+            json!({"qualified":false,"failure":"selected landing exceeds the planned step count"}),
+        );
+    }
     let compare = match new_lane {
         Lane::Cushioned => recontact::compare,
         Lane::Planted => planted::compare,
@@ -161,7 +177,15 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
     let mut return_steps_passed = 0;
     for &seed in seeds {
         let dir = args.root.join(format!("seed-{seed}"));
-        let a = Trial::read(&dir.join(baseline), seed, base_lane, new_lane, false, false);
+        let a = Trial::read(
+            &dir.join(baseline),
+            seed,
+            base_lane,
+            new_lane,
+            false,
+            false,
+            steps,
+        );
         let b = Trial::read(
             &dir.join(candidate),
             seed,
@@ -169,6 +193,7 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
             new_lane,
             args.both_feet && !args.archived_candidate,
             args.both_feet,
+            steps,
         );
         let mut course = json!({"seed":seed,"pair_valid":false,(baseline):Trial::status(&a),(candidate):Trial::status(&b)});
         if let (Ok(a), Ok(b)) = (a, b) {
@@ -178,12 +203,19 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                         let dir = root.join(format!("seed-{seed}")).join(candidate);
                         // The planted run provides a common SDF, initial state,
                         // target sequence and timing contract for both revisions.
-                        let old =
-                            Trial::read(&dir, seed, new_lane, new_lane, false, args.both_feet)
-                                .and_then(|old| {
-                                    a.run.pair(&old.run, args.require_timing)?;
-                                    Ok(old)
-                                });
+                        let old = Trial::read(
+                            &dir,
+                            seed,
+                            new_lane,
+                            new_lane,
+                            false,
+                            args.both_feet,
+                            steps,
+                        )
+                        .and_then(|old| {
+                            a.run.pair(&old.run, args.require_timing)?;
+                            Ok(old)
+                        });
                         course["previous_cushion"] = Trial::status(&old);
                         let Ok(old) = old else {
                             courses.push(course);
@@ -211,6 +243,21 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                                 args.earlier_support_step,
                                 args.both_feet,
                             );
+                            if args.follow_through.is_some()
+                                && let Some(step) =
+                                    args.match_incoming_step.or(args.earlier_support_step)
+                            {
+                                let index = usize::from(step - 1);
+                                let before = old.run.incoming_state(index);
+                                let after = b.run.incoming_state(index);
+                                let matched = before.is_some() && before == after;
+                                passed &= matched;
+                                evidence["selected_preimpact_state"] = json!({
+                                    "step":step,"matched":matched,
+                                    "previous_tick_and_sha256":before,
+                                    "current_tick_and_sha256":after,
+                                });
+                            }
                             if args.both_feet {
                                 let current =
                                     b.whole_walk.as_ref().expect("requested current full walk");
@@ -227,8 +274,8 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
                                     "preserved": impact_preserved,
                                 });
                                 evidence["whole_course_loaded_slip"] = json!(slip);
-                                evidence["passed"] = json!(passed);
                             }
+                            evidence["passed"] = json!(passed);
                             course["earlier_support"] = evidence;
                             return_steps_passed += usize::from(passed);
                         }
@@ -258,7 +305,7 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         }
         courses.push(course);
     }
-    let complete = before.len() == seeds.len() * STEPS;
+    let complete = before.len() == seeds.len() * steps;
     let comparison = complete.then(|| compare(&before, &after));
     let revision = (complete && args.previous_cushion.is_some())
         .then(|| recontact::compare_peaks(&previous_landings, &after));
@@ -277,7 +324,7 @@ pub(super) fn verify(args: Args) -> (bool, Value) {
         json!(seeds)
     };
     let mut report = json!({"cohort":cohort,"evidence_complete":complete,"qualified":qualified,
-        "expected_paired_placements":seeds.len()*STEPS,"verified_paired_placements":before.len(),
+        "expected_paired_placements":seeds.len()*steps,"verified_paired_placements":before.len(),
         "comparison":comparison.map(|(_,s)|s),"courses":courses,
         "mean_of_paired_p95_tick_changes_ns":(cost.len()==seeds.len()).then(|| cost.iter().sum::<i128>() as f64 / cost.len() as f64)});
     if let Some(step) = args.return_load_step {

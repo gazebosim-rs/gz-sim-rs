@@ -35,6 +35,13 @@ pub enum Course {
         seed: u64,
     },
     #[value(skip)]
+    FollowThrough {
+        seed: u64,
+        cushioned: bool,
+        #[serde(skip_serializing_if = "one_extra_step")]
+        extra_steps: u8,
+    },
+    #[value(skip)]
     ChangingCushioned {
         change: TreadChange,
     },
@@ -137,6 +144,10 @@ impl Deck {
     }
 }
 
+fn one_extra_step(steps: &u8) -> bool {
+    *steps == 1
+}
+
 impl Course {
     pub fn senses_terrain(self) -> Option<bool> {
         match self {
@@ -145,6 +156,7 @@ impl Course {
             | Self::Softened { .. }
             | Self::ChangingSoft { .. }
             | Self::Cushioned { .. }
+            | Self::FollowThrough { .. }
             | Self::ChangingCushioned { .. }
             | Self::Planted { .. }
             | Self::ChangingPlanted { .. }
@@ -164,13 +176,22 @@ impl Course {
     }
 
     pub fn planted(self) -> bool {
-        self.cushioned() || matches!(self, Self::Planted { .. } | Self::ChangingPlanted { .. })
+        self.cushioned()
+            || matches!(
+                self,
+                Self::Planted { .. } | Self::ChangingPlanted { .. } | Self::FollowThrough { .. }
+            )
     }
 
     pub fn cushioned(self) -> bool {
         matches!(
             self,
-            Self::Cushioned { .. } | Self::ChangingCushioned { .. }
+            Self::Cushioned { .. }
+                | Self::ChangingCushioned { .. }
+                | Self::FollowThrough {
+                    cushioned: true,
+                    ..
+                }
         )
     }
 
@@ -179,7 +200,9 @@ impl Course {
     }
 
     pub fn step_count(self) -> usize {
-        if self.senses_terrain().is_some() {
+        if let Self::FollowThrough { extra_steps, .. } = self {
+            8 + usize::from(extra_steps)
+        } else if self.senses_terrain().is_some() {
             8
         } else {
             STEPS
@@ -193,6 +216,12 @@ impl Course {
     pub fn name(self) -> &'static str {
         match self {
             Self::Tracked { .. } => "tracked",
+            Self::FollowThrough {
+                cushioned: true, ..
+            } => "cushioned",
+            Self::FollowThrough {
+                cushioned: false, ..
+            } => "planted",
             Self::Cushioned { .. } | Self::ChangingCushioned { .. } => "cushioned",
             Self::Planted { .. } | Self::ChangingPlanted { .. } => "planted",
             Self::ChangingSoft { .. } | Self::Softened { .. } => "softened",
@@ -247,6 +276,7 @@ impl Course {
                 add(1.5, 0., 0., GRIP);
             }
             Self::Unseen { seed, .. }
+            | Self::FollowThrough { seed, .. }
             | Self::Tracked { seed }
             | Self::Softened { seed }
             | Self::Planted { seed }
@@ -307,7 +337,10 @@ impl Course {
             String::new()
         };
         let sensing = match self {
-            Self::Softened { .. } | Self::Planted { .. } | Self::Cushioned { .. } => {
+            Self::Softened { .. }
+            | Self::Planted { .. }
+            | Self::Cushioned { .. }
+            | Self::FollowThrough { .. } => {
                 r#" sense_terrain="true" track_touchdown="true" soft_touchdown="true""#
             }
             Self::ChangingSoft { .. }

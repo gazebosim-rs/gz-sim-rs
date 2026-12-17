@@ -247,6 +247,14 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
             "terminal-partial-load-v1",
             "missing current candidate foot-origin velocity",
         ),
+        (
+            "walking-partial-load-v1",
+            "missing current candidate foot-origin velocity",
+        ),
+        (
+            "penultimate-partial-load-v1",
+            "missing current candidate foot-origin velocity",
+        ),
         ("unknown-law", "unknown variant"),
     ] {
         marked["recontact_model"] = json!(model);
@@ -319,14 +327,35 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
 
 #[test]
 fn light_response_tracks_the_declared_final_placement() {
-    use crate::observations::RecontactModel::{PartialLoad, TerminalPartialLoad};
-    for steps in [1, 8, 9] {
-        for step in 0..steps {
-            assert!(PartialLoad.permits_partial_load(step, steps));
+    use crate::observations::{PartialResponse, RecontactModel::*};
+    for steps in [1, 2, 8, 9, 10, 12] {
+        for i in 0..steps {
+            let expected = match steps - i {
+                1 => PartialResponse::Standing,
+                2 => PartialResponse::Walking,
+                _ => PartialResponse::Disabled,
+            };
+            assert_eq!(Penultimate.partial_response(i, steps), expected);
             assert_eq!(
-                TerminalPartialLoad.permits_partial_load(step, steps),
-                step + 1 == steps
+                AllSteps.partial_response(i, steps),
+                PartialResponse::Standing
             );
+            if i + 1 == steps {
+                assert_eq!(
+                    TerminalOnly.partial_response(i, steps),
+                    PartialResponse::Standing
+                );
+                assert_eq!(
+                    Walking.partial_response(i, steps),
+                    PartialResponse::Standing
+                );
+            } else {
+                assert_eq!(
+                    TerminalOnly.partial_response(i, steps),
+                    PartialResponse::Disabled
+                );
+                assert_eq!(Walking.partial_response(i, steps), PartialResponse::Walking);
+            }
         }
     }
 }

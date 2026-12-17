@@ -5,6 +5,7 @@ use super::*;
 use crate::recontact_sample::RecontactSample;
 use gz_sim_scene::joint_posture::footsteps::{
     FootholdDecision, PlantedTransfer, SettlingSupportAdjustment, TouchdownTracking,
+    WalkingSupportAdjustment,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -25,6 +26,12 @@ pub(super) struct Frame {
     pub(super) recontact_cushion: Option<RecontactSample>,
     #[serde(skip_serializing_if = "Option::is_none")]
     settling_support_adjustment: Option<SettlingSupportAdjustment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) walking_support_adjustment: Option<WalkingSupportAdjustment>,
+    #[serde(skip)]
+    roll_targets_rad: [[f64; 2]; 2],
+    #[serde(skip)]
+    sole_up_local: [[f64; 3]; 2],
     foot_origin_velocity_m_s: [[f64; 3]; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     ground_reactions: Option<Vec<ground_reactions::ContactImpulse>>,
@@ -56,6 +63,9 @@ impl Frame {
             planted_transfer: posture.and_then(|p| p.planted_transfer()).copied(),
             recontact_cushion: posture.and_then(RecontactSample::observe),
             settling_support_adjustment: posture.and_then(|p| p.settling_support_adjustment()),
+            walking_support_adjustment: posture.and_then(|p| p.walking_support_adjustment()),
+            roll_targets_rad: [[0.; 2]; 2],
+            sole_up_local: [[0.; 3]; 2],
             foot_origin_velocity_m_s: [[0.; 3]; 2],
             ground_reactions,
             foot_com_velocity_m_s: [[0.; 3]; 2],
@@ -63,12 +73,31 @@ impl Frame {
             witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
             friction: vec![[0.; 2]; robot.grounds.len()],
         };
+        if let Some(ctl) = posture {
+            for target in ctl.targets().axes {
+                let Some(name) = gz_sim_core::entity_by_id(sim.world(), target.joint_id)
+                    .and_then(|e| sim.world().get::<Name>(e))
+                else {
+                    continue;
+                };
+                let slot = match name.0.rsplit("::").next() {
+                    Some("left_hip_roll") => (0, 0),
+                    Some("left_ankle_roll") => (0, 1),
+                    Some("right_hip_roll") => (1, 0),
+                    Some("right_ankle_roll") => (1, 1),
+                    _ => continue,
+                };
+                frame.roll_targets_rad[slot.0][slot.1] = target.target_rad;
+            }
+        }
         for (i, &foot) in robot.feet.iter().enumerate() {
             let state = backend.state(foot).ok_or("missing foot state")?;
             let local_com = posture
                 .and_then(|p| p.link_local_center_of_mass(foot))
                 .ok_or("missing foot inertial offset")?;
-            let arm = glam::DQuat::from_array(state.orientation) * local_com;
+            let orientation = glam::DQuat::from_array(state.orientation);
+            frame.sole_up_local[i] = (orientation.conjugate() * DVec3::Z).to_array();
+            let arm = orientation * local_com;
             frame.foot_com_velocity_m_s[i] = state.velocity;
             frame.foot_origin_velocity_m_s[i] = (DVec3::from(state.velocity)
                 - DVec3::from(state.angular_velocity).cross(arm))
@@ -532,7 +561,7 @@ impl Report {
         }
         let report = Self {
             course,
-            recontact_model: course.cushioned().then_some("terminal-partial-load-v1"),
+            recontact_model: course.cushioned().then_some("penultimate-partial-load-v1"),
             mass_kg: first.mass_kg,
             steps,
             advance_m: last.com_m[0] - first.com_m[0],
@@ -567,34 +596,38 @@ impl Report {
         }
         Ok(report)
     }
-}
 
-/// Keep every first public interval above 1 N after an unloaded interval.
-/// These events preserve exact touchdown measurements between the 50 ms viewer frames.
-pub(super) fn write_touchdowns(mut out: impl Write, trace: &[Frame]) -> Result<()> {
-    let mut unloaded_since = [None; 2];
-    for (index, frame) in trace.iter().enumerate() {
-        for (foot, since) in unloaded_since.iter_mut().enumerate() {
-            let impulse = frame.robot.floor_impulse_ns[foot];
-            if impulse <= LOADED_NS {
-                since.get_or_insert(frame.robot.tick);
-            } else if let Some(start) = since.take() {
-                let event = serde_json::json!({
-                    "foot": foot,
-                    "unloaded_since_ms": start,
-                    "touchdown_ms": frame.robot.tick,
-                    "touchdown_x_m": frame.robot.foot_centers_m[foot][0],
-                    "preceding_com_velocity_m_s": trace[index-1].foot_com_velocity_m_s[foot],
-                    "normal_impulse_ns": impulse,
-                    "chosen_x_m": frame.foothold.filter(|d| d.swing_foot == foot).map(|d| d.chosen_x_m),
-                });
-                serde_json::to_writer(&mut out, &event)?;
-                out.write_all(b"\n")?;
+    /// Keep every first public interval above 1 N after an unloaded interval.
+    /// These events preserve exact touchdown measurements between the 50 ms viewer frames.
+    pub(super) fn write_touchdowns(&self, mut out: impl Write, trace: &[Frame]) -> Result<()> {
+        let mut unloaded_since = [None; 2];
+        for (index, frame) in trace.iter().enumerate() {
+            for (foot, since) in unloaded_since.iter_mut().enumerate() {
+                let impulse = frame.robot.floor_impulse_ns[foot];
+                if impulse <= LOADED_NS {
+                    since.get_or_insert(frame.robot.tick);
+                } else if let Some(start) = since.take() {
+                    let mut event = serde_json::json!({
+                        "foot": foot,
+                        "unloaded_since_ms": start,
+                        "touchdown_ms": frame.robot.tick,
+                        "touchdown_x_m": frame.robot.foot_centers_m[foot][0],
+                        "preceding_com_velocity_m_s": trace[index-1].foot_com_velocity_m_s[foot],
+                        "normal_impulse_ns": impulse,
+                        "chosen_x_m": frame.foothold.filter(|d| d.swing_foot == foot).map(|d| d.chosen_x_m),
+                    });
+                    if matches!(self.course, Course::FollowThrough { .. }) {
+                        event["incoming_state_sha256"] =
+                            serde_json::json!(trace[index - 1].robot.digest);
+                    }
+                    serde_json::to_writer(&mut out, &event)?;
+                    out.write_all(b"\n")?;
+                }
             }
         }
+        out.flush()?;
+        Ok(())
     }
-    out.flush()?;
-    Ok(())
 }
 
 /// Retain each per-deck reaction before any contact threshold or display decimation.
@@ -615,6 +648,14 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
         #[serde(skip_serializing_if = "Option::is_none")]
         settling_support_adjustment: Option<SettlingSupportAdjustment>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        walking_support_adjustment: Option<WalkingSupportAdjustment>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sole_up_local: Option<[[f64; 3]; 2]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        roll_targets_rad: Option<[[f64; 2]; 2]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        foot_roll_rate_rad_s: Option<[f64; 2]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
         #[serde(skip_serializing_if = "Option::is_none")]
         ground_reactions: Option<&'a [ground_reactions::ContactImpulse]>,
@@ -633,6 +674,10 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
         let row = Row {
             tick_ms: f.robot.tick,
             settling_support_adjustment: f.settling_support_adjustment,
+            walking_support_adjustment: f.walking_support_adjustment,
+            sole_up_local: (pair == Pair::Cushioned).then_some(f.sole_up_local),
+            roll_targets_rad: (pair == Pair::Cushioned).then_some(f.roll_targets_rad),
+            foot_roll_rate_rad_s: (pair == Pair::Cushioned).then_some(f.robot.foot_roll_rate_rad_s),
             foot_origin_velocity_m_s: (pair == Pair::Cushioned)
                 .then_some(f.foot_origin_velocity_m_s),
             landing_substeps: matches!(pair, Pair::Planted | Pair::Cushioned)
