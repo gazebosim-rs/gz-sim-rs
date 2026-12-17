@@ -119,6 +119,7 @@ impl FirstReturn {
         tick: u64,
         impulse_ns: f64,
         weight_impulse_ns: f64,
+        landing_into_stand: bool,
     ) -> Option<u64> {
         // A weak but positive reaction distinguishes unloading from an open patch.
         // Remember whether the patch compressed again before it reached this state.
@@ -194,7 +195,8 @@ impl FirstReturn {
                 let delay_ms = if pulse.impulse_ns >= equal_share_ns && peak_ns >= weight_impulse_ns
                 {
                     delay_ms
-                } else if pulse.impulse_ns >= PLANTED_MINIMUM_SHARE * standing_impulse_ns
+                } else if landing_into_stand
+                    && pulse.impulse_ns >= PLANTED_MINIMUM_SHARE * standing_impulse_ns
                     && peak_ns >= 2. * weight_impulse_ns
                 {
                     // A partial catch can carry its planned share, then unload sharply.

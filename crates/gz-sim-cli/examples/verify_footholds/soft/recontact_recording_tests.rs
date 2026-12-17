@@ -217,6 +217,22 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
             .unwrap()
             .contains("missing current candidate recontact model")
     );
+    let report_path = dir.join("cushioned/result.json");
+    let original = fs::read(&report_path).unwrap();
+    let mut previous_model: Value = serde_json::from_slice(&original).unwrap();
+    previous_model["recontact_model"] = json!("partial-load-v1");
+    fs::write(&report_path, serde_json::to_vec(&previous_model).unwrap()).unwrap();
+    let mut strict = options(&[73]);
+    strict.both_feet = true;
+    let (pass, superseded) = run(strict);
+    assert!(!pass);
+    assert!(
+        superseded["courses"][0]["cushioned"]["failure"]
+            .as_str()
+            .unwrap()
+            .contains("missing current candidate recontact model")
+    );
+    fs::write(&report_path, original).unwrap();
     fs::write(&loads_path, original_loads).unwrap();
 
     let result_path = dir.join("cushioned/result.json");
@@ -225,6 +241,10 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
     for (model, error) in [
         (
             "partial-load-v1",
+            "missing current candidate foot-origin velocity",
+        ),
+        (
+            "terminal-partial-load-v1",
             "missing current candidate foot-origin velocity",
         ),
         ("unknown-law", "unknown variant"),
@@ -295,4 +315,18 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
         .replace("</world>", "<!-- different terrain -->\n</world>");
     fs::write(world, altered).unwrap();
     assert_eq!(check(&[73]).1["evidence_complete"], false);
+}
+
+#[test]
+fn light_response_tracks_the_declared_final_placement() {
+    use crate::observations::RecontactModel::{PartialLoad, TerminalPartialLoad};
+    for steps in [1, 8, 9] {
+        for step in 0..steps {
+            assert!(PartialLoad.permits_partial_load(step, steps));
+            assert_eq!(
+                TerminalPartialLoad.permits_partial_load(step, steps),
+                step + 1 == steps
+            );
+        }
+    }
 }

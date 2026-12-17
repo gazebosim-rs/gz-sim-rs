@@ -215,6 +215,7 @@ impl FootstepController {
             previous_offset,
             tracking: super::tracking::StepTracking::configured(
                 self,
+                step,
                 ctl.foothold
                     .as_ref()
                     .filter(|prior| prior.decision.step_index.checked_add(1) == Some(step))

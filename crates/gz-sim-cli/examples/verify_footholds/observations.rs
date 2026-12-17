@@ -35,10 +35,21 @@ fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
     Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
 }
 // Earlier recordings identify their supported motor channels in the trace.
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq)]
 pub(super) enum RecontactModel {
     #[serde(rename = "partial-load-v1")]
     PartialLoad,
+    #[serde(rename = "terminal-partial-load-v1")]
+    TerminalPartialLoad,
+}
+
+impl RecontactModel {
+    pub fn permits_partial_load(self, step_index: usize, planned_steps: usize) -> bool {
+        match self {
+            Self::PartialLoad => true,
+            Self::TerminalPartialLoad => step_index + 1 == planned_steps,
+        }
+    }
 }
 
 #[derive(Deserialize)]

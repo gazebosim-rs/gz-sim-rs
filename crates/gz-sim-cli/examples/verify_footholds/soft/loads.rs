@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use super::super::observations::{Lane, Run, Step, TICKS, Tracking};
+use super::super::observations::{Lane, RecontactModel, Run, Step, TICKS, Tracking};
 use super::super::{Result, STEPS};
 use super::continuity::Continuity;
 use super::planted::{FootPlant, Late, Response, SettlingAdjustment, expected_response_ticks};
@@ -233,11 +233,15 @@ pub(super) fn read(
     let mut slide_history = SlideHistory::default();
     let mut terminal_support = 0;
     let mut commands = [Commands::default(); STEPS];
-    let partial_load = run.report.recontact_model.is_some();
-    if partial_load && run.lane != Lane::Cushioned {
+    let model = run.report.recontact_model;
+    if model.is_some() && run.lane != Lane::Cushioned {
         return Err("recontact model on a lane without a cushion".into());
     }
-    let mut cushions = [CushionCommands::for_recording(partial_load, run.report.mass_kg); STEPS];
+    let mut cushions: [_; STEPS] = std::array::from_fn(|step| {
+        let partial =
+            model.is_some_and(|law| law.permits_partial_load(step, run.report.steps.len()));
+        CushionCommands::for_recording(partial, run.report.mass_kg)
+    });
     let mut braking_recorded = None;
     let mut origin_recorded = None;
     for (tick, line) in BufReader::new(File::open(dir.join("contact-loads.jsonl"))?)
@@ -247,13 +251,15 @@ pub(super) fn read(
         let f: Load = serde_json::from_str(&line?)?;
         check_braking_format(&mut braking_recorded, f.recontact_cushion.as_ref())?;
         let has_origin = f.foot_origin_velocity_m_s.is_some();
-        if (require_rebound || partial_load) && !has_origin {
+        if (require_rebound || model.is_some()) && !has_origin {
             return Err(
                 format!("missing current candidate foot-origin velocity at {tick} ms").into(),
             );
         }
-        if require_rebound && !partial_load {
-            return Err("missing current candidate recontact model".into());
+        if require_rebound && model != Some(RecontactModel::TerminalPartialLoad) {
+            return Err(
+                "missing current candidate recontact model (terminal-partial-load-v1)".into(),
+            );
         }
         if *origin_recorded.get_or_insert(has_origin) != has_origin
             || f.recontact_cushion

@@ -12,7 +12,7 @@ landing in an earlier experiment but made the bracing right foot slide
 an additional 1.559 mm over the complete walk.
 
 The new knee response uses the measured impulse over the closed return.
-For a partial catch, its average must reach the planned 22% load share
+For a partial catch on the last planned foot placement, its average must reach the 22% load share
 and its second peak must reach twice standing weight. A foot that fails
 to recoil before the knee can respond keeps the previous motion. For a
 qualifying catch the controller shortens the delay toward 17 ms as the
@@ -50,6 +50,28 @@ time to support and none passed every full-walk and landing measurement.
 It keeps the 112 ms hold from 1.4.0. The previously improved right-foot
 landing on 1821719 still takes weight in 91 ms, compared with 96 ms in
 1.4.0. [Watch the matched left landing and bracing foot](light-foot-return-replay.md)
+
+## The same landing with a ninth step
+
+Extending the authored gait by one placement on the same terrain turns the
+eighth catch into a transfer between moving feet. The 1.4.0 and previous
+controllers agree on all 29,001 native samples of this walk. Without a gait
+check, the revised knee still took weight at +85 ms, but the right foot slid
+0.169052 mm farther over the walk. The left foot’s peak 20 ms impulse rose
+from 16.036817 to 16.041808 N·s before the ninth touchdown. The right foot
+overtook its reference sliding distance for the rest of the walk at 26.533 s.
+
+Of 499 tested settings, 459 advanced the eighth landing and 245 also met its
+impact and sliding limits. Eleven of those passed the whole-walk totals and
+peaks. All eleven failed at least one ninth-landing limit. The controller now
+applies the lighter response only when the foot is landing into a planned
+stand. A moving partial catch retains the prior knee response, and a return
+carrying an equal share can still engage the stronger response on either gait.
+On the nine-step fixture, the guarded walker reproduces both reference holds
+(87 ms on the left and 21 ms on the next right landing), impacts and sliding.
+On the sixteen additional nine-step terrains (27001–27016), all three
+controllers completed 16 courses and produced identical results on each terrain.
+[Watch the ninth step in gz-web-rs](light-foot-return-moving-preview.md)
 
 ## Terrain results
 
@@ -92,5 +114,5 @@ largest value, and when an excess that lasts to the end began. Times are
 absolute simulation milliseconds. A brief excess that is later recovered
 appears in the history even if the full-walk total passes. The improved
 left-foot landing is the final step on 23003. Its remaining 3.087 s
-measure the transition to quiet standing. Whether the same partial catch
-can support a subsequent moving step is the next test.
+measure the transition to quiet standing. The next control problem is to transfer weight sooner during continued walking
+while preserving the following foot’s impact and sliding limits.

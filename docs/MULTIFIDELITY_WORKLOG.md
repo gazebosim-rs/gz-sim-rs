@@ -29,8 +29,21 @@ new terrains tied. The remaining new terrain (26011) left the tread at
 23.241 s, and retained case 21020 at 17.215 s, in each cushioned walker.
 The independent verifier now reconstructs the versioned knee response,
 checks whole-walk peaks, and locates a transient or persistent increase in
-each foot’s cumulative sliding. The next local test is a partial catch
-with another moving step to follow. [Measurements and seeds](measurements/local-manipulation/light-foot-return.md)
+each foot’s cumulative sliding.
+
+Extending the same gait by one step exposed a later cost. An unrestricted
+partial catch added 0.169052 mm of right-foot sliding and 0.004991 N·s
+to the left foot’s whole-walk 20 ms peak. Of 499 candidate settings,
+eleven both accepted weight sooner and passed the eighth landing and
+whole-walk limits. All eleven missed a limit on the ninth landing.
+The controller uses the lighter response when the plan ends in standing
+and preserves the former moving-step response otherwise. The guarded
+nine-step run matches both the published and previous walkers’ impulses,
+sliding and hold times. Sixteen additional nine-step terrains also reproduced
+the same result on all three controllers. The recording marks the new gait-aware knee law
+so an old trace cannot pass as current. The next local phase is to improve
+weight transfer during continued walking while keeping the following foot
+within its measured limits. [Nine-step replay](measurements/local-manipulation/light-foot-return-moving-preview.md) · [Measurements and seeds](measurements/local-manipulation/light-foot-return.md)
 · [Touchdown and later bracing-foot replay](measurements/local-manipulation/light-foot-return-replay.md)
 
 ## 2026-12-16 — Weight acceptance after repeated bounces

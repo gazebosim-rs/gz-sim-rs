@@ -101,6 +101,7 @@ pub(super) struct StepTracking {
     soft_enabled: bool,
     plant_enabled: bool,
     cushion_enabled: bool,
+    landing_into_stand: bool,
     cushion: Option<CushionResponse>,
     // First contact interruption and downward COM speed at that instant (m/s).
     first_unloaded: Option<(u64, f64)>,
@@ -203,9 +204,12 @@ impl StepTracking {
             {
                 self.first_return = FirstReturn::Ineligible;
             }
-            let elapsed =
-                self.first_return
-                    .observe(tick, plant.previous_impulse_ns, weight_impulse_ns);
+            let elapsed = self.first_return.observe(
+                tick,
+                plant.previous_impulse_ns,
+                weight_impulse_ns,
+                self.landing_into_stand,
+            );
             self.first_return.observe_recoil(tick, vertical_speed_m_s);
             elapsed
         } else {
@@ -272,8 +276,13 @@ impl StepTracking {
         }))
     }
 
-    pub(super) fn configured(controller: &FootstepController, previous: Option<&Self>) -> Self {
+    pub(super) fn configured(
+        controller: &FootstepController,
+        step_index: u16,
+        previous: Option<&Self>,
+    ) -> Self {
         Self {
+            landing_into_stand: step_index.checked_add(1) == Some(controller.plan.count),
             previous_rebound: previous.and_then(|prior| match prior.first_return {
                 FirstReturn::SettlingAfterReload { gains, .. } => Some(gains),
                 _ => None,
@@ -790,15 +799,15 @@ mod tests {
     #[test]
     fn lightly_compressed_first_return_can_filter_load_but_an_open_patch_cannot_start_it() {
         let mut patch = FirstReturn::default();
-        assert_eq!(patch.observe(4, 0.0005, 1.), None);
-        assert_eq!(patch.observe(5, 0.2, 1.), None);
-        assert_eq!(patch.observe(6, 0.1, 1.), None);
+        assert_eq!(patch.observe(4, 0.0005, 1., true), None);
+        assert_eq!(patch.observe(5, 0.2, 1., true), None);
+        assert_eq!(patch.observe(6, 0.1, 1., true), None);
         let mut separated = patch;
-        assert_eq!(separated.observe(7, 0., 1.), None);
-        assert_eq!(separated.observe(8, 0.0005, 1.), None);
-        assert_eq!(separated.observe(9, 0.2, 1.), None);
-        assert_eq!(patch.observe(7, 0.001, 1.), Some(3));
-        assert_eq!(patch.observe(8, 0.2, 1.), Some(4));
+        assert_eq!(separated.observe(7, 0., 1., true), None);
+        assert_eq!(separated.observe(8, 0.0005, 1., true), None);
+        assert_eq!(separated.observe(9, 0.2, 1., true), None);
+        assert_eq!(patch.observe(7, 0.001, 1., true), Some(3));
+        assert_eq!(patch.observe(8, 0.2, 1., true), Some(4));
     }
 
     #[test]
@@ -808,7 +817,7 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            assert_eq!(patch.observe(tick as u64, impulse_ns, 1.), None);
+            assert_eq!(patch.observe(tick as u64, impulse_ns, 1., true), None);
         }
     }
 
@@ -819,12 +828,12 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            assert_eq!(patch.observe(tick as u64, impulse_ns, 1.), None);
+            assert_eq!(patch.observe(tick as u64, impulse_ns, 1., true), None);
         }
         let mut rising = patch;
-        assert_eq!(patch.observe(5, LOADED_IMPULSE_NS, 1.), Some(6));
-        assert_eq!(rising.observe(5, 0.1611, 1.), None);
-        assert_eq!(rising.observe(6, LOADED_IMPULSE_NS, 1.), None);
+        assert_eq!(patch.observe(5, LOADED_IMPULSE_NS, 1., true), Some(6));
+        assert_eq!(rising.observe(5, 0.1611, 1., true), None);
+        assert_eq!(rising.observe(6, LOADED_IMPULSE_NS, 1., true), None);
     }
 
     #[test]

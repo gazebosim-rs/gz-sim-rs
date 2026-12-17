@@ -667,5 +667,293 @@
       "cushioned": 23241,
       "planted": 23241
     }
+  },
+  "continuing_walk": {
+    "seed": 23003,
+    "step_count": 9,
+    "duration_ms": 29000,
+    "prior_controller": {
+      "step8": {
+        "bothpeak": 2.67827129873921,
+        "combined1000": 19.03152712760022,
+        "err": -0.38042826053674705,
+        "p1": [
+          1.8860134478169241,
+          0.8806098910581903
+        ],
+        "p20": [
+          12.533620060100974,
+          15.259411759629216
+        ],
+        "slide": [
+          25.357957549816053,
+          0.1582670112813315
+        ],
+        "start": 87,
+        "t": 22913
+      },
+      "step9": {
+        "bothpeak": 1.2621326692148789,
+        "combined1000": 15.835897984186811,
+        "err": -0.2924072588104121,
+        "p1": [
+          0.7724915004714663,
+          0.7820542306688567
+        ],
+        "p20": [
+          14.313780600418582,
+          14.721198443843544
+        ],
+        "slide": [
+          2.5784884848927563,
+          4.447723997122857
+        ],
+        "start": 21,
+        "t": 25996
+      },
+      "course_slide": [
+        83.39391005739897,
+        52.041606214482584
+      ],
+      "course_peak1": [
+        6.27258175666036,
+        6.386600486091293,
+        12.659182242751653
+      ],
+      "course_peak20": [
+        16.036816989169328,
+        16.505530045537935,
+        29.072139704323163
+      ],
+      "final": [
+        0.8150544258504939,
+        0.8659324936971612,
+        0.005119266093285142
+      ]
+    },
+    "declined_unrestricted_partial_catch": {
+      "step8": {
+        "bothpeak": 2.67827129873921,
+        "combined1000": 19.029825306746332,
+        "err": -0.38042826053674705,
+        "p1": [
+          1.8860134478169241,
+          0.8806098910581903
+        ],
+        "p20": [
+          12.463847553616107,
+          15.259411759629216
+        ],
+        "slide": [
+          24.784032156036737,
+          0.1325510560903394
+        ],
+        "start": 85,
+        "t": 22913
+      },
+      "step9": {
+        "bothpeak": 1.2335346123477449,
+        "combined1000": 15.830052081200796,
+        "err": -0.2979523704785825,
+        "p1": [
+          0.7687917883896487,
+          0.768086536309429
+        ],
+        "p20": [
+          14.36059245391815,
+          14.720024252228189
+        ],
+        "slide": [
+          2.460379335062038,
+          4.789329537772409
+        ],
+        "start": 21,
+        "t": 25995
+      },
+      "course_slide": [
+        82.73362057404098,
+        52.21065835523246
+      ],
+      "course_peak1": [
+        6.27258175666036,
+        6.386600486091293,
+        12.659182242751653
+      ],
+      "course_peak20": [
+        16.04180779835968,
+        16.505530045537935,
+        29.072139704323163
+      ],
+      "final": [
+        0.8149904472683086,
+        0.8659310588042162,
+        0.005120820468712045
+      ]
+    },
+    "guarded_partial_catch": {
+      "step8": {
+        "bothpeak": 2.67827129873921,
+        "combined1000": 19.03152712760022,
+        "err": -0.38042826053674705,
+        "p1": [
+          1.8860134478169241,
+          0.8806098910581903
+        ],
+        "p20": [
+          12.533620060100974,
+          15.259411759629216
+        ],
+        "slide": [
+          25.357957549816053,
+          0.1582670112813315
+        ],
+        "start": 87,
+        "t": 22913
+      },
+      "step9": {
+        "bothpeak": 1.2621326692148789,
+        "combined1000": 15.835897984186811,
+        "err": -0.2924072588104121,
+        "p1": [
+          0.7724915004714663,
+          0.7820542306688567
+        ],
+        "p20": [
+          14.313780600418582,
+          14.721198443843544
+        ],
+        "slide": [
+          2.5784884848927563,
+          4.447723997122857
+        ],
+        "start": 21,
+        "t": 25996
+      },
+      "course_slide": [
+        83.39391005739897,
+        52.041606214482584
+      ],
+      "course_peak1": [
+        6.27258175666036,
+        6.386600486091293,
+        12.659182242751653
+      ],
+      "course_peak20": [
+        16.036816989169328,
+        16.505530045537935,
+        29.072139704323163
+      ],
+      "final": [
+        0.8150544258504939,
+        0.8659324936971612,
+        0.005119266093285142
+      ]
+    },
+    "first_persistent_excess_right_sliding_tick_declined": 26533,
+    "trial_counts": {
+      "completed": 499,
+      "earlier_support": 459,
+      "earlier_without_local_cost": 245,
+      "also_passing_whole_walk": 11,
+      "also_passing_next_landing": 0
+    },
+    "additional_nine_step_courses": [
+      {
+        "seed": 27001,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27002,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27003,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27004,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27005,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27006,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27007,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27008,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27009,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27010,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27011,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27012,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27013,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27014,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27015,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      },
+      {
+        "seed": 27016,
+        "same_as_tag": true,
+        "same_as_previous": true,
+        "completed": true
+      }
+    ]
   }
 }

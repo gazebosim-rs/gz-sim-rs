@@ -94,7 +94,7 @@ impl Frame {
     }
 
     /// Impulse-weighted tangential witness speed on each loaded foot.
-    fn loaded_slip_m_s(&self) -> [f64; 2] {
+    pub(super) fn loaded_slip_m_s(&self) -> [f64; 2] {
         std::array::from_fn(|foot| {
             if !self.robot.loaded[foot] {
                 return 0.;
@@ -532,7 +532,7 @@ impl Report {
         }
         let report = Self {
             course,
-            recontact_model: course.cushioned().then_some("partial-load-v1"),
+            recontact_model: course.cushioned().then_some("terminal-partial-load-v1"),
             mass_kg: first.mass_kg,
             steps,
             advance_m: last.com_m[0] - first.com_m[0],

@@ -367,57 +367,150 @@ fn partial_left_return_takes_weight_sooner_with_less_sliding_on_both_feet() -> R
             }))
     );
 
-    // Published native 1.4.0 maxima, in left/right/combined order. Each
-    // channel can attain its maximum at a different time in the first second.
-    let impact_limits_ns = [
-        (
-            1,
-            [1.8860134478169241, 0.8806098910581903, 2.67827129873921],
-        ),
-        (
-            20,
-            [12.533620060100974, 15.259411759629216, 19.031527127600214],
-        ),
-    ];
-    for (width, limits) in impact_limits_ns {
+    let loads = read_landing_loads(&frames)?;
+    assert_impacts(&loads[..1000], EIGHTH_IMPACTS_NS);
+    // An earlier trial slid farther after the first second.
+    let [left, right] = sliding_mm(&loads);
+    assert!(left < 25.362855 && right < 8.008750, "{left}, {right}");
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+struct LandingLoad {
+    upward_impulse_ns: [f64; 2],
+    loaded_slip_m_s: [f64; 2],
+}
+
+fn read_landing_loads(frames: &[Frame]) -> Result<Vec<LandingLoad>> {
+    let mut rows = Vec::new();
+    measure::write_loads(&mut rows, frames, Pair::Cushioned)?;
+    Ok(serde_json::Deserializer::from_slice(&rows)
+        .into_iter::<LandingLoad>()
+        .collect::<std::result::Result<_, _>>()?)
+}
+
+// Native 1.4.0 limits for 1 and 20 ms windows, in left/right/combined order.
+const EIGHTH_IMPACTS_NS: [[f64; 3]; 2] = [
+    [1.8860134478169241, 0.8806098910581903, 2.67827129873921],
+    [12.533620060100974, 15.259411759629216, 19.031527127600214],
+];
+
+fn assert_impacts(loads: &[LandingLoad], limits: [[f64; 3]; 2]) {
+    for (width, limits) in [1, 20].into_iter().zip(limits) {
         let mut peaks = [0.0_f64; 3];
-        for window in frames[..1000].windows(width) {
+        for window in loads.windows(width) {
             let [left, right] = [0, 1].map(|side| {
                 window
                     .iter()
-                    .map(|f| f.robot.floor_impulse_ns[side])
+                    .map(|row| row.upward_impulse_ns[side])
                     .sum::<f64>()
             });
             for (peak, measured) in peaks.iter_mut().zip([left, right, left + right]) {
                 *peak = peak.max(measured);
             }
         }
-        for (measured, limit) in peaks.into_iter().zip(limits) {
+        for (side, (measured, limit)) in peaks.into_iter().zip(limits).enumerate() {
             assert!(
                 measured <= limit + 1e-12,
-                "{width} ms: {measured} > {limit}"
+                "{width} ms channel {side}: {measured} > {limit}"
             );
         }
     }
+}
 
-    // An earlier trial looked better at one second but slid farther at +1.16 s.
-    // Score the actual contact-load recorder through the end of the walk.
-    #[derive(serde::Deserialize)]
-    struct Slide {
-        loaded_slip_m_s: [f64; 2],
+fn sliding_mm(loads: &[LandingLoad]) -> [f64; 2] {
+    // Each public interval spans 1 ms. Integrating m/s in ms gives mm.
+    [0, 1].map(|foot| loads.iter().map(|row| row.loaded_slip_m_s[foot]).sum())
+}
+
+#[test]
+fn partial_return_before_another_step_preserves_both_feet_through_the_next_landing() -> Result<()> {
+    let course = Course::Cushioned { seed: 23_003 };
+    let xml = course.world();
+    let eight = r#"count="8" placement_feedback="true""#;
+    assert_eq!(xml.matches(eight).count(), 1);
+    let xml = xml.replace(eight, r#"count="9" placement_feedback="true""#);
+    let mut sim = physics::load(&xml)?;
+    let (robot, _) = physics::bind(&mut sim, course)?;
+    let threshold_ns = 0.10 * robot.sample(&sim, 0)?.mass_kg * 9.81 * 0.001;
+    let mut touchdown = [None; 2];
+    let end = 9 * CYCLE + 2000;
+    let mut loads = Vec::with_capacity(end + 1);
+    for tick in 0..=end {
+        if tick > 0 {
+            sim.step_exact(1)?;
+        }
+        let frame = Frame::observe(&sim, &robot, tick)?;
+        if let Some(transfer) = frame.planted_transfer
+            && matches!(transfer.step_index, 7 | 8)
+        {
+            let index = usize::from(transfer.step_index) - 7;
+            assert_eq!(transfer.swing_foot, index);
+            let first = touchdown[index].get_or_insert(transfer.touchdown_tick as usize);
+            assert_eq!(*first, transfer.touchdown_tick as usize);
+        }
+        loads.push(LandingLoad {
+            upward_impulse_ns: frame.robot.floor_impulse_ns,
+            loaded_slip_m_s: frame.loaded_slip_m_s(),
+        });
     }
-    let mut recording = Vec::new();
-    measure::write_loads(&mut recording, &frames, Pair::Cushioned)?;
-    let mut sliding_mm = [0.; 2];
-    for row in serde_json::Deserializer::from_slice(&recording).into_iter::<Slide>() {
-        for (total, speed) in sliding_mm.iter_mut().zip(row?.loaded_slip_m_s) {
-            *total += speed; // 1 ms at m/s gives mm.
+
+    // Each landing window starts at its own first measured ground contact.
+    let ninth_impacts_ns = [
+        [0.7724915004714663, 0.7820542306688567, 1.2621326692148789],
+        [14.313780600418584, 14.721198443843544, 15.835897984186811],
+    ];
+    for (foot, limits, slip_limits_mm, max_hold_delay_ms) in [
+        (
+            0,
+            EIGHTH_IMPACTS_NS,
+            [25.357957549816053, 0.1582670112813315],
+            87,
+        ),
+        (
+            1,
+            ninth_impacts_ns,
+            [2.5784884848927563, 4.4477239971228695],
+            21,
+        ),
+    ] {
+        let tick = touchdown[foot].expect("missing measured touchdown");
+        assert!(loads[tick - 1].upward_impulse_ns[foot] <= 0.001);
+        assert!(loads[tick].upward_impulse_ns[foot] > 0.001);
+        let second = &loads[tick..tick + 1000];
+        let hold = second[..400]
+            .windows(30)
+            .position(|window| {
+                window
+                    .iter()
+                    .all(|r| r.upward_impulse_ns[foot] >= threshold_ns)
+            })
+            .expect("landing foot did not sustain weight");
+        assert!(
+            hold <= max_hold_delay_ms,
+            "foot {foot} took {hold} ms to hold weight"
+        );
+        assert_impacts(second, limits);
+        for (slide, limit) in sliding_mm(second).into_iter().zip(slip_limits_mm) {
+            assert!(
+                slide <= limit + 1e-9,
+                "foot {foot} landing: {slide} > {limit} mm"
+            );
         }
     }
-    // Post-touchdown 1.4.0 distances for the landing and bracing feet.
-    assert!(
-        sliding_mm[0] < 25.362855 && sliding_mm[1] < 8.008750,
-        "{sliding_mm:?}"
+    // Peak reactions and loaded travel can worsen during the next swing or after landing.
+    assert_impacts(
+        &loads,
+        [
+            [6.27258175666036, 6.386600486091293, 12.659182242751653],
+            [16.03681698916933, 16.505530045537935, 29.072139704323163],
+        ],
     );
+    for (slide, limit) in sliding_mm(&loads)
+        .into_iter()
+        .zip([83.39391005739898, 52.041606214482634])
+    {
+        assert!(slide <= limit + 1e-9, "whole walk: {slide} > {limit} mm");
+    }
     Ok(())
 }
