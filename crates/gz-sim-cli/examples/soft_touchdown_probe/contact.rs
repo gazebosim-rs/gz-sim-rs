@@ -20,7 +20,7 @@ pub(super) struct Observation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planted_transfer: Option<gz_sim_scene::joint_posture::footsteps::PlantedTransfer>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub recontact_cushion: Option<gz_sim_scene::joint_posture::footsteps::RecontactCushion>,
+    pub recontact_cushion: Option<crate::recontact_sample::RecontactSample>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub support_points: Option<Vec<recontact::Witness>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,7 +55,7 @@ impl Observation {
             horizontal_correction_m: ctl.touchdown_tracking().map(|d| d.correction_m),
             soft_height_adjustment_m: ctl.soft_touchdown().map(|d| d.height_adjustment_m),
             planted_transfer: ctl.planted_transfer().copied(),
-            recontact_cushion: ctl.recontact_cushion().copied(),
+            recontact_cushion: crate::recontact_sample::RecontactSample::observe(ctl),
             support_points: None,
             ground_reactions: None,
         })

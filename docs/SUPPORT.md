@@ -290,3 +290,13 @@ normal and linear friction impulses on either foot by support, in world
 coordinates, over each millisecond. The walking result covers this humanoid
 and the measured courses. The revised controller takes longer to bear weight
 on the matched landing. [Scope, results and reproduction](measurements/local-manipulation/terrain-return-load.md)
+
+## Gazebo Rust 1.4 local humanoid weight transfer
+
+The Linux x86-64 local CPU package includes the 1.3.0 reference for the
+matched landing, a runnable two-walker replay and a scorer for sustained
+support, peak normal impulses and loaded sliding. These measurements cover
+the terrain-sensing humanoid with recontact cushioning enabled. The foot
+took sustained weight 2 ms sooner on the matched course. The 32-course
+native sweep also contains one course where both walkers lost balance.
+[Results and limits](measurements/local-manipulation/earlier-foot-support.md)

@@ -36,6 +36,8 @@ mod physics;
 mod planted;
 #[path = "soft_touchdown_probe/recontact.rs"]
 mod recontact;
+#[path = "walking_robot/recontact_sample.rs"]
+mod recontact_sample;
 #[path = "terrain_landing_probe/recording.rs"]
 mod recording;
 #[path = "walking_robot/sensors.rs"]

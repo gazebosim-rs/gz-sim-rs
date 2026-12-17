@@ -30,6 +30,8 @@ mod course;
 mod ground_reactions;
 #[path = "terrain_walk/measure.rs"]
 mod measure;
+#[path = "walking_robot/recontact_sample.rs"]
+mod recontact_sample;
 #[path = "walking_robot/sensors.rs"]
 mod sensors;
 #[path = "soft_replay/mod.rs"]

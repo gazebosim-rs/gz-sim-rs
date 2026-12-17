@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Measurements use every public tick. Replay decimation happens afterwards.
 use super::*;
+use crate::recontact_sample::RecontactSample;
 use gz_sim_scene::joint_posture::footsteps::{
-    FootholdDecision, PlantedTransfer, RecontactCushion, TouchdownTracking,
+    FootholdDecision, PlantedTransfer, TouchdownTracking,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -21,7 +22,7 @@ pub(super) struct Frame {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) planted_transfer: Option<PlantedTransfer>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) recontact_cushion: Option<RecontactCushion>,
+    pub(super) recontact_cushion: Option<RecontactSample>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ground_reactions: Option<Vec<ground_reactions::ContactImpulse>>,
     pub(super) foot_com_velocity_m_s: [[f64; 3]; 2],
@@ -50,7 +51,7 @@ impl Frame {
             surface: posture.and_then(|p| p.touchdown_surface()).copied(),
             soft_touchdown: posture.and_then(|p| p.soft_touchdown()).copied(),
             planted_transfer: posture.and_then(|p| p.planted_transfer()).copied(),
-            recontact_cushion: posture.and_then(|p| p.recontact_cushion()).copied(),
+            recontact_cushion: posture.and_then(RecontactSample::observe),
             ground_reactions,
             foot_com_velocity_m_s: [[0.; 3]; 2],
             deck_impulse_ns: vec![[0.; 2]; robot.grounds.len()],
@@ -595,7 +596,7 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
         #[serde(skip_serializing_if = "Option::is_none")]
         loaded_slip_m_s: Option<[f64; 2]>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        recontact_cushion: Option<RecontactCushion>,
+        recontact_cushion: Option<RecontactSample>,
         #[serde(skip_serializing_if = "Option::is_none")]
         ground_reactions: Option<&'a [ground_reactions::ContactImpulse]>,
         #[serde(skip_serializing_if = "Option::is_none")]

@@ -72,9 +72,6 @@ pub struct RecontactCushion {
     /// Downward search stroke withheld after the observed approach accelerates (m).
     /// Positive raises the requested motor reference before the combined height limit.
     pub withheld_seek_m: f64,
-    /// Signed vertical motor correction from filtering the landing-foot reaction, in metres.
-    /// Includes the response envelope and precedes the combined travel limit.
-    pub reaction_filter_adjustment_m: f64,
     /// Signed change to the minimum inverse dynamics weight fraction.
     pub minimum_share_adjustment: f64,
 }
@@ -82,6 +79,12 @@ pub struct RecontactCushion {
 impl RecontactCushion {
     /// Bound on the absolute additional vertical leg reference in metres.
     pub const MAX_HEIGHT_M: f64 = 0.013;
+}
+
+#[derive(Clone, Copy)]
+struct CushionResponse {
+    command: RecontactCushion,
+    reaction_filter_adjustment_m: f64,
 }
 
 /// Contact history after the descending foot stops actively seeking the tread.
@@ -149,7 +152,7 @@ pub(super) struct StepTracking {
     soft_enabled: bool,
     plant_enabled: bool,
     cushion_enabled: bool,
-    cushion: Option<RecontactCushion>,
+    cushion: Option<CushionResponse>,
     // First contact interruption and downward COM speed at that instant (m/s).
     first_unloaded: Option<(u64, f64)>,
     filtered_excess_ns: f64,
@@ -173,7 +176,7 @@ impl StepTracking {
         vertical_speed_m_s: f64,
         release: f64,
         excess_impulse: impl FnOnce() -> Result<f64, PhysicsError>,
-    ) -> Result<Option<RecontactCushion>, PhysicsError> {
+    ) -> Result<Option<CushionResponse>, PhysicsError> {
         if !self.cushion_enabled {
             return Ok(None);
         }
@@ -250,18 +253,20 @@ impl StepTracking {
             * trajectory::ramp(age, 0, RISE_MS)
             * (1. - trajectory::ramp(age, 75, RESPONSE_MS))
             * release;
-        Ok(Some(RecontactCushion {
-            step_index: plant.step_index,
-            swing_foot: plant.swing_foot,
-            touchdown_tick: plant.touchdown_tick,
-            unloaded_tick,
-            previous_impulse_ns: plant.previous_impulse_ns,
-            horizontal_adjustment_m: 0.,
-            height_adjustment_m: (0.001 * yield_mm).clamp(-bound_m, bound_m) * envelope,
-            descent_braking_m: 0.001 * braking_mm * envelope,
-            withheld_seek_m: 0.001 * withheld_mm * envelope,
+        Ok(Some(CushionResponse {
+            command: RecontactCushion {
+                step_index: plant.step_index,
+                swing_foot: plant.swing_foot,
+                touchdown_tick: plant.touchdown_tick,
+                unloaded_tick,
+                previous_impulse_ns: plant.previous_impulse_ns,
+                horizontal_adjustment_m: 0.,
+                height_adjustment_m: (0.001 * yield_mm).clamp(-bound_m, bound_m) * envelope,
+                descent_braking_m: 0.001 * braking_mm * envelope,
+                withheld_seek_m: 0.001 * withheld_mm * envelope,
+                minimum_share_adjustment: 0.,
+            },
             reaction_filter_adjustment_m: 0.001 * filter_mm * envelope,
-            minimum_share_adjustment: 0.,
         }))
     }
 
@@ -312,7 +317,16 @@ impl PostureController {
 
     /// Extra weight-acceptance command issued after a break in contact.
     pub fn recontact_cushion(&self) -> Option<&RecontactCushion> {
-        self.foothold.as_ref()?.tracking.cushion.as_ref()
+        self.recontact_cushion_with_filter()
+            .map(|(command, _)| command)
+    }
+
+    /// The latest recontact command together with its signed vertical reaction-filter
+    /// contribution in metres, after applying the response envelope and before limiting
+    /// the combined leg travel. Both values describe the same actuator tick.
+    pub fn recontact_cushion_with_filter(&self) -> Option<(&RecontactCushion, f64)> {
+        let response = self.foothold.as_ref()?.tracking.cushion.as_ref()?;
+        Some((&response.command, response.reaction_filter_adjustment_m))
     }
 
     /// Override return-impact control during the current planted response.
@@ -449,7 +463,10 @@ impl FootstepController {
                         + native.upward_fixed_impulse(self.foot_ids[1 - side])?
                         - weight_impulse_ns)
                 })?;
-        let dz = step.tracking.cushion.map_or(0., |c| c.height_adjustment_m);
+        let dz = step
+            .tracking
+            .cushion
+            .map_or(0., |c| c.command.height_adjustment_m);
         target.adjust_swing_reach(horizontal_adjustment_m, dz - extension_m);
         step.tracking.plant = Some(plant);
         Ok(())
@@ -580,13 +597,14 @@ mod tests {
                 );
                 continue;
             }
-            let first = first.unwrap();
+            let first = first.unwrap().command;
             assert!(first.height_adjustment_m < 0. && first.height_adjustment_m > -0.0001);
             plant.previous_impulse_ns = 0.;
             let low = step
                 .return_command(plant, gap + 25, 0., 1., || Ok(-80.))
                 .unwrap()
-                .unwrap();
+                .unwrap()
+                .command;
             assert!(
                 (low.height_adjustment_m + RecontactCushion::MAX_HEIGHT_M * scale).abs() < 1e-15
             );
@@ -594,7 +612,8 @@ mod tests {
             let high = step
                 .return_command(plant, gap + 45, 0., 1., || Ok(80.))
                 .unwrap()
-                .unwrap();
+                .unwrap()
+                .command;
             assert!((high.height_adjustment_m - 0.008 * scale).abs() < 1e-15);
             assert_eq!((high.touchdown_tick, high.unloaded_tick), (2000, gap));
             assert_eq!((high.step_index, high.swing_foot), (1, 0));
@@ -610,7 +629,8 @@ mod tests {
             let finished = step
                 .return_command(plant, gap + 148, 0., 0.5, || Ok(0.))
                 .unwrap()
-                .unwrap();
+                .unwrap()
+                .command;
             assert!(finished.height_adjustment_m.abs() < 0.00001);
             assert!(
                 step.return_command(plant, gap + 149, -0.3, 1., || panic!("cushion released"))
@@ -653,6 +673,7 @@ mod tests {
             )
             .unwrap()
             .unwrap()
+            .command
         };
         let moving = evaluate(0.230, 0.040, 0.);
         assert!((moving.descent_braking_m - 0.0045).abs() < 1e-15);
@@ -694,6 +715,7 @@ mod tests {
             step.return_command(plant, tick, -speed, release, || Ok(0.))
                 .unwrap()
                 .unwrap()
+                .command
         };
         assert_eq!(command(1000, loss_speed, 1.).withheld_seek_m, 0.);
         // Over the 150 ms horizon these increments represent 1.20 and 1.35 mm.

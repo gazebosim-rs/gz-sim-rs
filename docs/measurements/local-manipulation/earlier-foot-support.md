@@ -13,7 +13,7 @@ response for that landing. This leaves the initial hit and
 the steady-load motor target intact. The native contact solver still
 determines how much load each foot actually carries.
 
-| Course 1061, step seven | Gazebo Rust 1.3.0 | Revised |
+| Course 1061, step seven | Gazebo Rust 1.3.0 | Gazebo Rust 1.4.0 |
 | --- | ---: | ---: |
 | Start of sustained support | 107 ms | 105 ms |
 | Largest bilateral upward normal impulse in 1 ms | 2.819307 N·s | 2.819307 N·s |
@@ -32,19 +32,15 @@ after 6 ms in both runs and its two impulse peaks and sliding also fell.
 
 ## Repeat the full-course comparison
 
-Use the installed v1.3.0 package as the reference and this checkout as the
-candidate. Start in the checkout with two fresh output directories. The
-example below assumes the release is extracted in a sibling directory
-named `gz-sim-1.3.0`. [Download the release](https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v1.3.0)
+Start in the extracted 1.4.0 directory with a verified 1.3.0 package in
+a sibling directory named `gz-sim-1.3.0`. Use fresh output directories for
+the walks. [Install the packages and replay the landing](earlier-support-replay.md)
 
 ```sh
-export RUSTC_WRAPPER=
 ../gz-sim-1.3.0/bin/terrain_walk release-walk \
   --unseen-seed 1061 --cushion-recontact --benchmark
-cargo run --locked --release -p gz-sim-cli --example terrain_walk -- \
-  revised-walk --unseen-seed 1061 --cushion-recontact --benchmark
-cargo run --locked --release -p gz-sim-cli --example verify_footholds -- \
-  revised-walk --cushion-recontact --unseen-seed 1061 \
+./bin/terrain_walk revised-walk --unseen-seed 1061 --cushion-recontact --benchmark
+./bin/verify_footholds revised-walk --cushion-recontact --unseen-seed 1061 \
   --previous-cushion release-walk --earlier-support-step 7 --require-timing
 ```
 

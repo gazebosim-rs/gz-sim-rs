@@ -1,5 +1,14 @@
 # Local physics worklog
 
+## 2026-12-16 — Gazebo Rust 1.4.0 local physics release
+
+Package the earlier-support controller, independent scorer, the 1.3.0
+matched reference and the side-by-side gz-web-rs replay. Keep existing
+Rust callers and release recordings compatible. Compare the installed
+walker with the actual 1.3.0 binary on the matched landing and raised
+tread, verify the Linux archive offline, and repeat the checks after
+downloading the public asset. [Run the local release](LOCAL_CPU_MVP.md)
+
 ## 2026-12-16 — Earlier sustained foot support
 
 Use the public 1.3.0 Linux release at `66a10041` as the comparator. From

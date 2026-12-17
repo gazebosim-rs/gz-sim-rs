@@ -19,6 +19,17 @@ sha256sum -c "$asset.sha256" && tar -xJf "$asset" && sha256sum --quiet -c SHA256
 ./bin/local_cpu_smoke "$commit" robot-check
 ```
 
+In 1.4.0, start the paired landing from the extracted package. The green
+flag beside each robot shows when its landing foot begins taking weight.
+The 1.4.0 foot takes weight 2 ms sooner and slides 1.81 mm less on the
+matched course. The companion guide includes the installed commands for
+regenerating the comparison and testing an unseen step.
+[Watch the landing and unseen walk](measurements/local-manipulation/earlier-support-replay.md)
+
+```sh
+./bin/gz-sim-rs share/gz-sim/earlier-support-replay --server --replay --web-viewer 9002
+```
+
 To wake the arm by removing the loaded shelf while paused, use the same 200 g parcel in a dynamic reference and an adaptive run. The reset check restores the original workcell and repeats the task. Use fresh output paths. [Measured wake-up and gz-web-rs recordings](measurements/local-manipulation/light-arm-wake.md)
 
 ```sh
@@ -311,6 +322,7 @@ cp examples/worlds/{local_robot_serial_obstacle,local_robot_serial_shared_shelf,
 cp examples/worlds/local_wheel_turn_stop.sdf examples/m8_diff_drive.sdf "$package/share/gz-sim/"
 cp examples/worlds/{local_moving_cable,cable_support_reference}.sdf "$package/share/gz-sim/"
 tar -xJf docs/measurements/local-manipulation/return-load-reference.tar.xz -C "$package/share/gz-sim"
+tar -xJf docs/measurements/local-manipulation/earlier-support-fixtures.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/rocking-sequence-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/cloth-course-replays.tar.xz -C "$package/share/gz-sim"
 tar -xJf docs/measurements/local-manipulation/humanoid-landing.tar.xz -C "$package/share/gz-sim"
