@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-17T00:21:42.415851+00:00",
-  "execution_state": "active",
-  "current_phase": "R14",
+  "as_of": "2026-12-17T16:43:24.569853+00:00",
+  "execution_state": "correcting_hosted_object_aggregation",
+  "current_phase": "R15",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22093,7 +22093,23 @@
       "excluded": "New resolution, sensor kind, renderer pass, worker protocol, transport framework, browser image/cloud visualization, ROS2, physics expansion or public release tag.",
       "status": "in_progress",
       "guide": "docs/R14_INSTALLED_RGBD.md",
-      "verification_status": "Recovery49936313680 failed object identity aggregation: one executed core renderer shard3 GPU body was absent from shard0 transport. Next bounded correction refreshes only core renderer shard3, retains the other12 original producers, and joins selected runtime object SHA to each execution; full metadata, complete unit union, strict RAW and fresh pipeline checks remain mandatory. LLVM mismatch warnings remain unclassified. R14 unaccepted. Product1c3 passed normal1175.436951s/localDATA52.081846s/application264.740060s; ba086 package reused with exact provenance. CI49924361186/1 all13producers passed; two finalizers failed5min download of3.543GB renderer leader. Whole run remains failed. Explicit authenticated affected-only recovery correction in progress: original13producer proofs, new finalizers and fresh helper/workflow regressions, no product test replay. R14 unaccepted; no R15."
+      "verification_status": "Recovery49936313680 failed object identity aggregation: one executed core renderer shard3 GPU body was absent from shard0 transport. Next bounded correction refreshes only core renderer shard3, retains the other12 original producers, and joins selected runtime object SHA to each execution; full metadata, complete unit union, strict RAW and fresh pipeline checks remain mandatory. LLVM mismatch warnings remain unclassified. R14 unaccepted. Product1c3 passed normal1175.436951s/localDATA52.081846s/application264.740060s; ba086 package reused with exact provenance. CI49924361186/1 all13producers passed; two finalizers failed5min download of3.543GB renderer leader. Whole run remains failed. Explicit authenticated affected-only recovery correction in progress: original13producer proofs, new finalizers and fresh helper/workflow regressions, no product test replay. R14 unaccepted; no R15.",
+      "accepted_at": "2026-12-17T02:27:12.386376+00:00",
+      "accepted_commits": {
+        "gz-sim-rs": "32ac13ca92269147c12e8c3bc238dbac20c7f63d"
+      },
+      "acceptance_record_sha256": "f11f336068fdb94694138e205bcd77115bd7051e2b09eeee937e5f1980a69b51"
+    },
+    {
+      "id": "R15",
+      "title": "Ideal world-hinge reaction force/torque sensor",
+      "max_working_days": 5,
+      "depends_on": [
+        "R14"
+      ],
+      "scope": "One ideal world-mounted unactuated unlimited Rapier revolute sensor; measured full-step reaction at joint origin; canonical wire and demand/reset/removal semantics.",
+      "acceptance": "Independent numerical and canonical-wire/lifecycle controls; complete Source review before consolidated normal/strict/exact-hosted/local-official qualification, with explicit unchanged-evidence reuse and under45-minute deadline.",
+      "excluded": "general manipulation force/torque parity, contact wrench, noise, other backends, new package/viewer format, ROS 2, release tag"
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
@@ -22233,12 +22249,13 @@
     "R11": "complete",
     "R12": "complete",
     "R13": "complete_owner_exception",
-    "R14": "in_progress"
+    "R14": "complete",
+    "R15": "in_progress"
   },
   "resumed_at": "2026-11-02T22:33:50.311634Z",
   "phase_started_at": "2026-12-15",
   "active_phases": [
-    "R14"
+    "R15"
   ],
   "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -23779,31 +23796,24 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R14 installed RGBD and colored point clouds; cache invalidation and test fixture correction.",
-  "current_development_phase": "R14",
+  "current_delivery_group": "R15",
+  "current_development_phase": "R15",
   "board": {
-    "updated_at": "2026-12-16T10:41:29.108462+00:00",
+    "updated_at": "2026-12-17T04:13:08.676137+00:00",
     "current": {
-      "title": "R14: correcting measured verification failures",
+      "title": "R15: measured hinge reaction sensing",
       "items": [
-        "Cached headless shard1 completed in12m44s including setup; full verification remains failed.",
-        "Batching metadata, native fixture and task-retirement corrections; local storage admission remains required."
+        "R15 implementation and independent Source review complete; the first qualification batch failed on two Scene regressions.",
+        "Both regressions are corrected and Source-reviewed; required normal, strict coverage, hosted CI and independent DATA remain pending."
       ]
     },
     "done": [
-      "Gazebo Rust 1.0 remains accepted with its verified release assets.",
-      "R2\u2013R9 through R12 remain closed; the R2\u2013R9 browser exception remains waived and unverified.",
-      "R13 is shipped under its separate owner closeout exception; no incomplete tests are upgraded."
+      "R14 accepted on exact Main32ac13ca; retained passing checks and original failures remain preserved."
     ],
     "next": [
-      "Complete implementation, regression code and independent Source review before one consolidated final cycle.",
-      "Report measured full duration and remaining bottlenecks before R14 acceptance."
+      "Qualify the consolidated corrected Source batch with warm compiler caches and a bounded complete verification window."
     ],
-    "blocker": {
-      "text": "Attempt25 failed. Correcting metadata/fixture/retirement errors, uneven execution load and duplicate storage before the next bounded cycle.",
-      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49773173565"
-    },
-    "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
+    "blockers": []
   },
   "parallel_source_phases": [
     "R14 CLI/runtime",
@@ -23957,7 +23967,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Finish independent review of the owner-authorized45-minute total verification allowance, retaining the four-shard/readiness batch; release final verification after storage admission.",
+  "current_development_task": "Implement ideal world-hinge constraint reaction sensing, canonical Wrench delivery and lifecycle regressions before consolidated final verification.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -74398,42 +74408,28 @@
     "corrected_local_audit": "Separately reviewed56248d32 passed; independent DATA clear."
   },
   "verification_duration_policy": {
-    "owner_instruction": "A complete test run can take 45 min",
-    "date": "2026-12-16",
-    "total_limit_seconds": 2700,
-    "planned_total_deadline_seconds": 2699,
-    "local_and_hosted_work_seconds": 2640,
-    "includes": [
-      "setup",
-      "queues",
-      "builds",
-      "tests",
-      "audits",
-      "package and application proof",
-      "evidence retention",
-      "owned cleanup"
-    ],
-    "nested_deadline_renewal": false,
+    "owner_instruction": "The 45 min test duration is a goal to reach not a strict deadline",
+    "date": "2026-12-17",
+    "performance_goal_seconds": 2700,
+    "aggregate_stop_deadline": null,
+    "finite_job_operation_cleanup_watchdogs": true,
+    "active_deadlines_extended": false,
     "historical_results_unchanged": true
   },
   "current_checkpoint": {
-    "phase": "R14",
-    "state": "integrated_source_complete_pending_review_and_fresh_qualification",
-    "candidate": "gz-sim-r14-main-integration-20261216",
-    "baseline": "66a10041ebf14f5e50e3e3bbe6435ea80f6f14f1",
-    "scope": "Bound six coverage uploads and two shard-batch downloads at five minutes after 420-second inherited-deadline admission; retain exact RAW/artifact/strict gates.",
-    "failed_hosted_run": "49905859193/1",
-    "hosted_terminal_jobs": {
-      "success": 12,
-      "failure": 3
-    },
-    "whole_failed_window_seconds": 2019.2157,
-    "source_integration_required": null,
-    "new_checks_run": false,
+    "phase": "R15",
+    "state": "blocked_storage_admission",
+    "base": "3ec266af124ecd5b2a4d2ca39d0f8b3144d31e44",
+    "contract": "docs/R15_FORCE_TORQUE.md",
+    "checks_run": false,
     "accepted": false,
-    "source_integration_completed": "66a10041ebf14f5e50e3e3bbe6435ea80f6f14f1",
-    "fresh_required": "Integrated normal/strict coverage, package, installed application/browser/shutdown, hosted CI and independent local/official DATA; changed Main product/Cargo/physics inputs are not covered by historical071 proofs.",
-    "unchanged_R14_check_reuse": "Only where existing gates authenticate exact unchanged input closure."
+    "prior_qualified_commit": "5b488b68d57e54d035fbd4cbe2f42f7beb225f82",
+    "prior_normal_seconds": 757.0178054769058,
+    "prior_local_audit_seconds": 47.37433448014781,
+    "new_window_started_utc": "2026-12-17T05:37:53.120574+00:00",
+    "new_window_limit_seconds": 2699,
+    "source_review": "clear",
+    "blocker": "SSD available below 14 GiB normal initial floor; passed R15 executable preservation also required before cache mutation. No safe multi-GiB disposable candidate found."
   },
   "previous_provisioning_current_checkpoint": {
     "phase": "R14",
@@ -74462,5 +74458,111 @@
     "new_checks_run": false,
     "accepted": false
   },
-  "previous_main_integration_R14_verification_status": "9451 affected normal30.7385s/local reuse DATA3.0252s passed; original071 product identities retained. Hosted49905859193 all13 verificationsteps passed but companion upload and core batch download hit120s; all15terminal12success3failure. Whole failed window2019.2157s. Retention-only correction complete/unverified, five-minute transfers with420s original-deadline admission. Main66a10041 changed product inputs and must integrate before final qualification. No acceptance."
+  "previous_main_integration_R14_verification_status": "9451 affected normal30.7385s/local reuse DATA3.0252s passed; original071 product identities retained. Hosted49905859193 all13 verificationsteps passed but companion upload and core batch download hit120s; all15terminal12success3failure. Whole failed window2019.2157s. Retention-only correction complete/unverified, five-minute transfers with420s original-deadline admission. Main66a10041 changed product inputs and must integrate before final qualification. No acceptance.",
+  "current_R15_selection": {
+    "base_commit": "32ac13ca92269147c12e8c3bc238dbac20c7f63d",
+    "contract": "docs/R15_FORCE_TORQUE.md",
+    "accepted": false,
+    "checks_run": true,
+    "scope": "One ideal world-mounted unactuated unlimited Rapier revolute sensor; measured full-step reaction at joint origin; canonical wire and demand/reset/removal semantics.",
+    "exclusions": [
+      "general manipulation force/torque parity",
+      "contact wrench",
+      "noise",
+      "other backends",
+      "new package/viewer format",
+      "ROS 2",
+      "release tag"
+    ],
+    "verification_limit_seconds": null,
+    "integration_base": "3ec266af124ecd5b2a4d2ca39d0f8b3144d31e44",
+    "verification_goal_seconds": 2700,
+    "state": "orchestration_correction_after_all_hosted_producers_passed"
+  },
+  "previous_R14_current_checkpoint": {
+    "phase": "R14",
+    "state": "integrated_source_complete_pending_review_and_fresh_qualification",
+    "candidate": "gz-sim-r14-main-integration-20261216",
+    "baseline": "66a10041ebf14f5e50e3e3bbe6435ea80f6f14f1",
+    "scope": "Bound six coverage uploads and two shard-batch downloads at five minutes after 420-second inherited-deadline admission; retain exact RAW/artifact/strict gates.",
+    "failed_hosted_run": "49905859193/1",
+    "hosted_terminal_jobs": {
+      "success": 12,
+      "failure": 3
+    },
+    "whole_failed_window_seconds": 2019.2157,
+    "source_integration_required": null,
+    "new_checks_run": false,
+    "accepted": false,
+    "source_integration_completed": "66a10041ebf14f5e50e3e3bbe6435ea80f6f14f1",
+    "fresh_required": "Integrated normal/strict coverage, package, installed application/browser/shutdown, hosted CI and independent local/official DATA; changed Main product/Cargo/physics inputs are not covered by historical071 proofs.",
+    "unchanged_R14_check_reuse": "Only where existing gates authenticate exact unchanged input closure."
+  },
+  "previous_R14_board": {
+    "updated_at": "2026-12-16T10:41:29.108462+00:00",
+    "current": {
+      "title": "R14: correcting measured verification failures",
+      "items": [
+        "Cached headless shard1 completed in12m44s including setup; full verification remains failed.",
+        "Batching metadata, native fixture and task-retirement corrections; local storage admission remains required."
+      ]
+    },
+    "done": [
+      "Gazebo Rust 1.0 remains accepted with its verified release assets.",
+      "R2\u2013R9 through R12 remain closed; the R2\u2013R9 browser exception remains waived and unverified.",
+      "R13 is shipped under its separate owner closeout exception; no incomplete tests are upgraded."
+    ],
+    "next": [
+      "Complete implementation, regression code and independent Source review before one consolidated final cycle.",
+      "Report measured full duration and remaining bottlenecks before R14 acceptance."
+    ],
+    "blocker": {
+      "text": "Attempt25 failed. Correcting metadata/fixture/retirement errors, uneven execution load and duplicate storage before the next bounded cycle.",
+      "url": "https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/49773173565"
+    },
+    "history_url": "https://github.com/gazebosim-rs/rewrite-progress/blob/ec33082416ca23913ad30e8e80664bcaa0efe2f9/data/delivery.json"
+  },
+  "previous_R15_corrected_checkpoint": {
+    "phase": "R15",
+    "state": "corrected_source_pending_qualification",
+    "base": "32ac13ca92269147c12e8c3bc238dbac20c7f63d",
+    "contract": "docs/R15_FORCE_TORQUE.md",
+    "checks_run": true,
+    "accepted": false,
+    "failed_verification_elapsed_seconds": 1657.2233154140413,
+    "failed_source_tree": "6802a7f744e2ee85ef33ca0246e8835b8019f65a"
+  },
+  "previous_verification_duration_policy": {
+    "owner_instruction": "A complete test run can take 45 min",
+    "date": "2026-12-16",
+    "total_limit_seconds": 2700,
+    "planned_total_deadline_seconds": 2699,
+    "local_and_hosted_work_seconds": 2640,
+    "includes": [
+      "setup",
+      "queues",
+      "builds",
+      "tests",
+      "audits",
+      "package and application proof",
+      "evidence retention",
+      "owned cleanup"
+    ],
+    "nested_deadline_renewal": false,
+    "historical_results_unchanged": true
+  },
+  "R15_coverage_recovery": {
+    "product_commit": "9dd3e4cc83db3622e46433ba860d02bb6b7e05de",
+    "product_tree": "89a1404d19a50968134ec1253755d1107e1e7457",
+    "original_run": 50090190719,
+    "attempt": 1,
+    "producer_jobs_passed": 13,
+    "original_artifacts": 13,
+    "original_conclusion": "failure",
+    "failure": "Both aggregation jobs refused admission under obsolete aggregate deadline before processing inputs",
+    "local_normal_seconds": 769.6668300530873,
+    "local_audit_seconds": 49.93600884499028,
+    "next_action": "Authenticate unchanged producer evidence; complete reviewed orchestration correction, fresh affected checks, both finalizers and independent official audit before publication",
+    "accepted": false
+  }
 }

@@ -763,13 +763,28 @@ mod tests {
                         self.assertEqual(len(observed),16)
                         self.assertEqual(len({p.read_text()for p in markers.iterdir()}),16)
                     output.mkdir()
-                    hashes={r['executable']:r['executable_sha256_before']for plan in plans for r in plan['executions']}
+                    hashes=[{r['executable']:r['executable_sha256_before']for r in plan['executions']}for plan in plans]
                     expected=[(group,[],initial['test_executables'])]
                     with patch.object(verify,'HEADLESS_TEST_GROUPS',(group,)),patch.object(verify,'headless_test_groups',return_value=expected):
                         joined=verify.ci_join_execution_groups('headless',retained,output,hashes)
                     self.assertEqual(len(joined[0]['executions']),len(observed))
                     self.assertEqual((output/f'tests-{group}.stdout').read_bytes(),b''.join((output/r['stdout']).read_bytes()for r in joined[0]['executions']))
                     originals=[(path/'headless-test-groups.json').read_bytes()for path in retained]
+                    varied = json.loads(originals[3])
+                    varied_hashes = [dict(card) for card in hashes]
+                    for entry in varied[0]['executions']:
+                        entry['executable_sha256_before'] = 'f'*64
+                        entry['executable_sha256_after'] = 'f'*64
+                        varied_hashes[3][entry['executable']] = 'f'*64
+                    (retained[3]/'headless-test-groups.json').write_text(json.dumps(varied))
+                    varied_output=root/'distinct-physical-copies';varied_output.mkdir()
+                    with patch.object(verify,'HEADLESS_TEST_GROUPS',(group,)),patch.object(verify,'headless_test_groups',return_value=expected):
+                        varied_join=verify.ci_join_execution_groups('headless',retained,varied_output,varied_hashes)
+                    self.assertTrue(all(entry['executable_sha256_after']=='f'*64 for entry in varied_join[0]['executions'] if entry['source_shard']==3))
+                    wrong_output=root/'wrong-owner-digest';wrong_output.mkdir()
+                    with patch.object(verify,'HEADLESS_TEST_GROUPS',(group,)),patch.object(verify,'headless_test_groups',return_value=expected),self.assertRaisesRegex(ValueError,'unit context'):
+                        verify.ci_join_execution_groups('headless',retained,wrong_output,hashes)
+                    (retained[3]/'headless-test-groups.json').write_bytes(originals[3])
                     # A refreshed shard retains its real new runner/RAW namespace;
                     # joining must not silently relabel it as the old leader run.
                     refreshed=json.loads(originals[3]); row=refreshed[0]

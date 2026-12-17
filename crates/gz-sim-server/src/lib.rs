@@ -15,6 +15,8 @@ mod contact_io;
 mod diff_drive;
 mod diff_drive_io;
 mod force_io;
+mod force_torque;
+mod force_torque_io;
 mod forces;
 #[cfg(feature = "gpu-batch")]
 pub mod gpu_control;
@@ -101,6 +103,10 @@ pub enum Error {
     ContactIdentity,
     #[error("reset changed contact stream configuration")]
     ResetContacts,
+    #[error("force/torque publication lacks its unique supported identity or metadata")]
+    ForceTorqueIdentity,
+    #[error("reset changed force/torque stream configuration")]
+    ResetForceTorques,
     #[error("air-pressure publication lacks its unique supported identity or metadata")]
     AirPressureIdentity,
     #[error("air-speed publication lacks its unique supported identity or metadata")]
@@ -198,8 +204,11 @@ pub struct Counters {
     pub altimeter_failures: u64,
     pub invalid_altimeter_samples: u64,
     pub contacts_queued: u64,
+    pub force_torques_queued: u64,
     pub contact_failures: u64,
+    pub force_torque_failures: u64,
     pub invalid_contact_samples: u64,
+    pub invalid_force_torque_samples: u64,
     pub logical_camera_images_queued: u64,
     pub logical_camera_frustums_queued: u64,
     pub logical_camera_image_failures: u64,
@@ -377,6 +386,7 @@ fn sensor_reserved_keys_with_peer_inputs(
 #[derive(Clone, Copy, PartialEq)]
 enum PublicationFamily {
     Contact,
+    ForceTorque,
     Lidar,
     Altimeter,
     AirPressure,
@@ -483,6 +493,32 @@ fn new_system_roles(
         Ok(values) => {
             for (id, _, _, m) in values {
                 roles.push((PublicationFamily::Contact, id, 0, m.topic.clone()));
+            }
+        }
+        Err(gz_sim_scene::SceneResetError::MissingInitialState) => {}
+        Err(e) => return Err(e.into()),
+    }
+    for entity in sim
+        .world()
+        .iter_entities()
+        .filter(|e| !e.contains::<gz_sim_scene::PendingResetRemoval>())
+    {
+        if let Some(m) = entity.get::<gz_sim_scene::ForceTorquePublication>() {
+            roles.push((
+                PublicationFamily::ForceTorque,
+                entity
+                    .get::<EntityId>()
+                    .ok_or(Error::ForceTorqueIdentity)?
+                    .get(),
+                0,
+                m.topic.clone(),
+            ));
+        }
+    }
+    match gz_sim_scene::initial_force_torque_publications_with_identity(sim) {
+        Ok(values) => {
+            for (id, _, _, m) in values {
+                roles.push((PublicationFamily::ForceTorque, id, 0, m.topic.clone()));
             }
         }
         Err(gz_sim_scene::SceneResetError::MissingInitialState) => {}
@@ -664,6 +700,7 @@ fn validate_new_system_topics(
     let roles = new_system_roles(sim)?;
     for family in [
         PublicationFamily::Contact,
+        PublicationFamily::ForceTorque,
         PublicationFamily::GroundTruthOdometry,
         PublicationFamily::LinkWrench,
     ] {
@@ -677,6 +714,8 @@ fn validate_new_system_topics(
             let error = || {
                 if family == PublicationFamily::GroundTruthOdometry {
                     Error::GroundTruthOdometryIdentity
+                } else if family == PublicationFamily::ForceTorque {
+                    Error::ForceTorqueIdentity
                 } else if family == PublicationFamily::Contact {
                     Error::ContactIdentity
                 } else {
@@ -908,6 +947,13 @@ fn contact_reserved_keys(
     config: &ServerOptions,
 ) -> Result<BTreeSet<String>, Error> {
     typed_reserved_keys(simulation, io, config, PublicationFamily::Contact)
+}
+fn force_torque_reserved_keys(
+    simulation: &Simulation,
+    io: &world_io::WorldIo,
+    config: &ServerOptions,
+) -> Result<BTreeSet<String>, Error> {
+    typed_reserved_keys(simulation, io, config, PublicationFamily::ForceTorque)
 }
 fn air_pressure_reserved_keys(
     simulation: &Simulation,
@@ -1388,6 +1434,7 @@ pub struct Server {
     lidars: Vec<lidar::Stream>,
     altimeters: Vec<altimeter::Stream>,
     contacts: Vec<contact::Stream>,
+    force_torques: Vec<force_torque::Stream>,
     air_pressures: Vec<air_pressure::Stream>,
     air_speeds: Vec<air_speed::Stream>,
     logical_cameras: Vec<logical_camera::Stream>,
@@ -1796,6 +1843,16 @@ impl Server {
         } else {
             Vec::new()
         };
+        let force_torques = if simulation
+            .world()
+            .iter_entities()
+            .any(|entity| entity.contains::<gz_sim_scene::ForceTorquePublication>())
+        {
+            let occupied = force_torque_reserved_keys(&simulation, &world_io, &config)?;
+            force_torque::streams(&simulation, &world_io, &config, &occupied, None)?
+        } else {
+            Vec::new()
+        };
         let air_pressures = if simulation
             .world()
             .iter_entities()
@@ -1917,6 +1974,7 @@ impl Server {
             lidars,
             altimeters,
             contacts,
+            force_torques,
             air_pressures,
             air_speeds,
             logical_cameras,
@@ -2148,6 +2206,10 @@ impl Server {
         counters.contact_failures = counters.contact_failures.saturating_add(
             failures[world_io::CONTACT_FAILURE_INDEX].load(std::sync::atomic::Ordering::Relaxed),
         );
+        counters.force_torque_failures = counters.force_torque_failures.saturating_add(
+            failures[world_io::FORCE_TORQUE_FAILURE_INDEX]
+                .load(std::sync::atomic::Ordering::Relaxed),
+        );
         counters.altimeter_failures = counters
             .altimeter_failures
             .saturating_add(failures[6].load(std::sync::atomic::Ordering::Relaxed));
@@ -2257,6 +2319,9 @@ impl Server {
         if !self.contacts.is_empty() {
             self.refresh_contact_interest();
         }
+        if !self.force_torques.is_empty() {
+            self.refresh_force_torque_interest();
+        }
         if !self.air_pressures.is_empty() {
             self.refresh_air_pressure_interest();
         }
@@ -2319,6 +2384,9 @@ impl Server {
         if !self.contacts.is_empty() {
             self.publish_contacts();
         }
+        if !self.force_torques.is_empty() {
+            self.publish_force_torques();
+        }
         if !self.air_pressures.is_empty() {
             self.publish_air_pressures();
         }
@@ -2358,6 +2426,9 @@ impl Server {
         }
         if !self.contacts.is_empty() {
             self.retire_contacts();
+        }
+        if !self.force_torques.is_empty() {
+            self.retire_force_torques();
         }
         if !self.air_pressures.is_empty() {
             self.retire_air_pressures();
@@ -2669,6 +2740,7 @@ impl Server {
         self.lidars = Vec::new();
         self.altimeters = Vec::new();
         self.contacts = Vec::new();
+        self.force_torques = Vec::new();
         self.air_pressures = Vec::new();
         self.air_speeds = Vec::new();
         self.logical_cameras = Vec::new();

@@ -1,3 +1,85 @@
+# R15 aggregation correction: retain actual executing objects
+
+Recovery CI `50102340445` failed both finalizers after the thirteen original
+producer jobs had passed. The failed finalizer artifacts are retained. The
+object consistency check rejected differing sizes and hashes across independently
+built shard binaries; their other compiler metadata matched. The correction
+retains and validates each actual executing object, including CLI subprocesses
+and distinct physical copies of split test roots. Original follower artifacts
+omitted executed child bodies, so fresh hosted producers are required; reuse
+the branch build caches and unchanged local product checks. Preserve strict
+coverage, runtime-worker identity and original provenance. Complete independent
+review and affected verification, then audit and publish. The 45-minute target is not a stop rule.
+
+Historical checkpoints follow.
+
+# R15 closeout: preserve passing tests and recover coverage aggregation
+
+The owner clarified on 2026-12-17: “The 45 min test duration is a goal to reach
+not a strict deadline.” Continue R15 through verification, independent audit and
+publication without another aggregate timing window. Finite job, operation and
+cleanup watchdogs remain; report all actual elapsed time and retain failures.
+
+Exact product commit `9dd3e4cc83db3622e46433ba860d02bb6b7e05de` passed its
+normal staged hook in 769.667 seconds and independent local audit in 49.936
+seconds. Hosted run `50090190719`, attempt 1, completed all thirteen producer
+jobs successfully and retained their thirteen artifacts. The two coverage
+aggregation jobs refused admission under the obsolete shared deadline before
+processing inputs; the whole run remains failed, not accepted.
+
+This bounded correction changes verification orchestration only. Authenticate
+and reuse the exact original producer evidence, run both aggregation jobs and
+fresh orchestration regressions, then complete independent official audit and
+normal Main publication. Preserve all product/compiler/coverage inputs and
+strict gates. R15 is source-only; its unchanged installed-package/viewer
+applicability remains as recorded in R15_FORCE_TORQUE.md. No new package or tag
+is selected, and no acceptance is claimed until the actual remaining gates pass.
+
+Historical checkpoints below retain their original timing policy and outcomes;
+this clarification supersedes their aggregate stop rule for R15.
+
+# Current delivery: R15 integrated on Gazebo Rust 1.4.0
+
+The owner authorized a new bounded closeout window on 2026-12-17, with reuse of
+eligible passing checks, hosted CI, independent final audit and publication.
+R15 commit `5b488b68d57e54d035fbd4cbe2f42f7beb225f82` passed its normal hook in
+757.018 seconds and independent local DATA in 47.374 seconds on Main `32ac13ca`.
+Those results remain preserved for that exact source; R15 is not accepted yet.
+
+Main advanced to `3ec266af124ecd5b2a4d2ca39d0f8b3144d31e44`, including the
+1.4.0 physics release and its CI assertion correction. This candidate preserves
+that work and integrates the reviewed R15 world-hinge reaction sensor. Package
+version changes require combined-source qualification; compiler caches may be
+reused, but old test results do not qualify this new tree. Keep optimized test
+package identities aligned with 1.4.0 and retain exact Source fingerprints.
+
+The new window began at 2026-12-17T05:37:53.120574Z and ends after 2,699 seconds;
+it must not renew silently. Complete the implementation/regression/documentation
+batch and independent review before consolidated checks. Preserve strict gates,
+all original failures, Fuel, pending/frozen trees, evidence and the live demo.
+No new release tag or demo restart is selected.
+
+Historical checkpoints follow; workspace WORK_LOG.md records current operations.
+
+# Current delivery: R15 ideal world-hinge reaction sensor
+
+R14 is accepted at Main `32ac13ca92269147c12e8c3bc238dbac20c7f63d`.
+The owner selected R15 following the next-release discussion. Implement the
+bounded measured force/torque contract in [R15_FORCE_TORQUE.md](R15_FORCE_TORQUE.md).
+Finish the whole implementation, regression and documentation batch and independent
+Source review before final checks. Reuse unchanged passing checks only where their
+input closure permits; preserve strict coverage, normal hooks and hosted CI within
+the under-45-minute total verification budget. The complete Source batch and independent Source review are clear.
+The first qualification batch failed on two Scene regressions after 27m37s total,
+including earlier compile corrections and evidence preservation. The unsupported
+inertial-offset fixture and removable pose-ownership dependency are corrected
+together and independently Source-reviewed. No normal, strict coverage, hosted
+or acceptance pass is claimed; the corrected batch still requires qualification.
+No continuation automation, new release tag, demo restart or protected-data cleanup.
+
+Historical checkpoints below retain their original status; R14 pending text is
+superseded by its accepted Main checkpoint and workspace WORK_LOG.md.
+
 # R14 selected runtime object correction
 
 Recovery run49936313680 reached aggregation and failed the compiler-object

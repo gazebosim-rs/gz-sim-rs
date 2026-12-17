@@ -5,18 +5,20 @@ use crate::dynamics::solver::joint_constraint::{AngularLimitParams, JointSolverB
 use crate::dynamics::solver::solver_body::SolverBodies;
 use crate::dynamics::solver::{joint_data_num_constraints, joint_num_constraints};
 use crate::dynamics::{GenericJoint, ImpulseJoint, IntegrationParameters, JointIndex};
-use crate::math::{ANG_DIM, Real, SPATIAL_DIM};
+use crate::math::{Real, ANG_DIM, SPATIAL_DIM};
 use crate::prelude::RigidBodySet;
 
 use {
-    crate::dynamics::SpringCoefficients,
     crate::dynamics::solver::MotorParameters,
-    crate::math::{DIM, SIMD_WIDTH, SimdPose, SimdReal},
+    crate::dynamics::SpringCoefficients,
+    crate::math::{SimdPose, SimdReal, DIM, SIMD_WIDTH},
     crate::na::SimdValue,
     crate::utils::ScalarType,
 };
 
 pub struct JointConstraintBuilder {
+    #[cfg(feature = "dim3")]
+    reaction_com2: crate::math::Vector,
     body1: u32,
     body2: u32,
     joint_id: JointIndex,
@@ -44,6 +46,8 @@ impl JointConstraintBuilder {
         let [solver_body1, solver_body2] = joint.solver_body_ids;
 
         *out_builder = Self {
+            #[cfg(feature = "dim3")]
+            reaction_com2: crate::math::Vector::ZERO,
             body1: solver_body1,
             body2: solver_body2,
             joint_id,
@@ -78,8 +82,29 @@ impl JointConstraintBuilder {
         }
     }
 
-    pub fn update(
+    #[cfg(feature = "dim3")]
+    pub(crate) fn record_reaction(
         &self,
+        rows: &[JointConstraint<Real, 1>],
+        joints: &mut [crate::dynamics::JointGraphEdge],
+        dt: Real,
+    ) {
+        let Some(reaction) = &mut joints[self.joint_id].weight.reaction else {
+            return;
+        };
+        let count = joint_data_num_constraints(&self.joint);
+        for row in &rows[self.constraint_id..self.constraint_id + count] {
+            let linear = -row.lin_jac * row.impulse;
+            reaction.linear_impulse += linear;
+            reaction.angular_impulse += -row.ang_jac2 * row.impulse
+                + (self.reaction_com2 - reaction.reference).cross(linear);
+        }
+        reaction.duration += dt;
+        reaction.substeps += 1;
+    }
+
+    pub fn update(
+        &mut self,
         params: &IntegrationParameters,
         substep_id: usize,
         // `Some(warmstart_coefficient)` when joint warm-starting is enabled.
@@ -96,6 +121,10 @@ impl JointConstraintBuilder {
         let frame2 = rb2.pose() * self.joint.local_frame2;
         let world_com1 = rb1.translation;
         let world_com2 = rb2.translation;
+        #[cfg(feature = "dim3")]
+        if params.record_joint_reactions {
+            self.reaction_com2 = world_com2;
+        }
 
         let joint_body1 = JointSolverBody {
             im: rb1.im,
@@ -158,6 +187,8 @@ impl JointConstraintBuilder {
 }
 
 pub struct JointConstraintBuilderSimd {
+    #[cfg(feature = "dim3")]
+    reaction_com2: [crate::math::Vector; SIMD_WIDTH],
     body1: [u32; SIMD_WIDTH],
     body2: [u32; SIMD_WIDTH],
     joint_id: [JointIndex; SIMD_WIDTH],
@@ -251,17 +282,17 @@ impl JointConstraintBuilderSimd {
 
         let locked_axes = joint[0].data.locked_axes.bits();
         let limit_axes = joint[0].data.limit_axes.bits() & !locked_axes;
-        debug_assert!(
-            joint
-                .iter()
-                .all(|j| j.data.simd_row_signature() == joint[0].data.simd_row_signature())
-        );
+        debug_assert!(joint
+            .iter()
+            .all(|j| j.data.simd_row_signature() == joint[0].data.simd_row_signature()));
 
         #[cfg(feature = "dim2")]
         let ang_motor = |ii: usize| &joint[ii].data.motors[crate::math::DIM];
 
         let zero2 = [SimdReal::splat(0.0); 2];
         *out_builder = Self {
+            #[cfg(feature = "dim3")]
+            reaction_com2: [crate::math::Vector::ZERO; SIMD_WIDTH],
             body1,
             body2,
             joint_id,
@@ -355,6 +386,37 @@ impl JointConstraintBuilderSimd {
         }
     }
 
+    #[cfg(feature = "dim3")]
+    pub(crate) fn record_reaction(
+        &self,
+        rows: &[JointConstraint<SimdReal, SIMD_WIDTH>],
+        joints: &mut [crate::dynamics::JointGraphEdge],
+        dt: Real,
+    ) {
+        for lane in 0..SIMD_WIDTH {
+            // Padded SIMD lanes repeat a real joint. They must not duplicate data.
+            if self.joint_id[..lane].contains(&self.joint_id[lane]) {
+                continue;
+            }
+            let Some(reaction) = &mut joints[self.joint_id[lane]].weight.reaction else {
+                continue;
+            };
+            for row in rows[self.constraint_id..]
+                .iter()
+                .take_while(|r| r.joint_id == self.joint_id)
+            {
+                let impulse = row.impulse.extract(lane);
+                let linear: crate::math::Vector = (-row.lin_jac.extract(lane) * impulse).into();
+                let angular: crate::math::Vector = (-row.ang_jac2.extract(lane) * impulse).into();
+                reaction.linear_impulse += linear;
+                reaction.angular_impulse +=
+                    angular + (self.reaction_com2[lane] - reaction.reference).cross(linear);
+            }
+            reaction.duration += dt;
+            reaction.substeps += 1;
+        }
+    }
+
     pub fn update(
         &mut self,
         params: &IntegrationParameters,
@@ -367,7 +429,9 @@ impl JointConstraintBuilderSimd {
         // NOTE: right now, the "update", is basically reconstructing all the
         //       constraints. Could we make this more incremental?
 
-        let (frame1, frame2, joint_body1, joint_body2);
+        let (frame1, frame2);
+        let joint_body1: JointSolverBody<SimdReal, SIMD_WIDTH>;
+        let joint_body2: JointSolverBody<SimdReal, SIMD_WIDTH>;
         if substep_id == 0 {
             let rb1 = bodies.gather_poses(self.body1);
             let rb2 = bodies.gather_poses(self.body2);
@@ -414,6 +478,12 @@ impl JointConstraintBuilderSimd {
                 world_com: t2.translation,
                 solver_vel: self.body2,
             };
+        }
+
+        #[cfg(feature = "dim3")]
+        if params.record_joint_reactions {
+            self.reaction_com2 =
+                core::array::from_fn(|lane| joint_body2.world_com.extract(lane).into());
         }
 
         let out_rows = &mut out[self.constraint_id..];

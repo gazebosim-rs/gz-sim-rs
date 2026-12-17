@@ -619,9 +619,12 @@ fn joint_state_removed_or_reused_joint_identity_cannot_publish_or_retain_old_str
 // endpoint interactions have their own M34/M35 fixture and controls. Contact's
 // finite unjointed admission cannot join this jointed fixture; its real peer,
 // remap and removed-original/reset controls live in tests/private/contact.rs.
+// ForceTorque likewise requires its isolated hinge; its endpoint/reset controls
+// live in tests/private/force_torque.rs.
 fn family_key(server: &Server, family: PublicationFamily) -> String {
     match family {
         PublicationFamily::Contact
+        | PublicationFamily::ForceTorque
         | PublicationFamily::Lidar
         | PublicationFamily::GroundTruthOdometry
         | PublicationFamily::LinkWrench
@@ -646,6 +649,7 @@ fn family_key(server: &Server, family: PublicationFamily) -> String {
 fn topic_mut(server: &mut Server, family: PublicationFamily, value: String) {
     match family {
         PublicationFamily::Contact
+        | PublicationFamily::ForceTorque
         | PublicationFamily::Lidar
         | PublicationFamily::GroundTruthOdometry
         | PublicationFamily::LinkWrench
@@ -763,6 +767,7 @@ fn assert_family_refuses(
 ) {
     match family {
         PublicationFamily::Contact
+        | PublicationFamily::ForceTorque
         | PublicationFamily::Lidar
         | PublicationFamily::GroundTruthOdometry
         | PublicationFamily::LinkWrench

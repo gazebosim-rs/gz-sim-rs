@@ -85,7 +85,7 @@ fn joint_state_io_owner_cancels_old_epoch_and_retired_lease_without_relabeling_b
     );
     assert!(io.publish_joint_state(&replacement, vec![0; 1025]).is_err());
     // Contact appends slot 17; all retained family indexes remain unchanged.
-    assert_eq!(io.publication_failures.len(), 18);
+    assert_eq!(io.publication_failures.len(), 19);
     assert_eq!(JOINT_STATE_FAILURE_INDEX, 9);
     assert!(
         io.publication_failures

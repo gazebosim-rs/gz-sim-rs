@@ -112,6 +112,7 @@ impl RapierBackend {
     ) -> Result<(), PhysicsError> {
         let mut prepared = prepared.into_data::<PreparedData>(&self.owner)?;
         prepared.joints.preserve_high_water(&self.joints);
+        self.clear_joint_reaction_demand();
         self.welded_projection = None;
         self.welded_exclusion = None;
         self.joints = prepared.joints;

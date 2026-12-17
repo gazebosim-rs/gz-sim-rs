@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
 """Controlled CI artifact/CLI boundaries; no product workloads or hosted API."""
-from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
 import hashlib
 import importlib.util
 import io
@@ -512,9 +512,9 @@ class CiProfileAggregation(unittest.TestCase):
                 elif change == "metadata_version":
                     metadata["packages"][0]["version"] = "9.9.9"
                 elif change == "missing_xpbd":
-                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:1.3.0"]
+                    del evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:1.4.0"]
                 elif change in ("xpbd_opt1", "xpbd_float"):
-                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:1.3.0"] = 1 if change == "xpbd_opt1" else 2.0
+                    evidence["test_profile"]["package_opt_levels"]["gz-physics-xpbd:1.4.0"] = 1 if change == "xpbd_opt1" else 2.0
                 else:
                     evidence["test_profile"]["package_opt_levels"]["glam:0.33.12"] = 1 if change == "numeric_opt1" else 2.0
                 evidence_path.write_text(json.dumps(evidence))
@@ -797,58 +797,154 @@ class CiExecutionObjectOwnership(unittest.TestCase):
         payloads = [dict(objects=json.loads(json.dumps(objects)), baseline_objects=[r["path"] for r in objects],
                          test_package_profiles={}, finalization=None) for _ in range(4)]
         plans = [[dict(test_executables=["/server-test", "/gpu-test"], executions=[])] for _ in range(4)]
-        def execution(path, digest):
-            return dict(executable=path, executable_sha256_before=digest*64, executable_sha256_after=digest*64)
-        plans[0][0]["executions"] = [execution("/server-test", "a")]
-        plans[3][0]["executions"] = [execution("/gpu-test", "d")]
+        plans[0][0]["executions"] = [self.execution("/server-test", "a")]
+        plans[3][0]["executions"] = [self.execution("/gpu-test", "d")]
         for shard in (1, 2, 3):
             payloads[shard]["objects"][0]["sha256"] = "e"*64
-        payloads[3]["objects"][1]["sha256"] = "d"*64
-        def bundle(rows):
-            return dict(objects=[{key: row[key] for key in ("path", "sha256", "bytes")} for row in rows])
-        payloads[0]["object_bundle"] = bundle(objects)
-        payloads[3]["object_bundle"] = bundle([payloads[3]["objects"][1]])
+            payloads[shard]["objects"][0]["bytes"] = 72
+        payloads[3]["objects"][1].update(sha256="d"*64, bytes=80)
+        self.bind(payloads, plans)
         return payloads, plans
+
+    @staticmethod
+    def execution(path, digest):
+        return dict(executable=path, executable_sha256_before=digest*64, executable_sha256_after=digest*64)
+
+    @staticmethod
+    def bind(payloads, plans):
+        for shard, (payload, plan) in enumerate(zip(payloads, plans)):
+            runtime = [dict((key, row[key]) for key in ("path", "sha256", "bytes"))
+                       for row in payload["objects"] if not row["profile"]["test"]]
+            payload["runtime_objects_before"] = json.loads(json.dumps(runtime))
+            payload["runtime_objects_after"] = json.loads(json.dumps(runtime))
+            paths = {entry["executable"] for group in plan for entry in group["executions"]} | {row["path"] for row in runtime}
+            payload["object_bundle"] = dict(objects=[{key: row[key] for key in ("path", "sha256", "bytes")}
+                for row in payload["objects"] if shard == 0 or row["path"] in paths])
 
     def select(self, payloads, plans):
         with patch.object(verify, "check_test_artifact_profiles"):
             return verify.ci_execution_object_selection(payloads, plans)
 
-    def test_actual_owner_binary_is_selected_without_requiring_unused_copies_to_match(self):
+    def test_distinct_executed_objects_and_child_copies_keep_their_own_sizes(self):
         payloads, plans = self.fixture()
+        plans[0][0]["executions"].append(self.execution("/gpu-test", "b"))
+        payloads[2]["objects"][2].update(sha256="f"*64, bytes=96)
+        self.bind(payloads, plans)
         before = json.dumps(payloads)
         selected, owners = self.select(payloads, plans)
-        self.assertEqual(owners, {"/server-test": 0, "/gpu-test": 3, "/worker": 0})
-        self.assertEqual({r["path"]: r["sha256"] for r in selected},
-                         {"/server-test": "a"*64, "/gpu-test": "d"*64, "/worker": "c"*64})
+        actual = {(r["original_path"], r["sha256"], r["bytes"], owners[r["path"]]) for r in selected}
+        self.assertEqual(actual, {("/server-test", "a"*64, 64, 0), ("/gpu-test", "b"*64, 64, 0),
+            ("/gpu-test", "d"*64, 80, 3), ("/worker", "c"*64, 64, 0), ("/worker", "f"*64, 96, 2)})
+        self.assertEqual(len({r["path"] for r in selected}), len(selected))
+        self.assertTrue(all(r["path"] == r["original_path"] if owners[r["path"]] == 0 else
+                            r["path"] == r["original_path"]+f".ci-shard{owners[r['path']]}-{r['sha256']}" for r in selected))
         self.assertEqual(json.dumps(payloads), before)
 
     def test_missing_or_wrong_runtime_object_never_qualifies_a_passing_execution(self):
-        for defect in ("missing", "wrong_bundle", "wrong_before", "wrong_after", "extra_bundle", "conflicting_units"):
+        for defect in ("missing", "wrong_bundle", "wrong_before", "wrong_after", "extra_bundle",
+                       "missing_child", "child_before", "child_after", "child_roster", "leader_extra", "duplicate_bundle"):
             with self.subTest(defect=defect):
                 payloads, plans = self.fixture()
                 if defect == "missing": payloads[3].pop("object_bundle")
                 elif defect == "wrong_bundle": payloads[3]["object_bundle"]["objects"][0]["sha256"] = "b"*64
                 elif defect == "extra_bundle": payloads[3]["object_bundle"]["objects"].append(payloads[0]["object_bundle"]["objects"][0])
-                elif defect == "conflicting_units":
-                    plans[0][0]["executions"].append(dict(executable="/gpu-test", executable_sha256_before="b"*64, executable_sha256_after="b"*64))
+                elif defect == "missing_child": payloads[1]["object_bundle"]["objects"].clear()
+                elif defect in ("child_before", "child_after"):
+                    payloads[1]["runtime_objects_"+defect.removeprefix("child_")][0]["sha256"] = "f"*64
+                elif defect == "child_roster": payloads[1]["runtime_objects_before"].clear()
+                elif defect == "leader_extra": payloads[0]["object_bundle"]["objects"].append(dict(path="/foreign", sha256="f"*64, bytes=64))
+                elif defect == "duplicate_bundle": payloads[0]["object_bundle"]["objects"].append(payloads[0]["object_bundle"]["objects"][0])
                 else: plans[3][0]["executions"][0]["executable_sha256_"+defect.removeprefix("wrong_")] = "b"*64
                 with self.assertRaises(ValueError): self.select(payloads, plans)
 
-    def test_other_compiler_bytes_metadata_auxiliary_and_rosters_remain_strict(self):
-        for defect in ("worker", "bytes", "features", "target", "missing_root", "duplicate", "extra", "auxiliary", "roster"):
+    def test_compiler_metadata_rosters_and_digest_size_consistency_remain_strict(self):
+        for defect in ("bytes", "features", "target", "package", "profile", "missing_root", "duplicate", "extra", "auxiliary", "roster"):
             with self.subTest(defect=defect):
                 payloads, plans = self.fixture()
-                if defect == "worker": payloads[1]["objects"][2]["sha256"] = "f"*64
-                elif defect == "bytes": payloads[1]["objects"][0]["bytes"] += 1
+                if defect == "bytes": payloads[2]["objects"][0]["bytes"] += 1  # Same digest as shard one.
                 elif defect == "features": payloads[1]["objects"][0]["features"] = ["foreign"]
                 elif defect == "target": payloads[1]["objects"][0]["target"] = {"name": "foreign"}
+                elif defect == "package": payloads[1]["objects"][0]["package_id"] = "foreign"
+                elif defect == "profile": payloads[1]["objects"][0]["profile"] = {"test": False}
                 elif defect == "missing_root": payloads[1]["baseline_objects"].pop()
                 elif defect == "duplicate": payloads[1]["objects"].append(payloads[1]["objects"][0])
                 elif defect == "extra": payloads[1]["objects"].append(dict(payloads[1]["objects"][0], path="/extra"))
                 elif defect == "auxiliary": payloads[1]["finalization"] = {"foreign": True}
                 else: plans[1][0]["test_executables"].pop()
                 with self.assertRaises(ValueError): self.select(payloads, plans)
+
+    def test_distinct_physical_copies_map_to_their_original_owner_bodies(self):
+        payloads, plans = self.fixture()
+        selected, owners = self.select(payloads, plans)
+        directories = [Path(f"/shard{index}") for index in range(4)]
+        def unpack(directory, payload, temporary):
+            return {row["path"]: directory / str(index) for index, row in enumerate(payload["object_bundle"]["objects"])}
+        with patch.object(verify, "ci_object_directory", side_effect=lambda prefix: nullcontext(Path("/unpack"))), \
+                patch.object(verify, "ci_unpack_objects", side_effect=unpack):
+            with verify.ci_selected_object_mapping(directories, payloads, owners, selected) as mapping:
+                gpu = [row for row in selected if row["original_path"] == "/gpu-test"]
+                self.assertEqual(len(gpu), 2)
+                self.assertEqual({mapping[row["path"]] for row in gpu}, {Path("/shard0/1"), Path("/shard3/0")})
+
+    def test_export_alias_cannot_shadow_a_real_compiler_object(self):
+        payloads, plans = self.fixture()
+        collision = "/gpu-test.ci-shard3-" + "d"*64
+        for payload, plan in zip(payloads, plans):
+            payload["objects"][0]["path"] = collision
+            payload["objects"][0]["target"]["name"] = collision
+            payload["baseline_objects"][0] = collision
+            plan[0]["test_executables"][0] = collision
+            for entry in plan[0]["executions"]:
+                if entry["executable"] == "/server-test": entry["executable"] = collision
+        self.bind(payloads, plans)
+        with self.assertRaisesRegex(ValueError, "alias collision"):
+            self.select(payloads, plans)
+
+    def test_follower_writer_retains_child_closure_and_rejects_changed_runtime_bytes(self):
+        payloads, plans = self.fixture()
+        payload = payloads[3]
+        artifacts = [dict(row, executable=row["path"]) for row in payload["objects"]]
+        cards = {row["path"]: {key: row[key] for key in ("path", "sha256", "bytes")}
+                 for row in payload["objects"]}
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory/"headless-build.stdout").write_text("retained complete Cargo graph")
+            (directory/"headless-test-groups.json").write_text(json.dumps(plans[3]))
+            with patch.object(verify, "ci_execution_shard", return_value=(3, 4)), \
+                    patch.object(verify, "shard_object_card", side_effect=lambda path: dict(cards[path])), \
+                    patch.object(verify, "cargo_build_rows", return_value=artifacts), \
+                    patch.object(verify, "production_sources", return_value={}), \
+                    patch.object(verify, "profile_plan", return_value={"headless": ({}, [])}), \
+                    patch.object(verify, "profile_package_metadata", return_value={}), \
+                    patch.object(verify, "check_test_artifact_profiles"), \
+                    patch.object(verify, "bundle_shard_objects", side_effect=lambda path, objects: dict(objects=objects)) as bundle:
+                verify.write_execution_shard("headless", directory, artifacts, {}, "compiler", {},
+                    runtime_objects_before=payload["runtime_objects_before"])
+                result = json.loads((directory/"shard-execution.json").read_text())
+                self.assertEqual({row["path"] for row in result["object_bundle"]["objects"]}, {"/gpu-test", "/worker"})
+                self.assertEqual(result["runtime_objects_before"], result["runtime_objects_after"])
+                bundle.reset_mock()
+                cards["/worker"] = dict(cards["/worker"], sha256="f"*64, bytes=96)
+                with self.assertRaisesRegex(ValueError, "changed during runtime"):
+                    verify.write_execution_shard("headless", directory, artifacts, {}, "compiler", {},
+                        runtime_objects_before=payload["runtime_objects_before"])
+                bundle.assert_not_called()
+
+    def test_child_snapshot_hashes_actual_bytes_and_refuses_duplicate_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            child = Path(temporary)/"child"; child.write_bytes(b"\x7fELFfirst")
+            harness = Path(temporary)/"harness"; harness.write_bytes(b"\x7fELFtest")
+            rows = [dict(executable=str(child), profile={"test": False}),
+                    dict(executable=str(harness), profile={"test": True})]
+            with patch.object(verify, "ci_object_guard"):
+                before = verify.ci_runtime_object_cards(rows)
+                child.write_bytes(b"\x7fELFsecond-and-longer")
+                after = verify.ci_runtime_object_cards(rows)
+            self.assertEqual([r["path"] for r in before], [str(child)])
+            self.assertNotEqual(before[0]["sha256"], after[0]["sha256"])
+            self.assertNotEqual(before[0]["bytes"], after[0]["bytes"])
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                verify.ci_runtime_object_cards([rows[0], rows[0]])
 
     def test_only_authenticated_refreshed_renderer_three_uses_current_identity(self):
         old = dict(source=dict(commit="a"*40, tree="b"*40), run="profiles-ci-1-1", inputs={"old": "a"}, changed={})

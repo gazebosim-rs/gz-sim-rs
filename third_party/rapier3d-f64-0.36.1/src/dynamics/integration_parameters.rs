@@ -197,6 +197,10 @@ pub struct IntegrationParameters {
     /// This is a local diagnostic option and does not affect solving or warm starts.
     #[cfg_attr(feature = "serde-serialize", serde(skip))]
     pub record_grouped_friction: bool,
+    /// Observe selected rigid joint reactions across every native solver substep.
+    /// Disabled by default; does not change constraint solving or warm starts.
+    #[cfg_attr(feature = "serde-serialize", serde(skip))]
+    pub record_joint_reactions: bool,
     /// The timestep length - how much simulated time passes per physics step (default: `1.0 / 60.0`).
     ///
     /// Set this to `1.0 / your_target_fps`. For example:
@@ -411,6 +415,7 @@ impl Default for IntegrationParameters {
     fn default() -> Self {
         Self {
             record_grouped_friction: false,
+            record_joint_reactions: false,
             dt: 1.0 / 60.0,
             min_ccd_dt: 1.0 / 60.0 / 100.0,
             contact_softness: SpringCoefficients::contact_defaults(),

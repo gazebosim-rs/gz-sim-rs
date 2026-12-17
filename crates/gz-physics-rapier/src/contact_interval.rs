@@ -2462,6 +2462,22 @@ impl RapierBackend {
         fresh: Option<&BoxFeatures>,
         coating: Option<collision::SuppressedRows>,
     ) -> Result<(), PhysicsError> {
+        self.prepare_joint_reaction_tick(dt)?;
+        let result = self.advance_public_tick_inner(dt, refinement, fresh, coating);
+        if let Err(error) = result {
+            self.clear_joint_reaction_tick();
+            return Err(error);
+        }
+        self.finish_joint_reaction_tick(dt)
+    }
+
+    fn advance_public_tick_inner(
+        &mut self,
+        dt: Duration,
+        refinement: Option<&mut Integration<'_, '_>>,
+        fresh: Option<&BoxFeatures>,
+        coating: Option<collision::SuppressedRows>,
+    ) -> Result<(), PhysicsError> {
         if !dt.is_zero() {
             self.exchange_reactions = None;
             if let FleetClock::Translating(elapsed) = self.fleet_clock {

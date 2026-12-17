@@ -274,27 +274,40 @@ fn parsed_sensor_capabilities_admit_named_increments_and_preserve_other_refusals
 }
 
 #[test]
-fn parsed_joint_sensors_are_not_silently_dropped_or_lowered_as_measurements() {
-    let xml = include_str!("fixtures/pendulum.sdf").replace("</joint>", "<sensor name='wrench' type='force_torque'><force_torque><frame>sensor</frame><measure_direction>child_to_parent</measure_direction></force_torque></sensor></joint>");
-    let parsed = load_str(&xml, "joint-sensor.sdf", &NoResources).unwrap();
+fn parsed_joint_sensors_are_only_lowered_in_the_explicit_rapier_reaction_domain() {
+    let xml = include_str!("fixtures/r15_force_torque.sdf");
+    let parsed = load_str(xml, "joint-sensor.sdf", &NoResources).unwrap();
     let joint = &parsed.worlds[0].models[0].joints[0];
     assert_eq!(joint.sensors.len(), 1);
     assert!(joint.sensors[0].force_torque().is_some());
-    for engine in [PhysicsEngine::Rapier, PhysicsEngine::Tpe] {
-        match load_world_with_engine(
-            &xml,
-            "joint-sensor.sdf",
-            "default",
-            Duration::from_millis(1),
-            &NoResources,
-            engine,
-        ) {
-            Err(LoadError::Unsupported { entity, feature }) => {
-                assert_eq!(entity, "default::robot::hinge");
-                assert_eq!(feature, "joint sensors");
-            }
-            _ => panic!("joint sensor must be rejected before {engine:?} lowering"),
-        }
+    let sim = load_world_with_engine(
+        xml,
+        "joint-sensor.sdf",
+        "default",
+        Duration::from_millis(1),
+        &NoResources,
+        PhysicsEngine::Rapier,
+    )
+    .unwrap();
+    assert_eq!(
+        sim.world()
+            .iter_entities()
+            .filter(|e| e.contains::<gz_sim_scene::ForceTorquePublication>())
+            .count(),
+        1
+    );
+    for engine in [PhysicsEngine::Tpe, PhysicsEngine::MultiFidelity] {
+        assert!(matches!(
+            load_world_with_engine(
+                xml,
+                "joint-sensor.sdf",
+                "default",
+                Duration::from_millis(1),
+                &NoResources,
+                engine
+            ),
+            Err(LoadError::Unsupported { .. })
+        ));
     }
 }
 

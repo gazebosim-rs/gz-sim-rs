@@ -178,6 +178,11 @@ fn target(world: &World, id: u64, values: Pair) -> Result<(Entity, Binding), Inp
 }
 
 fn target_entity(world: &World, id: u64, values: Pair) -> Result<Entity, InputError> {
+    if crate::force_torque::blocks_inputs(world) {
+        return Err(InputError::Unsupported(
+            "ideal force-torque sensor excludes applied commands",
+        ));
+    }
     if !values.0.into_iter().chain(values.1).all(f64::is_finite) {
         return Err(InputError::InvalidValue);
     }
@@ -389,6 +394,11 @@ impl JointForceCommand {
 }
 
 fn joint_target(sim: &Simulation, id: u64, torque: f64) -> Result<(Entity, JointId), InputError> {
+    if crate::force_torque::blocks_inputs(sim.world()) {
+        return Err(InputError::Unsupported(
+            "ideal force-torque sensor excludes applied commands",
+        ));
+    }
     sim.validate_steps(1)?;
     if !torque.is_finite() {
         return Err(InputError::InvalidValue);

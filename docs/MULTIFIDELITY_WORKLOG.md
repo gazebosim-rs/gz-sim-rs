@@ -30,6 +30,12 @@ ranges overlap on this shared host.
 [Replay](measurements/local-manipulation/walking-foot-replay.md) ·
 [Scope and measurements](measurements/local-manipulation/walking-foot-horizon.md)
 
+The walking commit passed both local coverage profiles (97.13% and 97.38%
+lines, 96.45% and 96.06% regions) and all
+[hosted checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/50116995226).
+The integration with the concurrently landed joint-reaction sensor uses
+main commit `e86a2836` and retains its coverage-object checks.
+
 ## 2026-12-17 — Ubuntu provisioning for foot-support qualification
 
 Runs 50071993349 and 50081279667 timed out fetching package indexes on

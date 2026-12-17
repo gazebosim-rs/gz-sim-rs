@@ -92,6 +92,28 @@ class ExactReviewQualification(unittest.TestCase):
             artifacts['total_count'] = len(artifacts['artifacts']) + (mutation == 'truncated')
             with self.subTest(mutation=mutation): self.assertFalse(self.valid(artifacts=artifacts))
 
+    def test_job_scoped_proof_allows_queue_age_but_bounds_each_role_and_its_upload(self):
+        run = dict(self.run, updated_at='2026-12-14T23:55:00Z')
+        jobs, artifacts = deepcopy(self.jobs), deepcopy(self.artifacts)
+        for job in jobs['jobs']:
+            job.update(started_at='2026-12-14T23:35:00Z', completed_at='2026-12-14T23:55:00Z')
+        for artifact in artifacts['artifacts']:
+            artifact.update(created_at='2026-12-14T23:50:00Z', updated_at='2026-12-14T23:55:00Z')
+        self.assertFalse(reuse.review_run(run, self.current, 'owner/repo', self.sha))
+        self.assertTrue(reuse.review_run(run, self.current, 'owner/repo', self.sha, per_job=True))
+        before = reuse.timestamp(self.current['created_at'])
+        self.assertFalse(reuse.complete_proof(run, jobs, artifacts, self.sha, self.now, before))
+        self.assertTrue(reuse.complete_proof(run, jobs, artifacts, self.sha, self.now, before, per_job=True))
+        for fault in ('long_job', 'future_start', 'early_artifact', 'late_artifact', 'wrong_role_time'):
+            bad_jobs, bad_artifacts = deepcopy(jobs), deepcopy(artifacts)
+            if fault == 'long_job': bad_jobs['jobs'][0]['started_at'] = '2026-12-14T23:11:00Z'
+            elif fault == 'future_start': bad_jobs['jobs'][0]['started_at'] = '2026-12-14T23:56:00Z'
+            elif fault == 'early_artifact': bad_artifacts['artifacts'][0]['created_at'] = '2026-12-14T23:34:59Z'
+            elif fault == 'late_artifact': bad_artifacts['artifacts'][0]['updated_at'] = '2026-12-14T23:55:01Z'
+            else: bad_jobs['jobs'][0]['completed_at'] = '2026-12-14T23:49:59Z'
+            with self.subTest(fault=fault):
+                self.assertFalse(reuse.complete_proof(run, bad_jobs, bad_artifacts, self.sha, self.now, before, per_job=True))
+
     def test_non_main_push_and_every_pull_request_never_query_or_reuse(self):
         for event, ref in [('push', 'refs/heads/review/bounded'), ('pull_request', 'refs/pull/1/merge')]:
             with patch.dict(self.environment, GITHUB_EVENT_NAME=event, GITHUB_REF=ref), \
@@ -631,8 +653,9 @@ class ExactReviewQualification(unittest.TestCase):
         jobs = deepcopy(self.jobs)
         jobs['jobs'] = [job for job in jobs['jobs'] if job['name'] in roles]
         jobs['total_count'] = len(roles)
+        # A producer completes only after its artifact upload (00:02–00:02:30).
         for job in jobs['jobs']:
-            job.update(run_id=20, started_at='2026-12-15T00:01:00Z', completed_at='2026-12-15T00:02:00Z')
+            job.update(run_id=20, started_at='2026-12-15T00:01:00Z', completed_at='2026-12-15T00:03:00Z')
         artifacts = deepcopy(self.artifacts)
         prefixes = {reuse.ROLE_ARTIFACTS[role] + '-10-2' for role in roles}
         artifacts['artifacts'] = [row for row in artifacts['artifacts'] if row['name'] in prefixes]
@@ -671,7 +694,8 @@ class ExactReviewQualification(unittest.TestCase):
 
     def test_current_input_auth_refuses_partial_failed_wrong_attempt_or_pre_run_proofs(self):
         for mutation in ('failed-job', 'missing-job', 'wrong-attempt-artifact', 'expired-artifact',
-                         'pre-run-job', 'pre-run-artifact', 'wrong-current-attempt', 'wrong-current-source',
+                         'pre-run-job', 'pre-run-artifact', 'pre-job-artifact', 'post-job-artifact',
+                         'wrong-current-attempt', 'wrong-current-source',
                          'wrong-job-attempt', 'duplicate-job-id', 'duplicate-artifact-id', 'old-two-shard-cohort'):
             environment, run, jobs, artifacts, now, fetch = self.current_input_fixture()
             if mutation == 'failed-job': jobs['jobs'][0]['conclusion'] = 'failure'
@@ -680,6 +704,8 @@ class ExactReviewQualification(unittest.TestCase):
             elif mutation == 'expired-artifact': artifacts['artifacts'][0]['expired'] = True
             elif mutation == 'pre-run-job': jobs['jobs'][0]['started_at'] = '2026-12-14T23:00:00Z'
             elif mutation == 'pre-run-artifact': artifacts['artifacts'][0]['created_at'] = '2026-12-14T23:00:00Z'
+            elif mutation == 'pre-job-artifact': artifacts['artifacts'][0]['created_at'] = '2026-12-15T00:00:59Z'
+            elif mutation == 'post-job-artifact': artifacts['artifacts'][0]['updated_at'] = '2026-12-15T00:03:01Z'
             elif mutation == 'wrong-current-attempt': run['run_attempt'] = 1
             elif mutation == 'wrong-current-source': run['head_sha'] = 'c' * 40
             elif mutation == 'wrong-job-attempt': jobs['jobs'][0]['run_attempt'] = 1
@@ -1640,3 +1666,130 @@ fn main() {
                     self.assertNotIn(os.path.relpath(deps / (name+'-0123456789abcdef'), root), patterns)
                 self.assertEqual(os.path.relpath(deps / 'other_test', root) not in patterns, fallback_fits)
             self.assertEqual(inputs, {path:path.read_bytes() for path in inputs})
+
+
+class R15FinalizerOnlyRecovery(unittest.TestCase):
+    """The exact R15 producer set is reused; only current finalizers execute."""
+    def setUp(self):
+        self.h = AuthenticatedProducerRecovery()
+        self.h.setUp()
+        self.addCleanup(self.h.doCleanups)
+        h = self.h
+        h.original.update(id=50090190719, run_attempt=1, head_sha=reuse.RECOVERY_R15_SHA, event='workflow_dispatch')
+        ordinary=next(job for job in h.jobs['jobs']if job['name']=='verify-ordinary')
+        h.logs[ordinary['id']]=h.runner_log(h.ordinary_script,{'GZ_COVERAGE_BASE':''})
+        h.environment.update(GZ_CI_PRIOR_RUN_ID='50090190719', GZ_CI_PRIOR_RUN_ATTEMPT='1')
+        h.environment.pop('GZ_CI_RENDERER_INDEX_SHA_3')
+        self.now = datetime(2026,12,15,1,5,tzinfo=timezone.utc)
+        expression = ("github.event_name == 'workflow_dispatch' && inputs.recovery_run == '50090190719' "
+            "&& inputs.recovery_attempt == '1' && 'verify-core-renderer (reused)' || format('verify-core-renderer ({0})', matrix.shard)")
+        h.workflow = h.workflow.replace("${{ format('verify-core-renderer ({0})', matrix.shard) }}", '${{ '+expression+' }}')
+        for job in h.jobs['jobs']:
+            job.update(run_id=50090190719, run_attempt=1, head_sha=reuse.RECOVERY_R15_SHA)
+        for card in h.artifacts['artifacts']:
+            card['name'] = card['name'].replace('-10-2', '-50090190719-1')
+            card['workflow_run'].update(id=50090190719, head_sha=reuse.RECOVERY_R15_SHA)
+        for job in h.refresh_jobs['jobs']:
+            if job['name'] == 'verify-core-renderer (3)':
+                job.update(name=expression, conclusion='skipped', steps=[])
+        h.refresh_artifacts = {'total_count':0, 'artifacts':[]}
+
+    def fetch(self, path):
+        h = self.h
+        if path.endswith('/runs/50090190719'): return h.original
+        if '/runs/50090190719/attempts/1/jobs?' in path: return h.jobs
+        if '/runs/50090190719/artifacts?' in path: return h.artifacts
+        return h.fetch(path)
+
+    def git(self, root, *arguments, **unused):
+        h = self.h
+        if arguments in (('show', reuse.RECOVERY_R15_SHA+':'+reuse.WORKFLOW),
+                         ('show', h.candidate+':'+reuse.WORKFLOW)): return h.workflow.encode()
+        if arguments == ('rev-parse', reuse.RECOVERY_R15_SHA+'^'): return h.base.encode()+b'\n'
+        self.fail('unexpected exact R15 Git read '+repr(arguments))
+
+    def policy(self, root, original, current):
+        self.assertEqual(original, reuse.RECOVERY_R15_SHA)
+        return dict(self.h.policy(root, original, current), baseline_tree=reuse.RECOVERY_R15_TREE)
+
+    def authenticate(self, **environment):
+        h = self.h
+        with patch.object(reuse,'recovery_git',side_effect=self.git):
+            return reuse.authenticate_recovery_inputs(dict(h.environment, **environment), self.fetch,
+                self.now, log_fetch=lambda job:h.logs[job], source_policy=self.policy)
+
+    def test_all_thirteen_original_producers_remain_exact_and_no_current_refresh_is_required(self):
+        for role, expected in (('verify-core',9), ('verify-renderer',4)):
+            proof = self.authenticate(CHECK_NAME=role)
+            self.assertEqual((proof['source_sha'], proof['run_id'], proof['attempt']),
+                             (reuse.RECOVERY_R15_SHA,50090190719,1))
+            self.assertEqual(len(proof['recovery']['producer_jobs']),13)
+            self.assertEqual(len(proof['role_artifacts']),expected)
+            self.assertNotIn('refresh',proof['recovery'])
+            self.assertEqual(proof['recovery']['deadline_policy'],'per-job-v1')
+            self.assertEqual(proof['recovery']['producer']['coverage_base'],self.h.base)
+            self.assertEqual(proof['recovery']['aggregate_log_cards']['verify-ordinary']['coverage_base_origin'],
+                             'authenticated-empty-dispatch-parent')
+            self.assertEqual(proof['index_sha256']['renderer']['3'],
+                self.h.fields['GZ_CI_'+('RENDERER' if role=='verify-core' else 'COMPANION')+'_INDEX_SHA_3'])
+
+    def test_wrong_original_or_attempt_and_executed_skipped_roles_fail_closed(self):
+        h=self.h
+        for fault in ('wrong_sha','failed_producer','missing_artifact','changed_index','empty_push_base','absent_dispatch_base', 'executed_current_producer'):
+            original,jobs,artifacts,logs,current=deepcopy((h.original,h.jobs,h.artifacts,h.logs,h.refresh_jobs))
+            if fault=='wrong_sha':h.original['head_sha']='f'*40
+            elif fault=='failed_producer':h.jobs['jobs'][1]['conclusion']='failure'
+            elif fault=='missing_artifact':h.artifacts['artifacts'].pop();h.artifacts['total_count']-=1
+            elif fault=='empty_push_base':h.original['event']='push'
+            elif fault=='absent_dispatch_base':
+                ordinary=next(job for job in h.jobs['jobs']if job['name']=='verify-ordinary')
+                h.logs[ordinary['id']]=h.runner_log(h.ordinary_script,{})
+            elif fault=='changed_index':
+                core=next(job for job in h.jobs['jobs']if job['name']=='verify-core')
+                h.logs[core['id']]=h.logs[core['id']].replace(b'GZ_CI_RENDERER_INDEX_SHA_3:', b'GZ_CI_UNKNOWN_INDEX_SHA_3:')
+            else:h.refresh_jobs['jobs'][2].update(conclusion='success',steps=[{'conclusion':'success'}])
+            with self.subTest(fault=fault),self.assertRaises(ValueError):self.authenticate()
+            h.original,h.jobs,h.artifacts,h.logs,h.refresh_jobs=original,jobs,artifacts,logs,current
+        with self.assertRaises(ValueError):self.authenticate(GZ_CI_PRIOR_RUN_ATTEMPT='2')
+
+    def completed(self):
+        h=self.h
+        run=dict(h.current,status='completed',conclusion='success',updated_at='2026-12-15T01:00:10Z')
+        jobs=deepcopy(h.refresh_jobs);artifacts={'total_count':2,'artifacts':[]}
+        for index,job in enumerate(jobs['jobs']):
+            if job['name']not in('verify-core','verify-renderer'):continue
+            job.update(status='completed',conclusion='success',started_at='2026-12-15T00:30:00Z',completed_at='2026-12-15T01:00:00Z')
+            job['steps']=[dict(name=name,number=i+1,status='completed',conclusion='success')for i,name in enumerate(
+                ('Authenticate completed producer inputs for recovery','Run python3 scripts/verify.py'))]
+            if job['name']=='verify-core':job['steps'].append(dict(name='Run fresh recovery tooling regressions',number=3,status='completed',conclusion='success'))
+            h.logs[job['id']]=h.runner_log('python3 scripts/ci_qualification_reuse.py --prepare-recovery',
+                {'GZ_CI_PRIOR_RUN_ID':'50090190719','GZ_CI_PRIOR_RUN_ATTEMPT':'1'})
+            artifacts['artifacts'].append(dict(id=700+index,name=f'{reuse.ROLE_ARTIFACTS[job["name"]]}-20-2',
+                expired=False,size_in_bytes=100,digest='sha256:'+'e'*64,expires_at='2026-12-16T00:00:00Z',
+                created_at='2026-12-15T00:55:00Z',updated_at='2026-12-15T01:00:00Z',workflow_run=dict(id=20,head_sha=h.candidate)))
+        return run,jobs,artifacts
+
+    def test_completed_two_finalizers_qualify_after_goal_but_not_past_their_watchdogs(self):
+        h=self.h
+        def check(run,jobs,artifacts):
+            def fetch(path):
+                if '/runs/20/attempts/2/jobs?'in path:return jobs
+                if '/runs/20/artifacts?'in path:return artifacts
+                return self.fetch(path)
+            with patch.object(reuse,'recovery_git',side_effect=self.git):
+                return reuse.complete_recovery_review(run,jobs,artifacts,h.candidate,h.environment,fetch,self.now,
+                    reuse.timestamp('2026-12-15T02:00:00Z'),log_fetch=lambda job:h.logs[job],source_policy=self.policy)
+        run,jobs,artifacts=self.completed()
+        proof=check(run,jobs,artifacts)
+        self.assertEqual(len(proof['recovery']['producer_jobs']),13)
+        self.assertNotIn('refresh',proof['recovery'])
+        for fault in ('long_finalizer','late_upload','extra_refresh_artifact','failed_finalizer','missing_tooling','failed_tooling'):
+            r,j,a=deepcopy((run,jobs,artifacts))
+            final=next(row for row in j['jobs']if row['name']=='verify-core')
+            if fault=='long_finalizer':final['started_at']='2026-12-15T00:16:00Z'
+            elif fault=='late_upload':a['artifacts'][0]['updated_at']='2026-12-15T01:00:01Z'
+            elif fault=='extra_refresh_artifact':a['artifacts'].append(dict(a['artifacts'][0],id=999,name='core-renderer-inputs-shard3-20-2'));a['total_count']+=1
+            elif fault=='missing_tooling':final['steps']=[step for step in final['steps']if step['name']!='Run fresh recovery tooling regressions']
+            elif fault=='failed_tooling':next(step for step in final['steps']if step['name']=='Run fresh recovery tooling regressions')['conclusion']='failure'
+            else:final['conclusion']='failure'
+            with self.subTest(fault=fault),self.assertRaises(ValueError):check(r,j,a)

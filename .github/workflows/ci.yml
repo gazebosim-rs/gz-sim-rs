@@ -1,6 +1,8 @@
 name: simulator
 on:
   push:
+    branches-ignore:
+      - review/r15-job-deadlines-20261217
   pull_request:
   workflow_dispatch:
     inputs:
@@ -20,6 +22,8 @@ concurrency:
   cancel-in-progress: true
 env:
   GZ_VERIFY_WORK_SECONDS: '2640'
+  # 45 minutes is a delivery goal; each owned job still has a finite watchdog.
+  GZ_CI_DEADLINE_POLICY: per-job-v1
   GZ_CI_RUN_NAME: profiles-ci-${{ github.run_id }}-${{ github.run_attempt }}
   # API run.head_sha may be the PR head while checkout remains its merge Source.
   GZ_CI_RUN_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -58,6 +62,7 @@ jobs:
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args):
                   raise ValueError('deadline API redirect refused')
+          job_started_monotonic, job_started_utc = time.monotonic(), time.time()
           repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
           if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
               raise ValueError('invalid CI identity')
@@ -87,14 +92,16 @@ jobs:
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
-          utc_deadline = created + timedelta(minutes=44)
-          remaining = min(2640, utc_deadline.timestamp() - time.time())
-          if remaining <= 0:
-              raise ValueError('shared workflow deadline already exhausted in queue/setup')
-          deadline = time.monotonic() + remaining
+          # Prerequisite/queue age is reported, not deducted from this job.
+          # GitHub's existing 44-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
+          deadline = job_started_monotonic + 2640
+          if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
+              raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
               output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write(f'GZ_CI_PREREQUISITE_SECONDS={job_started_utc-created.timestamp():.6f}\n')
               output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
           PYTHON
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -618,6 +625,7 @@ jobs:
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args):
                   raise ValueError('deadline API redirect refused')
+          job_started_monotonic, job_started_utc = time.monotonic(), time.time()
           repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
           if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
               raise ValueError('invalid CI identity')
@@ -647,14 +655,16 @@ jobs:
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
-          utc_deadline = created + timedelta(minutes=44)
-          remaining = min(2640, utc_deadline.timestamp() - time.time())
-          if remaining <= 0:
-              raise ValueError('shared workflow deadline already exhausted in queue/setup')
-          deadline = time.monotonic() + remaining
+          # Prerequisite/queue age is reported, not deducted from this job.
+          # GitHub's existing 44-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
+          deadline = job_started_monotonic + 2640
+          if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
+              raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
               output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write(f'GZ_CI_PREREQUISITE_SECONDS={job_started_utc-created.timestamp():.6f}\n')
               output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
           PYTHON
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -1136,13 +1146,13 @@ jobs:
             ${{ env.GZ_VERIFY_BUILD_CACHE }}
           key: ${{ steps.cache_restore.outputs.cache-primary-key }}
   verify-core-renderer:
-    name: ${{ format('verify-core-renderer ({0})', matrix.shard) }}
+    name: ${{ github.event_name == 'workflow_dispatch' && inputs.recovery_run == '50090190719' && inputs.recovery_attempt == '1' && 'verify-core-renderer (reused)' || format('verify-core-renderer ({0})', matrix.shard) }}
     if: >-
-      (github.event_name == 'push' ||
+      (!(github.event_name == 'workflow_dispatch' && inputs.recovery_run == '50090190719' && inputs.recovery_attempt == '1') && (github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.full_name == github.repository) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name &&
-       github.event.pull_request.head.repo.full_name != github.repository))
+       github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
     timeout-minutes: 44
     strategy:
@@ -1176,6 +1186,7 @@ jobs:
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args):
                   raise ValueError('deadline API redirect refused')
+          job_started_monotonic, job_started_utc = time.monotonic(), time.time()
           repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
           if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
               raise ValueError('invalid CI identity')
@@ -1205,14 +1216,16 @@ jobs:
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
-          utc_deadline = created + timedelta(minutes=44)
-          remaining = min(2640, utc_deadline.timestamp() - time.time())
-          if remaining <= 0:
-              raise ValueError('shared workflow deadline already exhausted in queue/setup')
-          deadline = time.monotonic() + remaining
+          # Prerequisite/queue age is reported, not deducted from this job.
+          # GitHub's existing 44-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
+          deadline = job_started_monotonic + 2640
+          if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
+              raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
               output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write(f'GZ_CI_PREREQUISITE_SECONDS={job_started_utc-created.timestamp():.6f}\n')
               output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
           PYTHON
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -1736,6 +1749,7 @@ jobs:
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args):
                   raise ValueError('deadline API redirect refused')
+          job_started_monotonic, job_started_utc = time.monotonic(), time.time()
           repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
           if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
               raise ValueError('invalid CI identity')
@@ -1765,14 +1779,16 @@ jobs:
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
-          utc_deadline = created + timedelta(minutes=44)
-          remaining = min(2640, utc_deadline.timestamp() - time.time())
-          if remaining <= 0:
-              raise ValueError('shared workflow deadline already exhausted in queue/setup')
-          deadline = time.monotonic() + remaining
+          # Prerequisite/queue age is reported, not deducted from this job.
+          # GitHub's existing 44-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
+          deadline = job_started_monotonic + 2640
+          if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
+              raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
               output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write(f'GZ_CI_PREREQUISITE_SECONDS={job_started_utc-created.timestamp():.6f}\n')
               output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
           PYTHON
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -2293,6 +2309,7 @@ jobs:
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args):
                   raise ValueError('deadline API redirect refused')
+          job_started_monotonic, job_started_utc = time.monotonic(), time.time()
           repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
           if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
               raise ValueError('invalid CI identity')
@@ -2322,14 +2339,16 @@ jobs:
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
-          utc_deadline = created + timedelta(minutes=44)
-          remaining = min(2640, utc_deadline.timestamp() - time.time())
-          if remaining <= 0:
-              raise ValueError('shared workflow deadline already exhausted in queue/setup')
-          deadline = time.monotonic() + remaining
+          # Prerequisite/queue age is reported, not deducted from this job.
+          # GitHub's existing 44-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
+          deadline = job_started_monotonic + 2640
+          if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
+              raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
               output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write(f'GZ_CI_PREREQUISITE_SECONDS={job_started_utc-created.timestamp():.6f}\n')
               output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
           PYTHON
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -2372,6 +2391,49 @@ jobs:
           remaining_budget(os.environ, reserve=120)
           PYTHON
           rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Run fresh recovery tooling regressions
+        if: steps.qualification.outputs.reused != 'true' && github.event_name == 'workflow_dispatch' && inputs.recovery_run == '50090190719' && inputs.recovery_attempt == '1'
+        timeout-minutes: 10
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import sys
+          import time
+          sys.path.insert(0, 'scripts')
+          from profile_process import remaining_budget, run
+          remaining_budget(os.environ, reserve=120)
+          directory = Path('artifacts/verification/recovery-tooling')
+          directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+          names = ('test_ci_qualification_reuse.py', 'test_verification_workflow.py', 'test_staged_reuse.py')
+          inputs = ('.github/workflows/ci.yml', 'scripts/ci_qualification_reuse.py', 'scripts/verify.py',
+                    *('tests/' + name for name in names))
+          record = dict(schema=1, source_sha=os.environ['GITHUB_SHA'], passed=False, tests=[],
+                        source_files={name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in inputs})
+          started = time.monotonic()
+          try:
+              for name in names:
+                  remaining_budget(os.environ, reserve=120)
+                  command = ['python3', '-m', 'unittest', 'discover', '-s', 'tests', '-p', name]
+                  label = name.removesuffix('.py')
+                  result = run(command, cwd=Path.cwd(), env=dict(os.environ), directory=directory,
+                               label=label, timeout=180, output_limit=8*1024**2, termination_grace=10)
+                  record['tests'].append(dict(command=command, label=label, actual_exit_code=result.returncode))
+                  print(result.stdout, end='', flush=True)
+                  print(result.stderr, end='', file=sys.stderr, flush=True)
+              record['passed'] = all(row['actual_exit_code'] == 0 for row in record['tests'])
+          except BaseException as error:
+              record['error'] = repr(error)
+              raise
+          finally:
+              record['elapsed_seconds'] = time.monotonic() - started
+              with (directory/'result.json').open('x') as output:
+                  output.write(json.dumps(record, sort_keys=True, indent=2) + '\n')
+          remaining_budget(os.environ, reserve=120)
+          raise SystemExit(0 if record['passed'] else 1)
+          PYTHON
       - name: Admit original window for ordinary core inputs
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 1
@@ -2425,7 +2487,7 @@ jobs:
           merge-multiple: false
           path: artifacts/ci-inputs/.core-shard-downloads
       - name: Admit original window for refreshed renderer shard3
-        if: steps.qualification.outputs.reused != 'true' && (inputs.recovery_run != '' || inputs.recovery_attempt != '')
+        if: steps.qualification.outputs.reused != 'true' && (inputs.recovery_run != '' || inputs.recovery_attempt != '') && !(inputs.recovery_run == '50090190719' && inputs.recovery_attempt == '1')
         timeout-minutes: 1
         run: |
           python3 - <<'PYTHON'
@@ -2438,7 +2500,7 @@ jobs:
               raise SystemExit('original deadline required for refreshed artifact')
           PYTHON
       - name: Download refreshed renderer shard3
-        if: steps.qualification.outputs.reused != 'true' && (inputs.recovery_run != '' || inputs.recovery_attempt != '')
+        if: steps.qualification.outputs.reused != 'true' && (inputs.recovery_run != '' || inputs.recovery_attempt != '') && !(inputs.recovery_run == '50090190719' && inputs.recovery_attempt == '1')
         timeout-minutes: 10
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -2514,7 +2576,7 @@ jobs:
           if not run_id.isdecimal() or not attempt.isdecimal():
               raise ValueError('invalid native artifact run identity')
           expected={name.format(run_id=run_id, attempt=attempt):relative for name,relative in {'core-headless-inputs-shard0-{run_id}-{attempt}': 'headless/shard0', 'core-headless-inputs-shard1-{run_id}-{attempt}': 'headless/shard1', 'core-headless-inputs-shard2-{run_id}-{attempt}': 'headless/shard2', 'core-headless-inputs-shard3-{run_id}-{attempt}': 'headless/shard3', 'core-renderer-inputs-shard0-{run_id}-{attempt}': 'renderer/shard0', 'core-renderer-inputs-shard1-{run_id}-{attempt}': 'renderer/shard1', 'core-renderer-inputs-shard2-{run_id}-{attempt}': 'renderer/shard2', 'core-renderer-inputs-shard3-{run_id}-{attempt}': 'renderer/shard3'}.items()}
-          if 'GZ_CI_INPUT_RUN_ID' in os.environ:
+          if 'GZ_CI_INPUT_RUN_ID' in os.environ and (run_id,attempt)!=('50090190719','1'):
               original=f'core-renderer-inputs-shard3-{run_id}-{attempt}'
               destination=expected.pop(original)
               expected[f'core-renderer-inputs-shard3-{os.environ["GITHUB_RUN_ID"]}-{os.environ["GITHUB_RUN_ATTEMPT"]}']=destination
@@ -2596,6 +2658,7 @@ jobs:
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args):
                   raise ValueError('deadline API redirect refused')
+          job_started_monotonic, job_started_utc = time.monotonic(), time.time()
           repo, run_id = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
           if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or not run_id.isdecimal():
               raise ValueError('invalid CI identity')
@@ -2625,14 +2688,16 @@ jobs:
           created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
-          utc_deadline = created + timedelta(minutes=44)
-          remaining = min(2640, utc_deadline.timestamp() - time.time())
-          if remaining <= 0:
-              raise ValueError('shared workflow deadline already exhausted in queue/setup')
-          deadline = time.monotonic() + remaining
+          # Prerequisite/queue age is reported, not deducted from this job.
+          # GitHub's existing 44-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
+          deadline = job_started_monotonic + 2640
+          if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
+              raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               output.write(f'GZ_VERIFY_DEADLINE={deadline:.9f}\n')
               output.write(f'GZ_CI_DEADLINE_UTC={utc_deadline.isoformat()}\n')
+              output.write(f'GZ_CI_PREREQUISITE_SECONDS={job_started_utc-created.timestamp():.6f}\n')
               output.write('GZ_VERIFY_BUILD_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'gz-sim-verification-build') + '\n')
           PYTHON
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

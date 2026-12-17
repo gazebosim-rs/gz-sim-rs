@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 VERIFIER = Path(__file__).resolve().parents[1]/'scripts/verify.py'
 HELPERS = {'staged_reuse_read', 'staged_reuse_tree', 'staged_reuse_policy',
-           'staged_reuse_data', 'staged_reuse_package',
+           'staged_reuse_data', 'staged_reuse_package', 'staged_reuse_source_baseline',
            'validate_staged_reuse', 'retain_staged_reuse', 'staged_reuse'}
 
 
@@ -149,6 +149,71 @@ class StagedReuse(unittest.TestCase):
 
     def validate(self):
         return self.verify.validate_staged_reuse(self.proof, self.digest, self.tree)
+
+    def enable_source_only(self):
+        self.artifacts = {label: self.artifacts[label] for label in ('normal', 'stage', 'local_data')}
+        self.refresh()
+        self.source_pins = dict(commit=self.parent, tree=self.before, stage=self.packet.name,
+            sha256={label: card['sha256'] for label, card in self.artifacts.items()})
+        # Real Git/packet/fresh-check tests use synthetic commits; production pins
+        # are tested separately and cannot select this fixture in the product.
+        self.context.enter_context(patch.object(self.verify, 'staged_reuse_source_baseline',
+                                               return_value=self.source_pins))
+
+    def test_source_only_is_pinned_and_cannot_drop_package_cards_from_other_baselines(self):
+        pinned = self.verify.staged_reuse_source_baseline()
+        self.assertEqual(pinned['commit'], '9dd3e4cc83db3622e46433ba860d02bb6b7e05de')
+        self.assertEqual(pinned['tree'], '89a1404d19a50968134ec1253755d1107e1e7457')
+        self.assertEqual(set(pinned['sha256']), {'normal', 'stage', 'local_data'})
+        self.artifacts = {label: self.artifacts[label] for label in pinned['sha256']}
+        self.refresh()
+        with self.assertRaisesRegex(ValueError, 'exact audited baseline'):
+            self.validate()
+
+    def test_source_only_executes_fresh_checks_without_package_or_application_claim(self):
+        self.enable_source_only()
+        self.test_actual_export_executes_fresh_python_and_retains_only_explicit_references()
+        output = next((self.root/'artifacts/staged').iterdir())
+        receipt = json.loads((output/'staged-reuse.json').read_text())
+        self.assertEqual(receipt['qualification_scope'], 'source-only')
+        self.assertFalse(receipt['package_or_application_reused'])
+        self.assertEqual(set(receipt['baseline']['artifact_cards']), {'normal', 'stage', 'local_data'})
+
+    def test_source_only_pin_and_card_domain_changes_refuse_before_export(self):
+        self.enable_source_only()
+        for field in ('commit', 'tree', 'stage', 'normal', 'stage_digest', 'local_data', 'extra_card'):
+            with self.subTest(field=field):
+                saved = json.loads(json.dumps(self.source_pins))
+                if field in ('commit', 'tree', 'stage'):
+                    self.source_pins[field] = '0'*40
+                elif field == 'extra_card':
+                    self.artifacts['package_data'] = dict(self.artifacts['normal'])
+                    self.refresh()
+                else:
+                    key = 'stage' if field == 'stage_digest' else field
+                    self.source_pins['sha256'][key] = '0'*64
+                with patch.object(self.verify, 'staged_workspace') as export:
+                    with self.assertRaises(ValueError): self.verify.staged()
+                    export.assert_not_called()
+                self.source_pins.clear(); self.source_pins.update(saved)
+                self.artifacts.pop('package_data', None); self.refresh()
+
+    def test_source_only_preserves_product_and_existing_gate_closure(self):
+        self.enable_source_only()
+        self.test_product_lock_mode_and_existing_gate_changes_refuse_before_export()
+
+    def test_source_only_fresh_failures_remain_failed(self):
+        self.enable_source_only()
+        self.test_independent_fresh_failures_are_all_collected_without_rust_or_false_pass()
+
+    def test_source_only_still_requires_original_raw_and_no_late_stop(self):
+        self.enable_source_only()
+        marker = Path(self.artifacts['local_data']['path']).with_suffix('.stopped.json')
+        marker.touch()
+        with self.assertRaisesRegex(ValueError, 'late stop marker'): self.validate()
+        marker.unlink()
+        (self.packet/'original.profraw').unlink()
+        with self.assertRaisesRegex(ValueError, 'no longer available'): self.validate()
 
     def enable_main_coverage(self):
         local = json.loads(Path(self.artifacts['local_data']['path']).read_text())
