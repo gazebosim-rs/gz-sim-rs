@@ -40,3 +40,18 @@ active slot of the chunk and zeroes the remaining reporting slots. Summing
 the selected points gives the force impulse on that manifold exactly once.
 The solver still uses its separate warm-start fields. Recording defaults
 off, and its configuration is omitted from serialized integration parameters.
+
+R15 adds a default-off observation of selected rigid impulse-joint reactions.
+The staged scalar and SIMD joint builders retain the child COM used to construct
+that substep's rows. After the biased solve and velocity relaxation, the observer
+sums each actual orthogonalized row's final applied impulse once, including an
+applied warm-start seed. It shifts the resulting child COM moment to the caller's
+fixed world reference before accumulating across native substeps. SIMD padding
+is counted once per real joint. No solver coefficient, physical input, iteration,
+cache seed, velocity or pose is changed. Observation fields are omitted from
+serialized state; the generation-checked observer setter does not invalidate
+physical joint assembly. With recording disabled there is no observer traversal,
+extra synchronization or heap buffer. The simulator admits only one ideal,
+unactuated, unlimited world-mounted revolute and validates a complete interval;
+this is not a general multibody or contact wrench interface.
+[Implementation and retained Rust controls](../../crates/gz-physics-rapier/src/joints/reaction.rs)

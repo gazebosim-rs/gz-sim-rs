@@ -10,7 +10,7 @@ pub(super) fn validate(
     magnetic_consumer: bool,
     air_speed_consumer: bool,
 ) -> Result<(), LoadError> {
-    validate_for_engine(world, magnetic_consumer, air_speed_consumer, false)
+    validate_for_engine(world, magnetic_consumer, air_speed_consumer, false, false)
 }
 
 pub(super) fn validate_for_engine(
@@ -18,6 +18,7 @@ pub(super) fn validate_for_engine(
     magnetic_consumer: bool,
     air_speed_consumer: bool,
     allow_local_robot: bool,
+    force_torque_consumer: bool,
 ) -> Result<(), LoadError> {
     let name = &world.name;
     require(world.joints.is_empty(), name, "world joints")?;
@@ -54,12 +55,16 @@ pub(super) fn validate_for_engine(
         "world atmosphere",
     )?;
     for model in &world.models {
-        validate_model(model, allow_local_robot)?;
+        validate_model(model, allow_local_robot, force_torque_consumer)?;
     }
     Ok(())
 }
 
-fn validate_model(model: &sdformat::Model, allow_local_robot: bool) -> Result<(), LoadError> {
+fn validate_model(
+    model: &sdformat::Model,
+    allow_local_robot: bool,
+    force_torque_consumer: bool,
+) -> Result<(), LoadError> {
     let name = &model.scoped_name;
     require(!model.enable_wind, name, "model wind")?;
     require(model.raw_namespace.is_none(), name, "model namespace")?;
@@ -108,10 +113,16 @@ fn validate_model(model: &sdformat::Model, allow_local_robot: bool) -> Result<()
         {
             require(axis.mimic.is_none(), &name, "joint mimic")?;
         }
-        require(joint.sensors.is_empty(), &name, "joint sensors")?;
+        require(
+            joint.sensors.is_empty()
+                || force_torque_consumer
+                    && joint.sensors.iter().all(|s| s.force_torque().is_some()),
+            &name,
+            "joint sensors",
+        )?;
     }
     for child in &model.models {
-        validate_model(child, allow_local_robot)?;
+        validate_model(child, allow_local_robot, force_torque_consumer)?;
     }
     Ok(())
 }

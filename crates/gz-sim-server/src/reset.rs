@@ -92,6 +92,20 @@ impl Server {
         } else {
             BTreeMap::new()
         };
+        let force_torque_publishers =
+            if gz_sim_scene::initial_force_torque_publications(&self.simulation)?
+                .next()
+                .is_some()
+            {
+                let occupied = force_torque_reserved_keys(
+                    &self.simulation,
+                    &self.world_io,
+                    &self.network_config,
+                )?;
+                force_torque::prepare_reset(self, &occupied)?
+            } else {
+                BTreeMap::new()
+            };
         let air_pressure_publishers =
             if gz_sim_scene::initial_air_pressure_publications(&self.simulation)?
                 .next()
@@ -325,6 +339,22 @@ impl Server {
             let occupied = if sim
                 .world()
                 .iter_entities()
+                .any(|entity| entity.contains::<gz_sim_scene::ForceTorquePublication>())
+            {
+                force_torque_reserved_keys(sim, &self.world_io, &self.network_config)?
+            } else {
+                BTreeSet::new()
+            };
+            let force_torques = force_torque::streams(
+                sim,
+                &self.world_io,
+                &self.network_config,
+                &occupied,
+                Some(&force_torque_publishers),
+            )?;
+            let occupied = if sim
+                .world()
+                .iter_entities()
                 .any(|entity| entity.contains::<gz_sim_scene::AirPressurePublication>())
             {
                 air_pressure_reserved_keys(sim, &self.world_io, &self.network_config)?
@@ -437,6 +467,7 @@ impl Server {
                 lidars,
                 altimeters,
                 contacts,
+                force_torques,
                 air_pressures,
                 air_speeds,
                 logical_cameras,
@@ -458,6 +489,7 @@ impl Server {
                 self.lidars = Vec::new();
                 self.altimeters = Vec::new();
                 self.contacts = Vec::new();
+                self.force_torques = Vec::new();
                 self.air_pressures = Vec::new();
                 self.air_speeds = Vec::new();
                 self.logical_cameras = Vec::new();
@@ -489,6 +521,7 @@ impl Server {
             lidars,
             altimeters,
             contacts,
+            force_torques,
             air_pressures,
             air_speeds,
             logical_cameras,
@@ -504,6 +537,7 @@ impl Server {
                 self.lidars = Vec::new();
                 self.altimeters = Vec::new();
                 self.contacts = Vec::new();
+                self.force_torques = Vec::new();
                 self.air_pressures = Vec::new();
                 self.air_speeds = Vec::new();
                 self.logical_cameras = Vec::new();
@@ -523,6 +557,7 @@ impl Server {
         self.lidars = lidars;
         self.altimeters = altimeters;
         self.contacts = contacts;
+        self.force_torques = force_torques;
         self.air_pressures = air_pressures;
         self.air_speeds = air_speeds;
         self.logical_cameras = logical_cameras;

@@ -1,6 +1,38 @@
 use crate::dynamics::{GenericJoint, ImpulseJointHandle, RigidBodyHandle};
 use crate::math::SpatialVector;
 
+/// Applied child-side rigid-joint impulse integrated over the observed native substeps.
+/// The world-space reference point is fixed for this observation interval. This
+/// optional observer is never used as a solver input or warm-start cache.
+#[cfg(feature = "dim3")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JointReaction {
+    /// Fixed world-space point about which the angular impulse is reported.
+    pub reference: crate::math::Vector,
+    /// Parent-to-child world linear impulse, in N s.
+    pub linear_impulse: crate::math::Vector,
+    /// Parent-to-child world moment impulse about the reference, in N m s.
+    pub angular_impulse: crate::math::Vector,
+    /// Sum of the native substep durations actually observed, in seconds.
+    pub duration: crate::math::Real,
+    /// Number of observed native solver substeps.
+    pub substeps: usize,
+}
+
+#[cfg(feature = "dim3")]
+impl JointReaction {
+    /// Start an empty observation at a caller-supplied fixed world reference.
+    pub fn new(reference: crate::math::Vector) -> Self {
+        Self {
+            reference,
+            linear_impulse: crate::math::Vector::ZERO,
+            angular_impulse: crate::math::Vector::ZERO,
+            duration: 0.0,
+            substeps: 0,
+        }
+    }
+}
+
 #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug, PartialEq)]
 /// An impulse-based joint attached to two bodies.
@@ -21,6 +53,11 @@ pub struct ImpulseJoint {
 
     /// The impulses applied by this joint.
     pub impulses: SpatialVector,
+
+    /// Selected interval observer, owned and cleared by the caller.
+    #[cfg(feature = "dim3")]
+    #[cfg_attr(feature = "serde-serialize", serde(skip))]
+    pub reaction: Option<JointReaction>,
 
     // A joint needs to know its handle to simplify its removal.
     pub(crate) handle: ImpulseJointHandle,

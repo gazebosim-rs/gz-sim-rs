@@ -162,7 +162,9 @@ pub(super) fn validate_model(
     let switchable = options.is_some();
     for joint in &model.joints {
         require(
-            joint.sensors.is_empty(),
+            joint.sensors.is_empty()
+                || engine == Some("rapier")
+                    && joint.sensors.iter().all(|s| s.force_torque().is_some()),
             &format!("{}::{}", model.scoped_name, joint.name),
             "joint sensors",
         )?;

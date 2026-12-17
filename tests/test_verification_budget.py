@@ -207,7 +207,6 @@ class VerificationCacheTests(unittest.TestCase):
     def test_exact_workspace_version_only_change_reuses_storage_without_mutating_inputs(self):
         import hashlib
         old_manifest, old_lock = self.workspace_version_inputs('1.2.0')
-        new_manifest, new_lock = self.workspace_version_inputs('1.3.0')
         manifest, locked = self.root/'Cargo.toml', self.root/'Cargo.lock'
         with patch.object(verify, 'WORKSPACE_CACHE_MANIFEST_SHA256', hashlib.sha256(old_manifest).hexdigest()), \
                 patch.object(verify, 'WORKSPACE_CACHE_LOCK_SHA256', hashlib.sha256(old_lock).hexdigest()):
@@ -215,21 +214,24 @@ class VerificationCacheTests(unittest.TestCase):
             with verify.build_cache() as old_namespace:
                 marker = verify.build_target('coverage-headless')/'compiler-product'
                 marker.write_bytes(b'build product, never a test result')
-            manifest.write_bytes(new_manifest); locked.write_bytes(new_lock)
-            before = [(p.read_bytes(), p.stat().st_mtime_ns, p.stat().st_ino) for p in (manifest, locked)]
-            self.assertEqual(verify.compiler_input_digest(manifest), hashlib.sha256(old_manifest).hexdigest())
-            self.assertEqual(verify.compiler_input_digest(locked), hashlib.sha256(old_lock).hexdigest())
-            with verify.build_cache() as selected:
-                self.assertEqual(selected, old_namespace)
-                self.assertEqual(marker.read_bytes(), b'build product, never a test result')
-            self.assertEqual([(p.read_bytes(), p.stat().st_mtime_ns, p.stat().st_ino) for p in (manifest, locked)], before)
-            self.assertIn(b'1.3.0', manifest.read_bytes())
-            self.assertNotEqual(hashlib.sha256(locked.read_bytes()).hexdigest(), verify.compiler_input_digest(locked))
+            for version in ('1.3.0', '1.4.0'):
+                with self.subTest(version=version):
+                    new_manifest, new_lock = self.workspace_version_inputs(version)
+                    manifest.write_bytes(new_manifest); locked.write_bytes(new_lock)
+                    before = [(p.read_bytes(), p.stat().st_mtime_ns, p.stat().st_ino) for p in (manifest, locked)]
+                    self.assertEqual(verify.compiler_input_digest(manifest), hashlib.sha256(old_manifest).hexdigest())
+                    self.assertEqual(verify.compiler_input_digest(locked), hashlib.sha256(old_lock).hexdigest())
+                    with verify.build_cache() as selected:
+                        self.assertEqual(selected, old_namespace)
+                        self.assertEqual(marker.read_bytes(), b'build product, never a test result')
+                    self.assertEqual([(p.read_bytes(), p.stat().st_mtime_ns, p.stat().st_ino) for p in (manifest, locked)], before)
+                    self.assertIn(version.encode(), manifest.read_bytes())
+                    self.assertNotEqual(hashlib.sha256(locked.read_bytes()).hexdigest(), verify.compiler_input_digest(locked))
 
     def test_workspace_storage_projection_refuses_every_nonversion_semantic_change(self):
         import hashlib
         old_manifest, old_lock = self.workspace_version_inputs('1.2.0')
-        new_manifest, new_lock = self.workspace_version_inputs('1.3.0')
+        new_manifest, new_lock = self.workspace_version_inputs('1.4.0')
         manifest, locked = self.root/'Cargo.toml', self.root/'Cargo.lock'
         with patch.object(verify, 'WORKSPACE_CACHE_MANIFEST_SHA256', hashlib.sha256(old_manifest).hexdigest()), \
                 patch.object(verify, 'WORKSPACE_CACHE_LOCK_SHA256', hashlib.sha256(old_lock).hexdigest()):
@@ -240,13 +242,13 @@ class VerificationCacheTests(unittest.TestCase):
                 (manifest, new_manifest.replace(b'features = ["derive"]', b'features = []')),
                 (manifest, new_manifest+b'\n[profile.test]\nopt-level = 2\n'),
                 (manifest, new_manifest.replace(b'=1.0.229', b'=1.0.228')),
-                (manifest, new_manifest.replace(b'1.3.0', b'1.4.0')),
+                (manifest, new_manifest.replace(b'1.4.0', b'1.5.0')),
                 (locked, new_lock.replace(b'name = "external"\nversion = "1.3.0"', b'name = "external"\nversion = "1.2.0"')),
                 (locked, new_lock.replace(b'checksum = "'+b'a'*64, b'checksum = "'+b'b'*64)),
-                (locked, new_lock.replace(b'name = "gz-assets"\nversion = "1.3.0"', b'name = "gz-assets"\nversion = "1.2.0"')),
+                (locked, new_lock.replace(b'name = "gz-assets"\nversion = "1.4.0"', b'name = "gz-assets"\nversion = "1.3.0"')),
                 (locked, new_lock.replace(b'name = "gz-assets"', b'name = "unlisted-owned"')),
-                (locked, new_lock+b'\n[[package]]\nname = "gz-assets"\nversion = "1.3.0"\n'),
-                (locked, new_lock.replace(b'name = "gz-assets"\nversion = "1.3.0"', b'name = "gz-assets"\nversion = "1.3.0"\nsource = "registry+foreign"')),
+                (locked, new_lock+b'\n[[package]]\nname = "gz-assets"\nversion = "1.4.0"\n'),
+                (locked, new_lock.replace(b'name = "gz-assets"\nversion = "1.4.0"', b'name = "gz-assets"\nversion = "1.4.0"\nsource = "registry+foreign"')),
             ]
             for path, body in cases:
                 with self.subTest(path=path.name, change=hashlib.sha256(body).hexdigest()):
@@ -363,7 +365,7 @@ fn every_invocation_runs() {
         numerical = self.root / "crates/gz-physics-xpbd"
         (numerical / "src").mkdir(parents=True)
         (numerical / "Cargo.toml").write_text(
-            '[package]\nname = "gz-physics-xpbd"\nversion = "1.3.0"\nedition = "2024"\n')
+            '[package]\nname = "gz-physics-xpbd"\nversion = "1.4.0"\nedition = "2024"\n')
         (numerical / "src/lib.rs").write_text(r'''pub fn numerical_safety() -> bool {
     assert!(cfg!(debug_assertions), "numerical override must retain debug assertions");
     let maximum = std::hint::black_box(u8::MAX);
@@ -374,7 +376,7 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
 ''')
         (self.root / "Cargo.lock").write_text(
             'version = 4\n[[package]]\nname = "cache-unaffected"\nversion = "0.0.0"\n'
-            '[[package]]\nname = "gz-physics-xpbd"\nversion = "1.3.0"\n'
+            '[[package]]\nname = "gz-physics-xpbd"\nversion = "1.4.0"\n'
             '[[package]]\nname = "native-cache-control"\nversion = "0.0.0"\n'
             'dependencies = ["cache-unaffected", "gz-physics-xpbd"]\n')
         (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.1"\n')
@@ -383,14 +385,14 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
         current_contract = (ROOT / "planning/coverage-profiles.json").read_bytes()
         # Reconstruct the historical ABI-salt bytes independently of the
         # current workspace version; never rewrite the retained snapshot/salt.
-        legacy_contract = current_contract.replace(b'      "gz-physics-xpbd:1.3.0": 2,\n', b'')
+        legacy_contract = current_contract.replace(b'      "gz-physics-xpbd:1.4.0": 2,\n', b'')
         for package in (b'gz-physics-rapier', b'gz-physics-multifidelity'):
-            legacy_contract = legacy_contract.replace(package+b':1.3.0', package+b':1.2.0')
+            legacy_contract = legacy_contract.replace(package+b':1.4.0', package+b':1.2.0')
         self.assertNotEqual(legacy_contract, current_contract)
         self.assertEqual(hashlib.sha256(legacy_contract).hexdigest(), verify.COVERAGE_CACHE_ABI_SHA256)
         contract_path.write_bytes(legacy_contract)
         legacy_policy = dict(verify.TEST_PACKAGE_OPT_LEVELS)
-        del legacy_policy["gz-physics-xpbd:1.3.0"]
+        del legacy_policy["gz-physics-xpbd:1.4.0"]
         manifest = self.root / "crates/fixture/Cargo.toml"
         manifest.parent.mkdir(parents=True)
         manifest.write_text("fixture manifest input")

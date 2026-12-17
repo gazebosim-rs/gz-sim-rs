@@ -29,6 +29,7 @@ pub(super) use crate::air_pressure_io::AirPressureOutput;
 pub(super) use crate::air_speed_io::AirSpeedOutput;
 pub(super) use crate::altimeter_io::AltimeterOutput;
 pub(super) use crate::contact_io::ContactOutput;
+pub(super) use crate::force_torque_io::ForceTorqueOutput;
 pub(super) use crate::imu_io::ImuOutput;
 pub(super) use crate::joint_state_io::JointStateOutput;
 pub(super) use crate::lidar_io::LidarOutput;
@@ -163,6 +164,7 @@ fn queue_request(
 }
 
 pub(super) const CONTACT_FAILURE_INDEX: usize = 17;
+pub(super) const FORCE_TORQUE_FAILURE_INDEX: usize = 18;
 pub(super) const AIR_PRESSURE_FAILURE_INDEX: usize = 7;
 pub(super) const MAGNETOMETER_FAILURE_INDEX: usize = 8;
 pub(super) const JOINT_STATE_FAILURE_INDEX: usize = 9;
@@ -181,6 +183,7 @@ enum WorldWork {
     Lidar(u64, crate::lidar_io::LidarJob),
     Altimeter(u64, crate::altimeter_io::AltimeterJob),
     Contact(u64, crate::contact_io::ContactJob),
+    ForceTorque(u64, crate::force_torque_io::ForceTorqueJob),
     AirPressure(u64, crate::air_pressure_io::AirPressureJob),
     AirSpeed(u64, crate::air_speed_io::AirSpeedJob),
     LogicalCamera(u64, crate::logical_camera_io::LogicalCameraJob),
@@ -209,6 +212,10 @@ enum WorldWork {
     InstallContact(
         String,
         mpsc::SyncSender<std::result::Result<Arc<ContactOutput>, String>>,
+    ),
+    InstallForceTorque(
+        String,
+        mpsc::SyncSender<std::result::Result<Arc<ForceTorqueOutput>, String>>,
     ),
     InstallAirPressure(
         String,
@@ -300,7 +307,7 @@ pub(super) struct WorldIo {
     pub(super) rejected: Arc<AtomicU64>,
     pub(super) ingress_drops: Arc<AtomicU64>,
     pub(super) reply_failures: Arc<AtomicU64>,
-    pub(super) publication_failures: Arc<[AtomicU64; 18]>,
+    pub(super) publication_failures: Arc<[AtomicU64; 19]>,
     pub(super) epoch: Arc<AtomicU64>,
     pub(super) max_message_bytes: usize,
     capacity: usize,
@@ -443,7 +450,7 @@ impl WorldIo {
         let worker_poses = Arc::clone(&poses);
         let epoch = Arc::new(AtomicU64::new(0));
         let worker_epoch = Arc::clone(&epoch);
-        let publication_failures: Arc<[AtomicU64; 18]> =
+        let publication_failures: Arc<[AtomicU64; 19]> =
             Arc::new(std::array::from_fn(|_| AtomicU64::new(0)));
         let failures = Arc::clone(&publication_failures);
         let control_worker =
@@ -614,6 +621,12 @@ impl WorldIo {
                     mpsc::SyncSender<crate::contact_io::ContactId>,
                     mpsc::Receiver<crate::contact_io::ContactId>,
                 )> = None;
+                let mut force_torques: Option<crate::force_torque_io::ForceTorqueDeclarations> =
+                    None;
+                let mut force_torque_retirement: Option<(
+                    mpsc::SyncSender<crate::force_torque_io::ForceTorqueId>,
+                    mpsc::Receiver<crate::force_torque_io::ForceTorqueId>,
+                )> = None;
                 let mut air_pressures: Option<crate::air_pressure_io::AirPressureDeclarations> =
                     None;
                 let mut air_pressure_retirement: Option<(
@@ -717,6 +730,16 @@ impl WorldIo {
                         if declarations.is_empty() {
                             contacts = None;
                             contact_retirement = None;
+                        }
+                    }
+                    if let Some((_, retired)) = &force_torque_retirement {
+                        while retired.try_recv().is_ok() {}
+                    }
+                    if let Some(declarations) = &mut force_torques {
+                        declarations.reconcile(publication_session.is_closed());
+                        if declarations.is_empty() {
+                            force_torques = None;
+                            force_torque_retirement = None;
                         }
                     }
                     if let Some((_, retired)) = &air_pressure_retirement {
@@ -915,6 +938,7 @@ impl WorldIo {
                         || lidars.is_some()
                         || altimeters.is_some()
                         || contacts.is_some()
+                        || force_torques.is_some()
                         || air_pressures.is_some()
                         || air_speeds.is_some()
                         || logical_cameras.is_some()
@@ -1045,6 +1069,33 @@ impl WorldIo {
                             let declarations = contacts
                                 .get_or_insert_with(crate::contact_io::ContactDeclarations::new);
                             let (retired, _) = contact_retirement
+                                .get_or_insert_with(|| mpsc::sync_channel(capacity));
+                            let result = declarations
+                                .get_or_create(
+                                    &publication_session,
+                                    key,
+                                    &publication_process,
+                                    &publication_node,
+                                    retired.clone(),
+                                )
+                                .map_err(|error| error.to_string());
+                            let _ = receipt.try_send(result);
+                        }
+                        Ok(WorldWork::ForceTorque(generation, job)) => {
+                            if generation == worker_epoch.load(Ordering::Acquire)
+                                && force_torques
+                                    .as_ref()
+                                    .is_some_and(|declarations| declarations.publish(job).is_err())
+                            {
+                                failures[FORCE_TORQUE_FAILURE_INDEX]
+                                    .fetch_add(1, Ordering::Relaxed);
+                            }
+                        }
+                        Ok(WorldWork::InstallForceTorque(key, receipt)) => {
+                            let declarations = force_torques.get_or_insert_with(
+                                crate::force_torque_io::ForceTorqueDeclarations::new,
+                            );
+                            let (retired, _) = force_torque_retirement
                                 .get_or_insert_with(|| mpsc::sync_channel(capacity));
                             let result = declarations
                                 .get_or_create(
@@ -1628,6 +1679,23 @@ impl WorldIo {
             .map_err(Into::into)
     }
 
+    pub(super) fn force_torque_output(&self, key: String) -> Result<Arc<ForceTorqueOutput>> {
+        if self.reserved_keys().contains(&key) {
+            return Err("force_torque key collides with world publication or service".into());
+        }
+        if self.session.is_closed() {
+            return Err("world session is closed".into());
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let (receipt, ready) = mpsc::sync_channel(1);
+        self.incoming
+            .send_deadline(WorldWork::InstallForceTorque(key, receipt), deadline)
+            .map_err(|error| format!("force_torque setup admission failed: {error}"))?;
+        ready
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))?
+            .map_err(Into::into)
+    }
+
     pub(super) fn air_pressure_output(&self, key: String) -> Result<Arc<AirPressureOutput>> {
         if self.reserved_keys().contains(&key) {
             return Err("air-pressure key collides with world publication or service".into());
@@ -2055,6 +2123,22 @@ impl WorldIo {
             .try_send(WorldWork::Contact(
                 self.epoch.load(Ordering::Acquire),
                 crate::contact_io::ContactJob::new(output, bytes),
+            ))
+            .map_err(|_| "world publication queue unavailable".into())
+    }
+
+    pub(super) fn publish_force_torque(
+        &self,
+        output: &Arc<ForceTorqueOutput>,
+        bytes: Vec<u8>,
+    ) -> Result<()> {
+        if bytes.len() > self.max_message_bytes || self.session.is_closed() {
+            return Err("invalid force_torque publication".into());
+        }
+        self.incoming
+            .try_send(WorldWork::ForceTorque(
+                self.epoch.load(Ordering::Acquire),
+                crate::force_torque_io::ForceTorqueJob::new(output, bytes),
             ))
             .map_err(|_| "world publication queue unavailable".into())
     }

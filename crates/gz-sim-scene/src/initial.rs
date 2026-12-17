@@ -74,6 +74,9 @@ struct Node {
     altimeter_publication: Option<AltimeterPublication>,
     air_speed: Option<crate::air_speed::AirSpeed>,
     air_speed_publication: Option<AirSpeedPublication>,
+    force_torque_attachment: bool,
+    force_torque_sensor: Option<crate::force_torque::ForceTorqueSensor>,
+    force_torque_publication: Option<ForceTorquePublication>,
     contact_sensor: Option<crate::contact_sensor::ContactSensor>,
     contact_publication: Option<ContactPublication>,
     contact_collision: Option<crate::contact_sensor::CollisionBinding>,
@@ -347,6 +350,12 @@ pub(super) fn capture(sim: &mut Simulation) {
             altimeter_publication: entity.get::<AltimeterPublication>().cloned(),
             air_speed: entity.get::<crate::air_speed::AirSpeed>().cloned(),
             air_speed_publication: entity.get::<AirSpeedPublication>().cloned(),
+            force_torque_attachment: entity
+                .contains::<crate::force_torque::ForceTorqueAttachment>(),
+            force_torque_sensor: entity
+                .get::<crate::force_torque::ForceTorqueSensor>()
+                .cloned(),
+            force_torque_publication: entity.get::<ForceTorquePublication>().cloned(),
             contact_sensor: entity
                 .get::<crate::contact_sensor::ContactSensor>()
                 .cloned(),
@@ -1054,6 +1063,15 @@ pub fn reset_loaded_world<R>(
         if let Some(publication) = &node.air_speed_publication {
             entity.insert(publication.clone());
         }
+        if node.force_torque_attachment {
+            entity.insert(crate::force_torque::ForceTorqueAttachment);
+        }
+        if let Some(sensor) = &node.force_torque_sensor {
+            entity.insert(sensor.clone());
+        }
+        if let Some(publication) = &node.force_torque_publication {
+            entity.insert(publication.clone());
+        }
         if let Some(sensor) = &node.contact_sensor {
             entity.insert(sensor.clone());
         }
@@ -1180,6 +1198,7 @@ pub fn reset_loaded_world<R>(
     crate::air_speed::install(sim);
     crate::logical_camera::install(sim);
     crate::contact_sensor::install(sim);
+    crate::force_torque::install(sim);
     crate::pose_publisher::install(sim);
     crate::odometry_publisher::install(sim);
     crate::apply_link_wrench::install(sim);
@@ -1237,4 +1256,69 @@ pub fn initial_contact_publications_with_identity(
             .as_ref()
             .map(|m| (node.id.get(), node.kind, node.name.as_str(), m))
     }))
+}
+
+/// Immutable original force-torque metadata, including sensors restored after removal.
+pub fn initial_force_torque_publications(
+    sim: &Simulation,
+) -> Result<impl Iterator<Item = &ForceTorquePublication>, SceneResetError> {
+    let initial = sim
+        .world()
+        .get_resource::<InitialScene>()
+        .ok_or(SceneResetError::MissingInitialState)?;
+    Ok(initial
+        .0
+        .nodes
+        .iter()
+        .filter_map(|node| node.force_torque_publication.as_ref()))
+}
+/// Names include world scope; these records are independent of live ECS mutations.
+pub fn initial_force_torque_publications_with_identity(
+    sim: &Simulation,
+) -> Result<impl Iterator<Item = (u64, EntityKind, &str, &ForceTorquePublication)>, SceneResetError>
+{
+    let initial = sim
+        .world()
+        .get_resource::<InitialScene>()
+        .ok_or(SceneResetError::MissingInitialState)?;
+    Ok(initial.0.nodes.iter().filter_map(|node| {
+        node.force_torque_publication
+            .as_ref()
+            .map(|m| (node.id.get(), node.kind, node.name.as_str(), m))
+    }))
+}
+pub(super) fn owns_force_torque_sensor(
+    world: &World,
+    entity: Entity,
+    sensor: &crate::force_torque::ForceTorqueSensor,
+) -> bool {
+    let Some(id) = world.get::<EntityId>(entity).map(EntityId::get) else {
+        return false;
+    };
+    let Some(scene) = world.get_resource::<InitialScene>() else {
+        return false;
+    };
+    let Ok(index) = scene
+        .0
+        .nodes
+        .binary_search_by_key(&id, |node| node.id.get())
+    else {
+        return false;
+    };
+    let node = &scene.0.nodes[index];
+    node.force_torque_sensor
+        .as_ref()
+        .is_some_and(|s| crate::force_torque::same_binding(s, sensor))
+        && world.get::<Name>(entity).is_some_and(|n| n.0 == node.name)
+        && world
+            .get::<LocalName>(entity)
+            .is_some_and(|n| n.0 == node.local_name)
+        && world.get::<LocalPose>(entity).is_some_and(|p| {
+            p.0.translation == node.local.0.translation && p.0.rotation == node.local.0.rotation
+        })
+        && world
+            .get::<ChildOf>(entity)
+            .and_then(|p| world.get::<EntityId>(p.parent()))
+            .map(EntityId::get)
+            == node.parent
 }

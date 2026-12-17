@@ -1,3 +1,23 @@
+# R15 current bounded task and support boundary
+
+R14 is accepted on Main `32ac13ca92269147c12e8c3bc238dbac20c7f63d`.
+R15 passed local normal and independent DATA at commit `5b488b68` on Main
+`32ac13ca`. Integration onto Main `3ec266af` (Gazebo Rust 1.4.0) is pending
+combined-source qualification, hosted CI and final audit; R15 is not accepted.
+See [R15_FORCE_TORQUE.md](R15_FORCE_TORQUE.md) for the ideal world-mounted hinge
+reaction sensor, complete-step force/torque semantics, refusals and final gates.
+It adds no general manipulation, contact-wrench, noise or ROS 2 claim.
+
+Owned changes: optional solver reaction recording in the maintained Rapier fork
+and adapter; Scene typed joint sensor, schedule and reset/removal ownership;
+Server canonical Wrench and existing WorldIo weak leases. Regression sources are
+`gz-physics-rapier` joint-reaction tests, `gz-sim-scene` force-torque tests and
+fixture, and `gz-sim-server` force-torque wire/IO tests. Independent review
+precedes consolidated required checks; passed unchanged checks may be reused.
+The installed R14 distribution and its acceptance evidence remain unchanged.
+
+Earlier checkpoints below retain their historical status.
+
 ## Current support boundary: accepted R12; R13 contract preparation
 
 R12 organized 64 by 64 XYZ-only cloud is accepted on Main

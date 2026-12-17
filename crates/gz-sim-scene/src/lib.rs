@@ -22,6 +22,11 @@ pub use articulation::{
     ArticulationTier, FidelityError, articulation_root_pose, begin_model_free_coast,
     model_fidelity, set_model_fidelity, validate_model_demotion,
 };
+mod force_torque;
+pub use force_torque::{
+    ForceTorquePublication, ForceTorqueSample, clear_force_torque_interest,
+    set_force_torque_interest,
+};
 mod contact_sensor;
 pub use contact_sensor::{
     ContactIdentity, ContactPublication, ContactReading, ContactSample, MAX_CONTACT_POINTS,
@@ -153,6 +158,7 @@ pub use initial::{
     initial_altimeter_publications_with_identity, initial_apply_link_wrench_configuration,
     initial_contact_publications, initial_contact_publications_with_identity,
     initial_diff_drive_configurations, initial_diff_drive_configurations_with_identity,
+    initial_force_torque_publications, initial_force_torque_publications_with_identity,
     initial_ground_truth_odometry_publications,
     initial_ground_truth_odometry_publications_with_identity, initial_imu_publications,
     initial_joint_controller_configurations, initial_joint_controller_configurations_with_identity,
@@ -816,11 +822,13 @@ fn load_world_with_automatic_owner(
     let air_speed_consumer = air_speed::preflight(&sdf, world, engine)?;
     logical_camera::preflight(&sdf, world, engine)?;
     let contact_compounds = contact_sensor::preflight(&sdf, world, engine)?;
+    let force_torque_consumer = force_torque::preflight(&sdf, world, engine)?;
     producer_guard::validate_for_engine(
         world,
         magnetic_consumer,
         air_speed_consumer,
         engine == PhysicsEngine::MultiFidelity,
+        force_torque_consumer,
     )?;
     let contact_policy = contact_promotion_sdf::parse(world, engine)?;
     let primary_contact_plan = primary_contact::sdf::parse(&sdf, world, engine)?;
@@ -1127,6 +1135,7 @@ fn load_world_with_automatic_owner(
     air_speed::install(&mut sim);
     logical_camera::install(&mut sim);
     contact_sensor::install(&mut sim);
+    force_torque::install(&mut sim);
     magnetometer::install(&mut sim);
     joint_lifecycle::install(&mut sim);
     joint_force_lifecycle::install(&mut sim);
@@ -2158,6 +2167,7 @@ fn build_model(
             backend,
             construction,
         )?;
+        force_torque::spawn(sdf, model, context, sim, backend)?;
         for (pad, stiffness) in pad_stiffness {
             // A pad is bound to its own reduced slider after the graph exists.
             backend
@@ -2451,9 +2461,14 @@ fn sync_local_poses(
     }
 }
 
+type AttachedPoseUpdateFilter = (
+    With<AttachedPose>,
+    Without<force_torque::ForceTorqueAttachment>,
+);
+
 fn sync_attached_poses(
     parents: Query<(Entity, &WorldPose), Without<AttachedPose>>,
-    mut nodes: Query<(&ChildOf, &LocalPose, &mut WorldPose), With<AttachedPose>>,
+    mut nodes: Query<(&ChildOf, &LocalPose, &mut WorldPose), AttachedPoseUpdateFilter>,
 ) {
     let lookup = |id| *parents.get(id).expect("attached poses have link parents").1;
     let compose = |parent: WorldPose, local: &LocalPose| parent.compose(local.0);

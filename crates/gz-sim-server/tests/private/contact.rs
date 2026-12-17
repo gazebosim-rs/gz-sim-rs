@@ -723,7 +723,7 @@ fn appended_contact_failure_slot_does_not_relabel_any_retained_family() {
             c.ground_truth_odometry_failures,
         ]
     };
-    assert_eq!(server.world_io.publication_failures.len(), 18);
+    assert_eq!(server.world_io.publication_failures.len(), 19);
     assert_eq!(world_io::CONTACT_FAILURE_INDEX, 17);
     server.world_io.publication_failures[17].store(37, Ordering::Relaxed);
     assert_eq!(server.counters().contact_failures, 37);

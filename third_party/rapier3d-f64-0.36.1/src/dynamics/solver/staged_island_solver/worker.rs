@@ -726,6 +726,34 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
                     )
                 };
             }
+            // Rows still carry this substep's construction geometry. Their final
+            // impulse includes applied warm start, biased solving and relaxation.
+            #[cfg(feature = "dim3")]
+            if params.record_joint_reactions && group.num_pgs_iterations > 0 {
+                // With no biased pass, a stored warm-start seed was not applied.
+                // Leave that interval unobserved instead of treating it as impulse.
+                if worker_id == 0 {
+                    let joints_all =
+                        unsafe { core::slice::from_raw_parts_mut(ctx.joints, ctx.num_joints) };
+                    let joints = unsafe { &*ctx.joint_constraints };
+                    for index in group.joint_builders.clone() {
+                        joints.velocity_constraints_builder[index].record_reaction(
+                            &joints.velocity_constraints,
+                            joints_all,
+                            params.dt,
+                        );
+                    }
+                    for index in group.joint_chunks.clone() {
+                        joints.simd_velocity_constraints_builder[index].record_reaction(
+                            &joints.simd_velocity_constraints,
+                            joints_all,
+                            params.dt,
+                        );
+                    }
+                    sync.complete(stage, 1, 1);
+                }
+                stage = sync.sync(stage, 1);
+            }
         }
 
         /*

@@ -259,6 +259,24 @@ impl ImpulseJointSet {
         joint
     }
 
+    /// Set observation-only data without invalidating the physical joint assembly.
+    /// Handle generation is still checked; this does not modify solver inputs.
+    #[cfg(feature = "dim3")]
+    pub fn set_reaction_observer(
+        &mut self,
+        handle: ImpulseJointHandle,
+        observer: Option<super::JointReaction>,
+    ) -> bool {
+        let Some(id) = self.joint_ids.get(handle.0) else {
+            return false;
+        };
+        let Some(joint) = self.joint_graph.graph.edge_weight_mut(*id) else {
+            return false;
+        };
+        joint.reaction = observer;
+        true
+    }
+
     /// Gets a joint by index without knowing the generation (advanced/unsafe).
     ///
     /// ⚠️ **Prefer `get()` instead!** This bypasses generation checks.
@@ -395,6 +413,8 @@ impl ImpulseJointSet {
             body2,
             data,
             impulses: Default::default(),
+            #[cfg(feature = "dim3")]
+            reaction: None,
             handle: ImpulseJointHandle(handle),
             solver_body_ids: [u32::MAX; 2],
             solver_color: crate::geometry::contact_pair::SOLVER_COLOR_UNCOLORED,

@@ -42,7 +42,7 @@ COVERAGE_CACHE_ABI_SHA256 = "e554e37867b039328742bba54f612ef77a52425ae86335b46f5
 # current Source hashes: full manifests remain inputs to Cargo and evidence.
 SCENE_MANIFEST_BASELINE_SHA256 = "71a8182a477d0ed567927b05cc45277752291d6d7cb0dc8eebb868c7a142cb34"
 SCENE_MANIFEST_SEMANTICS_SHA256 = "164fa8cb6cee2959121c1c23e54e748848d76ff4726c918b8c173e057f95c885"
-# Historical compiler-storage identities for one exact owned version-only bump.
+# Historical compiler-storage identities for the exact owned 1.3/1.4 version-only bumps.
 # Actual manifests/lockfiles still enter Source evidence and Cargo fingerprinting.
 WORKSPACE_CACHE_MANIFEST_SHA256 = "4b2aa5882e6b727a8709778cafb358096eac10fcbab354528c2ed900b7851ce8"
 WORKSPACE_CACHE_LOCK_SHA256 = "935e88dfafa2e30e605606033ef074412e91ef431cab001c82bc96d4afded325"
@@ -55,9 +55,9 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:1.3.0": 2,
-    "gz-physics-multifidelity:1.3.0": 2,
-    "gz-physics-xpbd:1.3.0": 2,
+    "gz-physics-rapier:1.4.0": 2,
+    "gz-physics-multifidelity:1.4.0": 2,
+    "gz-physics-xpbd:1.4.0": 2,
     "rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
@@ -133,27 +133,31 @@ def compiler_input_digest(path):
             normalized = raw
             historical = WORKSPACE_CACHE_MANIFEST_SHA256
             if path == ROOT / "Cargo.toml":
-                if parsed.get("workspace", {}).get("package", {}).get("version") != "1.3.0":
+                current_version = parsed.get("workspace", {}).get("package", {}).get("version")
+                if current_version not in ("1.3.0", "1.4.0"):
                     return actual
-                section = b'[workspace.package]\nversion = "1.3.0"\n'
+                section = ('[workspace.package]\nversion = "'+current_version+'"\n').encode()
                 if raw.count(section) != 1:
                     return actual
-                normalized = raw.replace(section, section.replace(b'1.3.0', b'1.2.0'), 1)
+                normalized = raw.replace(section, section.replace(current_version.encode(), b'1.2.0'), 1)
             else:
                 historical = WORKSPACE_CACHE_LOCK_SHA256
                 owned = [package for package in parsed.get("package", [])
                          if package.get("name") in WORKSPACE_CACHE_OWNED_NAMES]
+                versions = {package.get("version") for package in owned}
+                if len(versions) != 1 or not versions <= {"1.3.0", "1.4.0"}:
+                    return actual
+                current_version = next(iter(versions))
                 if (len(owned) != len(WORKSPACE_CACHE_OWNED_NAMES)
                         or {package["name"] for package in owned} != WORKSPACE_CACHE_OWNED_NAMES
-                        or any(package.get("version") != "1.3.0" or "source" in package
-                               for package in owned)):
+                        or any("source" in package for package in owned)):
                     return actual
                 blocks = raw.split(b"\n[[package]]\n")
                 changed = set()
                 for index, block in enumerate(blocks[1:], 1):
                     name = re.search(rb'^name = "([^"]+)"$', block, re.M)
                     if name is not None and name[1].decode() in WORKSPACE_CACHE_OWNED_NAMES:
-                        version = b'version = "1.3.0"\n'
+                        version = ('version = "'+current_version+'"\n').encode()
                         if not block.startswith(b'name = "'+name[1]+b'"\n'+version):
                             return actual
                         changed.add(name[1].decode())

@@ -906,7 +906,7 @@ def api_fetcher(environment):
 
 RECOVERY_PRODUCER_SHA = '1c3a5564df3aa042ec684b8326e0446e12a13d03'
 RECOVERY_PRODUCER_TREE = 'b053b12f973318ce3a8056d819758fe9edb6f043'
-RECOVERY_VERIFY_SHA256 = 'fb03d8dd1eae0a9eafd8c836ac12cfc53a3dd606ca8046ff8ab447686c49f22d'
+RECOVERY_VERIFY_SHA256 = '04864aa985071e1786448798cfb7f5996595495a10158380eda1f67ea0545659'
 RECOVERY_ALLOWED_FILES = frozenset(('.github/workflows/ci.yml',
     'scripts/ci_qualification_reuse.py', 'scripts/verify.py',
     'tests/test_ci_qualification_reuse.py', 'tests/test_staged_reuse.py', 'tests/test_ci_profile_shards.py',

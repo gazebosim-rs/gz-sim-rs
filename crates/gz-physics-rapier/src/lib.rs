@@ -52,6 +52,7 @@ pub use contact_interval::{
     BoxContactActions, BoxContactOutcome, CompactPointTail, ContactIntervalPair,
     ContactIntervalReceipt, ContactSegment, ContactSolverIterations, ContactSubstep,
 };
+pub use joints::JointReactionSample;
 pub use joints::{CoatedAnkle, CoatedAnkleStep, ShankContact};
 pub use joints::{StepEstimate, StepTolerance};
 pub use sole_receiver::SoleFoot;
@@ -197,6 +198,7 @@ pub struct RapierBackend {
     bodies: BTreeMap<BodyId, BodyEntry>,
     axial_caps: Option<axial_cap::Registry>,
     joints: joints::Joints,
+    reaction_sensor: Option<joints::ReactionSensor>,
     welded_projection: Option<Box<joints::WeldedProjection>>,
     welded_exclusion: Option<(usize, usize, usize)>,
     next_id: u64,
@@ -444,6 +446,7 @@ impl RapierBackend {
             bodies: BTreeMap::new(),
             axial_caps: None,
             joints: joints::Joints::default(),
+            reaction_sensor: None,
             next_id: 0,
             pending_wrenches: BTreeSet::new(),
             exchange_reactions: None,
@@ -966,6 +969,9 @@ impl DynamicBackend for RapierBackend {
         if self.bodies.contains_key(&id) {
             self.rejoin_fleet();
         }
+        if self.bodies.contains_key(&id) {
+            self.clear_joint_reaction_demand();
+        }
         if let Some((handle, ..)) = self.bodies.remove(&id) {
             if let Some(ids) = &mut self.axial_caps {
                 ids.bodies.remove(&id);
@@ -1163,6 +1169,7 @@ impl DynamicBackend for RapierBackend {
 
     /// Restores remaining bodies to their spawn state. Removed bodies stay removed.
     fn reset(&mut self) -> Result<(), PhysicsError> {
+        self.clear_joint_reaction_demand();
         let joints = self.joints.initial();
         #[cfg(feature = "partition-checkpoint")]
         {
@@ -1333,6 +1340,7 @@ impl DynamicBackend for RapierBackend {
         if self.joint_child(id).is_some() {
             self.release_welded_projection();
         }
+        self.retire_removed_joint_reaction(id);
         let removed = self.delete_world_joint(id);
         #[cfg(feature = "partition-checkpoint")]
         if removed {
