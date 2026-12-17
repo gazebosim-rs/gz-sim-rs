@@ -1,5 +1,15 @@
 # Local physics worklog
 
+## 2026-12-17 — Ubuntu provisioning for foot-support qualification
+
+Runs 50071993349 and 50081279667 timed out fetching package indexes on
+different hosted runners. Both stopped before the affected runner reached
+the simulator tests. Producers now choose a responsive Ubuntu archive using
+a bounded range measurement and can retry a timed-out update once on another
+archive. APT still authenticates the full indexes and packages. The
+original verification deadline and full physics and rendering gates apply.
+[Provisioning and regression tests](TESTING.md#runner-local-ubuntu-mirror-selection)
+
 ## 2026-12-17 — Lighter foot returns and bracing-foot slide
 
 Use the right-foot landing on 3359084 and the left-foot landing on 23003

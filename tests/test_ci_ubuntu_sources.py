@@ -97,7 +97,7 @@ class UbuntuBootstrapSources(unittest.TestCase):
                         '        state=pathlib.Path(option.split("=",1)[1]).parent\n'
                         '        state.rename(state.with_name(state.name+"-retained"));state.mkdir(mode=0o755)\n'
                         '    raise SystemExit(0)\n'
-                        'if os.environ.get("APT_STALL") == "1":\n'
+                        'if os.environ.get("APT_STALL") == "1" or (os.environ.get("APT_STALL") == "first" and not previous):\n'
                         '    print("partial actual APT stdout",flush=True);print("partial actual APT stderr",file=sys.stderr,flush=True);time.sleep(2)\n'
                         'if os.environ.get("APT_REAL_UPDATE") == "1":\n'
                         '    p=subprocess.run(["/usr/bin/apt-get",*sys.argv[1:]],capture_output=True,text=True,timeout=10)\n'
@@ -119,11 +119,11 @@ class UbuntuBootstrapSources(unittest.TestCase):
             '    if calls>int(environment.get("APT_BUDGET_CALLS","99")): raise RuntimeError("expired budget")\n'
             '    value=float(environment.get("GZ_VERIFY_DEADLINE", "inf"))-time.monotonic()-reserve\n'
             '    if value<=0: raise RuntimeError("expired inherited budget")\n'
-            '    return min(60,value)\n'
+            '    return min(225,value)\n'
             'def run(command,**kw):\n'
             '    assert kw["output_limit"]==1024**2 and kw["termination_grace"]==5\n'
             '    timeout=min(kw["timeout"],float(kw["env"]["GZ_VERIFY_DEADLINE"])-time.monotonic()-10)\n'
-            '    if kw["label"].startswith("update") and kw["env"].get("APT_STALL")=="1": timeout=min(timeout,0.1)\n'
+            '    if kw["label"].startswith("update") and kw["env"].get("APT_STALL"): timeout=min(timeout,0.1)\n'
             '    if timeout<=0: raise RuntimeError("expired child budget")\n'
             '    p=subprocess.Popen(command,cwd=kw["cwd"],env=kw["env"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)\n'
             '    if kw.get("on_start"): kw["on_start"](p)\n'
@@ -266,6 +266,46 @@ class UbuntuBootstrapSources(unittest.TestCase):
                     self.assertEqual(path.stat().st_mode & 0o777, 0o600)
                 self.assertEqual(list(self.directory.glob('gz-apt-*')), [])
                 self.assertFalse(Path(apt_arguments(rows[0])[0]['Dir::State::lists']).exists())
+
+    def test_slow_archive_restarts_once_on_ranked_alternate_in_fresh_lists(self):
+        hosts = {'GZ_APT_ARCHIVE_HOSTS': 'azure.archive.ubuntu.com us.archive.ubuntu.com'}
+        for block in self.blocks:
+            status, rows = self.capture(block, extra={**hosts, 'APT_STALL': 'first'})
+            self.assertEqual(status, 0, self.last_result.stderr)
+            self.assertEqual([apt_arguments(row)[1][0] for row in rows],
+                             ['--error-on=any', '--error-on=any', 'install'])
+            self.assertIn('URIs: https://azure.archive.ubuntu.com/ubuntu', self.captured_sources[0]['source'])
+            self.assertIn('URIs: https://us.archive.ubuntu.com/ubuntu', self.captured_sources[1]['source'])
+            self.assertEqual(self.captured_sources[1]['source'], self.captured_sources[2]['source'])
+            self.assertIn('URIs: https://security.ubuntu.com/ubuntu', self.captured_sources[2]['source'])
+            dirs = [apt_arguments(row)[0]['Dir::State::lists'] for row in rows]
+            self.assertNotEqual(dirs[0], dirs[1])
+            self.assertEqual(dirs[1], dirs[2])
+        status, rows = self.capture(self.blocks[0], extra={**hosts, 'APT_STALL': '1'})
+        self.assertNotEqual(status, 0)
+        self.assertEqual(len(rows), 2)
+        status, rows = self.capture(self.blocks[0], extra={'GZ_APT_ARCHIVE_HOSTS': 'unknown.example'})
+        self.assertNotEqual(status, 0)
+        self.assertFalse(rows)
+        status, rows = self.capture(self.blocks[0], 100, 'E: BADSIG', extra=hosts)
+        self.assertNotEqual(status, 0)
+        self.assertEqual(len(rows), 1)
+
+    def test_runner_uses_completed_range_to_rank_only_ubuntu_archives(self):
+        probe = self.directory / 'probe'
+        subprocess.run(['rustc', '--edition=2024', str(ROOT / 'scripts/ci-ubuntu-mirror.rs'),
+                        '-o', probe], check=True)
+        curl = self.command_path / 'curl'
+        curl.write_text('#!/usr/bin/python3\nimport sys\n'
+                        'assert "--range" in sys.argv and "0-1048575" in sys.argv and "--max-time" in sys.argv\n'
+                        'print("206 1048576" if "//azure." in sys.argv[-1] else "200 100", end="")\n')
+        curl.chmod(0o755)
+        env = dict(os.environ, PATH=str(self.command_path))
+        def rank():
+            return subprocess.check_output([probe], env=env, text=True, stderr=subprocess.PIPE).split()
+        self.assertEqual(rank(), ['azure.archive.ubuntu.com', 'archive.ubuntu.com'])
+        curl.unlink()
+        self.assertEqual(rank(), ['archive.ubuntu.com', 'us.archive.ubuntu.com'])
 
     def test_package_only_target_selection_normalizes_native_defaults_and_refuses_malformed_fields(self):
         for value in ('Packages', 'Packages Translations DEP-11 CNF'):

@@ -121,6 +121,15 @@ jobs:
           remaining_budget(os.environ, reserve=120)
           PYTHON
           rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Measure Ubuntu archive throughput on this runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          probe="$(mktemp "$RUNNER_TEMP/gz-ubuntu-probe-XXXXXX")"
+          trap 'rm -f -- "$probe"' EXIT
+          rustc --edition=2024 scripts/ci-ubuntu-mirror.rs -o "$probe"
+          hosts="$("$probe")"
+          printf 'GZ_APT_ARCHIVE_HOSTS=%s\n' "$hosts" >> "$GITHUB_ENV"
       - name: Install Rust, Python and Vulkan build dependencies
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 4
@@ -191,6 +200,7 @@ jobs:
           import re
           import shutil
           import stat
+          import subprocess
           import sys
           import tempfile
           import time
@@ -205,6 +215,12 @@ jobs:
           cleanup_environment = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
           packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
                       'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          hosts = os.environ.get('GZ_APT_ARCHIVE_HOSTS', 'archive.ubuntu.com').split()
+          allowed_hosts = {'archive.ubuntu.com', 'us.archive.ubuntu.com', 'azure.archive.ubuntu.com'}
+          if not (1 <= len(hosts) <= 2 and set(hosts) <= allowed_hosts and len(set(hosts)) == len(hosts)):
+              raise SystemExit('unexpected Ubuntu archive selection')
+          source_path = Path(sys.argv[1])
+          canonical_source = source_path.read_text()
           parent = Path(os.environ['RUNNER_TEMP']).resolve()
           directory = Path(tempfile.mkdtemp(prefix='gz-apt-capture-', dir=parent))
           state = Path(tempfile.mkdtemp(prefix='gz-apt-state-', dir=parent))
@@ -216,6 +232,13 @@ jobs:
           try:
               for attempt in (1, 2):
                   remaining_budget(os.environ, reserve=120)
+                  host = hosts[min(attempt, len(hosts)) - 1]
+                  # Only the archive stanza changes. Security-only sources retain their URI.
+                  source_path.write_text(canonical_source if host == 'archive.ubuntu.com' else
+                      ''.join('URIs: https://' + host + '/ubuntu\n'
+                              if line.rstrip('\r\n') == 'URIs: https://archive.ubuntu.com/ubuntu' else line
+                              for line in canonical_source.splitlines(keepends=True)))
+                  print('Ubuntu archive attempt', attempt, host, flush=True)
                   lists = state / ('lists-' + str(attempt))
                   lists.mkdir(mode=0o755)
                   # Update needs no privilege with private writable state. Never
@@ -230,10 +253,28 @@ jobs:
                   refresh = ['-o', 'Acquire::http::No-Cache=true', '-o', 'Acquire::https::No-Cache=true',
                              '-o', 'Acquire::http::Max-Age=0', '-o', 'Acquire::https::Max-Age=0',
                              '-o', 'Acquire::Languages=none']
-                  result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
-                               cwd=Path.cwd(), env=environment, directory=directory,
-                               label='update-' + str(attempt), timeout=75,
-                               output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  # Give a healthy transfer time to finish. Both attempts share the
+                  # original four-minute envelope, including installation and cleanup.
+                  seconds = min(105, deadline - time.monotonic() - 85)
+                  if seconds <= 0:
+                      raise RuntimeError('insufficient time to update and install Ubuntu packages')
+                  try:
+                      result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
+                                   cwd=Path.cwd(), env=environment, directory=directory,
+                                   label='update-' + str(attempt), timeout=seconds,
+                                   output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  except subprocess.TimeoutExpired:
+                      if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
+                          raise
+                      # Retain the first attempt's channels. Never recover through a
+                      # known authentication error or retry an interrupted installation.
+                      channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
+                                  for c in ('stdout', 'stderr')]
+                      if any(re.search(r'^E:|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired',
+                                       text, re.MULTILINE | re.IGNORECASE) for text in channels):
+                          raise
+                      print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
+                      continue
                   print(result.stdout, end='', flush=True)
                   print(result.stderr, end='', file=sys.stderr, flush=True)
                   if result.returncode == 0:
@@ -638,6 +679,15 @@ jobs:
           remaining_budget(os.environ, reserve=120)
           PYTHON
           rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Measure Ubuntu archive throughput on this runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          probe="$(mktemp "$RUNNER_TEMP/gz-ubuntu-probe-XXXXXX")"
+          trap 'rm -f -- "$probe"' EXIT
+          rustc --edition=2024 scripts/ci-ubuntu-mirror.rs -o "$probe"
+          hosts="$("$probe")"
+          printf 'GZ_APT_ARCHIVE_HOSTS=%s\n' "$hosts" >> "$GITHUB_ENV"
       - name: Install Rust, Python and Vulkan build dependencies
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 4
@@ -708,6 +758,7 @@ jobs:
           import re
           import shutil
           import stat
+          import subprocess
           import sys
           import tempfile
           import time
@@ -722,6 +773,12 @@ jobs:
           cleanup_environment = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
           packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
                       'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          hosts = os.environ.get('GZ_APT_ARCHIVE_HOSTS', 'archive.ubuntu.com').split()
+          allowed_hosts = {'archive.ubuntu.com', 'us.archive.ubuntu.com', 'azure.archive.ubuntu.com'}
+          if not (1 <= len(hosts) <= 2 and set(hosts) <= allowed_hosts and len(set(hosts)) == len(hosts)):
+              raise SystemExit('unexpected Ubuntu archive selection')
+          source_path = Path(sys.argv[1])
+          canonical_source = source_path.read_text()
           parent = Path(os.environ['RUNNER_TEMP']).resolve()
           directory = Path(tempfile.mkdtemp(prefix='gz-apt-capture-', dir=parent))
           state = Path(tempfile.mkdtemp(prefix='gz-apt-state-', dir=parent))
@@ -733,6 +790,13 @@ jobs:
           try:
               for attempt in (1, 2):
                   remaining_budget(os.environ, reserve=120)
+                  host = hosts[min(attempt, len(hosts)) - 1]
+                  # Only the archive stanza changes. Security-only sources retain their URI.
+                  source_path.write_text(canonical_source if host == 'archive.ubuntu.com' else
+                      ''.join('URIs: https://' + host + '/ubuntu\n'
+                              if line.rstrip('\r\n') == 'URIs: https://archive.ubuntu.com/ubuntu' else line
+                              for line in canonical_source.splitlines(keepends=True)))
+                  print('Ubuntu archive attempt', attempt, host, flush=True)
                   lists = state / ('lists-' + str(attempt))
                   lists.mkdir(mode=0o755)
                   # Update needs no privilege with private writable state. Never
@@ -747,10 +811,28 @@ jobs:
                   refresh = ['-o', 'Acquire::http::No-Cache=true', '-o', 'Acquire::https::No-Cache=true',
                              '-o', 'Acquire::http::Max-Age=0', '-o', 'Acquire::https::Max-Age=0',
                              '-o', 'Acquire::Languages=none']
-                  result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
-                               cwd=Path.cwd(), env=environment, directory=directory,
-                               label='update-' + str(attempt), timeout=75,
-                               output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  # Give a healthy transfer time to finish. Both attempts share the
+                  # original four-minute envelope, including installation and cleanup.
+                  seconds = min(105, deadline - time.monotonic() - 85)
+                  if seconds <= 0:
+                      raise RuntimeError('insufficient time to update and install Ubuntu packages')
+                  try:
+                      result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
+                                   cwd=Path.cwd(), env=environment, directory=directory,
+                                   label='update-' + str(attempt), timeout=seconds,
+                                   output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  except subprocess.TimeoutExpired:
+                      if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
+                          raise
+                      # Retain the first attempt's channels. Never recover through a
+                      # known authentication error or retry an interrupted installation.
+                      channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
+                                  for c in ('stdout', 'stderr')]
+                      if any(re.search(r'^E:|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired',
+                                       text, re.MULTILINE | re.IGNORECASE) for text in channels):
+                          raise
+                      print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
+                      continue
                   print(result.stdout, end='', flush=True)
                   print(result.stderr, end='', file=sys.stderr, flush=True)
                   if result.returncode == 0:
@@ -1153,6 +1235,15 @@ jobs:
           remaining_budget(os.environ, reserve=120)
           PYTHON
           rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Measure Ubuntu archive throughput on this runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          probe="$(mktemp "$RUNNER_TEMP/gz-ubuntu-probe-XXXXXX")"
+          trap 'rm -f -- "$probe"' EXIT
+          rustc --edition=2024 scripts/ci-ubuntu-mirror.rs -o "$probe"
+          hosts="$("$probe")"
+          printf 'GZ_APT_ARCHIVE_HOSTS=%s\n' "$hosts" >> "$GITHUB_ENV"
       - name: Install Rust, Python and Vulkan build dependencies
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 4
@@ -1223,6 +1314,7 @@ jobs:
           import re
           import shutil
           import stat
+          import subprocess
           import sys
           import tempfile
           import time
@@ -1237,6 +1329,12 @@ jobs:
           cleanup_environment = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
           packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
                       'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          hosts = os.environ.get('GZ_APT_ARCHIVE_HOSTS', 'archive.ubuntu.com').split()
+          allowed_hosts = {'archive.ubuntu.com', 'us.archive.ubuntu.com', 'azure.archive.ubuntu.com'}
+          if not (1 <= len(hosts) <= 2 and set(hosts) <= allowed_hosts and len(set(hosts)) == len(hosts)):
+              raise SystemExit('unexpected Ubuntu archive selection')
+          source_path = Path(sys.argv[1])
+          canonical_source = source_path.read_text()
           parent = Path(os.environ['RUNNER_TEMP']).resolve()
           directory = Path(tempfile.mkdtemp(prefix='gz-apt-capture-', dir=parent))
           state = Path(tempfile.mkdtemp(prefix='gz-apt-state-', dir=parent))
@@ -1248,6 +1346,13 @@ jobs:
           try:
               for attempt in (1, 2):
                   remaining_budget(os.environ, reserve=120)
+                  host = hosts[min(attempt, len(hosts)) - 1]
+                  # Only the archive stanza changes. Security-only sources retain their URI.
+                  source_path.write_text(canonical_source if host == 'archive.ubuntu.com' else
+                      ''.join('URIs: https://' + host + '/ubuntu\n'
+                              if line.rstrip('\r\n') == 'URIs: https://archive.ubuntu.com/ubuntu' else line
+                              for line in canonical_source.splitlines(keepends=True)))
+                  print('Ubuntu archive attempt', attempt, host, flush=True)
                   lists = state / ('lists-' + str(attempt))
                   lists.mkdir(mode=0o755)
                   # Update needs no privilege with private writable state. Never
@@ -1262,10 +1367,28 @@ jobs:
                   refresh = ['-o', 'Acquire::http::No-Cache=true', '-o', 'Acquire::https::No-Cache=true',
                              '-o', 'Acquire::http::Max-Age=0', '-o', 'Acquire::https::Max-Age=0',
                              '-o', 'Acquire::Languages=none']
-                  result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
-                               cwd=Path.cwd(), env=environment, directory=directory,
-                               label='update-' + str(attempt), timeout=75,
-                               output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  # Give a healthy transfer time to finish. Both attempts share the
+                  # original four-minute envelope, including installation and cleanup.
+                  seconds = min(105, deadline - time.monotonic() - 85)
+                  if seconds <= 0:
+                      raise RuntimeError('insufficient time to update and install Ubuntu packages')
+                  try:
+                      result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
+                                   cwd=Path.cwd(), env=environment, directory=directory,
+                                   label='update-' + str(attempt), timeout=seconds,
+                                   output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  except subprocess.TimeoutExpired:
+                      if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
+                          raise
+                      # Retain the first attempt's channels. Never recover through a
+                      # known authentication error or retry an interrupted installation.
+                      channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
+                                  for c in ('stdout', 'stderr')]
+                      if any(re.search(r'^E:|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired',
+                                       text, re.MULTILINE | re.IGNORECASE) for text in channels):
+                          raise
+                      print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
+                      continue
                   print(result.stdout, end='', flush=True)
                   print(result.stderr, end='', file=sys.stderr, flush=True)
                   if result.returncode == 0:
@@ -1670,6 +1793,15 @@ jobs:
           remaining_budget(os.environ, reserve=120)
           PYTHON
           rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt,llvm-tools-preview
+      - name: Measure Ubuntu archive throughput on this runner
+        if: steps.qualification.outputs.reused != 'true'
+        timeout-minutes: 1
+        run: |
+          probe="$(mktemp "$RUNNER_TEMP/gz-ubuntu-probe-XXXXXX")"
+          trap 'rm -f -- "$probe"' EXIT
+          rustc --edition=2024 scripts/ci-ubuntu-mirror.rs -o "$probe"
+          hosts="$("$probe")"
+          printf 'GZ_APT_ARCHIVE_HOSTS=%s\n' "$hosts" >> "$GITHUB_ENV"
       - name: Install Rust, Python and Vulkan build dependencies
         if: steps.qualification.outputs.reused != 'true'
         timeout-minutes: 4
@@ -1740,6 +1872,7 @@ jobs:
           import re
           import shutil
           import stat
+          import subprocess
           import sys
           import tempfile
           import time
@@ -1754,6 +1887,12 @@ jobs:
           cleanup_environment = dict(environment, GZ_VERIFY_DEADLINE=str(deadline))
           packages = ['build-essential', 'libssl-dev', 'pkg-config', 'protobuf-compiler',
                       'libprotobuf-dev', 'gpgv', 'mesa-vulkan-drivers', 'libvulkan1', 'python3-venv']
+          hosts = os.environ.get('GZ_APT_ARCHIVE_HOSTS', 'archive.ubuntu.com').split()
+          allowed_hosts = {'archive.ubuntu.com', 'us.archive.ubuntu.com', 'azure.archive.ubuntu.com'}
+          if not (1 <= len(hosts) <= 2 and set(hosts) <= allowed_hosts and len(set(hosts)) == len(hosts)):
+              raise SystemExit('unexpected Ubuntu archive selection')
+          source_path = Path(sys.argv[1])
+          canonical_source = source_path.read_text()
           parent = Path(os.environ['RUNNER_TEMP']).resolve()
           directory = Path(tempfile.mkdtemp(prefix='gz-apt-capture-', dir=parent))
           state = Path(tempfile.mkdtemp(prefix='gz-apt-state-', dir=parent))
@@ -1765,6 +1904,13 @@ jobs:
           try:
               for attempt in (1, 2):
                   remaining_budget(os.environ, reserve=120)
+                  host = hosts[min(attempt, len(hosts)) - 1]
+                  # Only the archive stanza changes. Security-only sources retain their URI.
+                  source_path.write_text(canonical_source if host == 'archive.ubuntu.com' else
+                      ''.join('URIs: https://' + host + '/ubuntu\n'
+                              if line.rstrip('\r\n') == 'URIs: https://archive.ubuntu.com/ubuntu' else line
+                              for line in canonical_source.splitlines(keepends=True)))
+                  print('Ubuntu archive attempt', attempt, host, flush=True)
                   lists = state / ('lists-' + str(attempt))
                   lists.mkdir(mode=0o755)
                   # Update needs no privilege with private writable state. Never
@@ -1779,10 +1925,28 @@ jobs:
                   refresh = ['-o', 'Acquire::http::No-Cache=true', '-o', 'Acquire::https::No-Cache=true',
                              '-o', 'Acquire::http::Max-Age=0', '-o', 'Acquire::https::Max-Age=0',
                              '-o', 'Acquire::Languages=none']
-                  result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
-                               cwd=Path.cwd(), env=environment, directory=directory,
-                               label='update-' + str(attempt), timeout=75,
-                               output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  # Give a healthy transfer time to finish. Both attempts share the
+                  # original four-minute envelope, including installation and cleanup.
+                  seconds = min(105, deadline - time.monotonic() - 85)
+                  if seconds <= 0:
+                      raise RuntimeError('insufficient time to update and install Ubuntu packages')
+                  try:
+                      result = run(['apt-get', *options, *transport, *refresh, '--error-on=any', 'update'],
+                                   cwd=Path.cwd(), env=environment, directory=directory,
+                                   label='update-' + str(attempt), timeout=seconds,
+                                   output_limit=1024**2, termination_grace=5, on_start=owners.append)
+                  except subprocess.TimeoutExpired:
+                      if attempt == 2 or len(hosts) == 1 or deadline - time.monotonic() < 105:
+                          raise
+                      # Retain the first attempt's channels. Never recover through a
+                      # known authentication error or retry an interrupted installation.
+                      channels = [(directory / ('update-1.' + c)).read_text(errors='replace')
+                                  for c in ('stdout', 'stderr')]
+                      if any(re.search(r'^E:|NO_PUBKEY|BADSIG|EXPKEYSIG|not signed|signatures|Clearsigned|expired',
+                                       text, re.MULTILINE | re.IGNORECASE) for text in channels):
+                          raise
+                      print('Timed out on', host, 'with no APT error; restarting with fresh lists', flush=True)
+                      continue
                   print(result.stdout, end='', flush=True)
                   print(result.stderr, end='', file=sys.stderr, flush=True)
                   if result.returncode == 0:

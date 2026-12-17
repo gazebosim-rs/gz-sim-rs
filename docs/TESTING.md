@@ -1178,6 +1178,29 @@ immunity is claimed. Existing passed product/package/application evidence keeps
 its original Source identity; affected provisioning regressions and hosted gates
 still require actual qualification.
 
+### Runner-local Ubuntu mirror selection
+
+Hosted runs 50071993349 and 50081279667 exhausted their first 75-second
+update while downloading signed Noble indexes from the fixed archive. Before
+provisioning, every producer measures a 1 MiB HTTPS range on the large Noble
+universe index concurrently at three Ubuntu archive endpoints. Each request
+has a five-second cap. Only a complete 206 response counts. The runner selects
+the quickest completed transfer and logs each observation. Canonical archive
+ordering breaks ties and provides the default when no probe completes.
+
+The probe supplies a hostname for APT. It cannot supply package bytes, keys
+or indexes. Explicit security-only sources keep their original endpoint.
+All suites, components, requested packages, signed metadata, Release hashes
+and install checks remain in force. An update gets up to 105 seconds while
+reserving 85 seconds for installation and cleanup, within the original
+225-second provisioning budget. One slow update can restart on the alternate
+archive with empty lists after its process has retired, provided there is still
+time and it has emitted no APT or authentication error. The integrity-only
+retry for a completed update still applies. Both paths share a maximum of
+two attempts. An interrupted install remains a failure. The tests exercise
+slow-first and slow-both paths, exact range selection, unknown hosts, and
+signature rejection.
+
 Local `--staged` reuse is an explicit paired input:
 `GZ_VERIFY_STAGED_REUSE_PROOF` selects the Root-authenticated original manifest,
 and `GZ_VERIFY_STAGED_REUSE_SHA256` pins its bytes. Admission requires the exact
