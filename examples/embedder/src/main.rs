@@ -4,7 +4,9 @@
 //! application resource and systems, step, reset, then serve over Zenoh.
 use bevy_ecs::prelude::*;
 use gz_sim_core::Phase;
-use gz_sim_scene::{Name, WorldLoadOptions, WorldPose, load_world_configured, reset_loaded_world};
+use gz_sim_scene::{
+    Name, WorldLoadOptions, WorldPose, load_world_configured, reset_loaded_world, sdformat,
+};
 use gz_sim_server::{Server, ServerOptions};
 use std::{error::Error, num::NonZeroUsize};
 

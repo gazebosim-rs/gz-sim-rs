@@ -17,9 +17,8 @@ bevy_ecs = { version = "0.20.0", default-features = false, features = ["std", "m
 gz-sim-core = { path = "../../crates/gz-sim-core" }
 gz-sim-scene = { path = "../../crates/gz-sim-scene" }
 gz-sim-server = { path = "../../crates/gz-sim-server" }
-sdformat = { git = "https://github.com/gazebosim-rs/sdformat-rs", rev = "9d9c8bb1efedc13d0676bf3a078be3374218d1d5" }
 
-# Required until the patched crates are consumable without [patch] (FW18).
+# Temporary; see README.md.
 [patch.crates-io]
 rapier3d-f64 = { path = "../../third_party/rapier3d-f64-0.36.1" }
 prost-derive = { path = "../../third_party/prost-derive-0.14.4" }

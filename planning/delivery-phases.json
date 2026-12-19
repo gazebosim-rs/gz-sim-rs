@@ -22120,7 +22120,7 @@
       ],
       "scope": "FW1, FW2 and FW18 under D36 and D38: an out-of-workspace crate builds, extends, steps, resets and serves a Simulation; claimed SDF plugin names load and are exposed to the embedder; patched dependencies and pins resolve in a consumer workspace without [patch]; release 2.0.0.",
       "acceptance": "examples/embedder builds and runs in CI from its own workspace; claimed plugins at every scope load and unclaimed ones are still rejected; CI builds on the pinned toolchain, current stable and Linux aarch64; v2.0.0 tagged.",
-      "excluded": "dynamic loading, fleet scale limits (FW3 and later), crates.io publication, ROS 2"
+      "excluded": "dynamic loading, plugin claims on runtime spawn, fleet scale limits (FW3 and later), crates.io publication, ROS 2"
     }
   ],
   "later_work": "Continue directly to the next useful named increment after accepting a phase while retained work remains. Each is bounded to at most five working days including independent review and mandatory checks. Independent increments may share a parallel source wave with one integrator. Full rewrite compatibility remains separate from accepted phase counts.",
