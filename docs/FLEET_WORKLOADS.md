@@ -37,6 +37,9 @@ meshes, running headless at real-time factor 1.0 or faster on one machine.
 | FW15 | Occupancy map export: slice a world at a height to PGM and YAML, also as a build-time command | None | Exported maps match fixtures for the reference worlds |
 | FW16 | Recording: sensor and state streams to MCAP; record inputs and replay them | Scene replay for viewing only (M11) | A recorded run replays to identical state at each step |
 | FW17 | Fault injection at sensor and actuator boundaries (drop, freeze, offset, stall) | None | Each fault is requested at runtime, takes effect at a step boundary and clears |
+| FW19 | Scripted actors: named bodies on sim-time paths with waits and loops, seen by sensors and contacts | SDF actors not migrated | An actor follows its script on whole steps, lidar sees it, contacts report it, and reset restores it |
+| FW20 | Timed command queue: requests applied at a sim-time moment, a command log that replays the run, streaming waits on a moment, step or command result | None | The same timed commands land on the same steps at any real-time factor or under stepping; resending a run's log repeats it |
+| FW21 | State hash every N steps and a tool that names the first step and field where two runs differ | None | Two runs with the same inputs hash equal; a changed input is reported at its first differing step and field |
 
 ## Order
 
