@@ -656,7 +656,8 @@ pub fn load_world_seeded(
 }
 
 /// Runtime settings supplied by the application. SDF cannot select an executable.
-#[derive(Clone, Copy, Debug)]
+/// The default is Rapier, the first SDF physics profile and an all-zero seed.
+#[derive(Clone, Copy, Debug, Default)]
 pub struct WorldLoadOptions<'a> {
     pub engine: PhysicsEngine,
     /// An omitted override uses the first SDF physics profile.

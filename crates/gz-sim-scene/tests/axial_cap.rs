@@ -27,10 +27,8 @@ fn load(s: &str, engine: PhysicsEngine, enabled: bool) -> Result<Simulation> {
         "default",
         &sdformat::NoResources,
         WorldLoadOptions {
-            step: None,
             engine,
-            noise_seed: [0; 32],
-            gpu_worker: None,
+            ..WorldLoadOptions::default()
         },
         WorldRuntimeOptions {
             rapier_axial_cap_impact: enabled,

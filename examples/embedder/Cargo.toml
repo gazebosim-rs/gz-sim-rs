@@ -1,0 +1,28 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# A downstream crate (D36). Its own workspace keeps it out of the gz-sim-rs
+# build, so it sees exactly what an external consumer sees.
+[package]
+name = "gz-sim-embedder-example"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[workspace]
+
+[dependencies]
+bevy_ecs = { version = "0.20.0", default-features = false, features = ["std", "multi_threaded"] }
+gz-sim-core = { path = "../../crates/gz-sim-core" }
+gz-sim-scene = { path = "../../crates/gz-sim-scene" }
+gz-sim-server = { path = "../../crates/gz-sim-server" }
+sdformat = { git = "https://github.com/gazebosim-rs/sdformat-rs", rev = "9d9c8bb1efedc13d0676bf3a078be3374218d1d5" }
+
+# Required until the patched crates are consumable without [patch] (FW18).
+[patch.crates-io]
+rapier3d-f64 = { path = "../../third_party/rapier3d-f64-0.36.1" }
+prost-derive = { path = "../../third_party/prost-derive-0.14.4" }
+
+[lints.rust]
+unsafe_code = "forbid"

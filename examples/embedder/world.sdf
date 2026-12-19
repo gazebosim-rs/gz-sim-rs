@@ -1,0 +1,19 @@
+<sdf version="1.12">
+  <world name="default">
+    <physics name="exact" type="ode"><max_step_size>0.001</max_step_size><real_time_factor>0</real_time_factor></physics>
+    <model name="ground">
+      <static>true</static>
+      <link name="base">
+        <pose>0 0 -0.5 0 0 0</pose>
+        <collision name="shape"><geometry><box><size>20 20 1</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="ball">
+      <pose>0 0 5 0 0 0</pose>
+      <link name="body">
+        <inertial><mass>2</mass><inertia><ixx>0.2</ixx><iyy>0.2</iyy><izz>0.2</izz></inertia></inertial>
+        <collision name="shape"><geometry><sphere><radius>0.5</radius></sphere></geometry></collision>
+      </link>
+    </model>
+  </world>
+</sdf>

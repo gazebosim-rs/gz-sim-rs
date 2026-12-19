@@ -9,8 +9,9 @@ use parry3d_f64::{
 };
 use std::sync::Arc;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PhysicsEngine {
+    #[default]
     Rapier,
     Tpe,
     MultiFidelity,

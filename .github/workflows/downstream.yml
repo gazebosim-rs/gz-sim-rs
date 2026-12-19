@@ -1,0 +1,35 @@
+# Copyright (C) 2026 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# Builds gz-sim-rs the way a downstream crate does (D36, D38). Kept apart from
+# the simulator workflow so its exact job set and qualification stay unchanged.
+name: downstream
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  embedder:
+    name: embedder
+    # Same-repository pull requests are already covered by their push.
+    if: >-
+      github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 44
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        timeout-minutes: 2
+      - name: Install pinned Rust toolchain
+        timeout-minutes: 5
+        run: rustup toolchain install 1.97.1 --profile minimal
+      - name: Build and run the out-of-workspace embedder
+        timeout-minutes: 35
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/embedder
+          GZ_PARTITION: embedder-${{ github.run_id }}
+        run: cargo run --locked --manifest-path examples/embedder/Cargo.toml
