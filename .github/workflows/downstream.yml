@@ -24,6 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         timeout-minutes: 2
+      - name: Install build dependencies
+        timeout-minutes: 5
+        # gz-sim-proto generates its schema with protoc at build time.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
       - name: Install pinned Rust toolchain
         timeout-minutes: 5
         run: rustup toolchain install 1.97.1 --profile minimal

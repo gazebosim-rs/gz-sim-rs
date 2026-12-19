@@ -14,6 +14,9 @@ Add systems, components and resources before handing the `Simulation` to
 `Server::new`. Scene reset restores what the SDF defined; application state
 needs a `Phase::Reset` system.
 
+Building needs `protoc` and the protobuf includes on PATH (Ubuntu:
+`protobuf-compiler libprotobuf-dev`), for gz-sim-proto's schema generation.
+
 ```sh
 CARGO_TARGET_DIR=target/embedder cargo run --locked --manifest-path examples/embedder/Cargo.toml
 ```
