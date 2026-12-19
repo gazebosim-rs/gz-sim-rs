@@ -51,11 +51,7 @@ def validate_rust_build(record_path, build_json, binary, *, source_root=None):
         raise ValueError('Rust compiler version differs from the pinned toolchain')
     required = RUST_BUILD_INPUTS.copy()
     required |= {str(path.relative_to(root)) for path in (root / 'tests/support').rglob('*.rs')}
-    manifest = tomllib.loads((root / 'Cargo.toml').read_text())
-    patch_path = Path(manifest['patch']['crates-io']['prost-derive']['path'])
-    if patch_path.is_absolute() or '..' in patch_path.parts:
-        raise ValueError('Rust derive patch escapes source root')
-    for directory in [root / 'crates/gz-sim-proto', root / patch_path]:
+    for directory in [root / 'crates/gz-sim-proto', root / 'third_party/prost-derive-0.14.4']:
         if directory.is_symlink() or not directory.is_dir() or not directory.resolve().is_relative_to(root.resolve()):
             raise ValueError('Rust generation/derive input must be a real directory')
         required |= {str(path.relative_to(root)) for path in directory.rglob('*')

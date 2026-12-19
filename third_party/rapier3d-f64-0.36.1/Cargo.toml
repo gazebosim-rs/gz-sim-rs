@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 rust-version = "1.86"
-name = "rapier3d-f64"
+name = "gz-rapier3d-f64"
 version = "0.36.1"
 authors = ["Sébastien Crozet <sebcrozet@dimforge.com>"]
 build = false

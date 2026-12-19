@@ -11,9 +11,9 @@ prescribed-translation = ["dep:gz-physics"]
 one-way-checkpoint = ["dep:serde", "dep:sha2"]
 
 [dependencies]
-sha2 = { version = "=0.10.9", optional = true }
+sha2 = { version = "0.10.9", optional = true }
 gz-physics = { path = "../gz-physics", optional = true }
-serde = { version = "=1.0.229", features = ["derive"], optional = true }
+serde = { version = "1.0.229", features = ["derive"], optional = true }
 glam.workspace = true
 thiserror.workspace = true
 
