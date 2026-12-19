@@ -3,6 +3,8 @@
 //! Atomic construction of a supported SDF world and its Bevy simulation systems.
 
 mod apply_link_wrench;
+// Callers pass this crate's resolver and DOM types without pinning sdformat themselves.
+pub use sdformat;
 pub mod articulated_contact;
 mod articulation;
 pub mod contact_promotion;
@@ -656,7 +658,7 @@ pub fn load_world_seeded(
 }
 
 /// Runtime settings supplied by the application. SDF cannot select an executable.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct WorldLoadOptions<'a> {
     pub engine: PhysicsEngine,
     /// An omitted override uses the first SDF physics profile.
