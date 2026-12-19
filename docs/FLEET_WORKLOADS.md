@@ -1,6 +1,6 @@
 # Mobile robot fleets and downstream embedding
 
-Decisions D36, D37 and D38 make two new things first-class: a downstream Rust
+Confirmed decisions D36, D37 and D38 make two new things first-class: a downstream Rust
 crate that embeds the simulator and adds its own systems, and fleets of wheeled
 robots in large indoor worlds. This page lists what the simulator lacks today
 for both, with the current limit and the check that closes each gap. Each item
