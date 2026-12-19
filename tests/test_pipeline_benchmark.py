@@ -28,7 +28,6 @@ class PipelineEvidence(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('synthetic build-record input\n')
         (root / 'rust-toolchain.toml').write_text('[toolchain]\nchannel="1.95.0"\n')
-        (root / 'Cargo.toml').write_text('[patch.crates-io]\nprost-derive = { path = "third_party/prost-derive-0.14.4" }\n')
         build_json = Path(directory) / 'build.jsonl'
         build_json.write_text(json.dumps({'reason': 'build-finished', 'success': True}) + '\n')
         binary = Path(directory) / 'unexecuted-rust-fixture'

@@ -105,6 +105,27 @@ fn exact_standard_compiler_generates_source_bound_bindings() {
             .unwrap()
             .contains("impl ::prost::Name for Clock")
     );
+    let generated = fs::read_to_string(fixture.output.path().join("gz.msgs.rs")).unwrap();
+    assert!(generated.contains("#[derive(Clone, PartialEq, ::prost_derive::Message)]"));
+    assert!(!generated.contains("::prost::Message"));
+}
+
+#[test]
+fn generated_derives_must_all_route_to_the_patched_derive() {
+    assert_eq!(
+        build_script::route_derives("#[derive(Clone, ::prost::Oneof)]\nenum A {}").unwrap(),
+        "#[derive(Clone, ::prost_derive::Oneof)]\nenum A {}"
+    );
+    for source in [
+        "struct A;",
+        "#[derive(Clone, PartialEq)]\nstruct A;",
+        "#[derive(\n    ::prost::Message\n)]\nstruct A;\n#[derive(Clone)]\nstruct B;",
+    ] {
+        assert_eq!(
+            build_script::route_derives(source).unwrap_err().to_string(),
+            "generated derives differ"
+        );
+    }
 }
 
 #[test]

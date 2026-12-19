@@ -4,8 +4,9 @@
 
 Upstream registry prost-derive 0.14.4, archive SHA256
 b570b25f7617e43d59005d0990ccb79e950a423952cea19671b7a876da390adf.
-Among upstream package files, only src/field/scalar.rs differs. PATCHES.md and
-signed-zero.patch are added local audit material. The attached patch makes
+Among upstream package files, only src/field/scalar.rs and the package name
+in Cargo.toml (`gz-prost-derive`, so consumers need no `[patch]`) differ.
+PATCHES.md, signed-zero.patch and rustfmt.toml are added local material. The attached patch makes
 plain float/double encode and encoded_len preserve opposite signed zero, as
 native protobuf does. Numeric inequality remains, preserving existing NaN/default
 behavior. Other kinds and the runtime are unchanged. This is a consumer build

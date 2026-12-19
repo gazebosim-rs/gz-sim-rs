@@ -191,6 +191,7 @@ pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path
         "protoc changed during generation",
     )?;
     let generated = output.join("gz.msgs.rs");
+    fs::write(&generated, route_derives(&fs::read_to_string(&generated)?)?)?;
     let evidence = serde_json::json!({
         "schema_source_sha256": hash(&root.join("schema-source.json"))?,
         "manifest_sha256": source.manifest_sha256,
@@ -216,6 +217,24 @@ pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path
         println!("cargo:rerun-if-changed={}", path.display());
     }
     Ok(())
+}
+
+/// Point generated derives at the patched `prost_derive` dependency. A consumer
+/// cannot inherit `[patch]`, and `prost`'s own derive may be the unpatched one.
+pub(crate) fn route_derives(source: &str) -> Result<String> {
+    let mut routed = source.to_owned();
+    for derive in ["Message", "Enumeration", "Oneof"] {
+        routed = routed.replace(
+            &format!("::prost::{derive}"),
+            &format!("::prost_derive::{derive}"),
+        );
+    }
+    let derives = routed.matches("#[derive(").count();
+    require(
+        derives > 0 && routed.matches("::prost_derive::").count() == derives,
+        "generated derives differ",
+    )?;
+    Ok(routed)
 }
 
 fn run() -> Result<()> {

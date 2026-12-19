@@ -10,17 +10,17 @@ license.workspace = true
 gpu-batch = ["dep:gz-physics-gpu", "gz-physics-gpu/native-handoff"]
 
 [dependencies]
-serde = { version = "=1.0.229", features = ["derive"] }
-sha2 = "=0.10.9"
+serde = { version = "1.0.229", features = ["derive"] }
+sha2 = "0.10.9"
 gz-physics-gpu = { path = "../gz-physics-gpu", optional = true }
 gz-physics-xpbd = { path = "../gz-physics-xpbd", features = ["prescribed-translation"] }
-roxmltree = "=0.20.0"
-quick-xml = "=0.38.3"
+roxmltree = "0.20.0"
+quick-xml = "0.38.3"
 petgraph.workspace = true
 bevy_ecs.workspace = true
-bevy_tasks = { version = "=0.20.0", default-features = false, features = ["multi_threaded"] }
+bevy_tasks = { version = "0.20.0", default-features = false, features = ["multi_threaded"] }
 glam.workspace = true
-parry3d-f64 = "=0.31.1"
+parry3d-f64 = "0.31.1"
 thiserror.workspace = true
 sdformat.workspace = true
 gz-sim-core = { path = "../gz-sim-core" }

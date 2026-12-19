@@ -12,7 +12,7 @@
 [package]
 edition = "2021"
 rust-version = "1.85"
-name = "prost-derive"
+name = "gz-prost-derive"
 version = "0.14.4"
 authors = [
     "Dan Burkert <dan@danburkert.com>",

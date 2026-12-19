@@ -10,18 +10,18 @@ native-handoff = ["dep:rapier3d-f64", "dep:bevy_tasks"]
 
 [dependencies]
 glam.workspace = true
-bevy_tasks = { version = "=0.20.0", default-features = false, features = ["multi_threaded"], optional = true }
+bevy_tasks = { version = "0.20.0", default-features = false, features = ["multi_threaded"], optional = true }
 rapier3d-f64 = { workspace = true, optional = true }
 bevy_ecs.workspace = true
 gz-sim-core = { path = "../gz-sim-core" }
 thiserror.workspace = true
-wgpu = { version = "=30.0.1", default-features = false, features = ["std", "vulkan", "naga-ir"] }
-naga = "=30.0.1"
-pollster = "=0.4.0"
-serde = { version = "=1.0.229", features = ["derive"] }
-bincode = "=1.3.3"
-sha2 = "=0.10.9"
-bytemuck = { version = "=1.25.2", features = ["derive"] }
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "vulkan", "naga-ir"] }
+naga = "30.0.1"
+pollster = "0.4.0"
+serde = { version = "1.0.229", features = ["derive"] }
+bincode = "1.3.3"
+sha2 = "0.10.9"
+bytemuck = { version = "1.25.2", features = ["derive"] }
 
 [dev-dependencies]
 plotters = { version = "=0.3.7", default-features = false, features = ["svg_backend", "line_series"] }

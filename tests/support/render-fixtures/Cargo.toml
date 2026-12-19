@@ -12,7 +12,7 @@ role = "test-support"
 [dependencies]
 gz-render-client = { path = "../../../crates/gz-render-client" }
 gz-render-protocol = { path = "../../../crates/gz-render-protocol" }
-syn = { version = "=2.0.119", features = ["full"] }
+syn = { version = "2.0.119", features = ["full"] }
 
 [dev-dependencies]
 gz-camera-output = { path = "../../../crates/gz-camera-output" }
