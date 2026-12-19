@@ -5,3 +5,5 @@
 *.profdata
 __pycache__/
 *.pyc
+# Seeded from the root lock until FW18; see examples/embedder/README.md.
+/examples/embedder/Cargo.lock

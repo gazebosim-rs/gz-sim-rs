@@ -1,8 +1,8 @@
 # Copyright (C) 2026 Open Source Robotics Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# A downstream crate (D36). Its own workspace keeps it out of the gz-sim-rs
-# build, so it sees exactly what an external consumer sees.
+# A downstream crate (D36). CI builds a copy outside the checkout, so it gets
+# no toolchain file or Cargo config from this repository.
 [package]
 name = "gz-sim-embedder-example"
 version = "0.1.0"

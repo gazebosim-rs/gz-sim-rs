@@ -46,13 +46,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     simulation.step_exact(100)?;
     let observed = simulation.world().resource::<Observed>();
     assert_eq!(observed.steps, 100);
+    // 0.1 s of free fall from rest drops 0.049 m.
     let height = observed.ball_height.expect("system sees scene components");
-    assert!(height < 5.0, "ball fell under gravity: {height}");
+    assert!((4.94..4.96).contains(&height), "ball height {height}");
 
-    let after_reset = reset_loaded_world(&mut simulation, |simulation| {
-        simulation.world().resource::<Observed>().steps
-    })?;
-    assert_eq!(after_reset, 0);
+    // The scene restores the ball; only the application's handler clears its state.
+    reset_loaded_world(&mut simulation, |_| ())?;
+    assert_eq!(simulation.world().resource::<Observed>().steps, 0);
+    let mut bodies = simulation.world_mut().query::<(&Name, &WorldPose)>();
+    let ball = bodies
+        .iter(simulation.world())
+        .find(|(name, _)| name.0 == BALL)
+        .expect("ball is restored");
+    assert_eq!(ball.1.translation[2], 5.0);
 
     let partition = std::env::var("GZ_PARTITION").unwrap_or_else(|_| "embedder".into());
     let options = ServerOptions {
@@ -60,10 +66,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         ..Default::default()
     };
     let budget = NonZeroUsize::new(8).expect("nonzero command budget");
+    // A loaded world starts paused; paused ticks run the schedule without stepping.
+    simulation.set_paused(false);
     let mut server = Server::new(simulation, "default", options, budget)?;
-    for _ in 0..3 {
+    for iteration in 1..=3 {
         server.prepare_io()?;
-        server.tick()?;
+        let info = server.tick()?;
+        assert_eq!((info.paused, info.iteration), (false, iteration));
     }
     let simulation = server.into_simulation();
     assert_eq!(simulation.world().resource::<Observed>().steps, 3);
