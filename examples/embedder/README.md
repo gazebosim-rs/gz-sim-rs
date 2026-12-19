@@ -15,13 +15,7 @@ A consumer needs:
   this repository's `.cargo/config.toml` sets, or a stopped peer can delay
   shutdown by up to 10 s.
 
-Until FW18, a consumer also needs this example's `[patch.crates-io]` entries
-and a lockfile seeded from the root `Cargo.lock`: the patched Rapier and
-prost-derive are not inherited, and `serde =1.0.229` is yanked, so a fresh
-resolve fails.
-
 ```sh
-cp Cargo.lock examples/embedder/Cargo.lock
 CARGO_TARGET_DIR=target/embedder cargo run --manifest-path examples/embedder/Cargo.toml
 ```
 
