@@ -1,0 +1,45 @@
+# Mobile robot fleets and downstream embedding
+
+Decisions D36, D37 and D38 make two new things first-class: a downstream Rust
+crate that embeds the simulator and adds its own systems, and fleets of wheeled
+robots in large indoor worlds. This page lists what the simulator lacks today
+for both, with the current limit and the check that closes each gap. Each item
+is a bounded phase under D30/D31; none is selected or implemented by this page.
+
+Target workload: at least 200 differential-drive robots, each with one or two
+planar lidars, in an indoor world of at least 100 m by 100 m built from Fuel
+meshes, running headless at real-time factor 1.0 or faster on one machine.
+
+## Embedding and distribution
+
+| ID | Gap | Today | Done when |
+| --- | --- | --- | --- |
+| FW1 | Public embedding API: build a `Simulation` from a world, add systems, components, resources and startup configuration from another crate | `gz_sim_scene::load_world_with_runtime` and `Simulation::add_systems` exist but are not a documented or versioned contract | A documented API, semver-covered under D38, and an out-of-tree example crate built and run in CI against the tag |
+| FW2 | Plugin claims: a downstream crate claims an SDF `<plugin>` name before load | `world_systems.rs` admits exact built-in names and rejects the rest | A world with a claimed plugin loads and activates the claiming system; an unclaimed unknown plugin is still rejected |
+| FW18 | Consumable releases: semver tags, no consumer `[patch]`, range dependencies, MSRV, aarch64 | `[patch.crates-io]` for `rapier3d-f64` and `prost-derive`; `=` pins on `bevy_ecs` and `zenoh`; Linux x86-64 only | The example crate builds from the tag with no `[patch]` and with a newer compatible `bevy_ecs`/`zenoh`; CI builds on MSRV, current stable and aarch64 Linux |
+
+## Fleet scale and mobile robots
+
+| ID | Gap | Today | Done when |
+| --- | --- | --- | --- |
+| FW3 | Fleet scale | `MAX_LOADED_DRIVES = 8` (`diff_drive.rs`), `MAX_CONTROLLER_OWNERS = 8` (`joint_controller.rs`), `MAX_LIDARS = 8` (`gz-sim-server/src/lidar.rs`) | Caps replaced by measured bounds; B03 fleet benchmark at 64 and 200 robots recorded and gated per release |
+| FW4 | Kinematic mobile base: velocity-commanded body with acceleration limits that stops on contact, without full wheel dynamics | Diff drive acts on dynamic bodies; TPE covers a kinematic subset | 200 kinematic bases step within the target budget; contact stop and reset are tested |
+| FW5 | Fleet lidar: 1080+ beams per scan, hundreds of sensors, BVH over static and moving geometry, optional GPU backend, scan period and delivery delay, range noise and `<laser_retro>` intensity | `MAX_PLANAR_BEAMS = 128`, at most 1,024 rays per tick, CPU only | Target workload's lidars run within budget; CPU and GPU backends agree on fixtures; timing and noise are configurable from SDF |
+| FW6 | Warehouse worlds: mesh and compound colliders, typical Fuel models admitted | Bounded primitives; strict admission rejects other configurations | A reference warehouse world built from Fuel models loads and its static meshes collide |
+| FW7 | Resource fetching: world from an http(s) URL; opt-in Fuel download on cache miss | `gz-assets` is cache-only: "Construction, URL parsing and cache lookup make no network request" | Both work behind an explicit option, outside the simulation step, with offline behavior unchanged by default |
+| FW8 | Runtime world control: set real-time factor, reset, spawn, remove, list entities, set pose, set seed, run to a simulation time | Pause, exact multi-step and remove | Each request has a wire service with tests for success, refusal and effect on the next step |
+| FW9 | Attach and detach (DetachableJoint) and a prismatic lift actuator carrying a payload | Not migrated | A robot lifts, carries and sets down a model; reset restores both |
+| FW10 | Battery with charge and discharge hooks and a contact-based charger | Not migrated | Drain from motion and idle, charge on contact, state published |
+| FW11 | Proximity fields: polygon zones fixed to a link, evaluated against lidar returns or nearby shapes, reporting which zones are occupied | None | Zone occupancy is published per step and matches fixtures for both evaluation modes |
+| FW12 | IMU bias random walk and wheel-odometry noise | IMU white noise only; no odometry noise | Seeded, deterministic noise for both, configured from SDF |
+| FW13 | ROS 2 interoperability over Zenoh, compatible with rmw_zenoh: clock, scan, odometry, TF, IMU, velocity commands, many robots in one process | No ROS 2 claim (R13/R14) | Nav2 can drive a robot in a reference world with unmodified upstream ROS 2 packages |
+| FW14 | Viewer at fleet scale (gzweb-rs): hundreds of moving models, glTF meshes, a documented streaming contract | gzweb-rs is early | The target world streams to the browser at 30 Hz pose updates |
+| FW15 | Occupancy map export: slice a world at a height to PGM and YAML, also as a build-time command | None | Exported maps match fixtures for the reference worlds |
+| FW16 | Recording: sensor and state streams to MCAP; record inputs and replay them | Scene replay for viewing only (M11) | A recorded run replays to identical state at each step |
+| FW17 | Fault injection at sensor and actuator boundaries (drop, freeze, offset, stall) | None | Each fault is requested at runtime, takes effect at a step boundary and clears |
+
+## Order
+
+FW1, FW2 and FW18 come first: every later item can then be checked by a
+downstream crate, not only inside this workspace. FW3 and its benchmark come
+before the other fleet items, so each one is measured against the same budget.
