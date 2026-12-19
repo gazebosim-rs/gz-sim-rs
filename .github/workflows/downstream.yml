@@ -16,13 +16,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   embedder:
-    name: embedder
+    name: embedder (${{ matrix.toolchain }}, ${{ matrix.runner }})
     # Same-repository pull requests are already covered by their push.
     if: >-
       github.event_name == 'push' ||
       (github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [msrv, stable]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 44
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -38,11 +43,14 @@ jobs:
           consumer="$RUNNER_TEMP/consumer"
           cp -r examples/embedder "$consumer"
           sed -i "s|\.\./\.\./|$GITHUB_WORKSPACE/|" "$consumer/Cargo.toml"
-          cp Cargo.lock "$consumer/Cargo.lock"
-          echo "MSRV=$(sed -n 's/^rust-version = \"\(.*\)\"/\1/p' Cargo.toml)" >> "$GITHUB_ENV"
-      - name: Install the MSRV toolchain
+          toolchain=stable
+          if [ "${{ matrix.toolchain }}" = msrv ]; then
+            toolchain=$(sed -n 's/^rust-version = \"\(.*\)\"/\1/p' Cargo.toml)
+          fi
+          echo "TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+      - name: Install the toolchain
         timeout-minutes: 5
-        run: rustup toolchain install "$MSRV" --profile minimal
+        run: rustup toolchain install "$TOOLCHAIN" --profile minimal
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         timeout-minutes: 5
         with:
@@ -50,8 +58,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ${{ runner.temp }}/embedder
-          key: embedder-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock') }}-${{ github.sha }}
-          restore-keys: embedder-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock') }}-
+          key: embedder-${{ runner.os }}-${{ runner.arch }}-${{ matrix.toolchain }}-${{ github.sha }}
+          restore-keys: embedder-${{ runner.os }}-${{ runner.arch }}-${{ matrix.toolchain }}-
       - name: Build and run the embedder as a consumer
         timeout-minutes: 30
         working-directory: ${{ runner.temp }}/consumer
@@ -60,4 +68,5 @@ jobs:
           GZ_PARTITION: embedder-${{ github.run_id }}
           # The consumer setting examples/embedder/README.md asks for.
           TCP_LINGER_TIMEOUT: '0'
-        run: cargo "+$MSRV" run
+        # No lockfile: resolve as a new consumer would.
+        run: cargo "+$TOOLCHAIN" run
