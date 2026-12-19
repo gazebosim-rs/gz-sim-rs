@@ -58,6 +58,14 @@ fn claims() -> PluginClaims {
     claims
 }
 
+fn listed(sim: &gz_sim_core::Simulation) -> Vec<(PluginScope, &str)> {
+    let claimed = &sim.world().resource::<ClaimedPlugins>().0;
+    claimed
+        .iter()
+        .map(|c| (c.scope, c.owner.as_str()))
+        .collect()
+}
+
 fn unsupported(result: Result<gz_sim_core::Simulation, LoadError>) -> (String, &'static str) {
     match result {
         Err(LoadError::Unsupported { entity, feature }) => (entity, feature),
@@ -76,32 +84,27 @@ fn claimed_plugins_load_at_every_scope_and_are_listed_with_their_owner() {
         &plugin("<rate>5</rate>"),
     );
     let mut sim = load(&xml, Some(&claims())).unwrap();
-    let listed: Vec<_> = sim
-        .world()
-        .resource::<ClaimedPlugins>()
-        .0
-        .iter()
-        .map(|claimed| {
-            (
-                claimed.scope,
-                claimed.owner.as_str(),
-                claimed.plugin.name.as_str(),
-            )
-        })
-        .collect();
     assert_eq!(
-        listed,
+        listed(&sim),
         [
-            (PluginScope::World, "default", NAME),
-            (PluginScope::Model, "default::robot", NAME),
-            (PluginScope::Link, "default::robot::body", NAME),
-            (PluginScope::Visual, "default::robot::body::look", NAME),
-            (PluginScope::Sensor, "default::robot::body::imu", NAME),
+            (PluginScope::World, "default"),
+            (PluginScope::Model, "default::robot"),
+            (PluginScope::Link, "default::robot::body"),
+            (PluginScope::Visual, "default::robot::body::look"),
+            (PluginScope::Sensor, "default::robot::body::imu"),
         ]
     );
-    let first = &sim.world().resource::<ClaimedPlugins>().0[0].plugin;
-    assert_eq!(first.filename, FILE);
-    assert!(first.xml.contains("<robots>2</robots>"), "{}", first.xml);
+    let claimed = &sim.world().resource::<ClaimedPlugins>().0;
+    assert!(
+        claimed
+            .iter()
+            .all(|c| c.plugin.name == NAME && c.plugin.filename == FILE)
+    );
+    assert!(
+        claimed[0].plugin.xml.contains("<robots>2</robots>"),
+        "{}",
+        claimed[0].plugin.xml
+    );
     sim.step_exact(10).unwrap();
 }
 
@@ -154,6 +157,74 @@ fn built_in_system_names_cannot_be_claimed() {
             .claim("gz::sim::systems::Physics", "x")
             .unwrap_err()
             .to_string(),
-        "plugin gz::sim::systems::Physics (x) uses a reserved built-in system name"
+        "plugin gz::sim::systems::Physics (x) uses a reserved built-in system name or filename"
+    );
+}
+
+#[test]
+fn records_are_listed_by_scope_not_by_where_they_are_written() {
+    // The world record is written last and the sensor before the visual.
+    let p = plugin("");
+    let xml = format!(
+        r#"<sdf version="1.12"><world name="default">
+  <model name="robot"><link name="body">
+    <inertial><mass>2</mass><inertia><ixx>0.2</ixx><iyy>0.2</iyy><izz>0.2</izz></inertia></inertial>
+    <collision name="shape"><geometry><sphere><radius>0.5</radius></sphere></geometry></collision>
+    <sensor name="imu" type="imu"><always_on>true</always_on><update_rate>100</update_rate>{p}</sensor>
+    <visual name="look"><geometry><sphere><radius>0.5</radius></sphere></geometry>{p}</visual>
+  </link></model>
+  {p}
+</world></sdf>"#
+    );
+    let sim = load(&xml, Some(&claims())).unwrap();
+    assert_eq!(
+        listed(&sim),
+        [
+            (PluginScope::World, "default"),
+            (PluginScope::Visual, "default::robot::body::look"),
+            (PluginScope::Sensor, "default::robot::body::imu"),
+        ]
+    );
+}
+
+#[test]
+fn nested_model_plugins_are_claimed_with_their_scoped_owner() {
+    let p = plugin("");
+    let link = |name: &str, extra: &str| {
+        format!(
+            r#"<link name="{name}">{extra}<inertial><mass>1</mass><inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz></inertia></inertial>
+      <collision name="c"><geometry><sphere><radius>0.5</radius></sphere></geometry></collision></link>"#
+        )
+    };
+    let xml = format!(
+        r#"<sdf version="1.12"><world name="default"><model name="outer">{}
+  <model name="inner">{p}{}</model>
+</model></world></sdf>"#,
+        link("base", ""),
+        link("arm", &format!("{p}<pose>3 0 0 0 0 0</pose>")),
+    );
+    assert_eq!(
+        unsupported(load(&xml, None)),
+        ("default::outer::inner".into(), "model plugins")
+    );
+    let sim = load(&xml, Some(&claims())).unwrap();
+    assert_eq!(
+        listed(&sim),
+        [
+            (PluginScope::Model, "default::outer::inner"),
+            (PluginScope::Link, "default::outer::inner::arm"),
+        ]
+    );
+}
+
+#[test]
+fn joint_sensor_plugins_are_claimed_with_their_scoped_owner() {
+    let xml = include_str!("fixtures/r15_force_torque.sdf")
+        .replace("</force_torque>", &format!("</force_torque>{}", plugin("")));
+    assert!(load(&xml, None).is_err());
+    let sim = load(&xml, Some(&claims())).unwrap();
+    assert_eq!(
+        listed(&sim),
+        [(PluginScope::JointSensor, "default::rig::hinge::load")]
     );
 }

@@ -15,13 +15,14 @@ pub struct PluginClaims(BTreeSet<(String, String)>);
 
 /// The `gz::sim::systems::` names and `gz-sim-` libraries belong to built-ins.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("plugin {name} ({filename}) uses a reserved built-in system name")]
+#[error("plugin {name} ({filename}) uses a reserved built-in system name or filename")]
 pub struct ReservedPluginName {
     pub name: String,
     pub filename: String,
 }
 
 impl PluginClaims {
+    /// Claim one pair. Claiming it again has no further effect.
     pub fn claim(
         &mut self,
         name: impl Into<String>,
@@ -37,19 +38,25 @@ impl PluginClaims {
 
     fn matches(&self, plugin: &sdformat::Plugin) -> bool {
         self.0
-            .contains(&(plugin.name.clone(), plugin.filename.clone()))
+            .iter()
+            .any(|(name, filename)| *name == plugin.name && *filename == plugin.filename)
     }
 }
 
+/// The kind of SDF element that held a claimed plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PluginScope {
     World,
     Model,
     Link,
     Visual,
+    /// A sensor on a link.
     Sensor,
+    /// A sensor on a joint.
+    JointSensor,
 }
 
+/// One claimed `<plugin>` and the element that held it.
 #[derive(Debug, Clone)]
 pub struct ClaimedPlugin {
     pub scope: PluginScope,
@@ -58,90 +65,84 @@ pub struct ClaimedPlugin {
     pub plugin: sdformat::Plugin,
 }
 
-/// Claimed records of the loaded SDF in document order. It describes the
-/// document: an owner may since have been removed, and spawned models add none.
+/// Claimed records of the loaded SDF: world records first, then for each model
+/// its own, each link's (link, visuals, sensors), its joint sensors and its
+/// nested models. It describes the loaded document, so an owner may since have
+/// been removed. Runtime spawn does not admit claimed plugins.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct ClaimedPlugins(pub Vec<ClaimedPlugin>);
 
 pub(crate) fn take(world: &mut sdformat::World, claims: &PluginClaims) -> ClaimedPlugins {
-    let mut taken = Vec::new();
-    split(
-        &mut world.plugins,
+    let mut taker = Taker {
         claims,
-        PluginScope::World,
-        &world.name,
-        &mut taken,
-    );
+        taken: Vec::new(),
+    };
+    taker.split(&mut world.plugins, PluginScope::World, || {
+        world.name.clone()
+    });
     for model in &mut world.models {
-        take_model(model, claims, &mut taken);
+        taker.model(model);
     }
-    ClaimedPlugins(taken)
+    ClaimedPlugins(taker.taken)
 }
 
-fn take_model(model: &mut sdformat::Model, claims: &PluginClaims, taken: &mut Vec<ClaimedPlugin>) {
-    let owner = model.scoped_name.clone();
-    split(
-        &mut model.plugins,
-        claims,
-        PluginScope::Model,
-        &owner,
-        taken,
-    );
-    for link in &mut model.links {
-        let owner = link.scoped_name.clone();
-        split(&mut link.plugins, claims, PluginScope::Link, &owner, taken);
-        for visual in &mut link.visuals {
-            let owner = format!("{}::{}", link.scoped_name, visual.name);
-            split(
-                &mut visual.plugins,
-                claims,
-                PluginScope::Visual,
-                &owner,
-                taken,
-            );
-        }
-        for sensor in &mut link.sensors {
-            let owner = format!("{}::{}", link.scoped_name, sensor.name);
-            split(
-                &mut sensor.plugins,
-                claims,
-                PluginScope::Sensor,
-                &owner,
-                taken,
-            );
-        }
-    }
-    for joint in &mut model.joints {
-        for sensor in &mut joint.sensors {
-            let owner = format!("{}::{}::{}", model.scoped_name, joint.name, sensor.name);
-            split(
-                &mut sensor.plugins,
-                claims,
-                PluginScope::Sensor,
-                &owner,
-                taken,
-            );
-        }
-    }
-    for nested in &mut model.models {
-        take_model(nested, claims, taken);
-    }
+struct Taker<'a> {
+    claims: &'a PluginClaims,
+    taken: Vec<ClaimedPlugin>,
 }
 
-fn split(
-    plugins: &mut Vec<sdformat::Plugin>,
-    claims: &PluginClaims,
-    scope: PluginScope,
-    owner: &str,
-    taken: &mut Vec<ClaimedPlugin>,
-) {
-    let (claimed, kept) = std::mem::take(plugins)
-        .into_iter()
-        .partition(|plugin| claims.matches(plugin));
-    *plugins = kept;
-    taken.extend(claimed.into_iter().map(|plugin| ClaimedPlugin {
-        scope,
-        owner: owner.to_owned(),
-        plugin,
-    }));
+impl Taker<'_> {
+    fn model(&mut self, model: &mut sdformat::Model) {
+        let scope = &model.scoped_name;
+        self.split(&mut model.plugins, PluginScope::Model, || scope.clone());
+        for link in &mut model.links {
+            let parent = &link.scoped_name;
+            self.split(&mut link.plugins, PluginScope::Link, || parent.clone());
+            for visual in &mut link.visuals {
+                let name = &visual.name;
+                self.split(&mut visual.plugins, PluginScope::Visual, || {
+                    format!("{parent}::{name}")
+                });
+            }
+            for sensor in &mut link.sensors {
+                let name = &sensor.name;
+                self.split(&mut sensor.plugins, PluginScope::Sensor, || {
+                    format!("{parent}::{name}")
+                });
+            }
+        }
+        for joint in &mut model.joints {
+            for sensor in &mut joint.sensors {
+                let (joint, name) = (&joint.name, &sensor.name);
+                self.split(&mut sensor.plugins, PluginScope::JointSensor, || {
+                    format!("{scope}::{joint}::{name}")
+                });
+            }
+        }
+        for nested in &mut model.models {
+            self.model(nested);
+        }
+    }
+
+    // The owner is named only when something is claimed.
+    fn split(
+        &mut self,
+        plugins: &mut Vec<sdformat::Plugin>,
+        scope: PluginScope,
+        owner: impl FnOnce() -> String,
+    ) {
+        let claimed: Vec<_> = plugins
+            .extract_if(.., |plugin| self.claims.matches(plugin))
+            .collect();
+        if claimed.is_empty() {
+            return;
+        }
+        let owner = owner();
+        self.taken
+            .extend(claimed.into_iter().map(|plugin| ClaimedPlugin {
+                scope,
+                owner: owner.clone(),
+                plugin,
+            }));
+    }
 }
