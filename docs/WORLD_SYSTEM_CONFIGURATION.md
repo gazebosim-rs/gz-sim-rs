@@ -23,7 +23,8 @@ The optional engine has exactly one filename containing one ordinary XML text
 node. CDATA, entities and lexical splits are rejected instead of concatenating
 a different selector than native TinyXML. Unknown filenames, Bullet, filesystem
 paths, duplicates, other child payloads, mixed text, namespaces and extra
-attributes are rejected. Other filename/name pairs retain the existing world-plugin error.
+attributes are rejected. Other filename/name pairs retain the existing world-plugin error
+unless the application claims them (`WorldRuntimeOptions::plugin_claims`, D36).
 The original XML is checked against the parsed metadata; an inconsistent owned
 record cannot bypass validation. Filename aliases and filesystem paths are not
 library lookup requests. Native accepts more configuration than this bounded

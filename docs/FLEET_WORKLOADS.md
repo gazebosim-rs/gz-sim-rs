@@ -15,7 +15,7 @@ meshes, running headless at real-time factor 1.0 or faster on one machine.
 | ID | Gap | Today | Done when |
 | --- | --- | --- | --- |
 | FW1 | Public embedding API: build a `Simulation` from a world, add systems, components, resources and startup configuration from another crate | `gz_sim_scene::load_world_with_runtime` and `Simulation::add_systems` exist but are not a documented or versioned contract | A documented API, semver-covered under D38, and an out-of-tree example crate built and run in CI against the tag |
-| FW2 | Plugin claims: a downstream crate claims an SDF `<plugin>` name before load | `world_systems.rs` admits exact built-in names and rejects the rest | A world with a claimed plugin loads and activates the claiming system; an unclaimed unknown plugin is still rejected |
+| FW2 | Plugin claims: a downstream crate claims an SDF `<plugin>` name before load | `world_systems.rs` admits exact built-in names and rejects the rest | A world with a claimed plugin loads and lists it in `ClaimedPlugins`; an unclaimed unknown plugin is still rejected. The embedder schedules its system only when a record it claimed is present, which meets the D26 absence rule. Claims cover load, not runtime spawn |
 | FW18 | Consumable releases: semver tags, no consumer `[patch]`, range dependencies, MSRV, aarch64 | `[patch.crates-io]` for `rapier3d-f64` and `prost-derive`; `=` pins on `bevy_ecs` and `zenoh`; Linux x86-64 only | The example crate builds from the tag with no `[patch]` and with a newer compatible `bevy_ecs`/`zenoh`; CI builds on MSRV, current stable and aarch64 Linux |
 
 ## Fleet scale and mobile robots
