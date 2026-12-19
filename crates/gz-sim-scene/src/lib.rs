@@ -74,9 +74,13 @@ pub use diff_drive::{
     diff_drive_binding_matches_configuration, set_diff_drive_command,
 };
 mod joint_forces;
+mod plugin_claims;
 mod producer_guard;
 mod world_systems;
 pub use joint_forces::JointForceConfiguration;
+pub use plugin_claims::{
+    ClaimedPlugin, ClaimedPlugins, PluginClaims, PluginScope, ReservedPluginName,
+};
 
 mod joints;
 mod local_replay;
@@ -714,6 +718,8 @@ pub struct WorldRuntimeOptions<'a> {
     pub sdf_default_friction: bool,
     /// Optional explicit adapter for GPU batches.
     pub gpu_adapter: Option<&'a str>,
+    /// SDF plugins the application implements; they load instead of failing admission.
+    pub plugin_claims: Option<&'a PluginClaims>,
 }
 
 /// Load an SDF scene with application-selected execution policies.
@@ -806,6 +812,9 @@ fn load_world_with_automatic_owner(
         .iter()
         .position(|world| world.name == world_name)
         .ok_or_else(|| LoadError::MissingWorld(world_name.into()))?;
+    let claimed_plugins = runtime
+        .plugin_claims
+        .map(|claims| plugin_claims::take(&mut sdf.worlds[world_index], claims));
     let world = &sdf.worlds[world_index];
     if named_imu_streams {
         local_replay::validate(world)?;
@@ -897,6 +906,9 @@ fn load_world_with_automatic_owner(
         Some((info, paused)) => Simulation::from_committed_clock(step, info, paused)?,
         None => Simulation::new(step)?,
     };
+    if let Some(claimed) = claimed_plugins {
+        sim.world_mut().insert_resource(claimed);
+    }
     if runtime.sdf_default_friction {
         sim.world_mut().insert_resource(SdfDefaultFriction);
     }
