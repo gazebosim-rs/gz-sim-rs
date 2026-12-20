@@ -33,6 +33,9 @@ Added:
   `WorldLoadOptions` and `PhysicsEngine` implement `Default`, and an
   out-of-tree example in `examples/embedder` that CI builds on the MSRV and
   current stable, on x86-64 and aarch64 Linux, without a lockfile.
+- Plugin claims (FW2): `WorldRuntimeOptions::plugin_claims` lets an embedder
+  claim exact SDF `<plugin>` names; claimed plugins load and are listed in the
+  `ClaimedPlugins` resource instead of being rejected.
 
 Changed:
 
