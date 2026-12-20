@@ -87,8 +87,8 @@ pub(crate) fn compiler(path: &Path) -> Result<PathBuf> {
     Ok(resolved.canonicalize()?)
 }
 
-/// The validated source policy, manifest and sorted schema paths.
-fn validated_inputs(root: &Path) -> Result<(Source, Manifest, Vec<PathBuf>)> {
+/// The validated source policy and schema manifest.
+fn source_policy(root: &Path) -> Result<(Source, Manifest)> {
     let source: Source = serde_json::from_slice(&fs::read(root.join("schema-source.json"))?)?;
     let manifest_path = root.join("schemas/manifest.json");
     require(
@@ -118,6 +118,11 @@ fn validated_inputs(root: &Path) -> Result<(Source, Manifest, Vec<PathBuf>)> {
             }),
         "schema source identity differs",
     )?;
+    Ok((source, manifest))
+}
+
+/// The manifest's schema paths, sorted, each with its pinned bytes, and no others.
+fn schema_inputs(root: &Path, manifest: &Manifest) -> Result<Vec<PathBuf>> {
     let mut inputs = Vec::new();
     for entry in &manifest.schemas {
         let path = Path::new(&entry.path);
@@ -147,7 +152,7 @@ fn validated_inputs(root: &Path) -> Result<(Source, Manifest, Vec<PathBuf>)> {
         actual == inputs.iter().cloned().collect(),
         "schema file inventory differs",
     )?;
-    Ok((source, manifest, inputs))
+    Ok(inputs)
 }
 
 fn require_closure(descriptors: &FileDescriptorSet, manifest: &Manifest) -> Result<()> {
@@ -189,9 +194,10 @@ fn emit(
 }
 
 /// Generate bindings from the committed descriptor, which needs no protoc. Its
-/// bytes must be the pinned descriptor that `generate` reproduces.
+/// bytes must be the pinned descriptor that `generate` reproduces from the
+/// schemas, so the schema files themselves are not read here.
 pub(crate) fn generate_committed(root: &Path, output: &Path) -> Result<()> {
-    let (source, manifest, inputs) = validated_inputs(root)?;
+    let (source, manifest) = source_policy(root)?;
     let committed = root.join("schema-descriptor.pb");
     let bytes = fs::read(&committed)?;
     require(
@@ -204,7 +210,7 @@ pub(crate) fn generate_committed(root: &Path, output: &Path) -> Result<()> {
         "schema_source_sha256": hash(&root.join("schema-source.json"))?,
         "manifest_sha256": source.manifest_sha256,
         "schema_revision": source.schema_only_candidate,
-        "schema_count": inputs.len(), "generator": source.generator,
+        "schema_count": manifest.schemas.len(), "generator": source.generator,
         "descriptor": committed,
         "descriptor_sha256": source.descriptor_sha256,
     });
@@ -215,7 +221,7 @@ pub(crate) fn generate_committed(root: &Path, output: &Path) -> Result<()> {
         evidence,
     )?;
     for path in [
-        root.join("schemas"),
+        root.join("schemas/manifest.json"),
         root.join("schema-source.json"),
         committed,
     ] {
@@ -227,7 +233,8 @@ pub(crate) fn generate_committed(root: &Path, output: &Path) -> Result<()> {
 /// Regenerate the descriptor from the schemas with the pinned protoc, and
 /// require it to be the committed one, before generating bindings.
 pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path) -> Result<()> {
-    let (source, manifest, inputs) = validated_inputs(root)?;
+    let (source, manifest) = source_policy(root)?;
+    let inputs = schema_inputs(root, &manifest)?;
     let any = include.join("google/protobuf/any.proto");
     require(
         hash(&any)? == source.external_any_sha256,

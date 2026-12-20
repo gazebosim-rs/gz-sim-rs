@@ -10,14 +10,15 @@ producer transition stays private until actual consumers qualify. D28/D29 and
 
 The checked-in source policy pins the source inventory hash, upstream identity,
 compiler version, external standard Any source, generator and full descriptor
-hash. Build.rs checks all schema bytes, sorted unique inventory, extra/missing
-files and symlinks. A build then generates with prost-build 0.14.4 compile_fds
-from the committed schema-descriptor.pb, whose bytes must hash to the pinned
-descriptor and whose import names must be the complete inventory. It needs no
-protoc, so a consumer builds without one.
+hash. A build generates with prost-build 0.14.4 compile_fds from the committed
+schema-descriptor.pb, whose bytes must hash to the pinned descriptor and whose
+import names must be the complete manifest inventory. It needs no protoc and
+does not read the schema files, so a consumer, or a hermetic build whose sources
+are links, builds without one.
 
 With GZ_SIM_PROTO_PROTOC set, build.rs instead regenerates the descriptor: it
-resolves that compiler, checks its output/version, then uses load_fds with
+checks all schema bytes, sorted unique inventory, extra/missing files and
+symlinks, resolves that compiler, checks its output/version, then uses load_fds with
 standard protoc 3.21.12. Complete compiled import names and descriptor bytes must
 match the pin, so the committed file is what the schemas compile to. Canonical
 presence/tags/options/syntax are thereby validated by the standard compiler and

@@ -126,6 +126,31 @@ fn committed_descriptor_generates_the_protoc_bindings_without_protoc() {
 }
 
 #[test]
+fn committed_descriptor_builds_from_a_symlinked_source_tree() {
+    // Hermetic builds (Bazel's sandbox) present every source file as a link.
+    let original = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(original.join("schemas"), root.path().join("schemas")).unwrap();
+    for file in ["schema-source.json", "schema-descriptor.pb"] {
+        std::os::unix::fs::symlink(original.join(file), root.path().join(file)).unwrap();
+    }
+    build_script::generate_committed(root.path(), output.path()).unwrap();
+    assert!(output.path().join("gz.msgs.rs").is_file());
+    let error = build_script::generate(
+        root.path(),
+        output.path(),
+        Path::new("/usr/bin/protoc"),
+        Path::new("/usr/include"),
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "schema tree root is not a real directory"
+    );
+}
+
+#[test]
 fn a_changed_missing_or_incomplete_committed_descriptor_is_refused() {
     use prost::Message;
     let generate = |fixture: &Fixture| {
@@ -539,7 +564,7 @@ fn actual_main_child_exercises_cargo_inputs_and_directives() {
         assert!(stdout.contains(&format!("cargo:rerun-if-env-changed={variable}")));
     }
     for path in [
-        fixture.root.path().join("schemas"),
+        fixture.root.path().join("schemas/manifest.json"),
         fixture.root.path().join("schema-source.json"),
         fixture.root.path().join("schema-descriptor.pb"),
     ] {

@@ -27,10 +27,10 @@ tests/fixtures/provenance.json. Native signed zero and complete Clock/IMU/325-by
 CameraInfo wires match. An independent stock-derive counter run fails both wire
 tests on dropped negative zero; its output is retained separately.
 
-The build validates every canonical source hash, complete inventory and the
-committed descriptor's pinned bytes and import names before generation. A
-regeneration also validates the standard Any source and actual compiler version.
-Cargo watches schemas, source policy, the committed descriptor and the
+The build validates the source policy and the committed descriptor's pinned
+bytes and import names before generation. A regeneration also validates every
+canonical source hash, the complete inventory, the standard Any source and the
+actual compiler version. Cargo watches the manifest, source policy, committed descriptor and the
 GZ_SIM_PROTO_PROTOC/PATH/PROTOC_INCLUDE environment. Each successful
 build retains source/compiler/descriptor/generated binding hashes in OUT_DIR.
 
