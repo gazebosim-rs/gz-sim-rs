@@ -14,8 +14,10 @@ schema-source.json and the verified schema-only Messages release
 its actual `a39a945` provenance; the release adds its own compiler-validation
 catalog. Those manifests and their descriptors are distinct, while canonical
 sources are unchanged. The source-policy release anchor requires fresh generated
-build evidence when updated. Standard protoc 3.21.12 and prost-build 0.14.4
-generate the types during this consumer's build. No build downloads code.
+build evidence when updated. prost-build 0.14.4 generates the types during the
+build from the committed schema-descriptor.pb, which standard protoc 3.21.12
+produces from the schemas; set GZ_SIM_PROTO_PROTOC to regenerate and check it.
+No build needs protoc or downloads code.
 Original schema notices remain unchanged. The only third-party repair is the
 explicit two-predicate signed-zero fix in third_party/prost-derive-0.14.4.
 
@@ -25,11 +27,11 @@ tests/fixtures/provenance.json. Native signed zero and complete Clock/IMU/325-by
 CameraInfo wires match. An independent stock-derive counter run fails both wire
 tests on dropped negative zero; its output is retained separately.
 
-The build validates every canonical source hash, complete inventory, standard Any
-source and actual compiler version. Standard prost-build loads the compiler's
-full descriptor set; its import names and pinned descriptor bytes must agree
-before generation. Cargo watches schemas, source policy, the actual compiler and
-standard import, including PROTOC/PATH/PROTOC_INCLUDE changes. Each successful
+The build validates the source policy and the committed descriptor's pinned
+bytes and import names before generation. A regeneration also validates every
+canonical source hash, the complete inventory, the standard Any source and the
+actual compiler version. Cargo watches the manifest, source policy, committed descriptor and the
+GZ_SIM_PROTO_PROTOC/PATH/PROTOC_INCLUDE environment. Each successful
 build retains source/compiler/descriptor/generated binding hashes in OUT_DIR.
 
 The owned build script remains in the production line and region denominator.

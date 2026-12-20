@@ -5,6 +5,14 @@
 Releases are semver git tags (D38). Earlier tags have no entries here; see
 [DELIVERY_PLAN.md](docs/DELIVERY_PLAN.md).
 
+## Unreleased
+
+Changed:
+
+- `gz-sim-proto` builds from a committed descriptor and needs no `protoc`.
+  Setting `GZ_SIM_PROTO_PROTOC` regenerates the descriptor with that compiler
+  and checks it against the pin.
+
 ## 2.0.0
 
 Breaking:

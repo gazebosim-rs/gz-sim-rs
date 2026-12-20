@@ -1,5 +1,7 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
+use prost::Message;
+use prost_types::FileDescriptorSet;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -85,8 +87,8 @@ pub(crate) fn compiler(path: &Path) -> Result<PathBuf> {
     Ok(resolved.canonicalize()?)
 }
 
-/// Validate the immutable source and actual compiler before generating bindings.
-pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path) -> Result<()> {
+/// The validated source policy and schema manifest.
+fn source_policy(root: &Path) -> Result<(Source, Manifest)> {
     let source: Source = serde_json::from_slice(&fs::read(root.join("schema-source.json"))?)?;
     let manifest_path = root.join("schemas/manifest.json");
     require(
@@ -116,6 +118,11 @@ pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path
             }),
         "schema source identity differs",
     )?;
+    Ok((source, manifest))
+}
+
+/// The manifest's schema paths, sorted, each with its pinned bytes, and no others.
+fn schema_inputs(root: &Path, manifest: &Manifest) -> Result<Vec<PathBuf>> {
     let mut inputs = Vec::new();
     for entry in &manifest.schemas {
         let path = Path::new(&entry.path);
@@ -145,6 +152,91 @@ pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path
         actual == inputs.iter().cloned().collect(),
         "schema file inventory differs",
     )?;
+    Ok(inputs)
+}
+
+fn require_closure(descriptors: &FileDescriptorSet, manifest: &Manifest) -> Result<()> {
+    let expected: BTreeSet<_> = manifest
+        .schemas
+        .iter()
+        .map(|entry| entry.path.trim_start_matches("schemas/").to_owned())
+        .chain(["google/protobuf/any.proto".to_owned()])
+        .collect();
+    let names: Vec<_> = descriptors
+        .file
+        .iter()
+        .map(|file| file.name.clone().unwrap_or_default())
+        .collect();
+    require(
+        names.len() == expected.len() && names.into_iter().collect::<BTreeSet<_>>() == expected,
+        "compiled import closure differs",
+    )
+}
+
+/// Generate, route derives and record evidence shared by both inputs.
+fn emit(
+    config: &mut prost_build::Config,
+    descriptors: FileDescriptorSet,
+    output: &Path,
+    evidence: serde_json::Value,
+) -> Result<()> {
+    config.out_dir(output).enable_type_names();
+    config.compile_fds(descriptors)?;
+    let generated = output.join("gz.msgs.rs");
+    fs::write(&generated, route_derives(&fs::read_to_string(&generated)?)?)?;
+    let mut evidence = evidence;
+    evidence["generated"] = serde_json::json!({"path": generated, "sha256": hash(&generated)?});
+    fs::write(
+        output.join("schema-validation.json"),
+        serde_json::to_vec_pretty(&evidence)?,
+    )?;
+    Ok(())
+}
+
+/// Generate bindings from the committed descriptor, which needs no protoc. Its
+/// bytes must be the pinned descriptor that `generate` reproduces from the
+/// schemas, so the schema files themselves are not read here.
+pub(crate) fn generate_committed(root: &Path, output: &Path) -> Result<()> {
+    let (source, manifest) = source_policy(root)?;
+    let committed = root.join("schema-descriptor.pb");
+    let bytes = fs::read(&committed)?;
+    require(
+        format!("{:x}", Sha256::digest(&bytes)) == source.descriptor_sha256,
+        "committed descriptor differs",
+    )?;
+    let descriptors = FileDescriptorSet::decode(bytes.as_slice())?;
+    require_closure(&descriptors, &manifest)?;
+    // The output always holds the descriptor its bindings came from.
+    fs::write(output.join("schema-descriptor.pb"), &bytes)?;
+    let evidence = serde_json::json!({
+        "schema_source_sha256": hash(&root.join("schema-source.json"))?,
+        "manifest_sha256": source.manifest_sha256,
+        "schema_revision": source.schema_only_candidate,
+        "schema_count": manifest.schemas.len(), "generator": source.generator,
+        "descriptor": committed,
+        "descriptor_sha256": source.descriptor_sha256,
+    });
+    emit(
+        &mut prost_build::Config::new(),
+        descriptors,
+        output,
+        evidence,
+    )?;
+    for path in [
+        root.join("schemas/manifest.json"),
+        root.join("schema-source.json"),
+        committed,
+    ] {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    Ok(())
+}
+
+/// Regenerate the descriptor from the schemas with the pinned protoc, and
+/// require it to be the committed one, before generating bindings.
+pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path) -> Result<()> {
+    let (source, manifest) = source_policy(root)?;
+    let inputs = schema_inputs(root, &manifest)?;
     let any = include.join("google/protobuf/any.proto");
     require(
         hash(&any)? == source.external_any_sha256,
@@ -162,36 +254,13 @@ pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path
     let mut config = prost_build::Config::new();
     config
         .protoc_executable(protoc)
-        .out_dir(output)
-        .enable_type_names()
         .file_descriptor_set_path(&descriptor);
     let descriptors = config.load_fds(&inputs, &[root.join("schemas"), include.to_owned()])?;
-    let expected: BTreeSet<_> = manifest
-        .schemas
-        .iter()
-        .map(|entry| entry.path.trim_start_matches("schemas/").to_owned())
-        .chain(["google/protobuf/any.proto".to_owned()])
-        .collect();
-    let names: Vec<_> = descriptors
-        .file
-        .iter()
-        .map(|file| file.name.clone().unwrap_or_default())
-        .collect();
-    require(
-        names.len() == expected.len() && names.into_iter().collect::<BTreeSet<_>>() == expected,
-        "compiled import closure differs",
-    )?;
+    require_closure(&descriptors, &manifest)?;
     require(
         hash(&descriptor)? == source.descriptor_sha256,
         "compiled descriptor differs",
     )?;
-    config.compile_fds(descriptors)?;
-    require(
-        hash(protoc)? == compiler_hash,
-        "protoc changed during generation",
-    )?;
-    let generated = output.join("gz.msgs.rs");
-    fs::write(&generated, route_derives(&fs::read_to_string(&generated)?)?)?;
     let evidence = serde_json::json!({
         "schema_source_sha256": hash(&root.join("schema-source.json"))?,
         "manifest_sha256": source.manifest_sha256,
@@ -202,11 +271,11 @@ pub(crate) fn generate(root: &Path, output: &Path, protoc: &Path, include: &Path
         "external_any_sha256": source.external_any_sha256,
         "external_any_path": any,
         "descriptor_sha256": source.descriptor_sha256,
-        "generated": {"path": generated, "sha256": hash(&generated)?}
     });
-    fs::write(
-        output.join("schema-validation.json"),
-        serde_json::to_vec_pretty(&evidence)?,
+    emit(&mut config, descriptors, output, evidence)?;
+    require(
+        hash(protoc)? == compiler_hash,
+        "protoc changed during generation",
     )?;
     for path in [
         root.join("schemas"),
@@ -238,15 +307,20 @@ pub(crate) fn route_derives(source: &str) -> Result<String> {
 }
 
 fn run() -> Result<()> {
-    for name in ["PROTOC", "PATH", "PROTOC_INCLUDE"] {
+    for name in ["GZ_SIM_PROTO_PROTOC", "PATH", "PROTOC_INCLUDE"] {
         println!("cargo:rerun-if-env-changed={name}");
     }
+    let root =
+        PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("manifest directory missing")?);
+    let output = PathBuf::from(env::var_os("OUT_DIR").ok_or("output directory missing")?);
+    // Opt-in regeneration check for maintainers; consumers need no protoc.
+    let Some(protoc) = env::var_os("GZ_SIM_PROTO_PROTOC") else {
+        return generate_committed(&root, &output);
+    };
     generate(
-        &PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("manifest directory missing")?),
-        &PathBuf::from(env::var_os("OUT_DIR").ok_or("output directory missing")?),
-        &compiler(&PathBuf::from(
-            env::var_os("PROTOC").unwrap_or_else(|| "protoc".into()),
-        ))?,
+        &root,
+        &output,
+        &compiler(&PathBuf::from(protoc))?,
         &PathBuf::from(env::var_os("PROTOC_INCLUDE").unwrap_or_else(|| "/usr/include".into())),
     )
 }

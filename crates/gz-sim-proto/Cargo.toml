@@ -11,12 +11,14 @@ publish = false
 [dependencies]
 prost = "0.14.4"
 # Generated derives use this patched copy; see build.rs.
-prost-derive = { package = "gz-prost-derive", path = "../../third_party/prost-derive-0.14.4", version = "0.14.4" }
+prost-derive.workspace = true
 prost-types = "0.14.4"
 
 [build-dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
+prost = "0.14.4"
 prost-build = "0.14.4"
+prost-types = "0.14.4"
 serde_json = "1.0.149"
 sha2 = "0.10.9"
 
