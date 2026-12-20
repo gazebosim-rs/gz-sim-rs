@@ -206,6 +206,8 @@ pub(crate) fn generate_committed(root: &Path, output: &Path) -> Result<()> {
     )?;
     let descriptors = FileDescriptorSet::decode(bytes.as_slice())?;
     require_closure(&descriptors, &manifest)?;
+    // The output always holds the descriptor its bindings came from.
+    fs::write(output.join("schema-descriptor.pb"), &bytes)?;
     let evidence = serde_json::json!({
         "schema_source_sha256": hash(&root.join("schema-source.json"))?,
         "manifest_sha256": source.manifest_sha256,

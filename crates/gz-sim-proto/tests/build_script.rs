@@ -119,6 +119,10 @@ fn committed_descriptor_generates_the_protoc_bindings_without_protoc() {
         read(&regenerated, "schema-descriptor.pb"),
         fs::read(committed.root.path().join("schema-descriptor.pb")).unwrap()
     );
+    assert_eq!(
+        read(&committed, "schema-descriptor.pb"),
+        read(&regenerated, "schema-descriptor.pb")
+    );
     let evidence: Value =
         serde_json::from_slice(&read(&committed, "schema-validation.json")).unwrap();
     assert_eq!(evidence["schema_count"], 216);
