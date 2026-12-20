@@ -217,15 +217,80 @@ fn raw_record_must_match_the_owned_metadata() {
 }
 
 #[test]
+fn imu_and_user_commands_metadata_is_exact_empty_unique_and_installs_nothing() {
+    let plain = "<sdf version='1.12'><world name='w'/></sdf>";
+    let baseline = load_world_with_sdf_step(
+        plain,
+        "plain.sdf",
+        "w",
+        &sdformat::NoResources,
+        PhysicsEngine::Rapier,
+    )
+    .unwrap();
+    for (name, library) in [
+        ("Imu", "gz-sim-imu-system"),
+        ("UserCommands", "gz-sim-user-commands-system"),
+    ] {
+        let plugin = format!("<plugin name='gz::sim::systems::{name}' filename='{library}'/>");
+        let xml = format!("<sdf version='1.12'><world name='w'>{plugin}</world></sdf>");
+        let parsed = sdformat::load_str(&xml, "intent.sdf", &sdformat::NoResources).unwrap();
+        assert!(!validate(&parsed.worlds[0]).unwrap(), "{name}");
+        let mut sim = load_world_with_sdf_step(
+            &xml,
+            "intent.sdf",
+            "w",
+            &sdformat::NoResources,
+            PhysicsEngine::Rapier,
+        )
+        .unwrap();
+        assert_eq!(
+            sim.scheduled_system_counts(),
+            baseline.scheduled_system_counts(),
+            "{name}"
+        );
+        reset_loaded_world(&mut sim, |_| ()).unwrap();
+        assert_eq!(
+            sim.scheduled_system_counts(),
+            baseline.scheduled_system_counts(),
+            "{name}"
+        );
+        let duplicate = format!("{plugin}{plugin}");
+        let configured = plugin.replace("/>", "><x/></plugin>");
+        for (plugins, feature) in [
+            (&duplicate, format!("duplicate {name} configuration")),
+            (&configured, format!("{name} system configuration")),
+        ] {
+            let xml = format!("<sdf version='1.12'><world name='w'>{plugins}</world></sdf>");
+            let parsed = sdformat::load_str(&xml, "bad.sdf", &sdformat::NoResources).unwrap();
+            assert!(
+                matches!(validate(&parsed.worlds[0]), Err(LoadError::Unsupported { feature: actual, .. }) if actual == feature),
+                "{plugins}"
+            );
+        }
+        for plugins in [
+            plugin.replace("plugin ", "plugin extra='x' "),
+            plugin.replace(library, &format!("lib{library}.so")),
+            plugin.replace(&format!("gz::sim::systems::{name}"), name),
+        ] {
+            let xml = format!("<sdf version='1.12'><world name='w'>{plugins}</world></sdf>");
+            let parsed = sdformat::load_str(&xml, "bad.sdf", &sdformat::NoResources).unwrap();
+            assert!(validate(&parsed.worlds[0]).is_err(), "{plugins}");
+        }
+    }
+}
+
+#[test]
 fn sensors_intent_is_world_only_bare_unique_and_can_share_physics() {
     let sensors = "<plugin name='gz::sim::systems::Sensors' filename='gz-sim-sensors-system'/>";
     let physics = "<plugin name='gz::sim::systems::Physics' filename='gz-sim-physics-system'/>";
+    let ogre2 = sensors.replace("/>", "><render_engine> ogre2 </render_engine></plugin>");
     for (plugins, expected) in [
         ("".to_owned(), false),
         (physics.to_owned(), false),
         (sensors.to_owned(), true),
         (format!("{physics}{sensors}"), true),
         (format!("{sensors}{physics}"), true),
+        (ogre2.clone(), true),
     ] {
         let xml = format!("<sdf version='1.12'><world name='w'>{plugins}</world></sdf>");
         let sdf = sdformat::load_str(&xml, "systems.sdf", &sdformat::NoResources).unwrap();
@@ -234,7 +299,19 @@ fn sensors_intent_is_world_only_bare_unique_and_can_share_physics() {
     for plugins in [
         format!("{sensors}{sensors}"),
         format!("{physics}{physics}{sensors}"),
-        sensors.replace("/>", "><render_engine>ogre2</render_engine></plugin>"),
+        sensors.replace("/>", "><render_engine>ogre</render_engine></plugin>"),
+        sensors.replace("/>", "><render_engine>optix</render_engine></plugin>"),
+        sensors.replace("/>", "><render_engine/></plugin>"),
+        sensors.replace(
+            "/>",
+            "><render_engine><![CDATA[ogre2]]></render_engine></plugin>",
+        ),
+        ogre2.replace("<render_engine>", "<render_engine flag='x'>"),
+        ogre2.replace("</plugin>", "<render_engine>ogre2</render_engine></plugin>"),
+        ogre2.replace(
+            "</plugin>",
+            "<background_color>0 0 0</background_color></plugin>",
+        ),
         sensors.replace("/>", "><unknown/></plugin>"),
         sensors.replace("plugin ", "plugin flag='x' "),
         sensors.replace("plugin ", "plugin xmlns:e='urn:e' e:flag='x' "),

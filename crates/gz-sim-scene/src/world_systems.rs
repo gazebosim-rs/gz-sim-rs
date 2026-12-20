@@ -25,46 +25,126 @@ pub(super) fn content<'a, 'input>(
     })
 }
 
-fn engine_metadata(xml: &str, root: roxmltree::Node<'_, '_>) -> bool {
-    let mut payload = content(root);
-    let Some(engine) = payload.next() else {
-        return true;
-    };
-    if payload.next().is_some()
-        || !engine.has_tag_name("engine")
-        || engine.attributes().len() != 0
-        || engine.namespaces().next().is_some()
-    {
-        return false;
-    }
-    let mut payload = content(engine);
-    let Some(filename) = payload.next() else {
-        return false;
-    };
-    if payload.next().is_some()
-        || !filename.has_tag_name("filename")
-        || filename.attributes().len() != 0
-        || filename.namespaces().next().is_some()
-    {
-        return false;
-    }
-    // Admit one ordinary XML text node; do not concatenate CDATA/comments into
-    // a different filename than native TinyXML's first lexical text node.
+/// The only child of `parent`, if it is a bare `<tag>` element.
+fn sole_child<'a, 'input>(
+    parent: roxmltree::Node<'a, 'input>,
+    tag: &str,
+) -> Option<roxmltree::Node<'a, 'input>> {
+    let mut payload = content(parent);
+    let child = payload.next()?;
+    (payload.next().is_none()
+        && child.has_tag_name(tag)
+        && child.attributes().len() == 0
+        && child.namespaces().next().is_none())
+    .then_some(child)
+}
+
+/// The trimmed text of `node` when it holds one ordinary XML text node.
+fn plain_text<'a>(xml: &str, node: roxmltree::Node<'a, '_>) -> Option<&'a str> {
+    // Do not concatenate CDATA/comments into a different value than native
+    // TinyXML's first lexical text node.
     use quick_xml::events::Event;
-    let mut reader = quick_xml::Reader::from_str(&xml[filename.range()]);
+    let mut reader = quick_xml::Reader::from_str(&xml[node.range()]);
     let plain = matches!(reader.read_event(), Ok(Event::Start(_)))
         && matches!(reader.read_event(), Ok(Event::Text(_)))
         && matches!(reader.read_event(), Ok(Event::End(_)))
         && matches!(reader.read_event(), Ok(Event::Eof));
-    plain
-        && matches!(
-            filename
-                .text()
-                .unwrap_or_default()
-                .trim_matches([' ', '\t', '\r', '\n']),
-            "gz-physics-dartsim-plugin" | "gz-physics-mujoco-plugin" | "gz-physics-tpe-plugin"
-        )
+    plain.then(|| {
+        node.text()
+            .unwrap_or_default()
+            .trim_matches([' ', '\t', '\r', '\n'])
+    })
 }
+
+fn engine_metadata(xml: &str, root: roxmltree::Node<'_, '_>) -> bool {
+    if content(root).next().is_none() {
+        return true;
+    }
+    sole_child(root, "engine")
+        .and_then(|engine| sole_child(engine, "filename"))
+        .and_then(|filename| plain_text(xml, filename))
+        .is_some_and(|filename| {
+            matches!(
+                filename,
+                "gz-physics-dartsim-plugin" | "gz-physics-mujoco-plugin" | "gz-physics-tpe-plugin"
+            )
+        })
+}
+
+/// Upstream's default engine is the only one admitted: naming it changes nothing.
+fn render_engine_metadata(xml: &str, root: roxmltree::Node<'_, '_>) -> bool {
+    content(root).next().is_none()
+        || sole_child(root, "render_engine").and_then(|engine| plain_text(xml, engine))
+            == Some("ogre2")
+}
+
+/// Upstream world systems admitted as metadata: name, library, duplicate and
+/// configuration error labels.
+const WORLD_SYSTEMS: [(&str, &str, &str, &str); 10] = [
+    (
+        "gz::sim::systems::Physics",
+        "gz-sim-physics-system",
+        "duplicate Physics configuration",
+        "Physics system configuration",
+    ),
+    (
+        "gz::sim::systems::SceneBroadcaster",
+        "gz-sim-scene-broadcaster-system",
+        "duplicate SceneBroadcaster configuration",
+        "SceneBroadcaster system configuration",
+    ),
+    (
+        "gz::sim::systems::Sensors",
+        "gz-sim-sensors-system",
+        "duplicate Sensors configuration",
+        "Sensors system configuration",
+    ),
+    (
+        "gz::sim::systems::Altimeter",
+        "gz-sim-altimeter-system",
+        "duplicate Altimeter configuration",
+        "Altimeter system configuration",
+    ),
+    (
+        "gz::sim::systems::AirPressure",
+        "gz-sim-air-pressure-system",
+        "duplicate AirPressure configuration",
+        "AirPressure system configuration",
+    ),
+    (
+        "gz::sim::systems::AirSpeed",
+        "gz-sim-air-speed-system",
+        "duplicate AirSpeed configuration",
+        "AirSpeed system configuration",
+    ),
+    (
+        "gz::sim::systems::LogicalCamera",
+        "gz-sim-logical-camera-system",
+        "duplicate LogicalCamera configuration",
+        "LogicalCamera system configuration",
+    ),
+    (
+        "gz::sim::systems::Magnetometer",
+        "gz-sim-magnetometer-system",
+        "duplicate Magnetometer configuration",
+        "Magnetometer system configuration",
+    ),
+    // IMU sensors run without it; the world-control services do not depend on it.
+    (
+        "gz::sim::systems::Imu",
+        "gz-sim-imu-system",
+        "duplicate Imu configuration",
+        "Imu system configuration",
+    ),
+    (
+        "gz::sim::systems::UserCommands",
+        "gz-sim-user-commands-system",
+        "duplicate UserCommands configuration",
+        "UserCommands system configuration",
+    ),
+];
+const PHYSICS: usize = 0;
+const SENSORS: usize = 2;
 
 fn camera_targets(models: &[sdformat::Model], targets: &mut Vec<[u32; 2]>) {
     for model in models {
@@ -85,16 +165,7 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
         &world.name,
         "paired cameras require 64 by 64 targets",
     )?;
-    let (
-        mut physics,
-        mut sensors,
-        mut altimeter,
-        mut air_pressure,
-        mut magnetometer,
-        mut air_speed,
-        mut logical_camera,
-        mut broadcaster,
-    ) = (false, false, false, false, false, false, false, false);
+    let mut seen = [false; WORLD_SYSTEMS.len()];
     crate::grasp_fleet_sdf::models(world)?;
     for plugin in &world.plugins {
         if crate::grasp_fleet_sdf::is_plugin(plugin)
@@ -119,69 +190,21 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
         {
             continue;
         }
-        let is_physics = is_physics_plugin(plugin);
-        let is_sensors = plugin.name == "gz::sim::systems::Sensors"
-            && plugin.filename == "gz-sim-sensors-system";
-        let is_altimeter = plugin.name == "gz::sim::systems::Altimeter"
-            && plugin.filename == "gz-sim-altimeter-system";
-        let is_air_pressure = plugin.name == "gz::sim::systems::AirPressure"
-            && plugin.filename == "gz-sim-air-pressure-system";
-        let is_air_speed = plugin.name == "gz::sim::systems::AirSpeed"
-            && plugin.filename == "gz-sim-air-speed-system";
-        let is_logical_camera = plugin.name == "gz::sim::systems::LogicalCamera"
-            && plugin.filename == "gz-sim-logical-camera-system";
-        let is_magnetometer = plugin.name == "gz::sim::systems::Magnetometer"
-            && plugin.filename == "gz-sim-magnetometer-system";
-        require(
-            is_physics
-                || is_scene_broadcaster(plugin)
-                || is_sensors
-                || is_altimeter
-                || is_air_pressure
-                || is_magnetometer
-                || is_air_speed
-                || is_logical_camera,
-            &world.name,
-            "world plugins",
-        )?;
-        let (seen, feature) = if is_physics {
-            (&mut physics, "duplicate Physics configuration")
-        } else if is_scene_broadcaster(plugin) {
-            (&mut broadcaster, "duplicate SceneBroadcaster configuration")
-        } else if is_sensors {
-            (&mut sensors, "duplicate Sensors configuration")
-        } else if is_altimeter {
-            (&mut altimeter, "duplicate Altimeter configuration")
-        } else if is_air_pressure {
-            (&mut air_pressure, "duplicate AirPressure configuration")
-        } else if is_air_speed {
-            (&mut air_speed, "duplicate AirSpeed configuration")
-        } else if is_logical_camera {
-            (&mut logical_camera, "duplicate LogicalCamera configuration")
-        } else {
-            (&mut magnetometer, "duplicate Magnetometer configuration")
+        let Some(system) = WORLD_SYSTEMS
+            .iter()
+            .position(|(name, filename, ..)| plugin.name == *name && plugin.filename == *filename)
+        else {
+            return Err(LoadError::Unsupported {
+                entity: world.name.clone(),
+                feature: "world plugins",
+            });
         };
-        require(!*seen, &world.name, feature)?;
-        *seen = true;
+        let (_, _, duplicate, configuration) = WORLD_SYSTEMS[system];
+        require(!seen[system], &world.name, duplicate)?;
+        seen[system] = true;
         let invalid = || LoadError::Unsupported {
             entity: world.name.clone(),
-            feature: if is_physics {
-                "Physics system configuration"
-            } else if is_scene_broadcaster(plugin) {
-                "SceneBroadcaster system configuration"
-            } else if is_sensors {
-                "Sensors system configuration"
-            } else if is_altimeter {
-                "Altimeter system configuration"
-            } else if is_air_pressure {
-                "AirPressure system configuration"
-            } else if is_air_speed {
-                "AirSpeed system configuration"
-            } else if is_logical_camera {
-                "LogicalCamera system configuration"
-            } else {
-                "Magnetometer system configuration"
-            },
+            feature: configuration,
         };
         let document = roxmltree::Document::parse(&plugin.xml).map_err(|_| invalid())?;
         let root = document.root_element();
@@ -198,10 +221,10 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
                 .attribute("filename")
                 .map(|s| s.trim_matches([' ', '\t', '\r', '\n']))
                 != Some(plugin.filename.as_str())
-            || if is_physics {
-                !engine_metadata(&plugin.xml, root)
-            } else {
-                content(root).next().is_some()
+            || !match system {
+                PHYSICS => engine_metadata(&plugin.xml, root),
+                SENSORS => render_engine_metadata(&plugin.xml, root),
+                _ => content(root).next().is_none(),
             }
         {
             return Err(invalid());
@@ -209,7 +232,7 @@ pub(super) fn validate(world: &sdformat::World) -> Result<bool, LoadError> {
         // The selected backend is already installed once by load_world_configured.
         // Legacy metadata does not create a second system or load a library.
     }
-    Ok(sensors)
+    Ok(seen[SENSORS])
 }
 
 #[cfg(test)]
