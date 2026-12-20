@@ -7,6 +7,12 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 
 ## Unreleased
 
+Added:
+
+- Worlds may declare the `Imu` and `UserCommands` world systems, and give
+  `Sensors` the upstream default `<render_engine>ogre2</render_engine>`. Each
+  is metadata only: IMU sensors and world controls already run without them.
+
 Changed:
 
 - `gz-sim-proto` builds from a committed descriptor and needs no `protoc`.
