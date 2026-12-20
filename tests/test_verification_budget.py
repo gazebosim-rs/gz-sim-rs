@@ -365,7 +365,7 @@ fn every_invocation_runs() {
         numerical = self.root / "crates/gz-physics-xpbd"
         (numerical / "src").mkdir(parents=True)
         (numerical / "Cargo.toml").write_text(
-            '[package]\nname = "gz-physics-xpbd"\nversion = "1.4.0"\nedition = "2024"\n')
+            '[package]\nname = "gz-physics-xpbd"\nversion = "2.0.0"\nedition = "2024"\n')
         (numerical / "src/lib.rs").write_text(r'''pub fn numerical_safety() -> bool {
     assert!(cfg!(debug_assertions), "numerical override must retain debug assertions");
     let maximum = std::hint::black_box(u8::MAX);
@@ -376,7 +376,7 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
 ''')
         (self.root / "Cargo.lock").write_text(
             'version = 4\n[[package]]\nname = "cache-unaffected"\nversion = "0.0.0"\n'
-            '[[package]]\nname = "gz-physics-xpbd"\nversion = "1.4.0"\n'
+            '[[package]]\nname = "gz-physics-xpbd"\nversion = "2.0.0"\n'
             '[[package]]\nname = "native-cache-control"\nversion = "0.0.0"\n'
             'dependencies = ["cache-unaffected", "gz-physics-xpbd"]\n')
         (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.1"\n')
@@ -385,14 +385,15 @@ fn numerical_safety_is_retained() { assert!(numerical_safety()); }
         current_contract = (ROOT / "planning/coverage-profiles.json").read_bytes()
         # Reconstruct the historical ABI-salt bytes independently of the
         # current workspace version; never rewrite the retained snapshot/salt.
-        legacy_contract = current_contract.replace(b'      "gz-physics-xpbd:1.4.0": 2,\n', b'')
+        legacy_contract = current_contract.replace(b'      "gz-physics-xpbd:2.0.0": 2,\n', b'')
+        legacy_contract = legacy_contract.replace(b'"gz-rapier3d-f64:', b'"rapier3d-f64:')
         for package in (b'gz-physics-rapier', b'gz-physics-multifidelity'):
-            legacy_contract = legacy_contract.replace(package+b':1.4.0', package+b':1.2.0')
+            legacy_contract = legacy_contract.replace(package+b':2.0.0', package+b':1.2.0')
         self.assertNotEqual(legacy_contract, current_contract)
         self.assertEqual(hashlib.sha256(legacy_contract).hexdigest(), verify.COVERAGE_CACHE_ABI_SHA256)
         contract_path.write_bytes(legacy_contract)
         legacy_policy = dict(verify.TEST_PACKAGE_OPT_LEVELS)
-        del legacy_policy["gz-physics-xpbd:1.4.0"]
+        del legacy_policy["gz-physics-xpbd:2.0.0"]
         manifest = self.root / "crates/fixture/Cargo.toml"
         manifest.parent.mkdir(parents=True)
         manifest.write_text("fixture manifest input")

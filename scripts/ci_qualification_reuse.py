@@ -917,7 +917,7 @@ RECOVERY_PRODUCER_TREE = 'b053b12f973318ce3a8056d819758fe9edb6f043'
 RECOVERY_R15_SHA = '9dd3e4cc83db3622e46433ba860d02bb6b7e05de'
 RECOVERY_R15_TREE = '89a1404d19a50968134ec1253755d1107e1e7457'
 RECOVERY_R15_INPUTS = ('50090190719', '1')
-RECOVERY_VERIFY_SHA256 = 'f745bd68174e2109d22b9dae836019dea283b6cd43ccf8de4fefe5ff8b91aa89'
+RECOVERY_VERIFY_SHA256 = 'f59d7a7d4909a2e01aa7a5b643f7986b412c77785076392b8098e8c37d9dc5ed'
 RECOVERY_ALLOWED_FILES = frozenset(('.github/workflows/ci.yml',
     'scripts/ci_qualification_reuse.py', 'scripts/verify.py',
     'tests/test_ci_qualification_reuse.py', 'tests/test_staged_reuse.py', 'tests/test_ci_profile_shards.py',

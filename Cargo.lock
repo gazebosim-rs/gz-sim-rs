@@ -2521,7 +2521,7 @@ dependencies = [
 
 [[package]]
 name = "gz-assets"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "base64",
  "glam 0.33.12",
@@ -2538,7 +2538,7 @@ dependencies = [
 
 [[package]]
 name = "gz-camera-output"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "gz-render-client",
@@ -2580,7 +2580,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
@@ -2591,7 +2591,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-gpu"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
@@ -2600,12 +2600,12 @@ dependencies = [
  "glam 0.33.12",
  "gz-physics-rapier",
  "gz-physics-xpbd",
+ "gz-rapier3d-f64",
  "gz-sim-cli",
  "gz-sim-core",
  "naga",
  "plotters",
  "pollster",
- "rapier3d-f64",
  "serde",
  "serde_json",
  "sha2",
@@ -2616,7 +2616,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-multifidelity"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "gz-physics",
@@ -2626,13 +2626,13 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-rapier"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "bincode",
  "gz-physics",
+ "gz-rapier3d-f64",
  "gz-sim-core",
- "rapier3d-f64",
  "serde",
  "serde_json",
  "sha2",
@@ -2641,7 +2641,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-tpe"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
@@ -2656,7 +2656,7 @@ dependencies = [
 
 [[package]]
 name = "gz-physics-xpbd"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bincode",
  "glam 0.33.12",
@@ -2668,8 +2668,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "gz-prost-derive"
+version = "0.14.4"
+dependencies = [
+ "anyhow",
+ "itertools 0.14.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "gz-rapier3d-f64"
+version = "0.36.1"
+dependencies = [
+ "approx",
+ "arrayvec",
+ "bitflags 2.13.2",
+ "glamx",
+ "log",
+ "nalgebra",
+ "num-traits",
+ "parry3d-f64",
+ "profiling",
+ "serde",
+ "simba",
+ "static_assertions",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "gz-render-client"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "gz-render-protocol",
  "rustix",
@@ -2677,7 +2707,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-frame"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "glam 0.33.12",
  "thiserror 2.0.18",
@@ -2685,7 +2715,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-protocol"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2693,7 +2723,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-scene"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
@@ -2707,7 +2737,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-test-support"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "gz-camera-output",
  "gz-render-client",
@@ -2723,7 +2753,7 @@ dependencies = [
 
 [[package]]
 name = "gz-render-worker"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.33.12",
@@ -2746,7 +2776,7 @@ dependencies = [
 
 [[package]]
 name = "gz-renderer"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy",
  "glam 0.33.12",
@@ -2758,7 +2788,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sensors"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "glam 0.33.12",
  "rand_chacha 0.10.0",
@@ -2768,7 +2798,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-cli"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
@@ -2783,6 +2813,7 @@ dependencies = [
  "gz-physics-gpu",
  "gz-physics-multifidelity",
  "gz-physics-xpbd",
+ "gz-rapier3d-f64",
  "gz-sim-core",
  "gz-sim-proto",
  "gz-sim-scene",
@@ -2792,7 +2823,6 @@ dependencies = [
  "hyper-util",
  "parry3d-f64",
  "plotters",
- "rapier3d-f64",
  "roxmltree",
  "rustix",
  "sdformat",
@@ -2810,7 +2840,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-core"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "thiserror 2.0.18",
@@ -2818,8 +2848,9 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-proto"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
+ "gz-prost-derive",
  "prost",
  "prost-build",
  "prost-types",
@@ -2832,7 +2863,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-scene"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
@@ -2845,12 +2876,12 @@ dependencies = [
  "gz-physics-rapier",
  "gz-physics-tpe",
  "gz-physics-xpbd",
+ "gz-rapier3d-f64",
  "gz-sensors",
  "gz-sim-core",
  "parry3d-f64",
  "petgraph",
  "quick-xml 0.38.3",
- "rapier3d-f64",
  "roxmltree",
  "rustix",
  "sdformat",
@@ -2863,7 +2894,7 @@ dependencies = [
 
 [[package]]
 name = "gz-sim-server"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "bevy_ecs",
  "crossbeam-channel",
@@ -4677,6 +4708,8 @@ dependencies = [
 [[package]]
 name = "prost-derive"
 version = "0.14.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b570b25f7617e43d59005d0990ccb79e950a423952cea19671b7a876da390adf"
 dependencies = [
  "anyhow",
  "itertools 0.14.0",
@@ -4832,25 +4865,6 @@ name = "range-alloc"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca45419789ae5a7899559e9512e58ca889e41f04f1f2445e9f4b290ceccd1d08"
-
-[[package]]
-name = "rapier3d-f64"
-version = "0.36.1"
-dependencies = [
- "approx",
- "arrayvec",
- "bitflags 2.13.2",
- "glamx",
- "log",
- "nalgebra",
- "num-traits",
- "parry3d-f64",
- "profiling",
- "serde",
- "simba",
- "static_assertions",
- "thiserror 2.0.18",
-]
 
 [[package]]
 name = "raw-window-handle"

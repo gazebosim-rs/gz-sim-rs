@@ -55,10 +55,10 @@ WORKSPACE_CACHE_OWNED_NAMES = frozenset({
     "gz-sim-server",
 })
 TEST_PACKAGE_OPT_LEVELS = {
-    "gz-physics-rapier:1.4.0": 2,
-    "gz-physics-multifidelity:1.4.0": 2,
-    "gz-physics-xpbd:1.4.0": 2,
-    "rapier3d-f64:0.36.1": 2,
+    "gz-physics-rapier:2.0.0": 2,
+    "gz-physics-multifidelity:2.0.0": 2,
+    "gz-physics-xpbd:2.0.0": 2,
+    "gz-rapier3d-f64:0.36.1": 2,
     "parry3d-f64:0.31.1": 2,
     "glamx:0.3.1": 2,
     "glam:0.33.12": 2,

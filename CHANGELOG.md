@@ -1,0 +1,26 @@
+<!-- Copyright (C) 2026 Open Source Robotics Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Changelog
+
+Releases are semver git tags (D38). Earlier tags have no entries here; see
+[DELIVERY_PLAN.md](docs/DELIVERY_PLAN.md).
+
+## 2.0.0
+
+Breaking:
+
+- `LoadError` is `#[non_exhaustive]`; match it with a wildcard arm.
+- The patched Rapier and prost-derive are the packages `gz-rapier3d-f64` and
+  `gz-prost-derive`. A downstream crate builds without `[patch.crates-io]`.
+
+Added:
+
+- Downstream embedding (D36): `gz_sim_scene::sdformat` re-export,
+  `WorldLoadOptions` and `PhysicsEngine` implement `Default`, and an
+  out-of-tree example in `examples/embedder` that CI builds on the MSRV and
+  current stable, on x86-64 and aarch64 Linux, without a lockfile.
+
+Changed:
+
+- Dependencies use compatible ranges instead of exact `=` pins, so a consumer
+  resolves current patch releases. `Cargo.lock` still fixes CI.

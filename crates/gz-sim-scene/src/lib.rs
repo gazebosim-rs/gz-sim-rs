@@ -523,6 +523,7 @@ pub fn clear_imu_interest(sim: &mut Simulation) {
 struct Gravity([f64; 3]);
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum LoadError {
     #[error("translation trajectory for {entity}: {reason}")]
     TranslationPath { entity: String, reason: String },
