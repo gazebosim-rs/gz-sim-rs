@@ -20,7 +20,7 @@ def digest(path):
 
 
 def generated_inputs(root, target, output):
-    """Validate the successful standard generator's identities, not a path glob."""
+    """Validate the successful generator's identities, not a path glob."""
     if (output.is_symlink() or not output.is_dir()
             or not output.resolve().is_relative_to(target.resolve())):
         raise ValueError("proto build output is outside the owned target")
@@ -41,18 +41,28 @@ def generated_inputs(root, target, output):
         "schema_revision": policy["schema_only_candidate"],
         "schema_count": 216,
         "generator": "prost-build 0.14.4",
-        "compiler_version": policy["compiler_version"],
-        "external_any_sha256": policy["external_any_sha256"],
         "descriptor_sha256": policy["descriptor_sha256"],
         "generated": {"path": str(bindings), "sha256": digest(bindings)},
     }
+    # Builds use the committed descriptor unless a protoc regeneration was asked for.
+    regenerated = "compiler" in evidence
+    if regenerated:
+        expected.update(compiler_version=policy["compiler_version"],
+                        external_any_sha256=policy["external_any_sha256"])
     if any(evidence.get(key) != value for key, value in expected.items()):
         raise ValueError("proto generated-source identity differs")
-    if (bindings.is_symlink() or descriptor.is_symlink()
-            or digest(descriptor) != expected["descriptor_sha256"]
-            or digest(Path(evidence["compiler"])) != evidence["compiler_sha256"]
-            or digest(Path(evidence["external_any_path"])) != expected["external_any_sha256"]):
-        raise ValueError("proto compiler, descriptor or standard import changed")
+    if regenerated:
+        if (bindings.is_symlink() or descriptor.is_symlink()
+                or digest(descriptor) != expected["descriptor_sha256"]
+                or digest(Path(evidence["compiler"])) != evidence["compiler_sha256"]
+                or digest(Path(evidence["external_any_path"])) != expected["external_any_sha256"]):
+            raise ValueError("proto compiler, descriptor or standard import changed")
+    else:
+        committed = package / "schema-descriptor.pb"
+        if (bindings.is_symlink() or committed.is_symlink()
+                or Path(evidence.get("descriptor", "")) != committed
+                or digest(committed) != expected["descriptor_sha256"]):
+            raise ValueError("proto committed descriptor changed")
     manifest = json.loads((package / "schemas/manifest.json").read_text())
     if (policy["manifest_sha256"] != expected["manifest_sha256"]
             or len(manifest["schemas"]) != 216

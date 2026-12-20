@@ -5,11 +5,7 @@
 mod build_script;
 
 use serde_json::Value;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{fs, path::Path, process::Command};
 
 struct Fixture {
     root: tempfile::TempDir,
@@ -33,11 +29,9 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let original = Path::new(env!("CARGO_MANIFEST_DIR"));
         copy_tree(&original.join("schemas"), &root.path().join("schemas"));
-        fs::copy(
-            original.join("schema-source.json"),
-            root.path().join("schema-source.json"),
-        )
-        .unwrap();
+        for file in ["schema-source.json", "schema-descriptor.pb"] {
+            fs::copy(original.join(file), root.path().join(file)).unwrap();
+        }
         Self {
             root,
             output: tempfile::tempdir().unwrap(),
@@ -108,6 +102,58 @@ fn exact_standard_compiler_generates_source_bound_bindings() {
     let generated = fs::read_to_string(fixture.output.path().join("gz.msgs.rs")).unwrap();
     assert!(generated.contains("#[derive(Clone, PartialEq, ::prost_derive::Message)]"));
     assert!(!generated.contains("::prost::Message"));
+}
+
+#[test]
+fn committed_descriptor_generates_the_protoc_bindings_without_protoc() {
+    let committed = Fixture::new();
+    build_script::generate_committed(committed.root.path(), committed.output.path()).unwrap();
+    let regenerated = Fixture::new();
+    regenerated.generate().unwrap();
+    let read = |fixture: &Fixture, file: &str| fs::read(fixture.output.path().join(file)).unwrap();
+    assert_eq!(
+        read(&committed, "gz.msgs.rs"),
+        read(&regenerated, "gz.msgs.rs")
+    );
+    assert_eq!(
+        read(&regenerated, "schema-descriptor.pb"),
+        fs::read(committed.root.path().join("schema-descriptor.pb")).unwrap()
+    );
+    let evidence: Value =
+        serde_json::from_slice(&read(&committed, "schema-validation.json")).unwrap();
+    assert_eq!(evidence["schema_count"], 216);
+    assert!(evidence.get("compiler").is_none());
+}
+
+#[test]
+fn a_changed_missing_or_incomplete_committed_descriptor_is_refused() {
+    use prost::Message;
+    let generate = |fixture: &Fixture| {
+        build_script::generate_committed(fixture.root.path(), fixture.output.path())
+            .unwrap_err()
+            .to_string()
+    };
+    let fixture = Fixture::new();
+    let path = fixture.root.path().join("schema-descriptor.pb");
+    let mut bytes = fs::read(&path).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&path, &bytes).unwrap();
+    assert_eq!(generate(&fixture), "committed descriptor differs");
+    fs::remove_file(&path).unwrap();
+    assert!(generate(&fixture).contains("No such file"));
+    assert!(!fixture.output.path().join("gz.msgs.rs").exists());
+
+    // Self-consistent pin, but one schema left out of the descriptor.
+    let fixture = Fixture::new();
+    let path = fixture.root.path().join("schema-descriptor.pb");
+    let mut set =
+        prost_types::FileDescriptorSet::decode(fs::read(&path).unwrap().as_slice()).unwrap();
+    set.file
+        .retain(|file| file.name() != "gz/msgs/double.proto");
+    fs::write(&path, set.encode_to_vec()).unwrap();
+    fixture
+        .source(|source| source["descriptor_sha256"] = build_script::hash(&path).unwrap().into());
+    assert_eq!(generate(&fixture), "compiled import closure differs");
 }
 
 #[test]
@@ -477,7 +523,7 @@ fn child(fixture: &Fixture) -> Command {
         ])
         .env("CARGO_MANIFEST_DIR", fixture.root.path())
         .env("OUT_DIR", fixture.output.path())
-        .env_remove("PROTOC")
+        .env_remove("GZ_SIM_PROTO_PROTOC")
         .env_remove("PROTOC_INCLUDE");
     command
 }
@@ -485,33 +531,46 @@ fn child(fixture: &Fixture) -> Command {
 #[test]
 fn actual_main_child_exercises_cargo_inputs_and_directives() {
     let fixture = Fixture::new();
-    let output = child(&fixture).output().unwrap();
+    // No protoc anywhere: the committed descriptor is the default input.
+    let output = child(&fixture).env("PATH", "").output().unwrap();
     assert!(output.status.success(), "{output:?}");
     let stdout = String::from_utf8(output.stdout).unwrap();
-    for variable in ["PROTOC", "PATH", "PROTOC_INCLUDE"] {
+    for variable in ["GZ_SIM_PROTO_PROTOC", "PATH", "PROTOC_INCLUDE"] {
         assert!(stdout.contains(&format!("cargo:rerun-if-env-changed={variable}")));
     }
     for path in [
         fixture.root.path().join("schemas"),
         fixture.root.path().join("schema-source.json"),
-        PathBuf::from("/usr/include/google/protobuf/any.proto"),
-        PathBuf::from("/usr/bin/protoc"),
+        fixture.root.path().join("schema-descriptor.pb"),
     ] {
         assert!(stdout.contains(&format!("cargo:rerun-if-changed={}", path.display())));
     }
+    assert!(
+        !stdout
+            .lines()
+            .any(|line| line.starts_with("cargo:rerun-if-changed=") && line.ends_with("protoc")),
+        "{stdout}"
+    );
     assert!(fixture.output.path().join("gz.msgs.rs").is_file());
-    for variable in ["CARGO_MANIFEST_DIR", "OUT_DIR", "PATH"] {
+    for variable in ["CARGO_MANIFEST_DIR", "OUT_DIR"] {
         let output = child(&fixture).env_remove(variable).output().unwrap();
         assert!(!output.status.success(), "{variable}");
     }
-    let output = child(&fixture).env("PATH", "").output().unwrap();
-    assert!(!output.status.success());
     let output = child(&fixture)
-        .env("PROTOC", "/usr/bin/protoc")
-        .env("PROTOC_INCLUDE", "/usr/include")
+        .env("GZ_SIM_PROTO_PROTOC", "/usr/bin/protoc")
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    for path in ["/usr/include/google/protobuf/any.proto", "/usr/bin/protoc"] {
+        assert!(stdout.contains(&format!("cargo:rerun-if-changed={path}")));
+    }
+    let output = child(&fixture)
+        .env("GZ_SIM_PROTO_PROTOC", "protoc")
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
 }
 
 #[test]

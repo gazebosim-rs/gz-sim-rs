@@ -11,17 +11,25 @@ producer transition stays private until actual consumers qualify. D28/D29 and
 The checked-in source policy pins the source inventory hash, upstream identity,
 compiler version, external standard Any source, generator and full descriptor
 hash. Build.rs checks all schema bytes, sorted unique inventory, extra/missing
-files and symlinks. It resolves the actual compiler, checks its output/version,
-then uses maintained prost-build 0.14.4 load_fds/compile_fds with standard protoc
-3.21.12. Complete compiled import names and descriptor bytes must match. Canonical
+files and symlinks. A build then generates with prost-build 0.14.4 compile_fds
+from the committed schema-descriptor.pb, whose bytes must hash to the pinned
+descriptor and whose import names must be the complete inventory. It needs no
+protoc, so a consumer builds without one.
+
+With GZ_SIM_PROTO_PROTOC set, build.rs instead regenerates the descriptor: it
+resolves that compiler, checks its output/version, then uses load_fds with
+standard protoc 3.21.12. Complete compiled import names and descriptor bytes must
+match the pin, so the committed file is what the schemas compile to. Canonical
 presence/tags/options/syntax are thereby validated by the standard compiler and
 exact descriptor, without a custom proto parser or loader. Generated comments
-and standard Name implementations remain present.
+and standard Name implementations remain present. Both inputs generate the same
+gz.msgs.rs (tests/build_script.rs).
 
-The build records the actual compiler and standard Any source hashes, descriptor,
-policy/manifest hashes and generated gz.msgs.rs hash. Cargo rerun directives cover
-the schema directory, policy, compiler and external Any file and the three
-compiler/include/path environment inputs. The profile also binds the Cargo.lock,
+The build records the descriptor, policy/manifest hashes and generated gz.msgs.rs
+hash, and for a regeneration the actual compiler and standard Any source hashes.
+Cargo rerun directives cover the schema directory, policy, committed descriptor
+(or compiler and external Any file) and the three compiler/include/path
+environment inputs. The profile also binds the Cargo.lock,
 crate manifests and complete schema inventory; no build fetches a moving schema.
 Native +/-0, encoded length/exact slice capacity and complete Clock/IMU/CameraInfo
 wire assertions remain in tests/native_wire.rs, including existing NaN behavior.

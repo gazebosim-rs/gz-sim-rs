@@ -154,6 +154,27 @@ class ProtoAccounting(unittest.TestCase):
         evidence_path.write_text(json.dumps(evidence))
         self.assertEqual(proto_inputs.generated_inputs(self.root, self.target, self.output), evidence)
 
+    def test_committed_descriptor_evidence_is_bound_to_the_package_file(self):
+        regenerated = self.inputs()
+        committed = self.package / "schema-descriptor.pb"
+        committed.write_bytes((self.output / "schema-descriptor.pb").read_bytes())
+        evidence = {key: value for key, value in regenerated.items()
+                    if key not in ("compiler", "compiler_sha256", "compiler_version",
+                                   "external_any_sha256", "external_any_path")}
+        evidence["descriptor"] = str(committed)
+        evidence_path = self.output / "schema-validation.json"
+        evidence_path.write_text(json.dumps(evidence))
+        self.assertEqual(proto_inputs.generated_inputs(self.root, self.target, self.output), evidence)
+        for wrong in [dict(evidence, descriptor=str(self.output / "schema-descriptor.pb")),
+                      {key: value for key, value in evidence.items() if key != "descriptor"}]:
+            evidence_path.write_text(json.dumps(wrong))
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "committed descriptor"):
+                proto_inputs.generated_inputs(self.root, self.target, self.output)
+        evidence_path.write_text(json.dumps(evidence))
+        committed.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "committed descriptor"):
+            proto_inputs.generated_inputs(self.root, self.target, self.output)
+
     def test_generated_outputs_cannot_point_outside_target_or_through_links(self):
         self.inputs()
         with self.assertRaisesRegex(ValueError, "outside the owned target"):
