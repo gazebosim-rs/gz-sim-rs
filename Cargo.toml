@@ -24,6 +24,7 @@ clap = { version = "4.6.7", features = ["derive"] }
 sdformat = { git = "https://github.com/gazebosim-rs/sdformat-rs", rev = "9d9c8bb1efedc13d0676bf3a078be3374218d1d5" }
 # Patched copies ship under gz- names so consumers get them without [patch] (D38).
 rapier3d-f64 = { package = "gz-rapier3d-f64", path = "third_party/rapier3d-f64-0.36.1", version = "0.36.1", features = ["enhanced-determinism"] }
+prost-derive = { package = "gz-prost-derive", path = "third_party/prost-derive-0.14.4", version = "0.14.4" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
