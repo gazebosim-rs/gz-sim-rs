@@ -2146,7 +2146,8 @@ def profile_coverage(name, crates, command, directory, changed, wrapper, llvm, v
         proto_evidence = proto_inputs.generated_inputs(ROOT, target_root, generated[0])
         (directory / "proto-generated.json").write_text(json.dumps(proto_evidence, indent=2) + "\n")
         (directory / "proto-generated.rs").write_bytes((generated[0] / "gz.msgs.rs").read_bytes())
-        (directory / "proto-descriptor.pb").write_bytes((generated[0] / "schema-descriptor.pb").read_bytes())
+        descriptor = Path(proto_evidence.get("descriptor", generated[0] / "schema-descriptor.pb"))
+        (directory / "proto-descriptor.pb").write_bytes(descriptor.read_bytes())
         proto_audit = proto_auditors[0]
         if (not proto_audit.is_file() or proto_audit.is_symlink()
                 or not proto_audit.resolve().is_relative_to(target_root)):
