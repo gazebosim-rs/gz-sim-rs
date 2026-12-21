@@ -4,8 +4,8 @@
 use super::*;
 use crate::recontact_sample::RecontactSample;
 use gz_sim_scene::joint_posture::footsteps::{
-    FootholdDecision, PlantedTransfer, SettlingSupportAdjustment, TouchdownTracking,
-    WalkingSupportAdjustment,
+    FootholdDecision, FootprintSupportAdjustment, PlantedTransfer, SettlingSupportAdjustment,
+    TouchdownTracking, WalkingSupportAdjustment,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -28,10 +28,14 @@ pub(super) struct Frame {
     settling_support_adjustment: Option<SettlingSupportAdjustment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) walking_support_adjustment: Option<WalkingSupportAdjustment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) footprint_support_adjustment: Option<FootprintSupportAdjustment>,
     #[serde(skip)]
     roll_targets_rad: [[f64; 2]; 2],
     #[serde(skip)]
     sole_up_local: [[f64; 3]; 2],
+    leg_motor_targets_rad: Option<[[f64; 5]; 2]>,
+    sole_forward_xy: [[f64; 2]; 2],
     foot_origin_velocity_m_s: [[f64; 3]; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     ground_reactions: Option<Vec<ground_reactions::ContactImpulse>>,
@@ -39,6 +43,40 @@ pub(super) struct Frame {
     pub(super) deck_impulse_ns: Vec<[f64; 2]>,
     pub(super) witness_slip_m_s: Vec<[f64; 2]>,
     pub(super) friction: Vec<[f64; 2]>,
+}
+
+/// The generated humanoid has five commanded axes per leg. Preserve missing
+/// or duplicate readings as errors even if the expected reference is zero.
+fn leg_motor_targets<'a>(
+    readback: impl Iterator<Item = (Option<&'a str>, f64)>,
+) -> Result<[[f64; 5]; 2]> {
+    let mut targets = [[None; 5]; 2];
+    for (name, value) in readback {
+        let name = name.ok_or("missing commanded joint name")?;
+        let Some((side, axis)) = name.rsplit("::").next().and_then(|s| s.split_once('_')) else {
+            continue;
+        };
+        let side = match side {
+            "left" => 0,
+            "right" => 1,
+            _ => continue,
+        };
+        let slot = match axis {
+            "hip_roll" => 0,
+            "ankle_roll" => 1,
+            "hip_pitch" => 2,
+            "knee_pitch" => 3,
+            "ankle_pitch" => 4,
+            _ => continue,
+        };
+        if targets[side][slot].replace(value).is_some() || !value.is_finite() {
+            return Err(format!("invalid or duplicate leg motor readback for {name}").into());
+        }
+    }
+    if targets.iter().flatten().any(Option::is_none) {
+        return Err("missing leg motor readback".into());
+    }
+    Ok(targets.map(|side| side.map(Option::unwrap)))
 }
 
 impl Frame {
@@ -64,8 +102,11 @@ impl Frame {
             recontact_cushion: posture.and_then(RecontactSample::observe),
             settling_support_adjustment: posture.and_then(|p| p.settling_support_adjustment()),
             walking_support_adjustment: posture.and_then(|p| p.walking_support_adjustment()),
+            footprint_support_adjustment: posture.and_then(|p| p.footprint_support_adjustment()),
             roll_targets_rad: [[0.; 2]; 2],
             sole_up_local: [[0.; 3]; 2],
+            leg_motor_targets_rad: None,
+            sole_forward_xy: [[0.; 2]; 2],
             foot_origin_velocity_m_s: [[0.; 3]; 2],
             ground_reactions,
             foot_com_velocity_m_s: [[0.; 3]; 2],
@@ -73,22 +114,18 @@ impl Frame {
             witness_slip_m_s: vec![[0.; 2]; robot.grounds.len()],
             friction: vec![[0.; 2]; robot.grounds.len()],
         };
-        if let Some(ctl) = posture {
-            for target in ctl.targets().axes {
-                let Some(name) = gz_sim_core::entity_by_id(sim.world(), target.joint_id)
-                    .and_then(|e| sim.world().get::<Name>(e))
-                else {
-                    continue;
-                };
-                let slot = match name.0.rsplit("::").next() {
-                    Some("left_hip_roll") => (0, 0),
-                    Some("left_ankle_roll") => (0, 1),
-                    Some("right_hip_roll") => (1, 0),
-                    Some("right_ankle_roll") => (1, 1),
-                    _ => continue,
-                };
-                frame.roll_targets_rad[slot.0][slot.1] = target.target_rad;
-            }
+        if tick != 0 {
+            let ctl = posture.ok_or("missing humanoid motor controller")?;
+            let targets = leg_motor_targets(ctl.axes().iter().zip(ctl.last_commands()).map(
+                |(joint, command)| {
+                    let name = gz_sim_core::entity_by_id(sim.world(), joint.entity_id)
+                        .and_then(|e| sim.world().get::<Name>(e))
+                        .map(|name| name.0.as_str());
+                    (name, command.target_rad)
+                },
+            ))?;
+            frame.roll_targets_rad = targets.map(|side| [side[0], side[1]]);
+            frame.leg_motor_targets_rad = Some(targets);
         }
         for (i, &foot) in robot.feet.iter().enumerate() {
             let state = backend.state(foot).ok_or("missing foot state")?;
@@ -97,6 +134,10 @@ impl Frame {
                 .ok_or("missing foot inertial offset")?;
             let orientation = glam::DQuat::from_array(state.orientation);
             frame.sole_up_local[i] = (orientation.conjugate() * DVec3::Z).to_array();
+            frame.sole_forward_xy[i] = (orientation * DVec3::X)
+                .truncate()
+                .normalize_or_zero()
+                .to_array();
             let arm = orientation * local_com;
             frame.foot_com_velocity_m_s[i] = state.velocity;
             frame.foot_origin_velocity_m_s[i] = (DVec3::from(state.velocity)
@@ -561,7 +602,7 @@ impl Report {
         }
         let report = Self {
             course,
-            recontact_model: course.cushioned().then_some("penultimate-partial-load-v1"),
+            recontact_model: course.cushioned().then_some("two-step-footprint-v1"),
             mass_kg: first.mass_kg,
             steps,
             advance_m: last.com_m[0] - first.com_m[0],
@@ -650,6 +691,8 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
         #[serde(skip_serializing_if = "Option::is_none")]
         walking_support_adjustment: Option<WalkingSupportAdjustment>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        footprint_support_adjustment: Option<FootprintSupportAdjustment>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         sole_up_local: Option<[[f64; 3]; 2]>,
         #[serde(skip_serializing_if = "Option::is_none")]
         roll_targets_rad: Option<[[f64; 2]; 2]>,
@@ -667,6 +710,12 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
         deck_impulse_ns: &'a [[f64; 2]],
         foot_x_m: [f64; 2],
         #[serde(skip_serializing_if = "Option::is_none")]
+        foot_y_m: Option<[f64; 2]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sole_forward_xy: Option<[[f64; 2]; 2]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        leg_motor_targets_rad: Option<[[f64; 5]; 2]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         foot_z_m: Option<[f64; 2]>,
         foot_vz_m_s: [f64; 2],
     }
@@ -675,6 +724,7 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
             tick_ms: f.robot.tick,
             settling_support_adjustment: f.settling_support_adjustment,
             walking_support_adjustment: f.walking_support_adjustment,
+            footprint_support_adjustment: f.footprint_support_adjustment,
             sole_up_local: (pair == Pair::Cushioned).then_some(f.sole_up_local),
             roll_targets_rad: (pair == Pair::Cushioned).then_some(f.roll_targets_rad),
             foot_roll_rate_rad_s: (pair == Pair::Cushioned).then_some(f.robot.foot_roll_rate_rad_s),
@@ -693,6 +743,11 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
             upward_impulse_ns: f.robot.floor_impulse_ns,
             deck_impulse_ns: &f.deck_impulse_ns,
             foot_x_m: f.robot.foot_centers_m.map(|p| p[0]),
+            foot_y_m: (pair == Pair::Cushioned).then(|| f.robot.foot_centers_m.map(|p| p[1])),
+            sole_forward_xy: (pair == Pair::Cushioned).then_some(f.sole_forward_xy),
+            leg_motor_targets_rad: (pair == Pair::Cushioned)
+                .then_some(f.leg_motor_targets_rad)
+                .flatten(),
             foot_z_m: (pair == Pair::Cushioned).then(|| f.robot.foot_centers_m.map(|p| p[2])),
             foot_vz_m_s: f.foot_com_velocity_m_s.map(|v| v[2]),
         };
@@ -701,4 +756,33 @@ pub(super) fn write_loads(mut out: impl Write, trace: &[Frame], pair: Pair) -> R
     }
     out.flush()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod motor_tests {
+    use super::leg_motor_targets;
+
+    #[test]
+    fn motor_readback_requires_every_leg_axis_exactly_once() {
+        let joints = [
+            "robot::left_hip_roll",
+            "left_ankle_roll",
+            "left_hip_pitch",
+            "left_knee_pitch",
+            "left_ankle_pitch",
+            "right_hip_roll",
+            "right_ankle_roll",
+            "right_hip_pitch",
+            "right_knee_pitch",
+            "right_ankle_pitch",
+        ];
+        let read = |name| (Some(name), 0.);
+        assert_eq!(
+            leg_motor_targets(joints.into_iter().map(read)).unwrap(),
+            [[0.; 5]; 2]
+        );
+        assert!(leg_motor_targets(joints.into_iter().skip(1).map(read)).is_err());
+        assert!(leg_motor_targets(joints.into_iter().chain([joints[0]]).map(read)).is_err());
+        assert!(leg_motor_targets(joints.into_iter().map(read).chain([(None, 0.)])).is_err());
+    }
 }

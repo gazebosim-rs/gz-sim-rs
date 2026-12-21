@@ -215,6 +215,19 @@ fn mismatched_world_start_or_timing_cannot_make_an_accuracy_claim() {
             assert!(observed.is_err());
         }
     }
+    first["ground_reactions"] = json!([]);
+    for (motor, heading, valid) in [
+        (json!(null), json!([[1., 0.], [1., 0.]]), true),
+        (json!([]), json!([[1., 0.], [1., 0.]]), false),
+        (json!(null), json!([[0., 1.], [1., 0.]]), false),
+    ] {
+        first["leg_motor_targets_rad"] = motor;
+        first["sole_forward_xy"] = heading;
+        fs::write(&path, format!("{first}\n{remaining}")).unwrap();
+        let pair =
+            Run::read(&b, 73, Lane::Tracked).and_then(|current| load().pair(&current, false));
+        assert_eq!(pair.is_ok(), valid);
+    }
     fs::write(
         &path,
         text.replacen('{', r#"{"additional_start_state":9,"#, 1),
@@ -477,7 +490,7 @@ fn return_step_requires_a_numbered_step_and_explicit_comparison() {
         .is_err()
     );
     for flag in ["--return-load-step", "--earlier-support-step"] {
-        for step in ["0", "11"] {
+        for step in ["0", "13"] {
             assert!(Args::try_parse_from(common.into_iter().chain([flag, step])).is_err());
         }
         assert!(Args::try_parse_from(common.into_iter().chain([flag, "7"])).is_ok());
@@ -563,6 +576,33 @@ fn follow_through_requires_the_ninth_landing_world_and_clock() {
 }
 
 #[test]
+fn longer_follow_through_requires_the_complete_planned_course() {
+    for count in [11, 12] {
+        let root = tempdir().unwrap();
+        let path = root.path();
+        fixture_steps(path, 73, true, 0.01, count);
+        let report_path = path.join("result.json");
+        let mut report: Value = serde_json::from_slice(&fs::read(&report_path).unwrap()).unwrap();
+        report["course"] =
+            json!({"followthrough":{"seed":73,"cushioned":true,"extra_steps":count-STEPS}});
+        save(&report_path, &report);
+        let run = Run::read_comparison(path, 73, Lane::Cushioned, true, count).unwrap();
+        assert_eq!(
+            run.incoming_state(count - 1),
+            Some(((count - 1) * 3000 + 1999, [(count - 1) as u8; 32]))
+        );
+        assert!(Run::read_comparison(path, 73, Lane::Cushioned, true, count - 1).is_err());
+        let xml = fs::read_to_string(path.join("world.sdf")).unwrap();
+        fs::write(
+            path.join("world.sdf"),
+            xml.replace(&format!(r#"count="{count}""#), r#"count="8""#),
+        )
+        .unwrap();
+        assert!(Run::read_comparison(path, 73, Lane::Cushioned, true, count).is_err());
+    }
+}
+
+#[test]
 fn bracing_ankle_stops_include_the_opposing_hip_limit() {
     let mut xml = String::from(r#"<sdf><model name="humanoid">"#);
     for (name, lo, hi) in [
@@ -628,7 +668,7 @@ fn two_follow_through_steps_authenticate_the_tenth_contact_and_its_snapshot() {
             .follow_through,
         Some(2)
     );
-    for flag in ["--follow-through=0", "--follow-through=3"] {
+    for flag in ["--follow-through=0", "--follow-through=5"] {
         assert!(Args::try_parse_from(cli.into_iter().chain([flag])).is_err());
     }
     assert_eq!(

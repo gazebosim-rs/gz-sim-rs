@@ -1,5 +1,39 @@
 # Local physics worklog
 
+## 2026-12-21 — Weight transfer with further steps ahead
+
+On course 23003 the last three landings of a ten-step walk held at least
+10% of body weight for 30 ms after 83, 20 and 62 ms. Both 2.0.0 and the
+preceding main build took 87, 21 and 63 ms. Both feet arrived at the eighth
+landing from the same state at 22.912 s. The motors now respond to the
+measured load two placements before the walk ends. On the final step the
+returning foot uses its measured footprint to resist sliding. Whole-walk
+loaded travel fell from 90.094 to 89.423 mm on the left and from 55.135
+to 54.895 mm on the right. Neither foot’s 1 ms or 20 ms impact increased.
+
+The 48 reserved walks over unseen terrain matched the preceding controller.
+Twelve small changes to the middle tread and two extra raised final treads
+also matched. Full-rate motor and contact verification covered 141 paired
+landings on 13 courses. The verifier rejected seven damaged or stale
+recordings. On the shared workstation the p95 cost of a native tick was
+3.74–3.84 ms with the change and 3.58–3.76 ms before it. These measurements
+do not establish a speed improvement.
+
+Across all 322 course and length comparisons with eight to twelve placements,
+319 completed walks and two known eight-step falls reproduced their reference
+outcomes. Course 23003 at ten steps was the only changed walk. Both the tag
+and the previous main build produced the same reference on course 23003 at
+all five lengths. The integrated build with the fixed-joint sensor passed
+the [hosted physics and integration checks](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/50850978457).
+Installing the Linux checkpoint in Ubuntu 24.04 reproduced the native
+trajectories, contact traces and replay files for both walking lanes.
+
+The next phase is earlier support with three or more placements ahead.
+Extending the two-placement response directly increased later impact in
+development trials. Keep checking both feet through the rest of the walk.
+[Measured course, timing and verification results](measurements/local-manipulation/cruising-foot-qualification.json) ·
+[Side-by-side replay and run instructions](measurements/local-manipulation/cruising-foot-replay.md)
+
 ## 2026-12-17 — Bearing weight before the final walking transfer
 
 The native knee and bracing ankle now help a partially loaded returning foot

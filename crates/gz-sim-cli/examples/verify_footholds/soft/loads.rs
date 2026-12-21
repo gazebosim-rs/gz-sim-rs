@@ -3,6 +3,7 @@
 use super::super::Result;
 use super::super::observations::{Lane, RecontactModel, Run, Step, Tracking, walk_ticks};
 use super::continuity::Continuity;
+use super::footprint::{FootprintAudit, FootprintCommand};
 use super::planted::{FootPlant, Late, Response, SettlingAdjustment, expected_response_ticks};
 use super::recontact::{Cushion, CushionCommands};
 use super::slide_history::SlideHistory;
@@ -15,6 +16,29 @@ use std::{
     path::Path,
 };
 
+/// Gait state on the motor tick preceding a solved load sample.
+#[derive(Clone, Copy)]
+pub(super) struct ControlInterval {
+    pub tick: usize,
+    pub step: usize,
+    pub steps: usize,
+    pub touchdown: usize,
+    pub mass_kg: f64,
+    pub follows_partial: bool,
+}
+
+impl ControlInterval {
+    pub fn phase(self) -> f64 {
+        (self.tick - self.step * 3000) as f64 * 7000. / 3000.
+    }
+    pub fn age(self) -> Option<usize> {
+        self.tick.checked_sub(self.touchdown).map(|d| d + 1)
+    }
+    pub fn weight_impulse(self) -> f64 {
+        self.mass_kg * 9.81 * 0.001
+    }
+}
+
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(Default))]
 pub(super) struct Load {
@@ -26,8 +50,12 @@ pub(super) struct Load {
     planted_transfer: Option<Response>,
     settling_support_adjustment: Option<SettlingAdjustment>,
     pub(super) walking_support_adjustment: Option<WalkingSupport>,
+    pub(super) footprint_support_adjustment: Option<FootprintCommand>,
+    pub(super) foot_y_m: Option<[f64; 2]>,
+    pub(super) sole_forward_xy: Option<[[f64; 2]; 2]>,
+    pub(super) leg_motor_targets_rad: Option<[[f64; 5]; 2]>,
     pub(super) foot_roll_rate_rad_s: Option<[f64; 2]>,
-    foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
+    pub(super) foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
     landing_substeps: Option<u32>,
     tick_ms: usize,
     deck_impulse_ns: [[f64; 2]; 4],
@@ -62,6 +90,9 @@ struct Sample {
     planted_transfer: Option<Response>,
     settling_support_adjustment: Option<SettlingAdjustment>,
     walking_support_adjustment: Option<WalkingSupport>,
+    footprint_support_adjustment: Option<FootprintCommand>,
+    sole_forward_xy: Option<[[f64; 2]; 2]>,
+    leg_motor_targets_rad: Option<[[f64; 5]; 2]>,
     foot_roll_rate_rad_s: Option<[f64; 2]>,
     foot_origin_velocity_m_s: Option<[[f64; 3]; 2]>,
     landing_substeps: Option<u32>,
@@ -188,6 +219,12 @@ impl Sample {
             || self.planted_transfer != f.planted_transfer
             || self.settling_support_adjustment != f.settling_support_adjustment
             || self.walking_support_adjustment != f.walking_support_adjustment
+            || self.footprint_support_adjustment != f.footprint_support_adjustment
+            || f.foot_y_m
+                .is_some_and(|y| self.foot_centers_m.map(|p| p[1]) != y)
+            || (f.sole_forward_xy.is_some() && f.sole_forward_xy != self.sole_forward_xy)
+            || (f.leg_motor_targets_rad.is_some()
+                && f.leg_motor_targets_rad != self.leg_motor_targets_rad)
             || (f.foot_roll_rate_rad_s.is_some()
                 && self.foot_roll_rate_rad_s != f.foot_roll_rate_rad_s)
             || (f.loaded_slip_m_s.is_some()
@@ -254,6 +291,7 @@ pub(super) fn read(
     let mut braking_recorded = None;
     let mut origin_recorded = None;
     let mut roll_limits = None;
+    let mut footprint = FootprintAudit::default();
     for (tick, line) in BufReader::new(File::open(dir.join("contact-loads.jsonl"))?)
         .lines()
         .enumerate()
@@ -266,10 +304,8 @@ pub(super) fn read(
                 format!("missing current candidate foot-origin velocity at {tick} ms").into(),
             );
         }
-        if require_rebound && model != Some(RecontactModel::Penultimate) {
-            return Err(
-                "missing current candidate recontact model (penultimate-partial-load-v1)".into(),
-            );
+        if require_rebound && model != Some(RecontactModel::Footprint) {
+            return Err("missing current candidate recontact model (two-step-footprint-v1)".into());
         }
         if *origin_recorded.get_or_insert(has_origin) != has_origin
             || f.recontact_cushion
@@ -324,7 +360,7 @@ pub(super) fn read(
         }
         if matches!(
             model,
-            Some(RecontactModel::Walking | RecontactModel::Penultimate)
+            Some(RecontactModel::Walking | RecontactModel::Penultimate | RecontactModel::Footprint)
         ) {
             super::walking::check_sensors(&f)?;
         }
@@ -333,21 +369,34 @@ pub(super) fn read(
         let follows_partial = step
             .checked_sub(1)
             .is_some_and(|i| cushions[i].accepted_walking_partial());
-        if follows_partial && roll_limits.is_none() {
+        if (follows_partial || model == Some(RecontactModel::Footprint)) && roll_limits.is_none() {
             roll_limits = Some(run.ankle_roll_limits()?);
         }
         let bounds = roll_limits
             .filter(|_| follows_partial)
             .map(|limits| limits[step % 2]);
-        super::walking::check_command(
-            &f,
-            bounds,
-            control_tick,
+        let interval = ControlInterval {
+            tick: control_tick,
             step,
-            run.report.steps[step].first_impact_ms,
-            run.report.mass_kg,
-            loads.last(),
-        )?;
+            steps,
+            touchdown: run.report.steps[step].first_impact_ms,
+            mass_kg: run.report.mass_kg,
+            follows_partial,
+        };
+        let mut prior_bracing_ankle = None;
+        if model == Some(RecontactModel::Footprint) {
+            prior_bracing_ankle = footprint
+                .check(
+                    &f,
+                    loads.last(),
+                    interval,
+                    roll_limits.expect("current footprint model has joint limits"),
+                )
+                .map_err(|e| format!("{e} at {tick} ms"))?;
+        } else if f.footprint_support_adjustment.is_some() {
+            return Err("footprint command under an older controller law".into());
+        }
+        super::walking::check_command(&f, bounds, interval, loads.last(), prior_bracing_ankle)?;
         if let Some(p) = f.planted_transfer {
             p.validate(
                 run,

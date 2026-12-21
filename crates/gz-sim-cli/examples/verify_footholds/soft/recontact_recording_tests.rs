@@ -255,6 +255,10 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
             "penultimate-partial-load-v1",
             "missing current candidate foot-origin velocity",
         ),
+        (
+            "two-step-footprint-v1",
+            "missing current candidate foot-origin velocity",
+        ),
         ("unknown-law", "unknown variant"),
     ] {
         marked["recontact_model"] = json!(model);
@@ -336,6 +340,14 @@ fn light_response_tracks_the_declared_final_placement() {
                 _ => PartialResponse::Disabled,
             };
             assert_eq!(Penultimate.partial_response(i, steps), expected);
+            assert_eq!(
+                Footprint.partial_response(i, steps),
+                if steps - i == 3 {
+                    PartialResponse::Walking
+                } else {
+                    expected
+                }
+            );
             assert_eq!(
                 AllSteps.partial_response(i, steps),
                 PartialResponse::Standing

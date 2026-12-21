@@ -46,6 +46,8 @@ pub(super) enum RecontactModel {
     Walking,
     #[serde(rename = "penultimate-partial-load-v1")]
     Penultimate,
+    #[serde(rename = "two-step-footprint-v1")]
+    Footprint,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -65,8 +67,11 @@ impl RecontactModel {
             Self::AllSteps => PartialResponse::Standing,
             Self::TerminalOnly => PartialResponse::Disabled,
             Self::Walking => PartialResponse::Walking,
-            Self::Penultimate if step_index + 2 == planned_steps => PartialResponse::Walking,
-            Self::Penultimate => PartialResponse::Disabled,
+            Self::Footprint if step_index + 3 == planned_steps => PartialResponse::Walking,
+            Self::Footprint | Self::Penultimate if step_index + 2 == planned_steps => {
+                PartialResponse::Walking
+            }
+            Self::Footprint | Self::Penultimate => PartialResponse::Disabled,
         }
     }
 }
@@ -283,6 +288,20 @@ impl Report {
                     && serde_json::from_value::<[[f64; 3]; 2]>(velocity)? != [[0.; 3]; 2]
                 {
                     return Err("nonzero foot-origin velocity at reset".into());
+                }
+                // At reset these generated feet face along +X and the controller has
+                // issued no commands. Older schemas omit these two readbacks.
+                let row = state.as_object_mut().ok_or("invalid reset sample")?;
+                if row
+                    .remove("leg_motor_targets_rad")
+                    .is_some_and(|v| !v.is_null())
+                {
+                    return Err("unexpected motor command before the first step".into());
+                }
+                if let Some(heading) = row.remove("sole_forward_xy")
+                    && serde_json::from_value::<[[f64; 2]; 2]>(heading)? != [[1., 0.]; 2]
+                {
+                    return Err("incorrect initial sole heading".into());
                 }
                 initial = Some(state);
             }
