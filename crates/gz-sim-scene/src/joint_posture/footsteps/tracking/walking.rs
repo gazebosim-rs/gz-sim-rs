@@ -44,8 +44,12 @@ fn roll_offset(up: DVec3, rate: f64, phase: f64) -> f64 {
     // The gait calls for a level sole. Predict roll one motor rise ahead, then
     // correct a tenth of the error as the other foot descends and takes weight.
     let envelope = trajectory::ramp(phase, 4100, 4400) * (1. - trajectory::ramp(phase, 6000, 7000));
+    level_sole_offset(up, rate) * envelope
+}
+
+pub(super) fn level_sole_offset(up: DVec3, rate: f64) -> f64 {
     let roll = up.y.atan2(up.z);
-    (-(0.1 * roll + 0.1 * 0.022 * rate)).clamp(-0.020, 0.020) * envelope
+    (-(0.1 * roll + 0.1 * 0.022 * rate)).clamp(-0.020, 0.020)
 }
 
 impl FootstepController {

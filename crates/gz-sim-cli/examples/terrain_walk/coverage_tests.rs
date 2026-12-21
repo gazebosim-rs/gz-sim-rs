@@ -542,7 +542,7 @@ fn partial_return_before_another_step_preserves_both_feet_through_the_next_landi
 }
 
 #[test]
-fn a_partial_catch_with_two_steps_left_preserves_the_released_landing_sequence() -> Result<()> {
+fn two_remaining_placements_take_weight_sooner_and_preserve_the_next_two_landings() -> Result<()> {
     let course = Course::FollowThrough {
         seed: 23_003,
         cushioned: true,
@@ -551,34 +551,91 @@ fn a_partial_catch_with_two_steps_left_preserves_the_released_landing_sequence()
     let mut sim = physics::load(&course.world())?;
     let (robot, _) = physics::bind(&mut sim, course)?;
     let threshold_ns = 0.10 * robot.sample(&sim, 0)?.mass_kg * 9.81 * 0.001;
-    // Measured on release 1.4.0, with the same controller clock and terrain.
-    let events = [(22_913, 0, 87), (25_996, 1, 21), (29_076, 0, 63)];
-    let mut previous_tick = 0;
-    for (touchdown, foot, hold_ms) in events {
-        sim.step_exact((touchdown - 1 - previous_tick) as u64)?;
-        assert!(!robot.sample(&sim, touchdown - 1)?.loaded[foot]);
-        let mut loads = Vec::with_capacity(400);
-        for tick in touchdown..touchdown + 400 {
+    // Native 2.0.0 physics and the current main baseline on the same clock and terrain.
+    let mut previous = 0;
+    for (i, tick) in [2056, 4981, 7998, 11013, 14023, 17038, 19942]
+        .into_iter()
+        .enumerate()
+    {
+        sim.step_exact((tick - 1 - previous) as u64)?;
+        let foot = 1 - i % 2;
+        assert!(!robot.sample(&sim, tick - 1)?.loaded[foot]);
+        sim.step_exact(1)?;
+        assert!(robot.sample(&sim, tick)?.loaded[foot]);
+        previous = tick;
+    }
+    let start = 22_912;
+    sim.step_exact((start - previous) as u64)?;
+    let mut touchdowns = [None; 3];
+    let mut loaded = Vec::new();
+    let mut peak_anchor = 0_f64;
+    let mut peak_brace = 0_f64;
+    for tick in start..=course.ticks() {
+        if tick > start {
             sim.step_exact(1)?;
-            let frame = Frame::observe(&sim, &robot, tick)?;
-            assert!(frame.walking_support_adjustment.is_none());
-            if tick < events[0].0 + 400 {
-                assert!(!frame.recontact_cushion.is_some_and(|command| {
-                    command
-                        .repeated_reaction_filter_adjustment_m
-                        .is_some_and(|height| height != 0.)
-                }));
-            }
-            loads.push(frame.robot.floor_impulse_ns[foot]);
         }
-        assert!(loads[0] > 0.001);
-        assert_eq!(
-            loads
-                .windows(30)
-                .position(|w| w.iter().all(|&j| j >= threshold_ns)),
-            Some(hold_ms)
+        let frame = Frame::observe(&sim, &robot, tick)?;
+        if let Some(plant) = frame.planted_transfer
+            && (7..=9).contains(&plant.step_index)
+        {
+            touchdowns[usize::from(plant.step_index) - 7]
+                .get_or_insert(plant.touchdown_tick as usize);
+        }
+        if let Some(command) = frame.footprint_support_adjustment {
+            assert_eq!((command.step_index, command.swing_foot), (9, 0));
+            assert!(command.handoff_peak_speed_m_s > 0.00125 / 0.044);
+            peak_anchor =
+                peak_anchor.max(command.anchor_offset_m[0].hypot(command.anchor_offset_m[1]));
+            peak_brace = peak_brace.max(command.bracing_leg_shortening_m);
+        }
+        loaded.push(LandingLoad {
+            upward_impulse_ns: frame.robot.floor_impulse_ns,
+            loaded_slip_m_s: frame.loaded_slip_m_s(),
+        });
+    }
+    assert_eq!(touchdowns[0], Some(22_913));
+    assert!(peak_anchor > 0. && peak_brace > 0.);
+    let limits = [
+        (
+            83,
+            EIGHTH_IMPACTS_NS,
+            [25.35795754981605, 0.1582670112813315],
+        ),
+        (
+            20,
+            [
+                [0.7724915004714663, 0.7820542306688567, 1.2621326692148789],
+                [14.313780600418584, 14.721198443843543, 15.835897984186811],
+            ],
+            [2.578488484892756, 4.4477239971228695],
+        ),
+        (
+            62,
+            [
+                [0.7307878066453006, 0.7979623057912465, 1.1589078283094554],
+                [14.564215632013617, 14.363086282371347, 16.89718302994423],
+            ],
+            [4.607930139355707, 3.0458953572212524],
+        ),
+    ];
+    for (i, (delay, peak, slide)) in limits.into_iter().enumerate() {
+        let idx = touchdowns[i].expect("missing measured landing") - start;
+        let foot = i % 2;
+        assert!(loaded[idx - 1].upward_impulse_ns[foot] <= 0.001);
+        let second = &loaded[idx..idx + 1000];
+        assert!(second[0].upward_impulse_ns[foot] > 0.001);
+        let hold = second[..400]
+            .windows(30)
+            .position(|w| w.iter().all(|a| a.upward_impulse_ns[foot] >= threshold_ns));
+        assert!(
+            hold.is_some_and(|t| t <= delay),
+            "landing {} support onset {hold:?}",
+            i + 8
         );
-        previous_tick = touchdown + 399;
+        assert_impacts(second, peak);
+        for (actual, limit) in sliding_mm(second).into_iter().zip(slide) {
+            assert!(actual <= limit + 1e-9);
+        }
     }
     Ok(())
 }

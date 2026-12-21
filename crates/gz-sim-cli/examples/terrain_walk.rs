@@ -91,9 +91,9 @@ struct Args {
     /// Compare weight transfer with motor cushioning when a foot loses contact and lands again.
     #[arg(long, group = "landing_pair", requires = "landing_course")]
     cushion_recontact: bool,
-    /// Add one step (nine total), or use --follow-through=2 to add two (ten total).
+    /// Add one to four moving placements after the original eight-step course (one by default).
     #[arg(long, value_name = "EXTRA_STEPS", num_args = 0..=1, require_equals = true, default_missing_value = "1",
-        value_parser = clap::value_parser!(u8).range(1..=2), requires_all = ["unseen_seed", "cushion_recontact"])]
+        value_parser = clap::value_parser!(u8).range(1..=4), requires_all = ["unseen_seed", "cushion_recontact"])]
     follow_through: Option<u8>,
     /// Record full-rate world-space normal and friction impulses per foot/support pair.
     #[arg(long, requires = "cushion_recontact")]

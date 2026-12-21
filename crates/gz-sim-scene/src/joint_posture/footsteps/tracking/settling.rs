@@ -7,10 +7,11 @@ use serde::Serialize;
 const LOADED_DELAY_MS: f64 = 17.;
 
 /// The partial catch needs a bounded handoff before the plan comes to rest.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum PartialHandoff {
     #[default]
     Continuing,
+    TwoStepsThenStand,
     StepThenStand,
     Stand,
 }
@@ -20,6 +21,7 @@ impl PartialHandoff {
         match count.checked_sub(step) {
             Some(1) => Self::Stand,
             Some(2) => Self::StepThenStand,
+            Some(3) => Self::TwoStepsThenStand,
             _ => Self::Continuing,
         }
     }

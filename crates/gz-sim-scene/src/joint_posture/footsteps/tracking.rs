@@ -6,8 +6,11 @@ use glam::{DQuat, DVec3};
 use gz_physics::{BodyState, PhysicsBackend, PhysicsError};
 use serde::Serialize;
 
+mod footprint;
 mod settling;
 mod walking;
+pub use footprint::FootprintSupportAdjustment;
+use footprint::FootprintTracking;
 pub use settling::SettlingSupportAdjustment;
 use settling::{FirstReturn, PartialHandoff, ReboundGains};
 pub use walking::WalkingSupportAdjustment;
@@ -116,6 +119,7 @@ pub(super) struct StepTracking {
     previous_rebound: Option<ReboundGains>,
     settling_support: Option<SettlingSupportAdjustment>,
     walking_support: Option<WalkingSupportAdjustment>,
+    footprint: FootprintTracking,
     plant: Option<PlantedTransfer>,
     first_load: Option<u64>,
     approach_reach_m: Option<f64>,
@@ -286,6 +290,7 @@ impl StepTracking {
     ) -> Self {
         Self {
             partial_handoff: PartialHandoff::for_step(step_index, controller.plan.count),
+            footprint: FootprintTracking::next(previous),
             previous_rebound: previous.and_then(|prior| match prior.first_return {
                 FirstReturn::SettlingAfterReload { gains, .. } => Some(gains),
                 _ => None,

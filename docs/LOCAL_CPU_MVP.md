@@ -47,6 +47,20 @@ RUSTC_WRAPPER= cargo run --locked --release -p gz-sim-cli --example terrain_walk
 [Open the side-by-side walking replay](measurements/local-manipulation/walking-foot-replay.md)
 · [Walking and longer-gait measurements](measurements/local-manipulation/walking-foot-horizon.md)
 
+The ten-step comparison exercises a catch with two placements still ahead.
+Run the same command on tag `v2.0.0` with another empty output directory
+to record the reference.
+The current recorder also accepts `--follow-through=3` and
+`--follow-through=4` for eleven and twelve placements.
+
+```sh
+export RUSTC_WRAPPER=
+cargo run --locked --release -p gz-sim-cli --example terrain_walk -- \
+  walking-ten --unseen-seed 23003 --cushion-recontact --follow-through=2 --benchmark
+```
+
+[Measurements and replay for the ten-step walk](measurements/local-manipulation/cruising-foot-replay.md)
+
 To wake the arm by removing the loaded shelf while paused, use the same 200 g parcel in a dynamic reference and an adaptive run. The reset check restores the original workcell and repeats the task. Use fresh output paths. [Measured wake-up and gz-web-rs recordings](measurements/local-manipulation/light-arm-wake.md)
 
 ```sh
