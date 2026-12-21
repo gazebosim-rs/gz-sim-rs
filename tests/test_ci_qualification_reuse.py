@@ -127,14 +127,14 @@ class ExactReviewQualification(unittest.TestCase):
         def fetch(path):
             paths.append(path)
             if path.endswith('/runs/20'): return self.current
-            if '/workflows/ci.yml/runs?' in path:
+            if '/actions/runs?' in path:
                 return {'workflow_runs': [dict(self.run, head_branch='main'), self.run]}
             if '/attempts/2/jobs?' in path: return self.jobs
             if '/runs/10/artifacts?' in path: return self.artifacts
             self.fail(path)
         self.assertEqual(reuse.lookup(self.environment, fetch, self.now), self.run)
         self.assertEqual(len(paths), 4)
-        self.assertIn('head_sha=' + self.sha, paths[1])
+        self.assertEqual(paths[1], f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20')
         self.assertIn('/runs/10/attempts/2/jobs?', paths[2])
 
     def test_main_push_can_reuse_prior_dispatch_only_with_complete_original_proof(self):
@@ -143,12 +143,12 @@ class ExactReviewQualification(unittest.TestCase):
         def fetch(path):
             calls.append(path)
             if path.endswith('/runs/20'): return self.current
-            if '/workflows/ci.yml/runs?' in path: return {'workflow_runs': [dispatched]}
+            if '/actions/runs?' in path: return {'workflow_runs': [dispatched]}
             if '/attempts/2/jobs?' in path: return self.jobs
             if '/runs/10/artifacts?' in path: return self.artifacts
             self.fail(path)
         self.assertEqual(reuse.lookup(self.environment, fetch, self.now), dispatched)
-        self.assertNotIn('event=', calls[1])
+        self.assertEqual(calls[1], f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20')
         for field, value in [('head_sha', 'b' * 40), ('conclusion', 'failure'),
                              ('head_branch', 'main'), ('head_repository', {'full_name': 'fork/repo'}),
                              ('updated_at', self.current['created_at'])]:
@@ -162,6 +162,90 @@ class ExactReviewQualification(unittest.TestCase):
             self.assertIsNone(reuse.lookup(dict(self.environment, GZ_CI_PRIOR_RUN_ID='10'),
                                           lambda _: self.fail('recovery input cannot claim Main reuse'), self.now))
             review.assert_not_called()
+
+    def test_repository_discovery_filters_unrelated_rows_before_the_eligible_budget(self):
+        dispatched = dict(self.run, event='workflow_dispatch')
+        unrelated = [
+            dict(self.run, path='.github/workflows/downstream.yml'),
+            dict(self.run, head_branch='main'),
+            dict(self.run, head_sha='b'*40),
+            dict(self.run, repository={'full_name':'foreign/repo'}),
+            dict(self.run, head_repository={'full_name':'contributor/fork'}),
+            dict(self.run, status='in_progress', conclusion=None),
+            dict(self.run, conclusion='failure'),
+        ]
+        for index, run in enumerate(unrelated):
+            run['id'] = 100 + index
+        calls = []
+        def fetch(path):
+            calls.append(path)
+            if path.endswith('/runs/20'): return self.current
+            if path == f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20':
+                return {'workflow_runs': unrelated + [dispatched]}
+            if path == '/repos/owner/repo/actions/runs/10/attempts/2/jobs?per_page=100': return self.jobs
+            if path == '/repos/owner/repo/actions/runs/10/artifacts?per_page=100': return self.artifacts
+            self.fail('unrelated run queried or wrong discovery endpoint: ' + path)
+        with patch.object(reuse, 'complete_proof', wraps=reuse.complete_proof) as proof:
+            result = reuse.lookup(self.environment, fetch, self.now)
+        self.assertEqual(result, dispatched)
+        self.assertEqual(proof.call_count, 1)
+        self.assertEqual(len(calls), 4)
+
+    def test_repository_discovery_inspects_at_most_twenty_rows_even_if_api_overreturns(self):
+        rows = [dict(self.run, id=100+i, path='.github/workflows/downstream.yml') for i in range(20)]
+        rows.append(self.run)
+        calls = []
+        def fetch(path):
+            calls.append(path)
+            if path.endswith('/runs/20'): return self.current
+            if path == f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20':
+                return {'workflow_runs': rows}
+            self.fail('row beyond page budget triggered proof IO: ' + path)
+        with patch.object(reuse, 'review_run', wraps=reuse.review_run) as review, \
+                patch.object(reuse, 'complete_proof', wraps=reuse.complete_proof) as proof:
+            self.assertIsNone(reuse.lookup(self.environment, fetch, self.now))
+        self.assertEqual(review.call_count, 20)
+        proof.assert_not_called()
+        self.assertEqual(len(calls), 2)
+
+    def test_only_three_eligible_runs_get_full_proof_and_incomplete_proof_never_qualifies(self):
+        # A passing third eligible run is reachable through unrelated rows;
+        # a passing fourth cannot extend the bounded proof search.
+        for valid_position in (3, 4):
+            runs = [dict(self.run, id=i, run_number=i, event='workflow_dispatch') for i in range(1,5)]
+            rows = []
+            for run in runs:
+                rows.extend((dict(run, id=100+run['id'], head_branch='main'), run))
+            paths = []
+            def fetch(path):
+                paths.append(path)
+                if path.endswith('/runs/20'): return self.current
+                if path == f'/repos/owner/repo/actions/runs?head_sha={self.sha}&per_page=20':
+                    return {'workflow_runs': rows}
+                for run in runs[:3]:
+                    run_id = run['id']
+                    if path == f'/repos/owner/repo/actions/runs/{run_id}/attempts/2/jobs?per_page=100':
+                        jobs = deepcopy(self.jobs)
+                        for job in jobs['jobs']: job['run_id'] = run_id
+                        if run_id != valid_position:
+                            jobs['jobs'].pop()
+                            jobs['total_count'] -= 1
+                        return jobs
+                    if path == f'/repos/owner/repo/actions/runs/{run_id}/artifacts?per_page=100':
+                        artifacts = deepcopy(self.artifacts)
+                        for artifact, prefix in zip(artifacts['artifacts'], reuse.ARTIFACTS):
+                            artifact['name'] = f'{prefix}-{run_id}-2'
+                            artifact['workflow_run']['id'] = run_id
+                        return artifacts
+                self.fail('proof search exceeded three eligible runs: ' + path)
+            with self.subTest(valid_position=valid_position), \
+                    patch.object(reuse, 'complete_proof', wraps=reuse.complete_proof) as proof, \
+                    patch.object(reuse, 'complete_recovery_review', side_effect=ValueError('not recovery proof')) as recovery:
+                result = reuse.lookup(self.environment, fetch, self.now)
+            self.assertEqual(result, runs[2] if valid_position == 3 else None)
+            self.assertEqual(proof.call_count, 3)
+            self.assertEqual(recovery.call_count, 2 if valid_position == 3 else 3)
+            self.assertEqual(len(paths), 8)
 
     def test_unknown_api_falls_back_to_full_gate_without_a_passing_claim(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1220,7 +1304,7 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
                          GZ_CI_PRIOR_RUN_ID='',GZ_CI_PRIOR_RUN_ATTEMPT='')
                 def fetch(path):
                     if path.endswith('/runs/30'):return main
-                    if '/workflows/ci.yml/runs?'in path:return {'workflow_runs':[run]}
+                    if '/actions/runs?'in path:return {'workflow_runs':[run]}
                     if '/runs/20/attempts/2/jobs?'in path:return jobs
                     if '/runs/20/artifacts?'in path:return artifacts
                     return self.fetch(path)

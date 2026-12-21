@@ -1,3 +1,16 @@
+# Current delivery: R18 reliable CI reuse discovery
+
+R17 is accepted on Main `6e47c5eb63c22a423121337328340fa503084b56`.
+R18 fixes bounded exact-SHA review-run discovery while retaining all proof gates.
+See [the R18 contract](R18_CI_REUSE_DISCOVERY.md). Finish implementation, regressions,
+documentation and independent Source review before one consolidated required
+cycle. Reuse valid evidence and warm compiler products; confirm actual Main
+reuse. Preserve normal hooks, strict coverage, exact hosted CI, independent audits,
+finite resource/operation guards, Fuel, the live demo and all original evidence.
+The 45-minute target is a goal, not an aggregate stop deadline. No new package/tag.
+Workspace WORK_LOG.md records actual operations and inclusive elapsed time.
+Historical checkpoints follow.
+
 # Current delivery: R17 verification workload balancing
 
 R16 is accepted and shipped on Main `618137ee58c2e8ed1bf24fae7bb1932ced26acb0`.

@@ -173,11 +173,13 @@ def lookup(environment, fetch, now, *, log_fetch=None, root=None, source_policy=
             or current.get('event') != environment['GITHUB_EVENT_NAME'] or current.get('head_branch') != 'main'
             or current.get('path') != WORKFLOW or type(current.get('run_number')) is not int):
         return None
-    query = urlencode(dict(status='completed', head_sha=sha, per_page=20))
-    candidates = fetch(f'{base}/workflows/ci.yml/runs?{query}').get('workflow_runs', [])
-    for run in candidates[:3]:
-        if not review_run(run, current, repository, sha, per_job=per_job):
-            continue
+    query = urlencode(dict(head_sha=sha, per_page=20))
+    candidates = fetch(f'{base}/runs?{query}').get('workflow_runs', [])
+    # Discover across the repository, then apply the exact workflow/review proof.
+    # Unrelated or unfinished runs must not consume the three-candidate budget.
+    eligible = [run for run in candidates[:20]
+                if review_run(run, current, repository, sha, per_job=per_job)]
+    for run in eligible[:3]:
         jobs = fetch(f"{base}/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
         artifacts = fetch(f"{base}/runs/{run['id']}/artifacts?per_page=100")
         if complete_proof(run, jobs, artifacts, sha, now() if callable(now) else now,

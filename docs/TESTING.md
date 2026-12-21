@@ -1037,15 +1037,17 @@ Every measured executable still joins by Cargo package ID and retains its named
 optimization, debug-assertion and overflow-check policy. This query does not
 resolve unrelated target-platform dependencies or use the network.
 
-CI execution ownership uses four equal stable identity buckets in each cohort:
-`owner = (int(unit_id, 16) - 1) % 4`. The unit identity and numerical workload
-are unchanged; expensive-case exceptions from the earlier two-shard schedule
-are retired. Existing measured long-first ordering remains. Every shard carries
-the complete Source/Cargo/context roster, and each assigned unit executes once
-with fresh RAW. Final aggregation rejects missing, extra, duplicate, wrong-owner
-or inconsistent inputs across all four producers. Auxiliary courses and eligible cache saves remain owned by shard0; followers
-retain their actual runtime objects for independent physical identity checks. Local staged
-verification remains complete and unsharded.
+CI execution ownership balances each complete cohort roster across four shards
+using deterministic measured-cost estimates. Unit identities and numerical
+workloads are unchanged. Longest estimated units are assigned first, with stable
+unit-ID ties and least-loaded/numeric-shard owner selection; shard zero reserves
+100 seconds per group for auxiliary work. See [R17's cost contract](R17_VERIFICATION_BALANCING.md).
+Every shard carries the complete Source/Cargo/context roster, and each assigned
+unit executes once with fresh RAW. Final aggregation independently reconstructs
+assignment and rejects missing, extra, duplicate, wrong-owner or inconsistent
+inputs. Auxiliary courses and eligible cache saves remain owned by shard zero;
+followers retain their actual runtime objects for physical identity checks.
+Local staged verification remains complete and unsharded.
 
 The following observations describe earlier scheduling attempts, not the current
 four-shard policy or a successful whole-cycle timing claim.

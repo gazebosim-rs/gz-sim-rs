@@ -2,8 +2,8 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-21",
-  "execution_state": "implementing_R17_verification_balancing",
-  "current_phase": "R17",
+  "execution_state": "implementing_R18_ci_reuse_discovery",
+  "current_phase": "R18",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -74674,8 +74674,18 @@
     "base": "618137ee58c2e8ed1bf24fae7bb1932ced26acb0",
     "contract": "docs/R17_VERIFICATION_BALANCING.md",
     "scope": "Deterministic cost-aware assignment of complete CI execution units; retain auxiliary owner zero and all original execution/evidence boundaries.",
-    "state": "implementation_and_independent_source_review",
+    "state": "accepted_and_published",
     "acceptance": "One consolidated required cycle, complete disjoint rosters, strict coverage, normal staged hook, exact hosted CI, independent local/official audits and normal publication. Report actual critical-path timing.",
+    "performance_goal": "Under 45 minutes; not an aggregate stop deadline.",
+    "accepted_commit": "6e47c5eb63c22a423121337328340fa503084b56"
+  },
+  "current_R18_selection": {
+    "phase": "R18",
+    "base": "6e47c5eb63c22a423121337328340fa503084b56",
+    "contract": "docs/R18_CI_REUSE_DISCOVERY.md",
+    "scope": "Bounded repository exact-SHA candidate discovery with unchanged strict eligibility and complete-proof gates.",
+    "state": "implementation_and_independent_source_review",
+    "acceptance": "Consolidated normal/coverage/hosted checks and independent audits; confirm actual Main reuse and report inclusive elapsed time.",
     "performance_goal": "Under 45 minutes; not an aggregate stop deadline."
   }
 }
