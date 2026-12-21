@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Ideal reaction sensing at one world-mounted Rapier revolute joint origin.
+//! Ideal reaction sensing at one world-mounted Rapier hinge or fixed joint origin.
 use super::*;
 use gz_physics::JointId;
 use gz_sim_core::entity_by_id;
@@ -78,7 +78,8 @@ pub(super) fn preflight(
     if !world.models.iter().any(selected) {
         return Ok(false);
     }
-    let feature = "force-torque sensor requires one ideal world-mounted Rapier revolute";
+    let feature =
+        "force-torque sensor requires one ideal world-mounted Rapier hinge or fixed joint";
     require(
         engine == PhysicsEngine::Rapier && world.models.len() == 1 && world.plugins.is_empty(),
         &world.name,
@@ -113,8 +114,10 @@ pub(super) fn preflight(
         feature,
     )?;
     require(
-        joint.kind == sdformat::JointKind::Revolute
-            && joint.axis2.is_none()
+        matches!(
+            joint.kind,
+            sdformat::JointKind::Revolute | sdformat::JointKind::Fixed
+        ) && joint.axis2.is_none()
             && joint.physics_xml.is_none()
             && joint.sensors.len() == 1
             && sdf.resolve_name(&model.scoped_name, &joint.parent)? == world.name
@@ -123,15 +126,19 @@ pub(super) fn preflight(
         feature,
     )?;
     require(
-        joint.axis.as_ref().is_some_and(|a| {
-            a.lower == f64::NEG_INFINITY
-                && a.upper == f64::INFINITY
-                && a.dynamics.damping == 0.0
-                && a.dynamics.friction == 0.0
-                && a.dynamics.spring_stiffness == 0.0
-                && a.dynamics.spring_reference == 0.0
-                && a.mimic.is_none()
-        }),
+        if joint.kind == sdformat::JointKind::Fixed {
+            joint.axis.is_none()
+        } else {
+            joint.axis.as_ref().is_some_and(|a| {
+                a.lower == f64::NEG_INFINITY
+                    && a.upper == f64::INFINITY
+                    && a.dynamics.damping == 0.0
+                    && a.dynamics.friction == 0.0
+                    && a.dynamics.spring_stiffness == 0.0
+                    && a.dynamics.spring_reference == 0.0
+                    && a.mimic.is_none()
+            })
+        },
         &joint_name,
         feature,
     )?;

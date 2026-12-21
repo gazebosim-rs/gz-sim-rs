@@ -754,6 +754,25 @@ impl RapierBackend {
         )
     }
 
+    /// Lock a dynamic body to the world with six native impulse constraints.
+    /// The anchor is in world coordinates; the current pose fixes all relative
+    /// coordinates. This keeps the existing reduced fixed-joint API unchanged
+    /// and provides the impulse rows required for measured joint reactions.
+    pub fn add_world_fixed_impulse(
+        &mut self,
+        child: BodyId,
+        anchor: [f64; 3],
+    ) -> Result<JointId, PhysicsError> {
+        self.insert_configured_joint(
+            None,
+            child,
+            anchor,
+            [1., 0., 0.],
+            Solver::Impulse,
+            AngularConstraint::Weld,
+        )
+    }
+
     /// Only genuinely authored weld links are eligible for public link wrenches.
     pub fn is_welded_link(&self, id: BodyId) -> bool {
         self.joints.records.values().any(|joint| {

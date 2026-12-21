@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Demand-selected native constraint reactions for one ideal world hinge.
+//! Demand-selected native reactions for one ideal world hinge or fixed joint.
 use super::*;
 
 /// World-frame parent-to-child constraint reaction, averaged over one completed
@@ -22,13 +22,13 @@ pub(crate) struct ReactionSensor {
 }
 
 impl RapierBackend {
-    /// Admission is deliberately limited to one dynamic body's unactuated,
-    /// unlimited world-mounted impulse revolute. Other colliders, constraints,
+    /// Admission is deliberately limited to one dynamic body's world-mounted
+    /// impulse fixed joint or unactuated, unlimited revolute. Other colliders, constraints,
     /// kinematic/analytic paths, applied loads, springs and motors are refused.
     pub fn validate_joint_reaction_sensor(&self, id: JointId) -> Result<(), PhysicsError> {
         let invalid = || PhysicsError::Unsupported {
             engine: "rapier",
-            capability: "one ideal world-mounted impulse hinge reaction sensor",
+            capability: "one ideal world-mounted impulse fixed or hinge reaction sensor",
         };
         let joint = self
             .joints
@@ -46,6 +46,11 @@ impl RapierBackend {
             .ok_or(PhysicsError::InvalidJoint)?;
         let (body, spec, ..) = self.bodies.get(&c.child).ok_or(PhysicsError::MissingBody)?;
         let rb = &self.world.bodies[*body];
+        let locked_axes = if c.authored_weld() {
+            JointAxesMask::LOCKED_FIXED_AXES
+        } else {
+            JointAxesMask::LOCKED_REVOLUTE_AXES
+        };
         if self.allow_isolation
             || self.bodies.len() != 1
             || self.joints.records.len() != 1
@@ -54,7 +59,6 @@ impl RapierBackend {
             || self.world.multibody_joints.iter().next().is_some()
             || c.parent.is_some()
             || !matches!(c.motion, JointMotion::Angular)
-            || c.exact_lock
             || c.limits.is_some()
             || c.robot
             || c.spring.is_some()
@@ -62,7 +66,7 @@ impl RapierBackend {
             || c.mounted_guide_hz.is_some()
             || c.pad_stiffness_n_m.is_some()
             || !native.data.is_enabled()
-            || native.data.locked_axes != JointAxesMask::LOCKED_REVOLUTE_AXES
+            || native.data.locked_axes != locked_axes
             || !native.data.motor_axes.is_empty()
             || !native.data.limit_axes.is_empty()
             || !rb.is_dynamic()
@@ -307,6 +311,200 @@ mod tests {
                 assert!((native.duration - DT.as_secs_f64()).abs() < 1e-15);
             }
         }
+    }
+
+    fn fixed_rig(
+        gravity: [f64; 3],
+        position: [f64; 3],
+        anchor: [f64; 3],
+        spin: [f64; 3],
+    ) -> (RapierBackend, BodyId, JointId) {
+        let mut r = RapierBackend::new(gravity).unwrap();
+        let body = r
+            .spawn_link(
+                BodySpec {
+                    shape: Shape::Sphere { radius: 0.1 },
+                    position,
+                    velocity: [0.; 3],
+                    mass: Some(2.),
+                },
+                RotationSpec {
+                    angular_velocity: spin,
+                    ..RotationSpec::default()
+                },
+                None,
+            )
+            .unwrap();
+        let joint = r.add_world_fixed_impulse(body, anchor).unwrap();
+        (r, body, joint)
+    }
+
+    #[test]
+    fn fixed_joint_supports_tilted_gravity_and_all_offset_moment_components() {
+        let gravity = Vector::new(3., -4., -9.81);
+        let anchor = Vector::new(0.2, -0.3, 1.);
+        let arm = Vector::new(0.4, 0.3, -0.2);
+        let expected_force = -2. * gravity;
+        let expected_torque = -arm.cross(2. * gravity);
+        assert!(expected_torque.to_array().into_iter().all(|v| v.abs() > 1.));
+        for dt in [Duration::from_micros(500), DT] {
+            for iterations in [1, 4, 8] {
+                for warm in [false, true] {
+                    let (mut r, _, id) = fixed_rig(
+                        gravity.to_array(),
+                        (anchor + arm).to_array(),
+                        anchor.to_array(),
+                        [0.; 3],
+                    );
+                    r.world.integration_parameters.num_solver_iterations = iterations;
+                    r.world.integration_parameters.warmstart_joints = warm;
+                    r.set_joint_reaction_demand(id, true).unwrap();
+                    for _ in 0..400 {
+                        r.step(dt).unwrap();
+                    }
+                    let sample = r.joint_reaction_sample(id).unwrap().unwrap();
+                    close(sample.force_n, expected_force, 1e-4);
+                    close(sample.torque_nm, expected_torque, 2e-3);
+                    close(sample.anchor_world, anchor, 1e-14);
+                    assert_eq!(sample.interval, dt);
+                    let native = r
+                        .world
+                        .impulse_joints
+                        .get(r.reaction_sensor.as_ref().unwrap().handle)
+                        .unwrap();
+                    assert_eq!(native.data.locked_axes, JointAxesMask::LOCKED_FIXED_AXES);
+                    let raw = native.reaction.unwrap();
+                    assert_eq!(raw.substeps, iterations);
+                    assert!((raw.duration - dt.as_secs_f64()).abs() < 1e-15);
+                    assert!(r.welded_projection.is_none());
+                    assert!(r.world.multibody_joints.iter().next().is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fixed_joint_angular_transient_closes_momentum_without_a_gravity_estimate() {
+        let anchor = [0.2, -0.3, 1.];
+        let spin = [0.4, -0.7, 0.9];
+        // A centered sphere has orientation-independent I = 2 m r² / 5.
+        // With no gravity, all measured torque is the actual arrest impulse,
+        // including X, which an unactuated impulse hinge leaves unconstrained.
+        let inertia = 2. * 2. * 0.1_f64.powi(2) / 5.;
+        let (mut measured, body, id) = fixed_rig([0.; 3], anchor, anchor, spin);
+        let (mut unobserved, other_body, _) = fixed_rig([0.; 3], anchor, anchor, spin);
+        measured.set_joint_reaction_demand(id, true).unwrap();
+        let initial = measured.state(body).unwrap();
+        let mut angular_impulse = Vector::ZERO;
+        for _ in 0..20 {
+            let before = measured.state(body).unwrap();
+            measured.step(DT).unwrap();
+            unobserved.step(DT).unwrap();
+            let after = measured.state(body).unwrap();
+            assert_eq!(after, unobserved.state(other_body).unwrap());
+            let sample = measured.joint_reaction_sample(id).unwrap().unwrap();
+            let impulse = Vector::from(sample.torque_nm) * DT.as_secs_f64();
+            let delta =
+                Vector::from(after.angular_velocity) - Vector::from(before.angular_velocity);
+            close(impulse.to_array(), inertia * delta, 1e-10);
+            close(sample.force_n, Vector::ZERO, 1e-10);
+            angular_impulse += impulse;
+        }
+        let after = measured.state(body).unwrap();
+        close(
+            angular_impulse.to_array(),
+            inertia
+                * (Vector::from(after.angular_velocity) - Vector::from(initial.angular_velocity)),
+            1e-10,
+        );
+        assert!(angular_impulse.x.abs() > inertia * spin[0].abs() * 0.9);
+        assert!(Vector::from(after.angular_velocity).length() < 1e-4);
+        assert!(
+            unobserved
+                .world
+                .impulse_joints
+                .iter()
+                .all(|(_, joint)| joint.reaction.is_none())
+        );
+    }
+
+    #[test]
+    fn fixed_demand_reset_fault_and_removal_preserve_native_ownership() {
+        let (mut r, body, id) = fixed_rig([0., 0., -9.81], [0.3, 0.2, -1.], [0.; 3], [0.; 3]);
+        r.step(DT).unwrap();
+        assert!(r.joint_reaction_sample(id).unwrap().is_none());
+        r.set_joint_reaction_demand(id, true).unwrap();
+        r.step(DT).unwrap();
+        assert!(r.joint_reaction_sample(id).unwrap().is_some());
+        assert!(r.add_joint_effort(id, 1.).is_err());
+        r.step(Duration::ZERO).unwrap();
+        assert!(r.joint_reaction_sample(id).unwrap().is_none());
+        r.step(DT).unwrap();
+        r.set_joint_reaction_demand(id, false).unwrap();
+        assert!(r.reaction_sensor.is_none());
+        assert!(
+            r.world
+                .impulse_joints
+                .iter()
+                .all(|(_, joint)| joint.reaction.is_none())
+        );
+        r.set_joint_reaction_demand(id, true).unwrap();
+        r.add_world_wrench(body, [1., 0., 0.], [0.; 3]).unwrap();
+        assert!(r.step(DT).is_err());
+        assert!(r.reaction_sensor.as_ref().unwrap().sample.is_none());
+        r.clear_joint_reaction_demand();
+        r.reset().unwrap();
+        assert!(r.reaction_sensor.is_none());
+        r.set_joint_reaction_demand(id, true).unwrap();
+        r.step(DT).unwrap();
+        let initial = r.capture_initial();
+        let restored = r.build_initial(&initial).unwrap();
+        r.commit_initial(restored).unwrap();
+        assert!(r.reaction_sensor.is_none());
+        r.set_joint_reaction_demand(id, true).unwrap();
+        r.step(DT).unwrap();
+        assert!(r.remove_joint(id));
+        assert!(r.reaction_sensor.is_none());
+        assert!(r.state(body).is_some());
+        assert!(r.joint_reaction_sample(id).is_err());
+        let (mut r, body, id) = fixed_rig([0.; 3], [0.; 3], [0.; 3], [0.; 3]);
+        r.set_joint_reaction_demand(id, true).unwrap();
+        r.step(DT).unwrap();
+        assert!(r.remove(body));
+        assert!(r.reaction_sensor.is_none());
+        assert!(r.joint_reaction_sample(id).is_err());
+    }
+
+    #[test]
+    fn fixed_admission_refuses_reduced_welds_locked_hinges_and_changed_rows() {
+        let (mut r, body, id) = fixed_rig([0.; 3], [0.; 3], [0.; 3], [0.; 3]);
+        let Handle::Impulse(handle) = r.joints.records[&id].handle else {
+            unreachable!()
+        };
+        r.world
+            .impulse_joints
+            .get_mut(handle, false)
+            .unwrap()
+            .data
+            .locked_axes = JointAxesMask::LOCKED_REVOLUTE_AXES;
+        assert!(r.set_joint_reaction_demand(id, true).is_err());
+        r.world
+            .impulse_joints
+            .get_mut(handle, false)
+            .unwrap()
+            .data
+            .locked_axes = JointAxesMask::LOCKED_FIXED_AXES;
+        // A zero-width revolute limit is not an authored fixed-joint sensor.
+        r.joints.records.get_mut(&id).unwrap().initial.limits = Some([0., 0.]);
+        assert!(r.set_joint_reaction_demand(id, true).is_err());
+        assert!(r.remove_joint(id));
+        let reduced = r.add_fixed_joint(None, body, [0.; 3]).unwrap();
+        assert!(matches!(
+            r.joints.records[&reduced].handle,
+            Handle::Reduced(_)
+        ));
+        assert!(r.set_joint_reaction_demand(reduced, true).is_err());
+        assert!(r.reaction_sensor.is_none());
     }
 
     #[test]

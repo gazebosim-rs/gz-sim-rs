@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-17T16:43:24.569853+00:00",
-  "execution_state": "correcting_hosted_object_aggregation",
-  "current_phase": "R15",
+  "as_of": "2026-12-21T13:13:11.862546+00:00",
+  "execution_state": "integrating_R16_on_current_main",
+  "current_phase": "R16",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22261,12 +22261,13 @@
     "R12": "complete",
     "R13": "complete_owner_exception",
     "R14": "complete",
-    "R15": "in_progress"
+    "R15": "complete",
+    "R16": "in_progress"
   },
   "resumed_at": "2026-11-02T22:33:50.311634Z",
   "phase_started_at": "2026-12-15",
   "active_phases": [
-    "R15"
+    "R16"
   ],
   "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -23807,22 +23808,21 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R15",
-  "current_development_phase": "R15",
+  "current_delivery_group": "R16",
+  "current_development_phase": "R16",
   "board": {
-    "updated_at": "2026-12-17T04:13:08.676137+00:00",
+    "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
-      "title": "R15: measured hinge reaction sensing",
+      "title": "R16: world-fixed reaction sensing",
       "items": [
-        "R15 implementation and independent Source review complete; the first qualification batch failed on two Scene regressions.",
-        "Both regressions are corrected and Source-reviewed; required normal, strict coverage, hosted CI and independent DATA remain pending."
+        "Implement native fixed-joint sensing and Scene/wire regressions; independent review and audit preparation in parallel."
       ]
     },
     "done": [
-      "R14 accepted on exact Main32ac13ca; retained passing checks and original failures remain preserved."
+      "R15 accepted on exact Main e86a2836 with all required gates."
     ],
     "next": [
-      "Qualify the consolidated corrected Source batch with warm compiler caches and a bounded complete verification window."
+      "Run one consolidated required cycle after the full implementation/review batch."
     ],
     "blockers": []
   },
@@ -23978,7 +23978,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Implement ideal world-hinge constraint reaction sensing, canonical Wrench delivery and lifecycle regressions before consolidated final verification.",
+  "current_development_task": "One ideal world-mounted fixed Rapier impulse joint; measured six-axis reaction with retained frame, demand and wire lifecycle.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -26941,7 +26941,7 @@
       "mode": 436
     }
   },
-  "phase_started_at_scope": "M116 bounded implementation and verification; at most five working days including independent review and all mandatory gates.",
+  "phase_started_at_scope": "R16 complete implementation, independent review, consolidated required verification and shipment.",
   "current_M82_Source": {
     "state": "M82_OWN_LOCAL_HOSTED_OFFICIAL_QUALIFIED_UNACCEPTED",
     "Source_basis_commit": "6ef85e9f2fbc0b371b2e0db3c366230ac8d9106e",
@@ -70825,7 +70825,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R14 implementation explicitly authorized; older current/next-major verification records are historical unless joined by current_R14_selection.",
+  "active_phases_scope": "R16 explicitly authorized; prior current fields are historical.",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -74428,19 +74428,15 @@
     "historical_results_unchanged": true
   },
   "current_checkpoint": {
-    "phase": "R15",
-    "state": "blocked_storage_admission",
-    "base": "3ec266af124ecd5b2a4d2ca39d0f8b3144d31e44",
-    "contract": "docs/R15_FORCE_TORQUE.md",
-    "checks_run": false,
+    "phase": "R16",
+    "state": "integration_source_review",
+    "base": "993aa9fb924fd8ffe25a4d09549db621e628527c",
+    "contract": "docs/R16_FIXED_FORCE_TORQUE.md",
     "accepted": false,
-    "prior_qualified_commit": "5b488b68d57e54d035fbd4cbe2f42f7beb225f82",
-    "prior_normal_seconds": 757.0178054769058,
-    "prior_local_audit_seconds": 47.37433448014781,
-    "new_window_started_utc": "2026-12-17T05:37:53.120574+00:00",
-    "new_window_limit_seconds": 2699,
-    "source_review": "clear",
-    "blocker": "SSD available below 14 GiB normal initial floor; passed R15 executable preservation also required before cache mutation. No safe multi-GiB disposable candidate found."
+    "checks_run": false,
+    "prior_candidate": "4907403953a123c6adc97cfa57cccc785986da34",
+    "prior_ci": 50132648982,
+    "prior_ci_state": "failed_renderer_timeout_core_passed"
   },
   "previous_provisioning_current_checkpoint": {
     "phase": "R14",
@@ -74473,7 +74469,7 @@
   "current_R15_selection": {
     "base_commit": "32ac13ca92269147c12e8c3bc238dbac20c7f63d",
     "contract": "docs/R15_FORCE_TORQUE.md",
-    "accepted": false,
+    "accepted": true,
     "checks_run": true,
     "scope": "One ideal world-mounted unactuated unlimited Rapier revolute sensor; measured full-step reaction at joint origin; canonical wire and demand/reset/removal semantics.",
     "exclusions": [
@@ -74488,7 +74484,10 @@
     "verification_limit_seconds": null,
     "integration_base": "3ec266af124ecd5b2a4d2ca39d0f8b3144d31e44",
     "verification_goal_seconds": 2700,
-    "state": "orchestration_correction_after_all_hosted_producers_passed"
+    "state": "accepted_on_main",
+    "commit": "e86a2836e49941384ee6b662877c937a904fd9ec",
+    "review_ci": 50106984800,
+    "main_ci": 50121598365
   },
   "previous_R14_current_checkpoint": {
     "phase": "R14",
@@ -74575,5 +74574,99 @@
     "local_audit_seconds": 49.93600884499028,
     "next_action": "Authenticate unchanged producer evidence; complete reviewed orchestration correction, fresh affected checks, both finalizers and independent official audit before publication",
     "accepted": false
+  },
+  "historical_current_fields_before_R16_selection": {
+    "current_checkpoint": {
+      "phase": "R15",
+      "state": "blocked_storage_admission",
+      "base": "3ec266af124ecd5b2a4d2ca39d0f8b3144d31e44",
+      "contract": "docs/R15_FORCE_TORQUE.md",
+      "checks_run": false,
+      "accepted": false,
+      "prior_qualified_commit": "5b488b68d57e54d035fbd4cbe2f42f7beb225f82",
+      "prior_normal_seconds": 757.0178054769058,
+      "prior_local_audit_seconds": 47.37433448014781,
+      "new_window_started_utc": "2026-12-17T05:37:53.120574+00:00",
+      "new_window_limit_seconds": 2699,
+      "source_review": "clear",
+      "blocker": "SSD available below 14 GiB normal initial floor; passed R15 executable preservation also required before cache mutation. No safe multi-GiB disposable candidate found."
+    },
+    "current_R15_selection": {
+      "base_commit": "32ac13ca92269147c12e8c3bc238dbac20c7f63d",
+      "contract": "docs/R15_FORCE_TORQUE.md",
+      "accepted": true,
+      "checks_run": true,
+      "scope": "One ideal world-mounted unactuated unlimited Rapier revolute sensor; measured full-step reaction at joint origin; canonical wire and demand/reset/removal semantics.",
+      "exclusions": [
+        "general manipulation force/torque parity",
+        "contact wrench",
+        "noise",
+        "other backends",
+        "new package/viewer format",
+        "ROS 2",
+        "release tag"
+      ],
+      "verification_limit_seconds": null,
+      "integration_base": "3ec266af124ecd5b2a4d2ca39d0f8b3144d31e44",
+      "verification_goal_seconds": 2700,
+      "state": "accepted_on_main",
+      "commit": "e86a2836e49941384ee6b662877c937a904fd9ec",
+      "review_ci": 50106984800,
+      "main_ci": 50121598365
+    },
+    "execution_state": "correcting_hosted_object_aggregation",
+    "active_phases_scope": "R14 implementation explicitly authorized; older current/next-major verification records are historical unless joined by current_R14_selection.",
+    "board": {
+      "updated_at": "2026-12-17T04:13:08.676137+00:00",
+      "current": {
+        "title": "R15: measured hinge reaction sensing",
+        "items": [
+          "R15 implementation and independent Source review complete; the first qualification batch failed on two Scene regressions.",
+          "Both regressions are corrected and Source-reviewed; required normal, strict coverage, hosted CI and independent DATA remain pending."
+        ]
+      },
+      "done": [
+        "R14 accepted on exact Main32ac13ca; retained passing checks and original failures remain preserved."
+      ],
+      "next": [
+        "Qualify the consolidated corrected Source batch with warm compiler caches and a bounded complete verification window."
+      ],
+      "blockers": []
+    },
+    "current_development_task": "Implement ideal world-hinge constraint reaction sensing, canonical Wrench delivery and lifecycle regressions before consolidated final verification.",
+    "phase_started_at_scope": "M116 bounded implementation and verification; at most five working days including independent review and all mandatory gates."
+  },
+  "current_R16_selection": {
+    "phase": "R16",
+    "state": "implementation",
+    "base": "e86a2836e49941384ee6b662877c937a904fd9ec",
+    "contract": "docs/R16_FIXED_FORCE_TORQUE.md",
+    "scope": "One ideal world-mounted fixed Rapier impulse joint; measured six-axis reaction with retained frame, demand and wire lifecycle.",
+    "checks_run": false,
+    "accepted": false,
+    "verification_goal_seconds": 2700,
+    "aggregate_stop_deadline": null
+  },
+  "previous_R16_dec17_checkpoint": {
+    "phase": "R16",
+    "state": "implementation",
+    "base": "e86a2836e49941384ee6b662877c937a904fd9ec",
+    "contract": "docs/R16_FIXED_FORCE_TORQUE.md",
+    "scope": "One ideal world-mounted fixed Rapier impulse joint; measured six-axis reaction with retained frame, demand and wire lifecycle.",
+    "checks_run": false,
+    "accepted": false,
+    "verification_goal_seconds": 2700,
+    "aggregate_stop_deadline": null
+  },
+  "current_R16_integration": {
+    "phase": "R16",
+    "state": "integration_source_review",
+    "base": "993aa9fb924fd8ffe25a4d09549db621e628527c",
+    "contract": "docs/R16_FIXED_FORCE_TORQUE.md",
+    "accepted": false,
+    "checks_run": false,
+    "prior_candidate": "4907403953a123c6adc97cfa57cccc785986da34",
+    "prior_ci": 50132648982,
+    "prior_ci_state": "failed_renderer_timeout_core_passed"
   }
 }
