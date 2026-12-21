@@ -1024,3 +1024,112 @@ class CiRecoveryProjection(unittest.TestCase):
         with patch.object(verify, "run") as command:
             self.assertIsNone(verify.ci_recovery_projection({}, {"commit": "a"*40}, {}))
         command.assert_not_called()
+
+
+class CiCostAwareOwnership(unittest.TestCase):
+    @staticmethod
+    def unit(index, source="crates/gz-sim-cli/examples/unmeasured.rs", *, module=None, case=None):
+        path = Path(source)
+        crate = path.parts[1]
+        group = "cli" if crate == "gz-sim-cli" and path.parts[2] == "examples" else "primary"
+        if crate == "gz-sim-scene" and path.parts[2] == "examples":
+            group = "scene"
+        kind = "example" if path.parts[2] == "examples" else "lib" if path.name == "lib.rs" else "test"
+        target = crate.replace("-", "_") if kind == "lib" else path.stem
+        return dict(id=f"{index:064x}", source_sha256="a"*64, index=index,
+            executable=f"/unchanged/unit-{index}", logical_module=None, logical_case=None,
+            identity=dict(group=group, source=source, module=module, case=case,
+                manifest=f"crates/{crate}/Cargo.toml", package=f"path+$SOURCE/crates/{crate}#2.0.0",
+                target=target, kind=[kind], features=["retained-feature"]))
+
+    def test_longest_work_is_balanced_without_changing_order_identity_or_payload(self):
+        # IDs deliberately share the old hash bucket. The independent numeric
+        # oracle includes shard zero's 100-second auxiliary reservation.
+        units = [self.unit(1+4*i) for i in range(8)]
+        costs = dict(zip((u["id"] for u in units), (90000,80000,70000,60000,50000,40000,30000,20000)))
+        original = json.dumps(units, sort_keys=True)
+        expected = dict(zip((u["id"] for u in units), (1,2,3,0,0,3,2,1)))
+        for ordering in (units, list(reversed(units)), units[3:]+units[:3]):
+            with patch.object(verify, "execution_unit_cost", side_effect=lambda u: costs[u["id"]]):
+                assigned = verify.assign_execution_unit_owners(ordering)
+            self.assertEqual([u["id"] for u in assigned], [u["id"] for u in ordering])
+            self.assertEqual({u["id"]:u["owner"] for u in assigned}, expected)
+            for before, after in zip(ordering, assigned):
+                self.assertEqual({k:v for k,v in after.items() if k != "owner"}, before)
+                self.assertIs(type(after["owner"]), int)
+        self.assertEqual(json.dumps(units, sort_keys=True), original)
+        loads = [10000,0,0,0]
+        for unit in units:
+            loads[expected[unit["id"]]] += costs[unit["id"]]
+        self.assertEqual(loads, [120000,110000,110000,110000])
+        self.assertLess(max(loads), sum(costs.values()) / 2)
+
+    def test_equal_cost_ties_follow_unit_id_and_numeric_shard_not_input_order(self):
+        units = [self.unit(i) for i in range(8)]
+        with patch.object(verify, "execution_unit_cost", return_value=10000):
+            assigned = verify.assign_execution_unit_owners(list(reversed(units)))
+            repeated = verify.assign_execution_unit_owners(assigned)
+        self.assertEqual({u["id"]:u["owner"] for u in assigned},
+                         {u["id"]:owner for u,owner in zip(units, (1,2,3,0,1,2,3,0))})
+        self.assertEqual(assigned, repeated)
+
+    def test_unknown_units_keep_positive_cost_and_auxiliary_capacity_without_omission(self):
+        self.assertEqual(verify.CI_UNKNOWN_UNIT_COST, 100)
+        self.assertEqual(verify.CI_AUXILIARY_RESERVE, 10000)
+        units = [self.unit(i) for i in range(4)]
+        self.assertEqual([verify.execution_unit_cost(u) for u in units], [100]*4)
+        with patch.object(verify.time, "time", side_effect=AssertionError("runtime timing consulted")):
+            assigned = verify.assign_execution_unit_owners(units)
+        self.assertEqual([u["owner"] for u in assigned], [1,2,3,1])
+        self.assertEqual({u["id"] for u in assigned}, {u["id"] for u in units})
+        self.assertEqual(verify.assign_execution_unit_owners([]), [])
+
+    def test_static_costs_match_exact_source_package_target_and_split_case(self):
+        case = "tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals"
+        unit = self.unit(1, "crates/gz-sim-cli/examples/terrain_walk.rs", case=case)
+        self.assertEqual(verify.execution_unit_cost(unit), 54405)
+        variants = dict(manifest="crates/foreign/Cargo.toml", package="path+$SOURCE/crates/foreign#2.0.0",
+                        source="crates/foreign/examples/terrain_walk.rs", target="foreign", kind=["test"],
+                        group="primary", module="foreign", case="foreign::"+case)
+        for key, value in variants.items():
+            wrong = dict(unit, identity=dict(unit["identity"], **{key:value}))
+            with self.subTest(key=key):
+                self.assertEqual(verify.execution_unit_cost(wrong), 100)
+        for package in ("registry+foreign#gz-sim-cli@2.0.0", "path+$SOURCE/crates/gz-sim-cli-other#2.0.0",
+                        "path+$SOURCE/crates/gz-sim-cli#2.0.0/extra"):
+            wrong = dict(unit, identity=dict(unit["identity"], package=package))
+            self.assertEqual(verify.execution_unit_cost(wrong), 100)
+        renamed_version = dict(unit, identity=dict(unit["identity"], package="path+$SOURCE/crates/gz-sim-cli#2.1.0"))
+        self.assertEqual(verify.execution_unit_cost(renamed_version), 54405)
+        # Whole-root estimates must not be charged to every newly split case.
+        self.assertEqual(verify.execution_unit_cost(self.unit(2,
+            "crates/gz-sim-cli/examples/terrain_walk.rs", case="new::case")), 100)
+        self.assertEqual(verify.execution_unit_cost(self.unit(3,
+            "crates/gz-sim-cli/examples/anchored_ankle.rs")), 824)
+        self.assertEqual(verify.execution_unit_cost(self.unit(8,
+            "crates/gz-sim-cli/examples/terrain_walk.rs")), 92581)
+        fallback_source = "crates/gz-sim-scene/tests/new_measured_root.rs"
+        with patch.dict(verify.PRIMARY_ROOT_WEIGHTS, {fallback_source: 2345}):
+            self.assertEqual(verify.execution_unit_cost(self.unit(9, fallback_source)), 2345)
+            self.assertEqual(verify.execution_unit_cost(self.unit(10, fallback_source, module="split")), 100)
+        foreign_suffix = dict(unit, identity=dict(unit["identity"], source="crates/gz-sim-cli/examples/terrain_walk.txt"))
+        self.assertEqual(verify.execution_unit_cost(foreign_suffix), 100)
+        self.assertEqual(verify.execution_unit_cost(self.unit(4,
+            "crates/gz-sim-scene/tests/walk_heading.rs")), 32614)
+        self.assertEqual(verify.execution_unit_cost(self.unit(5,
+            "crates/gz-sim-server/src/lib.rs")), 14866)
+        self.assertEqual(verify.execution_unit_cost(self.unit(6,
+            "crates/gz-sim-scene/examples/garment_grasp.rs")), 16708)
+        self.assertEqual(verify.execution_unit_cost(self.unit(7,
+            "crates/gz-sim-scene/tests/suites/scene_suite_00.rs", module="unmeasured")), 100)
+
+    def test_cost_or_roster_corruption_is_refused_before_assignment(self):
+        unit = self.unit(1)
+        for cost in (0, -1, True, 1.5, None):
+            with self.subTest(cost=cost), patch.object(verify, "execution_unit_cost", return_value=cost), \
+                    self.assertRaises(ValueError):
+                verify.assign_execution_unit_owners([unit])
+        mixed = dict(self.unit(2), identity=dict(unit["identity"], group="primary"))
+        for roster in ([unit, unit], [unit, mixed], [self.unit(i) for i in range(1025)]):
+            with self.assertRaises(ValueError):
+                verify.assign_execution_unit_owners(roster)

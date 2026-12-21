@@ -1,3 +1,16 @@
+# Current delivery: R17 verification workload balancing
+
+R16 is accepted and shipped on Main `618137ee58c2e8ed1bf24fae7bb1932ced26acb0`.
+R17 changes only deterministic assignment of complete CI execution rosters.
+See [the R17 contract](docs/R17_VERIFICATION_BALANCING.md) for scope and gates.
+Implementation, regressions, documentation and independent Source review precede
+one consolidated verification cycle. Keep all tests, strict coverage, exact
+object/RAW provenance, normal hooks and hosted/local audits. Reuse warm caches
+and unchanged evidence only where maintained gates permit. The 45-minute target
+is a goal, not an aggregate stop deadline; finite operation guards remain.
+No package/tag, demo restart or protected cleanup is selected.
+Workspace WORK_LOG.md records operations. Historical checkpoints follow.
+
 # R16 integration on current Main — 2026-12-21
 
 R16 is integrated on Main `993aa9fb924fd8ffe25a4d09549db621e628527c`, which

@@ -950,10 +950,8 @@ def execution_unit(group, artifact, module=None, case=None):
         source=source.relative_to(ROOT).as_posix(), target=artifact["target"]["name"],
         kind=artifact["target"]["kind"], features=artifact.get("features", []), module=module, case=case)
     key = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    # Four equal buckets retain stable unit identities and keep the former
-    # auxiliary owner's quarter on shard zero. Every unit still runs once.
-    return dict(id=key, identity=identity, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-                owner=(int(key, 16) - 1) % CI_SHARD_COUNT)
+    # Ownership needs the complete group roster; identity never includes cost.
+    return dict(id=key, identity=identity, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest())
 
 
 
@@ -1186,6 +1184,97 @@ PRIMARY_ROOT_WEIGHTS = {
 }
 
 
+# Accepted R16 618137ee, hosted run 50814267426/1: maximum of the exact
+# unit's headless/core-renderer libtest elapsed times, in centiseconds.
+# Retain the 26 units observed at >=120s. These are scheduling estimates,
+# not summed elapsed time, qualification bounds, or mutable runtime history.
+# Keys distinguish complete roots, exact cases and logical suite modules.
+CI_UNIT_COSTS = {
+    ("crates/gz-sim-cli/examples/terrain_walk.rs", None, "tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals"): 54405,
+    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison"): 36187,
+    ("crates/gz-sim-cli/examples/serial_cable.rs", None, None): 33554,
+    ("crates/gz-sim-scene/tests/walk_heading.rs", None, None): 32614,
+    ("crates/gz-sim-cli/examples/walking_robot.rs", None, "tests::three_strides_reset_replay_and_rejection_of_corrupted_measurements"): 26831,
+    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::edge::tests::an_overhang_releases_onto_the_table_and_an_unbalanced_one_falls"): 26587,
+    ("crates/gz-sim-cli/examples/humanoid_stand.rs", None, None): 24396,
+    ("crates/gz-sim-cli/examples/humanoid_terrain.rs", None, None): 20894,
+    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "fold_pull::recovery::tests::invalid_mesh_and_failed_archive_storage_propagate_through_the_pair"): 20695,
+    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::edge::tests::resettable_native_recordings_compare_only_at_compatible_public_ticks"): 19039,
+    ("crates/gz-sim-scene/tests/two_finger_load.rs", None, None): 18928,
+    ("crates/gz-sim-cli/examples/terrain_walk.rs", None, "tests::delayed_recontact_replays_and_corrupt_measurements_fail_closed"): 18874,
+    ("crates/gz-sim-scene/tests/force_aware.rs", None, None): 17926,
+    ("crates/gz-sim-cli/examples/terrain_walk.rs", None, "coverage_tests::partial_return_before_another_step_preserves_both_feet_through_the_next_landing"): 17850,
+    ("crates/gz-sim-cli/examples/serial_place.rs", None, None): 16973,
+    ("crates/gz-sim-scene/examples/garment_grasp.rs", None, None): 16708,
+    ("crates/gz-sim-cli/examples/parked_spindle.rs", None, None): 15803,
+    ("crates/gz-sim-server/src/lib.rs", None, None): 14866,
+    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::edge::margin_tests::a_public_receiver_wrench_accepts_the_stable_overhang_only_after_twenty_loaded_ticks"): 14757,
+    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "sheet_setdown::tests::the_same_receiver_can_drop_before_or_after_the_fingers_unload"): 14334,
+    ("crates/gz-sim-cli/examples/serial_transfer.rs", None, "adaptive::tests::light_wake_loaded_reset_repeats_the_motion_and_every_observed_impulse"): 13312,
+    ("crates/gz-sim-cli/examples/terrain_walk.rs", None, "coverage_tests::a_partial_catch_with_two_steps_left_preserves_the_released_landing_sequence"): 13243,
+    ("crates/gz-sim-cli/examples/serial_impact_inertia.rs", None, None): 12746,
+    ("crates/gz-sim-cli/examples/local_robot_foundations.rs", None, "cloth_course::tests::unresolved_compliant_fold_leaves_no_partial_replay"): 12641,
+    ("crates/gz-sim-cli/examples/serial_transfer.rs", None, "carry::tests::convergence_tests::a_finer_heldout_route_lands_after_slip_and_rejects_overload_on_reset"): 12316,
+    ("crates/gz-sim-cli/examples/serial_transfer.rs", None, "payload::tests::light_payload_shelf_keeps_its_grasp_on_shared_and_missed_supports"): 12313,
+}
+CI_UNKNOWN_UNIT_COST = 100
+# One hundred seconds per group, five minutes of estimated work in total,
+# leaves modest capacity for shard zero's unchanged auxiliary qualifications.
+CI_AUXILIARY_RESERVE = 10000
+
+
+def execution_unit_cost(unit):
+    """Estimate only canonical package/target units; unmeasured work still runs."""
+    identity = unit["identity"]
+    source = identity["source"]
+    parts = source.split("/")
+    if len(parts) != 4 or parts[0] != "crates":
+        return CI_UNKNOWN_UNIT_COST
+    crate = parts[1]; package = "/".join(parts[:2])
+    if (identity["manifest"] != package + "/Cargo.toml"
+            or re.fullmatch(r"path\+\$SOURCE/" + re.escape(package)
+                            + r"#[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?", identity["package"]) is None):
+        return CI_UNKNOWN_UNIT_COST
+    if parts[2] == "examples" and crate in ("gz-sim-cli", "gz-sim-scene"):
+        group, kind, target = ("cli" if crate == "gz-sim-cli" else "scene"), ["example"], Path(source).stem
+    elif parts[2] == "tests":
+        group, kind, target = "primary", ["test"], Path(source).stem
+    elif parts[2:] == ["src", "lib.rs"]:
+        group, kind, target = "primary", ["lib"], crate.replace("-", "_")
+    else:
+        return CI_UNKNOWN_UNIT_COST
+    if (identity["group"] != group or identity["kind"] != kind or identity["target"] != target
+            or not source.endswith(".rs")):
+        return CI_UNKNOWN_UNIT_COST
+    key = source, identity["module"], identity["case"]
+    if key in CI_UNIT_COSTS:
+        return CI_UNIT_COSTS[key]
+    if identity["module"] is None and identity["case"] is None:
+        if group == "cli":
+            total, maximum, isolated = CLI_ROOT_WEIGHTS.get(target, (0, 0, False))
+            return max(CI_UNKNOWN_UNIT_COST, total if isolated else maximum)
+        if group == "primary":
+            return max(CI_UNKNOWN_UNIT_COST, PRIMARY_ROOT_WEIGHTS.get(source, 0))
+    return CI_UNKNOWN_UNIT_COST
+
+
+def assign_execution_unit_owners(roster):
+    """Assign a complete group by longest estimated work first, without reordering."""
+    if (len(roster) > 1024 or len({unit["id"] for unit in roster}) != len(roster)
+            or len({unit["identity"]["group"] for unit in roster}) > 1):
+        raise ValueError("CI cost assignment requires one complete unique group roster")
+    loads = [CI_AUXILIARY_RESERVE, 0, 0, 0]
+    costs = {unit["id"]: execution_unit_cost(unit) for unit in roster}
+    if any(type(cost) is not int or cost <= 0 for cost in costs.values()):
+        raise ValueError("CI execution cost must be a positive integer")
+    owners = {}
+    for unit in sorted(roster, key=lambda row: (-costs[row["id"]], row["id"])):
+        owner = min(range(CI_SHARD_COUNT), key=lambda index: (loads[index], index))
+        owners[unit["id"]] = owner
+        loads[owner] += costs[unit["id"]]
+    return [dict(unit, owner=owners[unit["id"]]) for unit in roster]
+
+
 def primary_execution_order(roots):
     def key(path):
         source = Path(roots[path]["target"]["src_path"])
@@ -1400,6 +1489,7 @@ def prepared_cli_execution(item, prepared, directory, env, runner, plan, plan_pa
                     logical_case=exact))
             if len({unit["id"] for unit in roster}) != len(roster):
                 raise ValueError("duplicate logical CI execution unit")
+            roster = assign_execution_unit_owners(roster)
             item["unit_roster"] = roster
             item["unit_roster_sha256"] = hashlib.sha256(json.dumps(roster, sort_keys=True).encode()).hexdigest()
         for index, (executable, module, module_card, suite_cases, exact_case) in enumerate(units):
@@ -2655,7 +2745,7 @@ def ci_expected_units(group, prepared, directory):
               for index,(exe,module,card,case) in enumerate(units)]
     if len(roster)>1024 or len({row["id"] for row in roster}) != len(roster):
         raise ValueError("CI unit identity roster is duplicate or oversized")
-    return roots, roster
+    return roots, assign_execution_unit_owners(roster)
 
 
 def ci_join_execution_groups(name, directories, output, object_hashes, command=None, compiler=None):

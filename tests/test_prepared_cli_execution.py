@@ -132,8 +132,12 @@ fn actual_body() {
         root, output, private, markers, env, runner, rows, item = self.fixture(failing)
         available = min(os.cpu_count() or 1, len(os.sched_getaffinity(0))) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
         env["OVERLAP"] = str(int(available >= 2 and verify.profile_process._parallel_process_limit() >= 2))
-        with patch.object(verify, "ROOT", root), patch.dict(os.environ, {"TMPDIR": str(root)}):
+        with patch.object(verify, "ROOT", root), patch.dict(os.environ, {"TMPDIR": str(root)}), \
+                patch.object(verify, "ACTIVE_CI_SHARD", None), \
+                patch.object(verify, "assign_execution_unit_owners", side_effect=AssertionError("local run was partitioned")):
             result = verify.prepared_cli_execution(item, rows, output, env, runner, [item], output / "headless-test-groups.json")
+        self.assertNotIn("ci_shard", item)
+        self.assertNotIn("unit_roster", item)
         self.assertEqual(result.returncode == 0, not failing, result.stderr)
         self.assertEqual({path.name for path in markers.iterdir()}, {"serial_transfer", "quick", "cli"})
         self.assertEqual(list(private.iterdir()), [])
@@ -703,7 +707,11 @@ mod tests {
                 retained=[];plans=[];runner_bytes=runner.read_bytes();group=initial['name']
                 build_bytes=(output/'headless-build.stdout').read_bytes()
                 env['LLVM_PROFILE_FILE']=str(output/'raw/%p-%m%c.profraw')
+                # These tiny native fixtures must exercise every producer. Give
+                # each real unit a synthetic cost exceeding the auxiliary reserve;
+                # the scheduler and all execution/join checks remain real.
                 with patch.object(verify,'ROOT',root),patch.dict(os.environ,{'TMPDIR':str(private)}), \
+                        patch.object(verify, 'execution_unit_cost', return_value=100000), \
                         patch.object(verify.os,'cpu_count',return_value=4),patch.object(verify.os,'sched_getaffinity',return_value=set(range(4))):
                     for shard in range(4):
                         if shard:
@@ -721,8 +729,9 @@ mod tests {
                         archive=root/f'retained-{shard}';output.rename(archive);retained.append(archive);plans.append(item)
                     for plan in plans[1:]:
                         self.assertEqual(plans[0]['unit_roster'], plan['unit_roster'])
-                    for unit in plans[0]['unit_roster']:
-                        self.assertEqual(unit['owner'], (int(unit['id'],16)-1)%4)
+                    self.assertEqual(
+                        plans[0]['unit_roster'],
+                        verify.assign_execution_unit_owners(plans[0]['unit_roster']))
                     observed = set()
                     for plan in plans:
                         selected_ids = {r['unit_id'] for r in plan['executions']}
@@ -749,6 +758,7 @@ mod tests {
                             self.assertEqual(expected[:len(priority)],priority)
                             original_units={name:verify.execution_unit('cli',artifact,case=name)for name in listing}
                             actual_units=[u for u in plans[0]['unit_roster']if u['executable']==artifact['executable']]
+                            owners={u['logical_case']['name']:u['owner']for u in actual_units}
                             self.assertEqual([u['logical_case']['name']for u in actual_units],expected)
                             for unit in actual_units:
                                 name=unit['logical_case']['name']
@@ -756,7 +766,7 @@ mod tests {
                             for plan in plans:
                                 physical=[r for r in plan['executions']if r['executable']==artifact['executable']]
                                 self.assertEqual([r['logical_case']['name']for r in physical],
-                                    [name for name in expected if original_units[name]['owner']==plan['ci_shard']['index']])
+                                    [name for name in expected if owners[name]==plan['ci_shard']['index']])
                         actual={p.name:p.read_text()for p in markers.iterdir()if p.name not in('active','peak')}
                         self.assertEqual(len(actual),17);self.assertEqual(len(set(actual.values())),17)
                     else:
@@ -838,28 +848,23 @@ mod tests {
                             verify.ci_join_execution_groups('headless',inputs,rejected,hashes)
                 self.assertEqual(list(private.iterdir()),[])
 
-    def test_all_groups_use_four_equal_stable_buckets(self):
-        with tempfile.TemporaryDirectory(prefix="auxiliary unit policy ") as temporary:
+    def test_execution_unit_identity_is_stable_before_complete_roster_assignment(self):
+        with tempfile.TemporaryDirectory(prefix="unit identity policy ") as temporary:
             root=Path(temporary).resolve(); manifest=root/"Cargo.toml"; source=root/"case.rs"
             manifest.write_text('[package]\nname="unit-policy"\nversion="1.0.0"\n')
             source.write_text('#[test] fn actual() {}\n')
             with patch.object(verify,"ROOT",root):
                 for group in ("cli", "primary", "scene"):
-                    buckets={}
-                    for index in range(4096):
-                        artifact=dict(manifest_path=str(manifest),package_id="path+"+root.as_uri()+"#unit-policy@1.0.0",
-                            target=dict(src_path=str(source),name=f"actual_{index}",kind=["test"]),features=[])
-                        unit=verify.execution_unit(group,artifact)
-                        bucket=int(unit["id"],16)%4
-                        expected=(bucket-1)%4
-                        self.assertIs(type(unit["owner"]),int)
-                        self.assertEqual(unit["owner"],expected)
-                        self.assertEqual(unit,verify.execution_unit(group,artifact))
-                        buckets.setdefault(bucket,unit["owner"])
-                        if len(buckets)==4:break
-                    self.assertEqual(buckets,{0:3,1:0,2:1,3:2})
+                    artifact=dict(manifest_path=str(manifest),package_id="path+"+root.as_uri()+"#unit-policy@1.0.0",
+                        target=dict(src_path=str(source),name="actual",kind=["test"]),features=[])
+                    unit=verify.execution_unit(group,artifact)
+                    self.assertEqual(set(unit), {"id", "identity", "source_sha256"})
+                    self.assertEqual(unit,verify.execution_unit(group,artifact))
+                    encoded=json.dumps(unit["identity"],sort_keys=True,separators=(",",":")).encode()
+                    self.assertEqual(unit["id"],hashlib.sha256(encoded).hexdigest())
+                    self.assertEqual(unit["source_sha256"],hashlib.sha256(source.read_bytes()).hexdigest())
 
-    def test_expensive_case_identities_have_no_special_owner_override(self):
+    def test_expensive_case_identity_hashes_remain_exact_and_have_no_early_owner(self):
         cases = {
             'local_robot_foundations': (
                 'sheet_setdown::impact_clock::tests::fine_material_on_an_underresolved_rigid_pickup_does_not_emit_a_comparison',
@@ -890,7 +895,7 @@ mod tests {
                             artifact['package_id']=f'path+{root.as_uri()}#fixture@1.0.0'
                             unit=verify.execution_unit(group, artifact, module, selected)
                             with self.subTest(target=target, case=case, defect=defect):
-                                self.assertEqual(unit['owner'], (int(unit['id'],16)-1)%4)
+                                self.assertNotIn('owner',unit)
                                 encoded=json.dumps(unit['identity'],sort_keys=True,separators=(',',':')).encode()
                                 self.assertEqual(unit['id'],hashlib.sha256(encoded).hexdigest())
 

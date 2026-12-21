@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "decision": "D30",
-  "as_of": "2026-12-21T13:13:11.862546+00:00",
-  "execution_state": "integrating_R16_on_current_main",
-  "current_phase": "R16",
+  "as_of": "2026-12-21",
+  "execution_state": "implementing_R17_verification_balancing",
+  "current_phase": "R17",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -70825,7 +70825,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R16 explicitly authorized; prior current fields are historical.",
+  "active_phases_scope": "R17 explicitly authorized; prior current fields are historical.",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -74668,5 +74668,14 @@
     "prior_candidate": "4907403953a123c6adc97cfa57cccc785986da34",
     "prior_ci": 50132648982,
     "prior_ci_state": "failed_renderer_timeout_core_passed"
+  },
+  "current_R17_selection": {
+    "phase": "R17",
+    "base": "618137ee58c2e8ed1bf24fae7bb1932ced26acb0",
+    "contract": "docs/R17_VERIFICATION_BALANCING.md",
+    "scope": "Deterministic cost-aware assignment of complete CI execution units; retain auxiliary owner zero and all original execution/evidence boundaries.",
+    "state": "implementation_and_independent_source_review",
+    "acceptance": "One consolidated required cycle, complete disjoint rosters, strict coverage, normal staged hook, exact hosted CI, independent local/official audits and normal publication. Report actual critical-path timing.",
+    "performance_goal": "Under 45 minutes; not an aggregate stop deadline."
   }
 }
