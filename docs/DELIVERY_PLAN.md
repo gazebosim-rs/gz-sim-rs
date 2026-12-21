@@ -1,3 +1,17 @@
+# Current delivery: R19 sustainable compiler-cache footprint
+
+R18 is accepted at Main `475bd9826d0085251bc5a6278a4c64908e878197` with all fifteen Main jobs
+reusing exact review evidence in 38 seconds. R19 removes duplicate renderer
+compiler-cache writes while retaining independent fresh test/coverage cohorts.
+See [the R19 contract](R19_CACHE_FOOTPRINT.md). Finish the implementation, regression
+and documentation batch plus independent Source review before one consolidated
+required cycle. Preserve normal hooks, strict coverage, hosted CI, independent
+audits, actual Main reuse, all resource/fault guards and original evidence.
+Reuse valid evidence and warm compiler products. Report inclusive elapsed time;
+the 45-minute target is a goal, not an aggregate stop deadline. Preserve Fuel,
+frozen/pending trees and the persistent demo. No new package or release tag.
+Workspace WORK_LOG.md records actual operations. Historical checkpoints follow.
+
 # Current delivery: R18 reliable CI reuse discovery
 
 R17 is accepted on Main `6e47c5eb63c22a423121337328340fa503084b56`.

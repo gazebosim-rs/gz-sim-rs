@@ -2,8 +2,8 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-21",
-  "execution_state": "implementing_R18_ci_reuse_discovery",
-  "current_phase": "R18",
+  "execution_state": "implementing_R19_cache_footprint",
+  "current_phase": "R19",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22265,7 +22265,7 @@
     "R16": "in_progress"
   },
   "resumed_at": "2026-11-02T22:33:50.311634Z",
-  "phase_started_at": "2026-12-15",
+  "phase_started_at": "2026-12-21",
   "active_phases": [
     "R16"
   ],
@@ -70825,7 +70825,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R17 explicitly authorized; prior current fields are historical.",
+  "active_phases_scope": "R19 explicitly authorized through the next release milestone; prior current fields are historical.",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -74684,8 +74684,18 @@
     "base": "6e47c5eb63c22a423121337328340fa503084b56",
     "contract": "docs/R18_CI_REUSE_DISCOVERY.md",
     "scope": "Bounded repository exact-SHA candidate discovery with unchanged strict eligibility and complete-proof gates.",
-    "state": "implementation_and_independent_source_review",
+    "state": "accepted_and_published",
     "acceptance": "Consolidated normal/coverage/hosted checks and independent audits; confirm actual Main reuse and report inclusive elapsed time.",
-    "performance_goal": "Under 45 minutes; not an aggregate stop deadline."
+    "performance_goal": "Under 45 minutes; not an aggregate stop deadline.",
+    "accepted_commit": "475bd9826d0085251bc5a6278a4c64908e878197"
+  },
+  "current_R19_selection": {
+    "phase": "R19",
+    "base": "475bd9826d0085251bc5a6278a4c64908e878197",
+    "contract": "docs/R19_CACHE_FOOTPRINT.md",
+    "scope": "One canonical renderer compiler-cache namespace and writer; retain independent fresh execution and exact proof gates.",
+    "state": "implementation_and_independent_source_review",
+    "acceptance": "Consolidated normal/coverage/hosted checks and independent audits; observe single renderer cache writer and actual Main reuse, report inclusive timing.",
+    "performance_goal": "Under45 minutes; not an aggregate stop deadline."
   }
 }

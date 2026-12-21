@@ -256,8 +256,12 @@ Shard zero retains the full compiler graph and saves the shared cohort's compile
 cache. Each follower retains its executed test roots and non-test compiler
 executables, including CLI subprocesses. Aggregation authenticates each shard's
 physical binaries independently, including split test roots, while requiring
-matching compiler metadata. The companion restores compatible renderer products
-without a duplicate cache save. The hosted object transport is separately bounded to 1,500
+matching compiler metadata. Both renderer cohorts restore the canonical
+`verify-core-renderer` compiler-cache namespace, including compatible legacy
+renderer fallbacks. Only core-renderer shard zero admits and saves this shared
+cache; the companion remains a read-only consumer and still executes its own
+complete disjoint test roster. Ordinary and headless cache namespaces stay
+distinct. The hosted object transport is separately bounded to 1,500
 regular objects, 512 MiB per object, 16 GiB expanded and 8 GiB compressed per
 profile. Native tar and zstd level 1 avoid expensive recompression; exact numeric
 members exclude links and escaping paths. Finalizers use these authenticated
@@ -325,12 +329,14 @@ is mandatory and fails closed. Normal hooks and exact-commit qualification remai
 required before promotion.
 
 Pinned upstream cache restore/save steps retain only Cargo registry/git downloads
-and the owned `GZ_VERIFY_BUILD_CACHE` compiler lanes. Keys bind the job role,
+and the owned `GZ_VERIFY_BUILD_CACHE` compiler lanes. Keys bind the compiler cohort,
 OS/architecture, pinned compiler and actual native/image fingerprint, manifests,
 locks, configuration, instrumentation wrapper and profile contract. Cargo still
 checks its fingerprints; all tests, graphs and RAW are fresh. Never cache RAW,
 coverage evidence, passing status, Python environments or qualification results.
-Optional saves retain the existing v1 path lists, keys and cache version. The
+Optional saves retain the existing v1 path lists and cache version. R19 makes
+the existing core-renderer key canonical for both renderer cohorts; legacy
+renderer keys are restore-only, with no duplicate companion writer. The
 trusted completed guardian records its selected compiler namespace; admission
 binds that canonical owned direct child to the job's cache base. Save-only GNU
 `TAR_OPTIONS` names one fresh owned 0600 exclusion list under that namespace.
@@ -352,18 +358,22 @@ more than 120 seconds for saving. Exclusion content is at most 512 KiB; the sing
 `--exclude-from` option is at most 32 KiB, avoiding a large process environment.
 Only safe absolute ASCII paths without whitespace, quotes, backslashes or glob
 metacharacters are accepted. Save-only `ZSTD_CLEVEL=1`, the two-minute save cap,
-v1 path lists/keys/cache version, five-minute restore cap and original shared
-deadline remain unchanged. The companion restores compatible renderer products
+v1 path lists/cache version, five-minute restore cap and original shared
+deadline remain unchanged; renderer keys use the canonical namespace above.
+The companion restores compatible renderer products
 but does not upload a duplicate compiler cache. Existing full-base v1 archives
 remain restorable. Cargo validates restored executable fingerprints; all tests,
 RAW and qualification evidence remain fresh. Current executable admission uses
 6 GiB for headless, 8 GiB for renderer and 256 MiB for ordinary, retaining the
-current completed graph and existing priorities. The observed current archives
-total 5,391,636,545 compressed bytes. Larger-save compressed size, quota fit and
-whole-window improvements remain unproven until measured. The observed
-pair of 6.78 GB renderer archives exceeded the default 10 GB repository cache
-capacity and displaced headless products; the source exclusion addresses that
-concrete footprint without deleting local compiler products or evicting caches.
+current completed graph and existing priorities. Earlier retained measurements
+reported 5,391,636,545 compressed bytes and a prior pair of 6.78 GB renderer
+archives; those are historical observations, not the current cache footprint.
+The R18 inventory instead contained three simulator archives totaling 9.57 GB,
+including two approximately 3.26 GB renderer archives. Old R17 entries were
+absent despite compatible fingerprints; the cause of that turnover is unproven.
+R19 avoids the duplicate renderer write for future generations. Existing entries
+are not deleted, so immediate total-size reduction, quota fit and complete-cycle
+improvements must be measured rather than assumed.
 
 A same-repository review ref may start a fresh `workflow_dispatch` qualification.
 Its authenticated API `created_at` anchors the same 44-minute original deadline;
