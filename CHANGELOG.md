@@ -18,6 +18,10 @@ Changed:
 - `gz-sim-proto` builds from a committed descriptor and needs no `protoc`.
   Setting `GZ_SIM_PROTO_PROTOC` regenerates the descriptor with that compiler
   and checks it against the pin.
+- `DiffDrive` drives its wheels the same way on every engine: torque-capped
+  velocity servos, the plugin's acceleration limits, and Gazebo's one-tick
+  command delay. On the default Rapier engine a robot now reaches a commanded
+  speed within its acceleration limits instead of over tens of seconds.
 
 ## 2.0.0
 
