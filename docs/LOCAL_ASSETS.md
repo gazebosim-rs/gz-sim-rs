@@ -88,7 +88,9 @@ which the CI job installs. Release packaging of runtime dependencies remains ope
 `--fuel-cache-path` overrides the cache directory; otherwise the producer's
 GZ_FUEL_CACHE_PATH/default-cache rules apply. Configurations may contain tokens;
 the consumer does not print them. No fetch, download or details call is made,
-including on a cache miss.
+including on a cache miss, unless downloads are enabled: with_downloading_fuel
+(CLI `--fuel-download`) calls download(Model) on a miss, which installs the model
+and its dependencies in the cache, and reads the installed entry.
 
 After local candidates miss, HTTP(S) model URLs are parsed by Fuel. Exact versions
 require that version; tip and versionless identifiers select the highest numeric

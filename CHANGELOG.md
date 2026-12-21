@@ -12,6 +12,9 @@ Added:
 - Worlds may declare the `Imu` and `UserCommands` world systems, and give
   `Sensors` the upstream default `<render_engine>ogre2</render_engine>`. Each
   is metadata only: IMU sensors and world controls already run without them.
+- `LocalResources::with_downloading_fuel` and the CLI's `--fuel-download`
+  download a Fuel model include the cache misses, with its dependencies,
+  instead of failing. Cache-only lookup stays the default.
 
 Changed:
 
