@@ -7,6 +7,7 @@ use gz_sim_proto::{
 };
 use gz_sim_scene::{PhysicsEngine, load_world_with_sdf_step, remove_model};
 const XML: &str = include_str!("../../../gz-sim-scene/tests/fixtures/r15_force_torque.sdf");
+const FIXED_XML: &str = include_str!("../../../gz-sim-scene/tests/fixtures/r16_force_torque.sdf");
 fn metadata() -> ForceTorquePublication {
     ForceTorquePublication {
         entity_name: "rig::hinge::load".into(),
@@ -126,7 +127,12 @@ fn server(xml: &str) -> (Server, zenoh::Session, String) {
         partition: format!("r15-{}", uuid::Uuid::new_v4()),
         ..Default::default()
     };
-    let key = options.topic_key("/r15/wrench").unwrap();
+    let topic = gz_sim_scene::initial_force_torque_publications(&sim)
+        .unwrap()
+        .next()
+        .map(|publication| publication.topic.clone())
+        .unwrap_or_else(|| "/r15/wrench".to_owned());
+    let key = options.topic_key(&topic).unwrap();
     (
         Server::with_zenoh_config(
             sim,
@@ -538,7 +544,14 @@ fn closed_io_invalidates_interest_and_refuses_new_force_torque_leases() {
 
 #[test]
 fn measured_joint_wrench_crosses_real_wire_and_reacquires_after_pause_reset_and_removal() {
-    let (mut server, peer, key) = server(XML);
+    wire_lifetime(XML, [0., 0., 20., 0., -20., 0.]);
+}
+#[test]
+fn fixed_joint_wrench_crosses_real_wire_and_preserves_the_complete_stream_lifetime() {
+    wire_lifetime(FIXED_XML, [-4., 6., 20., 14.5, -17., 8.]);
+}
+fn wire_lifetime(xml: &str, expected_wrench: [f64; 6]) {
+    let (mut server, peer, key) = server(xml);
     assert!(
         server
             .simulation
@@ -574,11 +587,24 @@ fn measured_joint_wrench_crosses_real_wire_and_reacquires_after_pause_reset_and_
     // this fixture-specific margin is not a universal solver error bound.
     for (actual, expected) in [force.x, force.y, force.z, torque.x, torque.y, torque.z]
         .into_iter()
-        .zip([0., 0., 20., 0., -20., 0.])
+        .zip(expected_wrench)
     {
         assert!((actual - expected).abs() < 1e-5, "{actual} vs {expected}");
     }
     assert!(frame.force_offset.is_none());
+    assert_eq!(
+        frame.header.as_ref().unwrap().data,
+        vec![
+            Map {
+                key: "frame_id".into(),
+                value: vec!["default".into()]
+            },
+            Map {
+                key: "seq".into(),
+                value: vec!["0".into()]
+            },
+        ]
+    );
     assert_eq!(
         frame.header.as_ref().unwrap().stamp,
         Some(gz_sim_proto::msgs::Time {

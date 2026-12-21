@@ -204,6 +204,12 @@ pub(super) fn validate_model(
         let name = format!("{}::{}", model.scoped_name, joint.name);
         require(
             (welded
+                // The complete force-torque preflight admits only one ideal
+                // world mount; unsensored Rapier fixed joints remain refused.
+                || engine == Some("rapier")
+                    && joint.kind == sdformat::JointKind::Fixed
+                    && joint.sensors.len() == 1
+                    && joint.sensors[0].force_torque().is_some()
                 || joint.kind == sdformat::JointKind::Revolute
                 || robot
                     && matches!(
@@ -577,10 +583,15 @@ pub(super) fn build(
             }
             id
         } else if joint.kind == sdformat::JointKind::Fixed {
-            backend
-                .downcast_mut::<MultiFidelityBackend>()
-                .expect("fixed joints use the multifidelity solver")
-                .add_fixed_joint(parent_body, body, pose.translation)?
+            if let Some(rapier) = backend.downcast_mut::<RapierBackend>() {
+                // This branch is reached only after the bounded sensor preflight.
+                rapier.add_world_fixed_impulse(body, pose.translation)?
+            } else {
+                backend
+                    .downcast_mut::<MultiFidelityBackend>()
+                    .expect("other fixed joints use the multifidelity solver")
+                    .add_fixed_joint(parent_body, body, pose.translation)?
+            }
         } else {
             let axis = sdf.resolve_axis(
                 joint.axis.as_ref().expect("validated revolute axis"),
