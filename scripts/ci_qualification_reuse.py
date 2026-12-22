@@ -17,9 +17,10 @@ import stat
 import sys
 import time
 import tempfile
+import socket
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 
 WORKFLOW = '.github/workflows/ci.yml'
@@ -45,6 +46,23 @@ CHECKS = tuple(ROLE_ARTIFACTS)
 ARTIFACTS = tuple(ROLE_ARTIFACTS.values())
 INPUT_ROLES = CHECKS[:9]
 COMPANION_INPUT_ROLES = CHECKS[9:13]
+
+# Only these literal categories may enter an authentication diagnostic. Never
+# interpolate request URLs, credentials, response bodies or exception strings.
+INPUT_PROOF_CATEGORIES = frozenset((
+    'current_source_identity', 'aggregate_role', 'trusted_outputs', 'run_identity',
+    'jobs_roster', 'job_identity', 'job_status', 'job_interval', 'job_verifier_step',
+    'artifacts_roster', 'artifact_identity', 'artifact_lifetime', 'artifact_interval',
+    'metadata_invalid', 'api_deadline', 'api_transient_exhausted', 'api_http_refused',
+    'api_transport_refused', 'api_response_invalid', 'api_response_bounds',
+    'api_rate_limited', 'api_redirect_refused',
+))
+
+
+class InputProofError(ValueError):
+    def __init__(self, category):
+        self.category = category if isinstance(category, str) and category in INPUT_PROOF_CATEGORIES else 'metadata_invalid'
+        super().__init__(self.category)
 
 
 def ci_shard_arguments(environment):
@@ -84,23 +102,32 @@ def review_run(run, current, repository, sha, *, per_job=False):
             and (per_job or timestamp(run['updated_at']) < timestamp(run['created_at']) + timedelta(minutes=44)))
 
 
-def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=None, *, per_job=False):
-    """All jobs come from the explicit attempt endpoint; never mix attempts."""
+def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=None, *, per_job=False, diagnostic=None):
+    """All jobs come from the explicit attempt endpoint; never mix attempts.
+
+    The optional diagnostic names the first refused predicate without exposing
+    any metadata values. Default callers retain the same boolean proof contract.
+    """
+    def refuse(category):
+        if diagnostic is not None:
+            diagnostic.append(category)
+        return False
+
     window_end = timestamp(run['created_at']) + timedelta(minutes=44)
     if jobs.get('total_count') != len(jobs.get('jobs', [])):
-        return False
+        return refuse('jobs_roster')
     names = [job.get('name') for job in jobs['jobs']]
     ids = [job.get('id') for job in jobs['jobs']]
     if any(type(value) is not int or value <= 0 for value in ids) or len(ids) != len(set(ids)):
-        return False
+        return refuse('jobs_roster')
     if len(names) != len(set(names)) or not set(names) <= set(CHECKS):
-        return False
+        return refuse('jobs_roster')
     if tuple(roles) == CHECKS and set(names) != set(CHECKS):
-        return False
+        return refuse('jobs_roster')
     for name in roles:
         selected = [job for job in jobs['jobs'] if job.get('name') == name]
         if len(selected) != 1:
-            return False
+            return refuse('jobs_roster')
         job = selected[0]
         job_start = timestamp(job['started_at'])
         job_end = timestamp(job['completed_at'])
@@ -108,20 +135,23 @@ def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=N
         executed = [step for step in job.get('steps', [])
                     if step.get('name') == 'Run python3 scripts/verify.py']
         if (job.get('run_id') != run['id'] or job.get('run_attempt') != run['run_attempt']
-                or job.get('head_sha') != sha
-                or job.get('status') != 'completed' or job.get('conclusion') != 'success'
-                or not timestamp(run['created_at']) <= job_start <= job_end < min(before, limit)
-                or (after is not None and timestamp(job['started_at']) < after)
-                or len(executed) != 1 or executed[0].get('status') != 'completed'
+                or job.get('head_sha') != sha):
+            return refuse('job_identity')
+        if job.get('status') != 'completed' or job.get('conclusion') != 'success':
+            return refuse('job_status')
+        if (not timestamp(run['created_at']) <= job_start <= job_end < min(before, limit)
+                or (after is not None and timestamp(job['started_at']) < after)):
+            return refuse('job_interval')
+        if (len(executed) != 1 or executed[0].get('status') != 'completed'
                 or executed[0].get('conclusion') != 'success'):
-            return False
+            return refuse('job_verifier_step')
     if artifacts.get('total_count') != len(artifacts.get('artifacts', [])):
-        return False
+        return refuse('artifacts_roster')
     if tuple(roles) == CHECKS:
         expected = {f"{prefix}-{run['id']}-{run['run_attempt']}" for prefix in ARTIFACTS}
         names = [artifact.get('name') for artifact in artifacts['artifacts']]
         if len(names) != len(expected) or set(names) != expected:
-            return False
+            return refuse('artifacts_roster')
     selected_ids = set()
     for role in roles:
         prefix = ROLE_ARTIFACTS[role]
@@ -131,26 +161,28 @@ def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=N
         name = f"{prefix}-{run['id']}-{run['run_attempt']}"
         selected = [a for a in artifacts['artifacts'] if a.get('name') == name]
         if len(selected) != 1:
-            return False
+            return refuse('artifacts_roster')
         artifact = selected[0]
         if type(artifact.get('id')) is not int or artifact['id'] <= 0 or artifact['id'] in selected_ids:
-            return False
+            return refuse('artifact_identity')
         selected_ids.add(artifact['id'])
         if (artifact.get('expired') is not False or artifact.get('size_in_bytes', 0) <= 0
-                or timestamp(artifact['expires_at']) <= now
-                or (timestamp(artifact['created_at']) > artifact_end if per_job else timestamp(artifact['created_at']) >= artifact_end)
+                or timestamp(artifact['expires_at']) <= now):
+            return refuse('artifact_lifetime')
+        if ((timestamp(artifact['created_at']) > artifact_end if per_job else timestamp(artifact['created_at']) >= artifact_end)
                 or (timestamp(artifact['updated_at']) > artifact_end if per_job else timestamp(artifact['updated_at']) >= artifact_end)
                 or (artifact_start is not None and timestamp(artifact['created_at']) < artifact_start)
-                or timestamp(artifact['updated_at']) < timestamp(artifact['created_at'])
-                or artifact.get('workflow_run', {}).get('id') != run['id']
+                or timestamp(artifact['updated_at']) < timestamp(artifact['created_at'])):
+            return refuse('artifact_interval')
+        if (artifact.get('workflow_run', {}).get('id') != run['id']
                 or artifact.get('workflow_run', {}).get('head_sha') != sha):
-            return False
+            return refuse('artifact_identity')
     return True
 
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise ValueError('API redirect refused')
+        raise InputProofError('api_redirect_refused')
 
 
 def lookup(environment, fetch, now, *, log_fetch=None, root=None, source_policy=None, per_job=False):
@@ -173,11 +205,13 @@ def lookup(environment, fetch, now, *, log_fetch=None, root=None, source_policy=
             or current.get('event') != environment['GITHUB_EVENT_NAME'] or current.get('head_branch') != 'main'
             or current.get('path') != WORKFLOW or type(current.get('run_number')) is not int):
         return None
-    query = urlencode(dict(status='completed', head_sha=sha, per_page=20))
-    candidates = fetch(f'{base}/workflows/ci.yml/runs?{query}').get('workflow_runs', [])
-    for run in candidates[:3]:
-        if not review_run(run, current, repository, sha, per_job=per_job):
-            continue
+    query = urlencode(dict(head_sha=sha, per_page=20))
+    candidates = fetch(f'{base}/runs?{query}').get('workflow_runs', [])
+    # Discover across the repository, then apply the exact workflow/review proof.
+    # Unrelated or unfinished runs must not consume the three-candidate budget.
+    eligible = [run for run in candidates[:20]
+                if review_run(run, current, repository, sha, per_job=per_job)]
+    for run in eligible[:3]:
         jobs = fetch(f"{base}/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
         artifacts = fetch(f"{base}/runs/{run['id']}/artifacts?per_page=100")
         if complete_proof(run, jobs, artifacts, sha, now() if callable(now) else now,
@@ -893,22 +927,62 @@ def build_cache_admission(environment, root=Path('.')):
 
 
 def api_fetcher(environment):
-    """The enclosing workflow/process owner supplies the hard elapsed bound."""
+    """Bound transient GET retries by one lookup clock and the enclosing owner.
+
+    Socket timeouts remain idle limits; the existing outer workflow/process
+    watchdog is still responsible for a hard elapsed bound on a stalled read.
+    """
     deadline = min(time.monotonic() + 30, float(environment.get('GZ_VERIFY_DEADLINE', 'inf')))
     token = environment['GH_TOKEN']
     opener = build_opener(NoRedirect())
+
+    def transient(error):
+        if isinstance(error, URLError):
+            error = error.reason
+        return (isinstance(error, (TimeoutError, ConnectionResetError, ConnectionAbortedError))
+                or isinstance(error, socket.gaierror) and error.errno == socket.EAI_AGAIN)
+
     def fetch(path):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError('qualification lookup budget exhausted')
         request = Request('https://api.github.com' + path, headers={
             'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
             'X-GitHub-Api-Version': '2022-11-28'})
-        with opener.open(request, timeout=min(5, remaining)) as response:
-            data = response.read(8 * 1024**2 + 1)
-        if len(data) > 8 * 1024**2 or time.monotonic() >= deadline:
-            raise ValueError('API response exceeds lookup bounds')
-        return json.loads(data)
+        for attempt in range(3):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise InputProofError('api_deadline')
+            try:
+                with opener.open(request, timeout=min(5, remaining)) as response:
+                    data = response.read(8 * 1024**2 + 1)
+            except HTTPError as error:
+                retryable = error.code in (500, 502, 503, 504)
+                rate_limited = error.code == 429
+                error.close()
+                if rate_limited:
+                    raise InputProofError('api_rate_limited') from None
+                if not retryable:
+                    raise InputProofError('api_http_refused') from None
+            except (OSError, URLError) as error:
+                if not transient(error):
+                    raise InputProofError('api_transport_refused') from None
+            else:
+                if len(data) > 8 * 1024**2:
+                    raise InputProofError('api_response_bounds')
+                if time.monotonic() >= deadline:
+                    raise InputProofError('api_deadline')
+                try:
+                    return json.loads(data)
+                except (ValueError, UnicodeError):
+                    raise InputProofError('api_response_invalid') from None
+            # Retry only an explicit transport/service failure, never returned
+            # JSON, a proof predicate, a redirect or any authentication refusal.
+            if time.monotonic() >= deadline:
+                raise InputProofError('api_deadline') from None
+            if attempt == 2:
+                raise InputProofError('api_transient_exhausted') from None
+            delay = .25 * (attempt + 1)
+            if deadline - time.monotonic() <= delay:
+                raise InputProofError('api_deadline') from None
+            time.sleep(delay)
     return fetch
 
 
@@ -917,7 +991,7 @@ RECOVERY_PRODUCER_TREE = 'b053b12f973318ce3a8056d819758fe9edb6f043'
 RECOVERY_R15_SHA = '9dd3e4cc83db3622e46433ba860d02bb6b7e05de'
 RECOVERY_R15_TREE = '89a1404d19a50968134ec1253755d1107e1e7457'
 RECOVERY_R15_INPUTS = ('50090190719', '1')
-RECOVERY_VERIFY_SHA256 = '11e2f8f74808cd061cc6775cbb69b3ce52f5a5246239e786e17c5396e5e88c7a'
+RECOVERY_VERIFY_SHA256 = '9ab8b368f6bfa0a567ed39583d74cac0aaa273e52aeec19de97188ce7f38b988'
 RECOVERY_ALLOWED_FILES = frozenset(('.github/workflows/ci.yml',
     'scripts/ci_qualification_reuse.py', 'scripts/verify.py',
     'tests/test_ci_qualification_reuse.py', 'tests/test_staged_reuse.py', 'tests/test_ci_profile_shards.py',
@@ -1444,7 +1518,7 @@ def authenticate_current_inputs(environment, fetch, now):
                 and (source_sha != api_sha or head_repository != repository))
             or (environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
                 and not environment.get('GITHUB_REF', '').startswith('refs/heads/'))):
-        raise ValueError('current CI Source/run identity differs')
+        raise InputProofError('current_source_identity')
     cohort = environment.get('CHECK_NAME')
     if cohort == 'verify-core':
         roles, group = INPUT_ROLES, 'core'
@@ -1452,20 +1526,20 @@ def authenticate_current_inputs(environment, fetch, now):
                     'renderer': 'GZ_CI_RENDERER_INDEX_SHA_'}
         ordinary_sha = environment.get('GZ_CI_ORDINARY_RESULT_SHA', '')
         if not isinstance(ordinary_sha, str) or not re.fullmatch(r'[0-9a-f]{64}', ordinary_sha):
-            raise ValueError('trusted ordinary workflow output is absent or malformed')
+            raise InputProofError('trusted_outputs')
     elif cohort == 'verify-renderer':
         roles, group = COMPANION_INPUT_ROLES, 'companion'
         prefixes = {'renderer': 'GZ_CI_COMPANION_INDEX_SHA_'}
         ordinary_sha = None
     else:
-        raise ValueError('current input proof requires a final aggregate role')
+        raise InputProofError('aggregate_role')
     if any(key in environment for key in ('GZ_VERIFY_CI_SHARD_INDEX', 'GZ_VERIFY_CI_SHARD_COUNT')):
-        raise ValueError('a producer shard cannot claim aggregate input proof')
+        raise InputProofError('aggregate_role')
     indexes = {profile: {str(index): environment.get(prefix + str(index), '') for index in range(CI_SHARD_COUNT)}
                for profile, prefix in prefixes.items()}
     if any(not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{64}', value)
            for pairs in indexes.values() for value in pairs.values()):
-        raise ValueError('trusted workflow shard-index outputs are absent or malformed')
+        raise InputProofError('trusted_outputs')
     base = f'/repos/{repository}/actions/runs/{run_id}'
     run = fetch(base)
     if (run.get('id') != run_id or run.get('run_attempt') != attempt
@@ -1476,13 +1550,14 @@ def authenticate_current_inputs(environment, fetch, now):
             or run.get('status') != 'in_progress'
             or (environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
                 and run.get('head_branch') != environment['GITHUB_REF'].removeprefix('refs/heads/'))):
-        raise ValueError('authenticated current workflow identity differs')
+        raise InputProofError('run_identity')
     jobs = fetch(f'{base}/attempts/{attempt}/jobs?per_page=100')
     artifacts = fetch(f'{base}/artifacts?per_page=100')
     observed = now() if callable(now) else now
+    diagnostic = []
     if not complete_proof(run, jobs, artifacts, api_sha, observed, observed, roles=roles,
-                          after=timestamp(run['created_at']), per_job=True):
-        raise ValueError('current producer jobs/artifacts are incomplete or unsuccessful')
+                          after=timestamp(run['created_at']), per_job=True, diagnostic=diagnostic):
+        raise InputProofError(diagnostic[0] if diagnostic else 'metadata_invalid')
     return {'run_id': run_id, 'attempt': attempt, 'repository': repository,
             'source_sha': source_sha, 'api_head_sha': api_sha, 'head_repository': head_repository,
             'workflow': WORKFLOW, 'event': run['event'], 'index_sha256': indexes,
@@ -1496,8 +1571,11 @@ def current_inputs_proof(environment):
     try:
         proof=authenticate_current_inputs(environment,api_fetcher(environment),lambda:datetime.now(timezone.utc))
         return recovery_persisted_proof(environment,proof)if 'recovery'in proof else proof
-    except Exception:
-        raise ValueError('current authenticated CI input proof unavailable or invalid') from None
+    except Exception as error:
+        category = error.category if isinstance(error, InputProofError) else 'metadata_invalid'
+        # Reconstruct through the literal allowlist even for a modified error.
+        category = InputProofError(category).category
+        raise ValueError('current authenticated CI input proof unavailable or invalid: ' + category) from None
 
 
 def main():
