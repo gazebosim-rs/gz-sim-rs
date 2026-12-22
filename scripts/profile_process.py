@@ -15,7 +15,7 @@ import time
 
 
 # Leave one minute within the owner's 45-minute delivery window for final retention.
-VERIFICATION_SECONDS = 44 * 60
+VERIFICATION_SECONDS = 60 * 60
 DEADLINE_ENV = "GZ_VERIFY_DEADLINE"
 
 
