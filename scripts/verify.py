@@ -1874,7 +1874,7 @@ SHARD_ARCHIVE_BYTES = 8 * 1024**3
 # Observational markers in the existing guardian stdout, never qualification data.
 CI_TIMING_STAGES = frozenset((
     "shard_authentication", "execution_graph_validation", "selected_object_decode",
-    "object_archive_authentication", "object_decompression", "object_extraction",
+    "object_archive_authentication", "object_stream_decode",
     "decoded_object_validation", "raw_merge", "json_export", "lcov_export",
     "production_audit", "strict_coverage_validation", "object_evidence_hashing",
 ))
@@ -1916,7 +1916,7 @@ def ci_stage_timing(stage, *, profile=None, selected_owners=None, enabled=True):
 
 
 def ci_object_guard(path):
-    profile_process.remaining_budget(os.environ,10)
+    profile_process.check_budget(os.environ,10)
     if shutil.disk_usage(Path(path).parent).free < 8*1024**3:
         raise ValueError("CI object transport SSD floor exhausted")
     available=int(next(line.split()[1]for line in Path("/proc/meminfo").read_text().splitlines()if line.startswith("MemAvailable:")))*1024
@@ -1954,6 +1954,8 @@ def ci_object_directory(prefix):
         try:
             if ci_file_identity(directory.lstat())[:6]!=owner[:6]or directory.is_symlink():
                 raise ValueError("CI object workspace identity changed; cleanup refused")
+            if failure is not None and getattr(failure,"preserve_profile_workspace",None)==directory:
+                raise ValueError("CI binary consumer still owns workspace; cleanup refused")
             paths=list(directory.iterdir())
             if len(paths)>SHARD_OBJECT_LIMIT+8:raise ValueError("CI object workspace member bound exceeded")
             for path in paths:
@@ -2926,14 +2928,48 @@ def ci_join_execution_groups(name, directories, output, object_hashes, command=N
 
 
 
-class CiTarReader:
-    # Bound native archive metadata reads before tarfile allocates PAX payloads.
-    def __init__(self,stream):self.stream=stream
-    def read(self,size=-1):
-        if not 0<=size<=8*1024**2:raise ValueError("CI tar metadata read bound exceeded")
-        profile_process.remaining_budget(os.environ,10);return self.stream.read(size)
-    def seek(self,*args):profile_process.remaining_budget(os.environ,10);return self.stream.seek(*args)
-    def tell(self):return self.stream.tell()
+class CiStreamTarInfo(tarfile.TarInfo):
+    """Refuse malformed headers rather than tarfile's permissive trailing EOF."""
+    @classmethod
+    def fromtarfile(cls, source):
+        return cls._fromtarfile(source)
+
+    @classmethod
+    def _fromtarfile(cls, source, *, dircheck=True):
+        # Both public and PAX follow-up paths use the strict parser on Python
+        # releases with either the public or private stdlib header entry point.
+        member = cls.frombuf(source.fileobj.read(tarfile.BLOCKSIZE), source.encoding, source.errors)
+        member.offset = source.fileobj.tell() - tarfile.BLOCKSIZE
+        return member._proc_member(source)
+
+    @classmethod
+    def frombuf(cls, buf, encoding, errors):
+        if len(buf) != tarfile.BLOCKSIZE:
+            raise ValueError("CI truncated tar header")
+        if buf == b"\0" * tarfile.BLOCKSIZE:
+            raise tarfile.EOFHeaderError("end of archive")
+        try:
+            member = super().frombuf(buf, encoding, errors)
+        except tarfile.HeaderError:
+            raise ValueError("CI malformed tar header") from None
+        if member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.XHDTYPE, tarfile.XGLTYPE):
+            raise ValueError("CI unsupported object tar member type")
+        if member.type in (tarfile.XHDTYPE, tarfile.XGLTYPE) and not 0 < member.size <= 8 * 1024**2:
+            raise ValueError("CI tar metadata read bound exceeded")
+        return member
+
+    def _proc_pax(self, source):
+        try:
+            return super()._proc_pax(source)
+        except tarfile.HeaderError:
+            raise ValueError("CI malformed object PAX header") from None
+
+    def _proc_gnusparse_00(self, *args):
+        raise ValueError("CI sparse object archive refused")
+
+    _proc_gnusparse_01 = _proc_gnusparse_00
+    _proc_gnusparse_10 = _proc_gnusparse_00
+
 
 def ci_unpack_objects(directory, payload, work):
     with ci_stage_timing("object_archive_authentication"):
@@ -2951,15 +2987,13 @@ def ci_unpack_objects(directory, payload, work):
     expanded_limit=sum(card["bytes"]for card in cards)+8*1024**2
     if shutil.disk_usage(work).free < 2*sum(card["bytes"]for card in cards)+8*1024**3+8*1024**2:
         raise ValueError("CI object expansion initial SSD allocation is insufficient")
-    expanded=work/"objects.tar"
-    with ci_stage_timing("object_decompression"):
-        result=profile_process.run(["prlimit","--fsize="+str(expanded_limit),"zstd","-d","-f",str(archive),"-o",str(expanded)],
-            cwd=work,env=dict(os.environ),directory=work,label="object-expand",timeout=180,output_limit=1024**2)
-        result.check_returncode()
     selected={card["member"]:card for card in cards};mapping={};seen=set()
-    with ci_stage_timing("object_extraction"):
-        with expanded.open("rb")as descriptor,tarfile.open(fileobj=CiTarReader(descriptor),mode="r:")as source:
+    def consume(descriptor):
+        # tarfile buffers ahead: terminal checks must use its stream, not bypass
+        # buffered bytes in the supervised reader. Bound PAX before allocation.
+        with tarfile.open(fileobj=descriptor,mode="r|",bufsize=1024**2,tarinfo=CiStreamTarInfo)as source:
             for member in source:
+                descriptor.check()
                 if (member.name not in selected or member.name in seen or not member.isreg()or member.sparse is not None or stat.S_IMODE(member.mode)!=0o500
                         or set(member.pax_headers)-{"mtime","atime","ctime"}
                         or sum(len(str(value))for value in member.pax_headers.values())>4096
@@ -2968,12 +3002,26 @@ def ci_unpack_objects(directory, payload, work):
                 card=selected[member.name];target=work/member.name;digest=hashlib.sha256()
                 with source.extractfile(member)as reader,target.open("xb")as writer:
                     for block in iter(lambda:reader.read(1024**2),b""):
-                        writer.write(block);digest.update(block);ci_object_guard(target)
+                        descriptor.check();writer.write(block);digest.update(block);ci_object_guard(target)
                 target.chmod(0o500)
                 if digest.hexdigest()!=card["sha256"]or shard_object_card(target)!=dict(path=str(target),sha256=card["sha256"],bytes=card["bytes"]):
                     raise ValueError("CI relocated object differs")
                 seen.add(member.name);mapping[card["path"]]=target
-        if seen!=set(selected):raise ValueError("CI object archive omitted a member")
+            if seen!=set(selected):raise ValueError("CI object archive omitted a member")
+            # The iterator consumed exactly the first zero header. Require the
+            # second, then only block-aligned zero padding through actual EOF.
+            if source.fileobj.read(tarfile.BLOCKSIZE)!=b"\0"*tarfile.BLOCKSIZE:
+                raise ValueError("CI object archive lacks its complete end marker")
+            for block in iter(lambda:source.fileobj.read(1024**2),b""):
+                descriptor.check()
+                if any(block):raise ValueError("CI object archive has nonzero trailing data")
+            if source.fileobj.tell()%tarfile.BLOCKSIZE:
+                raise ValueError("CI object archive has truncated trailing padding")
+    with ci_stage_timing("object_stream_decode"):
+        result=profile_process.run(["zstd","-d","-f","-c",str(archive)],
+            cwd=work,env=dict(os.environ),directory=work,label="object-expand",timeout=180,output_limit=1024**2,
+            stdout_consumer=consume,stdout_limit=expanded_limit)
+        result.check_returncode()
     return mapping
 
 
@@ -4236,7 +4284,14 @@ def staged_reuse_policy(baseline, current):
     # kernel before unwrapping, then require the exact original AST afterward.
     # The historical reviewed kernel hashes below remain unchanged.
     timing_functions = {'finish_profile_coverage': ('efb35695ed934a93732e65d72d354fe0479b03cc3aa212a58881c70e51e7059c', 'e8f86e8882396b013f833f4182b29c21722a5f729f86f26b78cebf3348304fe7'), 'ci_unpack_objects': ('0362372c1aa029e86213f7a5b34da4d1704073bb8ce5989edfcfec034d6eae4d', '95b0f9f34f3c2a22b8cb3e8f3ee6cda86cc0832e2fb3363d2ad0c4b41d5396fa'), 'ci_selected_object_mapping': ('d874926141397dc884c0838049d22a185d1704488fed72c3a27cf0007096396f', '141965b43e27abcd9416c91b3f4176ee0999a1205f9c12697ce798ad01f2db51'), 'aggregate_ci_execution_shards': ('4b5818e027b680c090eb447b04060f69ae8828bea3af817dce452ab76ad81cc5', 'fc090ac841bd6f0a6191c159e9cc00068f61f2957445a9c33d88df8032bb9401')}
-    timing_support = {'ci_stage_timing': '9c2c4dbca3a6d7a695ce48de70e12fe70ee9f2f66d38096ba1b15730ccd22069', 'CI_TIMING_STAGES': '9a6b639b4265ea277f06ef77d3bc40435c8c819f66cd55de2f64d7ad6619ca01'}
+    timing_support = {'ci_stage_timing': '9c2c4dbca3a6d7a695ce48de70e12fe70ee9f2f66d38096ba1b15730ccd22069', 'CI_TIMING_STAGES': '4ceb6a3240eae5e2fb7741507872af07ba43d8da41184d4a45f04c90c77810eb'}
+    # R22 admits only these complete reviewed streaming kernels. This is not
+    # an exemption for process-owner Source or a reuse-path expansion: changed
+    # profile_process.py still requires normal verification. Historical decoder
+    # bodies remain baseline-only, with every other gate compared below.
+    streaming_functions = {'ci_object_guard': ('b413740ea6a353794c8c61d726f61bb4f5157604cf77cab3e353e746499e0718', '7315ad296da89080ceced9f9063abc1ce8db4c0c1bfc308aed92b7e99027bf86'), 'ci_object_directory': ('ce71751458db6945eb9ef6c3d8b119ae10ef274c6e747693e191cbf91df72a84', '820ba066b46cb087561a6f8f94b91c37d69717146c691e7963b39ae94870df52'), 'ci_unpack_objects': ('95b0f9f34f3c2a22b8cb3e8f3ee6cda86cc0832e2fb3363d2ad0c4b41d5396fa', 'c0ac7fb692a104850af72c42a8a8672764e279c9321753e893eaa222f137f4ae'), 'CiTarReader': ('9c7dac37de16e761c396f5e535dff0f1bc5f19d50222f84efcabce3b0dd19ab1', None), 'CiStreamTarInfo': (None, '3f381a71125142f5a7c958092be53027931b441252d4be793f35871c5b923a17')}
+    streaming_uninstrumented = '0362372c1aa029e86213f7a5b34da4d1704073bb8ce5989edfcfec034d6eae4d'
+    previous_timing_stages = '9a6b639b4265ea277f06ef77d3bc40435c8c819f66cd55de2f64d7ad6619ca01'
     def untimed(node):
         before, after = timing_functions[node.name]
         if hashlib.sha256(ast.dump(node).encode()).hexdigest() != after:
@@ -4328,12 +4383,28 @@ def staged_reuse_policy(baseline, current):
     def normalize(raw, *, selected):
         result, names, imports, dispatched, reviewed = [], [], 0, False, set()
         timing_nodes, timing_kernels, timing_seen = set(), set(), set()
+        streaming_nodes = set()
         for node in ast.parse(raw).body:
-            name = (node.name if isinstance(node, ast.FunctionDef) else
+            name = (node.name if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else
                     node.targets[0].id if isinstance(node, ast.Assign) and len(node.targets) == 1
                     and isinstance(node.targets[0], ast.Name) else None)
+            if name in streaming_functions:
+                old, new = streaming_functions[name]
+                digest = hashlib.sha256(ast.dump(node).encode()).hexdigest()
+                allowed = {new} if selected else {old, new}
+                if name == 'ci_unpack_objects' and not selected:
+                    allowed.add(streaming_uninstrumented)
+                if name in streaming_nodes or digest not in allowed:
+                    raise ValueError('reviewed streaming gate Source differs')
+                streaming_nodes.add(name)
+                if name == 'ci_unpack_objects' and digest != streaming_uninstrumented:
+                    timing_seen.add(name); timing_kernels.add(name)
+                continue
             if name in timing_support:
-                if name in timing_nodes or hashlib.sha256(ast.dump(node).encode()).hexdigest() != timing_support[name]:
+                allowed = {timing_support[name]}
+                if not selected and name == 'CI_TIMING_STAGES':
+                    allowed.add(previous_timing_stages)
+                if name in timing_nodes or hashlib.sha256(ast.dump(node).encode()).hexdigest() not in allowed:
                     raise ValueError('reviewed timing helper Source differs')
                 timing_nodes.add(name)
                 continue
@@ -4365,6 +4436,10 @@ def staged_reuse_policy(baseline, current):
                 elif selected:
                     raise ValueError('staged reuse dispatch differs')
             result.append(recovery(node) if isinstance(node, ast.FunctionDef) else node)
+        expected_streaming = {'ci_object_guard', 'ci_object_directory', 'ci_unpack_objects'}
+        if streaming_nodes not in ([expected_streaming | {'CiStreamTarInfo'}] if selected else
+                                  [expected_streaming | {'CiTarReader'}, expected_streaming | {'CiStreamTarInfo'}]):
+            raise ValueError('reviewed streaming projection roster differs')
         if ((selected or timing_nodes or timing_kernels)
                 and (timing_nodes != set(timing_support) or timing_kernels != set(timing_functions))):
             raise ValueError('reviewed timing projection roster differs')

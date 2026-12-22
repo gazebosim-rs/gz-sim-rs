@@ -2,8 +2,8 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-22",
-  "execution_state": "R21 implementation, regression and independent Source review; final required verification not started",
-  "current_phase": "R21",
+  "execution_state": "R22 implementation, regression and independent Source review; final checks not started",
+  "current_phase": "R22",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22267,7 +22267,7 @@
   "resumed_at": "2026-11-02T22:33:50.311634Z",
   "phase_started_at": "2026-12-22",
   "active_phases": [
-    "R21"
+    "R22"
   ],
   "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -23808,8 +23808,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R21",
-  "current_development_phase": "R21",
+  "current_delivery_group": "R22",
+  "current_development_phase": "R22",
   "board": {
     "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
@@ -23978,7 +23978,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Measure authenticated CI finalization stages with bounded fixed-label timing in existing logs; original proof and operation behavior unchanged.",
+  "current_development_task": "Bounded streaming decode of one authenticated object archive without the intermediate expanded tar; preserve all proof and process gates.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -70825,7 +70825,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R21 measured CI finalization stages; fixed-label diagnostic timing only, no speculative archive concurrency",
+  "active_phases_scope": "R22 streaming authenticated object decode; measure actual stage and total elapsed time",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -74758,10 +74758,12 @@
     "base": "cb1291eba6e57b4ff2752132cb298e639ba3c5ae",
     "contract": "docs/R21_AGGREGATION_TIMING.md",
     "scope": "Measure authenticated CI finalization stages with bounded fixed-label timing in existing logs; original proof and operation behavior unchanged.",
-    "state": "implementation_and_independent_source_review",
+    "state": "ACCEPTED_SHIPPED",
     "acceptance": "Complete batch and independent review before one consolidated required cycle; retain normal hooks, strict coverage, hosted CI, local/official audits, actual Main reuse/downstream and honest inclusive timing.",
     "performance_goal": "Measure actual stage costs and inclusive time; no claimed speedup. Under45 minutes remains a goal, not an aggregate stop deadline.",
-    "scope_correction": "Retained R19/R20 selected only owner0 per profile; parallel archives would not improve those runs. No concurrency code/tests implemented."
+    "scope_correction": "Retained R19/R20 selected only owner0 per profile; parallel archives would not improve those runs. No concurrency code/tests implemented.",
+    "historical_state_before_acceptance": "implementation_and_independent_source_review",
+    "accepted_commit": "a7cfec412961250caccdc4aa7dc31ca506b8b263"
   },
   "historical_R21_archive_concurrency_proposal": {
     "phase": "R21",
@@ -74771,5 +74773,47 @@
     "state": "implementation_and_independent_source_review",
     "acceptance": "Complete batch and independent review before one consolidated required cycle; retain normal hooks, strict coverage, hosted CI, local/official audits, actual Main reuse/downstream and honest inclusive timing.",
     "performance_goal": "Under45 minutes; not an aggregate stop deadline; speedup unproven."
+  },
+  "historical_current_fields_before_R22": {
+    "execution_state": "R21 implementation, regression and independent Source review; final required verification not started",
+    "current_phase": "R21",
+    "current_delivery_group": "R21",
+    "current_development_phase": "R21",
+    "current_development_task": "Measure authenticated CI finalization stages with bounded fixed-label timing in existing logs; original proof and operation behavior unchanged.",
+    "active_phases_scope": "R21 measured CI finalization stages; fixed-label diagnostic timing only, no speculative archive concurrency",
+    "active_phases": [
+      "R21"
+    ]
+  },
+  "accepted_R21": {
+    "commit": "a7cfec412961250caccdc4aa7dc31ca506b8b263",
+    "review_run": 50968726707,
+    "main_run": 50975681515,
+    "main_downstream_run": 50975681820,
+    "acceptance": "../gz-sim-r21-parallel-object-decode-20261222/artifacts/r21/acceptance.json",
+    "checks": "normal, local, hosted, official, Main exact reuse and downstream passed; no gate waiver"
+  },
+  "current_R22_selection": {
+    "id": "R22",
+    "state": "IMPLEMENTATION_AND_REVIEW",
+    "title": "Bounded streaming decode of authenticated coverage objects",
+    "scope": "Stream one authenticated zstd object archive into validated tar extraction through a narrow extension of the maintained process owner; avoid the intermediate expanded-tar write/read. Keep profile ordering and logical object mapping unchanged.",
+    "dependencies": [
+      "Accepted R21 exact Main and original measured stage evidence",
+      "Maintained profile_process process ownership extended for bounded binary consumption and concurrent stderr draining"
+    ],
+    "evidence": {
+      "review_run": 50968726707,
+      "jobs_zip_sha256": "5e49a98651ba9671b4f491ea2813b227980a03cab9f8b076293b63bb9c240dd6",
+      "core_decode_seconds": 219.308538253,
+      "core_verifier_step_seconds": 435,
+      "core_decompression_seconds": 83.341499256,
+      "core_extraction_seconds": 113.236817751,
+      "selected_archives_per_profile": 1,
+      "speedup_not_yet_proven": true
+    },
+    "acceptance": "Finish implementation/regressions/docs and independent source review before one consolidated required cycle. Preserve compressed archive SHA/size/custody, all member allowlists/mode/size/PAX/link/traversal/sparse/duplicate controls, exact closure, hashes/ELF/owner mapping, strict coverage, hooks/hosted/local/official audits and Main reuse. Count ALL expanded bytes including headers and padding under the existing bound; require bounded valid end padding, decoder EOF and actual zero exit. Preserve original deadline, 180s decoder cap, bounded buffering/stderr, owned process-group TERM/KILL/reap, resource floors and identity-guarded cleanup. Regress truncated/extra/oversized streams, parser failure, stderr pressure, cancellation and nonzero decoder. Measure actual stage and end-to-end time without an assumed speedup.",
+    "next_safe_action": "After R21 acceptance, inspect existing binary-process interfaces in an isolated candidate and implement only the narrow reviewed streaming path; frozen R21 and all original evidence remain unchanged.",
+    "contract": "docs/R22_STREAMING_OBJECT_DECODE.md"
   }
 }

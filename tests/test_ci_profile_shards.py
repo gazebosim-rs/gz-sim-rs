@@ -1200,14 +1200,18 @@ class CiStageTiming(unittest.TestCase):
                 sha256=hashlib.sha256(archive.read_bytes()).hexdigest(), objects=[dict(
                     path="/original/object", member="object-0000.elf", bytes=len(body),
                     sha256=hashlib.sha256(body).hexdigest())]))
+            original_run = verify.profile_process.run
             for defect in (None, "archive_digest", "decompress", "member_digest"):
                 with self.subTest(defect=defect):
                     modified = json.loads(json.dumps(payload))
                     if defect == "archive_digest": modified["object_bundle"]["sha256"] = "0" * 64
                     if defect == "member_digest": modified["object_bundle"]["objects"][0]["sha256"] = "0" * 64
                     def decompress(command, **kwargs):
-                        if defect != "decompress": shutil.copyfile(plain, kwargs["directory"] / "objects.tar")
-                        return subprocess.CompletedProcess(command, 7 if defect == "decompress" else 0, "", "")
+                        source = ("import shutil,sys; shutil.copyfileobj(open(sys.argv[1],'rb'),sys.stdout.buffer); "
+                                  "sys.stdout.buffer.flush(); sys.exit(int(sys.argv[2]))")
+                        kwargs["termination_grace"] = .1
+                        return original_run([sys.executable, "-c", source, str(plain),
+                                             "7" if defect == "decompress" else "0"], **kwargs)
                     output = io.StringIO(); work = None
                     with redirect_stdout(output), patch.object(verify, "ci_object_guard"), \
                             patch.object(verify.profile_process, "remaining_budget", return_value=120), \
@@ -1217,6 +1221,7 @@ class CiStageTiming(unittest.TestCase):
                             if defect is None:
                                 mapping = verify.ci_unpack_objects(root, modified, work)
                                 self.assertEqual(mapping["/original/object"].read_bytes(), body)
+                                self.assertFalse((work / "objects.tar").exists())
                             else:
                                 expected = subprocess.CalledProcessError if defect == "decompress" else ValueError
                                 with self.assertRaises(expected): verify.ci_unpack_objects(root, modified, work)
@@ -1224,13 +1229,126 @@ class CiStageTiming(unittest.TestCase):
                     records = self.markers(output)
                     stages = [row["stage"] for row in records]
                     expected = ["object_archive_authentication"]
-                    if defect != "archive_digest": expected += ["object_decompression"]
-                    if defect not in ("archive_digest", "decompress"): expected += ["object_extraction"]
+                    if defect != "archive_digest": expected += ["object_stream_decode"]
                     self.assertEqual(stages, expected)
-                    self.assertEqual([row["outcome"] for row in records],
-                        ["returned"] * (len(records) - 1) + ["returned" if defect is None else "raised"])
+                    expected_outcomes = (["raised"] if defect == "archive_digest" else
+                        ["returned", "returned" if defect is None else "raised"])
+                    self.assertEqual([row["outcome"] for row in records], expected_outcomes)
                     self.assertEqual(decompressor.call_count, 0 if defect == "archive_digest" else 1)
                     self.assertTrue(all(row["elapsed_seconds"] >= 0 for row in records))
+
+
+class CiStreamingObjects(unittest.TestCase):
+    body = b"\x7fELFcontrolled streamed object"
+
+    def archive(self, defect=None):
+        output = io.BytesIO()
+        with tarfile.open(fileobj=output, mode="w", format=tarfile.PAX_FORMAT) as stream:
+            if defect != "missing":
+                member = tarfile.TarInfo("../outside" if defect == "traversal" else "object-0000.elf")
+                member.mode = 0o444 if defect == "mode" else 0o500
+                member.size = len(self.body)
+                if defect in ("symlink", "hardlink"):
+                    member.type = tarfile.SYMTYPE if defect == "symlink" else tarfile.LNKTYPE
+                    member.linkname = "/outside"; member.size = 0
+                elif defect == "sparse": member.pax_headers = {"GNU.sparse.map": "0,1", "GNU.sparse.size": "1"}
+                elif defect == "pax": member.pax_headers = {"unreviewed": "value"}
+                elif defect == "pax_size": member.pax_headers = {"mtime": "1" * 4097}
+                elif defect == "valid_pax": member.pax_headers = {"mtime": "1.5", "atime": "2.5", "ctime": "3.5"}
+                elif defect == "size": member.size -= 1
+                stream.addfile(member, io.BytesIO(self.body))
+                if defect in ("duplicate", "extra"):
+                    member.name = "object-0000.elf" if defect == "duplicate" else "foreign.elf"
+                    stream.addfile(member, io.BytesIO(self.body))
+        body = output.getvalue()
+        if defect == "truncated_body": return body[:512+len(self.body)-1]
+        if defect == "missing_end": return body[:1024]
+        if defect == "one_end_block": return body[:1536]
+        if defect == "bad_header": return body[:1024] + b"x" * 512 + body[1536:]
+        if defect == "unaligned_end": return body[:-1]
+        if defect == "nonzero_tail": return body + b"x" + b"\0" * 511
+        if defect == "oversize_padding": return body + b"\0" * (9*1024**2)
+        return body
+
+    def decode(self, root, expanded, *, exit_code=0, stream_limit=None):
+        plain = root / "input.tar"; plain.write_bytes(expanded)
+        archive = root / "objects.tar.zst"; archive.write_bytes(b"authenticated compressed fixture")
+        payload = dict(object_bundle=dict(file=archive.name, bytes=archive.stat().st_size,
+            sha256=hashlib.sha256(archive.read_bytes()).hexdigest(), objects=[dict(path="/original/object",
+                member="object-0000.elf", bytes=len(self.body), sha256=hashlib.sha256(self.body).hexdigest())]))
+        original_run = verify.profile_process.run
+        def decoder(command, **kwargs):
+            self.assertTrue("-c" in command or "--stdout" in command)
+            self.assertNotIn("-o", command)
+            self.assertEqual(kwargs["stdout_limit"], len(self.body)+8*1024**2)
+            if stream_limit is not None: kwargs["stdout_limit"] = stream_limit
+            kwargs["termination_grace"] = .1
+            source = ("import shutil,sys; "
+                      "shutil.copyfileobj(open(sys.argv[1],'rb'),sys.stdout.buffer); "
+                      "sys.stdout.buffer.flush(); sys.exit(int(sys.argv[2]))")
+            return original_run([sys.executable, "-c", source, str(plain), str(exit_code)], **kwargs)
+        work = None
+        try:
+            with redirect_stdout(io.StringIO()), patch.object(verify, "ci_object_guard"), \
+                    patch.object(verify.shutil, "disk_usage", return_value=shutil._ntuple_diskusage(2**40, 0, 2**40)), \
+                    patch.object(verify.tempfile, "tempdir", str(root)), \
+                    patch.object(verify.profile_process, "run", side_effect=decoder):
+                with verify.ci_object_directory("gz-ci-stream-test-") as work:
+                    mapping = verify.ci_unpack_objects(root, payload, work)
+                    self.assertFalse((work / "objects.tar").exists())
+                    self.assertEqual(set(mapping), {"/original/object"})
+                    target = mapping["/original/object"]
+                    self.assertEqual(target.stat().st_mode & 0o777, 0o500)
+                    return target.read_bytes()
+        finally:
+            if work is not None: self.assertFalse(work.exists())
+            self.assertFalse((root / "outside").exists())
+            self.assertEqual(archive.read_bytes(), b"authenticated compressed fixture")
+
+    def test_streamed_object_equivalence_and_decoder_nonzero_after_valid_tar_eof(self):
+        for exit_code, kind in ((0, None), (0, "valid_pax"), (9, None)):
+            with self.subTest(exit_code=exit_code, kind=kind), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                if exit_code == 0:
+                    self.assertEqual(self.decode(root, self.archive(kind)), self.body)
+                else:
+                    with self.assertRaises(subprocess.CalledProcessError) as raised:
+                        self.decode(root, self.archive(), exit_code=exit_code)
+                    self.assertEqual(raised.exception.returncode, exit_code)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve(); original = RuntimeError("consumer still owns one workspace")
+            with patch.object(verify.tempfile, "tempdir", str(root)):
+                with self.assertRaises(RuntimeError) as raised:
+                    with verify.ci_object_directory("outer-") as outer:
+                        with verify.ci_object_directory("inner-") as inner:
+                            (inner / "object-0000.elf").write_bytes(self.body)
+                            original.preserve_profile_workspace = inner
+                            raise original
+            self.assertIs(raised.exception, original)
+            self.assertFalse(outer.exists())
+            self.assertEqual((inner / "object-0000.elf").read_bytes(), self.body)
+            self.assertTrue(any("cleanup refused" in note for note in original.__notes__))
+            (inner / "object-0000.elf").unlink(); inner.rmdir()
+
+    def test_streamed_member_and_end_validation_refuse_malformed_archives(self):
+        for defect in ("traversal", "symlink", "hardlink", "sparse", "pax", "pax_size", "size", "mode",
+                       "duplicate", "extra", "missing", "truncated_body", "missing_end", "one_end_block",
+                       "bad_header", "unaligned_end", "nonzero_tail", "oversize_padding"):
+            with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temporary:
+                with self.assertRaises((ValueError, RuntimeError, tarfile.TarError, EOFError)):
+                    self.decode(Path(temporary).resolve(), self.archive(defect))
+
+    def test_expanded_limit_counts_headers_and_zero_padding_not_only_object_bytes(self):
+        expanded = self.archive()
+        self.assertGreater(len(expanded), len(self.body))
+        for limit in (len(expanded), len(expanded)-1, len(self.body)):
+            with self.subTest(limit=limit), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                if limit == len(expanded):
+                    self.assertEqual(self.decode(root, expanded, stream_limit=limit), self.body)
+                else:
+                    with self.assertRaises((RuntimeError, ValueError)):
+                        self.decode(root, expanded, stream_limit=limit)
 
 
 class CiCostAwareOwnership(unittest.TestCase):

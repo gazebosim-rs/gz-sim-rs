@@ -397,6 +397,27 @@ class StagedReuse(unittest.TestCase):
                 else: wrapper.items[0].context_expr.func.id = 'unreviewed_timer'
                 with self.assertRaises(ValueError):
                     self.verify.staged_reuse_policy(old, ast.unparse(candidate))
+        for defect in ('reader_semantics', 'missing_reader', 'duplicate_reader',
+                       'extractor_semantics', 'missing_extractor', 'duplicate_extractor', 'stream_guard', 'cleanup_guard'):
+            with self.subTest(streaming_defect=defect):
+                candidate = ast.parse(current)
+                reader = next(node for node in candidate.body if isinstance(node, ast.ClassDef)
+                              and node.name == 'CiStreamTarInfo')
+                extractor = next(node for node in candidate.body if isinstance(node, ast.FunctionDef)
+                                 and node.name == 'ci_unpack_objects')
+                if defect == 'reader_semantics': reader.bases = []
+                elif defect == 'missing_reader': candidate.body.remove(reader)
+                elif defect == 'duplicate_reader': candidate.body.append(reader)
+                elif defect == 'missing_extractor': candidate.body.remove(extractor)
+                elif defect == 'duplicate_extractor': candidate.body.append(extractor)
+                elif defect == 'extractor_semantics':
+                    extractor.body = ast.parse('return {}').body
+                else:
+                    name = 'ci_object_guard' if defect == 'stream_guard' else 'ci_object_directory'
+                    gate = next(node for node in candidate.body if isinstance(node, ast.FunctionDef) and node.name == name)
+                    gate.body = ast.parse('return None').body
+                with self.assertRaises(ValueError):
+                    self.verify.staged_reuse_policy(old, ast.unparse(candidate))
 
     def test_actual_export_executes_fresh_python_and_retains_only_explicit_references(self):
         original = (self.packet/'original.profraw').read_bytes()

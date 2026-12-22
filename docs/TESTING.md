@@ -17,6 +17,26 @@ identity, provenance, coverage, resource, deadline or cleanup check. Compare ful
 cycle time as well as individual stages, and do not infer a controlled speedup
 from different hosted runners. See [the R21 contract](R21_AGGREGATION_TIMING.md).
 
+## R22 streaming object decode
+
+R22 replaces the intermediate expanded tar with bounded binary streaming through
+the maintained process supervisor. The archive digest is still checked before
+decoding, and every extracted member retains its exact size, mode, content hash,
+ELF and logical-owner checks. Expanded-byte accounting includes metadata and
+padding, not just object payloads. Complete tar closure, decoder EOF and zero
+exit are separate requirements; parser completion alone is not success.
+`object_stream_decode` includes overlapping decompression and extraction, nested
+inside `selected_object_decode`. Do not add those two durations. If a failed
+consumer cannot retire within its cleanup allowance, its exact workspace is
+preserved and the operation fails; unrelated owned workspaces still clean up.
+
+Regression source covers binary preservation, stderr pressure, output limits,
+parser failure, cancellation, live-child timeout after EOF and malformed archive
+closure. Tests run only after the complete implementation/documentation batch and
+independent review. Compare the outer selected-object-decode stage against R21's
+219.309-second core measurement; report observed improvements or regressions and
+runner variation honestly. See [the R22 contract](R22_STREAMING_OBJECT_DECODE.md).
+
 ## Verification duration and unchanged evidence
 
 For current delivery, 45 minutes is a performance goal, not a total stop deadline

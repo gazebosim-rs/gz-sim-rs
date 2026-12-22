@@ -1,3 +1,16 @@
+# Current delivery: R22 bounded streaming object decode
+
+R21 is accepted at Main `a7cfec412961250caccdc4aa7dc31ca506b8b263`.
+R22 removes the intermediate expanded-tar write/read while preserving every
+archive/member/object proof and process/resource guard. R21 measured decode at
+219.309 seconds of the core verifier's 435 seconds, with one archive per profile.
+See [the R22 contract](docs/R22_STREAMING_OBJECT_DECODE.md). Finish implementation, regressions,
+documentation and independent review before one consolidated required cycle.
+Reuse valid checks and warm caches; report actual stage changes and inclusive
+elapsed time without assuming a speedup. Keep all gates and Main reuse proof.
+Preserve Fuel, the live demo, frozen/pending trees and evidence. No new package
+or tag. Workspace WORK_LOG.md records actual checkpoints; history follows.
+
 # Current delivery: R21 measured CI finalization stages
 
 R20 is accepted at Main `cb1291eba6e57b4ff2752132cb298e639ba3c5ae`.

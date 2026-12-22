@@ -919,7 +919,14 @@ mod tests {
         root, output, private, markers, env, runner, rows, item = self.fixture(uncovered=True)
         deadline = min(float(os.environ.get('GZ_VERIFY_DEADLINE', 'inf')), time.monotonic() + 90)
         env['GZ_VERIFY_DEADLINE'] = str(deadline)
-        with patch.object(verify, 'ROOT', root), patch.dict(os.environ, env, clear=True):
+        original_run = verify.profile_process.run
+        def fixture_process(command, **kwargs):
+            # Tiny real zstd fault fixtures need no five-second TERM grace;
+            # retain the actual owner, original deadline, TERM/KILL and reap.
+            if kwargs.get('label') == 'object-expand': kwargs['termination_grace'] = .1
+            return original_run(command, **kwargs)
+        with patch.object(verify, 'ROOT', root), patch.dict(os.environ, env, clear=True), \
+                patch.object(verify.profile_process, 'run', side_effect=fixture_process):
             result = verify.prepared_cli_execution(item, rows, output, env, runner, [item], output/'headless-test-groups.json')
             self.assertEqual(result.returncode, 0, result.stderr)
             artifacts = list({row['executable']: row for row in rows if row.get('executable')}.values())
