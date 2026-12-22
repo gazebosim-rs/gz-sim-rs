@@ -2,7 +2,7 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-22",
-  "execution_state": "R25 release integration on Main a363705: preserve product changes, correct cache restore timeout, review complete batch before exact-source qualification and v2.1.0 publication",
+  "execution_state": "R25 Main integration and phase closeout; combined-source qualification pending",
   "current_phase": "R25",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
@@ -23978,7 +23978,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Early owned-Python syntax admission in existing final verification cycle",
+  "current_development_task": "Preserve newer walking work while integrating published R25 source; qualify and promote the combined tree, then close the phase.",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -74968,14 +74968,16 @@
   },
   "current_R25_selection": {
     "id": "R25",
-    "state": "IMPLEMENTATION_AND_REVIEW",
+    "state": "MAIN_INTEGRATION_AND_REVIEW",
     "contract": "docs/R25_EARLY_SYNTAX.md",
     "scope": "Bounded nonexecuting syntax admission on exact owned Python source before expensive work, retaining all existing tests/gates. Finish next bounded release with eligible evidence reuse.",
     "release_version": "2.1.0",
     "historical_reuse_approvals_expanded": false,
     "walking_candidate": "a4402622fd543163cec165bff3e12df30ea2bb46",
     "distribution": "D38 semver Git tag and changelog; no new binary asset selected",
-    "integration_parent": "a4402622fd543163cec165bff3e12df30ea2bb46",
-    "integration_state": "Walking Source fast-forwarded into mutable candidate; walking exact hosted qualification still active, no duplicate watcher"
+    "integration_parent": "6e4c42e0318ff6a4a8e340b3e1f55dc0f6483cc3",
+    "integration_state": "Published R25 source7b0 is merged with Main6e4 in an isolated candidate; newer walking files are preserved unchanged, and combined qualification and Main phase acceptance remain pending.",
+    "source_release_commit": "7b0e8dbe466c72d4fcff293dd973a468aa41741a",
+    "source_release_url": "https://github.com/gazebosim-rs/gz-sim-rs/releases/tag/v2.1.0"
   }
 }

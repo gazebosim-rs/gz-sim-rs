@@ -41,6 +41,8 @@ fn combined_pulses_cross_the_400ms_boundary_and_reloads_keep_their_tails() {
     assert_eq!(w.reloads.len(), 1);
     assert_eq!(w.opposite_reloads, 1);
     assert_eq!(w.left_right_independent_peak_1ms_ns, [0.8, 1.3]);
+    assert_eq!(w.left_right_peak_1ms_start_offset_ms, [390, 999]);
+    assert_eq!(w.left_right_peak_20ms_start_offset_ms, [390, 390]);
     assert!((w.left_right_independent_peak_20ms_ns[0] - 16.).abs() < 1e-12);
     assert!((w.left_right_independent_peak_20ms_ns[1] - 8.).abs() < 1e-12);
     let r = &w.reloads[0];

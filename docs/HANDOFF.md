@@ -1,3 +1,20 @@
+# R25 Main integration and phase closeout
+
+The v2.1.0 source release is published at `7b0e8dbe466c72d4fcff293dd973a468aa41741a`.
+This bounded closeout integrates that qualified source with Main
+`6e4c42e0318ff6a4a8e340b3e1f55dc0f6483cc3`, preserving its newer longer-walking
+implementation, regressions and measurement artifacts unchanged. The release tag
+and original evidence remain immutable; no new release tag is selected.
+
+Finish independent review of the combined source before required verification.
+Reuse eligible exact evidence and the warm compiler cache; the new combined
+product tree needs its own required qualification. Complete local and official
+independent audits, exact hosted checks, normal Main publication and actual Main
+reuse/downstream proof before marking R25 accepted. The 45-minute target remains
+a performance goal. Record elapsed time including integration, waits and retries.
+Preserve Fuel, the persistent demo, pending worktrees and all original evidence.
+Workspace WORK_LOG.md records actual results; historical checkpoints follow.
+
 # R25 release integration on current Main
 
 The release candidate includes Main `a363705f36caf9b39cfcde1c3db6f50641ed34e3`:

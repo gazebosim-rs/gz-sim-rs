@@ -52,6 +52,8 @@ Run the same command on tag `v2.0.0` with another empty output directory
 to record the reference.
 The current recorder also accepts `--follow-through=3` and
 `--follow-through=4` for eleven and twelve placements.
+The eleven-step run compares the sustained load and sliding on both feet against
+main `01ef2cfa`. [Play the paired eleven-step replay and reproduce the run](measurements/local-manipulation/longer-walking-support.md).
 
 ```sh
 export RUSTC_WRAPPER=

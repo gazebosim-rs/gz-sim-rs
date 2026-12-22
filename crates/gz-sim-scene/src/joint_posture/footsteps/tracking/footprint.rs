@@ -16,6 +16,10 @@ pub struct FootprintSupportAdjustment {
     pub step_index: u16,
     pub swing_foot: usize,
     pub handoff_peak_speed_m_s: f64,
+    /// A measured handoff from a leg that previously received footprint feedback.
+    pub follow_through: bool,
+    /// Limited ankle motor offset while the loaded incoming sole rolls toward flat.
+    pub swing_ankle_roll_adjustment_rad: f64,
     /// World xy at the first loaded sample of the returning foot.
     pub anchor_xy_m: Option<[f64; 2]>,
     /// Signed forward and lateral reach adjustments in the sole's horizontal axes.
@@ -33,6 +37,7 @@ pub struct FootprintSupportAdjustment {
 #[derive(Clone, Default)]
 pub(super) struct FootprintTracking {
     outgoing_speed_m_s: f64,
+    follow_through: bool,
     handoff_speed_m_s: Option<f64>,
     anchor: Option<DVec2>,
     last: Option<FootprintSupportAdjustment>,
@@ -43,11 +48,17 @@ impl FootprintTracking {
         // A loaded sole moving one planted-leg stroke in two motor rise times
         // still carries appreciable horizontal motion into its next swing.
         let threshold = PLANTED_EXTENSION_M / (2. * RISE_MS as f64 * 0.001);
+        let Some(prior) = previous.filter(|p| p.enabled && p.cushion_enabled) else {
+            return Self::default();
+        };
+        let speed = prior.footprint.outgoing_speed_m_s;
+        let follow_through = prior.partial_handoff == PartialHandoff::StepThenStand
+            && prior.footprint.handoff_speed_m_s.is_some()
+            && !prior.footprint.follow_through
+            && speed > 0.;
         Self {
-            handoff_speed_m_s: previous
-                .filter(|prior| prior.enabled && prior.cushion_enabled)
-                .map(|prior| prior.footprint.outgoing_speed_m_s)
-                .filter(|&speed| speed > threshold),
+            follow_through,
+            handoff_speed_m_s: (follow_through || speed > threshold).then_some(speed),
             ..Self::default()
         }
     }
@@ -76,15 +87,20 @@ impl FootstepController {
         }
         let swing = target.swing_foot;
         let brace = 1 - swing;
-        // Observe the outgoing support at the end of the penultimate transfer.
-        // Its peak belongs only to that foot's immediately following placement.
-        if step.tracking.partial_handoff == PartialHandoff::StepThenStand
-            && step
-                .tracking
-                .following_transfer()
-                .is_some_and(|g| g.walking_partial)
-            && (6950.0..7000.0).contains(&target.phase)
-        {
+        // The measured bracing foot becomes the next swing foot. Only retain
+        // its speed across this transition, and only while it carries load.
+        let walking_partial = step
+            .tracking
+            .following_transfer()
+            .is_some_and(|g| g.walking_partial);
+        let observe_handoff = match step.tracking.partial_handoff {
+            PartialHandoff::TwoStepsThenStand => walking_partial,
+            PartialHandoff::StepThenStand => {
+                walking_partial || step.tracking.footprint.handoff_speed_m_s.is_some()
+            }
+            _ => false,
+        };
+        if observe_handoff && (6950.0..7000.0).contains(&target.phase) {
             let id = self.foot_ids[brace];
             let native = be
                 .downcast_ref::<MultiFidelityBackend>()
@@ -101,10 +117,12 @@ impl FootstepController {
         let Some(handoff_peak_speed_m_s) = step.tracking.footprint.handoff_speed_m_s else {
             return Ok(());
         };
+        let follow_through = step.tracking.footprint.follow_through;
+        let end_ms = if follow_through { 1200 } else { 750 };
         let age = step.tracking.first_load.map(|t| tick - t + 1);
         let envelope = trajectory::ramp(target.phase, 3800, 4200)
             * (1. - age.map_or(0., |ms| trajectory::ramp(ms as f64, RISE_MS, 150)));
-        if envelope == 0. && age.is_none_or(|ms| ms >= 750) {
+        if envelope == 0. && age.is_none_or(|ms| ms >= end_ms) {
             return Ok(());
         }
 
@@ -121,8 +139,19 @@ impl FootstepController {
             .normalize_or_zero();
         let base_leg_targets_rad = target.leg_references();
         let swing_shorten_m = target.swing_shorten_m();
+        let mut swing_ankle_roll_adjustment_rad = 0.;
+        if follow_through && let Some(ms) = age.filter(|_| landing_ns > LOADED_IMPULSE_NS) {
+            let inverse = DQuat::from_array(state.orientation).inverse();
+            let up = inverse * DVec3::Z;
+            let rate = (inverse * DVec3::from_array(state.angular_velocity)).x;
+            let offset = closing_roll_offset(up.y.atan2(up.z), rate, ms, load);
+            if offset != 0. {
+                let [lo, hi] = self.level_sole_roll_limits[swing];
+                swing_ankle_roll_adjustment_rad = target.damp_swing_ankle(offset, [-hi, -lo]);
+            }
+        }
         let mut anchor_offset_m = [0.; 2];
-        if let Some(ms) = age.filter(|_| landing_ns > LOADED_IMPULSE_NS) {
+        if !follow_through && let Some(ms) = age.filter(|_| landing_ns > LOADED_IMPULSE_NS) {
             let here = DVec3::from_array(state.position).truncate();
             let anchor = *step.tracking.footprint.anchor.get_or_insert(here);
             let error = anchor - here;
@@ -149,6 +178,8 @@ impl FootstepController {
             if lateral_damping_m != 0. {
                 target.adjust_swing_lateral(lateral_damping_m);
             }
+        }
+        if envelope > 0. && !follow_through {
             let brace_ns = native.upward_fixed_impulse(self.foot_ids[brace])?;
             bracing_leg_shortening_m =
                 0.000125 * load * (brace_ns / weight_ns).clamp(0., 1.) * envelope;
@@ -168,6 +199,7 @@ impl FootstepController {
                 target.bend_bracing_ankle(bracing_ankle_roll_reference_rad, [-hi, -lo]);
         }
         if anchor_offset_m != [0.; 2]
+            || swing_ankle_roll_adjustment_rad != 0.
             || lateral_damping_m != 0.
             || bracing_leg_shortening_m != 0.
             || bracing_ankle_roll_adjustment_rad != 0.
@@ -176,6 +208,8 @@ impl FootstepController {
                 step_index: step.decision.step_index,
                 swing_foot: swing,
                 handoff_peak_speed_m_s,
+                follow_through,
+                swing_ankle_roll_adjustment_rad,
                 anchor_xy_m: step.tracking.footprint.anchor.map(|p| p.to_array()),
                 anchor_offset_m,
                 lateral_damping_m,
@@ -190,9 +224,31 @@ impl FootstepController {
     }
 }
 
+/// Oppose the angular velocity about the sole's long axis when that component
+/// tends to flatten the sole. Predict over a quarter of the motor rise time.
+fn closing_roll_offset(roll: f64, rate: f64, age_ms: u64, load: f64) -> f64 {
+    if roll * rate >= 0. {
+        return 0.;
+    }
+    let age = age_ms as f64;
+    let blend =
+        trajectory::ramp(age, RISE_MS, 150) * (1. - trajectory::ramp(age, 1000, 1200)) * load;
+    (-0.25 * (RISE_MS as f64 * 0.001) * rate).clamp(-0.025, 0.025) * blend
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn closing_sole_damping_is_signed_loaded_and_time_limited() {
+        assert_eq!(closing_roll_offset(0.1, 1., 200, 1.), 0.);
+        assert_eq!(closing_roll_offset(-0.1, 1., 22, 1.), 0.);
+        assert_eq!(closing_roll_offset(-0.1, 1., 200, 0.), 0.);
+        assert_eq!(closing_roll_offset(-0.1, 1., 1200, 1.), 0.);
+        assert_eq!(closing_roll_offset(0.1, -10., 200, 0.5), 0.0125);
+        assert_eq!(closing_roll_offset(-0.1, 10., 200, 1.), -0.025);
+    }
+
     #[test]
     fn moving_support_is_carried_once_without_reusing_its_old_anchor() {
         let threshold = PLANTED_EXTENSION_M / (2. * RISE_MS as f64 * 0.001);
@@ -222,10 +278,31 @@ mod tests {
         );
         prior.cushion_enabled = true;
         prior.footprint = handoff;
+        prior.partial_handoff = PartialHandoff::StepThenStand;
+        prior.footprint.outgoing_speed_m_s = 0.001;
+        let next = FootprintTracking::next(Some(&prior));
+        assert!(next.follow_through);
+        assert_eq!(next.handoff_speed_m_s, Some(0.001));
+        prior.footprint.outgoing_speed_m_s = 0.;
         assert_eq!(
             FootprintTracking::next(Some(&prior)).handoff_speed_m_s,
             None
         );
+    }
+
+    #[test]
+    fn swing_ankle_damping_moves_inward_from_the_reachable_reference() {
+        let mut target = trajectory::walk(3_900, 0.1, 0.095, 10, 3_000);
+        let swing = target.swing_foot;
+        let base = target.leg_references()[swing][1];
+        // The unconstrained gait asks for an angle beyond this asymmetric stop.
+        let lo = base + 0.10;
+        let bounds = [lo, lo + 0.20];
+        assert_eq!(target.damp_swing_ankle(-0.01, bounds), 0.);
+        assert_eq!(target.leg_references()[swing][1], lo);
+        let applied = target.damp_swing_ankle(0.01, bounds);
+        assert!((applied - 0.01).abs() < 1e-12);
+        assert_eq!(target.leg_references()[swing][1], lo + 0.01);
     }
 
     #[test]
@@ -254,7 +331,8 @@ mod tests {
         assert_eq!(PartialHandoff::for_step(7, 8), Stand);
         assert_eq!(PartialHandoff::for_step(7, 9), StepThenStand);
         assert_eq!(PartialHandoff::for_step(7, 10), TwoStepsThenStand);
-        assert_eq!(PartialHandoff::for_step(7, 11), Continuing);
+        assert_eq!(PartialHandoff::for_step(7, 11), ThreeStepsThenStand);
+        assert_eq!(PartialHandoff::for_step(7, 12), Continuing);
         assert_eq!(PartialHandoff::for_step(7, 7), Continuing);
         assert_eq!(PartialHandoff::for_step(7, 6), Continuing);
     }

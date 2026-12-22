@@ -481,17 +481,22 @@ struct Peaks {
     inferred: Pulse,
     disagreement: Pulse,
     left_right_ns: [f64; 2],
+    left_right_start_offset_ms: [usize; 2],
 }
 
 fn peaks(rows: &[Load], start: usize, len: usize, width: usize) -> Peaks {
     let mut normal = pulse(rows, start, 0, width);
     let mut left_right_ns = normal.left_right_ns;
+    let mut left_right_start_offset_ms = [0; 2];
     let mut inferred = normal.clone();
     let mut disagreement = normal.clone();
     for offset in 1..=len - width {
         let next = pulse(rows, start, offset, width);
-        for (max, value) in left_right_ns.iter_mut().zip(next.left_right_ns) {
-            *max = max.max(value);
+        for (side, value) in next.left_right_ns.iter().copied().enumerate() {
+            if value > left_right_ns[side] {
+                left_right_ns[side] = value;
+                left_right_start_offset_ms[side] = offset;
+            }
         }
         if next.com_inferred_vertical_support_ns > inferred.com_inferred_vertical_support_ns {
             inferred = next.clone();
@@ -510,6 +515,7 @@ fn peaks(rows: &[Load], start: usize, len: usize, width: usize) -> Peaks {
         inferred,
         disagreement,
         left_right_ns,
+        left_right_start_offset_ms,
     }
 }
 
@@ -585,6 +591,8 @@ pub(super) struct FirstSecond {
     largest_20ms_disagreement: Pulse,
     full_second: Pulse,
     left_right_independent_peak_1ms_ns: [f64; 2],
+    left_right_peak_1ms_start_offset_ms: [usize; 2],
+    left_right_peak_20ms_start_offset_ms: [usize; 2],
     left_right_independent_peak_20ms_ns: [f64; 2],
     reloads: Vec<Reload>,
     opposite_reloads: usize,
@@ -664,6 +672,8 @@ impl FirstSecond {
             peak_com_inferred_20ms: window.inferred,
             largest_20ms_disagreement: window.disagreement,
             left_right_independent_peak_1ms_ns: tick.left_right_ns,
+            left_right_peak_1ms_start_offset_ms: tick.left_right_start_offset_ms,
+            left_right_peak_20ms_start_offset_ms: window.left_right_start_offset_ms,
             left_right_independent_peak_20ms_ns: window.left_right_ns,
             opposite_reloads,
             opposite_open_gap_start_offset_ms: opposite_open_gap,
