@@ -72,8 +72,8 @@ pub use pose_publisher::{
 };
 mod diff_drive;
 pub use diff_drive::{
-    DiffDriveCommandError, DiffDriveConfiguration, DiffDriveSample, diff_drive_binding_matches,
-    diff_drive_binding_matches_configuration, set_diff_drive_command,
+    DiffDriveCommandError, DiffDriveConfiguration, DiffDriveSample, MAX_DIFF_DRIVES,
+    diff_drive_binding_matches, diff_drive_binding_matches_configuration, set_diff_drive_command,
 };
 mod joint_forces;
 mod plugin_claims;

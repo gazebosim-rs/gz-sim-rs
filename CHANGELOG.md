@@ -25,6 +25,11 @@ Added:
 
 Changed:
 
+- A world loads up to 256 DiffDrive robots, up from 8, in the scene and the
+  server (`MAX_DIFF_DRIVES`). Per-step drive checks no longer scan the whole
+  scene for each drive, so a 200-robot step costs 1.9 ms instead of 4.2 ms.
+  `cargo run --release -p gz-sim-scene --example diff_drive_fleet COUNT`
+  measures it.
 - `gz-sim-proto` builds from a committed descriptor and needs no `protoc`.
   Setting `GZ_SIM_PROTO_PROTOC` regenerates the descriptor with that compiler
   and checks it against the pin.

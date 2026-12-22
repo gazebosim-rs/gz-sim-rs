@@ -11,7 +11,7 @@ use gz_sim_scene::{
 use std::{collections::BTreeSet, sync::mpsc};
 
 pub(super) type Metadata = BTreeMap<u64, DiffDriveConfiguration>;
-pub(super) const MAX_OWNERS: usize = 8;
+pub(super) const MAX_OWNERS: usize = gz_sim_scene::MAX_DIFF_DRIVES;
 
 fn valid(metadata: &DiffDriveConfiguration) -> bool {
     !metadata.model_name.is_empty()

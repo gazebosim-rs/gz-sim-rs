@@ -22,7 +22,7 @@ meshes, running headless at real-time factor 1.0 or faster on one machine.
 
 | ID | Gap | Today | Done when |
 | --- | --- | --- | --- |
-| FW3 | Fleet scale | `MAX_LOADED_DRIVES = 8` (`diff_drive.rs`), `MAX_CONTROLLER_OWNERS = 8` (`joint_controller.rs`), `MAX_LIDARS = 8` (`gz-sim-server/src/lidar.rs`) | Caps replaced by measured bounds; B03 fleet benchmark at 64 and 200 robots recorded and gated per release |
+| FW3 | Fleet scale | `MAX_DIFF_DRIVES = 256` (`diff_drive.rs`), measured by the `diff_drive_fleet` example at about 10 µs per robot per 1 ms step up to 256; `MAX_CONTROLLER_OWNERS = 8` (`joint_controller.rs`), `MAX_LIDARS = 8` (`gz-sim-server/src/lidar.rs`) | Caps replaced by measured bounds; B03 fleet benchmark at 64 and 200 robots recorded and gated per release |
 | FW4 | Kinematic mobile base: velocity-commanded body with acceleration limits that stops on contact, without full wheel dynamics | Diff drive acts on dynamic bodies; TPE covers a kinematic subset | 200 kinematic bases step within the target budget; contact stop and reset are tested |
 | FW5 | Fleet lidar: 1080+ beams per scan, hundreds of sensors, BVH over static and moving geometry, optional GPU backend, scan period and delivery delay, range noise and `<laser_retro>` intensity | `MAX_PLANAR_BEAMS = 128`, at most 1,024 rays per tick, CPU only | Target workload's lidars run within budget; CPU and GPU backends agree on fixtures; timing and noise are configurable from SDF |
 | FW6 | Warehouse worlds: mesh and compound colliders, typical Fuel models admitted | Bounded primitives; strict admission rejects other configurations | A reference warehouse world built from Fuel models loads and its static meshes collide |

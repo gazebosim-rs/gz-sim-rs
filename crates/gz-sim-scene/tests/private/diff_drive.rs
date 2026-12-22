@@ -467,8 +467,10 @@ fn loaded_driver_admission_requires_a_unique_planar_world_owned_rapier_model() {
             "other", "robot", "robot_2", "robot_3", "robot_4", "robot_5", "robot_6", "robot_7"
         ]
     );
-    let ninth = robot.replace("name=\"robot\"", "name=\"ninth\"");
-    let overflow = eight.replace("</world>", &format!("{ninth}</world>"));
+    let extra: String = (8..=crate::diff_drive::MAX_DIFF_DRIVES)
+        .map(|index| robot.replace("name=\"robot\"", &format!("name=\"robot_{index}\"")))
+        .collect();
+    let overflow = eight.replace("</world>", &format!("{extra}</world>"));
     assert!(matches!(
         load_xml(&overflow),
         Err(LoadError::Unsupported {

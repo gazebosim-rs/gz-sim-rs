@@ -1219,7 +1219,7 @@ fn canonical_wire_twist_and_odometry_keep_two_real_motor_owners_demand_and_reset
 
 // M61 extends the supported owner count, not the drive equations or wire shape.
 fn fleet_xml(count: usize) -> String {
-    assert!(count <= 9);
+    assert!(count <= gz_sim_scene::MAX_DIFF_DRIVES + 1);
     let start = XML.find("<model name=\"robot\"").unwrap();
     let end = start + XML[start..].find("</model>").unwrap() + "</model>".len();
     let robot = &XML[start..end];
@@ -1247,7 +1247,7 @@ fn fleet_xml(count: usize) -> String {
 }
 
 #[test]
-fn genuine_fleet_counts_and_ninth_owner_refusal_preserve_public_admission() {
+fn genuine_fleet_counts_and_overflow_refusal_preserve_public_admission() {
     assert_eq!(
         fleet_xml(8),
         include_str!("../../../examples/m61_eight_diff_drives.sdf")
@@ -1328,8 +1328,8 @@ fn genuine_fleet_counts_and_ninth_owner_refusal_preserve_public_admission() {
     }
     assert!(matches!(
         load_world_with_sdf_step(
-            &fleet_xml(9),
-            "m61-ninth-refused.sdf",
+            &fleet_xml(gz_sim_scene::MAX_DIFF_DRIVES + 1),
+            "m61-overflow-refused.sdf",
             "default",
             &sdformat::NoResources,
             PhysicsEngine::Rapier

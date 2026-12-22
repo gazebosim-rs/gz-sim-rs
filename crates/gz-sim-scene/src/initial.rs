@@ -111,12 +111,28 @@ enum InitialPhysics {
 }
 
 struct Blueprint {
+    /// Sorted by id.
     nodes: Vec<Node>,
+    /// Index into `nodes` of each joint, by its parent model's id and handle,
+    /// so per-step drive checks stay linear in the fleet.
+    joints_by_owner: std::collections::BTreeMap<(u64, gz_physics::JointId), usize>,
     cameras: Vec<(u64, CameraSensor)>,
     articulations: Vec<(u64, articulation::SwitchableArticulation)>,
     physics: InitialPhysics,
     gravity: [f64; 3],
     world_physics: Option<crate::WorldPhysics>,
+}
+
+fn drive_identity(node: &Node) -> Option<InitialDiffDriveIdentity<'_>> {
+    node.drive_configuration
+        .as_ref()
+        .map(|configuration| InitialDiffDriveIdentity {
+            id: node.id.get(),
+            kind: node.kind,
+            name: node.name.as_str(),
+            parent: node.parent,
+            configuration,
+        })
 }
 
 #[derive(Resource)]
@@ -126,29 +142,26 @@ impl InitialScene {
         matches!(&self.0.physics, InitialPhysics::Dynamic(initial) if backend.owns_initial_state(initial))
     }
 
+    fn node(&self, id: u64) -> Option<&Node> {
+        let nodes = &self.0.nodes;
+        nodes
+            .binary_search_by_key(&id, |node| node.id.get())
+            .ok()
+            .map(|index| &nodes[index])
+    }
+
     pub(super) fn diff_drive_identities(
         &self,
     ) -> impl Iterator<Item = InitialDiffDriveIdentity<'_>> {
-        self.0.nodes.iter().filter_map(|node| {
-            node.drive_configuration
-                .as_ref()
-                .map(|configuration| InitialDiffDriveIdentity {
-                    id: node.id.get(),
-                    kind: node.kind,
-                    name: node.name.as_str(),
-                    parent: node.parent,
-                    configuration,
-                })
-        })
+        self.0.nodes.iter().filter_map(drive_identity)
+    }
+
+    pub(super) fn diff_drive_identity(&self, id: u64) -> Option<InitialDiffDriveIdentity<'_>> {
+        drive_identity(self.node(id)?)
     }
 
     pub(super) fn diff_drive_blueprint(&self, id: u64) -> Option<&crate::diff_drive::Drive> {
-        self.0
-            .nodes
-            .iter()
-            .find(|node| node.id.get() == id)?
-            .drive
-            .as_ref()
+        self.node(id)?.drive.as_ref()
     }
 
     pub(super) fn diff_drive_wheel_identity(
@@ -156,19 +169,14 @@ impl InitialScene {
         model: u64,
         joint: gz_physics::JointId,
     ) -> Option<InitialDiffDriveWheelIdentity<'_>> {
-        self.0.nodes.iter().find_map(|node| {
-            let handle = node.joint?;
-            if node.parent != Some(model) || handle.id() != joint {
-                return None;
-            }
-            Some(InitialDiffDriveWheelIdentity {
-                id: node.id.get(),
-                kind: node.kind,
-                name: node.name.as_str(),
-                parent: node.parent,
-                handle,
-                definition: node.joint_definition.as_ref()?,
-            })
+        let node = &self.0.nodes[*self.0.joints_by_owner.get(&(model, joint))?];
+        Some(InitialDiffDriveWheelIdentity {
+            id: node.id.get(),
+            kind: node.kind,
+            name: node.name.as_str(),
+            parent: node.parent,
+            handle: node.joint?,
+            definition: node.joint_definition.as_ref()?,
         })
     }
 
@@ -395,8 +403,15 @@ pub(super) fn capture(sim: &mut Simulation) {
         });
     }
     nodes.sort_by_key(|node| node.id.get());
+    let mut joints_by_owner = std::collections::BTreeMap::new();
+    for (index, node) in nodes.iter().enumerate() {
+        if let (Some(parent), Some(joint)) = (node.parent, node.joint) {
+            joints_by_owner.entry((parent, joint.id())).or_insert(index);
+        }
+    }
     let initial = Blueprint {
         nodes,
+        joints_by_owner,
         cameras,
         articulations,
         physics: if let Some(backend) = world.get_resource::<PhysicsBackend>() {

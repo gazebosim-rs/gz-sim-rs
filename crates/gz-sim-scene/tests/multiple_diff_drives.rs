@@ -3,8 +3,8 @@
 //! Real admitted M8 graphs; no original-System or no-slip trajectory oracle.
 use gz_sim_core::{EntityId, Simulation, entity_by_id};
 use gz_sim_scene::{
-    DiffDriveCommandError, DiffDriveSample, EntityKind, Name, PhysicsEngine, SceneResetError,
-    WorldPose, diff_drive_binding_matches, initial_diff_drive_configurations,
+    DiffDriveCommandError, DiffDriveSample, EntityKind, MAX_DIFF_DRIVES, Name, PhysicsEngine,
+    SceneResetError, WorldPose, diff_drive_binding_matches, initial_diff_drive_configurations,
     initial_diff_drive_configurations_with_identity, load_world_with_sdf_step, remove_model,
     reset_loaded_world, set_diff_drive_command,
 };
@@ -161,8 +161,8 @@ fn removing_one_real_drive_retires_only_it_and_loaded_reset_restores_both_origin
 }
 
 #[test]
-fn fleet_counts_and_ninth_refusal_preserve_loaded_identity_domain() {
-    for count in [0, 1, 2, 3, 7, 8] {
+fn fleet_counts_and_overflow_refusal_preserve_loaded_identity_domain() {
+    for count in [0, 1, 2, 3, 7, 8, 64, MAX_DIFF_DRIVES] {
         let sim = load_world_with_sdf_step(
             &fleet_xml(count),
             "m61-fleet.sdf",
@@ -187,8 +187,8 @@ fn fleet_counts_and_ninth_refusal_preserve_loaded_identity_domain() {
     }
     assert!(matches!(
         load_world_with_sdf_step(
-            &fleet_xml(9),
-            "m61-ninth.sdf",
+            &fleet_xml(MAX_DIFF_DRIVES + 1),
+            "m61-overflow.sdf",
             "default",
             &sdformat::NoResources,
             PhysicsEngine::Rapier,
