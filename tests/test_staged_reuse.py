@@ -428,7 +428,7 @@ class StagedReuse(unittest.TestCase):
         self.assertEqual(stage['checks_state'], 'passed')
         self.assertEqual(stage['qualification_mode'], 'authenticated-check-reuse')
         self.assertEqual(receipt['baseline']['commit'], self.parent)
-        self.assertEqual(len(receipt['fresh_commands']), 7)
+        self.assertEqual(len(receipt['fresh_commands']), 6)
         self.assertTrue(all(c['actual_exit_code'] == 0 and c['invocation_returned'] and c['child_reaped']
                             for c in receipt['fresh_commands']))
         for command in receipt['fresh_commands']:
@@ -444,6 +444,27 @@ class StagedReuse(unittest.TestCase):
         self.assertTrue(receipt['source_equivalence']['reviewed_shard_provenance_correction'])
         self.assertTrue(receipt['source_equivalence']['unchanged_product_checks'])
 
+    def test_invalid_exported_python_is_retained_before_any_fresh_command(self):
+        self.write('tests/test_prepared_cli_execution.py',
+                   "for group, cycle in (('cli',(1,2,3,0)), ('scene',(3,1,2,0)):\n    pass\n")
+        self.git('add', '.'); self.refresh()
+        # The staged defect must win even though the working copy is repaired.
+        self.write('tests/test_prepared_cli_execution.py', self.python_test('test_prepared_cli_execution.py'))
+        original_run = self.verify.profile_process.run
+        def only_export_commands(command, **kwargs):
+            self.assertEqual(command[0], 'git', 'fresh checks started before syntax admission')
+            return original_run(command, **kwargs)
+        with patch.object(self.verify.profile_process, 'run', side_effect=only_export_commands):
+            with self.assertRaisesRegex(ValueError, 'owned Python syntax invalid'):
+                self.verify.staged()
+        output = next((self.root/'artifacts/staged').iterdir())
+        receipt = json.loads((output/'staged-reuse.json').read_text())
+        stage = json.loads((output/'stage-result.json').read_text())
+        self.assertEqual(receipt['state'], 'checks_failed')
+        self.assertEqual(receipt['fresh_commands'], [])
+        self.assertEqual(stage['checks_state'], 'checks_failed')
+        self.assertEqual(stage['evidence_state'], 'partial')
+
     def test_independent_fresh_failures_are_all_collected_without_rust_or_false_pass(self):
         self.write('tests/test_ci_ubuntu_sources.py', self.python_test('test_ci_ubuntu_sources.py', True))
         self.git('add', '.'); self.refresh()
@@ -452,7 +473,7 @@ class StagedReuse(unittest.TestCase):
         output = next((self.root/'artifacts/staged').iterdir())
         receipt = json.loads((output/'staged-reuse.json').read_text())
         self.assertEqual(receipt['state'], 'checks_failed')
-        self.assertEqual([c['actual_exit_code'] for c in receipt['fresh_commands']], [1, 0, 0, 0, 0, 0, 0])
+        self.assertEqual([c['actual_exit_code'] for c in receipt['fresh_commands']], [1, 0, 0, 0, 0, 0])
         self.assertEqual(json.loads((output/'stage-result.json').read_text())['evidence_state'], 'partial')
 
     def test_product_lock_mode_and_existing_gate_changes_refuse_before_export(self):

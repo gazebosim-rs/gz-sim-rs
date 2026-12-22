@@ -85,9 +85,9 @@ class RuntimeCompilerCache(unittest.TestCase):
 
     def test_runtime_profile_enforces_safety_and_named_optimization(self):
         for package, optimization in (("gz-sim-cli", "1"), ("gz-physics-rapier", "2")):
-            identity = f"path+file:///fixture#{package}@2.0.0"
+            identity = f"path+file:///fixture#{package}@2.1.0"
             manifest = str(ROOT / "crates" / package / "Cargo.toml")
-            metadata = {"packages": [{"id": identity, "name": package, "version": "2.0.0", "manifest_path": manifest}]}
+            metadata = {"packages": [{"id": identity, "name": package, "version": "2.1.0", "manifest_path": manifest}]}
             event = {"reason": "compiler-artifact", "executable": "/fixture/program",
                      "manifest_path": manifest, "package_id": identity,
                      "target": {"kind": ["test"]},

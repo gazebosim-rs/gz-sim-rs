@@ -74,6 +74,11 @@ class RuntimeInputReadiness(unittest.TestCase):
 
     def test_inherited_offline_fetch_failure_prevents_parallel_qualification_without_fallback(self):
         root, workspace, env, _actual = self.fixture()
+        # Exercise real early admission before reaching the intentionally cold
+        # offline fetch; this small Cargo fixture also needs the owned scopes.
+        for name in ('scripts', 'tests'):
+            scope = workspace / name; scope.mkdir()
+            (scope / 'fixture.py').write_text('# Valid owned Python fixture.\n')
         env['CARGO_NET_OFFLINE'] = 'true'
         lock_hash = hashlib.sha256((workspace / 'Cargo.lock').read_bytes()).hexdigest()
         with patch.object(verify, 'ROOT', workspace), patch.dict(os.environ, env, clear=True), \
@@ -81,8 +86,9 @@ class RuntimeInputReadiness(unittest.TestCase):
                 patch.object(verify.local_release_scope, 'check_upstream_port_history'), \
                 patch.object(verify.profile_process, 'run_many') as parallel, patch.object(verify, 'coverage') as coverage, \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            with self.assertRaises(subprocess.CalledProcessError):
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
                 verify.main()
+            self.assertEqual(caught.exception.cmd, ['cargo', 'fetch', '--locked'])
             self.assertEqual(os.environ['CARGO_NET_OFFLINE'], 'true')
         parallel.assert_not_called(); coverage.assert_not_called()
         self.assertEqual(hashlib.sha256((workspace / 'Cargo.lock').read_bytes()).hexdigest(), lock_hash)

@@ -7,8 +7,13 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 
 ## Unreleased
 
+## 2.1.0
+
 Added:
 
+- An ideal demand-activated force/torque sensor on one world-mounted Rapier
+  fixed joint, with measured six-axis reaction impulses and wire lifecycle
+  checks. See [the supported scope](docs/R16_FIXED_FORCE_TORQUE.md).
 - A sensed-terrain walker can cushion a returning foot with two planned
   placements ahead and use its measured footprint to steady the final landing.
   The `terrain_walk` example supports up to twelve placements.
@@ -18,6 +23,12 @@ Added:
 
 Changed:
 
+- Verification compiles owned Python source before expensive tests and coverage,
+  so syntax errors fail early without executing test modules. Staged checks use
+  the exact exported index. All existing regression and coverage gates remain.
+- CI reuses renderer compiler caches, distributes complete test workloads, and
+  streams authenticated coverage objects. Timing is reported without a promised
+  whole-run speedup.
 - `gz-sim-proto` builds from a committed descriptor and needs no `protoc`.
   Setting `GZ_SIM_PROTO_PROTOC` regenerates the descriptor with that compiler
   and checks it against the pin.
