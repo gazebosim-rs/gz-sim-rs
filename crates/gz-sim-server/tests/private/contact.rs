@@ -348,6 +348,14 @@ fn real_wire_selected_collision_geometry_pause_reset_demand_and_retirement() {
     remove_model(&mut server.simulation, rig).unwrap();
     server.update().unwrap();
     assert!(server.contacts.is_empty());
+    // A declaration receipt on the same FIFO confirms the preceding tick's
+    // publications finished while the session was open. Their failure counters
+    // must be settled before we isolate the effects of the refused reset.
+    let probe = server
+        .world_io
+        .contact_output(format!("{key}/probe"))
+        .unwrap();
+    drop(probe);
     server.world_io.session.close().wait().unwrap();
     let before = refusal_boundary_snapshot(&server);
     assert!(
