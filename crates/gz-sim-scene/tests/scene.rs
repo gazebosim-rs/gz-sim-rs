@@ -1,6 +1,9 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-use gz_sim_scene::{ImuSample, LoadError, Name, Velocity, WorldPose, load_world};
+use gz_sim_scene::{
+    ImuSample, LoadError, Name, PhysicsEngine, Velocity, WorldPose, load_world,
+    load_world_with_engine,
+};
 use sdformat::NoResources;
 use std::time::Duration;
 
@@ -563,6 +566,50 @@ fn explicit_surface_metadata_is_rejected_until_physics_mapping_exists() {
             })
         ));
     }
+}
+
+#[test]
+fn zero_torsional_friction_loads_as_an_omitted_surface_on_every_engine() {
+    let zero = "<surface><friction><torsional><coefficient>0</coefficient></torsional></friction></surface>";
+    let with = |surface: &str| {
+        WORLD.replace(
+            "</geometry></collision>",
+            &format!("</geometry>{surface}</collision>"),
+        )
+    };
+    let ball = |xml: &str, engine| {
+        let mut sim = load_world_with_engine(
+            xml,
+            "surface.sdf",
+            "default",
+            Duration::from_millis(1),
+            &NoResources,
+            engine,
+        )
+        .unwrap();
+        sim.step_exact(1500).unwrap();
+        sim.world_mut()
+            .query::<(&Name, &WorldPose)>()
+            .iter(sim.world())
+            .find(|(n, _)| n.0 == "default::ball::body")
+            .map(|(_, p)| (p.translation, p.rotation))
+            .unwrap()
+    };
+    for engine in [
+        PhysicsEngine::Tpe,
+        PhysicsEngine::Rapier,
+        PhysicsEngine::MultiFidelity,
+    ] {
+        assert_eq!(ball(&with(zero), engine), ball(WORLD, engine), "{engine:?}");
+    }
+    let nonzero = with(&zero.replace(">0<", ">0.5<"));
+    assert!(matches!(
+        load(&nonzero),
+        Err(LoadError::Unsupported {
+            feature: "collision surface parameters",
+            ..
+        })
+    ));
 }
 
 #[test]

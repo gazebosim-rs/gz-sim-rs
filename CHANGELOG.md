@@ -12,6 +12,10 @@ Added:
 - Worlds may declare the `Imu` and `UserCommands` world systems, and give
   `Sensors` the upstream default `<render_engine>ogre2</render_engine>`. Each
   is metadata only: IMU sensors and world controls already run without them.
+- A collision `<surface>` that only sets `<torsional><coefficient>0` loads
+  on every engine as an omitted surface. No engine models torsional
+  friction, so it states what they already do. Fuel's warehouse models and
+  ground planes carry it.
 
 Changed:
 
