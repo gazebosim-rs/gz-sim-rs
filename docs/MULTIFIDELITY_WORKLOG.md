@@ -1,6 +1,35 @@
 # Local physics worklog
 
+## 2026-12-22 — Walking with the current friction and drive changes
+
+This integration is based on main `a363705f`, which includes the wheel
+drive correction, zero torsional friction handling and optional Fuel
+downloads. The walking controller and contact test come from `24d42caa`.
+That revision passed both local coverage gates, the offline Ubuntu package
+comparison and 60 repetitions of the corrected contact test. Its hosted
+native tests passed, but a renderer worker exhausted its coverage upload
+budget. The earlier measurements below refer to their original revisions.
+The qualification for this combined checkout repeats the 322 paired courses
+with the new main physics and verifies the packaged matched landing against
+release 2.0.0.
+
 ## 2026-12-22 — Walking integration on current main
+
+The [first integrated commit](https://github.com/gazebosim-rs/gz-sim-rs/commit/a4402622fd543163cec165bff3e12df30ea2bb46)
+passed local checks with 96.82% changed production line coverage in both builds.
+Its Ubuntu 24.04 package reproduced both recorded lanes on course 23003.
+A new ten-step course, seed 20261222, also matched release 2.0.0 at every
+footfall and all 32,001 contact samples per lane. This course was selected
+after the walking commit was published and is separate from the 322 below.
+
+The [hosted run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/51058319211)
+exposed a race in the wire contact test. Closing the session while a previous
+clock publication was queued could change a failure counter during the reset
+assertion. The test now waits for a declaration receipt from the same worker
+before closing the session. It still checks every failure counter and requires
+the same reset refusal. The renderer shard also ran out of time to retain its
+coverage evidence on that run.
+
 
 The preceding review at `65ff7615` passed the local coverage gates and its Ubuntu
 package comparison. Its [last hosted run](https://github.com/gazebosim-rs/gz-sim-rs/actions/runs/50884580389)
