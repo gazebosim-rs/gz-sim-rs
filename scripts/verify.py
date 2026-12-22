@@ -1221,6 +1221,13 @@ CI_UNKNOWN_UNIT_COST = 100
 # One hundred seconds per group, five minutes of estimated work in total,
 # leaves modest capacity for shard zero's unchanged auxiliary qualifications.
 CI_AUXILIARY_RESERVE = 10000
+# Stagger the independently assigned groups without moving shard zero's
+# auxiliary work or changing any group's cost ordering and load calculation.
+CI_GROUP_OWNER_MAP = {
+    "cli": (0, 1, 2, 3),
+    "primary": (0, 2, 3, 1),
+    "scene": (0, 3, 1, 2),
+}
 
 
 def execution_unit_cost(unit):
@@ -1259,10 +1266,16 @@ def execution_unit_cost(unit):
 
 
 def assign_execution_unit_owners(roster):
-    """Assign a complete group by longest estimated work first, without reordering."""
+    """Assign by longest estimated work, then stagger the complete group's labels."""
     if (len(roster) > 1024 or len({unit["id"] for unit in roster}) != len(roster)
             or len({unit["identity"]["group"] for unit in roster}) > 1):
         raise ValueError("CI cost assignment requires one complete unique group roster")
+    if not roster:
+        return []
+    group = roster[0]["identity"]["group"]
+    if group not in CI_GROUP_OWNER_MAP:
+        raise ValueError("CI cost assignment requires a supported execution group")
+    owner_map = CI_GROUP_OWNER_MAP[group]
     loads = [CI_AUXILIARY_RESERVE, 0, 0, 0]
     costs = {unit["id"]: execution_unit_cost(unit) for unit in roster}
     if any(type(cost) is not int or cost <= 0 for cost in costs.values()):
@@ -1272,7 +1285,7 @@ def assign_execution_unit_owners(roster):
         owner = min(range(CI_SHARD_COUNT), key=lambda index: (loads[index], index))
         owners[unit["id"]] = owner
         loads[owner] += costs[unit["id"]]
-    return [dict(unit, owner=owners[unit["id"]]) for unit in roster]
+    return [dict(unit, owner=owner_map[owners[unit["id"]]]) for unit in roster]
 
 
 def primary_execution_order(roots):

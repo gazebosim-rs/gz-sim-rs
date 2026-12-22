@@ -1370,33 +1370,50 @@ class CiCostAwareOwnership(unittest.TestCase):
     def test_longest_work_is_balanced_without_changing_order_identity_or_payload(self):
         # IDs deliberately share the old hash bucket. The independent numeric
         # oracle includes shard zero's 100-second auxiliary reservation.
-        units = [self.unit(1+4*i) for i in range(8)]
-        costs = dict(zip((u["id"] for u in units), (90000,80000,70000,60000,50000,40000,30000,20000)))
-        original = json.dumps(units, sort_keys=True)
-        expected = dict(zip((u["id"] for u in units), (1,2,3,0,0,3,2,1)))
-        for ordering in (units, list(reversed(units)), units[3:]+units[:3]):
-            with patch.object(verify, "execution_unit_cost", side_effect=lambda u: costs[u["id"]]):
-                assigned = verify.assign_execution_unit_owners(ordering)
-            self.assertEqual([u["id"] for u in assigned], [u["id"] for u in ordering])
-            self.assertEqual({u["id"]:u["owner"] for u in assigned}, expected)
-            for before, after in zip(ordering, assigned):
-                self.assertEqual({k:v for k,v in after.items() if k != "owner"}, before)
-                self.assertIs(type(after["owner"]), int)
-        self.assertEqual(json.dumps(units, sort_keys=True), original)
-        loads = [10000,0,0,0]
-        for unit in units:
-            loads[expected[unit["id"]]] += costs[unit["id"]]
-        self.assertEqual(loads, [120000,110000,110000,110000])
-        self.assertLess(max(loads), sum(costs.values()) / 2)
+        policies = {
+            "cli": ("crates/gz-sim-cli/examples/unmeasured.rs", (0,1,2,3), (1,2,3,0,0,3,2,1)),
+            "primary": ("crates/gz-sim-scene/tests/unmeasured.rs", (0,2,3,1), (2,3,1,0,0,1,3,2)),
+            "scene": ("crates/gz-sim-scene/examples/unmeasured.rs", (0,3,1,2), (3,1,2,0,0,2,1,3)),
+        }
+        self.assertEqual(verify.CI_GROUP_OWNER_MAP, {group:row[1] for group,row in policies.items()})
+        for logical_owner in (1,2,3):
+            self.assertEqual({row[1][logical_owner] for row in policies.values()}, {1,2,3})
+        for group, (source, owner_map, oracle) in policies.items():
+            with self.subTest(group=group):
+                self.assertEqual(sorted(owner_map), [0,1,2,3])
+                self.assertEqual(owner_map[0], 0)
+                units = [self.unit(1+4*i, source) for i in range(8)]
+                costs = dict(zip((u["id"] for u in units), (90000,80000,70000,60000,50000,40000,30000,20000)))
+                original = json.dumps(units, sort_keys=True)
+                expected = dict(zip((u["id"] for u in units), oracle))
+                for ordering in (units, list(reversed(units)), units[3:]+units[:3]):
+                    with patch.object(verify, "execution_unit_cost", side_effect=lambda u: costs[u["id"]]):
+                        assigned = verify.assign_execution_unit_owners(ordering)
+                    self.assertEqual([u["id"] for u in assigned], [u["id"] for u in ordering])
+                    self.assertEqual({u["id"]:u["owner"] for u in assigned}, expected)
+                    for before, after in zip(ordering, assigned):
+                        self.assertEqual({k:v for k,v in after.items() if k != "owner"}, before)
+                        self.assertIs(type(after["owner"]), int)
+                self.assertEqual(json.dumps(units, sort_keys=True), original)
+                loads = [10000,0,0,0]
+                for unit in units:
+                    loads[expected[unit["id"]]] += costs[unit["id"]]
+                self.assertEqual(loads, [120000,110000,110000,110000])
+                self.assertLess(max(loads), sum(costs.values()) / 2)
 
     def test_equal_cost_ties_follow_unit_id_and_numeric_shard_not_input_order(self):
-        units = [self.unit(i) for i in range(8)]
-        with patch.object(verify, "execution_unit_cost", return_value=10000):
-            assigned = verify.assign_execution_unit_owners(list(reversed(units)))
-            repeated = verify.assign_execution_unit_owners(assigned)
-        self.assertEqual({u["id"]:u["owner"] for u in assigned},
-                         {u["id"]:owner for u,owner in zip(units, (1,2,3,0,1,2,3,0))})
-        self.assertEqual(assigned, repeated)
+        for source, oracle in (
+                ("crates/gz-sim-cli/examples/unmeasured.rs", (1,2,3,0,1,2,3,0)),
+                ("crates/gz-sim-scene/tests/unmeasured.rs", (2,3,1,0,2,3,1,0)),
+                ("crates/gz-sim-scene/examples/unmeasured.rs", (3,1,2,0,3,1,2,0))):
+            with self.subTest(source=source):
+                units = [self.unit(i, source) for i in range(8)]
+                with patch.object(verify, "execution_unit_cost", return_value=10000):
+                    assigned = verify.assign_execution_unit_owners(list(reversed(units)))
+                    repeated = verify.assign_execution_unit_owners(assigned)
+                self.assertEqual({u["id"]:u["owner"] for u in assigned},
+                                 {u["id"]:owner for u,owner in zip(units, oracle)})
+                self.assertEqual(assigned, repeated)
 
     def test_unknown_units_keep_positive_cost_and_auxiliary_capacity_without_omission(self):
         self.assertEqual(verify.CI_UNKNOWN_UNIT_COST, 100)
@@ -1407,7 +1424,9 @@ class CiCostAwareOwnership(unittest.TestCase):
             assigned = verify.assign_execution_unit_owners(units)
         self.assertEqual([u["owner"] for u in assigned], [1,2,3,1])
         self.assertEqual({u["id"] for u in assigned}, {u["id"] for u in units})
-        self.assertEqual(verify.assign_execution_unit_owners([]), [])
+        with patch.object(verify, "CI_GROUP_OWNER_MAP", {}), \
+                patch.object(verify, "execution_unit_cost", side_effect=AssertionError("empty group scheduled")):
+            self.assertEqual(verify.assign_execution_unit_owners([]), [])
 
     def test_static_costs_match_exact_source_package_target_and_split_case(self):
         case = "tests::feedback_comparison_records_both_native_lanes_and_first_loaded_intervals"
@@ -1454,6 +1473,10 @@ class CiCostAwareOwnership(unittest.TestCase):
             with self.subTest(cost=cost), patch.object(verify, "execution_unit_cost", return_value=cost), \
                     self.assertRaises(ValueError):
                 verify.assign_execution_unit_owners([unit])
+        for group in ("foreign", "renderer", "", None):
+            wrong = dict(unit, identity=dict(unit["identity"], group=group))
+            with self.subTest(group=group), self.assertRaisesRegex(ValueError, "supported execution group"):
+                verify.assign_execution_unit_owners([wrong])
         mixed = dict(self.unit(2), identity=dict(unit["identity"], group="primary"))
         for roster in ([unit, unit], [unit, mixed], [self.unit(i) for i in range(1025)]):
             with self.assertRaises(ValueError):

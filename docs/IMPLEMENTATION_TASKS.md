@@ -1,3 +1,16 @@
+# R24 current bounded task: workload-group placement
+
+Start from accepted R23 `4786de48b6f2be17c7b5357f210ee7eef8b25ea6`.
+The production author owns the fixed group maps in the existing assignment
+helper. The regression author owns deterministic ownership and exact-unit proof
+controls. Root owns documentation, integration, policy bindings and operations;
+independent review overlaps implementation and reconstructs the ownership maps
+in the maintained official audit. Complete the whole batch before tests or lint.
+See [R24_GROUP_PLACEMENT.md](R24_GROUP_PLACEMENT.md). Preserve all resource and
+qualification gates; measure actual timing without treating estimates as results.
+
+Historical checkpoints follow.
+
 # R23 current bounded task: pressure scenario balancing
 
 Start from accepted R22 `85edf3b56c74d6725653427cc2779a3ac3cbbb4b`.

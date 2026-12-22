@@ -1,3 +1,15 @@
+## R24 workload-group placement
+
+After the unchanged longest-estimated-work assignment, map logical shard labels
+with CLI `[0,1,2,3]`, primary `[0,2,3,1]` and scene `[0,3,1,2]`. These bijections
+keep auxiliary shard zero and each group's complete unit/cost multiset unchanged.
+Producer, finalizer and independent audit must agree on exact ownership; missing,
+duplicate, substituted and wrong-owner evidence still fails. Keep the same
+process limits, ordered unit rosters, assertions and coverage. Complete regression
+source and independent review before one consolidated cycle. Compare actual
+workflow/producer timings; sums of overlapping unit times are not elapsed time.
+See [the R24 contract](R24_GROUP_PLACEMENT.md).
+
 ## R23 pressure scenario partition
 
 Qualification uses nine explicit pressure cells under the existing two process

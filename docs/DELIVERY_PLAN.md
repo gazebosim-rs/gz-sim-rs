@@ -1,3 +1,20 @@
+# Current delivery: R24 workload-group placement
+
+R23 is accepted at Main `4786de48b6f2be17c7b5357f210ee7eef8b25ea6`. R24 applies fixed
+per-group permutations after the unchanged cost-based CI assignment: CLI keeps
+its labels, primary rotates nonzero labels once, and scene rotates them twice.
+Keep shard zero, every whole test unit, its identity and order, all assertions,
+process limits, coverage and evidence unchanged. This spreads the longest group
+units across different runners without adding work or CPU slots.
+See [the R24 contract](R24_GROUP_PLACEMENT.md). Complete implementation, regression
+source, documentation and independent review before one consolidated required
+verification cycle. Reuse warm caches and valid evidence; retain hooks, strict
+coverage, hosted CI, independent audits and exact Main reuse/downstream proof.
+Report actual inclusive time and measured changes, including regressions; the
+placement estimates do not promise a wall-time speedup. Preserve Fuel, the live
+demo, pending/frozen trees and original evidence. No new package or tag is selected.
+Workspace WORK_LOG.md records current results. Historical checkpoints follow.
+
 # Current delivery: R23 pressure workload balancing; R24 follows
 
 R22 is accepted at Main `85edf3b56c74d6725653427cc2779a3ac3cbbb4b`. The owner authorized
