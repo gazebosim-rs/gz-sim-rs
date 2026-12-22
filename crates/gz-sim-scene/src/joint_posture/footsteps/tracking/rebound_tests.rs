@@ -344,7 +344,22 @@ fn a_partial_catch_requires_both_planned_load_and_a_double_weight_peak() {
         panic!("the full catch is independent of the next swing");
     };
     assert!(!full.walking_partial);
-    for stand in [PartialHandoff::Stand, PartialHandoff::StepThenStand] {
+    let FirstReturn::WatchingRecoil {
+        delay_ms: cruise_delay,
+        gains: cruising,
+        ..
+    } = phase(2., threshold_tail, PartialHandoff::TwoStepsThenStand)
+    else {
+        panic!("the two-placement handoff must cushion the qualifying partial catch");
+    };
+    assert_eq!(cruise_delay, walking_delay);
+    assert!(cruising.walking_partial);
+    assert_eq!(cruising.reaction, walking.reaction);
+    for stand in [
+        PartialHandoff::Stand,
+        PartialHandoff::StepThenStand,
+        PartialHandoff::TwoStepsThenStand,
+    ] {
         assert!(matches!(
             phase(2., threshold_tail - 1e-12, stand),
             FirstReturn::Ineligible

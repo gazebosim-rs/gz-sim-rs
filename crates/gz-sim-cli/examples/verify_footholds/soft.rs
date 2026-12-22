@@ -5,6 +5,8 @@ use super::{Args, Cohort, Lane, Result, Run, STEPS, Value, errors, json};
 use std::path::Path;
 #[path = "soft/continuity.rs"]
 mod continuity;
+#[path = "soft/footprint.rs"]
+mod footprint;
 #[path = "soft/loads.rs"]
 mod loads;
 #[path = "soft/planted.rs"]

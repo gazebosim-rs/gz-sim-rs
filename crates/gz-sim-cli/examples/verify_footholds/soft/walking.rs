@@ -1,14 +1,17 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
 //! Rebuild the supporting leg's gait command from the preceding solved sensor interval.
-use super::{Result, loads::Load};
+use super::{
+    Result,
+    loads::{ControlInterval, Load},
+};
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Deserialize, PartialEq)]
 pub(super) struct WalkingSupport {
     step_index: usize,
     bracing_foot: usize,
-    leg_shortening_m: f64,
+    pub(super) leg_shortening_m: f64,
     ankle_roll_reference_rad: f64,
     ankle_roll_adjustment_rad: f64,
     base_ankle_roll_rad: f64,
@@ -38,7 +41,7 @@ pub(super) fn check_sensors(row: &Load) -> Result<()> {
     Ok(())
 }
 
-fn rise(t: f64, start: f64, end: f64) -> f64 {
+pub(super) fn rise(t: f64, start: f64, end: f64) -> f64 {
     let u = ((t - start) / (end - start)).clamp(0., 1.);
     (u * std::f64::consts::FRAC_PI_2).sin().powi(2)
 }
@@ -66,12 +69,12 @@ fn expected(
 pub(super) fn check_command(
     row: &Load,
     bounds: Option<[f64; 2]>,
-    tick: usize,
-    step_index: usize,
-    first_impact_ms: usize,
-    mass_kg: f64,
+    interval: ControlInterval,
     preceding: Option<&Load>,
+    footprint_ankle: Option<f64>,
 ) -> Result<()> {
+    let tick = interval.tick;
+    let step_index = interval.step;
     let Some([lower, upper]) = bounds else {
         if row.walking_support_adjustment.is_some() {
             return Err(format!("unearned walking-support command at {} ms", tick + 1).into());
@@ -81,16 +84,16 @@ pub(super) fn check_command(
     let prev = preceding.ok_or("walking-support command on reset")?;
     let brace = step_index % 2;
     let foot = 1 - brace;
-    let phase = (tick - 3000 * step_index) as f64 * (7000. / 3000.);
+    let phase = interval.phase();
     let up = prev
         .sole_up_local
         .ok_or("missing incoming sole orientation")?[brace];
     let rate = prev
         .foot_roll_rate_rad_s
         .ok_or("missing incoming sole angular rate")?[brace];
-    let weight = mass_kg * 9.81 * 0.001;
+    let weight = interval.weight_impulse();
     let forces = [foot, brace].map(|i| prev.upward_impulse_ns[i] / weight);
-    let age = tick.checked_sub(first_impact_ms).map(|dt| dt + 1);
+    let age = interval.age();
     let (stroke, roll) = expected(age, phase, forces, up, rate);
     // For this level-sole gait the unadjusted ankle target opposes the hip target.
     let [hip, actual_ankle] = row
@@ -100,7 +103,12 @@ pub(super) fn check_command(
     let applied_target = (base + roll).clamp(lower, upper);
     let applied = applied_target - base;
     let near = |a: f64, b: f64| (a - b).abs() <= 1e-14;
-    if !near(actual_ankle, applied_target) {
+    let expected_ankle = if stroke == 0. && !(4100.0..7000.0).contains(&phase) {
+        footprint_ankle.unwrap_or(applied_target)
+    } else {
+        applied_target
+    };
+    if !near(actual_ankle, expected_ankle) {
         return Err(format!(
             "actual bracing ankle reference disagrees at {} ms",
             tick + 1
@@ -200,11 +208,16 @@ mod tests {
             check_command(
                 row,
                 eligible.then_some([-0.4, 0.4]),
-                tick,
-                8,
-                landing,
-                75.,
+                ControlInterval {
+                    tick,
+                    step: 8,
+                    steps: 9,
+                    touchdown: landing,
+                    mass_kg: 75.,
+                    follows_partial: eligible,
+                },
                 Some(previous),
+                None,
             )
         };
         assert!(check(&row, &previous, true).is_ok());
