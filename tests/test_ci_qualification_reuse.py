@@ -100,7 +100,7 @@ class ExactReviewQualification(unittest.TestCase):
             with self.subTest(mutation=mutation): self.assertFalse(self.valid(artifacts=artifacts))
 
     def test_job_scoped_proof_allows_queue_age_but_bounds_each_role_and_its_upload(self):
-        run = dict(self.run, updated_at='2026-12-14T23:55:00Z')
+        run = dict(self.run, created_at='2026-12-14T22:44:00Z', updated_at='2026-12-14T23:55:00Z')
         jobs, artifacts = deepcopy(self.jobs), deepcopy(self.artifacts)
         for job in jobs['jobs']:
             job.update(started_at='2026-12-14T23:35:00Z', completed_at='2026-12-14T23:55:00Z')
@@ -113,7 +113,7 @@ class ExactReviewQualification(unittest.TestCase):
         self.assertTrue(reuse.complete_proof(run, jobs, artifacts, self.sha, self.now, before, per_job=True))
         for fault in ('long_job', 'future_start', 'early_artifact', 'late_artifact', 'wrong_role_time'):
             bad_jobs, bad_artifacts = deepcopy(jobs), deepcopy(artifacts)
-            if fault == 'long_job': bad_jobs['jobs'][0]['started_at'] = '2026-12-14T23:11:00Z'
+            if fault == 'long_job': bad_jobs['jobs'][0]['started_at'] = '2026-12-14T22:50:00Z'
             elif fault == 'future_start': bad_jobs['jobs'][0]['started_at'] = '2026-12-14T23:56:00Z'
             elif fault == 'early_artifact': bad_artifacts['artifacts'][0]['created_at'] = '2026-12-14T23:34:59Z'
             elif fault == 'late_artifact': bad_artifacts['artifacts'][0]['updated_at'] = '2026-12-14T23:55:01Z'
@@ -321,7 +321,7 @@ class ExactReviewQualification(unittest.TestCase):
             subprocess.run(['git', 'add', 'Cargo.toml', 'src/lib.rs'], cwd=root, check=True, timeout=5)
         environment = dict(CHECK_NAME='verify-core-inputs' if profile == 'headless' else 'verify-core-renderer',
             GITHUB_RUN_ID='20', GITHUB_RUN_ATTEMPT='2', GZ_CI_RUN_NAME='profiles-ci-20-2',
-            GZ_VERIFY_DEADLINE=str(time.monotonic()+300), GZ_VERIFY_WORK_SECONDS='2640',
+            GZ_VERIFY_DEADLINE=str(time.monotonic()+300), GZ_VERIFY_WORK_SECONDS='3600',
             GZ_VERIFY_CI_SHARD_INDEX='0', GZ_VERIFY_CI_SHARD_COUNT='4')
         flag = '--ci-headless-core' if profile == 'headless' else '--ci-renderer-core'
         report = dict(build_cache_namespace=str(selected),
@@ -372,7 +372,7 @@ class ExactReviewQualification(unittest.TestCase):
                 error="CalledProcessError(1, ['python3', 'verify.py'])")))
             report.chmod(0o600)
             env = dict(self.environment, GITHUB_OUTPUT=str(output),
-                       GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='2640', CHECK_NAME='verify-core-inputs',
+                       GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS='3600', CHECK_NAME='verify-core-inputs',
                        GZ_VERIFY_CI_SHARD_INDEX='0', GZ_VERIFY_CI_SHARD_COUNT='4',
                        GZ_VERIFY_BUILD_CACHE=str(base), GITHUB_WORKSPACE=str(root), TAR_OPTIONS='',
                        GITHUB_ACTIONS='true', GZ_CACHE_MUTABLE_CHECKOUT='1')
@@ -832,7 +832,7 @@ class ExactReviewQualification(unittest.TestCase):
                 self.assertTrue(self.valid(run=run, jobs=jobs, artifacts=artifacts))
 
     def test_global_creation_deadline_cannot_be_renewed_by_a_late_successful_shard(self):
-        for late in ('2026-12-14T23:44:00Z', '2026-12-14T23:45:00Z'):
+        for late in ('2026-12-15T00:00:00Z', '2026-12-15T00:01:00Z'):
             for mutation in ('job', 'artifact', 'run'):
                 run, jobs, artifacts = deepcopy(self.run), deepcopy(self.jobs), deepcopy(self.artifacts)
                 if mutation == 'job': jobs['jobs'][1]['completed_at'] = late
@@ -1227,7 +1227,7 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
             elif mutation=='missing_retention':job['steps'].pop(2)
             elif mutation=='missing_artifact':self.refresh_artifacts['artifacts']=[]
             elif mutation=='bad_digest':self.refresh_artifacts['artifacts'][0]['digest']='sha256:unknown'
-            elif mutation=='late':job['completed_at']='2026-12-15T00:44:00Z'
+            elif mutation=='late':job['completed_at']='2026-12-15T01:00:00Z'
             elif mutation=='bad_index':env['GZ_CI_RENDERER_INDEX_SHA_3']=''
             self.refresh_jobs['total_count']=len(self.refresh_jobs['jobs'])
             self.refresh_artifacts['total_count']=len(self.refresh_artifacts['artifacts'])
@@ -1329,7 +1329,7 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
                     jobs=deepcopy(original_jobs)
                     refreshed=next(row for row in jobs['jobs']if row['name']=='verify-core-renderer (3)')
                     if defect=='skipped_refresh_verifier':refreshed['steps'][0]['conclusion']='skipped'
-                    else:refreshed['completed_at']='2026-12-15T00:44:00Z'
+                    else:refreshed['completed_at']='2026-12-15T01:00:00Z'
                     with self.subTest(event=event,defect=defect),patch.object(reuse,'recovery_git',side_effect=self.git):
                         self.assertIsNone(reuse.lookup(env,fetch,datetime(2026,12,15,1,5,tzinfo=timezone.utc),
                             log_fetch=lambda job:self.logs[job],source_policy=self.policy))
@@ -1346,9 +1346,9 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
             elif mutation=='executed_producer':jobs['jobs'][0]['conclusion']='success'
             elif mutation=='executed_setup':jobs['jobs'][0]['steps']=[dict(name='setup',conclusion='success')]
             elif mutation=='failed_final':jobs['jobs'][-1]['conclusion']='failure'
-            elif mutation=='late_final':jobs['jobs'][-1]['completed_at']='2026-12-15T00:44:00Z'
-            elif mutation=='late_artifact':artifacts['artifacts'][0]['updated_at']='2026-12-15T00:44:00Z'
-            elif mutation=='late_run':run['updated_at']='2026-12-15T00:44:00Z'
+            elif mutation=='late_final':jobs['jobs'][-1]['completed_at']='2026-12-15T01:00:00Z'
+            elif mutation=='late_artifact':artifacts['artifacts'][0]['updated_at']='2026-12-15T01:00:00Z'
+            elif mutation=='late_run':run['updated_at']='2026-12-15T01:00:00Z'
             elif mutation=='bad_digest':artifacts['artifacts'][0]['digest']='sha256:unknown'
             elif mutation=='foreign_log_pair':
                 self.logs[jobs['jobs'][-1]['id']]=self.runner_log('python3 scripts/ci_qualification_reuse.py --prepare-recovery',
@@ -2064,7 +2064,7 @@ class R15FinalizerOnlyRecovery(unittest.TestCase):
         for fault in ('long_finalizer','late_upload','extra_refresh_artifact','failed_finalizer','missing_tooling','failed_tooling'):
             r,j,a=deepcopy((run,jobs,artifacts))
             final=next(row for row in j['jobs']if row['name']=='verify-core')
-            if fault=='long_finalizer':final['started_at']='2026-12-15T00:16:00Z'
+            if fault=='long_finalizer':final.update(started_at='2026-12-15T00:16:00Z',completed_at='2026-12-15T01:16:00Z');r['updated_at']='2026-12-15T01:16:10Z'
             elif fault=='late_upload':a['artifacts'][0]['updated_at']='2026-12-15T01:00:01Z'
             elif fault=='extra_refresh_artifact':a['artifacts'].append(dict(a['artifacts'][0],id=999,name='core-renderer-inputs-shard3-20-2'));a['total_count']+=1
             elif fault=='missing_tooling':final['steps']=[step for step in final['steps']if step['name']!='Run fresh recovery tooling regressions']

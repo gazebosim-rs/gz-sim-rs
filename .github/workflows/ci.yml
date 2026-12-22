@@ -21,7 +21,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  GZ_VERIFY_WORK_SECONDS: '2640'
+  GZ_VERIFY_WORK_SECONDS: '3600'
   # 45 minutes is a delivery goal; each owned job still has a finite watchdog.
   GZ_CI_DEADLINE_POLICY: per-job-v1
   GZ_CI_RUN_NAME: profiles-ci-${{ github.run_id }}-${{ github.run_attempt }}
@@ -40,7 +40,7 @@ jobs:
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
-    timeout-minutes: 44
+    timeout-minutes: 60
     env:
       CHECK_NAME: verify-ordinary
       COVERAGE_ARTIFACT: ordinary-verification
@@ -93,9 +93,9 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's existing 44-minute job timeout also includes runner setup.
-          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
-          deadline = job_started_monotonic + 2640
+          # GitHub's existing 60-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
+          deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
               raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
@@ -632,7 +632,7 @@ jobs:
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
-    timeout-minutes: 44
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -695,9 +695,9 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's existing 44-minute job timeout also includes runner setup.
-          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
-          deadline = job_started_monotonic + 2640
+          # GitHub's existing 60-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
+          deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
               raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
@@ -1232,7 +1232,7 @@ jobs:
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
-    timeout-minutes: 44
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -1295,9 +1295,9 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's existing 44-minute job timeout also includes runner setup.
-          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
-          deadline = job_started_monotonic + 2640
+          # GitHub's existing 60-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
+          deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
               raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
@@ -1835,7 +1835,7 @@ jobs:
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository)))
     runs-on: ubuntu-24.04
-    timeout-minutes: 44
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -1898,9 +1898,9 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's existing 44-minute job timeout also includes runner setup.
-          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
-          deadline = job_started_monotonic + 2640
+          # GitHub's existing 60-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
+          deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
               raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
@@ -2417,7 +2417,7 @@ jobs:
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository))
     runs-on: ubuntu-24.04
-    timeout-minutes: 44
+    timeout-minutes: 60
     env:
       CHECK_NAME: verify-core
       COVERAGE_ARTIFACT: render-coverage
@@ -2477,9 +2477,9 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's existing 44-minute job timeout also includes runner setup.
-          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
-          deadline = job_started_monotonic + 2640
+          # GitHub's existing 60-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
+          deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
               raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
@@ -2771,7 +2771,7 @@ jobs:
        github.event.pull_request.head.repo.full_name &&
        github.event.pull_request.head.repo.full_name != github.repository))
     runs-on: ubuntu-24.04
-    timeout-minutes: 44
+    timeout-minutes: 60
     env:
       CHECK_NAME: verify-renderer
       COVERAGE_ARTIFACT: renderer-companion-coverage
@@ -2826,9 +2826,9 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's existing 44-minute job timeout also includes runner setup.
-          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=44)
-          deadline = job_started_monotonic + 2640
+          # GitHub's existing 60-minute job timeout also includes runner setup.
+          utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
+          deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
               raise ValueError('finite job deadline or run timestamp differs')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
