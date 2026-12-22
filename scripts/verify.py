@@ -1816,7 +1816,7 @@ def pressure_compiler_allocation(env, directory):
         if identity(os.fstat(descriptor)) != identity(pin):
             raise ValueError("Cargo jobserver descriptor differs")
         # Cargo owns one implicit slot. Three tokens provide the remaining slots;
-        # two are leased to the unchanged pressure processes before Cargo starts.
+        # two are leased to the complete two-worker pressure batch before Cargo starts.
         if os.write(descriptor, b"+++") != 3 or os.read(descriptor, 2) != b"++":
             raise ValueError("Cargo jobserver allocation failed")
         released = set(); lock = threading.Lock()

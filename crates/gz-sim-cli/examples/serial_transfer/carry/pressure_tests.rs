@@ -46,34 +46,95 @@ fn lower_friction_shelf_edge_and_three_clocks() -> Result<()> {
     assert!(cycle::Cadence::new(Duration::from_millis(1), 3).is_err());
     Ok(())
 }
-fn pressure_matrix(us: u64, control: u64, start: u64, duration: u64) -> Result<()> {
+fn pressure_cell(us: u64, control: u64, start: u64, duration: u64, mu: f64, n: u32) -> Result<()> {
     let out = std::env::var_os("GZ_SERIAL_PRESSURE_OUTPUT").map(PathBuf::from);
     if let Some(p) = &out {
         std::fs::create_dir_all(p)?;
     }
+    let xml = fixture(us, mu)?;
+    let cmd = format!("{start},{duration},{n}").parse::<pull::Pull>()?;
+    for (mode, tag) in [
+        (Trial::ObserveCarry, "observe"),
+        (Trial::DirectCarry, "direct"),
+        (Trial::GuardedCarry, "guarded"),
+    ] {
+        let o = repeated_clock(&xml, mode, 4000, control, Some(cmd))?;
+        if let Some(p) = &out {
+            let name = format!("p{us}-c{control}-u{mu}-n{n}-t{start}-d{duration}-{tag}");
+            std::fs::write(p.join(format!("{name}.sdf")), &xml)?;
+            std::fs::write(
+                p.join(format!("{name}.json")),
+                serde_json::to_vec_pretty(&o)?,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn pressure_matrix(us: u64, control: u64, start: u64, duration: u64) -> Result<()> {
     for (mu, n) in [(0.28, 0), (0.28, 6), (0.28, 8), (0.28, 12), (0.35, 8)] {
         if control == 1 && mu == 0.35 {
             continue;
         }
-        let xml = fixture(us, mu)?;
-        let cmd = format!("{start},{duration},{n}").parse::<pull::Pull>()?;
-        for (mode, tag) in [
-            (Trial::ObserveCarry, "observe"),
-            (Trial::DirectCarry, "direct"),
-            (Trial::GuardedCarry, "guarded"),
-        ] {
-            let o = repeated_clock(&xml, mode, 4000, control, Some(cmd))?;
-            if let Some(p) = &out {
-                let name = format!("p{us}-c{control}-u{mu}-n{n}-t{start}-d{duration}-{tag}");
-                std::fs::write(p.join(format!("{name}.sdf")), &xml)?;
-                std::fs::write(
-                    p.join(format!("{name}.json")),
-                    serde_json::to_vec_pretty(&o)?,
-                )?;
-            }
-        }
+        pressure_cell(us, control, start, duration, mu, n)?;
     }
     Ok(())
+}
+
+// Qualification selects these independent cells, never the legacy aggregate
+// wrappers as well. Every cell keeps all three cold/reset comparisons unchanged.
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_half_ms_mu028_n0() -> Result<()> {
+    pressure_cell(500, 2, 6201, 64, 0.28, 0)
+}
+
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_half_ms_mu028_n6() -> Result<()> {
+    pressure_cell(500, 2, 6201, 64, 0.28, 6)
+}
+
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_half_ms_mu028_n8() -> Result<()> {
+    pressure_cell(500, 2, 6201, 64, 0.28, 8)
+}
+
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_half_ms_mu028_n12() -> Result<()> {
+    pressure_cell(500, 2, 6201, 64, 0.28, 12)
+}
+
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_half_ms_mu035_n8() -> Result<()> {
+    pressure_cell(500, 2, 6201, 64, 0.35, 8)
+}
+
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_historical_mu028_n0() -> Result<()> {
+    pressure_cell(1000, 1, 6200, 65, 0.28, 0)
+}
+
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_historical_mu028_n6() -> Result<()> {
+    pressure_cell(1000, 1, 6200, 65, 0.28, 6)
+}
+
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_historical_mu028_n8() -> Result<()> {
+    pressure_cell(1000, 1, 6200, 65, 0.28, 8)
+}
+
+#[test]
+#[ignore = "three physical reaction, control and reset comparisons"]
+fn serial_pressure_historical_mu028_n12() -> Result<()> {
+    pressure_cell(1000, 1, 6200, 65, 0.28, 12)
 }
 
 #[test]

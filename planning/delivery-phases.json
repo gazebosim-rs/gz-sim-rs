@@ -2,8 +2,8 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-22",
-  "execution_state": "R22 implementation, regression and independent Source review; final checks not started",
-  "current_phase": "R22",
+  "execution_state": "R23 implementation, regression and independent source review; R24 authorized next",
+  "current_phase": "R23",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [
     {
@@ -22267,7 +22267,7 @@
   "resumed_at": "2026-11-02T22:33:50.311634Z",
   "phase_started_at": "2026-12-22",
   "active_phases": [
-    "R22"
+    "R23"
   ],
   "execution_policy": "D30\u2013D32: disjoint bounded Scene and Server source work may run in parallel with independent review. Root owns shared integration and serial heavy execution. Complete implementation, regressions and guides precede consolidated checks. All accepted-predecessor, hosted, official and publication gates remain mandatory.",
   "parallel_groups": [
@@ -23808,8 +23808,8 @@
     }
   ],
   "acceptance_boundary": "R1 is accepted at its explicit supported Linux CPU/source-profile boundary after all mandatory qualification, exact Main/tag and anonymous public six-asset readbacks. Original failures, actor unknown exit, cancelled obligations and historical metrics remain distinct; broader retained scope is not completed.",
-  "current_delivery_group": "R22",
-  "current_development_phase": "R22",
+  "current_delivery_group": "R23",
+  "current_development_phase": "R23",
   "board": {
     "updated_at": "2026-12-17T18:34:36.796507+00:00",
     "current": {
@@ -23978,7 +23978,7 @@
     "hosted_attempt": 1,
     "hosted_success": true
   },
-  "current_development_task": "Bounded streaming decode of one authenticated object archive without the intermediate expanded tar; preserve all proof and process gates.",
+  "current_development_task": "Balance unchanged pressure scenarios within the existing two process slots",
   "backend_retirement_source_preparation": {
     "decision": "D33",
     "owner_directed_at": "2026-11-17",
@@ -70825,7 +70825,7 @@
     "Main_automatic_CI_claimed": false,
     "semantic_version_tag_or_new_release_created": false
   },
-  "active_phases_scope": "R22 streaming authenticated object decode; measure actual stage and total elapsed time",
+  "active_phases_scope": "R23 pressure cell partition; after acceptance select and complete R24",
   "next_R10_selection": {
     "id": "R10",
     "title": "Bounded compound contact attribution",
@@ -74795,7 +74795,7 @@
   },
   "current_R22_selection": {
     "id": "R22",
-    "state": "IMPLEMENTATION_AND_REVIEW",
+    "state": "ACCEPTED_SHIPPED",
     "title": "Bounded streaming decode of authenticated coverage objects",
     "scope": "Stream one authenticated zstd object archive into validated tar extraction through a narrow extension of the maintained process owner; avoid the intermediate expanded-tar write/read. Keep profile ordering and logical object mapping unchanged.",
     "dependencies": [
@@ -74814,6 +74814,63 @@
     },
     "acceptance": "Finish implementation/regressions/docs and independent source review before one consolidated required cycle. Preserve compressed archive SHA/size/custody, all member allowlists/mode/size/PAX/link/traversal/sparse/duplicate controls, exact closure, hashes/ELF/owner mapping, strict coverage, hooks/hosted/local/official audits and Main reuse. Count ALL expanded bytes including headers and padding under the existing bound; require bounded valid end padding, decoder EOF and actual zero exit. Preserve original deadline, 180s decoder cap, bounded buffering/stderr, owned process-group TERM/KILL/reap, resource floors and identity-guarded cleanup. Regress truncated/extra/oversized streams, parser failure, stderr pressure, cancellation and nonzero decoder. Measure actual stage and end-to-end time without an assumed speedup.",
     "next_safe_action": "After R21 acceptance, inspect existing binary-process interfaces in an isolated candidate and implement only the narrow reviewed streaming path; frozen R21 and all original evidence remain unchanged.",
-    "contract": "docs/R22_STREAMING_OBJECT_DECODE.md"
-  }
+    "contract": "docs/R22_STREAMING_OBJECT_DECODE.md",
+    "accepted_commit": "85edf3b56c74d6725653427cc2779a3ac3cbbb4b"
+  },
+  "historical_current_fields_before_R23": {
+    "execution_state": "R22 implementation, regression and independent Source review; final checks not started",
+    "current_phase": "R22",
+    "current_delivery_group": "R22",
+    "current_development_phase": "R22",
+    "current_development_task": "Bounded streaming decode of one authenticated object archive without the intermediate expanded tar; preserve all proof and process gates.",
+    "active_phases_scope": "R22 streaming authenticated object decode; measure actual stage and total elapsed time",
+    "active_phases": [
+      "R22"
+    ]
+  },
+  "accepted_R22": {
+    "commit": "85edf3b56c74d6725653427cc2779a3ac3cbbb4b",
+    "review_run": 50989180279,
+    "main_run": 50996532166,
+    "main_downstream_run": 50996533391,
+    "acceptance": "../gz-sim-r22-streaming-object-decode-20261222/artifacts/r22/acceptance.json",
+    "checks": "All required gates passed; no waiver or replay"
+  },
+  "current_R23_selection": {
+    "id": "R23",
+    "state": "IMPLEMENTATION_AND_REVIEW",
+    "title": "Balance unchanged pressure scenarios within two existing process slots",
+    "scope": "Extract one existing friction/load cell body unchanged, expose a fixed explicit roster covering5 half-ms cells and4 historical cells (each retaining observe/direct/guarded modes), and have the maintained pressure owner run the exact roster through its existing workers=2 pool. Keep legacy aggregate entry points for manual compatibility; qualification must prove exact matrix union without omissions/duplicates and avoid rerunning aggregate plus partitions.",
+    "dependencies": [
+      "Accepted R22 exact Main and original pressure receipts",
+      "Independent design review of exact scenario union, two-slot Cargo leasing and evidence ownership"
+    ],
+    "evidence": {
+      "producer_analysis_sha256": "7047d5bb4bfbea9e489985efa3e5635eadd1cba6c863262122e3dd32312f6116",
+      "review_run": 50989180279,
+      "half_ms_seconds": 636.01,
+      "historical_seconds": 288.21,
+      "headless_verifier_seconds": 913,
+      "build_seconds": 0.59
+    },
+    "acceptance": [
+      "Same15 half-ms and12 historical physical scenarios, fixtures,0.5ms/1ms physics clocks, control cadence,pull timing,force and friction values.",
+      "Each scenario still executes cold and reset runs and asserts exact outcome+visual-frame equality in repeated_clock; no shorter simulated duration, weaker tolerance or removed assertion.",
+      "Same two total pressure slots, shared process cap, per-command output limits, original deadlines, cancellation,reaping and RAW capture.",
+      "Keep auxiliary ownership on shard0; every new process identity,source/executable hash,stdout/stderr and RAW is retained and independently joined to exact expected matrix membership.",
+      "Update pressure_compiler_allocation lease accounting carefully: leases represent the two concurrent slots, not two original case indices; do not issue one new Cargo token per finer unit or permit CPU over-allocation.",
+      "Fresh full local/hosted verification and independent coverage/provenance audits must confirm all old scenario assertions still execute.",
+      "Reject omitted or duplicated cells and aggregate-plus-cell double execution. Retain both Cargo leases until the entire two-worker batch joins, or release each only after its worker has no further cells and its final child is reaped. Never release a slot token per cell."
+    ],
+    "risks": [
+      "The measured slowest ordinary renderer terrain case is613.42s on shard1; reducing headless pressure may expose that as the next workflow critical path.",
+      "Headless runtime checks execute before coverage, and artifact packaging follows it; their full elapsed contribution is not isolated by these receipts.",
+      "Keep previous R21/R22 finalizer improvements and proof gates; do not spend another qualification cycle merely measuring a known pressure bottleneck."
+    ],
+    "performance": "Measure actual whole-cycle and pressure-stage timing; the arithmetic balancing opportunity is not a promised speedup.",
+    "next_safe_action": "After R22 acceptance and next-phase authorization, implement in an isolated candidate, complete regressions/docs and independent Source review before one consolidated cycle. Preserve frozen R22, all original evidence, Fuel and live demo.",
+    "independent_scope_review": "CLEAR",
+    "contract": "docs/R23_PRESSURE_CELLS.md"
+  },
+  "authorized_through_phase": "R24"
 }

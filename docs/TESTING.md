@@ -1,3 +1,14 @@
+## R23 pressure scenario partition
+
+Qualification uses nine explicit pressure cells under the existing two process
+slots, preserving all 27 physical scenarios and exact cold/reset comparisons.
+Legacy aggregate tests remain available manually but are not run alongside cells.
+CPU leases cover worker lifetime; case completion must not release extra slots.
+Receipts retain exact case membership, commands, channels, binary/source identity
+and RAW closure. See [the R23 contract](R23_PRESSURE_CELLS.md). Complete the whole
+implementation and independent review before tests; report measured wall time
+without summing concurrent case durations.
+
 # Test preservation and quality gates
 
 ## CI finalization timing

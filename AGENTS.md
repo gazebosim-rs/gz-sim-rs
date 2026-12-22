@@ -1,3 +1,18 @@
+# Current delivery: R23 pressure workload balancing; R24 follows
+
+R22 is accepted at Main `85edf3b56c74d6725653427cc2779a3ac3cbbb4b`. The owner authorized
+work through R24 without stopping. R23 partitions the unchanged pressure matrix
+into nine explicit friction/load cells under the existing two process slots.
+Retain all 27 physical scenarios, cold/reset comparisons, assertions and evidence;
+keep CPU leases until the worker batch retires. See [the R23 contract](docs/R23_PRESSURE_CELLS.md).
+Finish implementation, regressions, documentation and independent source review
+before one consolidated verification cycle. Reuse valid evidence and warm caches;
+retain hooks, strict coverage, hosted CI, independent audits and Main reuse proof.
+Measure actual timing, including all waits and publication. After R23 acceptance,
+select R24 from measured remaining work and complete it under the same gates.
+Preserve Fuel, the live demo, pending/frozen trees and original evidence. No new
+tag or package is selected. Workspace WORK_LOG.md records current results.
+
 # Current delivery: R22 bounded streaming object decode
 
 R21 is accepted at Main `a7cfec412961250caccdc4aa7dc31ca506b8b263`.

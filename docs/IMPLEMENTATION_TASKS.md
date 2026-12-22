@@ -1,3 +1,17 @@
+# R23 current bounded task: pressure scenario balancing
+
+Start from accepted R22 `85edf3b56c74d6725653427cc2779a3ac3cbbb4b`.
+The owner authorized completion and shipment through R24. R23 owns the pressure
+matrix helpers and explicit test cells, maintained local release process roster,
+Cargo lease coordination, their regression tests and documentation. Root owns
+integration, exact policy bindings, planning and all verification/publication.
+Independent review overlaps implementation and reviews the complete batch before
+any tests. See [R23_PRESSURE_CELLS.md](R23_PRESSURE_CELLS.md) for exact scenario,
+resource, evidence and acceptance requirements. R24 is selected after measured
+R23 acceptance; no speculative successor implementation is started now.
+
+Historical checkpoints follow.
+
 # R15 current bounded task and support boundary
 
 R14 is accepted on Main `32ac13ca92269147c12e8c3bc238dbac20c7f63d`.
