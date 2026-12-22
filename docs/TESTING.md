@@ -1,4 +1,64 @@
+## R24 workload-group placement
+
+After the unchanged longest-estimated-work assignment, map logical shard labels
+with CLI `[0,1,2,3]`, primary `[0,2,3,1]` and scene `[0,3,1,2]`. These bijections
+keep auxiliary shard zero and each group's complete unit/cost multiset unchanged.
+Producer, finalizer and independent audit must agree on exact ownership; missing,
+duplicate, substituted and wrong-owner evidence still fails. Keep the same
+process limits, ordered unit rosters, assertions and coverage. Complete regression
+source and independent review before one consolidated cycle. Compare actual
+workflow/producer timings; sums of overlapping unit times are not elapsed time.
+See [the R24 contract](R24_GROUP_PLACEMENT.md).
+
+## R23 pressure scenario partition
+
+Qualification uses nine explicit pressure cells under the existing two process
+slots, preserving all 27 physical scenarios and exact cold/reset comparisons.
+Legacy aggregate tests remain available manually but are not run alongside cells.
+CPU leases cover worker lifetime; case completion must not release extra slots.
+Receipts retain exact case membership, commands, channels, binary/source identity
+and RAW closure. See [the R23 contract](R23_PRESSURE_CELLS.md). Complete the whole
+implementation and independent review before tests; report measured wall time
+without summing concurrent case durations.
+
 # Test preservation and quality gates
+
+## CI finalization timing
+
+R21 records fixed-label `GZ_CI_STAGE_TIMING` JSON lines in existing verifier logs.
+Use them to distinguish input authentication, object decoding and validation,
+RAW merging, coverage exports and audit work. Selected archive counts describe
+the actual deduplicated workload; R19/R20 selected only shard 0 per profile.
+Nested stages overlap, so do not sum every line as total wall time. Workflow
+downloads and artifact uploads remain separate job-step timings.
+
+These records are diagnostic observations, not qualification receipts or passing
+tests. `returned` means the timed block returned; `raised` means it propagated an
+exception. A nonzero child result still fails at its existing acceptance check,
+even if its invocation returned normally. No timing value replaces an
+identity, provenance, coverage, resource, deadline or cleanup check. Compare full
+cycle time as well as individual stages, and do not infer a controlled speedup
+from different hosted runners. See [the R21 contract](R21_AGGREGATION_TIMING.md).
+
+## R22 streaming object decode
+
+R22 replaces the intermediate expanded tar with bounded binary streaming through
+the maintained process supervisor. The archive digest is still checked before
+decoding, and every extracted member retains its exact size, mode, content hash,
+ELF and logical-owner checks. Expanded-byte accounting includes metadata and
+padding, not just object payloads. Complete tar closure, decoder EOF and zero
+exit are separate requirements; parser completion alone is not success.
+`object_stream_decode` includes overlapping decompression and extraction, nested
+inside `selected_object_decode`. Do not add those two durations. If a failed
+consumer cannot retire within its cleanup allowance, its exact workspace is
+preserved and the operation fails; unrelated owned workspaces still clean up.
+
+Regression source covers binary preservation, stderr pressure, output limits,
+parser failure, cancellation, live-child timeout after EOF and malformed archive
+closure. Tests run only after the complete implementation/documentation batch and
+independent review. Compare the outer selected-object-decode stage against R21's
+219.309-second core measurement; report observed improvements or regressions and
+runner variation honestly. See [the R22 contract](R22_STREAMING_OBJECT_DECODE.md).
 
 ## Verification duration and unchanged evidence
 
@@ -256,8 +316,12 @@ Shard zero retains the full compiler graph and saves the shared cohort's compile
 cache. Each follower retains its executed test roots and non-test compiler
 executables, including CLI subprocesses. Aggregation authenticates each shard's
 physical binaries independently, including split test roots, while requiring
-matching compiler metadata. The companion restores compatible renderer products
-without a duplicate cache save. The hosted object transport is separately bounded to 1,500
+matching compiler metadata. Both renderer cohorts restore the canonical
+`verify-core-renderer` compiler-cache namespace, including compatible legacy
+renderer fallbacks. Only core-renderer shard zero admits and saves this shared
+cache; the companion remains a read-only consumer and still executes its own
+complete disjoint test roster. Ordinary and headless cache namespaces stay
+distinct. The hosted object transport is separately bounded to 1,500
 regular objects, 512 MiB per object, 16 GiB expanded and 8 GiB compressed per
 profile. Native tar and zstd level 1 avoid expensive recompression; exact numeric
 members exclude links and escaping paths. Finalizers use these authenticated
@@ -324,13 +388,33 @@ its missing output falls back to full verification. Aggregate input authenticati
 is mandatory and fails closed. Normal hooks and exact-commit qualification remain
 required before promotion.
 
+R20 retains a single metadata-lookup clock across requests and retries: the earlier
+of 30 seconds from lookup creation and the enclosing operation deadline. A GET
+may make at most three attempts, with 0.25s and 0.5s backoff, only for HTTP
+500/502/503/504, timeouts, reset/aborted connections or temporary DNS failure.
+HTTP 429 is classified as rate-limited and fails immediately; no Retry-After
+policy is inferred. Other HTTP errors, TLS/certificate errors, redirects,
+malformed/oversized responses and rejected proof are not retried. The 8 MiB
+response cap and five-second maximum socket idle timeout remain. Socket timeouts
+and late-result vetoes do not replace the enclosing hard process/job watchdog.
+
+Mandatory failures retain a literal diagnostic category (for example
+`api_transient_exhausted`, `run_identity`, `job_interval` or `artifact_interval`)
+without request URLs, credentials, response bodies or arbitrary exception text.
+Unexpected malformed metadata is `metadata_invalid`. Optional Main lookup still
+falls back to full checks; mandatory authentication never falls back to success.
+A successful retry must pass every original identity/provenance check. This does
+not diagnose the original suppressed R19 failure or permit mixing attempts.
+
 Pinned upstream cache restore/save steps retain only Cargo registry/git downloads
-and the owned `GZ_VERIFY_BUILD_CACHE` compiler lanes. Keys bind the job role,
+and the owned `GZ_VERIFY_BUILD_CACHE` compiler lanes. Keys bind the compiler cohort,
 OS/architecture, pinned compiler and actual native/image fingerprint, manifests,
 locks, configuration, instrumentation wrapper and profile contract. Cargo still
 checks its fingerprints; all tests, graphs and RAW are fresh. Never cache RAW,
 coverage evidence, passing status, Python environments or qualification results.
-Optional saves retain the existing v1 path lists, keys and cache version. The
+Optional saves retain the existing v1 path lists and cache version. R19 makes
+the existing core-renderer key canonical for both renderer cohorts; legacy
+renderer keys are restore-only, with no duplicate companion writer. The
 trusted completed guardian records its selected compiler namespace; admission
 binds that canonical owned direct child to the job's cache base. Save-only GNU
 `TAR_OPTIONS` names one fresh owned 0600 exclusion list under that namespace.
@@ -352,18 +436,22 @@ more than 120 seconds for saving. Exclusion content is at most 512 KiB; the sing
 `--exclude-from` option is at most 32 KiB, avoiding a large process environment.
 Only safe absolute ASCII paths without whitespace, quotes, backslashes or glob
 metacharacters are accepted. Save-only `ZSTD_CLEVEL=1`, the two-minute save cap,
-v1 path lists/keys/cache version, five-minute restore cap and original shared
-deadline remain unchanged. The companion restores compatible renderer products
+v1 path lists/cache version, five-minute restore cap and original shared
+deadline remain unchanged; renderer keys use the canonical namespace above.
+The companion restores compatible renderer products
 but does not upload a duplicate compiler cache. Existing full-base v1 archives
 remain restorable. Cargo validates restored executable fingerprints; all tests,
 RAW and qualification evidence remain fresh. Current executable admission uses
 6 GiB for headless, 8 GiB for renderer and 256 MiB for ordinary, retaining the
-current completed graph and existing priorities. The observed current archives
-total 5,391,636,545 compressed bytes. Larger-save compressed size, quota fit and
-whole-window improvements remain unproven until measured. The observed
-pair of 6.78 GB renderer archives exceeded the default 10 GB repository cache
-capacity and displaced headless products; the source exclusion addresses that
-concrete footprint without deleting local compiler products or evicting caches.
+current completed graph and existing priorities. Earlier retained measurements
+reported 5,391,636,545 compressed bytes and a prior pair of 6.78 GB renderer
+archives; those are historical observations, not the current cache footprint.
+The R18 inventory instead contained three simulator archives totaling 9.57 GB,
+including two approximately 3.26 GB renderer archives. Old R17 entries were
+absent despite compatible fingerprints; the cause of that turnover is unproven.
+R19 avoids the duplicate renderer write for future generations. Existing entries
+are not deleted, so immediate total-size reduction, quota fit and complete-cycle
+improvements must be measured rather than assumed.
 
 A same-repository review ref may start a fresh `workflow_dispatch` qualification.
 Its authenticated API `created_at` anchors the same 44-minute original deadline;
@@ -1037,15 +1125,17 @@ Every measured executable still joins by Cargo package ID and retains its named
 optimization, debug-assertion and overflow-check policy. This query does not
 resolve unrelated target-platform dependencies or use the network.
 
-CI execution ownership uses four equal stable identity buckets in each cohort:
-`owner = (int(unit_id, 16) - 1) % 4`. The unit identity and numerical workload
-are unchanged; expensive-case exceptions from the earlier two-shard schedule
-are retired. Existing measured long-first ordering remains. Every shard carries
-the complete Source/Cargo/context roster, and each assigned unit executes once
-with fresh RAW. Final aggregation rejects missing, extra, duplicate, wrong-owner
-or inconsistent inputs across all four producers. Auxiliary courses and eligible cache saves remain owned by shard0; followers
-retain their actual runtime objects for independent physical identity checks. Local staged
-verification remains complete and unsharded.
+CI execution ownership balances each complete cohort roster across four shards
+using deterministic measured-cost estimates. Unit identities and numerical
+workloads are unchanged. Longest estimated units are assigned first, with stable
+unit-ID ties and least-loaded/numeric-shard owner selection; shard zero reserves
+100 seconds per group for auxiliary work. See [R17's cost contract](R17_VERIFICATION_BALANCING.md).
+Every shard carries the complete Source/Cargo/context roster, and each assigned
+unit executes once with fresh RAW. Final aggregation independently reconstructs
+assignment and rejects missing, extra, duplicate, wrong-owner or inconsistent
+inputs. Auxiliary courses and eligible cache saves remain owned by shard zero;
+followers retain their actual runtime objects for physical identity checks.
+Local staged verification remains complete and unsharded.
 
 The following observations describe earlier scheduling attempts, not the current
 four-shard policy or a successful whole-cycle timing claim.
