@@ -37,7 +37,7 @@ pub(super) struct Drive {
     linear: [f64; 2],
     angular: [f64; 2],
     acceleration: [[f64; 2]; 2],
-    prepared_velocity: Option<[f64; 2]>,
+    prepared_velocity: [f64; 2],
     desired: [f64; 2],
     geometry: model::Geometry,
     odometry: Option<model::Odometry>,
@@ -93,18 +93,13 @@ impl Plan {
     }
 }
 
-// Local Gazebo velocity commands are constraint targets. The original Rapier-only
-// drive uses its existing acceleration-based motors. Both respect each wheel's effort cap.
+// Gazebo's wheel velocity commands are torque-capped constraint targets on every engine.
 fn validate_motor(
     backend: &PhysicsBackend,
     joint: JointId,
     motor: Option<JointVelocityMotor>,
 ) -> Result<(), PhysicsError> {
-    if backend.engine() == "multifidelity" {
-        backend.validate_joint_velocity_servo(joint, motor)
-    } else {
-        backend.validate_joint_velocity_motor(joint, motor)
-    }
+    backend.validate_joint_velocity_servo(joint, motor)
 }
 
 fn set_motor(
@@ -112,11 +107,7 @@ fn set_motor(
     joint: JointId,
     motor: Option<JointVelocityMotor>,
 ) -> Result<(), PhysicsError> {
-    if backend.engine() == "multifidelity" {
-        backend.set_joint_velocity_servo(joint, motor)
-    } else {
-        backend.set_joint_velocity_motor(joint, motor)
-    }
+    backend.set_joint_velocity_servo(joint, motor)
 }
 
 pub(super) fn build(
@@ -208,7 +199,7 @@ pub(super) fn build(
             linear: parameters.linear,
             angular: parameters.angular,
             acceleration: parameters.acceleration,
-            prepared_velocity: (backend.engine() == "multifidelity").then_some([0.0; 2]),
+            prepared_velocity: [0.0; 2],
             desired: [0.0; 2],
             geometry,
             odometry: Some(odometry),
@@ -583,7 +574,7 @@ fn active_drives(world: &World) -> Result<Vec<Entity>, DriveFault> {
 }
 
 struct MotorPlan {
-    prepared_velocity: Option<[f64; 2]>,
+    prepared_velocity: [f64; 2],
     entity: Entity,
     joints: [JointId; 2],
     motors: [JointVelocityMotor; 2],
@@ -603,21 +594,23 @@ fn apply(world: &mut World) {
                 .expect("preflighted original drive");
             let dt = world.resource::<UpdateInfo>().dt.as_secs_f64();
             // Gazebo prepares the speed in PostUpdate for the following physics tick.
-            let prepared_velocity = drive.prepared_velocity.map(|velocity| {
-                std::array::from_fn(|i| {
-                    let previous = velocity[i];
-                    let [min, max] = drive.acceleration[i];
-                    drive.desired[i].clamp(previous + min * dt, previous + max * dt)
-                })
+            let prepared_velocity: [f64; 2] = std::array::from_fn(|i| {
+                let previous = drive.prepared_velocity[i];
+                let [min, max] = drive.acceleration[i];
+                drive.desired[i].clamp(previous + min * dt, previous + max * dt)
             });
-            let applied = drive.prepared_velocity.unwrap_or(drive.desired);
-            let targets = drive
-                .geometry
-                .bounded_targets(applied[0], applied[1], drive.speed)
-                .map_err(|error| DriveFault {
-                    entity,
-                    message: error.to_string(),
-                })?;
+            let targets = |[linear, angular]: [f64; 2]| {
+                drive
+                    .geometry
+                    .bounded_targets(linear, angular, drive.speed)
+                    .map_err(|error| DriveFault {
+                        entity,
+                        message: error.to_string(),
+                    })
+            };
+            // The prepared speed drives the next tick; refuse a bad one now.
+            targets(prepared_velocity)?;
+            let targets = targets(drive.prepared_velocity)?;
             let motors = [
                 JointVelocityMotor {
                     target_velocity: targets[0],
@@ -737,7 +730,7 @@ fn reset(world: &mut World) {
         {
             let mut drive = world.get_mut::<Drive>(*entity).expect("selected drive");
             drive.desired = [0.0; 2];
-            drive.prepared_velocity = drive.prepared_velocity.map(|_| [0.0; 2]);
+            drive.prepared_velocity = [0.0; 2];
             drive.schedule.reset();
         }
         world.entity_mut(*entity).remove::<DiffDriveSample>();

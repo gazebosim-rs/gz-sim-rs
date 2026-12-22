@@ -672,13 +672,13 @@ class CiOrdinaryGuardian(unittest.TestCase):
                 source.write_text("pub fn fixture() {}\n")
                 manifest.chmod(0o644); source.chmod(0o644)
                 subprocess.run(["git", "add", "Cargo.toml", "src/lib.rs"], cwd=root, check=True, timeout=5)
-                began, deadline = 100.0, 100.0 + 44 * 60
+                began, deadline = 100.0, 100.0 + 60 * 60
                 now = [began]
                 base = root / "compiler-cache"
                 selected = base / ("a" * 64)
                 selected.mkdir(parents=True, mode=0o700); base.chmod(0o700)
                 (base / ".lock").write_bytes(b""); (base / ".lock").chmod(0o600)
-                environment = dict(GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS="2640",
+                environment = dict(GZ_VERIFY_DEADLINE=str(deadline), GZ_VERIFY_WORK_SECONDS="3600",
                     GITHUB_ACTIONS="true", GZ_CACHE_MUTABLE_CHECKOUT="1",
                     GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY="owner/repo", GITHUB_REF="refs/heads/review/test",
                     GITHUB_RUN_ID="20", GITHUB_RUN_ATTEMPT="2", GZ_CI_RUN_NAME="profiles-ci-20-2",
@@ -763,7 +763,7 @@ class CiOrdinaryGuardian(unittest.TestCase):
                           ["--ci-aggregate-core", "--ci-run-name", "profiles-ci-20-2", "--ci-inputs", "inputs"]]:
             with self.subTest(arguments=arguments), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                deadline = 100.0 + 44 * 60
+                deadline = 100.0 + 60 * 60
 
                 def failed_child(command, **kwargs):
                     self.assertEqual(float(kwargs["env"]["GZ_VERIFY_DEADLINE"]), deadline - 120)

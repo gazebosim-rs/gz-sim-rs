@@ -24,10 +24,10 @@ class VerificationBudgetTests(unittest.TestCase):
         environment = {}
         with patch.object(owner.time, "monotonic", return_value=100):
             deadline = owner.start_budget(environment)
-        self.assertEqual(deadline, 100 + 44 * 60)
+        self.assertEqual(deadline, 100 + 60 * 60)
         # The owner permits work past the former 29-minute cutoff, but no
         # nested phase may extend the original deadline or its cleanup reserve.
-        with patch.object(owner.time, "monotonic", return_value=100 + 35 * 60):
+        with patch.object(owner.time, "monotonic", return_value=100 + 51 * 60):
             self.assertEqual(owner.remaining_budget(environment), 9 * 60)
             self.assertEqual(owner.start_budget(environment), deadline)
         with patch.object(owner.time, "monotonic", return_value=deadline):
