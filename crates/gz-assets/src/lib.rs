@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Open Source Robotics Foundation
 // SPDX-License-Identifier: Apache-2.0
-//! Bounded local and cache-only Fuel SDF loading before simulation construction.
+//! Bounded local and Fuel SDF loading before simulation construction.
 pub mod mesh;
 
 use gz_fuel_tools::{FuelClient, ResourceKind};
@@ -55,6 +55,7 @@ pub struct LocalResources {
     warnings: Mutex<Vec<Warning>>,
     max_warnings: usize,
     fuel: Option<FuelClient>,
+    download: bool,
 }
 
 impl LocalResources {
@@ -70,6 +71,7 @@ impl LocalResources {
             warnings: Mutex::new(Vec::new()),
             max_warnings: 1024,
             fuel: None,
+            download: false,
         })
     }
 
@@ -77,6 +79,15 @@ impl LocalResources {
     /// Construction, URL parsing and cache lookup make no network request.
     pub fn with_cached_fuel(mut self, client: FuelClient) -> Self {
         self.fuel = Some(client);
+        self.download = false;
+        self
+    }
+
+    /// Like [`Self::with_cached_fuel`], but a cache miss downloads the model
+    /// and its dependencies into the client's cache instead of failing.
+    pub fn with_downloading_fuel(mut self, client: FuelClient) -> Self {
+        self.fuel = Some(client);
+        self.download = true;
         self
     }
 
@@ -144,9 +155,11 @@ impl LocalResources {
             let scheme = uri.split_once("://").map_or("", |(scheme, _)| scheme);
             if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
                 let id = client.parse(uri, ResourceKind::Model)?;
-                let path = client
-                    .cached(ResourceKind::Model, &id)
-                    .ok_or(AssetError::CacheMiss)?;
+                let path = match client.cached(ResourceKind::Model, &id) {
+                    Some(path) => path,
+                    None if self.download => client.download(ResourceKind::Model, &id, &[])?.path,
+                    None => return Err(AssetError::CacheMiss),
+                };
                 return self.read_path(&path);
             }
         }

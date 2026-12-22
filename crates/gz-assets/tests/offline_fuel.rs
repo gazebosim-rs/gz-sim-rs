@@ -163,3 +163,78 @@ fn producer_rejects_symlinked_cache_entry_without_treating_it_as_a_download_requ
         Err(AssetError::CacheMiss)
     ));
 }
+
+const DOWNLOADED: &str = "<sdf version='1.12'><model name='robot'/></sdf>";
+
+/// One model archive, as a Fuel server sends it.
+fn model_archive() -> Vec<u8> {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, body) in [
+        (
+            "model.config",
+            "<model><name>robot</name><sdf version='1.12'>model.sdf</sdf></model>",
+        ),
+        ("model.sdf", DOWNLOADED),
+    ] {
+        zip.start_file(name, stored).unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn downloading_fuel_fetches_a_missed_model_once_then_reads_it_from_the_cache() {
+    use std::io::{Read, Write};
+    let temp = TempDir::new().unwrap();
+    let cache = temp.path().join("cache");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0; 4096];
+        let n = stream.read(&mut request).unwrap();
+        let line = String::from_utf8_lossy(&request[..n])
+            .lines()
+            .next()
+            .unwrap()
+            .to_owned();
+        let body = model_archive();
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\n\
+             X-Ign-Resource-Version: 2\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .unwrap();
+        stream.write_all(&body).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        (line, listener)
+    });
+    let mut config = ClientConfig {
+        cache_location: cache.clone(),
+        servers: vec![ServerConfig {
+            url: format!("http://127.0.0.1:{port}"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    config.limits.request_timeout_ms = Some(5000);
+    let resolver = LocalResources::new(temp.path().into(), vec![], 4096)
+        .unwrap()
+        .with_downloading_fuel(FuelClient::new(config));
+    let uri = format!("http://127.0.0.1:{port}/1.0/alice/models/robot");
+
+    assert_eq!(resolver.load_uri(&uri).unwrap().xml, DOWNLOADED);
+    let (line, listener) = server.join().unwrap();
+    assert!(line.starts_with("GET /1.0/alice/models/robot/"), "{line}");
+    assert!(
+        cache
+            .join(format!("127.0.0.1%3A{port}/alice/models/robot/2/model.sdf"))
+            .is_file()
+    );
+    assert_eq!(resolver.load_uri(&uri).unwrap().xml, DOWNLOADED);
+    assert!(matches!(listener.accept(),Err(error) if error.kind()==std::io::ErrorKind::WouldBlock));
+}
