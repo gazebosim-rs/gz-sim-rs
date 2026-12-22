@@ -218,6 +218,23 @@ impl Target {
         (base, next - base)
     }
 
+    pub(super) fn leg_references(&self) -> [[f64; 5]; 2] {
+        std::array::from_fn(|side| {
+            let hip = self.hip_roll[side];
+            let ankle = if side == self.swing_foot {
+                -hip
+            } else {
+                self.bracing_ankle_roll.unwrap_or(-hip)
+            };
+            let [hip_pitch, knee, ankle_pitch] = self.sagittal[side];
+            [hip, ankle, hip_pitch, knee, ankle_pitch]
+        })
+    }
+
+    pub(super) fn swing_shorten_m(&self) -> f64 {
+        self.swing_shorten
+    }
+
     pub fn joint(&self, name: &str) -> Result<f64, gz_physics::PhysicsError> {
         if name == "spine_roll" {
             return Ok(0.);

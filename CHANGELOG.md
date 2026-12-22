@@ -9,6 +9,9 @@ Releases are semver git tags (D38). Earlier tags have no entries here; see
 
 Added:
 
+- A sensed-terrain walker can cushion a returning foot with two planned
+  placements ahead and use its measured footprint to steady the final landing.
+  The `terrain_walk` example supports up to twelve placements.
 - Worlds may declare the `Imu` and `UserCommands` world systems, and give
   `Sensors` the upstream default `<render_engine>ogre2</render_engine>`. Each
   is metadata only: IMU sensors and world controls already run without them.

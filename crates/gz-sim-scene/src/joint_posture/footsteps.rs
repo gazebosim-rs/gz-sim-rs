@@ -22,8 +22,8 @@ mod tracking;
 pub(super) use terrain::SensedStep;
 pub use terrain::{FootholdDecision, TouchdownSurface};
 pub use tracking::{
-    PlantedTransfer, RecontactCushion, SettlingSupportAdjustment, SoftTouchdown, TouchdownTracking,
-    WalkingSupportAdjustment,
+    FootprintSupportAdjustment, PlantedTransfer, RecontactCushion, SettlingSupportAdjustment,
+    SoftTouchdown, TouchdownTracking, WalkingSupportAdjustment,
 };
 pub mod trajectory;
 use inverse::SupportControl;
@@ -448,6 +448,14 @@ impl FootstepController {
         let weight_impulse_ns = ctl.mass() * self.gravity * 0.001;
         if let Some(step) = &mut ctl.foothold {
             self.track_landing(&mut target, step, be, tick, recovering, weight_impulse_ns)?;
+            self.track_returning_footprint(
+                &mut target,
+                step,
+                be,
+                tick,
+                recovering,
+                weight_impulse_ns,
+            )?;
             self.brace_walking_transfer(
                 &mut target,
                 step,
