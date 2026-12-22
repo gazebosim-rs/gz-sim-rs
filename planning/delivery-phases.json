@@ -2,7 +2,7 @@
   "schema_version": 1,
   "decision": "D30",
   "as_of": "2026-12-22",
-  "execution_state": "R25 implementation and independent review; walking release integration being located",
+  "execution_state": "R25 CI capacity correction: current finite watchdog and downstream cache churn; frozen prior failure preserved; review before affected verification",
   "current_phase": "R25",
   "clock": "Working days after explicit implementation resume; includes review and mandatory verification. Targets, not guarantees.",
   "phases": [

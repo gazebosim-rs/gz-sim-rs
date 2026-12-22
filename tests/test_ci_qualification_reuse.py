@@ -113,13 +113,33 @@ class ExactReviewQualification(unittest.TestCase):
         self.assertTrue(reuse.complete_proof(run, jobs, artifacts, self.sha, self.now, before, per_job=True))
         for fault in ('long_job', 'future_start', 'early_artifact', 'late_artifact', 'wrong_role_time'):
             bad_jobs, bad_artifacts = deepcopy(jobs), deepcopy(artifacts)
-            if fault == 'long_job': bad_jobs['jobs'][0]['started_at'] = '2026-12-14T23:11:00Z'
+            if fault == 'long_job': bad_jobs['jobs'][0]['started_at'] = '2026-12-14T22:55:00Z'
             elif fault == 'future_start': bad_jobs['jobs'][0]['started_at'] = '2026-12-14T23:56:00Z'
             elif fault == 'early_artifact': bad_artifacts['artifacts'][0]['created_at'] = '2026-12-14T23:34:59Z'
             elif fault == 'late_artifact': bad_artifacts['artifacts'][0]['updated_at'] = '2026-12-14T23:55:01Z'
             else: bad_jobs['jobs'][0]['completed_at'] = '2026-12-14T23:49:59Z'
             with self.subTest(fault=fault):
                 self.assertFalse(reuse.complete_proof(run, bad_jobs, bad_artifacts, self.sha, self.now, before, per_job=True))
+
+    def test_current_sixty_minute_jobs_do_not_extend_historical_proofs(self):
+        before = reuse.timestamp('2026-12-15T02:00:00Z')
+        for minutes in (44, 45, 59, 60):
+            run = dict(self.run, updated_at=f'2026-12-15T00:{minutes - 30:02d}:00Z')
+            jobs, artifacts = deepcopy(self.jobs), deepcopy(self.artifacts)
+            ended = run['updated_at']
+            for job in jobs['jobs']:
+                job.update(started_at='2026-12-14T23:30:00Z', completed_at=ended)
+            for artifact in artifacts['artifacts']:
+                artifact.update(created_at=ended, updated_at=ended)
+            with self.subTest(minutes=minutes):
+                self.assertEqual(reuse.complete_proof(run, jobs, artifacts, self.sha,
+                    self.now, before, per_job=True), minutes < 60)
+                self.assertFalse(reuse.complete_proof(run, jobs, artifacts, self.sha,
+                    self.now, before, per_job=True, historical_per_job=True))
+                self.assertFalse(reuse.complete_proof(run, jobs, artifacts, self.sha,
+                    self.now, before))
+                self.assertFalse(reuse.review_run(run, dict(self.current,
+                    created_at='2026-12-15T02:00:00Z'), 'owner/repo', self.sha))
 
     def test_non_main_push_and_every_pull_request_never_query_or_reuse(self):
         for event, ref in [('push', 'refs/heads/review/bounded'), ('pull_request', 'refs/pull/1/merge')]:
@@ -2061,6 +2081,10 @@ class R15FinalizerOnlyRecovery(unittest.TestCase):
         proof=check(run,jobs,artifacts)
         self.assertEqual(len(proof['recovery']['producer_jobs']),13)
         self.assertNotIn('refresh',proof['recovery'])
+        for started in ('2026-12-15T00:15:00Z', '2026-12-15T00:01:00Z'):
+            r,j,a=deepcopy((run,jobs,artifacts))
+            next(row for row in j['jobs']if row['name']=='verify-core')['started_at']=started
+            with self.subTest(historical_started=started),self.assertRaises(ValueError):check(r,j,a)
         for fault in ('long_finalizer','late_upload','extra_refresh_artifact','failed_finalizer','missing_tooling','failed_tooling'):
             r,j,a=deepcopy((run,jobs,artifacts))
             final=next(row for row in j['jobs']if row['name']=='verify-core')

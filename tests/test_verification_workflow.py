@@ -112,7 +112,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         for role, job in self.jobs.items():
             self.assertEqual(re.findall(r'^    runs-on: .+$', job, re.MULTILINE),
                              ['    runs-on: ubuntu-24.04'])
-            self.assertIn('    timeout-minutes: 44', job)
+            self.assertIn('    timeout-minutes: 60', job)
             if role in PROFILE_INPUTS:
                 self.assertIn('fail-fast: false', job)
                 if role=='verify-core-renderer':
@@ -282,13 +282,13 @@ class BoundedVerificationWorkflow(unittest.TestCase):
         self.assertEqual(self.source.count('      fail-fast: false'), 3)
 
     def test_each_job_has_finite_watchdog_without_deducting_prerequisite_age(self):
-        self.assertIn("GZ_VERIFY_WORK_SECONDS: '2640'", self.source)
+        self.assertIn("GZ_VERIFY_WORK_SECONDS: '3600'", self.source)
         snippets = []
         for role, job in self.jobs.items():
             ordered = steps(job)
             first = named_step(job, 'Start shared verification deadline')
             self.assertEqual(first, ordered[0]); self.assertIn('actions/checkout@', ordered[1])
-            self.assertIn('    timeout-minutes: 44', job)
+            self.assertIn('    timeout-minutes: 60', job)
             self.assertNotIn('continue-on-error', first)
             snippets.append(inline_python(first))
         self.assertEqual(len(set(snippets)), 1)
@@ -301,7 +301,7 @@ class BoundedVerificationWorkflow(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def read(self, _): return json.dumps(payload).encode()
-        for event, queued in ((event, queued) for event in ('push', 'workflow_dispatch') for queued in (0, 600, 1800, 2100, 2639, 2640, 2700)):
+        for event, queued in ((event, queued) for event in ('push', 'workflow_dispatch') for queued in (0, 600, 1800, 2100, 2639, 2640, 2700, 3599, 3600, 4200)):
             payload['event'] = event
             with self.subTest(event=event, queued=queued), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'env'
@@ -316,8 +316,8 @@ class BoundedVerificationWorkflow(unittest.TestCase):
                     opener.return_value.open.return_value = Response()
                     exec(compile(snippets[0], '<owned deadline>', 'exec'), {})
                     values = dict(line.split('=', 1) for line in output.read_text().splitlines())
-                    self.assertEqual(float(values['GZ_VERIFY_DEADLINE']), 100 + 2640)
-                    expected = datetime.fromtimestamp(epoch + queued + 2640, timezone.utc).isoformat()
+                    self.assertEqual(float(values['GZ_VERIFY_DEADLINE']), 100 + 3600)
+                    expected = datetime.fromtimestamp(epoch + queued + 3600, timezone.utc).isoformat()
                     self.assertEqual(values['GZ_CI_DEADLINE_UTC'], expected)
                     self.assertEqual(float(values['GZ_CI_PREREQUISITE_SECONDS']), queued)
                     self.assertEqual(values['GZ_VERIFY_BUILD_CACHE'], directory + '/gz-sim-verification-build')

@@ -1,3 +1,12 @@
+## R25 release-blocking CI correction
+
+Current simulator jobs have a finite 60-minute fault watchdog. The 45-minute
+complete-cycle target remains a performance goal; report actual queueing, cold
+builds, retries and audits. Inherited deadlines and cleanup reserves still apply.
+Historical aggregate/recovery proof windows retain their original 44-minute
+limits. A timeout remains a failure. Build-only caches never replace exact-source
+test or coverage evidence. See [the R25 contract](R25_EARLY_SYNTAX.md).
+
 # Current delivery: R25 early syntax admission and next release
 
 R24 is accepted at Main `3870c87848175a87d776c79b403650a0ae282647`.

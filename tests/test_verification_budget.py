@@ -24,10 +24,9 @@ class VerificationBudgetTests(unittest.TestCase):
         environment = {}
         with patch.object(owner.time, "monotonic", return_value=100):
             deadline = owner.start_budget(environment)
-        self.assertEqual(deadline, 100 + 44 * 60)
-        # The owner permits work past the former 29-minute cutoff, but no
-        # nested phase may extend the original deadline or its cleanup reserve.
-        with patch.object(owner.time, "monotonic", return_value=100 + 35 * 60):
+        self.assertEqual(deadline, 100 + 60 * 60)
+        # A longer fault watchdog does not renew a nested phase or its reserve.
+        with patch.object(owner.time, "monotonic", return_value=100 + 51 * 60):
             self.assertEqual(owner.remaining_budget(environment), 9 * 60)
             self.assertEqual(owner.start_budget(environment), deadline)
         with patch.object(owner.time, "monotonic", return_value=deadline):
@@ -35,6 +34,16 @@ class VerificationBudgetTests(unittest.TestCase):
                 owner.remaining_budget(environment)
         with patch.object(owner.time, "monotonic", return_value=200):
             self.assertEqual(owner.start_budget(environment), deadline)
+        for inherited_seconds in (44 * 60, 45 * 60, 70 * 60):
+            inherited = {owner.DEADLINE_ENV: str(100 + inherited_seconds)}
+            with self.subTest(inherited_seconds=inherited_seconds), \
+                    patch.object(owner.time, "monotonic", return_value=100):
+                expected = 100 + min(60 * 60, inherited_seconds)
+                self.assertEqual(owner.start_budget(inherited), expected)
+                self.assertEqual(owner.remaining_budget(inherited, reserve=120), expected - 220)
+            with patch.object(owner.time, "monotonic", return_value=expected - 120):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    owner.remaining_budget(inherited, reserve=120)
         for value in ("nan", "inf", "-1", "0", "broken"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 owner.start_budget({owner.DEADLINE_ENV: value})

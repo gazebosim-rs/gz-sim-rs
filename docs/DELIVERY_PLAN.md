@@ -1,3 +1,13 @@
+# R25 release blocker: current CI capacity
+
+The first combined hosted run at `092b9074` failed on cold-build deadlines;
+local normal, independent local audit and downstream checks passed at that exact
+source. The release remains unaccepted. Correct current per-job watchdogs and
+downstream cache churn as a bounded batch, preserving historical recovery limits
+and every test/coverage gate. The original frozen candidate and evidence remain
+unchanged. Complete independent Source review before consolidated verification.
+See the R25 contract and workspace WORK_LOG.md for actual operations and results.
+
 # Current delivery: R25 early syntax admission and next release
 
 R24 is accepted at Main `3870c87848175a87d776c79b403650a0ae282647`.

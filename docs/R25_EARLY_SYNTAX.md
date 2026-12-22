@@ -47,3 +47,43 @@ Version-only compiler-cache projection is pinned to exact prior 2.0.0 manifests
 and lock bytes; Cargo still fingerprints actual 2.1.0 inputs. No dependency
 update, result reuse, or broader storage equivalence is admitted. Preserve Fuel,
 the live demo, pending/frozen trees, compiler products and original evidence.
+
+## Release-blocking CI correction
+
+The first combined hosted run, `51068862516/1` at `092b9074`, failed after
+cold headless and companion renderer shard-zero jobs exhausted their finite
+budgets. Eleven producers passed; the two aggregate jobs failed downstream.
+The original failure and the passing local/downstream evidence retain their
+exact source attribution. No failed result becomes a qualification pass.
+
+Repository-wide cache eviction also removed newly saved build caches while
+other branches wrote per-commit downstream caches. Correct the downstream cache
+identity and writer policy in the existing workflow; cached compiler products
+remain optional acceleration, never qualification evidence. Do not delete other
+branches' caches or change billing to complete this correction. The free cache
+quota is shared: reducing redundant writes cannot guarantee a cache hit.
+
+New current simulator jobs receive a finite 60-minute fault watchdog, with the
+existing inherited deadlines, cleanup reserves and resource guards. This gives
+cold compilation additional time; it is not a measured speedup or a new delivery-time
+promise. Forty-five minutes remains the performance goal. Keep historical
+aggregate/recovery 44-minute eligibility rules unchanged. Every current job,
+test, strict coverage gate and independent audit remains required. Complete the
+correction, regression source and independent review before consolidated checks.
+
+Downstream cache keys now identify runner OS/architecture, the matrix toolchain,
+the installed compiler's `rustc -vV` digest, and the workspace lockfile and Cargo
+manifest hashes. They exclude commit, branch and run identities. Restore fallback
+keeps the same platform/toolchain/compiler prefix; Cargo still checks actual
+current inputs and rebuilds changed products. No test or proof is restored from
+these caches. The four downstream jobs still install their requested compiler,
+remove protoc, copy the consumer outside the checkout, and run the consumer with
+fresh unlocked dependency resolution as required by the existing downstream test.
+
+All branches may restore. Only a successful default-branch push with no exact
+cache hit may save; feature, review, Fuel and pull-request runs cannot create new
+downstream cache archives. This uses GitHub's existing [default-branch cache
+visibility](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache).
+Restore and save retain pinned actions and finite five-minute limits. The new
+namespace does not fall back to the old per-commit keys. No remote cache is
+deleted, and no reservation, quota increase or guaranteed speedup is claimed.
