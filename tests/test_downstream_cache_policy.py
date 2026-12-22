@@ -41,7 +41,7 @@ class DownstreamCachePolicy(unittest.TestCase):
         self.assertEqual([line.strip() for line in matrix.splitlines()],
                          ['toolchain: [msrv, stable]','runner: [ubuntu-24.04, ubuntu-24.04-arm]'])
         self.assertIn('fail-fast: false', self.source)
-        self.assertIn('timeout-minutes: 44', self.source)
+        self.assertIn('timeout-minutes: 60', self.source)
         self.assertIn("github.event_name == 'push' ||", self.source)
         self.assertIn('github.event.pull_request.head.repo.full_name != github.repository', self.source)
         build = self.steps['Build and run the embedder as a consumer']

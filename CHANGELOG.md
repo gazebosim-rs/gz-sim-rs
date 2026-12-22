@@ -20,6 +20,13 @@ Added:
 - Worlds may declare the `Imu` and `UserCommands` world systems, and give
   `Sensors` the upstream default `<render_engine>ogre2</render_engine>`. Each
   is metadata only: IMU sensors and world controls already run without them.
+- `LocalResources::with_downloading_fuel` and the CLI's `--fuel-download`
+  download a Fuel model include the cache misses, with its dependencies,
+  instead of failing. Cache-only lookup stays the default.
+- A collision `<surface>` that only sets `<torsional><coefficient>0` loads
+  on every engine as an omitted surface. No engine models torsional
+  friction, so it states what they already do. Fuel's warehouse models and
+  ground planes carry it.
 
 Changed:
 
@@ -32,6 +39,10 @@ Changed:
 - `gz-sim-proto` builds from a committed descriptor and needs no `protoc`.
   Setting `GZ_SIM_PROTO_PROTOC` regenerates the descriptor with that compiler
   and checks it against the pin.
+- `DiffDrive` drives its wheels the same way on every engine: torque-capped
+  velocity servos, the plugin's acceleration limits, and Gazebo's one-tick
+  command delay. On the default Rapier engine a robot now reaches a commanded
+  speed within its acceleration limits instead of over tens of seconds.
 
 ## 2.0.0
 

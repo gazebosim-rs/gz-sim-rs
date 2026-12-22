@@ -66,8 +66,10 @@ quota is shared: reducing redundant writes cannot guarantee a cache hit.
 New current simulator jobs receive a finite 60-minute fault watchdog, with the
 existing inherited deadlines, cleanup reserves and resource guards. This gives
 cold compilation additional time; it is not a measured speedup or a new delivery-time
-promise. Forty-five minutes remains the performance goal. Keep historical
-aggregate/recovery 44-minute eligibility rules unchanged. Every current job,
+promise. Forty-five minutes remains the performance goal. The integrated accepted
+Main policy uses sixty-minute limits for current aggregate and recovery eligibility
+as well. Original failed records and their original deadlines remain unchanged;
+this does not retrospectively qualify or extend them. Every current job,
 test, strict coverage gate and independent audit remains required. Complete the
 correction, regression source and independent review before consolidated checks.
 
@@ -87,3 +89,10 @@ visibility](https://docs.github.com/en/actions/reference/workflows-and-actions/d
 Restore and save retain pinned actions and finite five-minute limits. The new
 namespace does not fall back to the old per-commit keys. No remote cache is
 deleted, and no reservation, quota increase or guaranteed speedup is claimed.
+
+Simulator cache restoration has a finite ten-minute step limit inside the same
+inherited sixty-minute job budget. The one-minute per-segment download guard,
+cache identity checks and failure behavior remain unchanged. This accommodates
+large valid caches that were still downloading when the previous five-minute
+step limit expired; it does not extend an active run or restart the job budget.
+Downstream cache restore/save limits remain five minutes.

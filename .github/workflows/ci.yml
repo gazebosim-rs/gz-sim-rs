@@ -93,7 +93,7 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's sixty-minute fault watchdog also includes runner setup.
+          # GitHub's existing 60-minute job timeout also includes runner setup.
           utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
           deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
@@ -453,7 +453,7 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         id: cache_restore
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
         with:
@@ -695,7 +695,7 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's sixty-minute fault watchdog also includes runner setup.
+          # GitHub's existing 60-minute job timeout also includes runner setup.
           utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
           deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
@@ -1055,7 +1055,7 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         id: cache_restore
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
         with:
@@ -1295,7 +1295,7 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's sixty-minute fault watchdog also includes runner setup.
+          # GitHub's existing 60-minute job timeout also includes runner setup.
           utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
           deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
@@ -1655,7 +1655,7 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         id: cache_restore
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
         with:
@@ -1898,7 +1898,7 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's sixty-minute fault watchdog also includes runner setup.
+          # GitHub's existing 60-minute job timeout also includes runner setup.
           utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
           deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
@@ -2261,7 +2261,7 @@ jobs:
         if: steps.qualification.outputs.reused != 'true'
         id: cache_restore
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
         with:
@@ -2477,7 +2477,7 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's sixty-minute fault watchdog also includes runner setup.
+          # GitHub's existing 60-minute job timeout also includes runner setup.
           utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
           deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:
@@ -2826,7 +2826,7 @@ jobs:
           if created.tzinfo is None:
               raise ValueError('CI creation timestamp has no timezone')
           # Prerequisite/queue age is reported, not deducted from this job.
-          # GitHub's sixty-minute fault watchdog also includes runner setup.
+          # GitHub's existing 60-minute job timeout also includes runner setup.
           utc_deadline = datetime.fromtimestamp(job_started_utc, timezone.utc) + timedelta(minutes=60)
           deadline = job_started_monotonic + 3600
           if deadline <= time.monotonic() or created.timestamp() > job_started_utc:

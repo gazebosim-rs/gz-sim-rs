@@ -26,9 +26,12 @@ struct Args {
     /// Additional resource roots, appended after environment roots.
     #[arg(long)]
     resource_path: Vec<PathBuf>,
-    /// Offline Fuel cache root for model includes; misses never download.
+    /// Fuel cache root for model includes.
     #[arg(long)]
     fuel_cache_path: Option<PathBuf>,
+    /// Download Fuel model includes the cache misses; otherwise a miss fails.
+    #[arg(long)]
+    fuel_download: bool,
     #[arg(long, default_value = "67108864")]
     max_xml_bytes: NonZeroU64,
     /// Fail loading if resource warnings exceed this budget.
@@ -82,7 +85,7 @@ struct Args {
     #[arg(long, requires = "web_lifecycle", conflicts_with_all = ["replay", "camera_worker"])]
     record_scene: Option<PathBuf>,
     /// Present a finalized local recording read-only; no native world is created.
-    #[arg(long, requires = "web_viewer", conflicts_with_all = ["web_lifecycle", "camera_worker", "run", "iterations", "step_ns", "resource_path", "fuel_cache_path"])]
+    #[arg(long, requires = "web_viewer", conflicts_with_all = ["web_lifecycle", "camera_worker", "run", "iterations", "step_ns", "resource_path", "fuel_cache_path", "fuel_download"])]
     replay: bool,
     /// Trusted absolute offscreen worker executable (requires the rgb-camera build feature).
     #[arg(long, requires = "server")]
@@ -174,7 +177,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     if let Some(path) = args.fuel_cache_path {
         fuel.cache_location = path;
     }
-    resolver = resolver.with_cached_fuel(gz_fuel_tools::FuelClient::new(fuel));
+    let fuel = gz_fuel_tools::FuelClient::new(fuel);
+    resolver = if args.fuel_download {
+        resolver.with_downloading_fuel(fuel)
+    } else {
+        resolver.with_cached_fuel(fuel)
+    };
     resolver.set_warning_limit(args.max_resource_warnings);
     let loaded = (|| -> Result<_, Box<dyn Error>> {
         let resource = resolver.read_path(&args.file)?;

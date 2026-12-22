@@ -269,16 +269,24 @@ class VerificationCacheTests(unittest.TestCase):
 
     def test_exact_2_1_release_projection_retains_2_0_cache_but_no_other_input_change(self):
         import hashlib
-        # Also bind the literal production pins to the actual current release
-        # inputs; the synthetic mutation matrix below must not hide a stale pin.
+        # The workspace manifest still differs only by release version. Main's
+        # new gz-assets -> zip dependency changes the lock, so its actual bytes
+        # must invalidate the old cache projection rather than widen its pins.
+        import tomllib
         with patch.object(verify, 'ROOT', ROOT):
-            for filename, expected in (('Cargo.toml', verify.WORKSPACE_2_0_CACHE_MANIFEST_SHA256),
-                                       ('Cargo.lock', verify.WORKSPACE_2_0_CACHE_LOCK_SHA256)):
-                path = ROOT/filename
-                original = path.read_bytes()
-                self.assertEqual(verify.compiler_input_digest(path), expected)
-                self.assertNotEqual(hashlib.sha256(original).hexdigest(), expected)
-                self.assertEqual(path.read_bytes(), original)
+            manifest = ROOT/'Cargo.toml'
+            original = manifest.read_bytes()
+            self.assertEqual(verify.compiler_input_digest(manifest), verify.WORKSPACE_2_0_CACHE_MANIFEST_SHA256)
+            self.assertNotEqual(hashlib.sha256(original).hexdigest(), verify.WORKSPACE_2_0_CACHE_MANIFEST_SHA256)
+            self.assertEqual(manifest.read_bytes(), original)
+            locked = ROOT/'Cargo.lock'
+            original = locked.read_bytes()
+            assets = [row for row in tomllib.loads(original.decode())['package'] if row['name'] == 'gz-assets']
+            self.assertEqual(len(assets), 1)
+            self.assertIn('zip', assets[0]['dependencies'])
+            self.assertEqual(verify.compiler_input_digest(locked), hashlib.sha256(original).hexdigest())
+            self.assertNotEqual(hashlib.sha256(original).hexdigest(), verify.WORKSPACE_2_0_CACHE_LOCK_SHA256)
+            self.assertEqual(locked.read_bytes(), original)
         baseline_manifest, baseline_lock = self.workspace_version_inputs('2.0.0')
         release_manifest, release_lock = self.workspace_version_inputs('2.1.0')
         manifest, locked = self.root/'Cargo.toml', self.root/'Cargo.lock'
@@ -310,6 +318,8 @@ class VerificationCacheTests(unittest.TestCase):
                 (locked, release_lock+b'\n[[package]]\nname = "gz-assets"\nversion = "2.1.0"\n'),
                 (locked, release_lock.replace(b'name = "gz-assets"\nversion = "2.1.0"', b'name = "gz-assets"\nversion = "2.1.0"\nsource = "registry+foreign"')),
                 (locked, release_lock.replace(b'version = "2.1.0"\n', b'version = "2.1.0"\ndependencies = ["external"]\n', 1)),
+                (locked, release_lock.replace(b'name = "gz-assets"\nversion = "2.1.0"\n',
+                    b'name = "gz-assets"\nversion = "2.1.0"\ndependencies = ["zip"]\n')),
             ]
             for path, body in cases:
                 with self.subTest(path=path.name, change=hashlib.sha256(body).hexdigest()):

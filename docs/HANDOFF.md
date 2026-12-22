@@ -1,3 +1,23 @@
+# R25 release integration on current Main
+
+The release candidate includes Main `a363705f36caf9b39cfcde1c3db6f50641ed34e3`:
+DiffDrive servos, zero-torsion surface admission, opt-in Fuel model downloads and
+the accepted sixty-minute CI policy. Preserve those changes together with R25
+and the walking release. Current aggregate/recovery proof windows follow that
+accepted Main policy; original failed runs remain failed and consumed recovery
+approvals are not renewed. Forty-five minutes remains a performance goal, not
+an aggregate delivery deadline.
+
+The prior exact `70ffe149` hosted run passed twelve producers and core coverage;
+one producer failed downloading its build cache before tests, blocking renderer
+aggregation. The correction allows ten-minute simulator cache restoration inside
+the same sixty-minute job budget, with the one-minute segment guard unchanged.
+The new dependency inputs require a separate compiler-cache namespace. Preserve
+the old cache and evidence; copied compiler products are acceleration only.
+Complete integration, regressions, documentation and independent Source review
+before consolidated verification, final audits and source v2.1.0 publication.
+See workspace WORK_LOG.md for actual operations. Historical checkpoints follow.
+
 # R25 release blocker: current CI capacity
 
 The first combined hosted run at `092b9074` failed on cold-build deadlines;

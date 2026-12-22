@@ -149,7 +149,7 @@ pub fn prepare_model_template(
         return Err(unsupported());
     }
     if backend.engine() == "multifidelity"
-        && collision.surface.source.is_some()
+        && super::explicit_surface(&collision.surface)
         && super::local_isotropic_friction(&collision.surface).is_none()
     {
         return Err(unsupported());

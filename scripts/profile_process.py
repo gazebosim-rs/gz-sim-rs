@@ -14,7 +14,6 @@ import threading
 import time
 
 
-# Forty-five minutes is the performance goal, not the fault-watchdog bound.
 # Current jobs have a finite sixty-minute watchdog; inherited deadlines and
 # operation/cleanup reserves still shorten it. This is not a claimed speedup.
 VERIFICATION_SECONDS = 60 * 60

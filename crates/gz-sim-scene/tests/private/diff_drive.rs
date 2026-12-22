@@ -506,13 +506,7 @@ fn stock_wheel_limiter_stages_once_per_advancing_tick_and_restarts_from_rest() {
     )
     .unwrap();
     let (entity, owner) = drive(&sim);
-    let prepared = |sim: &Simulation| {
-        sim.world()
-            .get::<Drive>(entity)
-            .unwrap()
-            .prepared_velocity
-            .unwrap()
-    };
+    let prepared = |sim: &Simulation| sim.world().get::<Drive>(entity).unwrap().prepared_velocity;
     set_diff_drive_command(&mut sim, owner, 0.5, -0.8).unwrap();
     sim.set_paused(true);
     sim.tick().unwrap();
