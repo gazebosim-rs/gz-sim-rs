@@ -2,6 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Authenticated API and native cache-archive controls; no hosted job or network."""
 from copy import deepcopy
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+import io
+import json
+import socket
+import ssl
+import traceback
+from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
 import importlib.util
 import os
@@ -1465,6 +1472,193 @@ class AuthenticatedProducerRecovery(unittest.TestCase):
                 Opener('https://fixture.blob.core.windows.net/log',body=b'x'*(4*1024**2+1))):
             with self.subTest(location=opener.location,length=opener.length),patch.object(reuse,'build_opener',return_value=opener),self.assertRaises(ValueError):
                 reuse.api_log_fetcher(environment)(123)
+
+
+
+class BoundedAuthenticationApi(unittest.TestCase):
+    SECRET = 'private-token-url-body-exception-marker'
+    PATH = '/repos/owner/repo/actions/runs/20?signature=' + SECRET
+
+    @contextmanager
+    def scripted(self, actions, *, inherited=999):
+        clock, delays, requests = [0.0], [], []
+        pending = list(actions)
+        def open_request(request, timeout):
+            requests.append((request, timeout))
+            self.assertTrue(pending, 'unexpected extra API request')
+            elapsed, result = pending.pop(0)
+            clock[0] += elapsed
+            if isinstance(result, BaseException): raise result
+            return io.BytesIO(result)
+        def sleep(delay):
+            delays.append(delay)
+            clock[0] += delay
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.object(reuse, 'build_opener') as build, \
+                patch.object(reuse.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(reuse.time, 'sleep', side_effect=sleep), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            build.return_value.open.side_effect = open_request
+            fetch = reuse.api_fetcher(dict(GH_TOKEN=self.SECRET, GZ_VERIFY_DEADLINE=str(inherited)))
+            yield fetch, clock, delays, requests
+        self.assertNotIn(self.SECRET, stdout.getvalue()+stderr.getvalue())
+        self.assertNotIn('api.github.com', stdout.getvalue()+stderr.getvalue())
+
+    def http_error(self, code):
+        return HTTPError('https://api.github.com' + self.PATH, code, self.SECRET,
+                         {'Retry-After':'999999', 'X-Private':self.SECRET}, io.BytesIO(self.SECRET.encode()))
+
+    def assert_safe(self, error, category):
+        self.assertIsInstance(error, reuse.InputProofError)
+        self.assertEqual(str(error), category)
+        diagnostic = ''.join(traceback.format_exception(error))
+        self.assertNotIn(self.SECRET, diagnostic)
+        self.assertNotIn('api.github.com', diagnostic)
+        self.assertNotIn('Bearer', diagnostic)
+
+    def test_transient_service_errors_retry_then_return_only_the_valid_response(self):
+        for code in (500, 502, 503, 504):
+            with self.subTest(code=code), self.scripted([(0, self.http_error(code)), (0, b'{"ok":true}')]) as state:
+                fetch, _, delays, requests = state
+                self.assertEqual(fetch(self.PATH), {'ok':True})
+                self.assertEqual(delays, [.25])
+                self.assertEqual(len(requests), 2)
+                self.assertTrue(all(request.get_header('Authorization') == 'Bearer '+self.SECRET
+                                    for request, _ in requests))
+
+    def test_only_selected_transient_transport_errors_retry(self):
+        errors = [TimeoutError(self.SECRET), ConnectionResetError(self.SECRET),
+                  ConnectionAbortedError(self.SECRET), URLError(TimeoutError(self.SECRET)),
+                  URLError(ConnectionResetError(self.SECRET)),
+                  URLError(ConnectionAbortedError(self.SECRET)),
+                  URLError(socket.gaierror(socket.EAI_AGAIN, self.SECRET))]
+        for error in errors:
+            with self.subTest(error_type=type(error).__name__), self.scripted([(0,error),(0,b'{}')]) as state:
+                fetch, _, delays, requests = state
+                self.assertEqual(fetch(self.PATH), {})
+                self.assertEqual((delays, len(requests)), ([.25], 2))
+
+    def test_transient_exhaustion_is_bounded_and_sanitized(self):
+        with self.scripted([(0,self.http_error(503)) for _ in range(3)]) as state:
+            fetch, _, delays, requests = state
+            with self.assertRaises(reuse.InputProofError) as raised:
+                fetch(self.PATH)
+            self.assert_safe(raised.exception, 'api_transient_exhausted')
+            self.assertEqual(delays, [.25,.5])
+            self.assertEqual(len(requests), 3)
+
+    def test_one_original_deadline_covers_multiple_requests_retries_and_late_response(self):
+        for inherited, budget in ((4,4), (999,30)):
+            with self.subTest(inherited=inherited), self.scripted([
+                    (budget-3,b'{}'), (1.5,TimeoutError(self.SECRET)), (1.25,b'{}')], inherited=inherited) as state:
+                fetch, _, delays, requests = state
+                self.assertEqual(fetch(self.PATH), {})
+                with self.assertRaises(reuse.InputProofError) as raised:
+                    fetch(self.PATH)
+                self.assert_safe(raised.exception, 'api_deadline')
+                self.assertEqual(delays, [.25])
+                self.assertEqual([timeout for _,timeout in requests], [min(5,budget),3,1.25])
+                with self.assertRaises(reuse.InputProofError) as again:
+                    fetch(self.PATH)
+                self.assert_safe(again.exception, 'api_deadline')
+                self.assertEqual(len(requests), 3)
+
+    def test_retry_backoff_cannot_cross_the_inherited_deadline(self):
+        with self.scripted([(0,TimeoutError(self.SECRET))], inherited=.2) as state:
+            fetch, clock, delays, requests = state
+            with self.assertRaises(reuse.InputProofError) as raised:
+                fetch(self.PATH)
+            self.assert_safe(raised.exception, 'api_deadline')
+            self.assertEqual(delays, [])
+            self.assertEqual(clock[0], 0)
+            self.assertEqual(len(requests), 1)
+
+    def test_permanent_http_tls_and_unclassified_transport_failures_never_retry(self):
+        errors = [(self.http_error(code),'api_http_refused') for code in (301,302,400,401,403,404,422,501)]
+        errors.append((self.http_error(429), 'api_rate_limited'))
+        errors += [(error,'api_transport_refused') for error in (
+            ssl.SSLCertVerificationError(self.SECRET), URLError(ssl.SSLCertVerificationError(self.SECRET)),
+            URLError(socket.gaierror(socket.EAI_NONAME,self.SECRET)), URLError(self.SECRET), OSError(self.SECRET))]
+        for error, category in errors:
+            with self.subTest(category=category,error_type=type(error).__name__), self.scripted([(0,error)]) as state:
+                fetch, _, delays, requests = state
+                with self.assertRaises(reuse.InputProofError) as raised:
+                    fetch(self.PATH)
+                self.assert_safe(raised.exception, category)
+                self.assertEqual((delays,len(requests)), ([],1))
+
+        with self.assertRaises(reuse.InputProofError) as redirected:
+            reuse.NoRedirect().redirect_request(None, None, 302, self.SECRET, {}, 'https://foreign.invalid/'+self.SECRET)
+        self.assert_safe(redirected.exception, 'api_redirect_refused')
+
+    def test_malformed_or_oversized_response_never_retries_or_exposes_body(self):
+        for body, category in ((self.SECRET.encode(),'api_response_invalid'),
+                               (b'x'*(8*1024**2+1),'api_response_bounds')):
+            with self.subTest(category=category), self.scripted([(0,body)]) as state:
+                fetch, _, delays, requests = state
+                with self.assertRaises(reuse.InputProofError) as raised:
+                    fetch(self.PATH)
+                self.assert_safe(raised.exception, category)
+                self.assertEqual((delays,len(requests)), ([],1))
+
+    def test_current_identity_and_proof_refusals_are_categorized_without_retries(self):
+        fixture = ExactReviewQualification()
+        fixture.setUp()
+        for category in (None, 'current_source_identity', 'aggregate_role', 'trusted_outputs', 'run_identity',
+                         'jobs_roster', 'job_identity', 'job_status', 'job_interval', 'job_verifier_step',
+                         'artifacts_roster', 'artifact_identity', 'artifact_lifetime', 'artifact_interval'):
+            environment, run, jobs, artifacts, now, _ = fixture.current_input_fixture()
+            if category == 'current_source_identity': environment['GZ_CI_RUN_HEAD_SHA'] = self.SECRET
+            elif category == 'aggregate_role': environment['CHECK_NAME'] = 'verify-core-inputs'
+            elif category == 'trusted_outputs': environment['GZ_CI_HEADLESS_INDEX_SHA_0'] = ''
+            elif category == 'run_identity': run['path'] = self.SECRET
+            elif category == 'jobs_roster': jobs['total_count'] += 1
+            elif category == 'job_identity': jobs['jobs'][0]['head_sha'] = self.SECRET
+            elif category == 'job_status': jobs['jobs'][0]['conclusion'] = self.SECRET
+            elif category == 'job_interval': jobs['jobs'][0]['completed_at'] = '2026-12-15T00:00:59Z'
+            elif category == 'job_verifier_step': jobs['jobs'][0]['steps'] = []
+            elif category == 'artifacts_roster': artifacts['total_count'] += 1
+            elif category == 'artifact_identity': artifacts['artifacts'][0]['workflow_run']['head_sha'] = self.SECRET
+            elif category == 'artifact_lifetime': artifacts['artifacts'][0]['expired'] = True
+            elif category == 'artifact_interval': artifacts['artifacts'][0]['updated_at'] = '2026-12-15T00:03:01Z'
+            actions = [(0,json.dumps(data).encode()) for data in (run,jobs,artifacts)]
+            with self.subTest(category=category), self.scripted(actions) as state:
+                fetch, _, delays, requests = state
+                if category is None:
+                    proof = reuse.authenticate_current_inputs(environment, fetch, now)
+                    self.assertEqual(proof['run_id'], 20)
+                    self.assertEqual(proof['ordinary_result_sha256'], environment['GZ_CI_ORDINARY_RESULT_SHA'])
+                    self.assertEqual(len(requests), 3)
+                else:
+                    with self.assertRaises(reuse.InputProofError) as raised:
+                        reuse.authenticate_current_inputs(environment, fetch, now)
+                    self.assert_safe(raised.exception, category)
+                self.assertEqual(delays, [])
+                self.assertEqual(len({request.full_url for request,_ in requests}), len(requests))
+                self.assertLessEqual(len(requests), 3)
+
+    def test_mandatory_wrapper_and_optional_main_never_leak_arbitrary_exception_text(self):
+        fixture = ExactReviewQualification()
+        fixture.setUp()
+        environment = dict(fixture.environment, GH_TOKEN=self.SECRET)
+        for error in (OSError(self.SECRET), reuse.InputProofError('job_status'), reuse.InputProofError(self.SECRET)):
+            with patch.object(reuse, 'api_fetcher', side_effect=error):
+                with self.assertRaisesRegex(ValueError, 'unavailable or invalid') as raised:
+                    reuse.current_inputs_proof(environment)
+            expected = 'job_status' if str(error) == 'job_status' else 'metadata_invalid'
+            self.assertTrue(str(raised.exception).endswith(': '+expected))
+            self.assertNotIn(self.SECRET, ''.join(traceback.format_exception(raised.exception)))
+        with tempfile.TemporaryDirectory() as directory:
+            output, summary = Path(directory)/'output', Path(directory)/'summary'
+            environment.update(GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with patch.dict(os.environ, environment, clear=True), \
+                    patch.object(reuse, 'api_fetcher', side_effect=OSError(self.SECRET)), \
+                    redirect_stdout(stdout), redirect_stderr(stderr):
+                reuse.main()
+            self.assertEqual(output.read_text(), 'reused=false\n')
+            self.assertFalse(summary.exists())
+            self.assertNotIn(self.SECRET, stdout.getvalue()+stderr.getvalue()+output.read_text())
 
 
 class ContentAuthenticatedSourceTimes(unittest.TestCase):

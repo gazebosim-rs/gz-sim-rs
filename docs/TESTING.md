@@ -328,6 +328,24 @@ its missing output falls back to full verification. Aggregate input authenticati
 is mandatory and fails closed. Normal hooks and exact-commit qualification remain
 required before promotion.
 
+R20 retains a single metadata-lookup clock across requests and retries: the earlier
+of 30 seconds from lookup creation and the enclosing operation deadline. A GET
+may make at most three attempts, with 0.25s and 0.5s backoff, only for HTTP
+500/502/503/504, timeouts, reset/aborted connections or temporary DNS failure.
+HTTP 429 is classified as rate-limited and fails immediately; no Retry-After
+policy is inferred. Other HTTP errors, TLS/certificate errors, redirects,
+malformed/oversized responses and rejected proof are not retried. The 8 MiB
+response cap and five-second maximum socket idle timeout remain. Socket timeouts
+and late-result vetoes do not replace the enclosing hard process/job watchdog.
+
+Mandatory failures retain a literal diagnostic category (for example
+`api_transient_exhausted`, `run_identity`, `job_interval` or `artifact_interval`)
+without request URLs, credentials, response bodies or arbitrary exception text.
+Unexpected malformed metadata is `metadata_invalid`. Optional Main lookup still
+falls back to full checks; mandatory authentication never falls back to success.
+A successful retry must pass every original identity/provenance check. This does
+not diagnose the original suppressed R19 failure or permit mixing attempts.
+
 Pinned upstream cache restore/save steps retain only Cargo registry/git downloads
 and the owned `GZ_VERIFY_BUILD_CACHE` compiler lanes. Keys bind the compiler cohort,
 OS/architecture, pinned compiler and actual native/image fingerprint, manifests,

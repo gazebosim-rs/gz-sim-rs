@@ -1,3 +1,17 @@
+# Current delivery: R20 actionable bounded CI authentication
+
+R19 is accepted at Main `839a6cd807f9947660d66f5df082437e9364fe09`. R20 adds sanitized
+API authentication diagnostics and narrowly bounded transient-failure handling
+under the existing deadlines; invalid identity/proof stays fail-closed.
+See [the R20 contract](R20_CI_AUTHENTICATION.md). Finish implementation, regression source,
+documentation and independent Source review before one consolidated required
+verification cycle. Reuse valid evidence and warm caches; preserve normal hooks,
+strict coverage, hosted CI, independent audits, actual Main reuse and all resource
+guards. Report honest inclusive time; 45 minutes is a goal, not a renewable
+operation deadline. Preserve Fuel, the live demo, pending/frozen trees and original
+evidence. No new package or tag. Workspace WORK_LOG.md holds actual checkpoints.
+Historical delivery records follow.
+
 # Current delivery: R19 sustainable compiler-cache footprint
 
 R18 is accepted at Main `475bd9826d0085251bc5a6278a4c64908e878197` with all fifteen Main jobs
