@@ -99,7 +99,7 @@ def review_run(run, current, repository, sha, *, per_job=False):
             and run['head_branch'].startswith('review/')
             and timestamp(run['created_at']) < timestamp(current['created_at'])
             and timestamp(run['updated_at']) < timestamp(current['created_at'])
-            and (per_job or timestamp(run['updated_at']) < timestamp(run['created_at']) + timedelta(minutes=44)))
+            and (per_job or timestamp(run['updated_at']) < timestamp(run['created_at']) + timedelta(minutes=60)))
 
 
 def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=None, *, per_job=False, diagnostic=None):
@@ -113,7 +113,7 @@ def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=N
             diagnostic.append(category)
         return False
 
-    window_end = timestamp(run['created_at']) + timedelta(minutes=44)
+    window_end = timestamp(run['created_at']) + timedelta(minutes=60)
     if jobs.get('total_count') != len(jobs.get('jobs', [])):
         return refuse('jobs_roster')
     names = [job.get('name') for job in jobs['jobs']]
@@ -131,7 +131,7 @@ def complete_proof(run, jobs, artifacts, sha, now, before, roles=CHECKS, after=N
         job = selected[0]
         job_start = timestamp(job['started_at'])
         job_end = timestamp(job['completed_at'])
-        limit = job_start + timedelta(minutes=44) if per_job else window_end
+        limit = job_start + timedelta(minutes=60) if per_job else window_end
         executed = [step for step in job.get('steps', [])
                     if step.get('name') == 'Run python3 scripts/verify.py']
         if (job.get('run_id') != run['id'] or job.get('run_attempt') != run['run_attempt']
@@ -1244,7 +1244,7 @@ def recovery_renderer_refresh(environment,fetch,current,now,tree,index_sha, *, r
         return None
     job=selected[0]
     if not complete_proof(current,{'total_count':1,'jobs':[job]},artifacts,current['head_sha'],now,
-            timestamp(current['created_at'])+timedelta(minutes=44),roles=(role,),after=timestamp(current['created_at'])):
+            timestamp(current['created_at'])+timedelta(minutes=60),roles=(role,),after=timestamp(current['created_at'])):
         raise ValueError('current renderer3 did not actually pass and retain its artifact')
     for title in ('Bind completed producer index','Retain separate coverage profiles'):
         steps=[step for step in job.get('steps',[])if step.get('name')==title]
@@ -1295,9 +1295,9 @@ def authenticate_recovery_inputs(environment, fetch, now, *, log_fetch=None, roo
                 or environment.get('GITHUB_REF')!='refs/heads/'+current['head_branch']
                 or environment.get('GZ_CI_RUN_NAME')!=f'profiles-ci-{run_id}-{attempt}'))):
         raise ValueError('authenticated current recovery workflow differs')
-    if (not r15_case and completed and not timestamp(current['updated_at'])<timestamp(current['created_at'])+timedelta(minutes=44)):
+    if (not r15_case and completed and not timestamp(current['updated_at'])<timestamp(current['created_at'])+timedelta(minutes=60)):
         raise ValueError('completed recovery exceeded its original work window')
-    if not completed and (not timestamp(current['created_at'])<=observed or (not r15_case and not observed<timestamp(current['created_at'])+timedelta(minutes=44))):
+    if not completed and (not timestamp(current['created_at'])<=observed or (not r15_case and not observed<timestamp(current['created_at'])+timedelta(minutes=60))):
         raise ValueError('current recovery exceeded its original work window')
     original=fetch(base+str(prior_id))
     if (prior_id==run_id or original.get('id')!=prior_id or original.get('run_attempt')!=prior_attempt

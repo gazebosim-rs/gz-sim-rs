@@ -186,12 +186,13 @@ No continuation automation, new release tag, demo restart or protected-data clea
 Historical checkpoints below retain their original status; R14 pending text is
 superseded by its accepted Main checkpoint and workspace WORK_LOG.md.
 
-# Owner guidance: 45-minute complete verification (2026-12-16)
+# Owner guidance: 60-minute complete verification (2026-12-16, raised 2026-12-22)
 
-The owner directed: “A complete test run can take 45 min”. This supersedes the
+The owner directed: “A complete test run can take 45 min”, later raised to 60
+minutes. This supersedes the
 previous below-30-minute requirement for future R14 verification. Use one total
-window of at most 45 minutes, including setup, queueing, builds, tests, audits,
-evidence retention and owned cleanup. Existing 44-minute work/hosted deadlines
+window of at most 60 minutes, including setup, queueing, builds, tests, audits,
+evidence retention and owned cleanup. Existing 60-minute work/hosted deadlines
 leave final retention time inside the complete window; nested phases cannot renew
 it. Retain caching, four-way hosted execution, all tests and quality gates, short
 fault/cleanup watchdogs, resource guards and protected data. No historical failed
