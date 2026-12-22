@@ -27,6 +27,7 @@ pub struct Target {
     pub lifted: bool,
     hip_roll: [f64; 2],
     bracing_ankle_roll: Option<f64>,
+    swing_ankle_roll: Option<f64>,
     footprints: [f64; 2],
     swing_shorten: f64,
     crouch: f64,
@@ -218,11 +219,19 @@ impl Target {
         (base, next - base)
     }
 
+    /// Hold the damped ankle reference independently while the hip shifts the leg.
+    pub(super) fn damp_swing_ankle(&mut self, requested: f64, bounds: [f64; 2]) -> f64 {
+        let base = (-self.hip_roll[self.swing_foot]).clamp(bounds[0], bounds[1]);
+        let ankle = (base + requested).clamp(bounds[0], bounds[1]);
+        self.swing_ankle_roll = Some(ankle);
+        ankle - base
+    }
+
     pub(super) fn leg_references(&self) -> [[f64; 5]; 2] {
         std::array::from_fn(|side| {
             let hip = self.hip_roll[side];
             let ankle = if side == self.swing_foot {
-                -hip
+                self.swing_ankle_roll.unwrap_or(-hip)
             } else {
                 self.bracing_ankle_roll.unwrap_or(-hip)
             };
@@ -252,7 +261,7 @@ impl Target {
             "ankle_roll" if side != self.swing_foot => {
                 Ok(self.bracing_ankle_roll.unwrap_or(-self.hip_roll[side]))
             }
-            "ankle_roll" => Ok(-self.hip_roll[side]),
+            "ankle_roll" => Ok(self.swing_ankle_roll.unwrap_or(-self.hip_roll[side])),
             "hip_pitch" => Ok(self.sagittal[side][0]),
             "knee_pitch" => Ok(self.sagittal[side][1]),
             "ankle_pitch" => Ok(self.sagittal[side][2]),
@@ -317,6 +326,7 @@ pub fn target(
         phase,
         lifted: mode != Motion::WeightShift && (2440..4720).contains(&t),
         bracing_ankle_roll: None,
+        swing_ankle_roll: None,
         hip_roll: [hip_roll; 2],
         footprints: [0., foot_x],
         swing_shorten: crouch + lift,
@@ -367,6 +377,7 @@ pub(super) fn walk(t: u64, lateral: f64, length: f64, count: u16, step_ms: u64) 
         phase,
         lifted: (2440.0..4720.0).contains(&phase),
         bracing_ankle_roll: None,
+        swing_ankle_roll: None,
         hip_roll: [-(roll_offset / (0.748 - crouch)).atan(); 2],
         sagittal,
     }

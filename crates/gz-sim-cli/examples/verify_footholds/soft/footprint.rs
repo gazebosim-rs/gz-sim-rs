@@ -13,6 +13,8 @@ pub(super) struct FootprintCommand {
     step_index: usize,
     swing_foot: usize,
     handoff_peak_speed_m_s: f64,
+    follow_through: Option<bool>,
+    swing_ankle_roll_adjustment_rad: Option<f64>,
     anchor_xy_m: Option<[f64; 2]>,
     anchor_offset_m: [f64; 2],
     lateral_damping_m: f64,
@@ -75,13 +77,69 @@ fn translate([x, z]: [f64; 2], dx: f64, dz: f64) -> [f64; 2] {
     [x * ratio, z * ratio]
 }
 
+#[derive(Clone, Copy)]
+struct Handoff {
+    speed_m_s: f64,
+    follow_through: bool,
+}
+
 #[derive(Default)]
 pub(super) struct FootprintAudit {
-    peak_m_s: f64,
+    three_step: bool,
+    step: Option<usize>,
+    outgoing_peak_m_s: f64,
+    incoming: Option<Handoff>,
     anchor: Option<[f64; 2]>,
 }
 
 impl FootprintAudit {
+    pub fn new(three_step: bool) -> Self {
+        Self {
+            three_step,
+            ..Self::default()
+        }
+    }
+
+    fn observe_handoff(
+        &mut self,
+        interval: ControlInterval,
+        preceding: Option<&Load>,
+    ) -> Result<()> {
+        let remaining = interval.steps - interval.step - 1;
+        if self.step != Some(interval.step) {
+            let speed = std::mem::take(&mut self.outgoing_peak_m_s);
+            let follow = self.three_step
+                && remaining == 0
+                && self.incoming.is_some_and(|h| !h.follow_through);
+            self.incoming =
+                (speed > 0.00125 / 0.044 || (follow && speed > 0.)).then_some(Handoff {
+                    speed_m_s: speed,
+                    follow_through: follow,
+                });
+            self.anchor = None;
+            self.step = Some(interval.step);
+        }
+        let observe = match remaining {
+            2 => self.three_step && interval.follows_partial,
+            1 => {
+                interval.follows_partial
+                    || (self.three_step && self.incoming.is_some_and(|h| !h.follow_through))
+            }
+            _ => false,
+        };
+        if observe && (6950.0..7000.0).contains(&interval.phase()) {
+            let prev = preceding.ok_or("handoff cannot start at reset")?;
+            let brace = interval.step % 2;
+            if prev.upward_impulse_ns[brace] > 0.001 {
+                let [vx, vy, _] = prev
+                    .foot_origin_velocity_m_s
+                    .ok_or("missing handoff velocity")?[brace];
+                self.outgoing_peak_m_s = self.outgoing_peak_m_s.max(vx.hypot(vy));
+            }
+        }
+        Ok(())
+    }
+
     /// Return the bracing ankle reference before any later walking adjustment.
     pub fn check(
         &mut self,
@@ -94,24 +152,13 @@ impl FootprintAudit {
         let brace = interval.step % 2;
         let swing = 1 - brace;
         let phase = interval.phase();
-        if interval.step + 2 == interval.steps
-            && interval.follows_partial
-            && (6950.0..7000.0).contains(&phase)
-        {
-            let prev = preceding.ok_or("handoff cannot start at reset")?;
-            if prev.upward_impulse_ns[brace] > 0.001 {
-                let [vx, vy, _] = prev
-                    .foot_origin_velocity_m_s
-                    .ok_or("missing handoff velocity")?[brace];
-                self.peak_m_s = self.peak_m_s.max(vx.hypot(vy));
-            }
-        }
-        if interval.step + 1 != interval.steps || self.peak_m_s <= 0.00125 / 0.044 {
+        self.observe_handoff(interval, preceding)?;
+        let Some(handoff) = self.incoming else {
             if row.footprint_support_adjustment.is_some() {
                 return Err("footprint command without a measured moving handoff".into());
             }
             return Ok(None);
-        }
+        };
         let prev = preceding.ok_or("footprint command cannot start at reset")?;
         let age = interval.age();
         let envelope =
@@ -130,7 +177,9 @@ impl FootprintAudit {
             .clamp(0., 1.)
             .sqrt();
         let mut offset = [0.; 2];
-        if let Some(ms) = age.filter(|&ms| ms < 750 && prev.upward_impulse_ns[swing] > 0.001) {
+        if let Some(ms) = age.filter(|&ms| {
+            !handoff.follow_through && ms < 750 && prev.upward_impulse_ns[swing] > 0.001
+        }) {
             let anchor = *self.anchor.get_or_insert([x, y]);
             let (dx, dy) = (anchor[0] - x, anchor[1] - y);
             let blend = rise(ms as f64, 11., 22.) * (1. - rise(ms as f64, 500., 750.)) * load;
@@ -139,14 +188,28 @@ impl FootprintAudit {
         }
         let damping = (-0.001 * (-vx * fy + vy * fx)).clamp(-0.004, 0.004) * envelope;
         let brace_load = (prev.upward_impulse_ns[brace] / interval.weight_impulse()).clamp(0., 1.);
-        let shortening = 0.000125 * load * brace_load * envelope;
-        let [_, uy, uz] = prev
+        let brace_envelope = if handoff.follow_through { 0. } else { envelope };
+        let shortening = 0.000125 * load * brace_load * brace_envelope;
+        let up = prev
             .sole_up_local
-            .ok_or("missing incoming bracing sole orientation")?[brace];
-        let rate = prev
-            .foot_roll_rate_rad_s
-            .ok_or("missing bracing roll rate")?[brace];
-        let roll = (-0.1 * (uy.atan2(uz) + 0.022 * rate)).clamp(-0.020, 0.020) * envelope;
+            .ok_or("missing incoming sole orientation")?;
+        let rates = prev.foot_roll_rate_rad_s.ok_or("missing foot roll rate")?;
+        let [_, uy, uz] = up[brace];
+        let roll =
+            (-0.1 * (uy.atan2(uz) + 0.022 * rates[brace])).clamp(-0.020, 0.020) * brace_envelope;
+        let [swing_lo, swing_hi] = ankle_limits[swing];
+        let swing_roll = if handoff.follow_through && prev.upward_impulse_ns[swing] > 0.001 {
+            let [_, y, z] = up[swing];
+            let rate = rates[swing];
+            age.filter(|_| y.atan2(z) * rate < 0.).map_or(0., |ms| {
+                (-0.25 * 0.022 * rate).clamp(-0.025, 0.025)
+                    * rise(ms as f64, 22., 150.)
+                    * (1. - rise(ms as f64, 1000., 1200.))
+                    * load
+            })
+        } else {
+            0.
+        };
         let actual = row
             .leg_motor_targets_rad
             .ok_or("missing applied leg references")?;
@@ -154,9 +217,29 @@ impl FootprintAudit {
         let base_ankle = -actual[brace][0];
         let applied_ankle = (base_ankle + roll).clamp(lo, hi);
         let adjustment = applied_ankle - base_ankle;
-        if offset == [0.; 2] && damping == 0. && shortening == 0. && adjustment == 0. {
+        // With no other corrections the unadjusted ankle opposes the hip. This
+        // also lets us detect a missing report when only the landing ankle moves.
+        let swing_base = row
+            .footprint_support_adjustment
+            .map_or(-actual[swing][0], |c| c.base_leg_targets_rad[swing][1])
+            .clamp(swing_lo, swing_hi);
+        let swing_applied = (swing_base + swing_roll).clamp(swing_lo, swing_hi);
+        let swing_delta = if swing_roll != 0. {
+            swing_applied - swing_base
+        } else {
+            0.
+        };
+        if offset == [0.; 2]
+            && damping == 0.
+            && shortening == 0.
+            && adjustment == 0.
+            && swing_delta == 0.
+        {
             if row.footprint_support_adjustment.is_some() {
                 return Err("unexpected inactive footprint command".into());
+            }
+            if handoff.follow_through && !near(actual[swing][1], -actual[swing][0]) {
+                return Err("landing ankle retained a correction after roll damping ended".into());
             }
             return Ok(None);
         }
@@ -165,7 +248,11 @@ impl FootprintAudit {
             .ok_or("missing earned footprint command")?;
         if c.step_index != interval.step
             || c.swing_foot != swing
-            || !near(c.handoff_peak_speed_m_s, self.peak_m_s)
+            || c.follow_through
+                .map_or(self.three_step, |follow| follow != handoff.follow_through)
+            || c.swing_ankle_roll_adjustment_rad
+                .map_or(self.three_step, |change| !near(change, swing_delta))
+            || !near(c.handoff_peak_speed_m_s, handoff.speed_m_s)
             || c.anchor_xy_m != self.anchor
             || !offset
                 .into_iter()
@@ -192,10 +279,16 @@ impl FootprintAudit {
         let desired_hip = c.base_leg_targets_rad[swing][0]
             + (offset[1] / reach).atan()
             + (damping / reach).atan();
-        let [swing_lo, swing_hi] = ankle_limits[swing];
         let hip = desired_hip.clamp(-swing_hi, -swing_lo);
         if !near(actual[swing][0], hip)
-            || !near(actual[swing][1], -hip)
+            || !near(
+                actual[swing][1],
+                if swing_roll != 0. {
+                    swing_applied
+                } else {
+                    -hip
+                },
+            )
             || !near(
                 actual[brace][0],
                 c.base_leg_targets_rad[brace][0].clamp(-hi, -lo),
@@ -277,6 +370,8 @@ mod tests {
             step_index: 9,
             swing_foot: 0,
             handoff_peak_speed_m_s: 0.1,
+            follow_through: None,
+            swing_ankle_roll_adjustment_rad: None,
             anchor_xy_m: None,
             anchor_offset_m: [0.; 2],
             lateral_damping_m: damping,
@@ -327,6 +422,130 @@ mod tests {
         command.handoff_peak_speed_m_s = 0.8;
         row.footprint_support_adjustment = Some(command);
         assert!(audit.check(&row, Some(&prior), final_step, limits).is_err());
+    }
+
+    #[test]
+    fn last_handoff_requires_fresh_loaded_motion_and_damps_only_closing_roll() {
+        let mut audit = FootprintAudit::new(true);
+        let mut prior = load();
+        let mut row = load();
+        // Four placements, with a partial return on the first one. The second
+        // foot moves quickly enough to earn a full footprint on the third.
+        let interval = |step: usize, local_tick, follows_partial| ControlInterval {
+            tick: step * 3000 + local_tick,
+            step,
+            steps: 4,
+            touchdown: step * 3000 + 1900,
+            mass_kg: 75.,
+            follows_partial,
+        };
+        prior.foot_origin_velocity_m_s = Some([[0., 0.002, 0.], [0., 0.1, 0.]]);
+        prior.upward_impulse_ns = [0., 1.];
+        audit
+            .observe_handoff(interval(1, 2990, true), Some(&prior))
+            .unwrap();
+        audit
+            .observe_handoff(interval(2, 2988, false), Some(&prior))
+            .unwrap();
+        assert!(!audit.incoming.unwrap().follow_through);
+        assert_eq!(audit.outgoing_peak_m_s, 0.);
+        prior.upward_impulse_ns[0] = 1.;
+        audit
+            .observe_handoff(interval(2, 2990, false), Some(&prior))
+            .unwrap();
+        audit.anchor = Some([0.7, 0.1]);
+        let final_step = interval(3, 2100, false);
+        let limits = [[-0.004, 0.002]; 2];
+        prior.sole_up_local.as_mut().unwrap()[0] = [0., -0.1_f64.sin(), 0.1_f64.cos()];
+        // All uncorrected ankle references are zero. A closing rate of 1 rad/s
+        // requests -0.0055 rad, which the ankle physically limits to -0.004.
+        prior.foot_roll_rate_rad_s = Some([1., 0.]);
+        row.leg_motor_targets_rad.as_mut().unwrap()[0][1] = -0.004;
+        row.roll_targets_rad.as_mut().unwrap()[0][1] = -0.004;
+        let command = FootprintCommand {
+            step_index: 3,
+            swing_foot: 0,
+            handoff_peak_speed_m_s: 0.002,
+            follow_through: Some(true),
+            swing_ankle_roll_adjustment_rad: Some(-0.004),
+            anchor_xy_m: None,
+            anchor_offset_m: [0.; 2],
+            lateral_damping_m: 0.,
+            bracing_leg_shortening_m: 0.,
+            bracing_ankle_roll_reference_rad: 0.,
+            bracing_ankle_roll_adjustment_rad: 0.,
+            base_leg_targets_rad: [[0.; 5]; 2],
+            swing_shorten_m: 0.,
+        };
+        assert!(audit.check(&row, Some(&prior), final_step, limits).is_err());
+        row.footprint_support_adjustment = Some(command);
+        assert_eq!(
+            audit.check(&row, Some(&prior), final_step, limits).unwrap(),
+            Some(0.)
+        );
+        // A nominal ankle beyond the upper stop starts at the stop. The
+        // negative motor stroke moves it inward, even if the nominal target
+        // would still be unreachable after adding the requested correction.
+        let mut outside = command;
+        outside.base_leg_targets_rad[0][..2].copy_from_slice(&[-0.2, 0.2]);
+        outside.swing_ankle_roll_adjustment_rad = Some(-0.0055);
+        row.footprint_support_adjustment = Some(outside);
+        row.leg_motor_targets_rad.as_mut().unwrap()[0][..2].copy_from_slice(&[-0.002, -0.0035]);
+        row.roll_targets_rad.as_mut().unwrap()[0] = [-0.002, -0.0035];
+        assert_eq!(
+            audit.check(&row, Some(&prior), final_step, limits).unwrap(),
+            Some(0.)
+        );
+        row.leg_motor_targets_rad.as_mut().unwrap()[0][..2].copy_from_slice(&[0., -0.004]);
+        row.roll_targets_rad.as_mut().unwrap()[0] = [0., -0.004];
+        for forged in [
+            FootprintCommand {
+                follow_through: None,
+                ..command
+            },
+            FootprintCommand {
+                swing_ankle_roll_adjustment_rad: None,
+                ..command
+            },
+            FootprintCommand {
+                follow_through: Some(false),
+                ..command
+            },
+            FootprintCommand {
+                anchor_xy_m: Some([0.; 2]),
+                ..command
+            },
+            FootprintCommand {
+                swing_ankle_roll_adjustment_rad: Some(-0.0055),
+                ..command
+            },
+        ] {
+            row.footprint_support_adjustment = Some(forged);
+            assert!(audit.check(&row, Some(&prior), final_step, limits).is_err());
+        }
+        row.footprint_support_adjustment = Some(command);
+        row.leg_motor_targets_rad.as_mut().unwrap()[0][1] = 0.;
+        row.roll_targets_rad.as_mut().unwrap()[0][1] = 0.;
+        assert!(audit.check(&row, Some(&prior), final_step, limits).is_err());
+        // The same roll rate is no longer a closing motion.
+        prior.foot_roll_rate_rad_s = Some([-1., 0.]);
+        assert!(audit.check(&row, Some(&prior), final_step, limits).is_err());
+        row.footprint_support_adjustment = None;
+        assert_eq!(
+            audit.check(&row, Some(&prior), final_step, limits).unwrap(),
+            None
+        );
+        row.leg_motor_targets_rad.as_mut().unwrap()[0][1] = -0.004;
+        row.roll_targets_rad.as_mut().unwrap()[0][1] = -0.004;
+        assert!(audit.check(&row, Some(&prior), final_step, limits).is_err());
+        row.leg_motor_targets_rad.as_mut().unwrap()[0][1] = 0.;
+        row.roll_targets_rad.as_mut().unwrap()[0][1] = 0.;
+        prior.foot_roll_rate_rad_s = Some([1., 0.]);
+        prior.upward_impulse_ns[0] = 0.001;
+        assert_eq!(
+            audit.check(&row, Some(&prior), final_step, limits).unwrap(),
+            None
+        );
     }
 
     #[test]

@@ -220,18 +220,20 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
     let report_path = dir.join("cushioned/result.json");
     let original = fs::read(&report_path).unwrap();
     let mut previous_model: Value = serde_json::from_slice(&original).unwrap();
-    previous_model["recontact_model"] = json!("partial-load-v1");
-    fs::write(&report_path, serde_json::to_vec(&previous_model).unwrap()).unwrap();
-    let mut strict = options(&[73]);
-    strict.both_feet = true;
-    let (pass, superseded) = run(strict);
-    assert!(!pass);
-    assert!(
-        superseded["courses"][0]["cushioned"]["failure"]
-            .as_str()
-            .unwrap()
-            .contains("missing current candidate recontact model")
-    );
+    for model in ["partial-load-v1", "two-step-footprint-v1"] {
+        previous_model["recontact_model"] = json!(model);
+        fs::write(&report_path, serde_json::to_vec(&previous_model).unwrap()).unwrap();
+        let mut strict = options(&[73]);
+        strict.both_feet = true;
+        let (pass, superseded) = run(strict);
+        assert!(!pass);
+        assert!(
+            superseded["courses"][0]["cushioned"]["failure"]
+                .as_str()
+                .unwrap()
+                .contains("missing current candidate recontact model")
+        );
+    }
     fs::write(&report_path, original).unwrap();
     fs::write(&loads_path, original_loads).unwrap();
 
@@ -257,6 +259,10 @@ fn comparing_cushion_revisions_requires_matching_courses_and_reports_equal_peaks
         ),
         (
             "two-step-footprint-v1",
+            "missing current candidate foot-origin velocity",
+        ),
+        (
+            "three-step-footprint-v1",
             "missing current candidate foot-origin velocity",
         ),
         ("unknown-law", "unknown variant"),
@@ -340,6 +346,14 @@ fn light_response_tracks_the_declared_final_placement() {
                 _ => PartialResponse::Disabled,
             };
             assert_eq!(Penultimate.partial_response(i, steps), expected);
+            assert_eq!(
+                ThreeStepFootprint.partial_response(i, steps),
+                if matches!(steps - i, 3 | 4) {
+                    PartialResponse::Walking
+                } else {
+                    expected
+                }
+            );
             assert_eq!(
                 Footprint.partial_response(i, steps),
                 if steps - i == 3 {

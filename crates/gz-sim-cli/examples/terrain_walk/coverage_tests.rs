@@ -639,3 +639,6 @@ fn two_remaining_placements_take_weight_sooner_and_preserve_the_next_two_landing
     }
     Ok(())
 }
+
+#[path = "long_support_tests.rs"]
+mod long_support_tests;

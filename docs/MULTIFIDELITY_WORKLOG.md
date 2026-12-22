@@ -1,5 +1,38 @@
 # Local physics worklog
 
+## 2026-12-22 — Taking weight with three more placements ahead
+
+On the eleven-step course 23003, the released main controller at
+`01ef2cfa` and the new controller reached the eighth landing from the
+same state. Steps 8–11 held at least 10% of body weight for 30 ms after
+87, 21, 63 and 37 ms before the change, and 83, 20, 62 and 37 ms after it.
+The foot that lands last now damps its measured rotation about the sole's
+long axis when loaded. Its 1 ms peak fell from 0.783981 to 0.777594 N·s.
+The simultaneous two-foot peak fell from 1.176124 to 1.132184 N·s. In
+the first second of that landing the left and right feet slid 5.775 and
+0.402 mm, down from 5.812 and 0.418 mm.
+
+The eleven-step native test checks both feet's sliding and 1 ms and 20 ms
+impulses on all four affected landings. The recorder also reports when
+each individual foot reaches its peak. An independent replay check matches
+the servo references to the preceding solved load, orientation and velocity
+on each tick. It accepts the archived ten-step recording and rejects stale
+or forged motor commands. The twelve-step run on the same terrain and an
+eleven-step run on unseen terrain (seed 20261223) also passed the full-rate
+comparison. Both eleven-step lanes reproduced their runs after reset. [View the comparison and run the example](measurements/local-manipulation/longer-walking-support.md).
+
+The qualification covered 338 paired courses with eight through twelve steps.
+The matched eleven-step course was the only changed outcome. The other 337
+matched their references, including 2 existing falls. The eight newly
+selected terrains matched on both walk lengths, as did four changes to the
+height of the middle tread. Two low-wait timing runs per controller measured a whole-walk p95 of 2.193, 2.188 ms on main and 2.186, 2.197 ms on the candidate. These shared-workstation measurements do not establish a speedup.
+[Measurements and course seeds](measurements/local-manipulation/longer-walking-qualification.json).
+
+The next phase is the fourth following placement. Applying the same change
+over the longer horizon raised the twelfth landing's combined 20 ms push
+and the travel of one foot in the exploratory run. The controller therefore
+keeps the earlier policy when four or more placements remain.
+
 ## 2026-12-22 — Walking with the current friction and drive changes
 
 This integration is based on main `a363705f`, which includes the wheel
